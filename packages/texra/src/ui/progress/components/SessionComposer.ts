@@ -16,7 +16,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { ifDefined } from 'lit/directives/if-defined.js';
 import { live } from 'lit/directives/live.js';
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -41,7 +40,6 @@ import {
   clipboardImageFiles,
   getExtensionFromMimeType,
   readFileAsBase64,
-  type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
 import {
   deleteImageChip,
@@ -343,7 +341,9 @@ export class SessionComposer extends TexraElement {
           target.selectionStart,
           event.key === 'Backspace' ? 'backward' : 'forward',
           (id) =>
-            this.draft.images.some((image) => image.chip === imageChip(id)),
+            this.draft.images.some(
+              (image) => image.reference === imageChip(id),
+            ),
         );
         if (edit) {
           event.preventDefault();
@@ -419,37 +419,24 @@ export class SessionComposer extends TexraElement {
         read: await readFileAsBase64(file),
       })),
     );
-    const added: Array<ExtractedClipboardImage & { chip: string }> = [];
-    const previews = new Map<string, string>();
+    const added = [];
     const failures: string[] = [];
-    let imageNumber = imageChips(this.text).next;
+    let imageNumber = imageChips(this.text + pasted).next;
     for (const { type, read } of reads) {
       if (read.ok) {
-        const fileName = generatePastedImageName(
-          getExtensionFromMimeType(type),
-        );
         added.push({
-          fileName,
+          name: generatePastedImageName(getExtensionFromMimeType(type)),
+          reference: imageChip(imageNumber++),
           base64: read.base64,
-          chip: imageChip(imageNumber++),
+          type,
         });
-        previews.set(fileName, `data:${type};base64,${read.base64}`);
       } else {
         failures.push(`${type}: ${read.error.message}`);
       }
     }
-    for (const image of added) {
-      this.dispatchEvent(
-        SessionUiEvents.host({
-          kind: 'savePastedImage',
-          fileName: image.fileName,
-          base64: image.base64,
-        }),
-      );
-    }
     // The paste was taken over above, so its text goes in even when every
     // image failed: otherwise the failure would also cost the typed text.
-    const chips = added.map(({ chip }) => chip).join(' ');
+    const chips = added.map(({ reference }) => reference).join(' ');
     const boundary =
       chips !== '' &&
       pastedText &&
@@ -460,15 +447,24 @@ export class SessionComposer extends TexraElement {
     const insert = `${pastedText}${boundary}${chips}`;
     // The draft holds each image's chip now and its stored path once the
     // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ fileName, chip }) => ({
-      fileName,
-      chip,
-      media: null,
-      preview: previews.get(fileName),
+    const pending = added.map(({ name, reference, type, base64 }) => ({
+      name,
+      reference,
+      path: null,
+      preview: `data:${type};base64,${base64}`,
     }));
     // An empty insert (every image failed, no text) leaves the draft be.
     if (insert !== '')
       this.setText(this.inserted(insert), [...this.draft.images, ...pending]);
+    for (const { name, base64 } of added) {
+      this.dispatchEvent(
+        SessionUiEvents.host({
+          kind: 'savePastedImage',
+          fileName: name,
+          base64,
+        }),
+      );
+    }
     const attached =
       added.length === 1
         ? 'Image attached.'
@@ -639,15 +635,13 @@ export class SessionComposer extends TexraElement {
    *  the text stands for; a click opens one at full size. Deleting the
    *  name removes the picture. */
   private renderPastedImages(): TemplateResult | typeof nothing {
-    const pasted = this.draft.images.filter((image) => image.preview);
+    const pasted = this.draft.images.filter((image) => 'preview' in image);
     if (pasted.length === 0) return nothing;
     return html`<wa-lightbox class="pasted">
       ${pasted.map(
         (image) =>
-          html`<wa-lightbox-item
-            src=${ifDefined(image.preview)}
-            alt=${image.chip}
-            ><img src=${ifDefined(image.preview)} alt=${image.chip}
+          html`<wa-lightbox-item src=${image.preview} alt=${image.reference}
+            ><img src=${image.preview} alt=${image.reference}
           /></wa-lightbox-item>`,
       )}
     </wa-lightbox>`;

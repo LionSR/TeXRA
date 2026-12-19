@@ -17,6 +17,8 @@ describe('Draft attachments', () => {
     // orphaned — chip removed from draft
     const orphaned = withPastedImage(kept.draft, img('b.png'));
     const draft = withText(orphaned.draft, `keep ${kept.chip}`);
-    expect(resolveDraft(draft).message.mediaFiles).toEqual(['/p/a.png']);
+    expect(resolveDraft(draft).message.media).toEqual([
+      { path: '/p/a.png', reference: kept.chip },
+    ]);
   });
 });

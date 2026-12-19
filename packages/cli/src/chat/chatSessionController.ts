@@ -602,7 +602,7 @@ export function createChatSessionController(
     continuing: boolean,
     line: string,
     skills: readonly string[],
-    mediaFiles: readonly string[],
+    media: SubmittedDraft['media'],
     holdUntil: 'turn' | undefined,
   ) {
     if (!recipient || !historyId) return returned(SELECTED_TASK_GONE);
@@ -619,7 +619,7 @@ export function createChatSessionController(
             target: { historyId, createdAt },
             text: line,
             skills: skills.length > 0 ? [...skills] : undefined,
-            media: mediaFiles.length > 0 ? [...mediaFiles] : undefined,
+            media: media.length > 0 ? media : undefined,
             holdUntil,
           })
           .pipe(
@@ -689,7 +689,7 @@ export function createChatSessionController(
     );
 
   const submit = Effect.fn('chatSubmit')(function* (
-    { draft: submitted, line, mediaFiles }: SubmittedDraft,
+    { draft: submitted, line, media }: SubmittedDraft,
     holdUntil?: 'turn',
   ) {
     // The message takes the skills activated for it.
@@ -711,7 +711,7 @@ export function createChatSessionController(
           continuing,
           line,
           skills,
-          mediaFiles,
+          media,
           holdUntil,
         ),
       );
@@ -748,7 +748,11 @@ export function createChatSessionController(
           (root.outcome === RUN_OUTCOME.CANCELLED && acceptsFollowUp(root)))
       )
         return yield* send(root, snapshot.historyId, true);
-      const started = yield* startSession(line, mediaFiles, skills);
+      const started = yield* startSession(
+        line,
+        media.map((file) => file.path),
+        skills,
+      );
       if (!started) yield* returnToInput({ ...EMPTY_DRAFT, skills });
       return SENT;
     });

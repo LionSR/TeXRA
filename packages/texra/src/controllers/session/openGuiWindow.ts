@@ -54,7 +54,6 @@ import type {
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
-import { imageChip, imageChips } from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import {
@@ -648,22 +647,16 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
           const select = { kind: 'selectOnArrival', runId, cursor } as const;
           if (from !== undefined) {
-            // Both composers send numbered images in reading order. A file
-            // named directly in the text already has its own reference.
-            let text = from.draft;
-            const { chips, next } = imageChips(text);
-            const numbered = chips.values();
-            let missing = next;
-            const images = from.media.map((media) => {
-              const fileName = media.name;
-              const named = `[${fileName}]`;
-              let chip = text.includes(named) ? named : numbered.next().value;
-              if (chip === undefined) {
-                chip = imageChip(missing++);
-                text = text === '' ? chip : `${text} ${chip}`;
-              }
-              return { fileName, chip, media };
-            });
+            // A literal such as [Image #1] can precede the real attachment.
+            // Only the attachment identifies its reference in the message.
+            const images = from.media.map((media) => ({
+              ...media,
+              reference: media.reference ?? `[${media.name}]`,
+            }));
+            const missing = images
+              .map(({ reference }) => reference)
+              .filter((reference) => !from.draft.includes(reference));
+            const text = [from.draft, ...missing].filter(Boolean).join(' ');
             bridge.surfaceAction({
               ...select,
               draft: { text, images },

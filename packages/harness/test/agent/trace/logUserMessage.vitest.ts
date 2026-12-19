@@ -89,10 +89,11 @@ describe('logUserMessage', () => {
   it('records the attached media a fork puts back in its composer', () => {
     const pasted = {
       name: 'pasted-image-1.png',
+      reference: '[Image #2]',
       mimeType: 'image/png',
       digest: 'a'.repeat(64),
     };
-    logUserMessage(logger, 'See [pasted-image-1.png]', {
+    logUserMessage(logger, 'Literal [Image #1], see [Image #2]', {
       attachments: ['image'],
       media: [pasted],
     });

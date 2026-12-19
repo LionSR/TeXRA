@@ -32,16 +32,16 @@ describe('pasted image chips', () => {
       cursor: 0,
     });
     const images = [
-      { fileName: 'a.png', chip: '[Image #1]' },
-      { fileName: 'b.png', chip: '[Image #2]' },
+      { name: 'a.png', reference: '[Image #1]' },
+      { name: 'b.png', reference: '[Image #2]' },
     ];
     const next = renumberImageChips('see [Image #2]', images, 4);
     expect(next.text).toBe('see [Image #1]');
     expect(next.cursor).toBe(4);
-    expect(next.images).toEqual([{ fileName: 'b.png', chip: '[Image #1]' }]);
+    expect(next.images).toEqual([{ name: 'b.png', reference: '[Image #1]' }]);
     const reordered = renumberImageChips(
       'see [Image #10] then [Image #1] then [Image #10]',
-      [images[0], { fileName: 'b.png', chip: '[Image #10]' }],
+      [images[0], { name: 'b.png', reference: '[Image #10]' }],
       'see [Image #10]'.length,
     );
     expect(reordered.cursor).toBe('see [Image #1]'.length);
@@ -49,14 +49,14 @@ describe('pasted image chips', () => {
       'see [Image #1] then [Image #2] then [Image #1]',
     );
     expect(reordered.images).toEqual([
-      { fileName: 'b.png', chip: '[Image #1]' },
-      { fileName: 'a.png', chip: '[Image #2]' },
+      { name: 'b.png', reference: '[Image #1]' },
+      { name: 'a.png', reference: '[Image #2]' },
     ]);
   });
 
   it('keeps a named attachment when a numbered image is removed', () => {
-    const named = { fileName: 'figure.png', chip: '[figure.png]' };
-    const pasted = { fileName: 'b.png', chip: '[Image #2]' };
+    const named = { name: 'figure.png', reference: '[figure.png]' };
+    const pasted = { name: 'b.png', reference: '[Image #2]' };
     expect(
       renumberImageChips('[figure.png]', [named, pasted], 0).images,
     ).toEqual([named]);

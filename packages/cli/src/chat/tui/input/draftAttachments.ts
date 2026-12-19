@@ -147,7 +147,10 @@ export function withSkill(draft: InputDraft, skill: string): InputDraft {
 export interface SubmittedDraft {
   readonly draft: InputDraft;
   readonly line: string;
-  readonly mediaFiles: readonly string[];
+  readonly media: readonly {
+    readonly path: string;
+    readonly reference: string;
+  }[];
 }
 
 /** Resolve pasted content once on submit. Only the original draft names
@@ -157,14 +160,14 @@ export function resolveDraft(draft: InputDraft): {
   readonly message: SubmittedDraft;
   readonly historyText: string;
 } {
-  const images = new Map<number, string>();
+  const images = new Map<number, SubmittedDraft['media'][number]>();
   const ranges: Array<{ start: number; end: number }> = [];
   const expand = (text: string): string =>
     text
       .replaceAll(CHIP_RE, (chip, id: string, start: number) => {
         const entry = draft.attachments.get(Number(id));
         if (entry?.kind === 'image' && text === draft.text) {
-          images.set(Number(id), entry.path);
+          images.set(Number(id), { path: entry.path, reference: chip });
           ranges.push({ start, end: start + chip.length });
         }
         return entry?.kind === 'text' ? entry.content : chip;
@@ -177,7 +180,7 @@ export function resolveDraft(draft: InputDraft): {
     history = removeChipRange(history, start, end);
   }
   return {
-    message: { draft, line, mediaFiles: [...images.values()] },
+    message: { draft, line, media: [...images.values()] },
     historyText: images.size > 0 ? expand(history) : line,
   };
 }

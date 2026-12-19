@@ -56,7 +56,9 @@ export function deleteImageChip(
  * Keep each referenced image once in reading order. Sending and later
  * forking the message must preserve which picture each reference names.
  */
-export function renumberImageChips<Image extends { readonly chip: string }>(
+export function renumberImageChips<
+  Image extends { readonly reference: string },
+>(
   text: string,
   images: readonly Image[],
   cursor: number,
@@ -66,7 +68,7 @@ export function renumberImageChips<Image extends { readonly chip: string }>(
   readonly cursor: number;
 } {
   if (images.length === 0) return { text, images, cursor };
-  const byChip = new Map(images.map((image) => [image.chip, image]));
+  const byChip = new Map(images.map((image) => [image.reference, image]));
   const { chips } = imageChips(text);
   const kept: Image[] = [];
   const renamed = new Map<string, string>();
@@ -78,10 +80,11 @@ export function renumberImageChips<Image extends { readonly chip: string }>(
     let next = imageChip(++count);
     while (chips.has(next) && !byChip.has(next)) next = imageChip(++count);
     if (next !== chip) renamed.set(chip, next);
-    kept.push(next === chip ? image : { ...image, chip: next });
+    kept.push(next === chip ? image : { ...image, reference: next });
   }
   for (const image of images) {
-    if (!chips.has(image.chip) && text.includes(image.chip)) kept.push(image);
+    if (!chips.has(image.reference) && text.includes(image.reference))
+      kept.push(image);
   }
   if (renamed.size === 0) return { text, images: kept, cursor };
   // Replacement offsets refer to the original text. Only references before

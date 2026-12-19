@@ -59,6 +59,9 @@ const MediaAddress = {
  *  gone. */
 export const StoredMediaSchema = Schema.Struct({
   name: Schema.NonEmptyString,
+  /** The text that identifies this attachment in the message, when the
+   *  author placed a reference there. The filename need not appear. */
+  reference: Schema.optional(Schema.NonEmptyString),
   ...MediaAddress,
 });
 /** One attached media item by address ({@link StoredMediaSchema}). */
