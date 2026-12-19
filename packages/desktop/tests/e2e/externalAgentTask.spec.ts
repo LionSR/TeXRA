@@ -72,12 +72,15 @@ test('starts a task on a coding agent from the form, and a message continues its
   await expect(
     cliAgents.getByRole('heading', { name: 'Coding agent CLIs' }),
   ).toBeVisible();
-  const antigravityRow = cliAgents.locator('.settings-row', {
-    hasText: 'Google Antigravity CLI',
+  const antigravity = cliAgents.getByRole('status', {
+    name: 'Google Antigravity CLI',
+    exact: true,
   });
-  await expect(antigravityRow).toBeVisible();
-  await expect(antigravityRow).toContainText('Antigravity CLI ready.');
-  await expect(antigravityRow).toContainText('Its plugin is off');
+  await expect(antigravity).toBeVisible();
+  await expect(antigravity).toHaveText('Detected');
+  await expect(antigravity).toHaveAccessibleDescription(
+    /Antigravity CLI ready\..*Its plugin is off/,
+  );
   await cliAgents.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath('coding-agent-clis.png'),
@@ -85,16 +88,19 @@ test('starts a task on a coding agent from the form, and a message continues its
   });
 
   const setAgentEnabled = async (enabled: boolean) => {
-    await setSettingsTab(launched, 'plugins');
-    const settings = page.locator('wa-dialog.desktop-settings-overlay');
     await settings
       .getByRole('button', { name: 'Google Antigravity CLI', exact: true })
       .click();
-    await settings
-      .getByRole('switch', { name: 'Available to agents', exact: true })
-      .setChecked(enabled, { force: true });
+    const permission = settings.getByRole('switch', {
+      name: 'Available to agents',
+      exact: true,
+    });
+    await expect(permission).toBeChecked({ checked: !enabled });
+    await permission.setChecked(enabled, { force: true });
     await page.keyboard.press('Escape');
+    await expect(settings.getByRole('dialog')).toBeHidden();
   };
+  await setSettingsTab(launched, 'plugins');
   await setAgentEnabled(true);
 
   await showLauncher(launched);
@@ -124,7 +130,37 @@ test('starts a task on a coding agent from the form, and a message continues its
     .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
     .click();
   await expect(form.locator('#composer-model')).toContainText('Low');
-  await form.locator('#composer-text').fill('First question');
+  const instruction = form.getByRole('textbox', { name: 'Instruction' });
+  await instruction.fill('First question');
+
+  // With the draft's plugin off, the menu must still lead to its settings
+  // without offering the disabled agent or changing the draft.
+  await setSettingsTab(launched, 'plugins');
+  await setAgentEnabled(false);
+  // Leave Settings on a different page so reopening the last page cannot pass.
+  await setSettingsTab(launched, 'models');
+  await expect(antigravity).toHaveAccessibleDescription(/Its plugin is off/);
+  await page.keyboard.press('Escape');
+  await expect(settings.getByRole('dialog')).toBeHidden();
+  const agentMenu = form.getByRole('button', {
+    name: /Agent that runs the task: .*\(unavailable\)/,
+  });
+  await agentMenu.press('Enter');
+  const manage = form.getByRole('menuitem', { name: 'Manage agent plugins' });
+  await expect(manage).toBeVisible();
+  await expect(
+    form.getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' }),
+  ).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(manage).toBeFocused();
+  await page.screenshot({
+    path: test.info().outputPath('agent-plugins.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Enter');
+  await setAgentEnabled(true);
+  await expect(instruction).toHaveValue('First question');
+  await expect(form.locator('#composer-model')).toContainText('Low');
   await form.getByRole('button', { name: 'Start task' }).click();
   const app = page.locator('progress-app');
   const running = page.locator('.shell-project-runs run-tab');
@@ -153,6 +189,7 @@ test('starts a task on a coding agent from the form, and a message continues its
 
   const followUp = app.locator('session-composer:not(.launch-composer)');
   await expect(followUp.locator('#composer-model')).toContainText('Low');
+  await setSettingsTab(launched, 'plugins');
   await setAgentEnabled(false);
   await expect(followUp.locator('#composer-model')).toHaveCount(0);
   await expect(followUp.locator('#composer-text')).toBeVisible();
@@ -160,6 +197,7 @@ test('starts a task on a coding agent from the form, and a message continues its
     path: test.info().outputPath('agent-disabled.png'),
     animations: 'disabled',
   });
+  await setSettingsTab(launched, 'plugins');
   await setAgentEnabled(true);
   await expect(followUp.locator('#composer-model')).toContainText('Low');
   await followUp.locator('#composer-model').click();

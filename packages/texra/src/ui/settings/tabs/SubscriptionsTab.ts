@@ -50,27 +50,29 @@ export class SubscriptionsTab extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           title: 'Coding agent CLIs',
           description:
-            'Found on this machine: run a task on one from the composer’s agent menu. Each uses its own sign-in and tools.',
+            'The agent menu for new tasks lists agents whose plugins are on. Each agent uses its own sign-in and tools.',
           icon: 'robot',
         })}
         <div class="settings-section">
-          ${agents.map((agent) =>
-            renderSettingsRow({
+          ${agents.map((agent) => {
+            const id = `cli-agent-${agent.id}`;
+            const detailId = `${id}-detail`;
+            return renderSettingsRow({
               label: agent.name,
+              labelFor: id,
+              helpId: detailId,
               help: html`<span class="cli-agent-detail"
                 >${agent.detail}${
                   agent.enabled
                     ? nothing
-                    : html`<br />Its plugin is off; turn it on in Plugins to use
-                        it.`
+                    : html`<br />Its plugin is off. Enable it in Plugins.`
                 }</span
               >`,
-              control: renderStatusBadge({
-                tone: 'success',
-                label: 'Detected',
-              }),
-            }),
-          )}
+              control: html`<output id=${id} aria-describedby=${detailId}>
+                ${renderStatusBadge({ tone: 'success', label: 'Detected' })}
+              </output>`,
+            });
+          })}
         </div>
       </section>
     `;

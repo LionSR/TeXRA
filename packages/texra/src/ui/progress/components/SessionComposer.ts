@@ -487,6 +487,10 @@ export class SessionComposer extends TexraElement {
     if (this.surface.shown._tag === 'Proposal') return [];
     return launcherChipMenus(launch, host, {
       setLaunch: (patch) => this.setLaunch(patch),
+      openPlugins: () =>
+        this.dispatchEvent(
+          SessionUiEvents.host({ kind: 'openSettings', target: 'plugins' }),
+        ),
     });
   }
 
