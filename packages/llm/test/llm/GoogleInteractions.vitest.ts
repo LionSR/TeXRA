@@ -381,6 +381,48 @@ describe('canonical Google Interactions protocol', () => {
     }),
   );
 
+  // Failure mode: Google's `incomplete` is a completed interaction whose
+  // output stopped short (its `max_output_tokens`); failing it would resend
+  // a request that stops at the same limit, where the other protocols end
+  // such a turn with its output and a `length` finish.
+  it.effect('ends an incomplete interaction as a length finish', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementationOnce(async () =>
+        response([
+          {
+            event_type: 'interaction.created',
+            interaction: { id: 'int_1', status: 'in_progress' },
+          },
+          {
+            event_type: 'step.start',
+            index: 0,
+            step: { type: 'model_output', content: [] },
+          },
+          {
+            event_type: 'step.delta',
+            index: 0,
+            delta: { type: 'text', text: 'cut sh' },
+          },
+          { event_type: 'step.stop', index: 0 },
+          {
+            event_type: 'interaction.completed',
+            interaction: { id: 'int_1', status: 'incomplete' },
+          },
+        ]),
+      );
+      const configured = configuredModel();
+      const turn = yield* configured.prepareTurn(REQUEST);
+      assert(turn.mode === 'foreground');
+      const result = yield* completedTurn(configured.streamTurn(turn));
+      expect(result).toMatchObject({
+        providerResponseId: 'int_1',
+        finishReason: 'length',
+        content: [{ kind: 'message' }],
+      });
+      expect(JSON.stringify(result.content)).toContain('cut sh');
+    }),
+  );
+
   // Failure mode: the SDK reports our own abort of a pending request as its
   // `APIUserAbortError`, which carries no cause. Joining that request after
   // an interruption must not raise the abort as an independent defect.

@@ -352,7 +352,11 @@ const interactionEnd = (
   {
     kind: 'finish',
     finishReason:
-      interaction.status === 'requires_action' ? 'tool-calls' : 'stop',
+      interaction.status === 'requires_action'
+        ? 'tool-calls'
+        : interaction.status === 'incomplete'
+          ? 'length'
+          : 'stop',
   },
 ];
 

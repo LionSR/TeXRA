@@ -425,8 +425,6 @@ Decode with `{ errors: 'all' }`. Union branches and defaults:
   special case written as data, and is deleted the same way. Several keys for
   one decision have one owner. The same holds for an error kind, a reason
   literal or a stop cause nothing branches on: it is a message, not a kind.
-  Inventory and the standing cuts:
-  `.agents/docs/proposed/simplification/2026-11-03-fewer-processing-options.md`.
 - **Silent degradation is a defect.** A fallback that masks a failure logs the
   cause at `warn` and surfaces it, or does not exist. `catch {}`, `??` over a
   failed read, `catchDecoding` on persisted data and a `default: return` that
