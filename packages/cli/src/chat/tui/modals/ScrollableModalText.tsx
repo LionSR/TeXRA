@@ -10,6 +10,7 @@ import { Box, Text } from 'ink';
 
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints, type KeyHint } from '@cli/tui/ui/KeyHints';
+import { LinkedText } from '@cli/tui/ui/LinkedText';
 import { ConfirmCardFeedback } from './ConfirmCard';
 import {
   boundedScrollableLines,
@@ -126,6 +127,7 @@ export function ScrollableModalText(
     width,
   });
 
+  const Line = typeof text === 'string' ? Text : LinkedText;
   return (
     <>
       <Box
@@ -138,9 +140,9 @@ export function ScrollableModalText(
         flexDirection="column"
       >
         {displayLines.map((line, index) => (
-          <Text key={index} dimColor={typeof line !== 'string'}>
+          <Line key={index} dimColor={typeof line !== 'string'}>
             {(typeof line === 'string' ? line : line.text) || ' '}
-          </Text>
+          </Line>
         ))}
       </Box>
       {footerHints ? (

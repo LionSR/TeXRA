@@ -703,9 +703,8 @@ function configureAnsi(
   // here the close-code would land immediately and the link text would render
   // unstyled (Cursor finding). Bright blue (94), not blue (34): non-bright
   // ANSI blue is near-unreadable on stock dark palettes (~2.3:1 on xterm
-  // black). The destination is appended after the link text — the terminal
-  // has no other way to hand the URL to the reader — except when the text
-  // already is the URL (autolinks).
+  // black). Print the destination beside the label so it can always be
+  // copied. Autolinks already show the address.
   r.link_open = (tokens, idx) => {
     const token = tokens[idx];
     // Autolinks and linkified bare domains already show their destination as
