@@ -32,6 +32,8 @@ ruling and argues against it explicitly.
 | Red flags outside the harness core; the order of what remains           | [red flags round 2 and the order](./proposed/architecture/2026-11-07-red-flags-round-2-and-order.md)                   |
 | What finished plans still leave open                                    | [remainders of finished plans](./proposed/architecture/2026-12-16-remainders-of-finished-plans.md)                     |
 | Run-to-run messaging, subagent reports                                  | [session messaging](./implemented/architecture/2026-09-25-session-messaging.md)                                        |
+| Choosing the next test as research constraints change                   | [autonomous research lab](./proposed/feature/2026-12-19-autonomous-research-lab.md)                                    |
+| Research teams, evidence and comparison with a single reviewer          | [research teams](./proposed/feature/2026-12-19-research-teams.md)                                                      |
 | Subscriptions: a plan is a credential                                   | [a subscription is a credential](./proposed/feature/2026-11-17-subscriptions-as-credentials.md)                        |
 | Subscriptions: several accounts per plan, switching                     | [several accounts per subscription](./implemented/feature/2026-12-14-subscription-accounts.md)                         |
 | Claude plan as a model route (gated)                                    | [Claude Agent model route](./proposed/feature/2026-10-31-claude-agent-model-route.md)                                  |

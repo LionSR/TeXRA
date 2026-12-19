@@ -112,13 +112,30 @@ $d_i/(1+d_i)<1$ on neighbors, so the same proof applies. This variation needs
 degree exchange; do not assume that is allowed. Neither argument covers
 asynchronous or directed updates. The local variant is not in the table.
 
-[Reproduction script](../../evidence/2026-12-19-autonomous-research-lab/averaging.py):
-run with Python 3, no dependencies. It enumerates labeled connected graphs
-on 2 through 5 vertices (1, 4, 38, 728), checks conservation exactly on basis
-vectors and tests whether some power has all entries positive by iterating
-supports until success or repetition. For these irreducible stochastic
-matrices this distinguishes convergence for every start from possible
-oscillation. Counts are graphs, not trajectories or estimates of prevalence.
+The [reproduction script](../../evidence/2026-12-19-autonomous-research-lab/averaging.py)
+uses only the Python 3 standard library. It enumerates the labeled connected
+graphs on 2 through 5 vertices (1, 4, 38, 728 respectively) and checks
+conservation on each standard basis vector using rational arithmetic. For
+each update matrix $M$ it computes the support of $M^k$ at $k=(n-1)^2+1$.
+The entry $(M^k)_{ij}$ is positive precisely when a walk from $i$ to $j$
+can take exactly $k$ steps along positive entries of $M$.
+
+Why does this one power suffice? With a positive diagonal one can follow a
+shortest path and wait at the destination for the remaining steps. For the
+original walk on a bipartite graph, the indicator of one part alternates
+with its complement. On a nonbipartite graph an odd cycle gives walks of
+both parities between any two vertices. A shortest walk of prescribed parity
+never visits the same vertex twice at times of the same parity, since one
+could delete the intervening steps. Its length is therefore at most
+$2n-1 \le k$ for $n\ge 3$. Choose the parity of $k$ and fill any remaining
+steps by walking back and forth along one edge.
+
+If every entry of $M^k$ is at least $\varepsilon>0$, each row contributes
+the same term $\varepsilon\sum_j x_j$ to its average. The remaining weights
+sum to $1-n\varepsilon$, so after $k$ steps the range of the coordinates is
+at most $1-n\varepsilon$ times its former value. The minimum cannot decrease
+and the maximum cannot increase. Hence they converge to a common limit.
+The table counts each graph once per rule.
 
 | Update                           | Always arithmetic mean | Consensus but not always arithmetic | May oscillate |
 | -------------------------------- | ---------------------: | ----------------------------------: | ------------: |
