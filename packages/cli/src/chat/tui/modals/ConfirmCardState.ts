@@ -214,7 +214,8 @@ export function confirmCardCompactHintLayout({
 
 /** The most rows a card is given and still lays out compact: its title and
  *  key hints on one row, no border, a body with no margins or scroll hints.
- *  Every request card turns compact at the same height. */
+ *  The question card lays out on its own and turns compact one row later
+ *  (`COMPACT_USER_QUESTION_MAX_ROWS` in `UserQuestion.tsx`). */
 const COMPACT_CONFIRM_CARD_MAX_ROWS = 9;
 
 /** Physical room for text and shortcuts. The minimum width used to wrap
