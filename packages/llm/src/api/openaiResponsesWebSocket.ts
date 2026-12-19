@@ -185,11 +185,16 @@ const connect = Effect.fnUntraced(function* (
   );
   // The SDK routes the protocol's implicit lane, the one this connection's
   // requests name, and bounds what waits there unread.
-  const lane = new ResponsesWebSocketSession(connection, {
-    maxLanes: 1,
-    maxBufferedEvents: MAX_BUFFERED_EVENTS,
-    maxBufferedBytes: MAX_BUFFERED_BYTES,
-  }).lane();
+  // Both refuse a socket that closed after it opened.
+  const lane = yield* Effect.try({
+    try: () =>
+      new ResponsesWebSocketSession(connection, {
+        maxLanes: 1,
+        maxBufferedEvents: MAX_BUFFERED_EVENTS,
+        maxBufferedBytes: MAX_BUFFERED_BYTES,
+      }).lane(),
+    catch: (cause) => failure ?? transportFailure(cause),
+  });
   const pull = Effect.tryPromise({
     try: (signal) => lane.receive({ signal }),
     catch: (cause) => failure ?? transportFailure(cause),
