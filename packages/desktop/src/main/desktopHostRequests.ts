@@ -162,7 +162,7 @@ export const createDesktopHostRequests = (
                     }),
                   ),
               },
-              dialogs.confirm,
+              window.reviewCoordinator,
               request,
             ).pipe(Effect.provideContext(options.services)),
         }

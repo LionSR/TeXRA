@@ -89,6 +89,53 @@ wa-dialog.desktop-overlay::part(body) {
   line-height: var(--line-height-heading);
 }
 
+/* The destination and action stay in view when the instructions scroll. */
+wa-dialog.desktop-review {
+  --width: min(38rem, calc(100vw - var(--wa-space-l) * 2));
+  --spacing: var(--wa-space-l);
+}
+.desktop-review::part(title) {
+  font-size: var(--font-size-h2);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+wa-dialog.desktop-review::part(body) {
+  padding-inline: var(--spacing);
+}
+.desktop-review dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--wa-space-xs) var(--wa-space-m);
+  margin: 0;
+}
+.desktop-review dt,
+.desktop-review code {
+  color: var(--color-text-secondary);
+}
+.desktop-review dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.desktop-review h3 {
+  font-size: var(--font-size);
+  font-weight: var(--font-weight-semibold);
+  margin: var(--wa-space-m) 0 var(--wa-space-xs);
+}
+.desktop-review .review-text {
+  max-block-size: min(40vh, 18lh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-relaxed, 1.6);
+  user-select: text;
+  padding: var(--wa-space-m);
+  background: var(--wa-color-surface-lowered);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--wa-border-radius-m);
+}
+
 .desktop-prompt-form {
   display: grid;
   gap: var(--wa-space-m);

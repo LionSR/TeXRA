@@ -9,6 +9,7 @@ import { Cause, Effect } from 'effect';
 import { writeLogLine } from '@texra-ai/worldline/node';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
 import { HostFailed } from '@texra/hosts/uiHosts';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePicker';
@@ -28,6 +29,7 @@ export function createDesktopWindowHost(options: {
   spawn: DesktopSpawn;
   /** The renderer's push channels, installed before anything can post. */
   bridge: DesktopHostBridge;
+  reviewCoordinator(review: CoordinatorReview): Effect.Effect<boolean, Error>;
   checkProjectClean(key: string): Effect.Effect<void, Error>;
 }) {
   const { window, spawn, bridge } = options;
@@ -112,6 +114,7 @@ export function createDesktopWindowHost(options: {
     reportBackgroundError,
     reportTerminalError,
     /** Ask the current renderer immediately before closing a project. */
+    reviewCoordinator: options.reviewCoordinator,
     checkProjectClean: options.checkProjectClean,
     /** Whether the user chose to discard their unsaved edits. */
     confirmDiscard: (): boolean =>
