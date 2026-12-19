@@ -6,7 +6,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { layer } from '@effect/vitest';
 import { Effect, Exit, SubscriptionRef } from 'effect';
@@ -79,14 +79,21 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
             kind: 'contents',
             contents: 'inside',
           });
-          // A picture a message names by its path, as an <img> address.
-          writeFileSync(join(workspaceRoot, 'plot.png'), 'png bytes');
-          expect(
-            yield* file({ kind: 'readImage', path: './plot.png' }),
-          ).toEqual({
+          // A picture a message names by its path, as an <img> address:
+          // the project's by a relative path, anywhere by an absolute one.
+          const picture = {
             kind: 'image',
             url: `data:image/png;base64,${Buffer.from('png bytes').toString('base64')}`,
-          });
+          };
+          const outsidePicture = join(dirname(externalPath), 'plot.png');
+          writeFileSync(join(workspaceRoot, 'plot.png'), 'png bytes');
+          writeFileSync(outsidePicture, 'png bytes');
+          expect(
+            yield* file({ kind: 'readImage', path: './plot.png' }),
+          ).toEqual(picture);
+          expect(
+            yield* file({ kind: 'readImage', path: outsidePicture }),
+          ).toEqual(picture);
 
           symlinkSync(externalPath, join(workspaceRoot, 'linked.png'));
           const refused = [

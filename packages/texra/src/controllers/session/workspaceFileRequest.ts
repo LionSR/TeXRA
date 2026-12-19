@@ -3,7 +3,8 @@
  * file read and write-if-unchanged on the session's workspace, and the
  * picture a message names by its path. A path from a surface is untrusted
  * input: `../` traversal or a symlink would otherwise reach anything the user
- * can, so every path is confined to the workspace before touching disk.
+ * can, so the editor's paths are confined to the workspace before touching
+ * disk. A picture is the exception (`readImage`).
  *
  * The workspace's rooted view (`WorkspaceFs`) refuses a path that leaves the
  * root lexically; the real paths of the root and the target then keep a
@@ -13,7 +14,7 @@
  */
 
 // Node imports
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
@@ -226,24 +227,33 @@ const IMAGE_TYPES: Readonly<Record<string, string>> = Object.freeze({
   '.svg': 'image/svg+xml',
 });
 
-/** A picture inside the project, as an address an `<img>` draws: the
- *  surface cannot read the file, and its content policy loads no other. */
+/**
+ * A picture a message names, as an address an `<img>` draws: the surface
+ * cannot read the file, and its content policy loads no other. A relative
+ * path is the project's; an absolute one may lie anywhere, since a script
+ * often leaves a plot in a temporary folder. The bytes go only to the
+ * person's own window, and the type is read off the real path, so a link
+ * named like a picture cannot show another kind of file.
+ */
 const readImage = Effect.fn('workspaceFileRequest.readImage')(function* (
   target: string,
 ) {
-  const mimeType = IMAGE_TYPES[extname(target).toLowerCase()];
+  const fs = yield* FileSystem.FileSystem;
+  const named = isAbsolute(target)
+    ? target
+    : yield* (yield* WorkspaceFs).resolve(target).pipe(atBoundary);
+  const absolutePath = yield* fs
+    .realPath(named)
+    .pipe(
+      Effect.catchIf(meansAbsent, () =>
+        Effect.fail(new Rejected({ reason: `${target} does not exist.` })),
+      ),
+    );
+  const mimeType = IMAGE_TYPES[extname(absolutePath).toLowerCase()];
   if (mimeType === undefined)
     return yield* new Rejected({
-      reason: `${basename(target)} is not a picture that can be shown here.`,
+      reason: `${basename(absolutePath)} is not a picture that can be shown here.`,
     });
-  const fs = yield* FileSystem.FileSystem;
-  const absolutePath = yield* resolveExisting(target).pipe(
-    Effect.catchIf(meansAbsent, () =>
-      Effect.fail(
-        new Rejected({ reason: `${target} is not in the project folder.` }),
-      ),
-    ),
-  );
   const bytes = yield* fs.readFile(absolutePath);
   return {
     kind: 'image',
