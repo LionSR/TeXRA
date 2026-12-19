@@ -194,11 +194,6 @@ export const DeltaEventSchema = Schema.Struct({
 });
 
 /** What every socket frame carries: its event type and lane. */
-export const WebSocketEnvelopeSchema = Schema.Struct({
-  type: Schema.String,
-  // This acquisition owns the implicit lane, not a multiplexed connection.
-  stream_id: Schema.optional(Schema.Never),
-});
 // An error event in the stream's own sequence, with no HTTP status.
 const SequencedWebSocketErrorSchema = Schema.Struct({
   type: Schema.Literal('error'),
