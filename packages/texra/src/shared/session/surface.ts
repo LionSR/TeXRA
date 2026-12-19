@@ -134,18 +134,16 @@ export function shownRun(surface: Pick<Surface, 'shown'>): RunId | null {
   return surface.shown._tag === 'Run' ? surface.shown.runId : null;
 }
 
-/** An image of a follow-up: the `[fileName]` chip its text carries and
- *  what the send attaches: the file the host saved it to (null until
- *  then), or, in a fork's composer, the media the store already holds. */
-interface DraftImage {
-  readonly fileName: string;
-  /** The exact reference in the draft text, independent of the stored name. */
-  readonly chip: string;
-  readonly media: string | typeof StoredMediaSchema.Type | null;
-  /** The picture as a data URL, for the composer to show while this view
-   *  lives. Only a paste has one: a fork's stored media does not. */
-  readonly preview?: string;
-}
+/** A pasted image has a local preview while the host saves its file.
+ *  A fork already holds the stored bytes by address. */
+type DraftImage =
+  | {
+      readonly name: string;
+      readonly reference: string;
+      readonly path: string | null;
+      readonly preview: string;
+    }
+  | (typeof StoredMediaSchema.Type & { readonly reference: string });
 
 /** A follow-up in progress for one stream. Only `text` persists. */
 export interface FollowUpDraft {
@@ -509,7 +507,8 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
  */
 export function canSendFollowUp(run: RunView, draft: FollowUpDraft): boolean {
   if (!acceptsFollowUp(run)) return false;
-  if (draft.images.some((image) => image.media === null)) return false;
+  if (draft.images.some((image) => 'path' in image && image.path === null))
+    return false;
   return draft.text.trim() !== '' || draft.images.length > 0;
 }
 

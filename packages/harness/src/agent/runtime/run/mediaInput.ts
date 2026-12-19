@@ -29,7 +29,7 @@ import {
   type ToolResultPayload,
 } from '@shared/schemas';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import { Rejected } from '@shared/session/runtimeRequest';
+import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
 import { ensureError } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
@@ -270,7 +270,9 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
  */
 export const attachedMedia = Effect.fn('mediaInput.attached')(
   function* (
-    entries: readonly (string | StoredMedia)[],
+    entries: NonNullable<
+      Extract<RuntimeCommand, { kind: 'followUp.send' }>['media']
+    >,
     roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   ): Effect.fn.Return<
     { readonly media?: StoredMedia[]; readonly blobs?: DraftBlob[] },
@@ -288,15 +290,15 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
     const media = yield* Effect.forEach(
       entries,
       Effect.fnUntraced(function* (entry) {
-        if (typeof entry !== 'string') {
+        if ('digest' in entry) {
           blobs.link(entry.digest);
           return entry;
         }
         const path = yield* Effect.try({
-          try: () => pathToLocationIn(roots.workspace, entry).absolutePath,
+          try: () => pathToLocationIn(roots.workspace, entry.path).absolutePath,
           catch: (cause) =>
             new MediaConversionFailed({
-              message: `${entry}: ${ensureError(cause).message}`,
+              message: `${entry.path}: ${ensureError(cause).message}`,
               cause,
             }),
         });
@@ -316,11 +318,12 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
             ))
         )
           return yield* new MediaConversionFailed({
-            message: `Unsupported media file: ${entry}`,
+            message: `Unsupported media file: ${entry.path}`,
           });
         const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
         return {
           name: getBasename(path),
+          reference: entry.reference,
           mimeType,
           digest: blobs.store(base64),
         };

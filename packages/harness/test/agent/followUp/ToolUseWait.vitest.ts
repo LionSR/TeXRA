@@ -275,17 +275,18 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const file = path.join(os.tmpdir(), `texra-${generateRunId()}.png`);
           writeFileSync(file, Buffer.from(PIXEL, 'base64'));
           const attached = yield* attachedMedia(
-            [file],
+            [{ path: file, reference: '[Image #2]' }],
             Context.get(session, SessionRoots),
           ).pipe(
             Effect.provide(Layer.merge(nodePlatformLayer, nodeSpawnerLayer)),
           );
           rmSync(file);
+          expect(attached.media?.[0]?.reference).toBe('[Image #2]');
           const inbox = Context.get(session, Inbox);
           yield* holdTestRun(session, runId);
           yield* inbox
             .submit(runId, {
-              text: 'see the pixel',
+              text: 'see the pixel [Image #2]',
               from: { kind: 'user' },
               ...attached,
             })
@@ -319,7 +320,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             {
               role: 'user',
               content: [
-                { kind: 'text', text: 'see the pixel' },
+                { kind: 'text', text: 'see the pixel [Image #2]' },
                 { kind: 'image', mimeType: 'image/png', digest },
               ],
             },

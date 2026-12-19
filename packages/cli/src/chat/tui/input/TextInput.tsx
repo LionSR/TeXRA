@@ -63,7 +63,7 @@ interface TextInputProps {
   /** Ctrl-V image paste: the OS-clipboard probe, the pastes it runs among
    *  (which a submit waits for), and where a failure is reported. */
   readonly onImagePaste?: {
-    readonly hasImage: (id: number) => boolean;
+    readonly hasImage: (reference: string) => boolean;
     /** The probe as a program: it yields the chip text to insert (e.g.
      *  `[Image #1]`), or null when there is no image on the clipboard. This
      *  input owns the one run, under the timeout below. */

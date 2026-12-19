@@ -95,7 +95,15 @@ export const RuntimeCommandSchema = Schema.Union([
     /** What the message attaches: a file (a pasted image's), read and
      *  stored once here, or media the store already holds (a fork's). */
     media: Schema.optional(
-      Schema.Array(Schema.Union([Schema.String, StoredMediaSchema])),
+      Schema.Array(
+        Schema.Union([
+          Schema.Struct({
+            path: Schema.NonEmptyString,
+            reference: StoredMediaSchema.fields.reference,
+          }),
+          StoredMediaSchema,
+        ]),
+      ),
     ),
     /** `turn`: the run reads the message when its current turn ends, not
      *  at the turn's next model request. Absent: at the next request. */

@@ -1,14 +1,11 @@
 // The chat's draft: what the input shows, the content behind its chips, and
 // the skills activated for the next message, as one immutable value the chat
 // holds in a `SubscriptionRef`. A message is this value from the input to the
-// session, and a message the session does not take comes back as the same
-// value, so nothing is re-parsed on the way back.
+// session. An unaccepted message comes back with its attachments.
 //
-// Collapsing large pastes and pasted images into compact
-// `[Pasted text #N +M lines]` (`+1 line`) / `[Image #N]` chips keeps the draft readable.
-// The full content lives in the draft, keyed by a per-draft id, and is spliced
-// back in where the message is sent. Text and image chips share one `#N` id
-// space so the counter never collides (mirrors Claude Code).
+// The field shows large pastes and pictures as short labels. Each label is
+// local to its draft until the content is expanded or two drafts are joined.
+// A literal in either draft, even inside pasted text, keeps its spelling.
 //
 // Only the interactive input makes chips; the headless (`texra run` /
 // `--print`) path has no input and never creates a placeholder, so piped
@@ -39,35 +36,18 @@ interface PastedImageEntry {
 
 type DraftAttachment = PastedTextEntry | PastedImageEntry;
 
-/**
- * Matches the chips the input collapses pastes/attachments into. The optional
- * `+M lines` is non-capturing — only the id matters for lookup.
- */
-const CHIP_RE = /\[(?:Pasted text|Image) #(\d+)(?: \+\d+ lines?)?\]/g;
+/** A label only refers to the attachment that supplied that exact text. */
+const CHIP_RE = /\[(?:Pasted text #\d+(?: \+\d+ lines?)?|Image #\d+)\]/g;
 
 function isInlineWhitespace(char: string | undefined): boolean {
   return char === ' ' || char === '\t';
 }
 
-function removeChipRange(input: string, start: number, end: number): string {
-  const removeFollowingSpace =
-    isInlineWhitespace(input[start - 1]) && isInlineWhitespace(input[end]);
-  const removePrecedingSpace =
-    isInlineWhitespace(input[start - 1]) &&
-    (input[end] === undefined || input[end] === '\n' || input[end] === '\r');
-  if (removePrecedingSpace) {
-    return input.slice(0, start - 1) + input.slice(end);
-  }
-  return (
-    input.slice(0, start) + input.slice(removeFollowingSpace ? end + 1 : end)
-  );
-}
-
 export interface InputDraft {
   /** What the input shows, chips included. */
   readonly text: string;
-  /** The content behind each chip, by chip id. */
-  readonly attachments: ReadonlyMap<number, DraftAttachment>;
+  /** The content behind each chip. */
+  readonly attachments: ReadonlyMap<string, DraftAttachment>;
   readonly nextId: number;
   /** Skills activated for the next message, by name. */
   readonly skills: readonly string[];
@@ -80,23 +60,76 @@ export const EMPTY_DRAFT: InputDraft = Object.freeze({
   skills: Object.freeze([]),
 });
 
-/** The draft with `text` typed. An emptied draft holds no chip, so it drops
- *  them; its skills stay for the next message. */
+/** Deleting the last occurrence releases the attachment. Typing its label
+ *  again must never bring back a file the user removed. */
 export function withText(draft: InputDraft, text: string): InputDraft {
   if (text === draft.text) return draft;
-  return text === ''
-    ? { ...EMPTY_DRAFT, skills: draft.skills }
-    : { ...draft, text };
+  if (text === '') return { ...EMPTY_DRAFT, skills: draft.skills };
+  if (draft.attachments.size === 0 || text.startsWith(draft.text))
+    return { ...draft, text };
+  const visible = new Set(text.match(CHIP_RE));
+  const attachments = new Map(draft.attachments);
+  for (const label of attachments.keys())
+    if (!visible.has(label)) attachments.delete(label);
+  return { ...draft, text, attachments };
+}
+
+// Reserve literal labels before assigning any file. Text inside a long paste
+// is literal, even if it happens to contain another attachment's label.
+function literalLabels(drafts: readonly InputDraft[]) {
+  const reserved = new Set<string>();
+  for (const draft of drafts) {
+    for (const label of new Set(draft.text.match(CHIP_RE))) {
+      const entry = draft.attachments.get(label);
+      if (!entry) reserved.add(label);
+      else if (entry.kind === 'text') {
+        for (const literal of entry.content.match(CHIP_RE) ?? [])
+          reserved.add(literal);
+      }
+    }
+  }
+  return reserved;
 }
 
 function withAttachment(
   draft: InputDraft,
   attachment: DraftAttachment,
-): { readonly draft: InputDraft; readonly id: number } {
-  const id = draft.nextId;
+  label: (id: number) => string,
+) {
+  const reserved = literalLabels([draft]);
+  let nextId = draft.nextId;
+  let chip = label(nextId++);
+  while (reserved.has(chip)) chip = label(nextId++);
   const attachments = new Map(draft.attachments);
-  attachments.set(id, attachment);
-  return { draft: { ...draft, attachments, nextId: id + 1 }, id };
+  attachments.set(chip, attachment);
+  return { draft: { ...draft, attachments, nextId }, chip };
+}
+
+// Keep the current labels unless a literal needs one. A returned message
+// continues the same count, using one new label per distinct attachment.
+function bindAttachments(current: InputDraft, ...returned: InputDraft[]) {
+  const drafts = [current, ...returned];
+  const reserved = literalLabels(drafts);
+  const attachments = new Map<string, DraftAttachment>();
+  let nextId = current.nextId;
+  const parts = drafts.map((draft, index) => {
+    const bound = new Map<string, string>();
+    return draft.text.replaceAll(CHIP_RE, (label) => {
+      const entry = draft.attachments.get(label);
+      if (!entry) return label;
+      const previous = bound.get(label);
+      if (previous) return previous;
+      let target = label;
+      if (index > 0 || reserved.has(label)) {
+        do target = label.replace(/#\d+/, `#${nextId++}`);
+        while (reserved.has(target));
+      }
+      attachments.set(target, entry);
+      bound.set(label, target);
+      return target;
+    });
+  });
+  return { text: parts.filter(Boolean).join('\n'), attachments, nextId };
 }
 
 /** Collapse large pastes. Short ones go straight into the draft. */
@@ -112,14 +145,13 @@ export function withPastedText(
     numLines <= PASTE_MAX_INLINE_LINES
   )
     return undefined;
-  const next = withAttachment(draft, { kind: 'text', content });
-  return {
-    draft: next.draft,
-    chip:
-      numLines === 0
-        ? `[Pasted text #${next.id}]`
-        : `[Pasted text #${next.id} +${formatResultCount(numLines, 'line')}]`,
-  };
+  const extra =
+    numLines === 0 ? '' : ` +${formatResultCount(numLines, 'line')}`;
+  return withAttachment(
+    draft,
+    { kind: 'text', content },
+    (id) => `[Pasted text #${id}${extra}]`,
+  );
 }
 
 /** Keep a pasted image; returns the draft and the chip to insert in its text. */
@@ -127,8 +159,7 @@ export function withPastedImage(
   draft: InputDraft,
   path: string,
 ): { readonly draft: InputDraft; readonly chip: string } {
-  const next = withAttachment(draft, { kind: 'image', path });
-  return { draft: next.draft, chip: imageChip(next.id) };
+  return withAttachment(draft, { kind: 'image', path }, imageChip);
 }
 
 /** The skill activated for the next message, replacing one of its name;
@@ -147,7 +178,10 @@ export function withSkill(draft: InputDraft, skill: string): InputDraft {
 export interface SubmittedDraft {
   readonly draft: InputDraft;
   readonly line: string;
-  readonly mediaFiles: readonly string[];
+  readonly media: readonly {
+    readonly path: string;
+    readonly reference: string;
+  }[];
 }
 
 /** Resolve pasted content once on submit. Only the original draft names
@@ -157,62 +191,60 @@ export function resolveDraft(draft: InputDraft): {
   readonly message: SubmittedDraft;
   readonly historyText: string;
 } {
-  const images = new Map<number, string>();
-  const ranges: Array<{ start: number; end: number }> = [];
-  const expand = (text: string): string =>
-    text
-      .replaceAll(CHIP_RE, (chip, id: string, start: number) => {
-        const entry = draft.attachments.get(Number(id));
-        if (entry?.kind === 'image' && text === draft.text) {
-          images.set(Number(id), entry.path);
-          ranges.push({ start, end: start + chip.length });
-        }
-        return entry?.kind === 'text' ? entry.content : chip;
-      })
-      .trim();
-  const line =
-    draft.attachments.size > 0 ? expand(draft.text) : draft.text.trim();
-  let history = draft.text;
-  for (const { start, end } of ranges.toReversed()) {
-    history = removeChipRange(history, start, end);
+  if (draft.attachments.size === 0) {
+    const line = draft.text.trim();
+    return { message: { draft, line, media: [] }, historyText: line };
   }
+  const { text, attachments } = bindAttachments(draft);
+  const media = [];
+  for (const [reference, entry] of attachments) {
+    if (entry.kind === 'image') media.push({ path: entry.path, reference });
+  }
+  const expand = (value: string) =>
+    value.replaceAll(CHIP_RE, (label) => {
+      const entry = attachments.get(label);
+      return entry?.kind === 'text' ? entry.content : label;
+    });
+  const line = expand(text).trim();
+  const message = { draft, line, media };
+  if (media.length === 0) return { message, historyText: line };
+
+  // Keep the gaps between image references. Working from the right tells
+  // us whether removing a group of images leaves a space at the line end.
+  const gaps: string[] = [];
+  let end = text.length;
+  for (const match of [...text.matchAll(CHIP_RE)].toReversed()) {
+    const [label] = match;
+    if (attachments.get(label)?.kind !== 'image') continue;
+    const gap = text.slice(match.index + label.length, end);
+    if (gap) gaps.push(gap);
+    end = match.index;
+    if (!isInlineWhitespace(text[end - 1])) continue;
+    const right = gaps.at(-1);
+    if (!right || right[0] === '\n' || right[0] === '\r') end--;
+    else if (isInlineWhitespace(right[0])) {
+      gaps.pop();
+      if (right.length > 1) gaps.push(right.slice(1));
+    }
+  }
+  gaps.push(text.slice(0, end));
+  // Two fragments that meet where a picture was cannot name a new paste.
   return {
-    message: { draft, line, mediaFiles: [...images.values()] },
-    historyText: images.size > 0 ? expand(history) : line,
+    message,
+    historyText: gaps.toReversed().map(expand).join('').trim(),
   };
 }
 
 /**
- * A message the session did not take, back in the input: its text below
- * whatever was typed since, its chips renumbered into the current draft's id
- * space, and its skills activated again unless one of the same name was
- * activated since, the latest `ACTIVATED_SKILLS_MAX` kept.
+ * Restore a rejected message below whatever was typed since. Keep skills
+ * activated since submission first, up to the limit for one message.
  */
 export function restoreDraft(
   current: InputDraft,
   returned: InputDraft,
 ): InputDraft {
-  let attachments: Map<number, DraftAttachment> | undefined;
-  const renumbered = new Map<number, number>();
-  let nextId = current.nextId;
-  const text = returned.text.replaceAll(CHIP_RE, (chip, id: string) => {
-    const source = Number(id);
-    const entry = returned.attachments.get(source);
-    if (!entry) return chip;
-    let target = renumbered.get(source);
-    if (target === undefined) {
-      target = nextId++;
-      attachments ??= new Map(current.attachments);
-      attachments.set(target, entry);
-      renumbered.set(source, target);
-    }
-    return chip.replace(`#${id}`, `#${target}`);
-  });
   return {
-    attachments: attachments ?? current.attachments,
-    nextId,
-    text:
-      current.text && text ? `${current.text}\n${text}` : current.text || text,
+    ...bindAttachments(current, returned),
     skills: [
       ...current.skills,
       ...Arr.difference(returned.skills, current.skills),

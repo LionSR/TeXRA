@@ -130,39 +130,45 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     () => SubscriptionRef.getUnsafe(draftRef),
     [draftRef],
   );
+  // Only the unsent draft owns its attachments. History entries are text,
+  // even when one happens to spell the same label as the unsent draft.
+  const historyBrowseRef = useRef<
+    { index: number; savedDraft: InputDraft; applied: InputDraft } | undefined
+  >(undefined);
   const writeDraft = useCallback(
-    (next: InputDraft) => mount.sync(SubscriptionRef.set(draftRef, next)),
+    (next: InputDraft) => {
+      historyBrowseRef.current = undefined;
+      mount.sync(SubscriptionRef.set(draftRef, next));
+    },
     [draftRef, mount],
   );
-  // ↑/↓ history browsing (shell-style). `index` walks the persisted entries,
-  // `savedDraft` restores whatever was typed before browsing began, and
-  // `applied` detects edits to a recalled entry, which end the browse.
-  const historyBrowseRef = useRef<
-    { index: number; savedDraft: string; applied: string } | undefined
-  >(undefined);
   const setValue = useCallback(
-    (next: string) => {
-      if (next !== historyBrowseRef.current?.applied) {
-        historyBrowseRef.current = undefined;
-      }
-      writeDraft(withText(readDraft(), next));
+    (next: string) => writeDraft(withText(readDraft(), next)),
+    [readDraft, writeDraft],
+  );
+  const replaceDraft = useCallback(
+    (text: string) => {
+      const next = { ...EMPTY_DRAFT, text, skills: readDraft().skills };
+      writeDraft(next);
+      return next;
     },
     [readDraft, writeDraft],
   );
   const browseHistory = useCallback(
     (direction: -1 | 1) => {
-      const browse = historyBrowseRef.current;
+      const current = readDraft();
+      const previous = historyBrowseRef.current;
+      const browse = previous?.applied === current ? previous : undefined;
       if (!browse && direction === 1) return;
       const index = (browse?.index ?? history.length()) + direction;
       if (index < 0) return;
-      const savedDraft = browse?.savedDraft ?? readDraft().text;
-      // Walking ↓ past the newest entry restores the pre-browse draft.
+      const savedDraft = browse?.savedDraft ?? current;
       const entry = history.at(index);
-      historyBrowseRef.current =
-        entry === undefined ? undefined : { index, savedDraft, applied: entry };
-      writeDraft(withText(readDraft(), entry ?? savedDraft));
+      if (entry === undefined) return writeDraft(savedDraft);
+      const applied = replaceDraft(entry);
+      historyBrowseRef.current = { index, savedDraft, applied };
     },
-    [history, readDraft, writeDraft],
+    [history, readDraft, replaceDraft, writeDraft],
   );
   const imagePasteQueue = useImagePastes(mount);
 
@@ -184,11 +190,6 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     },
     [],
   );
-  const replaceDraft = useCallback(
-    (next: string) =>
-      writeDraft({ ...EMPTY_DRAFT, text: next, skills: readDraft().skills }),
-    [readDraft, writeDraft],
-  );
   const transformPaste = useCallback(
     (text: string): string => {
       const pasted = withPastedText(readDraft(), text);
@@ -201,8 +202,8 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   const onImagePaste = useMemo(
     () => ({
       pastes: imagePasteQueue,
-      hasImage: (id: number) =>
-        readDraft().attachments.get(id)?.kind === 'image',
+      hasImage: (reference: string) =>
+        readDraft().attachments.get(reference)?.kind === 'image',
       probe: () =>
         Effect.map(attachClipboardImage(roots), (result): string | null => {
           if (!result.ok) {

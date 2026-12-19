@@ -34,11 +34,6 @@ export function getExtensionFromMimeType(mimeType: string): string {
   return IMAGE_MIME_TYPES[mimeType] || mimeType.split('/')[1] || 'png';
 }
 
-export interface ExtractedClipboardImage {
-  readonly fileName: string;
-  readonly base64: string;
-}
-
 /** Image files present on a paste event, paired with their MIME type. */
 export function clipboardImageFiles(
   event: ClipboardEvent,

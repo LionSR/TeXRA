@@ -438,8 +438,8 @@ export function createSessionSurfaces(
           runId: origin,
           patch: {
             images: draft.images.map((image) =>
-              image.fileName === request.fileName
-                ? { ...image, media: outcome.path }
+              'path' in image && image.name === request.fileName
+                ? { ...image, path: outcome.path }
                 : image,
             ),
           },
@@ -654,9 +654,12 @@ export function createSessionSurfaces(
       // follow-up, however the send was reached.
       if (!historyId || !run || !canSendFollowUp(run, draft)) return;
       const text = draft.text.trim();
-      const media = draft.images.flatMap((image) =>
-        image.media === null ? [] : [image.media],
-      );
+      const media = [];
+      for (const image of draft.images) {
+        if ('digest' in image) media.push(image);
+        else if (image.path !== null)
+          media.push({ path: image.path, reference: image.reference });
+      }
       runtimeRequestFor(entry, {
         kind: 'followUp.send',
         runId,

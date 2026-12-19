@@ -3,22 +3,22 @@ import { describe, expect, it } from 'vitest';
 import {
   deleteImageChip,
   imageChips,
+  nextImageNumber,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 
 describe('pasted image chips', () => {
   it('recovers the order of distinct references even with gaps in numbering', () => {
-    const { chips, next } = imageChips(
-      'see [Image #3], [Image #2] and [Image #3]',
-    );
+    const chips = imageChips('see [Image #3], [Image #2] and [Image #3]');
     expect([...chips]).toEqual(['[Image #3]', '[Image #2]']);
-    expect(next).toBe(4);
-    expect(imageChips('[Paste 2 · 10 lines]').next).toBe(1);
+    expect(nextImageNumber(chips, 2)).toBe(4);
+    expect(nextImageNumber(chips, 1)).toBe(1);
   });
 
   it('finds the chip beside the caret and renumbers the rest', () => {
     const text = 'see [Image #1] and [Image #2]';
-    const hasImage = (id: number) => id === 1 || id === 2;
+    const hasImage = (label: string) =>
+      label === '[Image #1]' || label === '[Image #2]';
     expect(deleteImageChip(text, 14, 'backward', hasImage)).toEqual({
       value: 'see  and [Image #2]',
       cursor: 4,
@@ -32,33 +32,32 @@ describe('pasted image chips', () => {
       cursor: 0,
     });
     const images = [
-      { fileName: 'a.png', chip: '[Image #1]' },
-      { fileName: 'b.png', chip: '[Image #2]' },
+      { name: 'a.png', reference: '[Image #1]' },
+      { name: 'b.png', reference: '[Image #2]' },
     ];
-    const next = renumberImageChips('see [Image #2]', images, 4);
-    expect(next.text).toBe('see [Image #1]');
-    expect(next.cursor).toBe(4);
-    expect(next.images).toEqual([{ fileName: 'b.png', chip: '[Image #1]' }]);
-    const reordered = renumberImageChips(
-      'see [Image #10] then [Image #1] then [Image #10]',
-      [images[0], { fileName: 'b.png', chip: '[Image #10]' }],
-      'see [Image #10]'.length,
-    );
-    expect(reordered.cursor).toBe('see [Image #1]'.length);
-    expect(reordered.text).toBe(
+    const next = renumberImageChips('see [Image #2]', images);
+    expect(next.rewrite('see [Image #2]')).toBe('see [Image #1]');
+    expect(next.images).toEqual([{ name: 'b.png', reference: '[Image #1]' }]);
+    const full = 'see [Image #10] then [Image #1] then [Image #10]';
+    const reordered = renumberImageChips(full, [
+      images[0],
+      { name: 'b.png', reference: '[Image #10]' },
+    ]);
+    expect(reordered.rewrite('see [Image #10]')).toBe('see [Image #1]');
+    expect(reordered.rewrite(full)).toBe(
       'see [Image #1] then [Image #2] then [Image #1]',
     );
     expect(reordered.images).toEqual([
-      { fileName: 'b.png', chip: '[Image #1]' },
-      { fileName: 'a.png', chip: '[Image #2]' },
+      { name: 'b.png', reference: '[Image #1]' },
+      { name: 'a.png', reference: '[Image #2]' },
     ]);
   });
 
   it('keeps a named attachment when a numbered image is removed', () => {
-    const named = { fileName: 'figure.png', chip: '[figure.png]' };
-    const pasted = { fileName: 'b.png', chip: '[Image #2]' };
-    expect(
-      renumberImageChips('[figure.png]', [named, pasted], 0).images,
-    ).toEqual([named]);
+    const named = { name: 'figure.png', reference: '[figure.png]' };
+    const pasted = { name: 'b.png', reference: '[Image #2]' };
+    expect(renumberImageChips('[figure.png]', [named, pasted]).images).toEqual([
+      named,
+    ]);
   });
 });
