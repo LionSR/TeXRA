@@ -22,10 +22,6 @@ import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
-// A native sheet can reveal even an offscreen parent. Without a display,
-// record notices and leave every question unanswered, including defaults.
-const native = DESKTOP_HEADLESS ? undefined : dialog;
-
 /** The project as the title where the platform draws one, and as a line of
  *  detail on macOS, which draws none. */
 function inProject(project: string | undefined, detail?: string) {
@@ -66,7 +62,9 @@ export function choose<T>(
   parent: BrowserWindow | undefined,
   box: MessageBox<T>,
 ): Effect.Effect<T | undefined, HostFailed> {
-  if (!native) {
+  // A notification can open a native sheet and reveal its hidden parent.
+  // Log the message without selecting a button or recording sign-in details.
+  if (DESKTOP_HEADLESS) {
     const log =
       box.type === 'error'
         ? Effect.logError
@@ -99,8 +97,8 @@ export function choose<T>(
         BrowserWindow.getFocusedWindow() ??
         BrowserWindow.getAllWindows().find((open) => !open.isDestroyed());
       return window
-        ? native.showMessageBox(window, options)
-        : native.showMessageBox(options);
+        ? dialog.showMessageBox(window, options)
+        : dialog.showMessageBox(options);
     },
     `A desktop ${box.type} dialog could not be shown`,
   ).pipe(Effect.map(({ response }) => choices[response]?.value));
@@ -136,15 +134,13 @@ export function createDesktopDialogs(
   spawn: DesktopSpawn,
 ) {
   const open = (options: OpenDialogOptions) =>
-    native
-      ? fromHost('dialog.showOpenDialog', () =>
-          native.showOpenDialog(window, options),
-        ).pipe(
-          Effect.map(({ canceled, filePaths }) =>
-            canceled ? undefined : filePaths,
-          ),
-        )
-      : Effect.succeed(undefined);
+    fromHost('dialog.showOpenDialog', () =>
+      dialog.showOpenDialog(window, options),
+    ).pipe(
+      Effect.map(({ canceled, filePaths }) =>
+        canceled ? undefined : filePaths,
+      ),
+    );
 
   /** A message box nobody answers or waits for, held by the window; once
    *  the window's scope has closed a notice starts nothing. */
@@ -158,7 +154,8 @@ export function createDesktopDialogs(
     notify,
     /** Closing the window is synchronous and must never discard by default. */
     confirmDiscard: (): boolean =>
-      native?.showMessageBoxSync(window, {
+      !DESKTOP_HEADLESS &&
+      dialog.showMessageBoxSync(window, {
         type: 'warning',
         buttons: [DISCARD_CHANGES_COPY.keep, DISCARD_CHANGES_COPY.discard],
         defaultId: 0,
@@ -181,22 +178,18 @@ export function createDesktopDialogs(
         })),
         properties: ['openFile', 'multiSelections'],
       })) satisfies OpenFilesDialog,
-    pickLogPath: native
-      ? fromHost(
-          'dialog.showSaveDialog',
-          () =>
-            native.showSaveDialog(window, {
-              title: 'Export TeXRA Desktop Log',
-              defaultPath: 'texra-desktop-log.txt',
-              filters: [{ name: 'Text Logs', extensions: ['txt', 'log'] }],
-            }),
-          'The save dialog could not be shown',
-        ).pipe(
-          Effect.map(({ canceled, filePath }) =>
-            canceled ? undefined : filePath,
-          ),
-        )
-      : Effect.succeed(undefined),
+    pickLogPath: fromHost(
+      'dialog.showSaveDialog',
+      () =>
+        dialog.showSaveDialog(window, {
+          title: 'Export TeXRA Desktop Log',
+          defaultPath: 'texra-desktop-log.txt',
+          filters: [{ name: 'Text Logs', extensions: ['txt', 'log'] }],
+        }),
+      'The save dialog could not be shown',
+    ).pipe(
+      Effect.map(({ canceled, filePath }) => (canceled ? undefined : filePath)),
+    ),
     confirm: (question: ConfirmQuestion): Effect.Effect<boolean, HostFailed> =>
       choose(window, {
         type: 'warning',
