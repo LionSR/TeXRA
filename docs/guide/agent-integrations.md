@@ -72,9 +72,12 @@ Providers, MCP servers, and custom instructions come from Codex's own `~/.codex/
 Codex can take several turns to finish a goal in one call. The transcript
 shows each turn. The calling agent receives the last turn's response and
 the total token counts. To continue the same session, it calls `codex`
-again with the returned `thread_id`. The thread stays busy until the call
-finishes. If Codex reports a failure, the error includes the thread ID
-when available. Completed turns still count toward usage.
+again with the returned `thread_id`. While that call runs, TeXRA rejects
+other calls that name the same thread in the same project session.
+
+If Codex reports a failure, the error includes the thread ID when
+available. Earlier turns still count toward usage, even if a later turn
+reports invalid token counts.
 
 ## Claude Code
 

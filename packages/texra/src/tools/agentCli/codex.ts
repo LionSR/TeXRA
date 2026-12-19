@@ -17,7 +17,7 @@
  */
 
 // Third-party imports
-import { Clock, Effect, Schema } from 'effect';
+import { Clock, Effect, Result, Schema } from 'effect';
 
 // Local imports
 import {
@@ -34,9 +34,9 @@ import {
   formatCompactDuration,
   getBasename,
   MESSAGE_TYPES,
+  NonNegativeIntSchema,
   previewLabel,
   type McpToolOutput,
-  type TokenUsageStats,
   type ToolCallStatus,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
@@ -69,7 +69,6 @@ import type {
   ThreadItem,
   ThreadOptions,
   ThreadStartedEvent,
-  Usage,
 } from '@openai/codex-sdk';
 
 // ============================================================================
@@ -354,19 +353,17 @@ function buildCodexLiveToolLog(
   }
 }
 
-/** A Codex turn's spend in the one usage shape. The SDK reports no cost. */
-function codexTurnUsage(usage: Usage): TokenUsageStats {
-  return {
-    inputTokens: usage.input_tokens,
-    outputTokens: usage.output_tokens,
-    cost: 0,
-    cacheWriteTokens: usage.cache_write_input_tokens,
-    reasoningTokens: usage.reasoning_output_tokens,
-    // The SDK passes the CLI's usage through unchecked, so a count it types
-    // as a number can be absent. Leave the cache read split out in that case.
-    ...cacheReadSplit(usage.input_tokens, usage.cached_input_tokens ?? null),
-  };
-}
+// The SDK parses the installed CLI's JSON without checking the counts.
+// Reject a malformed charge before it reaches the session publisher.
+const decodeCodexUsage = Schema.decodeUnknownResult(
+  Schema.Struct({
+    input_tokens: NonNegativeIntSchema,
+    output_tokens: NonNegativeIntSchema,
+    cached_input_tokens: Schema.optional(NonNegativeIntSchema),
+    cache_write_input_tokens: Schema.optional(NonNegativeIntSchema),
+    reasoning_output_tokens: Schema.optional(NonNegativeIntSchema),
+  }),
+);
 
 const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   thread: Thread,
@@ -449,15 +446,32 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
             else if (completed) logCodexItem(item, turn, logger);
             break;
           }
-          case 'turn.completed':
+          case 'turn.completed': {
             if (!active)
               return failed('Codex completed a turn it had not started.');
+            const counts = decodeCodexUsage(event.usage);
+            if (Result.isFailure(counts))
+              return failed(
+                `Invalid Codex turn usage. ${counts.failure.message}`,
+              );
+            const usage = counts.success;
             closeTurn('completed');
             result = turn.finish({
-              usage: codexTurnUsage(event.usage),
+              usage: {
+                inputTokens: usage.input_tokens,
+                outputTokens: usage.output_tokens,
+                cost: 0, // The SDK reports no cost.
+                cacheWriteTokens: usage.cache_write_input_tokens,
+                reasoningTokens: usage.reasoning_output_tokens,
+                ...cacheReadSplit(
+                  usage.input_tokens,
+                  usage.cached_input_tokens ?? null,
+                ),
+              },
               thread: namedThread(thread.id),
             });
             break;
+          }
           case 'turn.failed':
             return failed(event.error.message ?? 'Codex turn failed');
           case 'error':
