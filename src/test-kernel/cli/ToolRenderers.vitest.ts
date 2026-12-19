@@ -66,6 +66,18 @@ describe('CLI tool display lines', () => {
     expect(lines.join('\n')).not.toContain(':5-5');
   });
 
+  it('shows a script card by its title, keeping its source in the reader', () => {
+    const entry = toolUse('script', {
+      code: 'const answer = 42;\nreturn answer;',
+      title: 'Compute answer',
+    });
+    const preview = toolUseDisplayLines(entry).join('\n');
+    expect(preview).toContain('Compute answer');
+    expect(preview).not.toContain('const answer = 42');
+    const reader = toolUseDisplayLines(entry, { mode: 'reader' }).join('\n');
+    expect(reader).toContain('const answer = 42');
+  });
+
   it("does not paint the user's own rejection as an error", () => {
     const [header] = toolUseStyledLines(
       toolUse(

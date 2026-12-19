@@ -8,7 +8,7 @@ import type { ConversationRows } from '../state/transcript';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import { LiveTranscriptEntry } from './TranscriptEntry';
 import {
-  isRenderableTranscriptEntry,
+  isConversationTranscriptEntry,
   scrollbackEnd,
 } from './transcriptEntries';
 import {
@@ -32,7 +32,7 @@ export const ConversationPane = memo(function ConversationPane({
   let remaining = Number.isFinite(maxRows) ? maxRows : 0;
   for (let i = transcript.length - 1; i >= from && remaining > 0; i -= 1) {
     const entry = transcript.rowAt(i);
-    if (!isRenderableTranscriptEntry(entry)) continue;
+    if (!isConversationTranscriptEntry(entry)) continue;
     // A failed layout uses the one line its boundary will print. Unwrap
     // inside the boundary so it reports the original error.
     const layout = Result.try(() =>

@@ -231,13 +231,19 @@ function sectionLines(section: ToolSection, elide: boolean): readonly string[] {
  *    dump's `command` is a sub-command name (`list`), never worth a block.
  *
  * A file body (`file` language), a script, and every labeled section
- * carry content of their own and always paint.
+ * carry content of their own and always paint. The exception is a script's
+ * own source: the card names its title and shows its returned value, while
+ * the source stays in the Ctrl-T reader (the reader mode), as on the other
+ * hosts, whose script card is collapsed until opened.
  */
 function isHeaderRedundantSection(
   section: ToolSection,
   headerPreview: string,
   isBashKind: boolean,
+  hidesScriptSource: boolean,
 ): boolean {
+  if (hidesScriptSource && section.kind === 'code' && section.label === '')
+    return true;
   if (!headerPreview) return false;
   if (section.kind === 'file') {
     return section.startLine === undefined && section.endLine === undefined;
@@ -304,7 +310,12 @@ function buildStyledLines(
   const statusColor = TONE_PAINT[toolRowLook(model).tone].color;
 
   const sectionRows = model.sections.flatMap((section) =>
-    isHeaderRedundantSection(section, headerPreview, isBashKind)
+    isHeaderRedundantSection(
+      section,
+      headerPreview,
+      isBashKind,
+      model.kind === 'script' && mode !== 'reader',
+    )
       ? []
       : // Section values are producer text too (paths, ids); a CR
         // in one opens a row rather than moving the cursor.

@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 
 import {
+  isScriptCall,
   paintsNothing,
   rowHeadline,
   type TranscriptRowKind,
@@ -86,8 +87,19 @@ export function isRenderableTranscriptEntry(row: TranscriptRow): boolean {
   );
 }
 
+/**
+ * Whether the conversation (the live region and scrollback) paints the row.
+ * A script's calls belong to its stage: the conversation shows the script's
+ * own card, Ctrl-O lists the calls, and the Ctrl-T reader prints the whole
+ * transcript. Keeping them out of the conversation leaves its stage a single
+ * concise surface instead of dozens of sibling tool rows.
+ */
+export function isConversationTranscriptEntry(row: TranscriptRow): boolean {
+  return !isScriptCall(row) && isRenderableTranscriptEntry(row);
+}
+
 /** The final prefix goes to scrollback, except a prompt still waiting for
- *  its first visible continuation. Only the last renderable row can be
+ *  its first visible continuation. Only the last conversation row can be
  *  that prompt, even when trailing control sequences paint nothing. */
 export function scrollbackEnd(
   { length, finalRows, working, rowAt }: ConversationRows,
@@ -98,7 +110,7 @@ export function scrollbackEnd(
   if (!working) return end;
   for (let i = length - 1; i >= from; i--) {
     const row = rowAt(i);
-    if (isRenderableTranscriptEntry(row))
+    if (isConversationTranscriptEntry(row))
       return i < end && row.kind === 'user' ? i : end;
   }
   return end;

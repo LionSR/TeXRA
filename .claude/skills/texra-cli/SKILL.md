@@ -87,6 +87,12 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   blank instead of blanking the session. New transcript renderers must live
   inside it.
 
+- **A script's calls stay in its stage.** The conversation paints the `script`
+  card only; the source and the calls it issued belong to the Ctrl-O script
+  popup, and the Ctrl-T reader still prints the full transcript.
+  `isConversationTranscriptEntry` (`panes/transcriptEntries.ts`) is the one
+  filter, so don't paint script stage rows as top-level tool rows.
+
 - **Capability-gate terminal features.** Negotiate support via the DA1-sentinel
   discovery (`state/terminalCapabilities.ts`) before emitting Kitty-keyboard,
   OSC color, or notification sequences. No "assume a modern terminal" feature
