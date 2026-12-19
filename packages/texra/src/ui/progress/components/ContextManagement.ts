@@ -16,7 +16,10 @@ import { renderTooltipAnchor } from '@ui/wa/tooltipAnchor';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - progress view helpers
-import { buildDetailsCard } from '../formatters/htmlBuilders';
+import {
+  buildDetailsCard,
+  buildDetailsSummary,
+} from '../formatters/htmlBuilders';
 
 // Local imports - styles
 import { bannerDetailsWaDetailsStyles } from '../styles/logEntryStyles';
@@ -51,11 +54,11 @@ export class ContextManagement extends TexraElement {
 
     return html`
       ${buildDetailsCard({
-        summary: {
+        summary: buildDetailsSummary({
           iconName: 'caret-down',
           label: this.label,
           labelClass: 'context-title',
-        },
+        }),
         body: () =>
           html`<div class="context-content">
             ${repeat(

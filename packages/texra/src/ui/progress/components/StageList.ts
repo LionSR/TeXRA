@@ -282,7 +282,7 @@ class StageList extends SignalWatcher(LitElement) {
     return true;
   }
 
-  /** Show the recent entries first. Slotted script calls have an exact
+  /** Show the recent entries first. Script calls have an exact
    *  limit. Lists in transcript order drop their oldest rows in batches. */
   private window<T>(
     entries: readonly T[],
@@ -555,8 +555,8 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** Calls with a destination open it. The rest expand their tool cards
-   *  in place, including desktop scripts and commands without a request. */
+  /** The stage's calls, read as one-line rows from the shared script-stage
+   *  model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -577,12 +577,16 @@ class StageList extends SignalWatcher(LitElement) {
       (row) => isScriptCall(row) && !linkedCalls.has(row.id),
     );
     const { visible, reveal } = this.window(cardRows, scope, 'call');
+    // On first expansion renderLogEntry starts following the call's live
+    // output, which can change without a new stage or a new summary.
+    const bodies = new Map<string, () => TemplateResult>();
+    for (const row of visible)
+      bodies.set(row.id, () => html`${this.renderLogEntry(row)}`);
     let sections = script.sections;
     if (visible.length < cardRows.length) {
-      const slots = new Set(visible.map((row) => row.id));
       sections = sections.flatMap(({ title, calls }) => {
         const shown = calls.filter(
-          (call) => linkedCalls.has(call.id) || slots.has(call.id),
+          (call) => linkedCalls.has(call.id) || bodies.has(call.id),
         );
         return shown.length ? [{ title, calls: shown }] : [];
       });
@@ -590,16 +594,9 @@ class StageList extends SignalWatcher(LitElement) {
     return html`${reveal}<script-stage
         .summary=${scriptStageSummary(script)}
         .sections=${sections}
-        .linkedCalls=${linkedCalls}
+        .bodies=${bodies}
         .controls=${this.controls}
-        >${repeat(
-          visible,
-          (row) => row.id,
-          (row) =>
-            html`<div slot=${row.id} class="script-call">
-              ${this.renderLogEntry(row)}
-            </div>`,
-        )}</script-stage
+      ></script-stage
       >${repeat(
         node.rows.filter((row) => !isScriptCall(row)),
         (row) => row.id,

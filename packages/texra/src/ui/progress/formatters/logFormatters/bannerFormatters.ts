@@ -19,7 +19,7 @@ import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 // Local imports - formatter helpers
 import { messageTimestamp } from '../timestampUtils';
 import { renderMarkdownHtml } from '../markdownRenderer';
-import { buildDetailsCard } from '../htmlBuilders';
+import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import type { DisplayRow } from '../../turnLayout';
 import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
 
@@ -136,11 +136,11 @@ export function formatBannerContentTemplate(
   // Thinking opens while it streams in, so the block is visibly live, and
   // closes to its one line once finished.
   return buildDetailsCard({
-    summary: {
+    summary: buildDetailsSummary({
       iconName: 'lightbulb',
       label: 'Thinking',
       copyButton: { title: config.copyTitle, content: trimmedContent },
-    },
+    }),
     body: contentTemplate,
     open: isRunning,
     classes: { 'activity-row': true },

@@ -14,6 +14,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - transcript and presentation
 import {
+  isScriptCall,
   normalizeToolName,
   rowHeadline,
   type ToolRow,
@@ -22,7 +23,7 @@ import {
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
 import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
-import { buildDetailsCard } from '../htmlBuilders';
+import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
@@ -46,19 +47,27 @@ export function formatToolUseTemplate(
 ): TemplateResult {
   if (row.kind === 'webSearch') {
     return buildDetailsCard({
-      summary: {
+      summary: buildDetailsSummary({
         iconName: 'globe',
         label: rowHeadline(row),
         labelClass: 'tool-use-title',
-      },
+      }),
       body: () => html`<div class="banner-content log-entry-content"></div>`,
       classes: { 'tool-use-details': true, 'activity-row': true },
     });
   }
   const { model } = row;
+  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
+  const body = () =>
+    renderToolSections(
+      model,
+      model.kind === 'bash' ||
+        tools.terminalOutput.includes(normalizedToolName),
+    );
+  // The script stage already supplies the summary and disclosure.
+  if (isScriptCall(row)) return body();
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';
-  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
   const look = toolRowLook(model);
   const showAsError = look.tone === 'danger';
 
@@ -100,10 +109,8 @@ export function formatToolUseTemplate(
     .startsWith(model.headerLabel.toLowerCase());
   const named =
     headerPreview === '' || (!opensWithName && (!iconNamesTool || running));
-  const terminal =
-    model.kind === 'bash' || tools.terminalOutput.includes(normalizedToolName);
   return buildDetailsCard({
-    summary: {
+    summary: buildDetailsSummary({
       iconName,
       running: running && model.userInstruction === undefined,
       label: named ? model.headerLabel : '',
@@ -111,10 +118,10 @@ export function formatToolUseTemplate(
       labelClass: 'tool-use-title',
       detail: headerPreview || undefined,
       extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
-    },
-    body: () => renderToolSections(model, terminal),
-    // Keep the live output and the change an edit makes in view.
-    open: running || model.isEdit,
+    }),
+    body,
+    // The script's source stays behind its title while its calls run.
+    open: model.kind !== 'script' && (running || model.isEdit),
     classes: {
       'tool-use-details': true,
       'activity-row': true,

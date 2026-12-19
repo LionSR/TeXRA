@@ -105,18 +105,16 @@ export function formatReceivedMessageTemplate(
         })
       : undefined;
   const [head = ''] = text.split('\n', 1);
-  const summary = {
+  const summary = buildDetailsSummary({
     iconName: SENDER_ICON[sender.kind],
     label: messageSenderHeading(sender, text) ?? '',
     labelClass: 'tool-use-title',
     detail: head,
     extraContent: open,
-  };
+  });
   const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
   if (fits && !result)
-    return html`<div class="activity-row received-line">
-      ${buildDetailsSummary(summary)}
-    </div>`;
+    return html`<div class="activity-row received-line">${summary}</div>`;
   return buildDetailsCard({
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.

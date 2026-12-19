@@ -10,6 +10,7 @@ import {
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import {
+  isScriptCall,
   type ToolSection,
   type ToolSectionFile,
   type TranscriptText,
@@ -43,6 +44,8 @@ import { cornerBlock, elidedTextLines } from '../render/transcriptRowLines';
 
 /** Combined left padding of the two nested boxes wrapping the patch diff. */
 export const PATCH_PREVIEW_INDENT = 4;
+/** Left indent of a script call's one-line row under its script card. */
+const SCRIPT_CALL_INDENT = '  ';
 const MAX_HEADER_PREVIEW = 80;
 // Header chrome around the preview: `● ` plus ` (` and `)`.
 const HEADER_CHROME_COLS = 5;
@@ -54,19 +57,6 @@ const MIN_HEADER_PREVIEW = 4;
 // `rg` match inside a minified bundle) — cap each rendered line's width too,
 // so one pathological line can't blow past the budget it was bounded by.
 const OUTPUT_LINE_MAX_CHARS = 2000;
-
-/** Preview budget (in display columns) for live tool rows: fill the terminal
- *  row instead of the historical fixed 80 columns, so wide terminals show the
- *  whole command and narrow ones truncate to fit a single row. Returns 0 (no
- *  preview) when the tool name plus chrome already eat the row. */
-function toolHeaderPreviewBudget(
-  columns: number | undefined,
-  displayName: string,
-): number {
-  if (columns === undefined || columns <= 0) return MAX_HEADER_PREVIEW;
-  const available = columns - stringWidth(displayName) - HEADER_CHROME_COLS;
-  return available >= MIN_HEADER_PREVIEW ? available : 0;
-}
 
 // Preview elides long bodies in live and finalized rows. Only
 // the transcript reader includes output withheld from the tool card.
@@ -230,22 +220,35 @@ function sectionLines(section: ToolSection, elide: boolean): readonly string[] {
  *    redundant only when the header is that command; for any other tool the
  *    dump's `command` is a sub-command name (`list`), never worth a block.
  *
- * A file body (`file` language), a script, and every labeled section
- * carry content of their own and always paint.
+ * A file body (`file` language) and every labeled section carry content
+ * of their own and always paint. A script's source is the exception: the card
+ * names its title and shows its returned value, while the source stays in the
+ * Ctrl-T reader (the reader mode), as on the other hosts, whose script card is
+ * collapsed until opened.
  */
 function isHeaderRedundantSection(
   section: ToolSection,
-  headerPreview: string,
-  isBashKind: boolean,
+  model: ToolRow['model'],
+  mode: ToolDisplayMode,
 ): boolean {
-  if (!headerPreview) return false;
+  if (
+    model.kind === 'script' &&
+    mode !== 'reader' &&
+    section.kind === 'code' &&
+    section.label === ''
+  )
+    return true;
+  if (!model.headerPreview) return false;
   if (section.kind === 'file') {
     return section.startLine === undefined && section.endLine === undefined;
   }
   if (section.kind !== 'code' || section.label !== '') return false;
   if (section.language === 'yaml') return true;
   if (section.language !== 'shell') return false;
-  return !isBashKind || collapseWhitespace(section.text.full) === headerPreview;
+  return (
+    model.kind !== 'bash' ||
+    collapseWhitespace(section.text.full) === model.headerPreview
+  );
 }
 
 /**
@@ -255,8 +258,8 @@ function isHeaderRedundantSection(
 function patchGroupsFromSections(
   sections: readonly ToolSection[],
   isError: boolean,
-): readonly InlinePatchGroup[] | undefined {
-  if (isError) return undefined;
+): readonly InlinePatchGroup[] {
+  if (isError) return [];
   let fileLabel = 'edit';
   const groups: InlinePatchGroup[] = [];
   for (const section of sections) {
@@ -279,32 +282,79 @@ function patchGroupsFromSections(
       });
     }
   }
-  return groups.length > 0 ? groups : undefined;
+  return groups;
 }
 
 // ---------------------------------------------------------------------------
 // The card
 // ---------------------------------------------------------------------------
 
+interface ToolLayout {
+  groups?: readonly InlinePatchGroup[];
+  preview?: readonly ToolDisplayLine[];
+  fitted?: {
+    readonly width: number;
+    readonly lines: readonly ToolDisplayLine[];
+  };
+}
+
 function buildStyledLines(
   toolRow: ToolRow,
   mode: ToolDisplayMode,
-  { width, groups: patchGroups }: ToolLayout,
+  width: number | undefined,
+  layout: ToolLayout,
 ): readonly ToolDisplayLine[] {
   const { model } = toolRow;
-  const { headerPreview, output } = model;
+  const { output } = model;
   const elide = mode === 'preview';
-  const isBashKind = model.kind === 'bash';
-
-  const budget = toolHeaderPreviewBudget(width, model.headerLabel);
+  const compact = elide && isScriptCall(toolRow);
+  const indent = compact ? SCRIPT_CALL_INDENT : '';
+  const budget =
+    width === undefined
+      ? MAX_HEADER_PREVIEW
+      : width -
+        indent.length -
+        stringWidth(model.headerLabel) -
+        HEADER_CHROME_COLS;
   const preview =
-    budget > 0 && headerPreview
-      ? truncateSummaryToWidth(safeTerminalText(headerPreview), budget)
+    budget >= MIN_HEADER_PREVIEW && model.headerPreview
+      ? truncateSummaryToWidth(safeTerminalText(model.headerPreview), budget)
       : '';
-  const statusColor = TONE_PAINT[toolRowLook(model).tone].color;
+  const isBashKind = model.kind === 'bash';
+  const header = row([
+    ...(indent ? [{ text: indent }] : []),
+    {
+      text: `${STATUS_DOT} `,
+      color: TONE_PAINT[toolRowLook(model).tone].color,
+    },
+    { text: model.headerLabel, bold: true },
+    ...(preview
+      ? [
+          {
+            text: ` (${preview})`,
+            color: isBashKind ? COLOR_HINT : undefined,
+            dim: !isBashKind,
+          },
+        ]
+      : []),
+  ]);
+  // The conversation shows one header per script call. Only the reader
+  // needs the call's body, which can include a costly file diff.
+  if (compact) return [header];
 
+  const source = (layout.groups ??= patchGroupsFromSections(
+    model.sections,
+    model.status === 'failed',
+  ));
+  const groups =
+    width === undefined || source.length === 0
+      ? source
+      : source.map(({ fileLabel, lines }) => ({
+          fileLabel,
+          lines: wrapDiffDisplayLines(lines, width - PATCH_PREVIEW_INDENT),
+        }));
   const sectionRows = model.sections.flatMap((section) =>
-    isHeaderRedundantSection(section, headerPreview, isBashKind)
+    isHeaderRedundantSection(section, model, mode)
       ? []
       : // Section values are producer text too (paths, ids); a CR
         // in one opens a row rather than moving the cursor.
@@ -338,28 +388,9 @@ function buildStyledLines(
     : [];
 
   return [
-    row([
-      { text: `${STATUS_DOT} `, color: statusColor },
-      { text: model.headerLabel, bold: true },
-      ...(preview
-        ? [
-            {
-              text: ` (${preview})`,
-              color: isBashKind ? COLOR_HINT : undefined,
-              dim: !isBashKind,
-            },
-          ]
-        : []),
-    ]),
+    header,
     ...sectionRows,
-    ...(patchGroups
-      ? [
-          {
-            kind: 'patch' as const,
-            groups: patchGroups,
-          },
-        ]
-      : []),
+    ...(groups.length > 0 ? [{ kind: 'patch' as const, groups }] : []),
     ...outputRows,
     ...(exitCode !== undefined
       ? [
@@ -378,51 +409,30 @@ function buildStyledLines(
   ];
 }
 
-interface ToolLayout {
-  readonly width?: number;
-  preview?: readonly ToolDisplayLine[];
-  readonly groups: readonly InlinePatchGroup[] | undefined;
-}
-
-// Build the diff once. Only the card needs its fitted preview. The
-// reader keeps the full lines at its own width in transcriptLines.
-const styledLinesCache = new WeakMap<
-  ToolRow,
-  {
-    readonly source: ToolLayout;
-    fitted?: ToolLayout;
-  }
->();
+// Keep the unwrapped diff across resizes. Only the latest fitted card
+// needs to survive alongside the original preview.
+const styledLinesCache = new WeakMap<ToolRow, ToolLayout>();
 
 export function toolUseStyledLines(
   toolRow: ToolRow,
   { width, mode = 'preview' }: DisplayLineOptions = {},
 ): readonly ToolDisplayLine[] {
-  let card = styledLinesCache.get(toolRow);
-  if (!card) {
-    const { sections, status } = toolRow.model;
-    card = {
-      source: {
-        groups: patchGroupsFromSections(sections, status === 'failed'),
-      },
+  let layout = styledLinesCache.get(toolRow);
+  if (!layout) {
+    layout = {};
+    styledLinesCache.set(toolRow, layout);
+  }
+  if (mode === 'reader') return buildStyledLines(toolRow, mode, width, layout);
+  if (width === undefined) {
+    return (layout.preview ??= buildStyledLines(toolRow, mode, width, layout));
+  }
+  if (layout.fitted?.width !== width) {
+    layout.fitted = {
+      width,
+      lines: buildStyledLines(toolRow, mode, width, layout),
     };
-    styledLinesCache.set(toolRow, card);
   }
-  let layout = card.source;
-  if (width !== undefined) {
-    if (card.fitted?.width !== width) {
-      card.fitted = {
-        width,
-        groups: card.source.groups?.map(({ fileLabel, lines }) => ({
-          fileLabel,
-          lines: wrapDiffDisplayLines(lines, width - PATCH_PREVIEW_INDENT),
-        })),
-      };
-    }
-    layout = card.fitted;
-  }
-  if (mode === 'reader') return buildStyledLines(toolRow, mode, layout);
-  return (layout.preview ??= buildStyledLines(toolRow, mode, layout));
+  return layout.fitted.lines;
 }
 
 /** Plain-text projection of the same styled lines, for row budgeting, static
