@@ -58,19 +58,6 @@ const MIN_HEADER_PREVIEW = 4;
 // so one pathological line can't blow past the budget it was bounded by.
 const OUTPUT_LINE_MAX_CHARS = 2000;
 
-/** Preview budget (in display columns) for live tool rows: fill the terminal
- *  row instead of the historical fixed 80 columns, so wide terminals show the
- *  whole command and narrow ones truncate to fit a single row. Returns 0 (no
- *  preview) when the tool name plus chrome already eat the row. */
-function toolHeaderPreviewBudget(
-  columns: number | undefined,
-  displayName: string,
-): number {
-  if (columns === undefined || columns <= 0) return MAX_HEADER_PREVIEW;
-  const available = columns - stringWidth(displayName) - HEADER_CHROME_COLS;
-  return available >= MIN_HEADER_PREVIEW ? available : 0;
-}
-
 // Preview elides long bodies in live and finalized rows. Only
 // the transcript reader includes output withheld from the tool card.
 type ToolDisplayMode = 'preview' | 'reader';
@@ -271,8 +258,8 @@ function isHeaderRedundantSection(
 function patchGroupsFromSections(
   sections: readonly ToolSection[],
   isError: boolean,
-): readonly InlinePatchGroup[] | undefined {
-  if (isError) return undefined;
+): readonly InlinePatchGroup[] {
+  if (isError) return [];
   let fileLabel = 'edit';
   const groups: InlinePatchGroup[] = [];
   for (const section of sections) {
@@ -295,30 +282,46 @@ function patchGroupsFromSections(
       });
     }
   }
-  return groups.length > 0 ? groups : undefined;
+  return groups;
 }
 
 // ---------------------------------------------------------------------------
 // The card
 // ---------------------------------------------------------------------------
 
-/** A tool card's one-line header, with an optional left indent for a script
- *  call nested under its script card. */
-function headerLine(
-  model: ToolRow['model'],
+interface ToolLayout {
+  groups?: readonly InlinePatchGroup[];
+  preview?: readonly ToolDisplayLine[];
+  fitted?: {
+    readonly width: number;
+    readonly lines: readonly ToolDisplayLine[];
+  };
+}
+
+function buildStyledLines(
+  toolRow: ToolRow,
+  mode: ToolDisplayMode,
   width: number | undefined,
-  indent = '',
-): ToolDisplayLine {
-  const budget = toolHeaderPreviewBudget(
-    width === undefined ? undefined : width - indent.length,
-    model.headerLabel,
-  );
+  layout: ToolLayout,
+): readonly ToolDisplayLine[] {
+  const { model } = toolRow;
+  const { output } = model;
+  const elide = mode === 'preview';
+  const compact = elide && isScriptCall(toolRow);
+  const indent = compact ? SCRIPT_CALL_INDENT : '';
+  const budget =
+    width === undefined
+      ? MAX_HEADER_PREVIEW
+      : width -
+        indent.length -
+        stringWidth(model.headerLabel) -
+        HEADER_CHROME_COLS;
   const preview =
-    budget > 0 && model.headerPreview
+    budget >= MIN_HEADER_PREVIEW && model.headerPreview
       ? truncateSummaryToWidth(safeTerminalText(model.headerPreview), budget)
       : '';
   const isBashKind = model.kind === 'bash';
-  return row([
+  const header = row([
     ...(indent ? [{ text: indent }] : []),
     {
       text: `${STATUS_DOT} `,
@@ -335,27 +338,21 @@ function headerLine(
         ]
       : []),
   ]);
-}
+  // The conversation shows one header per script call. Only the reader
+  // needs the call's body, which can include a costly file diff.
+  if (compact) return [header];
 
-function buildStyledLines(
-  toolRow: ToolRow,
-  mode: ToolDisplayMode,
-  { width, groups: patchGroups }: ToolLayout,
-): readonly ToolDisplayLine[] {
-  const { model } = toolRow;
-  const { output } = model;
-  const elide = mode === 'preview';
-  // A script's calls stay one line each under its script card in the
-  // conversation; the card and Ctrl-O own their stage, and the reader prints
-  // their full cards.
-  const compactScriptCall = isScriptCall(toolRow) && mode !== 'reader';
-  const header = headerLine(
-    model,
-    width,
-    compactScriptCall ? SCRIPT_CALL_INDENT : '',
-  );
-  if (compactScriptCall) return [header];
-
+  const source = (layout.groups ??= patchGroupsFromSections(
+    model.sections,
+    model.status === 'failed',
+  ));
+  const groups =
+    width === undefined || source.length === 0
+      ? source
+      : source.map(({ fileLabel, lines }) => ({
+          fileLabel,
+          lines: wrapDiffDisplayLines(lines, width - PATCH_PREVIEW_INDENT),
+        }));
   const sectionRows = model.sections.flatMap((section) =>
     isHeaderRedundantSection(section, model, mode)
       ? []
@@ -393,14 +390,7 @@ function buildStyledLines(
   return [
     header,
     ...sectionRows,
-    ...(patchGroups
-      ? [
-          {
-            kind: 'patch' as const,
-            groups: patchGroups,
-          },
-        ]
-      : []),
+    ...(groups.length > 0 ? [{ kind: 'patch' as const, groups }] : []),
     ...outputRows,
     ...(exitCode !== undefined
       ? [
@@ -419,51 +409,30 @@ function buildStyledLines(
   ];
 }
 
-interface ToolLayout {
-  readonly width?: number;
-  preview?: readonly ToolDisplayLine[];
-  readonly groups: readonly InlinePatchGroup[] | undefined;
-}
-
-// Build the diff once. Only the card needs its fitted preview. The
-// reader keeps the full lines at its own width in transcriptLines.
-const styledLinesCache = new WeakMap<
-  ToolRow,
-  {
-    readonly source: ToolLayout;
-    fitted?: ToolLayout;
-  }
->();
+// Keep the unwrapped diff across resizes. Only the latest fitted card
+// needs to survive alongside the original preview.
+const styledLinesCache = new WeakMap<ToolRow, ToolLayout>();
 
 export function toolUseStyledLines(
   toolRow: ToolRow,
   { width, mode = 'preview' }: DisplayLineOptions = {},
 ): readonly ToolDisplayLine[] {
-  let card = styledLinesCache.get(toolRow);
-  if (!card) {
-    const { sections, status } = toolRow.model;
-    card = {
-      source: {
-        groups: patchGroupsFromSections(sections, status === 'failed'),
-      },
+  let layout = styledLinesCache.get(toolRow);
+  if (!layout) {
+    layout = {};
+    styledLinesCache.set(toolRow, layout);
+  }
+  if (mode === 'reader') return buildStyledLines(toolRow, mode, width, layout);
+  if (width === undefined) {
+    return (layout.preview ??= buildStyledLines(toolRow, mode, width, layout));
+  }
+  if (layout.fitted?.width !== width) {
+    layout.fitted = {
+      width,
+      lines: buildStyledLines(toolRow, mode, width, layout),
     };
-    styledLinesCache.set(toolRow, card);
   }
-  let layout = card.source;
-  if (width !== undefined) {
-    if (card.fitted?.width !== width) {
-      card.fitted = {
-        width,
-        groups: card.source.groups?.map(({ fileLabel, lines }) => ({
-          fileLabel,
-          lines: wrapDiffDisplayLines(lines, width - PATCH_PREVIEW_INDENT),
-        })),
-      };
-    }
-    layout = card.fitted;
-  }
-  if (mode === 'reader') return buildStyledLines(toolRow, mode, layout);
-  return (layout.preview ??= buildStyledLines(toolRow, mode, layout));
+  return layout.fitted.lines;
 }
 
 /** Plain-text projection of the same styled lines, for row budgeting, static
