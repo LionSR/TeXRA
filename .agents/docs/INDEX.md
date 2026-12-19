@@ -35,6 +35,7 @@ ruling and argues against it explicitly.
 | Subscriptions: a plan is a credential                                   | [a subscription is a credential](./proposed/feature/2026-11-17-subscriptions-as-credentials.md)                        |
 | Subscriptions: several accounts per plan, switching                     | [several accounts per subscription](./implemented/feature/2026-12-14-subscription-accounts.md)                         |
 | Claude plan as a model route (gated)                                    | [Claude Agent model route](./proposed/feature/2026-10-31-claude-agent-model-route.md)                                  |
+| What needs the person, pending wakes, visible memory, Slack relay       | [attention, wakes, memory and Slack](./proposed/feature/2026-12-19-attention-wakes-memory-and-slack.md)                |
 | GitHub Copilot (removed; options parked)                                | [Copilot possibilities](./proposed/feature/2026-10-26-copilot-possibilities.md)                                        |
 | `packages/llm`                                                          | [`packages/llm/README.md`](../../packages/llm/README.md)                                                               |
 | Observability and the trace plane                                       | [observability plane](./implemented/architecture/2026-09-09-observability-plane.md)                                    |
