@@ -62,7 +62,7 @@ import {
   launchFormOf,
   prepareSurfaceLaunch,
 } from '@texra/controllers/session/surfaceLaunch';
-import { exportRunTranscript } from '@texra/controllers/progressView/exportTranscript';
+import { exportRunTranscript } from '@texra/controllers/export/exportTranscript';
 import type { TranscriptFormat } from '@texra/controllers/export/renderTranscript';
 import type { WindowHost } from '@texra/controllers/server/windowHost';
 import { texraGuideUrl } from '@ui/copy/guide';

@@ -18,22 +18,23 @@ import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import type { TranscriptFormat } from '@texra/controllers/export/renderTranscript';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
-import type { writeTranscript } from './ChatExportController';
+import type { writeTranscript } from './writeTranscript';
 
 /**
  * A step of the transcript export could not be carried out: the writer's
- * lazy load, the packaged resources or trace-viewer bundle it needs, or the
- * trace it assembles. `cause` is the value the failing step produced,
- * carried unchanged so a host classifies and words it exactly as it would
- * the bare value; a step that found the problem itself (no resources, an
- * empty trace) has none. A host's own capabilities (the format pick, the
- * open) fail with their `HostFailed`.
+ * lazy load, or the trace-viewer bundle the page embeds (missing, or
+ * unreadable). `cause` is the value the failing step produced, carried
+ * unchanged so a host classifies and words it exactly as it would the bare
+ * value. A run with nothing to export is a `Rejected` with the reason the
+ * surface presents, a failed read of its records a `TranscriptUnreadable`,
+ * and a host's own capabilities (the format pick, the open) fail with their
+ * `HostFailed`.
  */
 export class TranscriptExportFailed extends Schema.TaggedError<TranscriptExportFailed>()(
   'TranscriptExportFailed',
   {
     message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
+    cause: Schema.Defect(),
   },
 ) {}
 
@@ -55,7 +56,7 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
   const format = yield* ports.pickFormat;
   if (!format) return;
   const writer = yield* Effect.tryPromise({
-    try: () => import('@texra/controllers/progressView/ChatExportController'),
+    try: () => import('@texra/controllers/export/writeTranscript'),
     catch: (cause) =>
       new TranscriptExportFailed({
         message: toErrorMessage(cause),
