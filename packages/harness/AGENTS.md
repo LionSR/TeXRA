@@ -136,7 +136,7 @@ sets `answeredBy: 'person'`). If no person can be asked, it is denied.
 
 In the core (`CORE` in `oxlint.config.mts`), `any` (an error repo-wide), `!` (an error in every package's source and in the test suites, `src/test-kernel` and `packages/*/test`), an asserted object literal, `new Promise`, `.then(` and a stray `Effect.run*` are oxlint errors. `scripts/check-api-report.mjs` (in `gate:invariants`) fails when `config/api-reports/` or the API reference in `packages/{harness,llm}/docs/api/` differs from the package exports; `npm run docgen` regenerates both, so a public-surface or TSDoc edit lands with its diff. A merge keeps the branch's copy of those files (the `api-report` driver in `.gitattributes`, which `pnpm install` registers through `scripts/git-merge-drivers.mjs`), so after merging `main` run `npm run docgen` before committing; GitHub's own conflict check does not run the driver.
 
-`npm run report:fix-churn` prints the month's fix commits by scope and area; an area over ten re-asks its rulings in the next design pass (`.agents/docs/proposed/architecture/2026-11-03-one-fact-one-representation.md`).
+`npm run report:fix-churn` prints the month's fix commits by scope and area; an area over ten re-asks its rulings in the next design pass, with those fixes as the evidence (its answer may be the same).
 
 ## Tool input schemas
 

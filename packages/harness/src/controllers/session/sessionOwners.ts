@@ -183,11 +183,12 @@ export const sessionOwnersLayer = (
       >().pipe(Effect.provide(withBudget));
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
-        // Hand the committed marker to the collector before an interrupt.
+        // Collect the committed marker before the deletion answers, with
+        // no interrupt between the commit and its collection.
         removeRun: (id, createdAt, noticesThrough) =>
           Effect.tap(
             events.removeRun(id, createdAt, noticesThrough),
-            (marker) => (marker ? deletions.removed(marker) : Effect.void),
+            (marker) => (marker ? deletions.collect(marker) : Effect.void),
           ).pipe(Effect.uninterruptible),
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         fork,

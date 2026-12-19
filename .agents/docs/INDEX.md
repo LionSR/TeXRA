@@ -26,7 +26,6 @@ ruling and argues against it explicitly.
 | Non-run current-value state                                             | [current-value SQLite rows](./implemented/architecture/2026-09-22-current-value-state-decision.md)                     |
 | Errors, failure ownership, event channels                               | [error pipeline and ownership](./implemented/architecture/2026-06-10-error-pipeline-and-ownership.md)                  |
 | Liveness and single ownership of a run                                  | [single owner liveness and one fold](./implemented/architecture/2026-09-20-single-owner-liveness-and-one-fold.md)      |
-| One fact, one representation: stop, resume and neighbours               | [one fact, one representation](./proposed/architecture/2026-11-03-one-fact-one-representation.md)                      |
 | Root designs behind the red flags, Effect-native targets                | [root designs, Effect-native](./proposed/architecture/2026-11-05-root-designs-effect-native.md)                        |
 | Concurrency: locks, queues, lifetimes and waits                         | [nothing held across a wait](./proposed/architecture/2026-11-14-nothing-held-across-a-wait.md)                         |
 | Red flags outside the harness core; the order of what remains           | [red flags round 2 and the order](./proposed/architecture/2026-11-07-red-flags-round-2-and-order.md)                   |
@@ -38,7 +37,6 @@ ruling and argues against it explicitly.
 | GitHub Copilot (removed; options parked)                                | [Copilot possibilities](./proposed/feature/2026-10-26-copilot-possibilities.md)                                        |
 | `packages/llm`                                                          | [`packages/llm/README.md`](../../packages/llm/README.md)                                                               |
 | Observability and the trace plane                                       | [observability plane](./implemented/architecture/2026-09-09-observability-plane.md)                                    |
-| Storage, errors and stop paths: one vocabulary per fact                 | [storage, errors and stop paths](./proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md)                |
 | Dual systems and Promise/Effect seams                                   | [effect round trips and dual systems](./implemented/simplification/2026-09-17-effect-round-trips-and-dual-systems.md)  |
 | Which Effect facility replaces what                                     | [effect facility adoption](./implemented/simplification/2026-09-20-effect-facility-adoption.md)                        |
 | Test tiers, the budget, fixtures and fakes                              | [`src/test-kernel/AGENTS.md`](../../src/test-kernel/AGENTS.md)                                                         |
