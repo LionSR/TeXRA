@@ -190,6 +190,29 @@ export function firstLine(text: string): string {
 }
 
 /**
+ * The first sentence of `text`: through the first `.`, `!` or `?` that ends
+ * a word, or to the end of its first line when that comes sooner. All of
+ * `text`, trimmed, when it has neither.
+ */
+export function firstSentence(text: string): string {
+  const trimmed = text.trim();
+  const end = /[.!?](?=\s|$)|\n/.exec(trimmed);
+  return end === null ? trimmed : trimmed.slice(0, end.index + 1).trim();
+}
+
+const MARKDOWN_HEADING_MARK = /^#{1,6}\s+/;
+
+/**
+ * The text of a Markdown heading line (`'Objective'` for `'### Objective'`),
+ * or `undefined` when `line` is no heading: `#tag` and a bare `#` are prose.
+ */
+export function headingText(line: string): string | undefined {
+  return MARKDOWN_HEADING_MARK.test(line)
+    ? line.replace(MARKDOWN_HEADING_MARK, '')
+    : undefined;
+}
+
+/**
  * Count the number of lines in a string.
  * Handles both Unix (\n) and Windows (\r\n) line endings.
  * A trailing newline does not count as an extra line.

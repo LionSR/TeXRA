@@ -19,18 +19,12 @@ import {
 
 import { inputSchema, mapSubschemas } from '@tools/core/toolSchema';
 import type { ToolDefinition } from '@shared/schemas';
+import { firstSentence } from '@utils/text/stringUtils';
 
 type Schema = Record<string, unknown>;
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const INDENT = '  ';
-
-/** The description's first sentence: what the short form's doc comment says. */
-export const firstSentence = (text: string | undefined): string => {
-  const trimmed = (text ?? '').trim();
-  const end = /[.!?](?=\s|$)|\n/.exec(trimmed);
-  return end === null ? trimmed : trimmed.slice(0, end.index + 1).trim();
-};
 
 const docComment = (text: string, indent: string): string[] => {
   const lines = text.trim().replaceAll('*/', '*\\/').split(/\r?\n/);
@@ -238,7 +232,7 @@ export function declarationOf(
     : JSON.stringify(definition.name);
   const description = full
     ? (definition.description ?? '')
-    : firstSentence(definition.description);
+    : firstSentence(definition.description ?? '');
   return [
     ...docComment(description, indent),
     `${indent}${name}(args: ${args}): Promise<${output}>;`,
@@ -276,7 +270,7 @@ export function globalDeclarationOf(
     ),
   );
   return [
-    ...docComment(firstSentence(definition.description), ''),
+    ...docComment(firstSentence(definition.description ?? ''), ''),
     `declare function ${definition.name}(${positional}${firstOptional ? '?' : ''}: ${first}, opts${optional ? '?' : ''}: ${args}): Promise<${output}>;`,
   ].join('\n');
 }

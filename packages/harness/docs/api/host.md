@@ -244,6 +244,18 @@ process opened.
 const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string | undefined, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
 ```
 
+## isOfficeDocument
+
+Whether the file is a binary office document, which cannot be read as
+text: by its extension, or by the type that extension resolves to, which
+also covers the formats' less common spellings (`.pps`, `.dot`, `.xlt`).
+A name with no extension is none, whatever it spells: `pages`, `key`, or
+a dotfile with no stem (`.doc`).
+
+```ts
+function isOfficeDocument(filePath: string): boolean
+```
+
 ## listRunGeneratedFiles
 
 List the generated (non-KV) files under a run's storage directory, sorted by
@@ -368,14 +380,6 @@ body when a model call failed.
 
 ```ts
 function normalizeProviderError(err: unknown): ProviderError
-```
-
-## OFFICE_EXTENSIONS
-
-File extensions for binary office document formats (case-insensitive, with leading dot).
-
-```ts
-const OFFICE_EXTENSIONS: readonly string[]
 ```
 
 ## onAppSignal

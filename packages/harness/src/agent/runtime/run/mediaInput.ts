@@ -33,7 +33,11 @@ import { Rejected } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
 import { ensureError } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
-import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
+import {
+  getMimeType,
+  isImageMimeType,
+  isMediaMimeType,
+} from '@utils/files/mimeUtils';
 import {
   getBase64EncodedMedia,
   MediaConversionFailed,
@@ -186,14 +190,7 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
     parts: [skippedMediaPart(display, notAccepted(what))],
     kinds: [],
   });
-  if (
-    mimeType === null ||
-    !(
-      mimeType === 'application/pdf' ||
-      mimeType.startsWith('audio/') ||
-      isImageMimeType(mimeType)
-    )
-  ) {
+  if (!isMediaMimeType(mimeType)) {
     const ext = getExtensionLowercase(path);
     return yield* new MediaConversionFailed({
       message: `Unsupported media file: ${display} (${ext || 'no extension'})`,
@@ -308,18 +305,15 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
         // bytes are read: some protocol takes it. Whether a turn's binding
         // takes these bytes is asked when the turn is built.
         if (
-          mimeType === null ||
-          !(
-            mimeType === 'application/pdf' ||
-            (mimeType.startsWith('audio/') &&
-              TurnProtocolSchema.literals.some((protocol) =>
-                takesAudioType(protocol, mimeType),
-              )) ||
-            (isImageMimeType(mimeType) &&
-              TurnProtocolSchema.literals.some((protocol) =>
-                takesImageType(protocol, mimeType),
-              ))
-          )
+          !isMediaMimeType(mimeType) ||
+          (mimeType.startsWith('audio/') &&
+            !TurnProtocolSchema.literals.some((protocol) =>
+              takesAudioType(protocol, mimeType),
+            )) ||
+          (isImageMimeType(mimeType) &&
+            !TurnProtocolSchema.literals.some((protocol) =>
+              takesImageType(protocol, mimeType),
+            ))
         )
           return yield* new MediaConversionFailed({
             message: `Unsupported media file: ${entry}`,

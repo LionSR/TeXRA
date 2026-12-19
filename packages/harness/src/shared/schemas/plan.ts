@@ -1,5 +1,7 @@
 import { Schema } from 'effect';
 
+import { headingText } from '@utils/text/stringUtils';
+
 import { factName } from './identifiers';
 
 /** A goal checks this amount between rounds. Zero disables the limit. */
@@ -116,8 +118,6 @@ export function planOf(run: {
     : Schema.decodeUnknownSync(PlanSchema)(value);
 }
 
-const MARKDOWN_HEADING_RE = /^#{1,6}\s+/;
-
 /** One-line label for a plan document: its first line of prose. A markdown
  *  heading (`### Objective`) names a section rather than the plan, so it
  *  labels the plan, markers stripped, only when the plan has no prose. */
@@ -126,8 +126,7 @@ export function planSummaryLine(objective: string): string {
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-  const prose = lines.find((line) => !MARKDOWN_HEADING_RE.test(line));
-  return (
-    prose ?? lines.at(0)?.replace(MARKDOWN_HEADING_RE, '') ?? '(empty plan)'
-  );
+  const prose = lines.find((line) => headingText(line) === undefined);
+  // With no prose, every line is a heading.
+  return prose ?? lines.map(headingText).at(0) ?? '(empty plan)';
 }

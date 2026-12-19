@@ -4,7 +4,10 @@ import * as path from 'node:path';
 // Third-party imports
 import mime from 'mime-types';
 
-import { normalizeFilePath } from '@utils/core/pathBasics';
+import {
+  getExtensionLowercase,
+  normalizeFilePath,
+} from '@utils/core/pathBasics';
 
 const AUDIO_MIME_TYPE_OVERRIDES: Readonly<Record<string, string>> = {
   // mime-types does not expose every audio subtype accepted by current model SDKs.
@@ -66,8 +69,21 @@ export function isViewableImageMimeType(
   return isImageMimeType(mimeType) && mimeType !== 'image/svg+xml';
 }
 
-/** File extensions for binary office document formats (case-insensitive, with leading dot). */
-export const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([
+/**
+ * Whether the type is a medium a model can be given as itself: a PDF, audio
+ * or an image. A file of any other type is text, or cannot be read.
+ */
+export function isMediaMimeType(mimeType: string | null): mimeType is string {
+  return (
+    mimeType !== null &&
+    (mimeType === 'application/pdf' ||
+      mimeType.startsWith('audio/') ||
+      isImageMimeType(mimeType))
+  );
+}
+
+/** File extensions for binary office document formats (lowercase, with leading dot). */
+const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([
   // Word processing
   '.doc',
   '.docx',
@@ -88,7 +104,7 @@ export const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([
 ]);
 
 /** MIME types for binary office document formats. */
-export const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
+const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
   // Word processing
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -108,3 +124,19 @@ export const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
   'application/vnd.apple.numbers',
   'application/vnd.apple.keynote',
 ]);
+
+/**
+ * Whether the file is a binary office document, which cannot be read as
+ * text: by its extension, or by the type that extension resolves to, which
+ * also covers the formats' less common spellings (`.pps`, `.dot`, `.xlt`).
+ * A name with no extension is none, whatever it spells: `pages`, `key`, or
+ * a dotfile with no stem (`.doc`).
+ */
+export function isOfficeDocument(filePath: string): boolean {
+  const extension = getExtensionLowercase(filePath);
+  return (
+    extension !== '' &&
+    (OFFICE_EXTENSIONS.includes(extension) ||
+      OFFICE_MIME_TYPES.has(getMimeType(filePath) ?? ''))
+  );
+}

@@ -17,12 +17,11 @@ import {
 import { formatFileView, LineRangeSchema } from '@tools/formatting';
 import { parseEml } from '@tools/emlParser';
 import { formatBytes } from '@utils/text/stringUtils';
-import { hasExtension, getExtensionLowercase } from '@utils/core/pathBasics';
+import { hasExtension } from '@utils/core/pathBasics';
 import {
   getMimeType,
+  isOfficeDocument,
   isViewableImageMimeType,
-  OFFICE_EXTENSIONS,
-  OFFICE_MIME_TYPES,
 } from '@utils/files/mimeUtils';
 
 // Local file imports
@@ -135,11 +134,10 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
 });
 
 function getAttachmentConfig(filePath: string): AttachmentKind | null {
-  const mimeType = getMimeType(filePath)?.toLowerCase();
-  // Keep extension detection case-insensitive so users can reference files regardless of casing.
-  const extension = getExtensionLowercase(filePath);
+  // The type is read from the extension whatever its case.
+  const mimeType = getMimeType(filePath);
 
-  if (mimeType === 'application/pdf' || extension === '.pdf') {
+  if (mimeType === 'application/pdf') {
     return 'pdf';
   }
 
@@ -149,17 +147,14 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
 
   // Office documents are binary formats that cannot be read as text.
   // Return them as attachments so models with file input support can process them.
-  if (
-    OFFICE_EXTENSIONS.includes(extension) ||
-    OFFICE_MIME_TYPES.has(mimeType ?? '')
-  ) {
+  if (isOfficeDocument(filePath)) {
     return 'document';
   }
 
   return null;
 }
 
-/** The signatures every office format in `OFFICE_EXTENSIONS` starts with:
+/** The signatures every office format (`isOfficeDocument`) starts with:
  *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
  *  `.ppt`) or RTF's `{\\rtf`. */
 const OFFICE_SIGNATURES = [
