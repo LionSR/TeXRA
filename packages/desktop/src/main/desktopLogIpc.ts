@@ -8,14 +8,10 @@ import {
   DesktopFollowLogMessageSchema,
   type DesktopLogSnapshot,
 } from '../shared/desktopLogMessages.js';
-import {
-  clipboard,
-  type SaveDialogOptions,
-  type SaveDialogReturnValue,
-} from 'electron';
+import { clipboard } from 'electron';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 import {
-  fromHost,
   fromHostSync,
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
@@ -31,7 +27,7 @@ interface DesktopLogIpcOptions {
   /** The window's one follow of the log file, run while its Logs tab is
    *  shown; closing the window interrupts it. */
   following: FiberHandle.FiberHandle<void>;
-  showSaveDialog(options: SaveDialogOptions): Promise<SaveDialogReturnValue>;
+  readonly pickLogPath: Effect.Effect<string | undefined, HostFailed>;
 }
 
 export function createDesktopLogIpc(
@@ -79,18 +75,9 @@ export function createDesktopLogIpc(
 
   // A cancelled dialog, or one that names no file, writes nothing.
   const exportLog = (text: string) =>
-    fromHost(
-      'dialog.showSaveDialog',
-      () =>
-        options.showSaveDialog({
-          title: 'Export TeXRA Desktop Log',
-          defaultPath: 'texra-desktop-log.txt',
-          filters: [{ name: 'Text Logs', extensions: ['txt', 'log'] }],
-        }),
-      'The save dialog could not be shown',
-    ).pipe(
-      Effect.flatMap(({ canceled, filePath }) =>
-        canceled || !filePath
+    options.pickLogPath.pipe(
+      Effect.flatMap((filePath) =>
+        !filePath
           ? Effect.void
           : FileSystem.FileSystem.use((fs) =>
               fs.writeFileString(filePath, text),

@@ -86,7 +86,7 @@ export const createDesktopHostRequests = (
           language: monacoLanguageForPath(edit.absolutePath),
         }),
       ),
-    openFiles: window.openFileDialog,
+    openFiles: dialogs.openFiles,
     openSettings: (target) =>
       Effect.sync(() => postDesktopSettingsView(window.post, target)),
     // Only the "ask the user for a key" step is host-specific: on the
