@@ -13,10 +13,14 @@ is kept so a later run does not chase them again.
 
 The 2026-12-19 run read every package again, in four parallel domain passes
 (app and hosts; harness and llm; agent runtime, tools and schemas;
-`packages/cli` and the trace viewer, which no earlier sweep in this note had
-covered). It confirmed the classes exhausted, landed the one decision-free
-consolidation left (the usage counter set, below), and resolved the sort item
-(old item 3) as a false candidate. The rest stands as owner-gated.
+`packages/cli` and the trace viewer, which no earlier sweep had taken as a
+dedicated domain pass — the trace viewer was untouched, and `packages/cli`
+had only the incidental items already in "Checked and left" below (its
+`build-bundle.mjs` `catch {}` and the `statusBarDisplay.ts` and
+`ansiMarkdown.ts` long functions)). It confirmed the classes exhausted, landed
+the one decision-free consolidation left (the usage counter set, below), and
+resolved the sort item (old item 3) as a false candidate. The rest stands as
+owner-gated.
 
 ## Open
 
