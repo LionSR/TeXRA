@@ -8,6 +8,8 @@
 // Its window holds several projects, so it opens the folders the welcome
 // page found.
 
+import path from 'node:path';
+
 import { type Context, Effect } from 'effect';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
@@ -62,8 +64,12 @@ export const createDesktopHostRequests = (
   return {
     notify: (level, message) => dialogs.notify(level, message, name),
     ask: (level, message, labels) => dialogs.ask(level, message, labels, name),
-    // The OS takes the file; a line has nowhere to go.
-    openPath: (file) => previewHost.openPath(file),
+    // A PDF opens in the project's reader tab, beside the conversation. The
+    // OS takes any other file; a line has nowhere to go.
+    openPath: (file) =>
+      path.extname(file).toLowerCase() === '.pdf'
+        ? Effect.sync(() => previewHost.showPdf(project.roots.storage, file))
+        : previewHost.openPath(file),
     // One review per file: opening the file's next edit replaces it.
     showEdit: (edit) =>
       Effect.sync(() =>
