@@ -25,6 +25,7 @@ import { html, render, type TemplateResult } from 'lit';
 
 import { desktopScenes } from './scenes/desktop';
 import { extensionScenes } from './scenes/extension';
+import { personalAgentScenes } from './scenes/personalAgent';
 import { settingsScenes } from './scenes/settings';
 // ── scenes ──────────────────────────────────────────────────────────────
 
@@ -156,6 +157,7 @@ const scenes: Record<string, () => TemplateResult> = {
   ...extensionScenes,
   ...desktopScenes,
   ...settingsScenes,
+  ...personalAgentScenes,
 };
 // shoot.mjs reads the scene list from here.
 document.documentElement.dataset.scenes = Object.keys(scenes).join(',');
