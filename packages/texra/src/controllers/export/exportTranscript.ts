@@ -63,13 +63,13 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
         cause,
       }),
   });
-  const result = yield* writer.writeTranscript(runId, format, ports);
+  const file = yield* writer.writeTranscript(runId, format, ports);
   // A page opens in the browser; Markdown is a file to read.
   yield* format === 'html'
-    ? ports.openExternal(pathToFileURL(result.absolutePath).href)
-    : ports.openPath(result.absolutePath);
+    ? ports.openExternal(pathToFileURL(file).href)
+    : ports.openPath(file);
   yield* ports.notify(
     'info',
-    TRANSCRIPT_EXPORT_COPY.exported(path.basename(result.storagePath)),
+    TRANSCRIPT_EXPORT_COPY.exported(path.basename(file)),
   );
 });

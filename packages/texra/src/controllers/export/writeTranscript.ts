@@ -4,11 +4,14 @@
  * File opening and notices belong to the caller.
  */
 
+// Node imports
+import * as path from 'node:path';
+
 // Third-party imports
 import { Effect } from 'effect';
 
 // Local imports - export data and storage
-import { StorageFs } from '@texra-ai/worldline/plugins';
+import { runDirUnder, StorageFs } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
 import {
   renderTranscript,
@@ -24,20 +27,18 @@ import { TranscriptExportFailed } from './exportTranscript';
 import type { Session } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
-/** Write one export beneath its run's storage directory. */
+/** Write one export into its run's storage directory; answers the file's
+ *  absolute path. */
 const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
-  runId: RunId,
+  runDirectory: string,
   filename: string,
   content: string,
 ) {
-  const storagePath = `executions/${runId}/${filename}`;
   const storageFs = yield* StorageFs;
-  yield* storageFs.makeDirectory(`executions/${runId}`, { recursive: true });
-  yield* storageFs.writeFileString(storagePath, content);
-  return {
-    storagePath,
-    absolutePath: yield* storageFs.resolve(storagePath),
-  };
+  const file = path.join(runDirectory, filename);
+  yield* storageFs.makeDirectory(runDirectory, { recursive: true });
+  yield* storageFs.writeFileString(file, content);
+  return file;
 });
 
 /**
@@ -91,5 +92,9 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
       },
     ),
   );
-  return yield* writeExport(runId, filename, text);
+  return yield* writeExport(
+    runDirUnder(options.session.roots.storage, runId),
+    filename,
+    text,
+  );
 });
