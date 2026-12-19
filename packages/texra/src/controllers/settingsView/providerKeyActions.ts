@@ -111,34 +111,33 @@ type KeyAction = Effect.Effect<
 >;
 
 /** Ask for `provider`'s key and store it; a dismissed prompt stores nothing.
- *  `stores` are the setting slots the provider's display name is read from;
- *  `where` is the host's place for a coding plan's switch, for a host that
- *  is not already showing it. */
+ *  `stores` are the setting slots the provider's display name is read from. */
 export const setProviderKey = (
   dialogs: Dialogs,
   stores: SettingsStores,
   provider: string,
-  where?: string,
 ): KeyAction =>
-  named(
-    stores,
-    provider,
-    'set',
+  named(stores, provider, 'set', (displayName) =>
     Effect.gen(function* () {
       const apiKey = yield* dialogs.input({
-        prompt: PROVIDER_KEY_COPY.enter(
-          yield* getProviderDisplayName(stores, provider),
-        ),
+        prompt: PROVIDER_KEY_COPY.enter(displayName),
         secret: true,
         placeholder: PROVIDER_KEY_COPY.placeholder,
       });
       if (apiKey == null) return;
-      yield* storeProviderKey(dialogs, stores, provider, apiKey, where);
+      yield* storeProviderKey(
+        dialogs,
+        displayName,
+        provider,
+        apiKey,
+        undefined,
+      );
     }),
   );
 
-/** Store a key the calling surface already holds; `where` as for
- *  {@link setProviderKey}. */
+/** Store a key the calling surface already holds; `where` is the host's
+ *  place for a coding plan's switch, for a host that is not already showing
+ *  it. */
 export const commitProviderKey = (
   dialogs: Dialogs,
   stores: SettingsStores,
@@ -146,11 +145,8 @@ export const commitProviderKey = (
   apiKey: string,
   where?: string,
 ): KeyAction =>
-  named(
-    stores,
-    provider,
-    'set',
-    storeProviderKey(dialogs, stores, provider, apiKey, where),
+  named(stores, provider, 'set', (displayName) =>
+    storeProviderKey(dialogs, displayName, provider, apiKey, where),
   );
 
 /** Remove `provider`'s key once the user confirms. */
@@ -159,12 +155,8 @@ export const removeProviderKey = (
   stores: SettingsStores,
   provider: string,
 ): KeyAction =>
-  named(
-    stores,
-    provider,
-    'remove',
+  named(stores, provider, 'remove', (displayName) =>
     Effect.gen(function* () {
-      const displayName = yield* getProviderDisplayName(stores, provider);
       const confirmed = yield* dialogs.confirm({
         message: `Remove the ${displayName} API key? This cannot be undone.`,
         action: 'Remove',
@@ -222,12 +214,11 @@ function codingPlanKeyTip(
 const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   function* (
     dialogs: Dialogs,
-    stores: SettingsStores,
+    displayName: string,
     provider: string,
     apiKey: string,
     where: string | undefined,
   ) {
-    const displayName = yield* getProviderDisplayName(stores, provider);
     const subject = `${displayName} API key`;
     const normalized = apiKey.trim();
     if (!normalized)
@@ -243,15 +234,18 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   },
 );
 
-/** Name a failed action after its provider; interruption propagates. */
+/** Run `action` with the provider's display name, read once, and name a
+ *  failure of it after the provider; interruption propagates. */
 const named = Effect.fn('providerKeyActions.named')(function* (
   stores: SettingsStores,
   provider: string,
   verb: 'set' | 'remove',
-  action: Effect.Effect<void, Error | HostFailed, Secrets>,
+  action: (
+    displayName: string,
+  ) => Effect.Effect<void, Error | HostFailed, Secrets>,
 ): Effect.fn.Return<void, ProviderKeyActionFailed | StateReadFailed, Secrets> {
   const label = yield* getProviderDisplayName(stores, provider);
-  yield* action.pipe(
+  yield* action(label).pipe(
     Effect.mapError(
       (cause) =>
         new ProviderKeyActionFailed({
