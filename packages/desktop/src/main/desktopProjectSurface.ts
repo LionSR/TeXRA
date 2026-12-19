@@ -17,7 +17,6 @@ import { installDesktopWindowTitle } from './desktopWindowTitle.js';
 import { desktopSpawner } from './desktopWindows.js';
 import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
 import type { ProjectBindings } from './desktopProjectBindings.js';
-import type { makeDesktopPrompts } from './desktopPromptController.js';
 import type { DesktopProject } from './desktopProjects.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
@@ -38,11 +37,9 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
     readonly host: DesktopWindowHost;
     readonly runtime: ProcessRuntime;
     readonly bindings: ProjectBindings;
-    readonly promptController: Effect.Success<
-      ReturnType<typeof makeDesktopPrompts>
-    >;
   }): Effect.fn.Return<ProjectSurface, never, Scope.Scope> {
     const { host, runtime, bindings } = options;
+    const { dialogs, previewHost, prompts } = host;
     const windowScope = yield* Scope.Scope;
     let surfaceScope: Scope.Closeable | undefined;
     let settings: DesktopSettingsIpc | undefined;
@@ -57,7 +54,6 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
       owner: Scope.Closeable,
     ): DesktopSettingsIpcOptions['bindings'] => {
       const documentBinding = bindings.get(project.key);
-      const { dialogs, previewHost } = host;
       const postForActiveProject = (message: DesktopPush): void => {
         if (surfaceScope === owner) host.post(message);
       };
@@ -73,19 +69,17 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
         // `input` has no failure of its own; the native confirmation fails
         // once the window it anchors to is gone.
         dialogs: {
-          notify: (level, message) => dialogs.notify(level, message),
-          confirm: (question) => dialogs.confirm(question),
-          input: options.promptController.request,
+          notify: dialogs.notify,
+          confirm: dialogs.confirm,
+          input: prompts.request,
         },
         // The one browser hand-off every settings URL takes. Its failure
         // reaches the settings body's own report, so the opener shows no
         // dialog of its own: one failed open, one dialog. The same holds
         // for a file the body opens.
-        externalOpener: {
-          openExternal: host.openExternalUrl,
-        },
-        openPath: (filePath) => previewHost.openPath(filePath),
-        openDirectory: (directory) => previewHost.openPath(directory),
+        externalOpener: previewHost,
+        openPath: previewHost.openPath,
+        openDirectory: previewHost.openPath,
         runInTerminal: (_name, command) =>
           Effect.sync(() => {
             if (bindings.get(project.key) !== documentBinding) return;
@@ -111,9 +105,9 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
         signInPresentation: {
           // The sign-in flow reports a missing browser itself and falls back
           // to a device code, so the window shows no dialog of its own.
-          openSubscriptionSignInUrl: host.openExternalUrl,
+          openSubscriptionSignInUrl: previewHost.openExternal,
           ...desktopSignInPresenters(host.window, (url) =>
-            host.presented(host.openExternalUrl(url)),
+            host.presented(previewHost.openExternal(url)),
           ),
         },
         roots: project.roots,

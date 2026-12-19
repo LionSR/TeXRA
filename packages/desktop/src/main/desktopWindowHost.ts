@@ -1,15 +1,9 @@
-// How one window presents things: its dialogs, its preview and diff hosts,
-// its browser hand-offs and its error reports. Built once per window; the
-// project bindings, the settings surface and the shell all present through it
-// rather than each reaching for Electron's `dialog` and `shell`.
-
 import { app, dialog, type BrowserWindow } from 'electron';
 import { Cause, Effect } from 'effect';
 
 import { writeLogLine } from '@texra-ai/worldline/node';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
 import { HostFailed } from '@texra/hosts/uiHosts';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePicker';
@@ -17,24 +11,25 @@ import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy.js';
 import { choose, createDesktopDialogs } from './desktopDialogs.js';
 import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
+import { makeDesktopPrompts } from './desktopPromptController.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { DesktopHostBridge } from './hostBridge.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
-export type DesktopWindowHost = ReturnType<typeof createDesktopWindowHost>;
+export type DesktopWindowHost = Effect.Success<
+  ReturnType<typeof createDesktopWindowHost>
+>;
 
-export function createDesktopWindowHost(options: {
+/** Projects and settings share one prompt client for the lifetime of the window. */
+export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
   window: BrowserWindow;
   spawn: DesktopSpawn;
-  /** The renderer's push channels, installed before anything can post. */
   bridge: DesktopHostBridge;
-  reviewCoordinator(review: CoordinatorReview): Effect.Effect<boolean, Error>;
-  checkProjectClean(key: string): Effect.Effect<void, Error>;
 }) {
   const { window, spawn, bridge } = options;
   const post = bridge.postToRenderer;
-
+  const prompts = yield* makeDesktopPrompts(post);
   const dialogs = createDesktopDialogs(window, spawn);
   const { notify } = dialogs;
 
@@ -103,19 +98,15 @@ export function createDesktopWindowHost(options: {
     post,
     /** A session-protocol push: the session port's `send`. */
     postSession: bridge.postSession,
+    prompts,
     dialogs,
     previewHost,
-    /** `openExternal`, its failure the caller's to present. */
-    openExternalUrl: previewHost.openExternal,
     openExternalInBackground,
     presented,
     reportAsyncError,
     reported,
     reportBackgroundError,
     reportTerminalError,
-    /** Ask the current renderer immediately before closing a project. */
-    reviewCoordinator: options.reviewCoordinator,
-    checkProjectClean: options.checkProjectClean,
     /** Whether the user chose to discard their unsaved edits. */
     confirmDiscard: (): boolean =>
       dialog.showMessageBoxSync(window, {
@@ -180,4 +171,4 @@ export function createDesktopWindowHost(options: {
       });
     },
   };
-}
+});
