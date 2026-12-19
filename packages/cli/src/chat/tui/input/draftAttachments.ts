@@ -6,7 +6,7 @@
 //
 // Collapsing large pastes and pasted images into compact
 // `[Pasted text #N +M lines]` (`+1 line`) / `[Image #N]` chips keeps the draft readable.
-// The full content lives in the draft, keyed by a per-draft id, and is spliced
+// The full content lives in the draft, keyed by the exact label, and is spliced
 // back in where the message is sent. Text and image chips share one `#N` id
 // space so the counter never collides (mirrors Claude Code).
 //
@@ -39,11 +39,8 @@ interface PastedImageEntry {
 
 type DraftAttachment = PastedTextEntry | PastedImageEntry;
 
-/**
- * Matches the chips the input collapses pastes/attachments into. The optional
- * `+M lines` is non-capturing — only the id matters for lookup.
- */
-const CHIP_RE = /\[(?:Pasted text|Image) #(\d+)(?: \+\d+ lines?)?\]/g;
+/** A label only refers to the attachment that supplied that exact text. */
+const CHIP_RE = /\[(?:Pasted text #\d+(?: \+\d+ lines?)?|Image #\d+)\]/g;
 
 function isInlineWhitespace(char: string | undefined): boolean {
   return char === ' ' || char === '\t';
@@ -66,8 +63,8 @@ function removeChipRange(input: string, start: number, end: number): string {
 export interface InputDraft {
   /** What the input shows, chips included. */
   readonly text: string;
-  /** The content behind each chip, by chip id. */
-  readonly attachments: ReadonlyMap<number, DraftAttachment>;
+  /** The content behind each chip. */
+  readonly attachments: ReadonlyMap<string, DraftAttachment>;
   readonly nextId: number;
   /** Skills activated for the next message, by name. */
   readonly skills: readonly string[];
@@ -92,11 +89,14 @@ export function withText(draft: InputDraft, text: string): InputDraft {
 function withAttachment(
   draft: InputDraft,
   attachment: DraftAttachment,
-): { readonly draft: InputDraft; readonly id: number } {
-  const id = draft.nextId;
+  label: (id: number) => string,
+) {
+  let nextId = draft.nextId;
+  let chip = label(nextId++);
+  while (draft.text.includes(chip)) chip = label(nextId++);
   const attachments = new Map(draft.attachments);
-  attachments.set(id, attachment);
-  return { draft: { ...draft, attachments, nextId: id + 1 }, id };
+  attachments.set(chip, attachment);
+  return { draft: { ...draft, attachments, nextId }, chip };
 }
 
 /** Collapse large pastes. Short ones go straight into the draft. */
@@ -112,14 +112,13 @@ export function withPastedText(
     numLines <= PASTE_MAX_INLINE_LINES
   )
     return undefined;
-  const next = withAttachment(draft, { kind: 'text', content });
-  return {
-    draft: next.draft,
-    chip:
-      numLines === 0
-        ? `[Pasted text #${next.id}]`
-        : `[Pasted text #${next.id} +${formatResultCount(numLines, 'line')}]`,
-  };
+  const extra =
+    numLines === 0 ? '' : ` +${formatResultCount(numLines, 'line')}`;
+  return withAttachment(
+    draft,
+    { kind: 'text', content },
+    (id) => `[Pasted text #${id}${extra}]`,
+  );
 }
 
 /** Keep a pasted image; returns the draft and the chip to insert in its text. */
@@ -127,8 +126,7 @@ export function withPastedImage(
   draft: InputDraft,
   path: string,
 ): { readonly draft: InputDraft; readonly chip: string } {
-  const next = withAttachment(draft, { kind: 'image', path });
-  return { draft: next.draft, chip: imageChip(next.id) };
+  return withAttachment(draft, { kind: 'image', path }, imageChip);
 }
 
 /** The skill activated for the next message, replacing one of its name;
@@ -160,14 +158,14 @@ export function resolveDraft(draft: InputDraft): {
   readonly message: SubmittedDraft;
   readonly historyText: string;
 } {
-  const images = new Map<number, SubmittedDraft['media'][number]>();
+  const images = new Map<string, SubmittedDraft['media'][number]>();
   const ranges: Array<{ start: number; end: number }> = [];
   const expand = (text: string): string =>
     text
-      .replaceAll(CHIP_RE, (chip, id: string, start: number) => {
-        const entry = draft.attachments.get(Number(id));
+      .replaceAll(CHIP_RE, (chip, start: number) => {
+        const entry = draft.attachments.get(chip);
         if (entry?.kind === 'image' && text === draft.text) {
-          images.set(Number(id), { path: entry.path, reference: chip });
+          images.set(chip, { path: entry.path, reference: chip });
           ranges.push({ start, end: start + chip.length });
         }
         return entry?.kind === 'text' ? entry.content : chip;
@@ -195,24 +193,26 @@ export function restoreDraft(
   current: InputDraft,
   returned: InputDraft,
 ): InputDraft {
-  let attachments: Map<number, DraftAttachment> | undefined;
-  const renumbered = new Map<number, number>();
+  const attachments = new Map(current.attachments);
+  const renumbered = new Map<string, string>();
+  const reserved = new Set(returned.text.match(CHIP_RE));
+  for (const chip of returned.attachments.keys()) reserved.delete(chip);
+  for (const chip of current.text.match(CHIP_RE) ?? []) reserved.add(chip);
   let nextId = current.nextId;
-  const text = returned.text.replaceAll(CHIP_RE, (chip, id: string) => {
-    const source = Number(id);
-    const entry = returned.attachments.get(source);
+  const text = returned.text.replaceAll(CHIP_RE, (chip) => {
+    const entry = returned.attachments.get(chip);
     if (!entry) return chip;
-    let target = renumbered.get(source);
-    if (target === undefined) {
-      target = nextId++;
-      attachments ??= new Map(current.attachments);
-      attachments.set(target, entry);
-      renumbered.set(source, target);
-    }
-    return chip.replace(`#${id}`, `#${target}`);
+    const existing = renumbered.get(chip);
+    if (existing) return existing;
+    let target: string;
+    do target = chip.replace(/#\d+/, `#${nextId++}`);
+    while (reserved.has(target));
+    attachments.set(target, entry);
+    renumbered.set(chip, target);
+    return target;
   });
   return {
-    attachments: attachments ?? current.attachments,
+    attachments,
     nextId,
     text:
       current.text && text ? `${current.text}\n${text}` : current.text || text,

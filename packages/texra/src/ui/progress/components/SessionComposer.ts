@@ -16,6 +16,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { guard } from 'lit/directives/guard.js';
 import { live } from 'lit/directives/live.js';
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -46,6 +47,7 @@ import {
   generatePastedImageName,
   imageChip,
   imageChips,
+  nextImageNumber,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
@@ -267,29 +269,37 @@ export class SessionComposer extends TexraElement {
 
   private setText(shown: string, images = this.draft.images): void {
     const run = this.run;
-    if (run) {
-      // The caret counts the visible characters, including the short labels
-      // for long pastes. Apply the edit before expanding them for storage.
-      const field = this.textArea;
-      const edit = renumberImageChips(
-        shown,
-        images,
-        field?.selectionStart ?? shown.length,
-      );
-      if (field && edit.text !== shown) {
-        field.value = edit.text;
-        field.setSelectionRange(edit.cursor, edit.cursor);
-      }
-      this.dispatchEvent(
-        SessionUiEvents.surface({
-          kind: 'draft',
-          runId: run.id,
-          patch: { text: this.unfold(edit.text), images: edit.images },
-        }),
-      );
+    let text = this.unfold(shown);
+    if (!run) {
+      this.setLaunch({ instruction: text });
       return;
     }
-    this.setLaunch({ instruction: this.unfold(shown) });
+    if (images.length > 0) {
+      const edit = renumberImageChips(text, images);
+      images = edit.images;
+      text = edit.rewrite(text);
+      for (const [chip, content] of this.folds)
+        this.folds.set(chip, edit.rewrite(content));
+
+      // The caret counts the visible characters. A long paste contributes
+      // only its short label, even when an image inside it changes number.
+      const field = this.textArea;
+      const value = edit.rewrite(shown);
+      if (field && value !== shown) {
+        const cursor = edit.rewrite(
+          shown.slice(0, field.selectionStart),
+        ).length;
+        field.value = value;
+        field.setSelectionRange(cursor, cursor);
+      }
+    }
+    this.dispatchEvent(
+      SessionUiEvents.surface({
+        kind: 'draft',
+        runId: run.id,
+        patch: { text, images },
+      }),
+    );
   }
 
   /** The draft as the field shows it: each long paste as its chip. */
@@ -340,10 +350,8 @@ export class SessionComposer extends TexraElement {
           target.value,
           target.selectionStart,
           event.key === 'Backspace' ? 'backward' : 'forward',
-          (id) =>
-            this.draft.images.some(
-              (image) => image.reference === imageChip(id),
-            ),
+          (reference) =>
+            this.draft.images.some((image) => image.reference === reference),
         );
         if (edit) {
           event.preventDefault();
@@ -421,9 +429,11 @@ export class SessionComposer extends TexraElement {
     );
     const added = [];
     const failures: string[] = [];
-    let imageNumber = imageChips(this.text + pasted).next;
+    const used = imageChips(this.text + pasted);
+    let imageNumber = 1;
     for (const { type, read } of reads) {
       if (read.ok) {
+        imageNumber = nextImageNumber(used, imageNumber);
         added.push({
           name: generatePastedImageName(getExtensionFromMimeType(type)),
           reference: imageChip(imageNumber++),
@@ -687,7 +697,7 @@ export class SessionComposer extends TexraElement {
           autocomplete="off"
           spellcheck="true"
           aria-describedby="composer-text-hint"
-          .value=${live(this.fold(text))}
+          .value=${guard([run?.id, text], () => live(this.fold(text)))}
           @input=${this.handleInput}
           @keydown=${this.handleKeydown}
           @paste=${this.handlePaste}

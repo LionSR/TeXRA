@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_DRAFT,
   resolveDraft,
+  restoreDraft,
   withPastedImage,
   withText,
 } from '@cli/chat/tui/input/draftAttachments';
@@ -12,13 +13,18 @@ import {
 const img = (name: string) => `/p/${name}`;
 
 describe('Draft attachments', () => {
-  it('resolves only image chips still present in the draft (orphan gate)', () => {
-    const kept = withPastedImage(EMPTY_DRAFT, img('a.png'));
-    // orphaned — chip removed from draft
+  it('keeps literal image labels separate from pasted files on send and retry', () => {
+    const literal = 'Literal [Image #1]';
+    const kept = withPastedImage(withText(EMPTY_DRAFT, literal), img('a.png'));
+    expect(kept.chip).toBe('[Image #2]');
     const orphaned = withPastedImage(kept.draft, img('b.png'));
-    const draft = withText(orphaned.draft, `keep ${kept.chip}`);
-    expect(resolveDraft(draft).message.media).toEqual([
-      { path: '/p/a.png', reference: kept.chip },
+    const draft = withText(orphaned.draft, `${literal} keep ${kept.chip}`);
+    const { message, historyText } = resolveDraft(draft);
+    expect(historyText).toBe(`${literal} keep`);
+    expect(message.media).toEqual([{ path: '/p/a.png', reference: kept.chip }]);
+    const retry = restoreDraft(withText(EMPTY_DRAFT, '[Image #2]'), draft);
+    expect(resolveDraft(retry).message.media).toEqual([
+      { path: '/p/a.png', reference: '[Image #3]' },
     ]);
   });
 });

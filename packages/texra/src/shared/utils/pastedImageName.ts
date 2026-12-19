@@ -20,18 +20,18 @@ export const isGeneratedImageName = (name: string): boolean =>
 /** The visible reference to a pasted image in a draft. */
 export const imageChip = (number: number): string => `[Image #${number}]`;
 
-const IMAGE_CHIP = /\[Image #(\d+)\]/g;
+const IMAGE_CHIP = /\[Image #[1-9]\d*\]/g;
 
-/** Attachments follow the first appearance of each reference. The CLI
- *  shares its counter with text pastes, so the numbers can have gaps. */
-export function imageChips(text: string) {
-  const chips = new Set<string>();
-  let next = 1;
-  for (const match of text.matchAll(IMAGE_CHIP)) {
-    chips.add(match[0]);
-    next = Math.max(next, Number.parseInt(match[1], 10) + 1);
-  }
-  return { chips, next };
+/** Distinct labels in reading order, including literals with no attachment. */
+export const imageChips = (text: string) => new Set(text.match(IMAGE_CHIP));
+
+/** Skip labels that are already part of the text. */
+export function nextImageNumber(
+  used: ReadonlySet<string>,
+  candidate: number,
+): number {
+  while (used.has(imageChip(candidate))) candidate++;
+  return candidate;
 }
 
 /** A deletion beside an attached image removes its entire reference.
@@ -40,63 +40,50 @@ export function deleteImageChip(
   text: string,
   cursor: number,
   direction: 'backward' | 'forward',
-  hasImage: (id: number) => boolean,
+  hasImage: (reference: string) => boolean,
 ): { readonly value: string; readonly cursor: number } | undefined {
   const backward = direction === 'backward';
   if (backward ? text[cursor - 1] !== ']' : text[cursor] !== '[') return;
   const start = backward ? text.lastIndexOf('[', cursor - 1) : cursor;
   const end = backward ? cursor : text.indexOf(']', cursor) + 1;
   if (start < 0 || end <= start) return;
-  const match = /^\[Image #([1-9]\d*)\]$/.exec(text.slice(start, end));
-  if (!match || !hasImage(Number(match[1]))) return;
+  if (!hasImage(text.slice(start, end))) return;
   return { value: text.slice(0, start) + text.slice(end), cursor: start };
 }
 
 /**
- * Keep each referenced image once in reading order. Sending and later
- * forking the message must preserve which picture each reference names.
+ * Determine the numbering from the complete draft. The same replacements
+ * apply to the visible text, the contents of each long paste and any prefix
+ * ending at the caret. A replacement must never match its own result.
  */
 export function renumberImageChips<
   Image extends { readonly reference: string },
->(
-  text: string,
-  images: readonly Image[],
-  cursor: number,
-): {
-  readonly text: string;
-  readonly images: readonly Image[];
-  readonly cursor: number;
-} {
-  if (images.length === 0) return { text, images, cursor };
-  const byChip = new Map(images.map((image) => [image.reference, image]));
-  const { chips } = imageChips(text);
+>(text: string, images: readonly Image[]) {
+  const byReference = new Map(images.map((image) => [image.reference, image]));
+  const labels = imageChips(text);
+  const literals = new Set(
+    [...labels].filter((label) => !byReference.has(label)),
+  );
   const kept: Image[] = [];
   const renamed = new Map<string, string>();
-  let count = 0;
-  for (const chip of chips) {
-    const image = byChip.get(chip);
+  let number = 1;
+  for (const label of labels) {
+    const image = byReference.get(label);
     if (!image) continue;
-    // Leave literal references with no attachment alone.
-    let next = imageChip(++count);
-    while (chips.has(next) && !byChip.has(next)) next = imageChip(++count);
-    if (next !== chip) renamed.set(chip, next);
-    kept.push(next === chip ? image : { ...image, reference: next });
+    number = nextImageNumber(literals, number);
+    const reference = imageChip(number++);
+    if (reference !== label) renamed.set(label, reference);
+    kept.push(reference === label ? image : { ...image, reference });
   }
   for (const image of images) {
-    if (!chips.has(image.reference) && text.includes(image.reference))
+    if (!labels.has(image.reference) && text.includes(image.reference))
       kept.push(image);
   }
-  if (renamed.size === 0) return { text, images: kept, cursor };
-  // Replacement offsets refer to the original text. Only references before
-  // the caret can shift it, for example when #10 becomes #1.
-  let position = cursor;
-  const value = text.replaceAll(
-    IMAGE_CHIP,
-    (chip, _digits: string, start: number) => {
-      const next = renamed.get(chip) ?? chip;
-      if (start + chip.length <= cursor) position += next.length - chip.length;
-      return next;
-    },
-  );
-  return { text: value, images: kept, cursor: position };
+  return {
+    images: kept,
+    rewrite: (value: string) =>
+      renamed.size === 0
+        ? value
+        : value.replaceAll(IMAGE_CHIP, (label) => renamed.get(label) ?? label),
+  };
 }

@@ -201,8 +201,8 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   const onImagePaste = useMemo(
     () => ({
       pastes: imagePasteQueue,
-      hasImage: (id: number) =>
-        readDraft().attachments.get(id)?.kind === 'image',
+      hasImage: (reference: string) =>
+        readDraft().attachments.get(reference)?.kind === 'image',
       probe: () =>
         Effect.map(attachClipboardImage(roots), (result): string | null => {
           if (!result.ok) {
