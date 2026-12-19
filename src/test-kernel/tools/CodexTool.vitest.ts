@@ -33,60 +33,66 @@ import { persistentTestSession } from '@test/support/storeFaults';
 import { FakeHost } from '@test/support/testKernel';
 import { texraHosted } from '@test/support/texraApp';
 
+/** Run the codex tool over a scripted `codex` binary that prints `events`
+ *  for an `exec`, and answer its child run's id and the session's log. */
+const runScriptedCodex = Effect.fn(function* (events: string) {
+  // The SDK drives a real process. Override discovery so even a bundled
+  // or globally installed Codex cannot take this call.
+  const binary = (yield* FakeHost).path('codex');
+  writeFileSync(
+    binary,
+    `#!/bin/sh
+if [ "$1" = debug ]; then echo '{"models":[]}'; exit 0; fi
+[ "$1" = exec ] || exit 2
+cat >/dev/null
+cat <<'EOF'
+${events}
+EOF
+`,
+    { mode: 0o755 },
+  );
+  const binaries = yield* Cache.make<
+    Parameters<typeof findCliBinary>[0],
+    string | undefined
+  >({
+    capacity: 1,
+    lookup: () => Effect.succeed(binary),
+  });
+  const session = yield* persistentTestSession();
+  const parent = yield* publishTestRunStart(session);
+  const result = yield* callTool(codexCli.tool, {
+    prompt: 'Finish the task.',
+  }).pipe(
+    Effect.provideService(CliBinaries, binaries),
+    Effect.provideService(CodexThreads, () => Effect.undefined),
+    Effect.provide(
+      Layer.merge(
+        codexRouteEffortsLayer,
+        nativeToolTestLayer({ run: { session, runId: parent } }),
+      ),
+    ),
+  );
+  const id = Schema.decodeUnknownSync(RunIdSchema)(
+    /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1],
+  );
+  yield* Context.get(session, RunRegistry).get(id)?.drained ?? Effect.void;
+  return { id, session, log: Context.get(session, SessionLog) };
+});
+
 layer(texraHosted, { excludeTestServices: true })('codex tool', (it) => {
   it.effect.skipIf(process.platform === 'win32')(
     'reports the last answer and charges each completed turn once',
     () =>
       Effect.gen(function* () {
-        // The SDK drives a real process. Override discovery so even a bundled
-        // or globally installed Codex cannot take this call.
-        const binary = (yield* FakeHost).path('codex');
-        writeFileSync(
-          binary,
-          `#!/bin/sh
-if [ "$1" = debug ]; then echo '{"models":[]}'; exit 0; fi
-[ "$1" = exec ] || exit 2
-cat >/dev/null
-cat <<'EOF'
-{"type":"thread.started","thread_id":"goal-thread"}
+        const { id, session, log } = yield* runScriptedCodex(
+          `{"type":"thread.started","thread_id":"goal-thread"}
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"a","type":"agent_message","text":"Working."}}
 {"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":2,"output_tokens":4}}
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"b","type":"agent_message","text":"Done."}}
-{"type":"turn.completed","usage":{"input_tokens":17,"cached_input_tokens":3,"output_tokens":5}}
-EOF
-`,
-          { mode: 0o755 },
+{"type":"turn.completed","usage":{"input_tokens":17,"cached_input_tokens":3,"output_tokens":5}}`,
         );
-        const binaries = yield* Cache.make<
-          Parameters<typeof findCliBinary>[0],
-          string | undefined
-        >({
-          capacity: 1,
-          lookup: () => Effect.succeed(binary),
-        });
-        const session = yield* persistentTestSession();
-        const parent = yield* publishTestRunStart(session);
-        const result = yield* callTool(codexCli.tool, {
-          prompt: 'Finish the task.',
-        }).pipe(
-          Effect.provideService(CliBinaries, binaries),
-          Effect.provideService(CodexThreads, () => Effect.undefined),
-          Effect.provide(
-            Layer.merge(
-              codexRouteEffortsLayer,
-              nativeToolTestLayer({ run: { session, runId: parent } }),
-            ),
-          ),
-        );
-        const id = Schema.decodeUnknownSync(RunIdSchema)(
-          /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1],
-        );
-        yield* (
-          Context.get(session, RunRegistry).get(id)?.drained ?? Effect.void
-        );
-        const log = Context.get(session, SessionLog);
         const report = yield* readRunReport(yield* log.facts(id)).pipe(
           Effect.provide(session),
         );
@@ -100,6 +106,52 @@ EOF
             usage: { inputTokens: 17, outputTokens: 5, cachedInputTokens: 3 },
           },
         ]);
+      }),
+  );
+
+  // The items Codex 0.178 added are each recorded: a warning stays a
+  // warning, an interrupted call does not read as done, and a tool attempt
+  // Codex only started never reads as a success.
+  it.effect.skipIf(process.platform === 'win32')(
+    'records every item kind Codex names, without claiming unseen success',
+    () =>
+      Effect.gen(function* () {
+        const { id, log } = yield* runScriptedCodex(
+          `{"type":"thread.started","thread_id":"items-thread"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"t1","type":"tool_call","tool":"view_image"}}
+{"type":"item.started","item":{"id":"t2","type":"tool_call","tool":"local_shell"}}
+{"type":"item.completed","item":{"id":"c1","type":"collab_tool_call","tool":"wait","sender_thread_id":"items-thread","receiver_thread_ids":["child"],"prompt":null,"agents_states":{"child":{"status":"interrupted","message":null}},"status":"interrupted"}}
+{"type":"item.completed","item":{"id":"f1","type":"function_call_output","name":"lookup"}}
+{"type":"item.completed","item":{"id":"h1","type":"hook_prompt"}}
+{"type":"item.completed","item":{"id":"s1","type":"sub_agent_activity","kind":"interrupted"}}
+{"type":"item.completed","item":{"id":"e1","type":"error","message":"Model downgraded.","severity":"warning"}}
+{"type":"item.completed","item":{"id":"a","type":"agent_message","text":"Done."}}
+{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}`,
+        );
+        const ends = (yield* log.rows(id, ['tool.end'])).flatMap((row) =>
+          row.type === 'tool.end'
+            ? [[row.log?.toolName, row.log?.summary, row.status]]
+            : [],
+        );
+        expect(ends).toEqual(
+          expect.arrayContaining([
+            ['codex_tool', 'view_image', 'completed'],
+            ['codex_tool', 'local_shell', 'failed'],
+            ['codex_agents', 'wait', 'failed'],
+          ]),
+        );
+        const logs = (yield* log.rows(id, ['log'])).flatMap((row) =>
+          row.type === 'log' ? [[row.level, row.message]] : [],
+        );
+        expect(logs).toEqual(
+          expect.arrayContaining([
+            ['info', 'Codex received the result of lookup'],
+            ['info', 'Codex ran a hook prompt'],
+            ['warn', 'Codex subagent interrupted'],
+            ['warn', 'Model downgraded.'],
+          ]),
+        );
       }),
   );
 });
