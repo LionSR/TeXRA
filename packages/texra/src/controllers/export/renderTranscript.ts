@@ -9,17 +9,14 @@ import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import type { SessionHistory } from '@texra-ai/worldline';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import { toErrorMessage, type RunId } from '@texra-ai/worldline/schemas';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { generateExportFilename } from '@texra/controllers/export/chatExport/filenames';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
 import {
-  loadChatExportInput,
-  type ChatExportInputUnreadable,
-} from '@texra/controllers/export/loadChatExportInput';
-import {
   traceHtml,
-  type TraceUnavailable,
+  TraceUnavailable,
+  TranscriptUnreadable,
   type TraceViewerMissing,
 } from '@texra/controllers/export/standaloneTraceHtml';
 
@@ -40,16 +37,32 @@ export const renderTranscript = Effect.fn('renderTranscript')(function* (
   format: TranscriptFormat,
 ): Effect.fn.Return<
   { readonly filename: string; readonly text: string },
-  // Listed apart: inferred, the tagged errors would merge into `Error`.
-  | ChatExportInputUnreadable
+  | TranscriptUnreadable
   | TraceUnavailable
   | TraceViewerMissing
-  | PlatformError.PlatformError
-  | Error,
+  | PlatformError.PlatformError,
   FileSystem.FileSystem | ResourcesRoot
 > {
   if (format === 'md') {
-    const input = yield* loadChatExportInput(runId, session);
+    const { records } = session;
+    const [setup, conversation] = yield* Effect.all(
+      [records.readSetup(runId), records.readConversation(runId)],
+      { concurrency: 2 },
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new TranscriptUnreadable({ message: toErrorMessage(cause), cause }),
+      ),
+    );
+    if (!setup) return yield* new TraceUnavailable({ status: 'no_record' });
+    if (!setup.config || conversation.length === 0)
+      return yield* new TraceUnavailable({ status: 'no_rows' });
+    const input = {
+      timestamp: setup.launchedAt,
+      description: setup.description,
+      config: setup.config,
+      nodes: conversation,
+    };
     return {
       filename: generateExportFilename(input, 'md'),
       text: formatChatAsMarkdown(input),

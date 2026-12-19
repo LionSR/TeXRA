@@ -217,7 +217,8 @@ Lean tags (read in `catchTag` arrays), the GitHub client's four, and the
 six "unavailable" (each caught by its tag). Kept as each subsystem's one
 error, with no sibling to fold into: `AudioRecorderError`,
 `CliPromptFailed`, `JsonFileFailed`, `EditorPaneError`,
-`ChatExportInputUnreadable` (the tag over a port declared `Error`), and
+`ChatExportInputUnreadable` (the tag over a port declared `Error`; since
+2026-12-19 `TranscriptUnreadable`, over all three record reads), and
 the `Effect.try` wrappers logged where they are raised
 (`ChildNotKilled`, `HomeDirectoryUnresolved`,
 `SkillDirectoryUnverified`, `CredentialFileUnchecked`)._

@@ -10,7 +10,6 @@ import { Effect } from 'effect';
 // Local imports - export data and storage
 import { StorageFs } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
-import { ChatExportInputUnreadable } from '@texra/controllers/export/loadChatExportInput';
 import {
   renderTranscript,
   type TranscriptFormat,
@@ -18,6 +17,7 @@ import {
 import {
   TraceUnavailable,
   TraceViewerMissing,
+  TranscriptUnreadable,
 } from '@texra/controllers/export/standaloneTraceHtml';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import { TranscriptExportFailed } from './exportTranscript';
@@ -63,7 +63,7 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
         error,
       ): Effect.Effect<
         never,
-        Rejected | TranscriptExportFailed | ChatExportInputUnreadable
+        Rejected | TranscriptExportFailed | TranscriptUnreadable
       > => {
         // A run with nothing to export, in every format: the reason the
         // surface presents.
@@ -73,9 +73,8 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
               reason: TRANSCRIPT_EXPORT_COPY.unavailable[error.status],
             }),
           );
-        // The Markdown input's own read failure reaches the caller as it is.
-        if (error instanceof ChatExportInputUnreadable)
-          return Effect.fail(error);
+        // A failed read of the run's records reaches the caller as it is.
+        if (error instanceof TranscriptUnreadable) return Effect.fail(error);
         if (error instanceof TraceViewerMissing)
           return Effect.fail(
             new TranscriptExportFailed({
