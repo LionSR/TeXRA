@@ -72,12 +72,15 @@ test('starts a task on a coding agent from the form, and a message continues its
   await expect(
     cliAgents.getByRole('heading', { name: 'Coding agent CLIs' }),
   ).toBeVisible();
-  const antigravityRow = cliAgents.locator('.settings-row', {
-    hasText: 'Google Antigravity CLI',
+  const antigravity = cliAgents.getByRole('status', {
+    name: 'Google Antigravity CLI',
+    exact: true,
   });
-  await expect(antigravityRow).toBeVisible();
-  await expect(antigravityRow).toContainText('Antigravity CLI ready.');
-  await expect(antigravityRow).toContainText('Its plugin is off');
+  await expect(antigravity).toBeVisible();
+  await expect(antigravity).toHaveText('Detected');
+  await expect(antigravity).toHaveAccessibleDescription(
+    /Antigravity CLI ready\..*Its plugin is off/,
+  );
   await cliAgents.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath('coding-agent-clis.png'),
