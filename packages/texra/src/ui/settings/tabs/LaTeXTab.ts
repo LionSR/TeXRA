@@ -207,7 +207,7 @@ export class LaTeXTab extends TexraSignalElement {
       workshop && !installed
         ? renderLabeledActionButton({
             icon: 'cloud-arrow-down',
-            text: 'Install',
+            text: PLUGINS_PAGE.installExtension,
             kind: 'secondary',
             onClick: () =>
               postToHost({
@@ -251,7 +251,7 @@ export class LaTeXTab extends TexraSignalElement {
             ? html`
                 <wa-details
                   class="collapsible-quiet dependency-guide-details"
-                  summary="Setup guide"
+                  summary=${PLUGINS_PAGE.setUp(name)}
                 >
                   <div class="dependency-guide">${guideText}</div>
                 </wa-details>
