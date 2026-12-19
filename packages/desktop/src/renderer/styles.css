@@ -583,6 +583,7 @@ wa-input.desktop-command-palette-input {
   top: 50%;
   left: 50%;
   display: block;
+  flex: 0 0 auto;
   width: var(--font-size-icon-sm);
   min-width: var(--font-size-icon-sm);
   height: var(--font-size-icon-sm);
