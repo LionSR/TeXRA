@@ -362,6 +362,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **The assistant says what it noticed and what it would do next.** Beyond
+  the answer you asked for, it now points out what you would want to know
+  (an error elsewhere in the document, a result that contradicts a claim,
+  a citation that does not support its sentence) and names the next step
+  the work points to, offering to take it instead of starting it unasked.
+
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
   turn later. Listing the pending ones and cancelling one that is no
