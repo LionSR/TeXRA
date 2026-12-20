@@ -312,13 +312,11 @@ come first.
     (`packages/texra/src/tools/agentCli/codex.ts`). Neither names a usage
     route. What a delegated CLI's spend reads under a subscription is a
     product call.
-38. **A Codex stream that throws can still lose the thread ID.** Both
-    CLIs keep the ID on a provider-reported failure. Claude Code also
-    keeps its result if the CLI exits with an error afterward. In
-    `packages/texra/src/tools/agentCli/codex.ts`, an exception from the
-    iterator still returns a `ToolError` even after `thread.started`.
-    The parent's error report then has only the prompt. Check the SDK's
-    thread persistence on that path before offering to continue it.
+38. Done. If the Codex stream throws or ends early, the error report keeps
+    the last completed turn's thread or the caller's explicit resume target.
+    Interrupting Codex 0.179.0 at `thread.started` left no transcript.
+    At `turn.started` the saved thread lacked the prompt. After
+    `turn.completed`, resuming the thread recovered the original prompt.
 39. **The `codex` description says it runs in the caller's working
     directory**; a call that continues a thread keeps the thread's own,
     while `claude_code` passes the caller's on every call. One rule for

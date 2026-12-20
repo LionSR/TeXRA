@@ -573,21 +573,29 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       turn.answer(raw.result);
     }
 
-    const reported =
-      Schema.is(Schema.NonEmptyString)(raw.session_id) &&
-      !(options.forkSession && raw.session_id === options.resume)
-        ? raw.session_id
-        : undefined;
-    if (reported === undefined)
-      errors.push(
-        options.forkSession
-          ? 'Claude Code fork did not create a distinct session.'
-          : 'Claude Code returned no session ID.',
-      );
-    // Keep the charge with the session the report continues. A failed
-    // fork must never write the source session's baseline.
-    const thread =
-      reported ?? (options.forkSession ? undefined : options.resume);
+    // On startup failure the CLI can emit a provisional ID before it
+    // opens a transcript. Only the original request knows what to retry.
+    const startupFailed =
+      raw.subtype === 'error_during_execution' &&
+      raw.startup_failure_reason !== undefined;
+    let thread: string | undefined;
+    if (!startupFailed) {
+      if (
+        Schema.is(Schema.NonEmptyString)(raw.session_id) &&
+        !(options.forkSession && raw.session_id === options.resume)
+      ) {
+        thread = raw.session_id;
+      } else {
+        errors.push(
+          options.forkSession
+            ? 'Claude Code fork did not create a distinct session.'
+            : 'Claude Code returned no session ID.',
+        );
+        // A billed turn without an ID can still update the session it
+        // resumed. A fork must never write the source session's baseline.
+        if (!options.forkSession) thread = options.resume;
+      }
+    }
     result = turn.finish({
       usage: lowerEstimate ? { ...usage, cost: 0 } : usage,
       thread,
@@ -794,8 +802,7 @@ export const claudeCodeCli = agentCliTool({
     'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
     "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
     'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up, one turn per call. ' +
+    'Each call runs one turn. ' +
     'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
   schema: ClaudeAgentInputSchema,
   label: 'Claude Code CLI',

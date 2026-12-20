@@ -272,6 +272,15 @@ const deliveryNames = ({
   attribute: idField.replaceAll('_', '-'),
 });
 
+// Both the tool description and the launch receipt reach the calling
+// model. The receipt's run ID cannot continue the provider's thread.
+function followUpInstructions<I, S, R>(
+  provider: AgentCliProvider<I, S, R>,
+): string {
+  const { attribute } = deliveryNames(provider);
+  return `Wait for the result in a follow-up message. If it includes a ${attribute} attribute, pass its value as ${provider.idField} on a later call to continue the ${provider.threadLabel}.`;
+}
+
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
  * is the tool's launch with the task's prompt, on the thread the task's
@@ -292,12 +301,13 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
   return {
     turn: ({ logger, runId, prompt, model, previous, autoApproved, env }) => {
       const thread = previous?.match(threadIn)?.[1];
-      const turn = childTurn({
+      return childTurn({
         family,
         attribute,
         prompt,
         runId,
         logger,
+        resumeId: thread,
         claim: undefined,
         turn: Effect.gen(function* () {
           const launch = yield* provider.prepare(
@@ -324,20 +334,6 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
           );
         }),
       });
-      if (thread === undefined) return turn;
-      return {
-        ...turn,
-        reportError: (error) => {
-          const report = turn.reportError(error);
-          return {
-            ...report,
-            attributes: [
-              ...(report.attributes ?? []),
-              { name: attribute, value: thread },
-            ],
-          };
-        },
-      };
     },
   };
 }
@@ -366,7 +362,7 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
 } {
   const tool = defineTool({
     name: provider.name,
-    description: provider.description,
+    description: `${provider.description} Requires follow-up support. The launch returns a run ID. ${followUpInstructions(provider)}`,
     schema: provider.schema,
     card: provider.card,
     command: {
@@ -414,7 +410,9 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
             `${provider.threadLabel} '${resumeId}' is still processing a turn. Wait for its result (a follow-up message) before sending it another instruction.`,
           );
         return yield* restore(
-          Effect.suspend(() => launchTurn(provider, input, claim)),
+          Effect.suspend(() =>
+            launchTurn(provider, input, { thread: resumeId, scope: claim }),
+          ),
         ).pipe(
           Effect.onError((cause) => Scope.close(claim, Exit.failCause(cause))),
         );
@@ -428,7 +426,9 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
 function launchTurn<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
   input: I,
-  claim: Scope.Closeable | undefined,
+  claim:
+    | { readonly thread: string; readonly scope: Scope.Closeable }
+    | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
     const { env, autoApproved } = yield* ToolContext;
@@ -454,7 +454,8 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
           runId,
           logger,
           turn: launch.turn(logger),
-          claim,
+          resumeId: claim?.thread,
+          claim: claim?.scope,
         }),
     }).pipe(
       Effect.mapError(
@@ -469,7 +470,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
       [
         launch.launchedLine,
         `Run ID: ${runId}`,
-        `Result will be delivered as a follow-up message when the call completes. The delivery includes the ${provider.idField}. Pass it back on a later call to continue the ${provider.threadLabel}.`,
+        followUpInstructions(provider),
       ].join('\n'),
       `Launched ${provider.label}: ${previewLabel(input.prompt)}`,
     );
@@ -488,7 +489,9 @@ function childTurn<R = never>(params: {
   runId: RunId;
   logger: AgentTrace;
   turn: Effect.Effect<AgentCliTurn, ToolError, R>;
-  /** The claim on the thread this turn continues, closed as it ends. */
+  /** A failed launch can retry the requested thread. A fork has none. */
+  resumeId: string | undefined;
+  /** A tool transfers its claim to the child. A direct task claims inside its turn. */
   claim: Scope.Closeable | undefined;
 }): ProcessTurn<R> {
   const { family, attribute, runId, logger, claim } = params;
@@ -498,24 +501,23 @@ function childTurn<R = never>(params: {
     name: 'prompt',
     value: truncateWithEllipsis(params.prompt, DELIVERY_PROMPT_MAX),
   };
+  const delivery = (thread: string | undefined) => ({
+    family,
+    runId,
+    attributes:
+      thread === undefined
+        ? [prompt]
+        : [prompt, { name: attribute, value: thread }],
+  });
   const run = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
     const turn = yield* params.turn;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    const attributes = [
-      prompt,
-      ...(turn.thread === undefined
-        ? []
-        : [{ name: attribute, value: turn.thread }]),
-    ];
     if (turn.failure !== undefined) {
       logger.error(turn.failure);
       return {
         report: {
-          family,
-          runId,
-          // The thread it ran on, so a later turn can continue it.
-          attributes,
+          ...delivery(turn.thread ?? params.resumeId),
           lines: turn.lines,
           message: turn.failure,
         },
@@ -523,9 +525,7 @@ function childTurn<R = never>(params: {
     }
     return {
       report: {
-        family,
-        runId,
-        attributes,
+        ...delivery(turn.thread),
         wallTimeMs,
         response: turn.response,
         ...(turn.usage !== null && { usage: turn.usage }),
@@ -540,9 +540,7 @@ function childTurn<R = never>(params: {
   return {
     run,
     reportError: (error) => ({
-      family,
-      runId,
-      attributes: [prompt],
+      ...delivery(params.resumeId),
       message: toErrorMessage(error),
     }),
   };
