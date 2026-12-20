@@ -8,7 +8,10 @@ import { styleMap } from 'lit/directives/style-map.js';
 
 // Local imports - conversation
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type { SessionSurface } from '@ui/progress/sessionSurfaces';
+import type {
+  ConversationOrigin,
+  SessionSurface,
+} from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -43,6 +46,7 @@ export class RunConversation extends LitElement {
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
   @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) origin?: ConversationOrigin;
   @property({ attribute: false }) source?: RunView;
   @property({ attribute: false }) parent?: RunView;
   @property({ attribute: false }) requests!: readonly PendingRequest[];
@@ -153,6 +157,8 @@ export class RunConversation extends LitElement {
       ${keyed(
         `${this.run.id}/${this.run.createdAt}`,
         html`<stage-list
+          .origin=${this.origin}
+          .bot=${this.host.project.bot ? this.host.project.name : undefined}
           .run=${this.run}
           .readJobResult=${this.readJobResult}
           .snapshots=${this.snapshots}

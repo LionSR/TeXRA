@@ -901,6 +901,8 @@ function applyRunEvent(
       const model = run.identity.kind === 'process' ? null : kept;
       run.title = run.description || assignment || run.label;
       run.model = model;
+      if ('messageService' in config)
+        run.messageService = config.messageService;
       run.modelLabel = model === null ? null : modelSelectionLabel(model);
       run.command =
         run.identity.kind === 'process' && 'instruction' in config

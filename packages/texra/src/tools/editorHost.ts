@@ -9,6 +9,7 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
+import { SlackInput, SlackOutput } from '@cloud/slack';
 import {
   MessagePageSchema,
   NonNegativeIntSchema,
@@ -81,7 +82,12 @@ export const ProjectsInput = Schema.Union([
 ]);
 export const ProjectsResult = Schema.Union([
   Schema.Struct({
-    open: Schema.Array(Schema.String),
+    open: Schema.Array(
+      Schema.Struct({
+        ...folder,
+        repository: Schema.NullOr(Schema.NonEmptyString),
+      }),
+    ),
     active: Schema.NullOr(Schema.String),
     remembered: Schema.Array(Schema.String),
     recent: Schema.Array(Schema.String),
@@ -188,11 +194,12 @@ export const TaskResult = Schema.Union([
   declined,
 ]);
 
-/** Three script interfaces share one window capability and caller check. */
+/** Bot tools share one window capability and caller check. */
 export const CoordinateRequestSchema = Schema.Struct({
   runId: RunIdSchema,
   input: Schema.Union([
     ...TaskInput.members,
+    Schema.Struct({ action: Schema.Literal('slack'), request: SlackInput }),
     Schema.Struct({
       action: Schema.Literal('projects'),
       request: ProjectsInput,
@@ -207,6 +214,7 @@ export const CoordinateResultSchema = Schema.Union([
   ...ProjectsResult.members,
   ...ProjectExecutionsResult.members,
   ...TaskResult.members,
+  SlackOutput,
 ]);
 
 /** What a host's editor offers one session; a member left out is not offered. */

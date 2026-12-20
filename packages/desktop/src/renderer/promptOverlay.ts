@@ -4,7 +4,10 @@ import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, Semaphore, type ManagedRuntime } from 'effect';
 import { html, nothing, render } from 'lit';
-import type { BotReview } from '@texra/shared/session/botReview';
+import {
+  botReviewLabels,
+  type BotReview,
+} from '@texra/shared/session/botReview';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -123,14 +126,8 @@ export function createDesktopPromptOverlay(
   const reviewBot = (review: BotReview) =>
     reviews.withPermit(
       Effect.callback<boolean>((resume) => {
-        const { name, project, kind } = review;
-        const [title, action] = {
-          start: [`Start a task in ${name}?`, 'Start task'],
-          send: [`Send a message in ${name}?`, 'Send message'],
-          open: [`Add ${name} to Projects?`, 'Open project'],
-          show: [`Open and switch to ${name}?`, 'Show project'],
-          close: [`Close ${name} in TeXRA?`, 'Close project'],
-        }[kind];
+        const { kind } = review;
+        const [title, action] = botReviewLabels(review);
         const modal = document.createElement('wa-dialog');
         modal.classList.add('desktop-overlay', 'desktop-review');
         modal.label = title;
@@ -154,12 +151,26 @@ export function createDesktopPromptOverlay(
             modal.open = false;
           },
         });
-        const label = kind === 'send' ? 'Message' : 'Instructions';
+        const label =
+          kind === 'send' || kind === 'slack' ? 'Message' : 'Instructions';
         render(
           html`
             <dl>
-              <dt>Project</dt>
-              <dd><bdi>${project}</bdi></dd>
+              ${
+                review.kind === 'slack'
+                  ? html`<dt>From</dt>
+                      <dd><bdi>@${review.member}</bdi></dd>
+                      <dt>To</dt>
+                      <dd><bdi>${review.channel}</bdi></dd>
+                      ${
+                        review.thread
+                          ? html`<dt>Thread</dt>
+                              <dd>${review.thread}</dd>`
+                          : nothing
+                      }`
+                  : html`<dt>Project</dt>
+                      <dd><bdi>${review.project}</bdi></dd>`
+              }
               ${
                 review.kind === 'start'
                   ? html`<dt>Model</dt>

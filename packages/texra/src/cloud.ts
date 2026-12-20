@@ -1,7 +1,12 @@
+// Third-party imports
 import { Effect, Schema } from 'effect';
 
+// Local imports - anonymous usage identity
 import { AppState, Settings } from '@texra-ai/worldline/plugins';
 import type { StateKey } from '@texra-ai/worldline/schemas';
+
+/** Each function takes its own identity. Slack never sends a usage ID. */
+export const CLOUD_FUNCTIONS = 'https://remote.texra.ai/functions/v1';
 
 /** The random anonymous telemetry install ID, a UUIDv4; deleting the key
  *  resets it. */

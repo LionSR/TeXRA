@@ -69,6 +69,7 @@ import {
   type ProjectSurface,
 } from './desktopProjectSurface.js';
 import { SETTINGS_VIEW_INBOUND_COMMANDS } from './desktopSettingsIpc.js';
+import { desktopSlackSettings } from './slack/settings.js';
 import { createDesktopShellCommands } from './desktopShellIpc.js';
 import type { DesktopLayout } from './platform/paths.js';
 import { checkForDesktopUpdate } from './desktopUpdateChecker.js';
@@ -259,7 +260,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     // `surface` is declared below and read only when a card asks.
     settings: () => surface.settings(),
     runSetup: Effect.gen(function* () {
-      yield* navigation.openBot;
+      yield* navigation.open(projects.botRoot);
       const bot = projects.state.open.find((p) => p.display.bot);
       const binding = bot && bindings.get(bot.key);
       if (!binding)
@@ -361,6 +362,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     Object.fromEntries(commands.map((command) => [command, route]));
   for (const routes of [
     prompts.routes,
+    yield* desktopSlackSettings(host, projects.slack.opened),
     claim(SETTINGS_VIEW_INBOUND_COMMANDS, (message) => {
       const settings = surface.settings();
       return settings

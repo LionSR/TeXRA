@@ -1,5 +1,5 @@
 /**
- * Parameterized loopback (browser) OAuth sign-in for subscription providers.
+ * Browser OAuth sign-in for local clients.
  *
  * Host-neutral Node: binds a local HTTP server on the provider's registered
  * callback port(s), opens the consent URL via an injected `openBrowser`, and
@@ -7,21 +7,16 @@
  *
  * The server is a scoped resource, the callback wait is a `Deferred` under a timeout, and
  * cancellation is fiber interruption, delivered by the host that runs the
- * program at its own edge. Error identities and HTTP responses are unchanged.
+ * program at its own edge. The browser only reports success after the exchange completes.
  */
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 
-import { Deferred, Effect, Option, Result, Schema } from 'effect';
-import type { HttpClient } from 'effect/http';
+import { Deferred, Effect, Exit, Option, Result, Schema } from 'effect';
 
 import { toErrorMessage } from '../errors.js';
 
-import type {
-  SubscriptionAuthorizeRequest,
-  SubscriptionCallback,
-  SubscriptionFailure,
-  BrowserSignIn,
-} from './subscriptionCoordinator.js';
+import type { SubscriptionCallback } from './subscriptionCoordinator.js';
 
 /**
  * How long an interactive browser sign-in may take before the host stops
@@ -54,57 +49,40 @@ export class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFaile
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
-/** What one browser sign-in runs: the provider's registered callback, the
- *  account's two protocol steps, and the host's presentation. */
-interface LoopbackLoginOptions<S, E> {
-  readonly loopback: Pick<BrowserSignIn, 'ports' | 'callbackPath'> & {
-    readonly displayName: string;
-  };
-  /** The PKCE authorize request for a callback on `port`. */
-  readonly authorize: (
-    port: number,
-  ) => Effect.Effect<SubscriptionAuthorizeRequest, SubscriptionFailure>;
-  /**
-   * Exchange the callback's code and store the session. A program, so it
-   * runs on this flow's own fiber: interrupting the sign-in reaches the
-   * token exchange and the session store.
-   */
-  readonly exchange: (
-    request: SubscriptionAuthorizeRequest,
-    callback: SubscriptionCallback,
-  ) => Effect.Effect<S, SubscriptionFailure, HttpClient.HttpClient>;
-  /**
-   * Show (and normally open) the consent URL. A program, so the host's own
-   * presentation runs on this flow's fibers and its failure — typically a
-   * {@link LoopbackTransportUnavailableError} — reaches the caller through
-   * the error channel instead of a rejection this flow has to re-wrap.
-   */
-  readonly openBrowser: (url: string) => Effect.Effect<void, E>;
-}
-
-function respondHtml(
+/** Keep the authorization query out of browser history and referrers. */
+function respond(
   res: http.ServerResponse,
-  html: string,
-  statusCode = 200,
+  provider: string,
+  success: boolean,
 ): void {
-  res.statusCode = statusCode;
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.end(html);
+  const title = success
+    ? 'Connected to ' +
+      provider
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+    : 'Connection incomplete';
+  const nonce = randomBytes(16).toString('base64');
+  res.writeHead(success ? 200 : 400, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,
+  });
+  res.end(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><script nonce="${nonce}">history.replaceState(null,"",location.pathname)</script>
+<style nonce="${nonce}">
+:root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}
+body{display:grid;place-items:center;min-height:90vh;margin:0;text-align:center}
+main{padding:2rem} svg{width:3.25rem;color:${success ? 'light-dark(#247651,#65d19e)' : 'light-dark(#aa5a15,#ffc478)'}}
+h1{font-size:clamp(1.5rem,4vw,2rem);font-weight:600;letter-spacing:-.03em;margin:1rem 0 .4rem}
+p{margin:0;color:light-dark(#556070,#b7c1d0)}
+</style></head>
+<body><main><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="${success ? 'M14 24l7 7 13-14' : 'M24 13v13m0 8v.1'}"/></svg>
+<h1>${title}</h1><p>${success ? 'You can close this tab and return to the app.' : 'Return to the app and try connecting again.'}</p>
+</main></body></html>`);
 }
-
-function successHtml(displayName: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Signed in</title></head>
-<body style="font-family:system-ui;text-align:center;padding-top:4rem">
-<h2>Signed in with ${displayName}</h2>
-<p>You can close this tab.</p>
-</body></html>`;
-}
-
-const ERROR_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Sign-in error</title></head>
-<body style="font-family:system-ui;text-align:center;padding-top:4rem">
-<h2>Sign-in error</h2>
-<p>Close this tab and try signing in again.</p>
-</body></html>`;
 
 /** One bind attempt; succeeds with undefined when the port is unavailable.
  *  Port 0 asks the system for a free one. */
@@ -216,15 +194,28 @@ function decideCallback(
  * The loopback sign-in flow end to end: bind, open the browser, wait for the
  * callback, and exchange its code.
  */
-export function loginWithLoopback<S, E = never>(
-  options: LoopbackLoginOptions<S, E>,
-): Effect.Effect<
+export function loginWithLoopback<
+  Request extends { readonly url: string; readonly state: string },
   S,
-  | E
-  | LoopbackTransportUnavailableError
-  | LoopbackSignInFailed
-  | SubscriptionFailure,
-  HttpClient.HttpClient
+  E,
+  R,
+  OpenError,
+>(options: {
+  readonly loopback: {
+    readonly displayName: string;
+    readonly ports: readonly number[];
+    readonly callbackPath: string;
+  };
+  readonly authorize: (port: number) => Effect.Effect<Request, E, R>;
+  readonly exchange: (
+    request: Request,
+    callback: SubscriptionCallback,
+  ) => Effect.Effect<S, E, R>;
+  readonly openBrowser: (url: string) => Effect.Effect<void, OpenError>;
+}): Effect.Effect<
+  S,
+  E | OpenError | LoopbackTransportUnavailableError | LoopbackSignInFailed,
+  R
 > {
   const { authorize, exchange, openBrowser, loopback } = options;
   const { ports, callbackPath, displayName } = loopback;
@@ -242,7 +233,7 @@ export function loginWithLoopback<S, E = never>(
       );
       const request = yield* authorize(port);
       const code = yield* Deferred.make<
-        SubscriptionCallback,
+        { callback: SubscriptionCallback; response: http.ServerResponse },
         LoopbackSignInFailed
       >();
 
@@ -269,10 +260,10 @@ export function loginWithLoopback<S, E = never>(
             return;
           case 'stale-state':
           case 'missing-code':
-            respondHtml(res, ERROR_HTML, 400);
+            respond(res, displayName, false);
             return;
           case 'oauth-error':
-            respondHtml(res, ERROR_HTML, 400);
+            respond(res, displayName, false);
             Deferred.doneUnsafe(
               code,
               Effect.fail(
@@ -283,14 +274,19 @@ export function loginWithLoopback<S, E = never>(
             );
             return;
           case 'code':
-            respondHtml(res, successHtml(displayName));
-            Deferred.doneUnsafe(
-              code,
-              Effect.succeed({
-                code: decision.success.code,
-                clientId: decision.success.clientId,
-              }),
-            );
+            if (
+              !Deferred.doneUnsafe(
+                code,
+                Effect.succeed({
+                  callback: {
+                    code: decision.success.code,
+                    clientId: decision.success.clientId,
+                  },
+                  response: res,
+                }),
+              )
+            )
+              respond(res, displayName, false);
             return;
         }
       };
@@ -302,12 +298,9 @@ export function loginWithLoopback<S, E = never>(
           }),
       );
 
-      // The launch is awaited before the callback wait opens: a host that
-      // cannot reach a browser fails fast instead of leaving the flow
-      // waiting for a callback nobody can deliver.
-      yield* openBrowser(request.url);
-
-      const callback = yield* Deferred.await(code).pipe(
+      // A browser launcher can stay open until the callback has answered.
+      // Complete the exchange before telling the browser it succeeded.
+      const finish = Deferred.await(code).pipe(
         Effect.timeoutOrElse({
           duration: AUTH_CALLBACK_TIMEOUT,
           orElse: () =>
@@ -317,9 +310,21 @@ export function loginWithLoopback<S, E = never>(
               }),
             ),
         }),
+        Effect.flatMap(({ callback, response }) =>
+          exchange(request, callback).pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() =>
+                respond(response, displayName, Exit.isSuccess(exit)),
+              ),
+            ),
+          ),
+        ),
       );
-
-      return yield* exchange(request, callback);
+      const [, session] = yield* Effect.all(
+        [openBrowser(request.url), finish],
+        { concurrency: 2 },
+      );
+      return session;
     }),
   );
 }

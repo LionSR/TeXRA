@@ -32,6 +32,7 @@ import {
 import { DesktopShowPromptMessageSchema } from './desktopPromptMessages.js';
 import { DesktopRunCommandMessageSchema } from './desktopCommandSurface.js';
 import { DesktopOpenSettingsMessageSchema } from './desktopShellMessages.js';
+import { SlackPage } from './desktopSlackMessages.js';
 import {
   DesktopTerminalDataMessageSchema,
   DesktopTerminalErrorMessageSchema,
@@ -57,6 +58,7 @@ export const DesktopOutboundMessageSchema = Schema.Union([
   // Shell and logs
   DesktopRunCommandMessageSchema,
   DesktopOpenSettingsMessageSchema,
+  SlackPage,
   DesktopSetLogMessageSchema,
   // Projects
   DesktopProjectsMessageSchema,

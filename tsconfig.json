@@ -13,6 +13,7 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "paths": {
+      "@cloud/slack": ["./supabase/functions/slack/contract.ts"],
       "@shared/*": [
         "./packages/harness/src/shared/*",
         "./packages/harness/src/shared/*.ts",

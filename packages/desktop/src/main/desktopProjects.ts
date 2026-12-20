@@ -11,9 +11,11 @@ import {
   Effect,
   Exit,
   FileSystem,
+  PubSub,
   Result,
   Scope,
   Semaphore,
+  Stream,
   type Path,
 } from 'effect';
 
@@ -43,6 +45,7 @@ import {
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
 import { BOT_NAME } from '../shared/desktopCommandSurface.js';
 import { openDesktopProjectRecords } from './desktopProjectRecords.js';
+import { createBotSlack } from './slack/profile.js';
 import { noticeIn } from './desktopDialogs.js';
 import type { ConfigStore } from '@texra-ai/worldline/node';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -62,6 +65,20 @@ interface DesktopProjectFacts {
   /** Release the session from its owner; finishes once its entry has unwound. */
   dispose(): Effect.Effect<void>;
 }
+
+/** Both inbox delivery and opening Bot need the saved run listing
+ * before they can select the conversation to continue. */
+export const openBotProject = Effect.fn('desktop.openBotProject')(function* (
+  projects: DesktopProjectRegistry,
+) {
+  const project = yield* projects.open(projects.botRoot);
+  yield* project.session.view.changes.pipe(
+    Stream.filter((view) => !!view.historyId),
+    Stream.runHead,
+    Effect.timeout('15 seconds'),
+  );
+  return project;
+});
 
 /** An open project: its session opened here, or the service's, which
  *  this process holds no store, run or claim of. */
@@ -110,6 +127,7 @@ interface ProjectObserver {
 export interface DesktopProjectRegistry {
   /** The dedicated working folder for tasks started without choosing a project. */
   readonly botRoot: string;
+  readonly slack: ReturnType<typeof createBotSlack>;
   /**
    * Open a folder as a project, remember it for the next launch, or return
    * the one already open. Its stores read through the process runtime's
@@ -336,6 +354,7 @@ export const openDesktopProjectRegistry = Effect.fn(
     },
     fallback,
     botRoot,
+    slack: createBotSlack(yield* PubSub.sliding<void>(1)),
     remembered: Effect.map(records.read, ({ remembered }) => remembered),
     withSelection: selectionLane.withPermit,
     observe: (observer) =>
@@ -360,6 +379,10 @@ export const openDesktopProjectRegistry = Effect.fn(
         Effect.gen(function* () {
           const existing = byRoot(root);
           if (existing) return existing;
+          if (root === botRoot) {
+            const fs = yield* FileSystem.FileSystem;
+            yield* fs.makeDirectory(root, { recursive: true, mode: 0o700 });
+          }
           const project = yield* restore(openFolder(root));
           yield* records.remember(root).pipe(
             Effect.onError(() => project.dispose()),

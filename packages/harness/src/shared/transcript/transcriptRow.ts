@@ -14,14 +14,14 @@ import {
   TOOL_CALL_STATUS,
   isLoopDriven,
   type RunIdentity,
+  type AgentConfig,
   type ModelFailure,
   type MediaAttachmentKind,
   type LogLevel,
   type CompactionActivityData,
   type CompactionActivityOutcome,
   type ResponseCut,
-  type CommitOrdinal,
-  type RunId,
+  type MessageSender,
   type ToolCallLog,
   type StoredMedia,
 } from '@shared/schemas';
@@ -80,20 +80,6 @@ export interface StreamingTextRow extends TranscriptRowBase {
   readonly cut?: ResponseCut;
 }
 
-/** A message from another run, a host notice or the receiving run's
- *  own note for a later time. */
-export type MessageSender =
-  | {
-      readonly kind: 'run';
-      readonly runId: RunId;
-      readonly label?: string;
-      /** The sender's start commit when known. A link is valid only
-       *  while this same run holds the id. */
-      readonly createdAt?: CommitOrdinal;
-    }
-  | { readonly kind: 'notification'; readonly source: string }
-  | { readonly kind: 'self' };
-
 /** A message the run took: the person's own, or one a run or a
  *  notification sent it. */
 export interface UserRow extends TranscriptRowBase {
@@ -101,6 +87,9 @@ export interface UserRow extends TranscriptRowBase {
   /** Who sent it; absent on the person's own message. Every host draws a
    *  message with a sender as received from it, never as the person's. */
   readonly sender?: MessageSender;
+  /** The sender's external service, null for a local user. A log without
+   * sender information establishes no origin. */
+  readonly source?: AgentConfig['messageSource'] | null;
   /** The message as its follow-up shows it (`followUpDisplay`): a delivery
    *  or notice is its summary, not its envelope. */
   readonly text: TranscriptText;

@@ -89,6 +89,7 @@ export const RuntimeCommandSchema = Schema.Union([
     kind: Schema.Literal('followUp.send'),
     ...addressed,
     text: Schema.NonEmptyString,
+    messageSource: AgentConfigSchema.fields.messageSource,
     /** The skills the user activated for this message: the session puts
      *  their instructions before `text`, and the run records them. */
     skills: Schema.optional(ActivatedSkillsSchema),

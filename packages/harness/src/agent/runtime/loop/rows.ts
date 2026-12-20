@@ -51,7 +51,7 @@ export function appendRow(
       { kind: 'append' }
     >['reason'];
   } = {},
-): RunHistoryDraft {
+) {
   const { sourceResponse = null, input, reason } = options;
   // Media bytes go to the blob table with the row; the row keeps addresses.
   const addressed = addressedMessages(messages);
@@ -66,7 +66,7 @@ export function appendRow(
       ...(reason !== undefined && { reason }),
     },
     ...(addressed.blobs.length > 0 && { blobs: addressed.blobs }),
-  };
+  } satisfies RunHistoryDraft;
 }
 
 /**

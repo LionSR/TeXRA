@@ -75,6 +75,13 @@ const SETTINGS_TAB_METADATA: {
     description: PLUGINS_PAGE.description,
     sections: {},
   },
+  slack: {
+    group: 'Tools',
+    icon: 'brand-slack',
+    label: 'Slack',
+    description: 'Talk to Bot from Slack with the model you choose in TeXRA.',
+    sections: {},
+  },
   latex: {
     group: 'Tools',
     icon: 'file-code',

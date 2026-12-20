@@ -24,10 +24,12 @@ import type {
   DesktopSetThemeMessageSchema,
 } from '../shared/desktopShellMessages';
 import type { DesktopWorkspaceInboundMessageSchema } from '../shared/desktopWorkspaceMessages';
+import type { SlackCommand } from '../shared/desktopSlackMessages';
 
 /** A request the main process routes, by the schema its route decodes; a
  *  command whose route reads no field carries only its name. */
 type DesktopRequest =
+  | typeof SlackCommand.Encoded
   | typeof DesktopSelectProjectMessageSchema.Encoded
   | typeof DesktopCloseProjectMessageSchema.Encoded
   | typeof DesktopOpenRecentProjectMessageSchema.Encoded

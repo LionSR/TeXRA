@@ -595,7 +595,21 @@ export class SessionComposer extends TexraElement {
       .options=${host.modelOptions}
       .selected=${selected}
       @model-pick=${(event: CustomEvent<string>) => {
-        if (run === null) {
+        if (
+          host.project.bot &&
+          !agent &&
+          (run
+            ? run.launch === null && run.identity.kind === 'agent'
+            : !launch.chat && this.surface.shown._tag !== 'Proposal')
+        ) {
+          this.dispatchEvent(
+            SessionUiEvents.host({
+              kind: 'setBotModel',
+              runId: run?.id,
+              model: event.detail,
+            }),
+          );
+        } else if (run === null) {
           this.setLaunch(
             agent
               ? {

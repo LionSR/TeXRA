@@ -71,7 +71,7 @@ import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
-import type { SessionSurface } from './sessionSurfaces';
+import type { ConversationOrigin, SessionSurface } from './sessionSurfaces';
 import { windowAction } from './windowAction';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type {
@@ -105,6 +105,10 @@ export class ProgressApp extends LitElement {
 
   /** Other open projects whose launch forms the host can show. */
   @property({ attribute: false }) otherProjects: readonly ActionMenuItem[] = [];
+  @property({ attribute: false }) origins?: ReadonlyMap<
+    RunView['id'],
+    ConversationOrigin
+  >;
 
   private readJobResult?: SessionSurface['readJobResult'];
 
@@ -206,6 +210,7 @@ export class ProgressApp extends LitElement {
             ${
               run
                 ? html`<run-conversation
+                    .origin=${this.origins?.get(run.id)}
                     .snapshots=${this.snapshots}
                     .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
@@ -269,6 +274,7 @@ export class ProgressApp extends LitElement {
     view: SessionListing,
   ): TemplateResult | typeof nothing {
     const embedded = this.placement === 'embedded';
+    const origin = run && this.origins?.get(run.id);
     const sessions = renderIconActionButtonParts({
       id: 'shell-sessions',
       icon: ACTION_ICON.tasks,
@@ -306,6 +312,19 @@ export class ProgressApp extends LitElement {
         </div>
         <div class="header-main">
           <slot name="header-start"></slot>
+          ${
+            origin
+              ? renderLabeledActionButton({
+                  id: 'open-conversation-origin',
+                  icon: origin.icon,
+                  text: origin.label,
+                  kind: 'ghost',
+                  label: `Open ${origin.description}`,
+                  tooltip: `Open ${origin.description}. Desktop messages stay in TeXRA.`,
+                  onClick: () => origin.open(),
+                })
+              : nothing
+          }
           ${
             run
               ? html`<run-header

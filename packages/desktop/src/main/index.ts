@@ -14,6 +14,7 @@ import { withProcessServices } from '@texra-ai/worldline/host';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { reachBundledService } from '@texra/controllers/server/client';
+import { followSlack } from './slack/inbox.js';
 import {
   electronAttentionPort,
   followDesktopAttention,
@@ -24,7 +25,7 @@ import {
 } from './desktopProjects.js';
 import { openDesktopWindow } from './desktopWindow.js';
 import { installDesktopBeforeQuitWiring } from './desktopWindowLifecycle.js';
-import { createDesktopWindows } from './desktopWindows.js';
+import { createDesktopWindows, type DesktopWindows } from './desktopWindows.js';
 import { reportFatalStartupError } from './fatalStartupError.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import { initializeElectronPlatform } from './platform/index.js';
@@ -228,6 +229,11 @@ export const startDesktop = (mainDir: string): void => {
 
           yield* Deferred.succeed(opened, registry);
           yield* Fiber.join(opening);
+          const reveal: DesktopWindows['revealRun'] = (key, runId) =>
+            windows.focus(() => windows.revealRun(key, runId));
+          yield* followSlack(registry, reveal, (message) =>
+            noticeIn(processScope)('warning', message),
+          ).pipe(Effect.forkIn(processScope));
           // The one-time telemetry notice, shown once the window exists.
           const notice = yield* telemetryNoticeIfDue(
             platformInit.processRoots.config,
@@ -246,8 +252,7 @@ export const startDesktop = (mainDir: string): void => {
             registry,
             electronAttentionPort({
               window: windows.window,
-              reveal: (key, runId) =>
-                windows.focus(() => windows.revealRun(key, runId)),
+              reveal,
             }),
           ).pipe(
             Effect.catchCause((cause) =>

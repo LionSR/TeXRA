@@ -11,7 +11,7 @@
  * an error row.
  */
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, Struct } from 'effect';
 
 // Local imports
 import {
@@ -160,7 +160,16 @@ export function logUserMessage(
   } = {},
 ): void {
   const data = {
-    ...(from !== undefined && from.kind !== 'user' ? { from } : {}),
+    ...(from?.kind === 'user' && from.source
+      ? {
+          from: {
+            kind: from.kind,
+            source: Struct.omit(from.source, ['context']),
+          },
+        }
+      : from
+        ? { from }
+        : {}),
     ...(attachments?.length ? { attachments } : {}),
     ...(media?.length ? { media } : {}),
     ...(scriptDelivery === true ? { scriptDelivery } : {}),

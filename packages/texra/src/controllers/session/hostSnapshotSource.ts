@@ -45,6 +45,7 @@ import {
 import {
   logFailure,
   AppState,
+  Settings,
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
@@ -70,7 +71,7 @@ import {
   readSetupModels,
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
+import { BOT_MODEL, modelOptionsFrom } from '@texra/model/modelOptions';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
@@ -176,6 +177,7 @@ interface Inputs {
    *  finished, so the shell never paints an empty model list. */
   readonly loaded: boolean;
   readonly agents: HostSnapshot['agents'];
+  readonly botModel?: string;
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
@@ -439,6 +441,20 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Sink.head(),
     );
     yield* follow(flagChanges, loadFlags);
+    if (project.bot) {
+      const loadChoice = yield* producer(
+        'the Bot model',
+        Effect.flatMap(Settings.stored(appState, BOT_MODEL), (botModel) =>
+          write({ botModel }),
+        ),
+      );
+      const [, changes] = yield* Stream.peel(
+        appState.changes([BOT_MODEL.key]),
+        Sink.head(),
+      );
+      yield* follow(changes, loadChoice);
+      yield* loadChoice;
+    }
     const [, pickerChanges] = yield* Stream.peel(
       modelPickerChanges('enabled', 'reasoning'),
       Sink.head(),
@@ -549,6 +565,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       project,
       tools,
       agents: s.agents,
+      botModel: s.botModel,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,

@@ -479,6 +479,13 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
     (option) => option.value === launch.model || option.value === ref,
   );
   if (
+    host.botModel &&
+    surface.shown._tag !== 'Proposal' &&
+    !launch.chat &&
+    !launch.agent
+  ) {
+    if (launch.model !== host.botModel) patch.model = host.botModel;
+  } else if (
     surface.shown._tag !== 'Proposal' &&
     host.modelOptions.length > 0 &&
     current === undefined

@@ -33,7 +33,10 @@ import {
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type { SessionSurface } from '@ui/progress/sessionSurfaces';
+import type {
+  ConversationOrigin,
+  SessionSurface,
+} from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
@@ -192,6 +195,8 @@ class StageList extends SignalWatcher(LitElement) {
   @property({ attribute: false })
   readJobResult?: SessionSurface['readJobResult'];
   @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) origin?: ConversationOrigin;
+  @property({ attribute: false }) bot?: string;
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
@@ -385,18 +390,29 @@ class StageList extends SignalWatcher(LitElement) {
         );
       }
       const historyId = this.snapshots.get()?.historyId;
-      return guard([row, historyId], () =>
-        formatReceivedMessageTemplate(
+      return guard(
+        [
           row,
-          sender,
-          historyId
-            ? {
-                kind: 'select',
-                runId: job.id,
-                target: { historyId, createdAt: job.createdAt },
-              }
-            : undefined,
-        ),
+          historyId,
+          job.label,
+          job.title,
+          this.run.label,
+          this.run.title,
+          this.bot,
+        ],
+        () =>
+          formatReceivedMessageTemplate(
+            row,
+            sender,
+            historyId
+              ? {
+                  from: job,
+                  to: this.run,
+                  historyId,
+                  bot: this.bot,
+                }
+              : undefined,
+          ),
       );
     }
     if (
@@ -405,7 +421,8 @@ class StageList extends SignalWatcher(LitElement) {
     ) {
       return guard([row], () => openRow(this, row));
     }
-    return guard([row], () => formatLogEntry(row, this.tools));
+    const origin = row.kind === 'user' ? this.origin : undefined;
+    return guard([row, origin], () => formatLogEntry(row, this.tools, origin));
   }
 
   /** One item of the layout; the key names its kind, since a script's

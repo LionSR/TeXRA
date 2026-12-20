@@ -31,7 +31,8 @@ import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface DesktopHostRequestsOptions {
   readonly services: Context.Context<
-    Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+    | Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+    | Effect.Services<ReturnType<DesktopProjectRegistry['slack']['call']>>
   >;
   readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
@@ -136,6 +137,20 @@ export const createDesktopHostRequests = (
                 active: () => options.projects.state.active.roots.workspace,
                 recent: () => options.projects.state.recent,
                 remembered: options.projects.remembered,
+                review: (caller, view, review) =>
+                  options.projects.slack.review(
+                    caller,
+                    view,
+                    review,
+                    prompts.reviewBot,
+                  ),
+                slack: (caller, view, request) =>
+                  options.projects.slack.call(
+                    caller,
+                    view,
+                    request,
+                    prompts.reviewBot,
+                  ),
                 open,
                 close: (root, session, safe) =>
                   options.projects.close(root, (target) =>
@@ -154,7 +169,6 @@ export const createDesktopHostRequests = (
                     }),
                   ),
               },
-              prompts.reviewBot,
               request,
             ).pipe(Effect.provideContext(options.services)),
         }

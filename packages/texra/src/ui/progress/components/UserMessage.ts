@@ -35,6 +35,8 @@ import {
 } from '@ui/wa/actionButtons';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
+import type { ConversationOrigin } from '@ui/progress/sessionSurfaces';
 
 // Local imports - formatter helpers
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
@@ -73,9 +75,7 @@ export class UserMessage extends LitElement {
         display: block;
       }
 
-      /* A person's message is a bubble at the trailing edge, so the two
-         sides of the conversation differ by position and no author line is
-         needed. The line under it is its trailing gap. */
+      /* Only a mixed conversation needs to distinguish local input. */
       .user-message {
         display: flex;
         flex-direction: column;
@@ -90,6 +90,27 @@ export class UserMessage extends LitElement {
         border: var(--border-thin) solid transparent;
         border-radius: var(--panel-radius);
         background: var(--wa-color-surface-raised);
+      }
+
+      .message-source {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--wa-space-2xs);
+        margin-block-end: var(--wa-space-3xs);
+        font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
+      }
+
+      .message-source wa-button::part(base) {
+        font-size: inherit;
+        color: inherit;
+        min-height: 0;
+        height: auto;
+        padding: 0;
+      }
+
+      .message-source wa-button:hover::part(base) {
+        color: var(--wa-color-text-normal);
       }
 
       /* Off while the conversation it sits in cannot fork now: the
@@ -163,6 +184,7 @@ export class UserMessage extends LitElement {
    *  the row turns the event into its run's fork), and a script delivery's
    *  facts, whose text is the delivery's summary and renders as Markdown. */
   @property({ attribute: false }) row!: UserRow;
+  @property({ attribute: false }) origin?: ConversationOrigin;
 
   /** Whether a long message shows all of its text. */
   @state() private expanded = false;
@@ -189,6 +211,30 @@ export class UserMessage extends LitElement {
 
     const folds = !isStructuredDelivery && isLong(text);
     const folded = folds && !this.expanded;
+    const { source } = row;
+    const { origin } = this;
+    const location = source && `${source.service} ${source.place}`;
+    const attribution =
+      origin && source !== null
+        ? renderLabeledActionButton({
+            id: 'message-source',
+            icon: origin.icon,
+            text: location ?? `${origin.label} thread`,
+            kind: 'ghost',
+            label: source?.url
+              ? `Open your message in ${origin.description}`
+              : `Open the thread in ${origin.description}`,
+            tooltip: source?.url
+              ? `Open this message in ${origin.description}`
+              : `Open this conversation in ${origin.description}`,
+            onClick: () => origin.open(source?.url),
+          })
+        : source
+          ? html`${waIcon(source.service === 'Slack' ? 'brand-slack' : 'comment')}
+            ${location}`
+          : origin
+            ? html`${waIcon('circle-user')} You · TeXRA`
+            : nothing;
 
     return html`
       <div
@@ -197,6 +243,7 @@ export class UserMessage extends LitElement {
           'user-message--structured-delivery': isStructuredDelivery,
         })}
       >
+        ${attribution === nothing ? nothing : html`<div class="message-source">${attribution}</div>`}
         <div class="user-message-bubble" role="group" aria-label="User message">
           ${
             images?.length

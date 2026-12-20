@@ -69,6 +69,17 @@ function gitOutput(
 const gitValue = (cwd: string, ...args: readonly string[]) =>
   Effect.map(gitOutput(cwd, ...args), (value) => (value === '' ? null : value));
 
+/** The repository name, which can differ from the checkout folder. Only
+ * return the last path component. The remote URL may contain credentials. */
+export const gitRepositoryName = (cwd: string) =>
+  Effect.map(
+    gitValue(cwd, 'remote', 'get-url', 'origin'),
+    (url) =>
+      url
+        ?.split(/[?#]/u, 1)[0]
+        .match(/\/([\p{L}\p{N}_.-]+?)(?:\.git)?\/?$/u)?.[1] ?? null,
+  );
+
 /**
  * Whether `cwd` is inside a git work tree. A bare repository and the inside
  * of `.git` are not: nothing there can be checked out or written to.

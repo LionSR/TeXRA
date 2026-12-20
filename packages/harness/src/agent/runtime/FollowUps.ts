@@ -30,6 +30,7 @@ import {
   type FollowUpBatch,
   FollowUpReader,
 } from '@agent/followUp/FollowUpReader';
+import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import {
   ACTIVATED_SKILLS_MAX,
@@ -123,7 +124,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       const note = wakeNoteOf(row);
       parts.push({
         kind: 'text',
-        text: note === undefined ? content.text : wakeNoteText(note, now),
+        text:
+          content.from.kind === 'user'
+            ? withMessageSource(content.text, content.from.source)
+            : note === undefined
+              ? content.text
+              : wakeNoteText(note, now),
       });
       const badges: MediaAttachmentKind[] = [];
       for (const media of content.media ?? []) {

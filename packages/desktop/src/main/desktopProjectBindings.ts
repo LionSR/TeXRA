@@ -16,9 +16,14 @@ import {
   Stream,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import { HttpClient } from 'effect/http';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  withLogChannel,
+  GlobalValues,
+  Secrets,
+} from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
@@ -143,8 +148,11 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         focus: { now, gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
-          // A tool callback needs the process file services, never this binding's scope.
+          // Bot callbacks outlive an individual settings view.
           services: Context.pick(
+            GlobalValues,
+            Secrets,
+            HttpClient.HttpClient,
             FileSystem.FileSystem,
             Path.Path,
             ChildProcessSpawner,

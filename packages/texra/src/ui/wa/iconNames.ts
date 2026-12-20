@@ -115,7 +115,7 @@ export const ICON_NAMES = Object.freeze([
   'window-maximize',
   'wrench',
   'xmark',
-  // A model maker's mark: its artwork is in `makerMarks.ts`, not Font Awesome.
+  // Brand artwork is in `makerMarks.ts`.
   'brand-claude',
   'brand-copilot',
   'brand-deepseek',
@@ -125,6 +125,7 @@ export const ICON_NAMES = Object.freeze([
   'brand-moonshot',
   'brand-openai',
   'brand-qwen',
+  'brand-slack',
   'brand-xai',
   'brand-zhipu',
 ] as const);

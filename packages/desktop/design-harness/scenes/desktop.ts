@@ -163,6 +163,7 @@ const rail = (projects: readonly RailProject[], shell: Shell) =>
     {
       onNewTask: noop,
       onBot: noop,
+      onBotHistory: noop,
       onOpenCommands: noop,
       onOpenFolder: noop,
       onOpenRecent: noop,

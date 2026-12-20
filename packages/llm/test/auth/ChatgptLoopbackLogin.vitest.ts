@@ -24,7 +24,15 @@ const CALLBACK_PATH = '/auth/callback';
 /** The ChatGPT login program with the HTTP client a host provides. */
 const login = (
   options: Omit<
-    Parameters<typeof loginWithLoopback<ChatgptSession>>[0],
+    Parameters<
+      typeof loginWithLoopback<
+        SubscriptionAuthorizeRequest,
+        ChatgptSession,
+        never,
+        never,
+        never
+      >
+    >[0],
     'loopback'
   >,
 ) => {

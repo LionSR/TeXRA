@@ -130,6 +130,7 @@ const FoundProjectsSchema = Schema.Union([
 
 export const HostSnapshotSchema = Schema.Struct({
   project: ProjectDisplaySchema,
+  botModel: Schema.optional(Schema.NonEmptyString),
   modelOptions: Schema.Array(ModelOptionDataSchema),
   /** The quota of each subscription plan a listed model bills, for the
    *  status bar's meters; a plan nothing states the quota of is left out. */

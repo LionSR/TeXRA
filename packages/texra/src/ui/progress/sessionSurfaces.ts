@@ -41,6 +41,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
+import type { IconName } from '@ui/wa/iconNames';
 
 import { agentAncestors } from './desktopActivity';
 import { editedProposal, proposalApproval } from './proposalEdit';
@@ -63,6 +64,14 @@ import {
 type Outcome = typeof OutcomeSchema.Type;
 /** How a request ended: its outcome, or the error it failed with. */
 type Answer<A> = Result.Result<A, BridgeError>;
+
+/** An external conversation the host can open, optionally at one message. */
+export interface ConversationOrigin {
+  readonly label: string;
+  readonly icon: IconName;
+  readonly description: string;
+  readonly open: (url?: string) => void;
+}
 
 /** One open session as the root holds it: its three records as signals. */
 export interface SessionSurface extends Pick<

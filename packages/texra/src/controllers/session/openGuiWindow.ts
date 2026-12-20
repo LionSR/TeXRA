@@ -40,6 +40,7 @@ import {
 import {
   AppSignals,
   Secrets,
+  Settings,
   WorkspaceFs,
   buildDiffHunks,
   countLineChanges,
@@ -47,6 +48,7 @@ import {
   undoHunks,
 } from '@texra-ai/worldline/plugins';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
+import { BOT_MODEL } from '@texra/model/modelOptions';
 import type {
   GettingStartedAction,
   HostCommand,
@@ -712,6 +714,19 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* (yield* bound(host.gettingStarted, 'Starting a project'))(
             request.action,
           );
+          return done;
+        case 'setBotModel':
+          if (!ports.project?.bot)
+            return yield* new Rejected({
+              reason: 'Open Bot to change its model.',
+            });
+          if (request.runId)
+            yield* session.request({
+              kind: 'run.model',
+              runId: request.runId,
+              model: request.model,
+            });
+          yield* Settings.setState(roots.globalState, BOT_MODEL, request.model);
           return done;
         case 'setReasoningLevel':
           yield* setReasoningLevel(roots.globalState, {

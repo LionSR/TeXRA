@@ -184,6 +184,37 @@ function fetchPlanUsage(
 >
 ```
 
+## loginWithLoopback
+
+The loopback sign-in flow end to end: bind, open the browser, wait for the
+callback, and exchange its code.
+
+```ts
+function loginWithLoopback<
+  Request extends { readonly url: string; readonly state: string },
+  S,
+  E,
+  R,
+  OpenError,
+>(options: {
+  readonly loopback: {
+    readonly displayName: string;
+    readonly ports: readonly number[];
+    readonly callbackPath: string;
+  };
+  readonly authorize: (port: number) => Effect.Effect<Request, E, R>;
+  readonly exchange: (
+    request: Request,
+    callback: SubscriptionCallback,
+  ) => Effect.Effect<S, E, R>;
+  readonly openBrowser: (url: string) => Effect.Effect<void, OpenError>;
+}): Effect.Effect<
+  S,
+  E | OpenError | LoopbackTransportUnavailableError | LoopbackSignInFailed,
+  R
+>
+```
+
 ## LoopbackSignInFailed
 
 The browser sign-in was started and delivered no usable code: the
@@ -351,6 +382,17 @@ interface SubscriptionAccountStatus {
   /** False once it was signed out, or the provider ended its session: it
    *  needs a sign-in, which `signIn…(…, key)` does through its own client. */
   readonly signedIn: boolean;
+}
+```
+
+## SubscriptionCallback
+
+What a loopback callback delivered: the code, and any client it named.
+
+```ts
+interface SubscriptionCallback {
+  readonly code: string;
+  readonly clientId: string | undefined;
 }
 ```
 

@@ -6,6 +6,11 @@ import { Equal, Schema } from 'effect';
 import {
   decodingDefault,
   formatResultCount,
+  needsUser,
+  topRuns,
+  runViewOf,
+  type RunId,
+  type SelectedRunSchema,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import '@fontsource-variable/geist';
@@ -25,9 +30,13 @@ import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
+import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
-import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
+import {
+  createSessionSurfaces,
+  type ConversationOrigin,
+} from '@ui/progress/sessionSurfaces';
 
 import {
   renderIconActionButton,
@@ -237,6 +246,12 @@ function showConversation(key: string): void {
   selectProject(key);
 }
 sessionWire.onMessage(projectSessions.receive);
+// The session may not have loaded when the window gets its Slack bindings.
+// Check the selected task's history and creation commit when joining them.
+let slackThreads: readonly {
+  run: typeof SelectedRunSchema.Type;
+  origin: ConversationOrigin;
+}[] = [];
 // A project whose session has not framed its host snapshot yet is not listed:
 // the rail shows what is known.
 const railProjects = (): RailProject[] =>
@@ -249,7 +264,18 @@ const railProjects = (): RailProject[] =>
     const display = projectName
       ? { ...canonicalDisplay, name: projectName }
       : canonicalDisplay;
-    return [{ display, view: session.view$.get().listing, surface }];
+    const { listing: view, historyId } = session.view$.get();
+    const origins = display.bot
+      ? new Map<RunId, ConversationOrigin>()
+      : undefined;
+    if (origins)
+      for (const { run, origin } of slackThreads)
+        if (
+          historyId === run.historyId &&
+          runViewOf(view, run.runId)?.createdAt === run.createdAt
+        )
+          origins.set(run.runId, origin);
+    return [{ display, view, surface, origins }];
   });
 
 // The renderer has no Node types by design, so the platform is read from the
@@ -577,6 +603,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                   {
                     onNewTask: returnToLauncher,
                     onBot: openBot,
+                    onBotHistory: () => palette.showBotHistory(),
                     onOpenCommands: () => palette.open(),
                     onOpenFolder: () =>
                       postToMain({
@@ -634,6 +661,9 @@ function rerenderShell(): void {
   projectRail.revealSidebarForOffScreenRequest(projects, visible);
   const conversation = project?.conversationView;
   if (conversation) {
+    conversation.origins = projects.find(
+      ({ display }) => display.key === visible,
+    )?.origins;
     conversation.showSession(
       visible === undefined ? undefined : projectSessions.get(visible),
     );
@@ -738,6 +768,45 @@ const shortcuts = createDesktopShortcutRegistry({
 const palette = createDesktopCommandPalette({
   document,
   actions: desktopRendererCommandActions,
+  botHistory: () => {
+    const bot = railProjects().find(({ display }) => display.bot);
+    if (!bot) return [];
+    const {
+      display: { key },
+      view,
+      origins,
+    } = bot;
+    const historyId = projectSessions.get(key)?.view$.get().historyId;
+    return topRuns(view)
+      .toSorted(
+        (a, b) =>
+          Number(needsUser(b)) - Number(needsUser(a)) ||
+          b.lastTimestamp - a.lastTimestamp,
+      )
+      .map((run) => {
+        const origin = origins?.get(run.id);
+        return {
+          id: run.id,
+          label: run.title,
+          category: needsUser(run) ? 'Waiting for input' : 'Bot history',
+          icon: origin?.icon ?? BOT_ICON,
+          detail: [
+            origin?.label ?? run.messageService ?? run.modelLabel,
+            formatShortDateTime(run.lastTimestamp),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          run: () =>
+            projectSessions.act(key, {
+              kind: 'select',
+              runId: run.id,
+              target: historyId
+                ? { historyId, createdAt: run.createdAt }
+                : undefined,
+            }),
+        };
+      });
+  },
   platform: rendererPlatform,
 });
 document.body.append(palette.element);
@@ -750,6 +819,40 @@ function returnToLauncher(): void {
 
 const routeMessage = createMessageRoutes({
   settings: settingsDialog.receive,
+  'desktop:slack:state': (page) => {
+    settingsDialog.showSlack(page);
+    const { connection } = page;
+    slackThreads = connection
+      ? page.threads.map(({ run, direct, channelName }) => {
+          const place = direct
+            ? 'DM'
+            : channelName
+              ? `#${channelName}`
+              : 'channel';
+          const label = `Slack ${place}`;
+          return {
+            run,
+            origin: {
+              label,
+              icon: 'brand-slack',
+              description: `${label} in ${connection.name}`,
+              open: (url) =>
+                url
+                  ? postToMain({
+                      command: DESKTOP_SHELL_COMMANDS.OPEN_LINK,
+                      url,
+                    })
+                  : postToMain({
+                      command: 'desktop:slack',
+                      action: 'open',
+                      run,
+                    }),
+            },
+          };
+        })
+      : [];
+    schedulePaint();
+  },
   // A native menu click. Every command acts on the shown project's
   // workbench, so none runs before the project list arrives.
   'desktop:runCommand': (message) => {
@@ -907,6 +1010,7 @@ appRoot.addEventListener('click', (event) => {
 // opens, and the file tree refreshes when the list names the project this
 // window shows.
 postToMain({ command: DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS });
+postToMain({ command: 'desktop:slack', action: 'read' });
 
 // The renderer owns editor dirtiness. The window-wide veto covers all projects,
 // not just the one a project-close request asks about.

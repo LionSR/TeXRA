@@ -214,12 +214,14 @@ export type {
   SubscriptionDeviceCodePrompt,
 } from './oauth/deviceAuthorization.js';
 export {
+  loginWithLoopback,
   LoopbackSignInFailed,
   LoopbackTransportUnavailableError,
 } from './oauth/loopbackLogin.js';
 export type {
   SubscriptionAccountSession,
   SubscriptionAccountStatus,
+  SubscriptionCallback,
   SubscriptionCoordinator,
   SubscriptionFailure,
   SubscriptionSession,

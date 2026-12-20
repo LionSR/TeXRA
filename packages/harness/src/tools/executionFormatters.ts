@@ -66,7 +66,8 @@ export function formatListingLine(run: RunView, marks: string): string {
   const ts = formatUtcSecond(run.launchedAt);
   const modelTag = run.model === null ? '' : `  ${run.model}`;
   const parentSuffix = run.parentId === null ? '' : `  parent=${run.parentId}`;
+  const service = run.messageService ? `  via ${run.messageService}` : '';
   const markSuffix = marks ? `  ${marks}` : '';
   const descSuffix = run.description ? `: ${run.description}` : '';
-  return `${run.id}  ${ts}  ${run.label}  ${runDisplayCategory(run)}${modelTag}  [${formatRunStatus(run)}]${parentSuffix}${markSuffix}${descSuffix}`;
+  return `${run.id}  ${ts}  ${run.label}  ${runDisplayCategory(run)}${modelTag}  [${formatRunStatus(run)}]${parentSuffix}${service}${markSuffix}${descSuffix}`;
 }

@@ -1,3 +1,6 @@
+// Node imports
+import { Buffer } from 'node:buffer';
+
 // Third-party imports
 import {
   Effect,
@@ -9,7 +12,10 @@ import {
   Path,
   Schema,
 } from 'effect';
-import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
+import {
+  canonicalizeWorkspaceRoot,
+  gitRepositoryName,
+} from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
   earliestNoteDue,
@@ -23,6 +29,7 @@ import {
   topRuns,
   type RunView,
   type SessionListing,
+  type SessionView,
 } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import {
@@ -34,6 +41,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 
 // Local imports
+import { SlackInput, SlackOutput, SlackText } from '@cloud/slack';
 import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { BotReview } from '@texra/shared/session/botReview';
@@ -74,12 +82,46 @@ const call = Effect.fn('coordinate.call')(function* <A extends Schema.Json>(
   };
 });
 
+/** As with other Bot writes, the host reviews the exact operation. */
+export const SlackTool = defineTool({
+  name: 'slack',
+  hostCapability: capability,
+  requiresApproval: 'inBody',
+  description:
+    'Search Slack messages (search), find people (people) or channels (channels) by query. Read a channel or DM by ID with read. Use channel "current" for nearby messages and thread "current" for replies. Use latest to read before a timestamp, limit to bound results and cursor for more. For an earlier screenshot, use image with the file ID from history to see its contents. In a shared channel only read that channel. From TeXRA or a DM, send a separate message as the user to a channel ID or user ID, optionally in a thread. Resolve the recipient first. The user reviews the message before sending.',
+  schema: SlackInput,
+  returns: SlackText,
+  execute: Effect.fn('slack.execute')(function* (
+    request: typeof SlackInput.Type,
+  ) {
+    const result = yield* call({ action: 'slack', request }, SlackOutput);
+    const { image, text, error } = result.value;
+    if (error) return yield* new ToolError(text);
+    return {
+      status: result.status,
+      output: text,
+      value: { text, error },
+      files:
+        image && request.action === 'image'
+          ? [
+              {
+                path:
+                  request.file + '.' + image.mimeType.slice('image/'.length),
+                mimeType: image.mimeType,
+                bytes: Buffer.from(image.base64, 'base64'),
+              },
+            ]
+          : undefined,
+    };
+  }),
+});
+
 export const ProjectsTool = defineTool({
   name: 'projects',
   hostCapability: capability,
   requiresApproval: 'inBody',
   description:
-    'List live open, active, remembered (next launch) and recent project paths. Use an absolute folder path to open without switching, show to open and switch, or close to remove an idle project from the sidebar without deleting files or history. Changes require confirmation.',
+    'List open projects by folder and repository name, the active folder, remembered (next launch) and recent paths. Use an absolute folder path to open without switching, show to open and switch, or close to remove an idle project from the sidebar without deleting files or history. Changes require confirmation.',
   schema: ProjectsInput,
   returns: ProjectsResult,
   execute: (request) => call({ action: 'projects', request }, ProjectsResult),
@@ -216,13 +258,26 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
 
 /** Serve the tool where the open sessions live. The list is read again after
  * confirmation because a project may close while the user is deciding. */
-export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
+export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
+  R,
+  S,
+>(
   source: Session,
   host: {
     sessions(): readonly Session[];
     active(): string | undefined;
     recent(): readonly string[];
     remembered: Effect.Effect<readonly string[], Error>;
+    slack(
+      caller: RunView,
+      view: SessionView,
+      request: typeof SlackInput.Type,
+    ): Effect.Effect<typeof SlackOutput.Type, Error, S>;
+    review(
+      caller: RunView,
+      view: SessionView,
+      review: BotReview,
+    ): Effect.Effect<boolean, Error, S>;
     open(root: string, show: boolean): Effect.Effect<void, Error, R>;
     close(
       root: string,
@@ -230,7 +285,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       check: () => boolean,
     ): Effect.Effect<void, Error>;
   },
-  confirm: (review: BotReview) => Effect.Effect<boolean, Error>,
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
@@ -250,12 +304,17 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       : undefined;
   };
   const caller = bot();
-  if (!caller)
+  if (!caller || !sourceId)
     return yield* new Rejected({
       reason:
-        'Only top-level Bot chats controlled by this window can direct other projects.',
+        'Only top-level Bot chats controlled by this window can use Bot tools.',
     });
 
+  if (input.action === 'slack')
+    return yield* host.slack(caller, source.view.current(), input.request);
+
+  const confirm = (review: BotReview) =>
+    host.review(caller, source.view.current(), review);
   // A run ID may be reused after deletion. A confirmation belongs to the
   // specific chat that asked, and a message to the task that was shown.
   const stillHere = () => bot()?.createdAt === caller.createdAt;
@@ -274,11 +333,19 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     if (request.action === 'list') {
       const other = (path: string) => path !== source.roots.workspace;
       const remembered = yield* host.remembered;
-      if (!stillHere()) return yield* changed();
-      return {
-        open: sessions()
+      const open = yield* Effect.forEach(
+        sessions()
           .flatMap(({ roots }) => roots.workspace ?? [])
           .filter(other),
+        (project) =>
+          gitRepositoryName(project).pipe(
+            Effect.map((repository) => ({ project, repository })),
+          ),
+        { concurrency: 4 },
+      );
+      if (!stillHere()) return yield* changed();
+      return {
+        open,
         active: host.active() ?? null,
         remembered: remembered.filter(other),
         recent: host.recent().filter(other),

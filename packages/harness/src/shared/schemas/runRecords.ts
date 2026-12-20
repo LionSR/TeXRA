@@ -47,6 +47,7 @@ const ListedAgentConfigSchema = AgentConfigSchema.mapFields(
   Struct.assign({
     assignment: Schema.String,
     program: Schema.NullOr(Schema.NonEmptyString),
+    messageService: Schema.optional(Schema.NonEmptyString),
   }),
 );
 export const ListedConfigSchema = Schema.Union([

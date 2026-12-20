@@ -8,6 +8,14 @@ const destination = {
 };
 export const BotReview = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal('slack'),
+    name: Schema.NonEmptyString,
+    member: Schema.NonEmptyString,
+    channel: Schema.NonEmptyString,
+    thread: Schema.optional(Schema.String),
+    instruction: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
     ...destination,
     kind: Schema.Literals(['open', 'show', 'close']),
   }),
@@ -26,3 +34,15 @@ export const BotReview = Schema.Union([
   }),
 ]);
 export type BotReview = typeof BotReview.Type;
+
+/** The same action is offered in the window or in the originating thread. */
+export function botReviewLabels({ name, kind }: BotReview) {
+  return {
+    slack: [`Send a Slack message in ${name}?`, 'Send'],
+    start: [`Start a task in ${name}?`, 'Start task'],
+    send: [`Send a message in ${name}?`, 'Send message'],
+    open: [`Add ${name} to Projects?`, 'Open project'],
+    show: [`Open and switch to ${name}?`, 'Show project'],
+    close: [`Close ${name} in TeXRA?`, 'Close project'],
+  }[kind];
+}

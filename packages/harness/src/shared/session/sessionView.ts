@@ -96,6 +96,8 @@ const RunViewSchema = Schema.Struct({
    *  run was given, effort and mode included, not what its route snapped
    *  the effort to. */
   modelLabel: Schema.NullOr(Schema.String),
+  /** Service that delivered the opening message, independent of the agent's name. */
+  messageService: Schema.optional(Schema.NonEmptyString),
   /** Full, untruncated command that spawned a process run. */
   command: Schema.NullOr(Schema.String),
   /** The run's input files, from `run.config`. */

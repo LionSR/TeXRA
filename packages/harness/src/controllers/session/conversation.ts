@@ -35,6 +35,7 @@ import {
 import {
   PREVIEW_MESSAGE_LIMIT,
   PREVIEW_TEXT_LIMIT,
+  messageAddress,
   messageExcerpt,
   stringifyConversationValue,
 } from '@shared/transcript/conversationFormat';
@@ -97,6 +98,11 @@ function message(
         role: row.attachments.length || /\S/.test(row.text.full) ? USER : OTHER,
         read: () => ({
           kind: 'user-message',
+          ...(row.sender
+            ? { from: row.sender }
+            : row.source
+              ? { from: messageAddress(row.source) }
+              : {}),
           parts: [
             { type: 'text', text: row.text.full },
             ...row.attachments.map((attachmentType) => ({

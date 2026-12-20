@@ -43,6 +43,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import {
   type CommitOrdinal,
   type MediaAttachmentKind,
+  type StoredMedia,
   RUN_OUTCOME,
   type RunId,
   type RunOutcome,
@@ -73,6 +74,7 @@ import type { AcceptedOperation } from '@shared/session/inFlight';
 import type { InvokeRequest } from '../run/recordedRequest';
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
+import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { ModelInvoker } from '../ModelInvoker';
 import { appendRow, handedDown, positionRow } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch';
@@ -248,14 +250,18 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // history or a script's call inserts none).
     // A child's instruction is its parent's message, not the person's.
     const parent = run.entry.start.parent;
-    const echo = (attachments: readonly MediaAttachmentKind[] = []) => {
+    const echo = (
+      attachments: readonly MediaAttachmentKind[] = [],
+      media?: readonly StoredMedia[],
+    ) => {
       const text = getDisplayedInstruction(run.config);
       if (text)
         logUserMessage(logger, text, {
-          ...(parent && {
-            from: { kind: 'run', runId: parent.id, uid: parent.uid },
-          }),
+          from: parent
+            ? { kind: 'run', runId: parent.id, uid: parent.uid }
+            : { kind: 'user', source: run.config.messageSource },
           attachments,
+          media,
         });
     };
     const bound = yield* ScopedRef.get(run.model);
@@ -339,18 +345,32 @@ export const openToolUse = Effect.fn('toolUse.open')(
                         mediaInputParts(files, bound, roots.config),
                       ),
                     )
-                  : Effect.succeed({ parts: [], kinds: [] }),
+                  : Effect.succeed({ parts: [], kinds: [], images: [] }),
               );
-              echo(Exit.isSuccess(media) ? media.value.kinds : []);
-              if (Exit.isFailure(media))
+              if (Exit.isFailure(media)) {
+                echo();
                 return yield* Effect.failCause(media.cause);
+              }
               content.push(...media.value.parts, {
                 kind: 'text',
-                text: request,
+                text: withMessageSource(
+                  request,
+                  parent ? undefined : run.config.messageSource,
+                ),
               });
               content.push(...(yield* step.tools.hooks.opening(request)));
+              const row = promptRow(content, step.baseDigest);
+              const message = row.payload.messages[0];
+              const previews = media.value.images.flatMap(({ index, name }) => {
+                const part =
+                  message.role === 'user' ? message.content[index] : undefined;
+                return part?.kind === 'image'
+                  ? [{ name, mimeType: part.mimeType, digest: part.digest }]
+                  : [];
+              });
+              echo(media.value.kinds, previews.length ? previews : undefined);
               return {
-                lead: [promptRow(content, step.baseDigest), ...step.rows],
+                lead: [row, ...step.rows],
                 handed: [],
               };
             }),

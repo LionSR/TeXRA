@@ -240,7 +240,12 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
   bound: Pick<BoundModel, 'config' | 'origin'>,
   config: ConfigProvider,
 ): Effect.fn.Return<
-  MediaInputParts,
+  MediaInputParts & {
+    readonly images: readonly {
+      readonly index: number;
+      readonly name: string;
+    }[];
+  },
   MediaReadError,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
@@ -254,10 +259,18 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
     (location) => partsForFile(location, bound, maxImageDimension),
     { concurrency: 4 },
   );
-  return {
-    parts: loaded.flatMap((file) => file.parts),
-    kinds: loaded.flatMap((file) => file.kinds),
-  };
+  // Only original images get previews. A PDF may insert many image parts.
+  const parts: InputPart[] = [];
+  const images: { index: number; name: string }[] = [];
+  for (const [index, file] of loaded.entries()) {
+    if (file.kinds[0] === 'image')
+      images.push({
+        index: parts.length,
+        name: getBasename(locations[index].absolutePath),
+      });
+    parts.push(...file.parts);
+  }
+  return { parts, images, kinds: loaded.flatMap((file) => file.kinds) };
 });
 
 /**

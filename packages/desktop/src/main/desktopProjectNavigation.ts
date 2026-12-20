@@ -4,7 +4,7 @@
 // releases its resources.
 
 import { app } from 'electron';
-import { Effect, FileSystem } from 'effect';
+import { Effect } from 'effect';
 
 import type { RunId } from '@texra-ai/worldline/schemas';
 import {
@@ -12,7 +12,11 @@ import {
   desktopCommandEntry,
 } from '../shared/desktopCommandSurface.js';
 import type { ProjectBindings } from './desktopProjectBindings.js';
-import type { DesktopProjectRegistry } from './desktopProjects.js';
+import {
+  openBotProject,
+  type DesktopProjectRegistry,
+} from './desktopProjects.js';
+import { botHome } from './slack/profile.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
@@ -35,12 +39,13 @@ export function createProjectNavigation(options: {
   return {
     open,
     openBot: Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs.makeDirectory(projects.botRoot, {
-        recursive: true,
-        mode: 0o700,
-      });
-      yield* open(projects.botRoot);
+      const project = yield* openBotProject(projects);
+      const { run } = yield* botHome(project.session);
+      if (project !== projects.state.active)
+        yield* projects.activate(project.roots.workspace);
+      bindings
+        .get(project.key)
+        ?.bridge.surfaceAction({ kind: 'select', runId: run?.id ?? null });
     }),
     select: (key: string) =>
       Effect.suspend(() => {
