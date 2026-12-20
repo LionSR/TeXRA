@@ -127,7 +127,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     input: ResolvedTurn,
     mode: ResolvedTurn['mode'],
   ) {
-    const { finalize, parameters } = yield* wire(input, mode);
+    const { finalize, parameters, headers } = yield* wire(input, mode);
     const signal = yield* Effect.abortSignal;
     const opened = yield* authorized(bearer, (token) =>
       Effect.tryPromise({
@@ -139,7 +139,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
                 stream: true,
                 ...(mode === 'background' ? { background: true } : {}),
               },
-              { signal, headers: bearerHeaders(token) },
+              { signal, headers: { ...headers, ...bearerHeaders(token) } },
             )
             .withResponse(),
         catch: openaiFailure,

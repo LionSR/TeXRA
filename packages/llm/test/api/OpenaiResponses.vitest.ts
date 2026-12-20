@@ -164,6 +164,64 @@ describe('native OpenAI Responses protocol', () => {
     vi.restoreAllMocks();
   });
 
+  // Failure modes: a body cache key alone loses ChatGPT routing affinity;
+  // top-level instructions miss the cache; a reused history can double the prefix.
+  it.effect(
+    'keeps one cacheable developer prefix and session across ChatGPT calls',
+    () =>
+      Effect.gen(function* () {
+        const fetch = vi
+          .fn<typeof globalThis.fetch>()
+          .mockImplementation(async () => response(events([MESSAGE])));
+        const model = yield* modelWith(fetch, {
+          ...CONFIG,
+          requestDialect: { kind: 'chatgpt', toolNamespace: 'test' },
+        });
+        const request = {
+          ...REQUEST,
+          system: 'Standing rules',
+          cacheKey: 'abc123',
+        };
+        const first = yield* model.prepareTurn(request);
+        assert(first.mode === 'foreground');
+        const reply = yield* completedTurn(model.streamTurn(first));
+        const next = yield* model.prepareTurn({
+          ...request,
+          messages: [
+            ...first.messages,
+            assistantMessageFromResult(reply),
+            { role: 'system', text: 'Updated rules' },
+            ...REQUEST.messages,
+          ],
+        });
+        assert(next.mode === 'foreground');
+        yield* completedTurn(model.streamTurn(next));
+        const prefix = [
+          { role: 'developer', content: request.system },
+          {
+            role: 'user',
+            content: [{ type: 'input_text', text: 'Compare two files.' }],
+          },
+        ];
+        for (const [index, [, init]] of fetch.mock.calls.entries()) {
+          const body = JSON.parse(String(init?.body));
+          expect(new Headers(init?.headers).get('session-id')).toBe('abc123');
+          expect(body.prompt_cache_key).toBe('abc123');
+          expect(body.instructions).toBeUndefined();
+          expect(body.input).toEqual(
+            index === 0
+              ? prefix
+              : [
+                  ...prefix,
+                  MESSAGE,
+                  { role: 'developer', content: 'Updated rules' },
+                  prefix[1],
+                ],
+          );
+        }
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     'rejects ambient header overrides and disables SDK diagnostic logging',
     () =>

@@ -16,8 +16,8 @@ import type { Facts } from './configuration.js';
 import type { OpenAIResponsesConfiguration } from '../turn.js';
 
 /**
- * OpenAI's own endpoint (the API or a ChatGPT plan): it routes its prompt
- * cache by `prompt_cache_key` and takes `developer` messages mid-run.
+ * OpenAI's own endpoint (the API or a ChatGPT plan) accepts
+ * `prompt_cache_key` and `developer` messages mid-run.
  */
 export const onOpenAiEndpoint = (
   configuration: Pick<
