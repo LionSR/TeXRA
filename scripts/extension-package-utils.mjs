@@ -25,7 +25,6 @@ export const REQUIRED_PACKAGED_PATHS = [
   'LICENSE.txt',
   'NOTICE.txt',
   ...packagedDocuments.keys(),
-  'resources/examples',
   'resources/logo-128x128.svg',
   'resources/logo-512x512.png',
   'resources/plugins',

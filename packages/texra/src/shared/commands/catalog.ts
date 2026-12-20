@@ -42,10 +42,6 @@ export interface CommandCatalogEntry {
  */
 export const COMMAND_CATALOG = Object.freeze([
   Object.freeze({
-    id: 'texra.createSampleProject',
-    title: 'Create Sample Project',
-  }),
-  Object.freeze({
     id: 'texra.runSetupAssistant',
     title: 'Run Setup Assistant',
   }),

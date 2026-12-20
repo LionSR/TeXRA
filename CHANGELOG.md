@@ -26,6 +26,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **Create Sample Project is gone.** The command, the bundled
+  `texra-sample` draft, the welcome view's **Start from a sample** row and
+  the **Create sample project** button of an empty project are removed.
+  Open the folder of a paper you have, or bring one in with **Import
+  Overleaf** or **Import arXiv**; the
+  [first-run guide](https://texra.ai/guide/first-run) has a six-line test
+  file.
+
 - **LaTeX formatting is gone.** **Format Current LaTeX File**, the
   formatting step after **Download arXiv Source**, the **Formatting**
   section of **Settings → LaTeX** and the settings `latex.formatter`,

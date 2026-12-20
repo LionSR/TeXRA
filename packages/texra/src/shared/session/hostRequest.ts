@@ -27,7 +27,6 @@ import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget'
 import { LaunchSurfaceSchema } from './surface';
 
 const GettingStartedActionSchema = Schema.Literals([
-  'createSampleProject',
   'cloneOverleaf',
   'downloadArxiv',
 ]);

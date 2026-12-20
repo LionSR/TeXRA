@@ -34,7 +34,6 @@ const ACTIVATED = 'texra.activated';
 /** One row per catalog command, so a new command fails the type check until
  *  it says how the manifest shows it. */
 const PRESENTATION = {
-  'texra.createSampleProject': {},
   'texra.runSetupAssistant': { icon: '$(rocket)' },
   'texra.cloneOverleafProject': { icon: '$(repo-clone)' },
   'texra.downloadArXivSource': {},

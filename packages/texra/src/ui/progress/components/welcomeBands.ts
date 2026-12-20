@@ -139,8 +139,8 @@ export function renderRow(row: {
 }
 
 /**
- * The ways to get a paper into a folder with no LaTeX files: a sample, an
- * Overleaf clone, an arXiv download. `dismiss` is given where the offer
+ * The ways to get a paper into a folder with no LaTeX files: an Overleaf
+ * clone, an arXiv download. `dismiss` is given where the offer
  * stays on screen beside the prompt.
  */
 export function renderProjectStarter(starter: {
@@ -160,8 +160,7 @@ export function renderProjectStarter(starter: {
   return html`${renderRow({
       lead: waIcon('file'),
       name: 'No LaTeX files yet',
-      detail:
-        'Start from a sample, or bring a paper in from Overleaf or arXiv.',
+      detail: 'Bring a paper in from Overleaf or arXiv.',
       end:
         dismiss === undefined
           ? undefined
@@ -179,7 +178,7 @@ export function renderProjectStarter(starter: {
       role="group"
       aria-label="Getting started actions"
     >
-      ${action('createSampleProject', 'secondary')}
-      ${action('cloneOverleaf', 'ghost')} ${action('downloadArxiv', 'ghost')}
+      ${action('cloneOverleaf', 'secondary')}
+      ${action('downloadArxiv', 'ghost')}
     </div>`;
 }

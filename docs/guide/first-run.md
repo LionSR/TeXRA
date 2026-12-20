@@ -27,18 +27,8 @@ Configure a model credential before running a task using either option below:
 
 ## Get a sample file
 
-If you already have a working draft, skip this step.
-Otherwise:
-
-### In VS Code
-
-Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run
-**`TeXRA: Create Sample Project`**. This creates a sample workspace containing
-`texra-sample/draft.tex`.
-
-### In the terminal
-
-Any `.tex` file works. If you want a quick test file:
+If you already have a working draft, skip this step. Any `.tex` file works.
+If you want a quick test file, create one in a new folder from a terminal:
 
 ```sh
 cat > draft.tex <<'EOF'

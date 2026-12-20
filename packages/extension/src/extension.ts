@@ -38,7 +38,6 @@ import {
   setLogSink,
 } from '@texra-ai/worldline/node';
 import { decodingDefault, type StateKey } from '@texra-ai/worldline/schemas';
-import { createSampleProjectWithoutWorkspace } from '@commands/system/sampleProjectCommands';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { installUnhandledRejectionSurface } from '@frontend/system/unhandledRejectionSurface';
@@ -242,8 +241,8 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
 
 /**
  * The commands a window without a single folder registers, since nothing they
- * do needs a workspace: the welcome view's credential and sample links work
- * before a folder is open. The full command surface is registered only on the
+ * do needs a workspace: the welcome view's credential links work before a
+ * folder is open. The full command surface is registered only on the
  * single-folder path, so these are standalone variants of its rows.
  */
 const noFolderCommands = (
@@ -251,9 +250,6 @@ const noFolderCommands = (
   roots: WorkspaceRoots,
 ) =>
   ({
-    // A first-time user without a LaTeX project can create the sample and
-    // land directly in a working workspace.
-    'texra.createSampleProject': createSampleProjectWithoutWorkspace,
     // This window has no settings view to tell the user how the sign-in
     // ended, so the command does, in the same sentence.
     'texra.auth.chatgpt.signIn': () =>

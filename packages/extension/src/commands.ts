@@ -11,7 +11,6 @@ import {
   type WorkspaceFs,
 } from '@texra-ai/worldline/plugins';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
-import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
@@ -175,7 +174,6 @@ export function registerCommands(
     'texra.auth.chatgpt.signIn': () =>
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
-    'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
     'texra.cloneOverleafProject': () => cloneOverleafProject(),

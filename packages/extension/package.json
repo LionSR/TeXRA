@@ -30,11 +30,6 @@
   "contributes": {
     "commands": [
       {
-        "command": "texra.createSampleProject",
-        "title": "Create Sample Project",
-        "category": "TeXRA"
-      },
-      {
         "command": "texra.runSetupAssistant",
         "title": "Run Setup Assistant",
         "category": "TeXRA",
@@ -167,10 +162,6 @@
     },
     "menus": {
       "commandPalette": [
-        {
-          "command": "texra.createSampleProject",
-          "when": "texra.activated"
-        },
         {
           "command": "texra.runSetupAssistant",
           "when": "texra.activated"

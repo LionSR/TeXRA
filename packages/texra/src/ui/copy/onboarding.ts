@@ -71,10 +71,6 @@ export const ONBOARDING_SETUP_HANDOFF =
 
 /** Button label and leading icon for each project-starter action. */
 export const GETTING_STARTED_ACTION_PRESENTATION = Object.freeze({
-  createSampleProject: Object.freeze({
-    label: 'Create sample project',
-    icon: ACTION_ICON.add,
-  }),
   cloneOverleaf: Object.freeze({ label: 'Import Overleaf', icon: 'download' }),
   downloadArxiv: Object.freeze({ label: 'Import arXiv', icon: 'download' }),
 } as const satisfies Record<

@@ -32,7 +32,6 @@ import {
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
-import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import {
@@ -248,7 +247,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         host: {
           ...createExtensionHostRequests({
             roots,
-            resourcesRoot: yield* ResourcesRoot,
             ...settings,
           }),
           showEdit,
