@@ -6,14 +6,7 @@
  * scope. The window's state carries the answer (`GuiSession.where`), so its
  * banner says when a folder's tasks run here.
  */
-import {
-  Clock,
-  type Context,
-  Effect,
-  HashMap,
-  Result,
-  type Scope,
-} from 'effect';
+import { Clock, type Context, Effect, Result, type Scope } from 'effect';
 
 import {
   type LocalSession,
@@ -200,35 +193,38 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
  * turn: a note already due, a message or an interrupted turn waits for a
  * person, as before. One that cannot continue keeps its note queued.
  */
-export const continueWakeHolders = Effect.fn('continueWakeHolders')(function* (
-  session: LocalSession,
-) {
-  const now = yield* Clock.currentTimeMillis;
-  // Not waited for: a model's setup can take as long as it likes.
-  yield* Effect.forkScoped(
-    Effect.forEach(
-      HashMap.entries(session.view.current().listing.runs),
-      ([runId, run]) =>
+export const continueWakeHolders = Effect.fn('continueWakeHolders')(
+  function* (session: LocalSession) {
+    // The initial listing can still be empty while the store is read.
+    // Test the due times only after that first complete view arrives.
+    const { listing } = yield* session.view.applied(session.view.head());
+    const now = yield* Clock.currentTimeMillis;
+    for (const [runId, run] of listing.runs) {
+      if (
         run.holder === 'none' &&
         run.outcome === null &&
         run.position === 'waiting' &&
         run.queuedFollowUps.length > 0 &&
         run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
-          ? session
-              .resume(runId, { interactive: true })
-              .pipe(
-                Effect.catch(
-                  logFailure(
-                    CHANNEL,
-                    `The task ${runId} was not continued to wait for its wake; its note stays queued until a person continues it.`,
-                  ),
-                ),
-              )
-          : Effect.void,
-      { discard: true },
-    ),
-  );
-});
+      ) {
+        // One model's setup must not delay another conversation's reader.
+        yield* session
+          .resume(runId, { interactive: true })
+          .pipe(
+            Effect.catch(
+              logFailure(
+                CHANNEL,
+                `The task ${runId} was not continued to wait for its wake. Its note stays queued until a person continues it.`,
+              ),
+            ),
+            Effect.forkScoped,
+          );
+      }
+    }
+  },
+  Effect.forkScoped(),
+  Effect.asVoid,
+);
 
 /**
  * Open the persistent session of the project at `roots` in this process,

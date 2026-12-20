@@ -5,12 +5,9 @@
  * (`FollowUpSender` `self`), so a pending wake is a queued follow-up: it
  * survives the process, is listed and cancelled as one, and is read once,
  * by the run's own reader when the time comes while a fiber here drives
- * it, or else at its next resume. Nothing starts a run for a note by
- * itself, so a run that ends after its cycle cannot set one. The harness
- * decides nothing about what the run does when it reads the note.
+ * it, or else at its next resume. A host can resume a conversation to
+ * wait for a future note. A run that ends after its cycle cannot set one.
  */
-// Node imports
-
 // Third-party imports
 import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 
