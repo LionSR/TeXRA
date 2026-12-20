@@ -79,6 +79,11 @@ the sum of the token counts Codex reported. If Codex reports a failure,
 the error includes the thread ID when available. Completed turns still
 count toward usage if a later turn fails.
 
+If the connection to the CLI breaks, the error keeps the thread ID from
+the last completed turn or the ID you asked to resume. A new thread can
+appear in the transcript before Codex saves the prompt, so TeXRA leaves
+that ID out of the error until a turn completes.
+
 To continue the same session, the calling agent calls `codex` again with
 the returned `thread_id`. While that call runs, TeXRA rejects other calls
 that name the same thread in the same project session.

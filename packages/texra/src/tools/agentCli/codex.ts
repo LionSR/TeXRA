@@ -24,6 +24,7 @@ import { Clock, Effect, Result, Schema } from 'effect';
 import {
   asToolError,
   optionalInput,
+  ToolError,
   withLogChannel,
   type AgentTrace,
   type ToolEnv,
@@ -469,6 +470,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
 ) {
   const clock = yield* Clock.Clock;
   const turn = yield* AgentCliTurnRecord.make(logger, prompt);
+  let completed: AgentCliTurn | undefined;
   let active: { card: ToolCardHandle; startedAt: number } | undefined;
   const closeTurn = (state: 'completed' | 'failed', error?: string) => {
     if (!active) return;
@@ -498,7 +500,6 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
       const { events } = await thread.runStreamed(prompt, { signal });
       signal.throwIfAborted();
       const unknownItemTypes = new Set<string>();
-      let result: AgentCliTurn | undefined;
       for await (const event of events) {
         signal.throwIfAborted();
         switch (event.type) {
@@ -510,7 +511,6 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
               return failed(
                 'Codex started a new turn before finishing the previous one.',
               );
-            result = undefined;
             unknownItemTypes.clear();
             active = {
               startedAt: clock.currentTimeMillisUnsafe(),
@@ -540,7 +540,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
               );
             const usage = counts.success;
             closeTurn('completed');
-            result = turn.finish({
+            completed = turn.finish({
               usage: {
                 inputTokens: usage.input_tokens,
                 outputTokens: usage.output_tokens,
@@ -563,10 +563,23 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
         }
       }
       signal.throwIfAborted();
-      return result ?? failed('Codex ended before completing its turn.');
+      return active === undefined ? completed : undefined;
     },
     catch: asToolError,
-  }).pipe(Effect.ensuring(Effect.sync(() => closeTurn('failed'))));
+  }).pipe(
+    Effect.filterOrFail(
+      (result) => result !== undefined,
+      () => new ToolError('Codex ended before completing its turn.'),
+    ),
+    // Codex can emit thread.started before it creates a transcript. If
+    // the stream breaks, only a completed turn establishes a new ID.
+    Effect.catch((error) =>
+      completed === undefined
+        ? Effect.fail(error)
+        : Effect.succeed({ ...completed, failure: error.message }),
+    ),
+    Effect.ensuring(Effect.sync(() => closeTurn('failed'))),
+  );
 }, Effect.scoped);
 
 // ============================================================================
