@@ -1689,6 +1689,259 @@
         }
       ],
       "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
+    },
+    {
+      "id": "PLUGIN-native-copies-in-system-temp",
+      "candidate": "the native plugins' per-process copy directory (processCopies, which names a directory by its process id and removes those of processes no longer running) replaced by Effect's scoped temp directory under the system temp folder; with it, copying once per revision across processes instead of once per process, or releasing a revision's copy before the process ends",
+      "why": "macOS and systemd remove files under the system temp folder that go unread for days, so a window open that long would lose the files its plugin imports later; the copy lives under global storage for that reason, and only a process that was killed leaves one behind, which the next load removes. The copy is what keeps the code that runs the files that were trusted, and an ES module may import its siblings at any time, so it must live as long as the process; a copy shared between processes needs a cross-process lifetime (a lock or a reference count) that costs more than one directory copy per process start.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-21-plugin-system-red-flags-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/nativePlugins.ts",
+          "symbol": "processCopies",
+          "signature": "const processCopies = Effect.fnUntraced(function* (dir: string) {…});"
+        }
+      ],
+      "reopenWhen": "a measured `texra run` start shows the copy as a meaningful share of its time."
+    },
+    {
+      "id": "PLUGIN-native-copy-digested",
+      "candidate": "digesting the native plugin's copy and refusing it when the digest differs from the trusted one, so a write between the read that found the plugin trusted and the copy cannot run under the trusted revision",
+      "why": "The copy's digest differs from the original's by construction: copyPlugin points a link inside the plugin at the copy of its target, so the link text the digest hashes changes, and a server's command resolves against another root. A check needs the file list of the trust read itself, carried to the loader, for a window that only a writer with the user's own rights can use, and such a writer can also edit the trust record in global storage.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-21-plugin-system-red-flags-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "copyPlugin",
+          "signature": "export const copyPlugin = Effect.fn('pluginDigest.copyPlugin')( function* (root: string, dest: string) {…}, Effect.mapError(…), );"
+        }
+      ],
+      "reopenWhen": "the trust read keeps its per-file hashes on the loadable plugin, so the copy can be checked against them without a second digest."
+    },
+    {
+      "id": "PLUGIN-describe-native-alias",
+      "candidate": "deleting InstalledPlugins.describeNative as a second name for describeProvides",
+      "why": "It is how the CLI reaches the description: a host imports no harness internal, and describeProvides lives in common/plugins.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-21-plugin-system-red-flags-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/installedPlugins.ts",
+          "symbol": "describeNative",
+          "signature": "describeNative: describeProvides,"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-tool-catalog-one-tag",
+      "candidate": "ToolCatalog and ToolCatalogOwner, one object under two tags, merged into one tag",
+      "why": "The narrow tag is what a host and a plugin layer may read; the wide one adds the shutdown step and the session catalog, which only the session composition holds.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-21-plugin-system-red-flags-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/liveTools.ts",
+          "symbol": "ToolCatalogOwner",
+          "signature": "export const ToolCatalogOwner = Context.Service< ToolCatalogOwner, ToolCatalogShape & { readonly session: Effect.Effect<…>; … } >()(…);"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-copy-on-fs-copy",
+      "candidate": "copyPlugin on Node's recursive fs.copy (or Effect FileSystem.copy) instead of its own walk",
+      "why": "Node's copy takes the .git directory and points a link inside the plugin at the original, not at the copy, so edits to the original would reach the loaded code through the link.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-21-plugin-system-red-flags-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "copyPlugin",
+          "signature": "export const copyPlugin = Effect.fn('pluginDigest.copyPlugin')( function* (root: string, dest: string) {…}, Effect.mapError(…), );"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-digest-cache-on-effect-cache",
+      "candidate": "the plugin digest's LRUCache of content hashes on Effect's Cache",
+      "why": "It is a synchronous bounded map read inside one walk; Effect's Cache is effectful and keyed by lookup, which adds a fiber per file for nothing.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-21-plugin-system-red-flags-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "ContentHashes",
+          "signature": "const ContentHashes = Context.Reference( '@texra-ai/worldline/PluginContentHashes', { defaultValue: () => new LRUCache<string, string>({ max: 10_000 }), }, );"
+        }
+      ]
+    },
+    {
+      "id": "SDK-session-ports-tagged-errors",
+      "candidate": "Session.view.read, Session.listRuns and Session.deleteRuns (and RunRecords, ApprovalHandler, HostPresentation, ConfigStore, a tool's own execute) declaring a tagged error instead of Error",
+      "why": "A window of the background service holds a plain Session whose members answer over RPC (serviceSession.ts), so the port's hosts fail differently; the port's declared type stays Error while each implementation raises tagged errors.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-03-sdk-surface-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/sessions.ts",
+          "symbol": "listRuns",
+          "signature": "readonly listRuns: ( query?: AgentRunQuery, ) => Effect.Effect<readonly AgentRunListingEntry[], Error>;"
+        }
+      ]
+    },
+    {
+      "id": "SDK-helper-call-one-option",
+      "candidate": "helperCall's { retries, runModel } merged into one option",
+      "why": "One of its two callers passes both and the other neither, for unrelated reasons (a label is not worth holding a run's end; the run's model is the helper fallback). Merging them makes one decision stand for another.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-03-sdk-surface-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/helperModel.ts",
+          "symbol": "helperCall",
+          "signature": "export const helperCall = Effect.fn('helperCall')( function* ( stores: SettingsStores, { userPrompt, systemPrompt }: HelperPrompt, attribution: UsageAttribution, { retries, runModel, }: { readonly retries?: number; readonly runModel?: … } = {}, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SDK-options-callers-vary",
+      "candidate": "deleting options that callers set differently (decideRunModel's isRunnable, presentRunFailure's prefix and the like) as special cases",
+      "why": "Each is set differently by different callers, so none is a decision the code could make from a fact it holds.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-03-sdk-surface-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/runModelDecision.ts",
+          "symbol": "decideRunModel",
+          "signature": "export function decideRunModel( candidates: readonly RunModelCandidate[], isRunnable: (model: string) => boolean = () => true, ): RunModelDecision | null {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/HostInteractions.ts",
+          "symbol": "presentRunFailure",
+          "signature": "export function presentRunFailure( interactions: Notices, error: unknown, prefix = '', ): Effect.Effect<void> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-anthropic-image-narrowing-typed-table",
+      "candidate": "the protocol table typed by protocol, so takesImageInput answers the Anthropic codec with its narrowed media type and the codec's second Schema.is(ImageMimeTypeSchema) check goes",
+      "why": "It is a generic over the whole protocol table for one caller; the second check is one line and costs nothing at run time.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "takesImageInput",
+          "signature": "export const takesImageInput = ( protocol: typeof TurnProtocolSchema.Type, image: { readonly mimeType: string; readonly base64: string }, ): boolean => …;"
+        }
+      ],
+      "reopenWhen": "a second codec needs the narrowed image type from the table."
+    },
+    {
+      "id": "OWN-desktop-project-display-derived",
+      "candidate": "dropping DesktopProjectFacts.display (and key) as values derived from the project's roots",
+      "why": "display is not a function of the roots alone: the desktop names its coordinator project COORDINATOR_NAME with coordinator: true, a decision made once where the project opens and passed to the window as openGuiWindow's project; the host snapshot derives a display only when none is passed. key is the map key of some twenty reads; replacing it with roots.storage trades one field for twenty longer reads.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjects.ts",
+          "symbol": "DesktopProjectFacts",
+          "signature": "interface DesktopProjectFacts { readonly key: string; readonly display: ProjectDisplay; readonly roots: WorkspaceRoots; dispose(): Effect.Effect<void>; }"
+        }
+      ]
+    },
+    {
+      "id": "OWN-stored-media-asked-again-after-switch",
+      "candidate": "asking the protocol table again for each stored media part when a run's model moves to another protocol, replacing a part the new protocol cannot take (a multi-frame GIF on Responses, a HEIC on Anthropic) before the request is built",
+      "why": "A switch across protocols is refused once the history holds an assistant turn, a pending response or a continuation recorded on another protocol (foreignProtocol in runLoop.ts), so the case is reachable only before the run's first turn is recorded, and then the new codec fails the turn loudly as invalid-request; nothing is sent or lost silently. Replacing parts at the request boundary would also make the sent turn differ from its rows, which the recorded-request check compares.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/runLoop.ts",
+          "symbol": "foreignProtocol",
+          "signature": "const foreignProtocol = ( runId: RunId, state: RunState, bound: Pick<BoundModel, 'backend' | 'origin'>, ): RunHistoryRefused | null => {…};"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/run/mediaInput.ts",
+          "symbol": "storedMediaParts",
+          "signature": "export const storedMediaParts = Effect.fn('mediaInput.stored')(function* ( { name, mimeType, digest }: StoredMedia, base64: string, model: MediaModel, ): Effect.fn.Return<…> {…});"
+        }
+      ],
+      "reopenWhen": "a run may switch protocols with recorded turns (cross-protocol history conversion is built)."
+    },
+    {
+      "id": "OWN-approval-limit-as-boolean",
+      "candidate": "ApprovalGrants.limit as a boolean instead of an optional 'ask' literal",
+      "why": "It is a field of stored grants rows, so a boolean takes a row version and buys only the name: present already means the launch narrowed its run to Ask.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/approvalBypassKind.ts",
+          "symbol": "ApprovalPolicyLimitSchema",
+          "signature": "export const ApprovalPolicyLimitSchema = Schema.Literal('ask');"
+        }
+      ]
+    },
+    {
+      "id": "OWN-launch-approval-as-approval-policy",
+      "candidate": "LaunchApproval ('autoApprove' | 'ask') replaced by ApprovalPolicy ('yolo' | 'ask') as a second spelling of it",
+      "why": "It is not one: an auto-approve launch turns the run's grants on and leaves its policy the project's, so a question or a retry past the automatic attempts still goes to a person (decideApproval), and the composer has a third choice, follow the project's.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/approvalBypassKind.ts",
+          "symbol": "LaunchApprovalSchema",
+          "signature": "export const LaunchApprovalSchema = Schema.Literals(['autoApprove', 'ask']);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-routes-changed-one-stream",
+      "candidate": "one stream for \"what routes a model changed\", shared by the host snapshot and the other subscriber",
+      "why": "The predicate is already one function (routedApiKeyProvider). What repeats is the merge of two signals, and the two sites subscribe differently on purpose: the host snapshot subscribes before its first read (subscribeAppSignal) and also follows the complement. A shared stream would serve one of them.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/providers/apiProviders.ts",
+          "symbol": "routedApiKeyProvider",
+          "signature": "export function routedApiKeyProvider( key: string, ): ApiKeyProviderId | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-show-run-file-one-program",
+      "candidate": "one program for both GUI hosts' \"show a run's file\"",
+      "why": "The extension opens a TeX file in its editor, builds through LaTeX Workshop and shows a missing file as a notice; the desktop fails a missing file and shows the PDF in its workbench. The shared part is an existence check and isLatexFile; a program over four host steps adds a port bigger than what it shares.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/frontend/latex/openBuild.ts",
+          "symbol": "openBuilt",
+          "signature": "export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (…) {…});"
+        },
+        {
+          "file": "packages/desktop/src/main/desktopPreviewHost.ts",
+          "symbol": "createDesktopPreviewHost",
+          "signature": "export function createDesktopPreviewHost(…) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-process-layer-one-call",
+      "candidate": "one shared call of texraProcessLayer for the three hosts",
+      "why": "Each host passes only what it decides (its name, log floor, usage-log stamp, resources path); a shared call would take those as parameters and forward them.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/texraProcessLayer.ts",
+          "symbol": "texraProcessLayer",
+          "signature": "export const texraProcessLayer = ({ storageRoot, resourcesPath, skillSourcePaths, usageLog, minimumLogLevel, workspace, ...pluginHost }: TexraProcessHost): Layer.Layer<TexraProcessServices> => {…};"
+        }
+      ]
+    },
+    {
+      "id": "OWN-path-extension-one-owner",
+      "candidate": "one owner for the extension's PATH extension and the desktop's login-shell PATH read",
+      "why": "The extension extends process.env.PATH for other extensions' child processes, which the process's CommandDirs does not reach; the desktop's login-shell read is for a Dock launch. Neither copies the other.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/frontend/setup.ts",
+          "symbol": "initializeLatexSupport",
+          "signature": "export function initializeLatexSupport(…) {…}"
+        }
+      ]
     }
   ]
 }
