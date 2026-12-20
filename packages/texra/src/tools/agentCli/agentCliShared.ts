@@ -264,6 +264,9 @@ interface AgentCliProvider<I, S, R> {
     autoApproved: boolean,
     answersPerson: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
+  /** What the CLI has said of its own account's quota, for a CLI that
+   *  says (`ExternalAgent.quota`). */
+  readonly quota?: ExternalAgent<R>['quota'];
 }
 
 /** A provider's envelope family and the attribute that holds its thread in
@@ -383,7 +386,12 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
     tool,
     plugin: {
       tools: [tool],
-      externalAgents: { [provider.name]: agentCliAgent(provider) },
+      externalAgents: {
+        [provider.name]: {
+          ...agentCliAgent(provider),
+          ...(provider.quota !== undefined && { quota: provider.quota }),
+        },
+      },
       sessionLayer: threadClaimsLayer(provider.store),
       toggle: 'off',
     },

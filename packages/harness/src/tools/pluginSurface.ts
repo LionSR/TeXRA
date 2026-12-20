@@ -152,6 +152,7 @@ export { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 // (`Plugin.externalAgents`), whose turns are the same.
 export {
   launchProcessChild,
+  type AgentQuota,
   type ExternalAgent,
   type ExternalTurn,
   type ProcessChildLaunch,

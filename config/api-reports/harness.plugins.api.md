@@ -2,8 +2,9 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 121
+Exports: 122
 
+- `AgentQuota` — `interface AgentQuota { readonly at: number; readonly windows: readonly PlanUsageWindow[]; }`
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
 - `approvedWriteConflict` — `function approvedWriteConflict: (path: string, original: null | string, finalContent: string) => Effect<ApprovedEditConflictError | undefined, PlatformError, FileSystem | WorkspaceFs>`
@@ -32,7 +33,7 @@ Exports: 121
 - `emitAppSignal` — `const emitAppSignal: <K extends AppSignal>(signal: K, payload: AppSignalPayloads[K]) => Effect<void, never, AppSignals>`
 - `errorResult` — `function errorResult: (error: string, extra?: Omit<{ readonly error: string; readonly name?: string | undefined; readonly status: "error"; readonly summary?: string | undefined; readonly userInstruction?: string | undefined; }, "error" | "status"> | undefined) => { readonly error: string; readonly name?: string | undefined; readonly status: "error"; readonly summary?: string | undefined; readonly userInstruction?: string | undefined; }`
 - `executed` — `function executed: (output: string, summary?: string | undefined) => Omit<{ readonly consumedFollowUps?: readonly string[] | undefined; readonly contextEdit?: undefined | { readonly from: number; readonly to: number; readonly with: string; }; readonly edits?: readonly { readonly hunks?: readonly DiffHunk[] | undefined; readonly lineChanges?: undefined | LineChanges; readonly path: string; readonly startLine?: number | undefined; }[] | undefined; readonly endTurn?: boolean | undefined; readonly facts?: readonly { readonly kind: string; readonly plugin: string; readonly value: Json; readonly version: number; }[] | undefined; readonly files?: readonly { readonly [x: string]: unknown; readonly bytes?: Uint8Array<ArrayBuffer> | undefined; readonly description?: string | undefined; readonly digest?: string | undefined; readonly mimeType: string; readonly path: string; }[] | undefined; readonly output?: string | undefined; readonly reuseKey?: string | undefined; readonly reusedFrom?: string | undefined; readonly status: "executed"; readonly submitsOutput?: true | undefined; readonly summary?: string | undefined; readonly userInstruction?: string | undefined; readonly value?: Json | undefined; }, "value">`
-- `ExternalAgent` — `interface ExternalAgent<R = never> { readonly turn: (turn: ExternalTurn) => ProcessTurn<R>; }`
+- `ExternalAgent` — `interface ExternalAgent<R = never> { readonly turn: (turn: ExternalTurn) => ProcessTurn<R>; readonly quota?: Effect.Effect<AgentQuota | undefined, never, R>; }`
 - `ExternalTurn` — `interface ExternalTurn { readonly logger: AgentTrace; readonly runId: RunId; readonly prompt: string; readonly model: string; readonly previous: string | null; readonly autoApproved: boolean; readonly env: ToolEnv; }`
 - `FactKind` — `interface FactKind { readonly plugin: string; readonly kind: string; readonly version: number; readonly schema: Schema.Codec<unknown, unknown>; }`
 - `FactKinds` — `type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>; ≡ Readonly<Record<FactName, "retired" | FactKind>>`

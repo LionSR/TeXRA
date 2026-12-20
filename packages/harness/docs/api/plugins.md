@@ -49,6 +49,19 @@ plugin is written with. The built-in plugins are
   [`SessionPluginLayer`](#sessionpluginlayer), [`PluginHold`](#pluginhold),
   [`FactKind`](#factkind), and [`Program`](#program).
 
+## AgentQuota
+
+An external agent's account quota: the windows its account is metered
+by, and when the least recent of them was learned, in epoch
+milliseconds.
+
+```ts
+interface AgentQuota {
+  readonly at: number;
+  readonly windows: readonly PlanUsageWindow[];
+}
+```
+
 ## AgentTrace
 
 Agent-general SDK surface. Every method ultimately reduces to `emit()` so
@@ -683,6 +696,10 @@ what its turn reads of its plugin's own services.
 ```ts
 interface ExternalAgent<R = never> {
   readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
+  /** What is known now of the quota of the account the agent signs in
+   *  with, for an agent that can tell; undefined while nothing is known.
+   *  The `resources` tool reports it for each agent whose plugin is on. */
+  readonly quota?: Effect.Effect<AgentQuota | undefined, never, R>;
 }
 ```
 

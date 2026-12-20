@@ -8,17 +8,43 @@ import { writeFileSync } from 'node:fs';
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Cache, Effect, Layer, Stream } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 // Local imports
-import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
+import {
+  FakeHost,
+  sessionHandleOf,
+  SessionGraph,
+  TestSession,
+} from '@test/support/testKernel';
+import { memoryWorkflow } from '@texra-ai/worldline/builtins';
 import { runViewOf } from '@texra-ai/worldline/schemas';
 import {
+  ClaudeAccountLimits,
   claudeResultSpend,
   claudeTurnUsage,
 } from '@texra/tools/agentCli/claudeAgent';
 import { claudeAgent } from '@texra/tools/agentCli/claudeAgentPlugin';
 import { CliBinaries } from '@texra/tools/agentCli/vendorPackages';
+
+/** The Claude Code plugin with `binary` as the CLI it finds. */
+const claudeAt = (binary: string) => ({
+  ...claudeAgent,
+  processLayer: Layer.merge(
+    Layer.effect(
+      CliBinaries,
+      Cache.make({
+        capacity: 1,
+        lookup: () => Effect.succeed<string | undefined>(binary),
+      }),
+    ),
+    ClaudeAccountLimits.layer,
+  ),
+});
 
 describe('Claude Agent SDK adapter', () => {
   it('folds authoritative modelUsage across main and nested model calls', () => {
@@ -112,13 +138,6 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
 `,
             { mode: 0o755 },
           );
-          const processLayer = Layer.effect(
-            CliBinaries,
-            Cache.make({
-              capacity: 1,
-              lookup: () => Effect.succeed<string | undefined>(binary),
-            }),
-          );
           yield* Effect.gen(function* () {
             const session = yield* TestSession.open(undefined, {
               persistent: true,
@@ -162,7 +181,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             Effect.scoped,
             Effect.provide(
               SessionGraph.with({
-                plugins: [{ ...claudeAgent, processLayer }],
+                plugins: [claudeAt(binary)],
               }),
             ),
           );
@@ -203,13 +222,6 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
 `,
             { mode: 0o755 },
           );
-          const processLayer = Layer.effect(
-            CliBinaries,
-            Cache.make({
-              capacity: 1,
-              lookup: () => Effect.succeed<string | undefined>(binary),
-            }),
-          );
           yield* Effect.gen(function* () {
             const session = yield* TestSession.open(undefined, {
               persistent: true,
@@ -246,9 +258,80 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             Effect.scoped,
             Effect.provide(
               SessionGraph.with({
-                plugins: [{ ...claudeAgent, processLayer }],
+                plugins: [claudeAt(binary)],
               }),
             ),
+          );
+        }),
+    );
+
+    // A turn billed to a claude.ai plan names the window its request
+    // counted against. The plugin keeps it, and `resources` states it.
+    it.effect.skipIf(process.platform === 'win32')(
+      'reports the quota Claude Code states for its own account',
+      () =>
+        Effect.gen(function* () {
+          const binary = (yield* FakeHost).path('claude');
+          const sessionId = '50000000-0000-4000-8000-000000000005';
+          writeFileSync(
+            binary,
+            `#!/usr/bin/env node
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { type, request_id } = JSON.parse(line);
+  if (type === 'control_request') console.log(JSON.stringify({
+    type: 'control_response', response: { subtype: 'success', request_id, response: {} }
+  }));
+  if (type !== 'user') return;
+  console.log(JSON.stringify({
+    type: 'rate_limit_event', uuid: '60000000-0000-4000-8000-000000000006',
+    session_id: '${sessionId}',
+    rate_limit_info: {
+      status: 'allowed', rateLimitType: 'five_hour', utilization: 0.42, resetsAt: 4102488000
+    }
+  }));
+  console.log(JSON.stringify({
+    type: 'result', subtype: 'success', is_error: false, session_id: '${sessionId}',
+    result: 'Done.', permission_denials: [], modelUsage: {}
+  }));
+  process.stdin.destroy();
+});
+`,
+            { mode: 0o755 },
+          );
+          yield* Effect.gen(function* () {
+            const session = yield* TestSession.open(undefined, {
+              persistent: true,
+            });
+            const resources = memoryWorkflow.tools?.find(
+              ({ definition }) => definition.name === 'resources',
+            );
+            assert(resources);
+            const run = yield* session.start({
+              externalAgent: 'claude_code',
+              system: '',
+              model: 'anthropic/claude-sonnet-5-5',
+              instruction: 'Fix the proof.',
+            });
+            expect(yield* run.result).toMatchObject({ outcome: 'completed' });
+            const answer = yield* callTool(resources, {}).pipe(
+              Effect.provide(
+                nativeToolTestLayer({
+                  roots: session.roots,
+                  run: {
+                    runId: run.runId,
+                    session: yield* sessionHandleOf(session),
+                  },
+                }),
+              ),
+            );
+            // Noon UTC on the first of January is in 2100 in every zone.
+            assert(answer.status === 'executed');
+            expect(answer.output).toContain(
+              '- claude_code: five_hour 58% left, resets 2100-',
+            );
+          }).pipe(
+            Effect.scoped,
+            Effect.provide(SessionGraph.with({ plugins: [claudeAt(binary)] })),
           );
         }),
     );

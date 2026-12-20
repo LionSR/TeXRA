@@ -20,8 +20,11 @@
 
 // Third-party imports
 import {
+  Clock,
+  Context,
   Effect,
   Exit,
+  Layer,
   Number as Num,
   Predicate,
   Result,
@@ -31,6 +34,7 @@ import {
 } from 'effect';
 
 // Local imports
+import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import {
   isClaudeCodeModel,
   type ModelConfig,
@@ -89,6 +93,7 @@ import type {
   PermissionMode,
   SDKAssistantMessage,
   SDKMessage,
+  SDKRateLimitInfo,
   SDKResultMessage,
   SDKUserMessage,
   ThinkingConfig,
@@ -473,14 +478,64 @@ const readSuggestion = (text: string): string | undefined => {
   return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
 };
 
+/**
+ * What Claude Code has said of its own account's plan windows in this
+ * process, by window name. A turn billed to a claude.ai plan names one
+ * window whenever that window's standing changes (`rate_limit_event`); a
+ * turn billed to an API key names none. Kept while the plugin's process
+ * layer is up.
+ */
+export class ClaudeAccountLimits extends Context.Service<
+  ClaudeAccountLimits,
+  Map<string, { readonly at: number; readonly window: PlanUsageWindow }>
+>()('@texra-ai/texra/tools/agentCli/ClaudeAccountLimits') {
+  static readonly layer = Layer.sync(ClaudeAccountLimits, () => new Map());
+}
+
+/** The window a `rate_limit_event` names. The stream states the share used
+ *  as a fraction and the reset in epoch seconds; a refused request has used
+ *  its window up. Undefined when the event names no window or no share. */
+const limitWindow = ({
+  rateLimitType,
+  status,
+  utilization,
+  resetsAt,
+}: SDKRateLimitInfo): PlanUsageWindow | undefined => {
+  const used = status === 'rejected' ? 1 : utilization;
+  if (rateLimitType === undefined || used === undefined) return undefined;
+  return {
+    name: rateLimitType,
+    percentUsed: Math.min(100, Math.round(used * 1000) / 10),
+    ...(resetsAt !== undefined && { resetAt: resetsAt * 1000 }),
+  };
+};
+
+/** The windows Claude Code has named that have not reset since, as of the
+ *  least recent of them. */
+const accountQuota = Effect.gen(function* () {
+  const limits = yield* ClaudeAccountLimits;
+  const now = yield* Clock.currentTimeMillis;
+  const current = [...limits.values()].filter(
+    ({ window }) => window.resetAt === undefined || window.resetAt > now,
+  );
+  return current.length === 0
+    ? undefined
+    : {
+        at: Math.min(...current.map(({ at }) => at)),
+        windows: current.map(({ window }) => window),
+      };
+});
+
 const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   logger: AgentTrace;
   options: ClaudeTurnOptions;
   /** Where each session's spend so far is kept. */
   values: CurrentValues;
+  limits: ClaudeAccountLimits['Service'];
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
-  const { logger, prompt, options, values } = params;
+  const { logger, prompt, options, values, limits } = params;
+  const clock = yield* Clock.Clock;
   const turn = yield* AgentCliTurnRecord.make(logger, prompt);
 
   const query = yield* importClaudeAgentSdk().pipe(
@@ -518,6 +573,15 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         // The session's total starts again from zero.
         baseline = undefined;
         break;
+      case 'rate_limit_event': {
+        const window = limitWindow(raw.rate_limit_info);
+        if (window !== undefined)
+          limits.set(window.name, {
+            at: clock.currentTimeMillisUnsafe(),
+            window,
+          });
+        break;
+      }
       case 'prompt_suggestion':
         // It follows the result it guesses from; a failed turn offers none.
         if (result !== undefined && result.failure === undefined)
@@ -768,6 +832,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     : 'acceptEdits';
   const claudeRun = yield* readClaudeCodeRun(input);
   const values = yield* GlobalValues;
+  const limits = yield* ClaudeAccountLimits;
   // Mirrors codex so subagents can see the project: a call from inside the
   // workspace runs in that directory with read access to the workspace root
   // for sibling files; an out-of-workspace cwd runs isolated. The SDK's
@@ -816,7 +881,13 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     modelRef: claudeRun.ref,
     launchedLine: `Claude Code agent launched (model: ${claudeRun.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.note ? ` ${claudeRun.note}` : ''}`,
     turn: (logger: AgentTrace) =>
-      runStreamedTurn({ prompt: input.prompt, logger, options, values }),
+      runStreamedTurn({
+        prompt: input.prompt,
+        logger,
+        options,
+        values,
+        limits,
+      }),
   };
 });
 
@@ -839,4 +910,5 @@ export const claudeCodeCli = agentCliTool({
     input.fork_session === true ? undefined : (input.session_id ?? undefined),
   input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
   prepare: prepareLaunch,
+  quota: accountQuota,
 });
