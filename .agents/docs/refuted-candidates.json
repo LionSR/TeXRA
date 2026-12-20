@@ -3950,6 +3950,128 @@
           "signature": "export type RunOpening<E = never> = | { readonly registration: readonly SessionRowDraft[]; } | { readonly activation: (state: RunState | null) => Effect.Effect<void, E>; };"
         }
       ]
+    },
+    {
+      "id": "CONC-lake-build-busy-answer",
+      "candidate": "an agent's second lake build on a root refused as busy (Semaphore.withPermitsIfAvailable) instead of queued behind the first",
+      "why": "The second build waits behind the first on the root's lane and then finds most of .lake built, which is the answer the agent wanted; refusing it makes the model retry on its own clock with nothing to wait on. The wait is bounded: every lake run has its own ten-minute timeout, so nothing is held across an open-ended wait.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#needs-the-owner",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/lakeCommands.ts",
+          "symbol": "runLakeCommand",
+          "signature": "export const runLakeCommand = ( workspaceRoot: string, args: readonly string[], ): Effect.Effect<LakeCommandResult, never, ChildProcessSpawner> => Effect.suspend(() => executeCommand(['lake', ...args], {…}).pipe(…, withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot)), ), );"
+        }
+      ],
+      "reopenWhen": "a lake run can wait without a bound, or a build queued behind another is observed doing the work again"
+    },
+    {
+      "id": "CONC-store-turn-without-scheduler-yield",
+      "candidate": "the store's one-turn transaction (PreventSchedulerYield around sql.withTransaction) replaced by calling the Node SQLite driver directly",
+      "why": "The SQL client has no synchronous transaction, so one turn needs the scheduler's yield off; two tests pin that a detached job has committed when its call returns and that no job runs after the publisher closed, at every scheduler budget from 2 to 79. Calling the driver directly leaves @effect/sql, whose ruling stands, for a hand-written transaction layer.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#needs-the-owner",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/storeConnection.ts",
+          "symbol": "own",
+          "signature": "const own: StoreConnection['own'] = (body) => retryBusy( Effect.provideService( sql.withTransaction(body), Scheduler.PreventSchedulerYield, true, ), );"
+        }
+      ],
+      "reopenWhen": "Effect changes PreventSchedulerYield so it no longer keeps a fiber on one turn, or the SQL client gains a synchronous transaction"
+    },
+    {
+      "id": "CONC-remaining-detached-forks",
+      "candidate": "the remaining Effect.forkDetach and runtime.runFork sites as forks of an owner scope's FiberSet",
+      "why": "Each one left has no owner scope it could join. A host presentation runs on a detached fiber because presentOn serves both a session's Interactions and a window's own presenter, and the program a host answers with (a dialog finishes on dismissal) must not be cut by either closing. A child process's scope close runs on a detached fiber because a timeout around Scope.close does not bound it: the caller joins it under its budget and SIGKILLs past it, then logs a late failure. VscodeUiHost.notify only waits on a toast's promise, and vscodeUi is a module singleton reached from fourteen modules. progressView's surface close cannot be a fiber of the view scope its close may be running in, the CLI chat's stop is asked right before the shutdown scope closes, and signals.ts, desktopWindows.ts and processRuntime.ts are the hosts' roots.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/HostInteractions.ts",
+          "symbol": "presentOn",
+          "signature": "function presentOn<K extends RuntimePresentationEvent>( interactions: Presenter, event: K, payload: RuntimePresentationEventPayloads[K], ): Effect.Effect<void, HostPresentationFailed> {…}"
+        },
+        {
+          "file": "packages/extension/src/frontend/hosts/VscodeUiHost.ts",
+          "symbol": "notify",
+          "signature": "notify(level: NoticeLevel, message: string): Effect.Effect<void> {…}"
+        }
+      ],
+      "reopenWhen": "one of these call sites gains a scope that outlives the work and closes with its owner"
+    },
+    {
+      "id": "CONC-in-process-lanes-as-one-consumer",
+      "candidate": "desktopWindow.ts's routing and reconcileLane and the CLI chat's inOrder as a queue with one consumer",
+      "why": "Each is a Semaphore whose callers all take one permit, which in Effect 4.1.4 is first come, first served (takePermits queues behind any waiter, a release wakes the first in insertion order), so the lanes keep call order already. A queue would add an answer channel per caller (inOrder's caller awaits its message's route; a workspace route answers its request), and routing must be held from inside did-navigate's own step, which a queued reset cannot do.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindow.ts",
+          "symbol": "routing",
+          "signature": "const routing = Semaphore.makeUnsafe(1).withPermit;"
+        },
+        {
+          "file": "packages/cli/src/chat/chatSessionController.ts",
+          "symbol": "inOrder",
+          "signature": "const inOrder = Semaphore.makeUnsafe(1).withPermit;"
+        }
+      ],
+      "reopenWhen": "a lane takes more than one permit per caller, or its caller stops awaiting an answer"
+    },
+    {
+      "id": "CONC-socket-pull-deadline",
+      "candidate": "a deadline on each read of the OpenAI Responses WebSocket while a turn streams",
+      "why": "Whether the provider sends anything over the socket while a model reasons for minutes is not known, so a per-read deadline could fail a healthy turn; the 30 s open deadline and the ping (a dead TCP connection fails it) are the liveness checks.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesWebSocket.ts",
+          "symbol": "openaiResponsesWebSocketModel",
+          "signature": "export const openaiResponsesWebSocketModel = Effect.fn(…)"
+        }
+      ],
+      "reopenWhen": "the provider documents or is measured sending keepalive events during a long reasoning step"
+    },
+    {
+      "id": "CONC-app-signals-bounded",
+      "candidate": "AppSignals' PubSub.unbounded as a bounded, sliding or dropping hub",
+      "why": "emit is called from callbacks outside any fiber (a secret store's commit, a registry's close), so the producer cannot wait, and every signal is one a subscriber needs: a lost credentialChanged is a stale credential, a lost workspaceFilesWritten a file view not refreshed. The producers are a person's actions and the app's own writes, so the hub does not grow without them.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/appSignals.ts",
+          "symbol": "AppSignals.layer",
+          "signature": "static readonly layer: Layer.Layer<AppSignals> = Layer.effect( AppSignals, Effect.map(PubSub.unbounded<AppSignalEvent>(), (hub) => ({ emit: (signal, payload) => {…}, subscribe: PubSub.subscribe(hub), })), );"
+        }
+      ],
+      "reopenWhen": "a producer that emits without a person or a write behind it appears, or a subscriber can recover a missed signal from a store"
+    },
+    {
+      "id": "CONC-bounded-run-interrupt-at-close",
+      "candidate": "a bounded closer around the run FiberMap's Fiber.interruptAll at session close (FiberSet.clear, then awaitEmpty under one timeout)",
+      "why": "closeSession already bounds its own wait (stopSessionRuns under SESSION_CLOSE_DEADLINE_MS, logging the runs still live); the one step with no bound is the FiberMap finalizer's interruptAll, which waits only for a run that does not unwind. No such run was reproduced, and a bounded closer there would be hand-written.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "interruptAll",
+          "signature": "interruptAll(): void {…}"
+        }
+      ],
+      "reopenWhen": "a session close is observed hanging on a run that does not unwind"
+    },
+    {
+      "id": "CONC-reopen-lanes-on-scoped-cache",
+      "candidate": "the per-root session lane, the desktop projects' selection lane and the Codex probe's lane deleted in favour of ScopedCache and Cache alone",
+      "why": "A reopen must wait for a close, and nothing shipped does that: ScopedCache.invalidate, RcMap.invalidate and FiberHandle.run each start the new instance while the old one is still releasing. The session map is a ScopedCache already; its rootLanes order an open behind a close of the same root. The Codex probe caches only what a probe said, which Cache would need a failure channel to express. The desktop project's open and close keep their uninterruptible regions for the same reason: the session's open and its record, and the record's removal and the close, are one step each.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/sessionLayer.ts",
+          "symbol": "openSession",
+          "signature": "export const openSession = (open: SessionHandleInit) => Effect.gen(function* () {…}).pipe(withPerKeyLane(rootLanes, open.roots.storage));"
+        }
+      ],
+      "reopenWhen": "Effect ships a keyed cache whose lookup waits for a closing entry to release"
     }
   ]
 }
