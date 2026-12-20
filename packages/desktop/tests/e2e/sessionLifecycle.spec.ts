@@ -382,10 +382,10 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     await expect(
       railRow(launched, runId).getByRole('button', { name: status }),
     ).toBeVisible();
-  // Each row shows whose model it runs on, where the icon set has the mark.
-  await expect(
-    railRow(launched, WAITING_RUN).locator('.tab-maker'),
-  ).toBeVisible();
+  // Each row shows whose model it runs on before its conversation summary.
+  const waiting = railRow(launched, WAITING_RUN);
+  await expect(waiting.locator('.tab-maker')).toBeVisible();
+  await expect(waiting.locator('.tab-maker + .tab-title')).toBeVisible();
   await expect(railRow(launched, ORPHAN_RUN).locator('.tab-maker')).toHaveCount(
     0,
   );
@@ -747,10 +747,10 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
   ]);
   const centerX = centers.map((found) => found.x + found.width / 2);
   expect(Math.max(...centerX) - Math.min(...centerX)).toBeLessThan(1);
-  // A task's title starts where its project's name does.
-  const titleBox = await box(row.locator('.tab-title'));
+  // A task's provider icon starts where its project's name does.
+  const makerBox = await box(row.locator('.tab-maker'));
   const nameBox = await box(page.locator('.shell-project-name').first());
-  expect(Math.abs(titleBox.x - nameBox.x)).toBeLessThan(1);
+  expect(Math.abs(makerBox.x - nameBox.x)).toBeLessThan(1);
   await currentLaunch.page.screenshot({
     path: test.info().outputPath('rail-row-hover.png'),
     animations: 'disabled',
