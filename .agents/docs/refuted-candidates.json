@@ -3352,7 +3352,7 @@
     },
     {
       "id": "EFF-service-option-as-reference",
-      "candidate": "the services read with Effect.serviceOption (AppNamespace, ModelFetch) as Context.References",
+      "candidate": "the services read with Effect.serviceOption (AppNamespace, ModelFetch, CliBinaries, InlineComments, LeanLanguageServices) as Context.References",
       "why": "None has a default value: absent means the service is not there, and the other readers require it; ModelFetch's fallback is built from the run's project, so it cannot be a constant.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
       "symbols": [
@@ -3921,6 +3921,248 @@
           "file": "packages/texra/src/tools/agentCli/claudeAgentBackgroundTasks.ts",
           "symbol": "ClaudeBackgroundTaskTracker",
           "signature": "export class ClaudeBackgroundTaskTracker {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-usage-log-as-reference",
+      "candidate": "UsageLog as a Context.Reference defaulting to UsageLog.disabled, dropping the static and the process layer's hand-provided default",
+      "why": "A Context.Reference's identifier is never, so the host's usage layer and processLayer's usageLog option would become Layer.Layer<never, …> and accept any layer: a public type (@texra-ai/worldline/host) loosened to save one default argument. The default is said once, at the option, where an embedder's \"no reporting\" belongs.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "reopenWhen": "Effect gives a reference a layer type that names it, or the usageLog option leaves the public surface.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/usageLog.ts",
+          "symbol": "UsageLog",
+          "signature": "export class UsageLog extends Context.Service< UsageLog, { readonly log: ( record: UsageRecord, config: ConfigProvider, env?: Readonly<Record<string, string | undefined>>, ) => Effect.Effect<void>; } >()('@texra-ai/worldline/UsageLog') { static readonly disabled = Layer.succeed(UsageLog)({ log: () => Effect.void, }); }"
+        },
+        {
+          "file": "packages/harness/src/controllers/session/sessionLayer.ts",
+          "symbol": "ProcessServicesOptions.usageLog",
+          "signature": "readonly usageLog?: Layer.Layer< UsageLog, never, HttpClient.HttpClient | AppState >;"
+        }
+      ]
+    },
+    {
+      "id": "EFF-forked-fiber-failure-wrapping",
+      "candidate": "a reporting wrapper around every forkScoped, forkIn and forkChild site, since Effect 4 reports nothing when such a fiber fails",
+      "why": "Every fork site was listed with its fiber's error type: its fiber cannot fail, it is joined or awaited, or it goes through the reporting forms (runFork, the repo's scoped fork). A new fork whose fiber can fail needs one of the three; a blanket wrapper would add a layer to sites that cannot fail.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/execUtils.ts",
+          "symbol": "readers",
+          "signature": "const readers = yield* Effect.forkScoped(…);"
+        }
+      ]
+    },
+    {
+      "id": "EFF-return-yield-fail-left",
+      "candidate": "replacing the remaining return yield* Effect.fail(x) with yielding the error directly",
+      "why": "Three sites fail with a plain value, which cannot be yielded (serviceSession.ts, workspaceFileOptions.ts, the TUI's sessionExitController.ts), and in leanServerPool.ts yielding the error breaks the pool's type inference.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/leanServerPool.ts",
+          "symbol": "leanServerPool",
+          "signature": "return yield* Effect.fail(…);"
+        }
+      ]
+    },
+    {
+      "id": "ERR-error-typed-port-signatures",
+      "candidate": "narrowing the roughly 100 signatures that declare Error to tagged errors",
+      "why": "Each is a host or port contract whose implementations fail differently, which the root guide allows (ConfigStore.set: the JSON store and the memory store both implement it), or a CLI command boundary whose callers branch on nothing.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/defaults/jsonConfigProvider.ts",
+          "symbol": "ConfigStore",
+          "signature": "export interface ConfigStore { get(key: string): unknown; set(key: string, value: unknown): Effect.Effect<void, Error>; }"
+        }
+      ]
+    },
+    {
+      "id": "LLM-transport-rejoin-catch-wrapped",
+      "candidate": "wrapping rejoin's catch: (cause) => cause in a tagged error",
+      "why": "The raw rejection is compared by identity with the primary failure's cause and otherwise raised as a defect; wrapping it breaks that comparison. The pass-through is documented at the site.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/transport.ts",
+          "symbol": "rejoin",
+          "signature": "const rejoin = ( pending: PromiseLike<unknown>, exit: Exit.Exit<unknown, unknown>, isExpected: (cause: unknown) => boolean, cleanupFailure: (cause: unknown) => unknown = (cause) => cause, ): Effect.Effect<void> => …;"
+        }
+      ]
+    },
+    {
+      "id": "ERR-new-error-as-store-cause",
+      "candidate": "replacing the new Error(...) passed as the cause of DatabaseOpenFailed and SandboxUnavailable with a message field",
+      "why": "Both errors derive their message from the cause by design (DatabaseOpenFailed's message is toErrorMessage(this.cause)), so the Error is the one place the reason is stated.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/database.ts",
+          "symbol": "DatabaseOpenFailed",
+          "signature": "export class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()( 'DatabaseOpenFailed', storeFailure, ) { override readonly message = toErrorMessage(this.cause); }"
+        },
+        {
+          "file": "packages/harness/src/agent/codeSandbox/codeSandbox.ts",
+          "symbol": "SandboxUnavailable",
+          "signature": "class SandboxUnavailable extends Schema.TaggedError<SandboxUnavailable>()( 'SandboxUnavailable', { cause: Schema.Defect(), }, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-window-reopen-console-error",
+      "candidate": "routing desktopWindows.ts's console.error for a failed window reopen through the log sink alone",
+      "why": "The service-client E2E reads that line on the main process's stderr; the app log gets it as well.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindows.ts",
+          "symbol": "reopen defect handler",
+          "signature": "Effect.catchDefect((defect) => Effect.sync(() => console.error( 'The desktop window could not be reopened:', defect, ), ))"
+        }
+      ]
+    },
+    {
+      "id": "ERR-answering-predicates-logged",
+      "candidate": "logging the failures of predicates whose failure is the answer (isRegExp, filePathOfFileUrl, the transcript's JSON.stringify fallback for a cyclic value, the doctor's readability probe, probeStore)",
+      "why": "Each answers a question whose no is the failure itself: an invalid pattern, a URL that is not a file URL, a value that cannot be stringified, a file that cannot be read. Nothing is masked.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/hookConfig.ts",
+          "symbol": "isRegExp",
+          "signature": "const isRegExp = (pattern: string) => {…};"
+        },
+        {
+          "file": "packages/harness/src/utils/core/pathBasics.ts",
+          "symbol": "filePathOfFileUrl",
+          "signature": "export function filePathOfFileUrl(url: string): string | null {…}"
+        },
+        {
+          "file": "packages/harness/src/controllers/session/projectDatabase.ts",
+          "symbol": "probeStore",
+          "signature": "const probeStore = Effect.fn('probeStore')(function* ( fs: FileSystem.FileSystem, filename: string, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "ERR-best-effort-writes-surfaced",
+      "candidate": "surfacing the failures of the documented best-effort writes and reads: terminal control writes, the desktop log file's append and rotation, the pty helper's mode fix, the crash handler's manifest read, the git read that answers null when git cannot run, the unreadable JSON store's version probe",
+      "why": "Each is documented at its site as best effort, and several cannot report their own failure (the log sink cannot log that it failed to write); the rest have a caller that proceeds the same either way.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/defaults/jsonStore.ts",
+          "symbol": "JsonStore.unreadable",
+          "signature": "static readonly unreadable = Effect.fn('JsonStore.unreadable')(function* ( filePath: string, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "CLI-homebrew-version-parse-loud",
+      "candidate": "warning when the CLI update check cannot parse Homebrew's formula output",
+      "why": "External output read only to offer an update; the check is silent by design so it never gets between the person and their session.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/updateChecker.ts",
+          "symbol": "parseHomebrewFormulaVersion",
+          "signature": "function parseHomebrewFormulaVersion( stdout: string, formula: string, ): string | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-provider-reply-catch-decoding",
+      "candidate": "removing catchDecoding from the provider replies it reads (the ChatGPT claims' organization entries, absentWhenInvalid in jwtDecode.ts, the xAI device-code error body)",
+      "why": "Display claims and hints read at the provider boundary, never persisted and never an authorization decision; a field the flow cannot continue without stays strict, and the xAI status-based failure below the fallback is still raised.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/oauth/jwtDecode.ts",
+          "symbol": "absentWhenInvalid",
+          "signature": "export const absentWhenInvalid = <S extends Schema.Top>(schema: S) => Schema.optional(schema).pipe( Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))), );"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-partial-classifier-defaults",
+      "candidate": "making the default cases of partial classifiers (standingAfter, the compaction projection's other log types) exhaustive or loud",
+      "why": "They classify, not dispatch: a row that is neither kind answers null and nothing is dropped. A default: return there is the answer, not an ignored event.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runRowReads.ts",
+          "symbol": "standingAfter",
+          "signature": "export function standingAfter(row: SessionRow): | (RunStanding & { readonly closesWindow: boolean; }) | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-windows-clipboard-failure-kinds",
+      "candidate": "telling readWrittenPng's PowerShell failures apart instead of reading each as no image",
+      "why": "Telling the cases apart means parsing PowerShell's stderr; the code states that any failure reads as no image.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/input/clipboardImage.ts",
+          "symbol": "readWrittenPng",
+          "signature": "function readWrittenPng( command: readonly [string, ...string[]], outFile: string, ): Effect.Effect<…> {…}"
+        }
+      ]
+    },
+    {
+      "id": "ERR-refused-tags-renamed",
+      "candidate": "renaming the *Refused tagged errors (LaunchRefused, ResumeRefused, RunHistoryRefused, ToolsRefused, PluginsRefused, HistoryQueryRefused) and RunAdmissionClosed to the rejection vocabulary",
+      "why": "They are _tags, which keep their spelling: renaming one is a format change for every host and embedder that matches on the tag.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/errors.ts",
+          "symbol": "ResumeRefused",
+          "signature": "reason: ResumeRejectionSchema,"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-settle-prompt-channel-renamed",
+      "candidate": "renaming the desktop:settlePrompt IPC channel",
+      "why": "An IPC channel id is a wire string; channel spellings stay.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/shared/desktopPromptMessages.ts",
+          "symbol": "ANSWER",
+          "signature": "ANSWER: 'desktop:settlePrompt',"
+        }
+      ]
+    },
+    {
+      "id": "NAMES-fold-verb-and-ordinary-senses",
+      "candidate": "renaming fold as a verb (\"the view folds a row\"), RowRead.fold, and the UI's, CSS's and name syntax's ordinary uses of fold and grammar",
+      "why": "The guide bans fold as a noun and folded; the verb is ordinary programming English, RowRead.fold is a reducer field, and a collapsed group on screen, a visual border and the syntax of skill, program and fact names are the ordinary senses.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runRowReads.ts",
+          "symbol": "RowRead",
+          "signature": "fold"
+        }
+      ]
+    },
+    {
+      "id": "CLI-index-forms-left",
+      "candidate": "replacing children[children.length - 1] in ansiMarkdown.ts and two indexed assignments with .at()",
+      "why": ".at(-1) widens the element type to include undefined there, and .at() cannot express an assignment.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-09-code-debt-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/render/ansiMarkdown.ts",
+          "symbol": "last",
+          "signature": "const last = children[children.length - 1];"
         }
       ]
     }
