@@ -27,7 +27,10 @@ import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { TexraElement } from '@ui/litBase';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import {
   buttonResetDeclarations,
   truncateDeclarations,
@@ -83,8 +86,7 @@ export class RunHeader extends TexraElement {
         box-sizing: border-box;
         min-width: 0;
         max-width: 100%;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
       }
 
       #activeRunName {

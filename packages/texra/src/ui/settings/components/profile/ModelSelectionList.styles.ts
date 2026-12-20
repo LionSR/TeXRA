@@ -1,7 +1,10 @@
 /** Component-scoped styles for {@link ModelSelectionList}. */
 
 import { css, type CSSResult } from 'lit';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const modelSelectionListStyles: CSSResult = css`
@@ -20,8 +23,7 @@ export const modelSelectionListStyles: CSSResult = css`
   }
 
   .provider-group-count {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     white-space: nowrap;
   }
 

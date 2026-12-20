@@ -5,7 +5,10 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { GETTING_STARTED_ACTION_PRESENTATION } from '@ui/copy/onboarding';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -38,10 +41,9 @@ export const welcomeBandStyles = css`
 
   .band-name {
     margin: 0;
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-normal);
     line-height: var(--row-height);
-    color: var(--color-text-secondary);
   }
 
   .band-rows {

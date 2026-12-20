@@ -16,7 +16,10 @@ import { isGeneratedImageName } from '@texra/shared/utils/pastedImageName';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { designTokens } from '@ui/styles';
-import { dropTargetStyles } from '@ui/styles/commonViewStyles';
+import {
+  dropTargetStyles,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { buttonStyles, truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -53,8 +56,7 @@ export class LaunchAttachments extends LitElement {
         padding: 0 0 0 var(--wa-space-2xs);
         border: var(--border-thin) solid var(--color-border);
         border-radius: var(--wa-border-radius-pill);
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
       }
       .file > :is(wa-icon, wa-button) {
         flex: none;

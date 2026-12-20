@@ -4,6 +4,7 @@
 
 import { css, type CSSResult } from 'lit';
 import { noticeStyles } from './surfaceStyles';
+import { detailTextDeclarations } from './commonViewStyles';
 
 const bannerFrameStyles: CSSResult = css`
   ${noticeStyles}
@@ -26,8 +27,7 @@ const bannerFrameStyles: CSSResult = css`
 
   .banner-row .hint {
     width: 100%;
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 
@@ -96,8 +96,7 @@ export const settingsBannerStyles: CSSResult = css`
   }
 
   .settings-banner-description {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 

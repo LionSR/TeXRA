@@ -28,7 +28,10 @@ import type {
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { DetailsOpenController } from '@ui/litControllers/DetailsOpenController';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import {
   PLUGINS_PAGE,
@@ -98,8 +101,7 @@ export class PluginCard extends TexraElement {
       }
 
       .plugin-line {
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
         margin: 0 0 var(--wa-space-2xs);
         line-height: var(--line-height-normal);
         overflow-wrap: anywhere;

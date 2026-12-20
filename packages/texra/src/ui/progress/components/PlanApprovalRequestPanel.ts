@@ -15,6 +15,7 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
 // Local imports - base class
 import { BaseRequestPanel, type RunGrant } from './BaseRequestPanel';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 const planApprovalRequestPanelStyles: CSSResult = css`
   .plan-request__objective {
@@ -25,8 +26,7 @@ const planApprovalRequestPanelStyles: CSSResult = css`
   }
 
   .plan-request__goal-explanation {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 `;
 

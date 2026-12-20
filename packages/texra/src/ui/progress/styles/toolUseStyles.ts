@@ -7,6 +7,7 @@ import {
 } from '@ui/styles/messageHeaderStyles';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /**
  * Tool-use section styles for tool calls, diffs, etc.
@@ -36,8 +37,7 @@ export const toolUseStyles = css`
 
   .tool-use-sublabel {
     font-weight: var(--font-weight-medium);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   /* Single-line facts the model carries beside the output block. */
@@ -47,8 +47,7 @@ export const toolUseStyles = css`
   }
 
   .tool-no-output {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   :is(.tool-use-error, .banner-details--error) > .details-summary > wa-icon {
