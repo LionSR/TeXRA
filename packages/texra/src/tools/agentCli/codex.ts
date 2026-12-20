@@ -653,8 +653,7 @@ export const codexCli = agentCliTool({
     'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
     "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
     'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and thread_id. ' +
-    'Codex may take several turns to finish a goal. Pass thread_id on a later call to continue that thread with a follow-up instruction. ' +
+    'Codex may take several turns to finish a goal. ' +
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
   // A resumed thread keeps its stored workspace: name none, not the wrong one.

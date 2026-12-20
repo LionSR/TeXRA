@@ -586,8 +586,7 @@ export const antigravityCli = agentCliTool({
   description:
     'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
     "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
+    'Each call runs one turn.',
   schema: AntigravityInputSchema,
   cwd: 'unknown',
   card: (input) =>

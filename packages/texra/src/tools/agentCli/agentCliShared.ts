@@ -272,6 +272,15 @@ const deliveryNames = ({
   attribute: idField.replaceAll('_', '-'),
 });
 
+// Both the tool description and the launch receipt reach the calling
+// model. The receipt's run ID cannot continue the provider's thread.
+function followUpInstructions<I, S, R>(
+  provider: AgentCliProvider<I, S, R>,
+): string {
+  const { attribute } = deliveryNames(provider);
+  return `Wait for the result in a follow-up message. If it includes a ${attribute} attribute, pass its value as ${provider.idField} on a later call to continue the ${provider.threadLabel}.`;
+}
+
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
  * is the tool's launch with the task's prompt, on the thread the task's
@@ -353,7 +362,7 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
 } {
   const tool = defineTool({
     name: provider.name,
-    description: provider.description,
+    description: `${provider.description} Requires follow-up support. The launch returns a run ID. ${followUpInstructions(provider)}`,
     schema: provider.schema,
     card: provider.card,
     command: {
@@ -461,7 +470,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
       [
         launch.launchedLine,
         `Run ID: ${runId}`,
-        `Result will be delivered as a follow-up message when the call completes. The delivery includes the ${provider.idField}. Pass it back on a later call to continue the ${provider.threadLabel}.`,
+        followUpInstructions(provider),
       ].join('\n'),
       `Launched ${provider.label}: ${previewLabel(input.prompt)}`,
     );
