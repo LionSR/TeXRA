@@ -10,6 +10,7 @@ import type { AntigravitySessions } from './agentCliSessionStores';
 import {
   ANTIGRAVITY_ICONS,
   antigravityCli,
+  AntigravityQuota,
   findAntigravityBinary,
 } from './antigravity';
 import type { TexraPlugin } from '../registry';
@@ -20,9 +21,12 @@ const INSTALL_WINDOWS =
   'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"';
 
 export const antigravity: TexraPlugin = texraPlugin({
-  ...definePlugin<never, AntigravitySessions>({
+  ...definePlugin<AntigravityQuota, AntigravitySessions>({
     ...antigravityCli.plugin,
     id: 'antigravity',
+    // What the CLI last said of its account's quota, kept while the plugin
+    // is on.
+    processLayer: AntigravityQuota.layer,
     availability: {
       check: () =>
         Effect.map(findAntigravityBinary, (binary) => ({

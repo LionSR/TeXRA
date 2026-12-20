@@ -10,6 +10,8 @@
  * the last reply's word for each account and when it came. Before a ChatGPT
  * account's first reply, the Codex CLI on this machine is asked for its own
  * account's limits; its answer counts when it is signed in to that account.
+ * The same ask, kept a minute, answers for the Codex agent's own account
+ * ({@link PlanQuotasShape.codexCli}).
  */
 import {
   Cache,
@@ -139,6 +141,18 @@ export interface PlanQuotasShape {
     never,
     SubscriptionAccounts
   >;
+  /** The limits of the account the Codex CLI at `binary` is signed in to,
+   *  as it answered within the last minute, with when; readers that ask
+   *  meanwhile share one answer. Undefined when it is signed out, names no
+   *  window, cannot start or does not answer in time. */
+  readonly codexCli: (
+    binary: string,
+  ) => Effect.Effect<
+    | { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+    | undefined,
+    never,
+    SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
@@ -166,18 +180,29 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const clock = yield* Clock.Clock;
         const spawner = yield* ChildProcessSpawner;
         const dirs = yield* CommandDirs;
-        // Codex is told the app the accounts sign in as.
+        // By binary. Codex is told the app the accounts sign in as.
         const codex = yield* Cache.makeWith(
-          () =>
+          (binary: string) =>
             SubscriptionAccounts.use(({ client }) =>
-              askCodex(dirs(), client),
+              askCodex(binary, client),
             ).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
           {
-            capacity: 1,
+            capacity: 4,
             timeToLive: () => CODEX_TTL,
             requireServicesAt: 'lookup',
           },
         );
+        // The CLI a plan's account is checked against is the one on the
+        // search path with the app's directories, where the other commands
+        // are: a desktop app started from the dock has a search path
+        // without the folders a CLI is installed to. Only a real executable
+        // can be spawned, so on Windows an npm shim is no find.
+        const codexOnPath = Effect.suspend(() => {
+          const binary = whichOnExtendedPath('codex', dirs(), {
+            pathExt: '.EXE',
+          });
+          return binary === null ? Effect.undefined : Cache.get(codex, binary);
+        });
         // By plan, then account.
         const observed = new Map<
           string,
@@ -209,9 +234,7 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             ({ signedIn, key }) =>
               signedIn && !observed.has(observedKey(plan, key)),
           );
-          const asked = needsReading
-            ? yield* Cache.get(codex, 'codex')
-            : undefined;
+          const asked = needsReading ? yield* codexOnPath : undefined;
           // Token sharing may omit the workspace id. An email then identifies
           // an account only if it is unique across the full list, including
           // inactive accounts. An explicit workspace id always takes priority.
@@ -254,6 +277,7 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const invalidateCodex = Cache.invalidateAll(codex);
         return PlanQuotas.of({
           read,
+          codexCli: (binary) => Cache.get(codex, binary),
           accounts: Effect.forEach(
             Struct.keys(PLAN_QUOTA_SOURCES).filter(isReplyPlan),
             (plan) => replies(plan, ({ accounts }) => accounts),
@@ -287,24 +311,16 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
 const CODEX_TTL = Duration.seconds(60);
 
 /**
- * The ChatGPT plan's windows as the Codex CLI installed on this machine
- * reads them (llm's `codexCliPlanUsage`), and when. Undefined when there
- * is no `codex` to run, it is signed out, or it does not answer in time:
- * the plan then stays unobserved until a reply arrives.
- *
- * The binary is looked up on the search path with the app's directories
- * (`appDirs`), where the other commands are: a desktop app started from the
- * dock has a search path without the folders a CLI is installed to. Only a
- * real executable can be spawned, so on Windows an npm shim is no find.
+ * The ChatGPT plan's windows as the Codex CLI at `binary` reads them for
+ * its own account (llm's `codexCliPlanUsage`), and when. Undefined when it
+ * is signed out, cannot start, or does not answer in time.
  */
-const askCodex = (appDirs: readonly string[], client: ClientIdentity) =>
+const askCodex = (binary: string, client: ClientIdentity) =>
   Effect.gen(function* () {
-    const binary = whichOnExtendedPath('codex', appDirs, { pathExt: '.EXE' });
-    if (binary === null) return undefined;
     const usage = yield* codexCliPlanUsage(binary, client);
     return usage && { ...usage, at: yield* Clock.currentTimeMillis };
   }).pipe(
-    // No Codex CLI, or one that cannot start, is an ordinary machine.
+    // A CLI that cannot start is an ordinary machine.
     Effect.catch((error) =>
       Effect.as(
         Effect.logDebug(`Codex was not asked for its limits: ${error.message}`),

@@ -519,7 +519,10 @@ const accountQuota = Effect.gen(function* () {
     ({ window }) => window.resetAt === undefined || window.resetAt > now,
   );
   return current.length === 0
-    ? undefined
+    ? {
+        unknown:
+          'Claude Code names a plan window during a turn billed to a claude.ai plan, and no such turn has run since TeXRA started.',
+      }
     : {
         at: Math.min(...current.map(({ at }) => at)),
         windows: current.map(({ window }) => window),
@@ -892,23 +895,29 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
 });
 
 /** Claude Code as a tool and as a task's own agent. */
-export const claudeCodeCli = agentCliTool({
-  name: CLAUDE_AGENT_NAME,
-  description:
-    'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
-    "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
-    'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
-    'Each call runs one turn. ' +
-    'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
-  schema: ClaudeAgentInputSchema,
-  label: 'Claude Code CLI',
-  threadLabel: 'Claude Code session',
-  idField: 'session_id',
-  store: ClaudeAgentSessions,
-  // A fork only reads its source session: it claims nothing.
-  resumeId: (input: ClaudeAgentInput) =>
-    input.fork_session === true ? undefined : (input.session_id ?? undefined),
-  input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
-  prepare: prepareLaunch,
-  quota: accountQuota,
-});
+export const claudeCodeCli = agentCliTool(
+  {
+    name: CLAUDE_AGENT_NAME,
+    description:
+      'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
+      "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
+      'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
+      'Each call runs one turn. ' +
+      'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
+    schema: ClaudeAgentInputSchema,
+    label: 'Claude Code CLI',
+    threadLabel: 'Claude Code session',
+    idField: 'session_id',
+    store: ClaudeAgentSessions,
+    // A fork only reads its source session: it claims nothing.
+    resumeId: (input: ClaudeAgentInput) =>
+      input.fork_session === true ? undefined : (input.session_id ?? undefined),
+    input: ({ prompt, model, thread }) => ({
+      prompt,
+      model,
+      session_id: thread,
+    }),
+    prepare: prepareLaunch,
+  },
+  accountQuota,
+);

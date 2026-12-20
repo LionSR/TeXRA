@@ -30,6 +30,7 @@ import {
   type ToolEnv,
   type ToolCardHandle,
 } from '@texra-ai/worldline/plugins';
+import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
   cacheReadSplit,
   collapseWhitespace,
@@ -45,7 +46,7 @@ import {
 import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
-import { openCodexClient } from './codexImport';
+import { findCodexBinaryPath, openCodexClient } from './codexImport';
 import { AgentCliEffortSchema } from './agentCliModel';
 import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
@@ -646,32 +647,68 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   };
 });
 
-/** Codex as a tool and as a task's own agent. */
-export const codexCli = agentCliTool({
-  name: CODEX_AGENT_NAME,
-  description:
-    'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
-    'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
-    'Codex may take several turns to finish a goal. ' +
-    'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
-  schema: CodexInputSchema,
-  // A resumed thread keeps its stored workspace: name none, not the wrong one.
-  cwd: 'unknown',
-  card: (input) =>
-    agentCliCallCard(
-      CODEX_AGENT_NAME,
-      input.prompt,
-      namedThread(input.thread_id) !== undefined,
+/** The limits of the account the CLI is signed in to, asked of the CLI
+ *  itself through the process's one Codex ask, which keeps its answer a
+ *  minute. */
+const accountQuota = Effect.gen(function* () {
+  const binary = yield* findCodexBinaryPath();
+  if (binary === undefined)
+    return { unknown: 'The Codex CLI is not installed.' };
+  return (
+    (yield* PlanQuotas.use((quotas) => quotas.codexCli(binary))) ?? {
+      unknown:
+        'The Codex CLI named no limits: it is signed out, signed in with an API key, or did not answer in time.',
+    }
+  );
+}).pipe(
+  Effect.catchTag('VendorPackageLookupFailed', (failure) =>
+    Effect.as(
+      Effect.logWarning(
+        `The Codex CLI could not be looked up for its limits: ${failure.message}`,
+      ).pipe(
+        withLogChannel(CODEX_AGENT_NAME),
+        Effect.annotateLogs({ data: failure }),
+      ),
+      {
+        unknown: `The Codex CLI could not be looked up: ${failure.message}`,
+      },
     ),
-  label: 'Codex',
-  threadLabel: 'Codex thread',
-  idField: 'thread_id',
-  store: CodexThreads,
-  resumeId: (input: CodexInput) => namedThread(input.thread_id),
-  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
-  prepare: prepareLaunch,
-});
+  ),
+);
+
+/** Codex as a tool and as a task's own agent. */
+export const codexCli = agentCliTool(
+  {
+    name: CODEX_AGENT_NAME,
+    description:
+      'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
+      "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
+      'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
+      'Codex may take several turns to finish a goal. ' +
+      'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
+    schema: CodexInputSchema,
+    // A resumed thread keeps its stored workspace: name none, not the wrong one.
+    cwd: 'unknown',
+    card: (input) =>
+      agentCliCallCard(
+        CODEX_AGENT_NAME,
+        input.prompt,
+        namedThread(input.thread_id) !== undefined,
+      ),
+    label: 'Codex',
+    threadLabel: 'Codex thread',
+    idField: 'thread_id',
+    store: CodexThreads,
+    resumeId: (input: CodexInput) => namedThread(input.thread_id),
+    input: ({ prompt, model, thread }) => ({
+      prompt,
+      model,
+      thread_id: thread,
+    }),
+    prepare: prepareLaunch,
+  },
+  accountQuota,
+);
 
 /** The icons of the tool's own call and of the steps of a Codex turn it
  *  reports as calls. */

@@ -17,12 +17,14 @@ import {
 } from 'effect';
 
 // Local imports
+import type { PlanQuotas } from '@texra-ai/worldline/host';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
   defineTool,
   launchProcessChild,
   type AgentTrace,
   type DefinedTool,
+  type AgentQuota,
   type ExternalAgent,
   type PluginHold,
   type PluginToolServices,
@@ -264,9 +266,6 @@ interface AgentCliProvider<I, S, R> {
     autoApproved: boolean,
     answersPerson: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
-  /** What the CLI has said of its own account's quota, for a CLI that
-   *  says (`ExternalAgent.quota`). */
-  readonly quota?: ExternalAgent<R>['quota'];
 }
 
 /** A provider's envelope family and the attribute that holds its thread in
@@ -357,8 +356,16 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
  * its result as a follow-up. The command a call gets approved is its prompt
  * after the tool's name, asked by the loop-side guard, not a step in here.
  */
-export function agentCliTool<I extends { readonly prompt: string }, S, R>(
+export function agentCliTool<
+  I extends { readonly prompt: string },
+  S,
+  R,
+  Q = never,
+>(
   provider: AgentCliProvider<I, S, R>,
+  /** What the CLI says of its own account's quota (`ExternalAgent.quota`),
+   *  with the services it reads beside the process's `PlanQuotas`. */
+  quota?: Effect.Effect<AgentQuota, never, Q | PlanQuotas>,
 ): {
   readonly tool: DefinedTool<I, R | S | PluginToolServices>;
   /** The provider's part of its plugin, which the plugin spreads: the tool,
@@ -366,7 +373,7 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
    *  claims its session layer serves, and off until a person turns it on. */
   readonly plugin: {
     readonly tools: readonly [DefinedTool<I, R | S | PluginToolServices>];
-    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S>>>;
+    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S | Q>>>;
     readonly sessionLayer: Layer.Layer<S, never, PluginHold>;
     readonly toggle: 'off';
   };
@@ -389,7 +396,7 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
       externalAgents: {
         [provider.name]: {
           ...agentCliAgent(provider),
-          ...(provider.quota !== undefined && { quota: provider.quota }),
+          ...(quota !== undefined && { quota }),
         },
       },
       sessionLayer: threadClaimsLayer(provider.store),

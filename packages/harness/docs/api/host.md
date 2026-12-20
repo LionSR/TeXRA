@@ -481,6 +481,18 @@ interface PlanQuotasShape {
     never,
     SubscriptionAccounts
   >;
+  /** The limits of the account the Codex CLI at `binary` is signed in to,
+   *  as it answered within the last minute, with when; readers that ask
+   *  meanwhile share one answer. Undefined when it is signed out, names no
+   *  window, cannot start or does not answer in time. */
+  readonly codexCli: (
+    binary: string,
+  ) => Effect.Effect<
+    | { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+    | undefined,
+    never,
+    SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,

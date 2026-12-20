@@ -52,14 +52,13 @@ plugin is written with. The built-in plugins are
 ## AgentQuota
 
 An external agent's account quota: the windows its account is metered
-by, and when the least recent of them was learned, in epoch
-milliseconds.
+by and when the least recent of them was learned, in epoch
+milliseconds; or why nothing is known.
 
 ```ts
-interface AgentQuota {
-  readonly at: number;
-  readonly windows: readonly PlanUsageWindow[];
-}
+type AgentQuota =
+  | { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+  | { readonly unknown: string };
 ```
 
 ## AgentTrace
@@ -697,9 +696,11 @@ what its turn reads of its plugin's own services.
 interface ExternalAgent<R = never> {
   readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
   /** What is known now of the quota of the account the agent signs in
-   *  with, for an agent that can tell; undefined while nothing is known.
-   *  The `resources` tool reports it for each agent whose plugin is on. */
-  readonly quota?: Effect.Effect<AgentQuota | undefined, never, R>;
+   *  with, for an agent that can tell. It is read when someone asks (the
+   *  `resources` tool, for each agent whose plugin is on) and never on a
+   *  timer, so an agent that asks its CLI keeps the answer a while itself.
+   *  It runs in a tool's call, where the process's `PlanQuotas` is too. */
+  readonly quota?: Effect.Effect<AgentQuota, never, R | PlanQuotas>;
 }
 ```
 
