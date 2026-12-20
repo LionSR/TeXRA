@@ -1844,6 +1844,386 @@
       "reopenWhen": "Web Awesome forwards `aria-describedby` from its host to its inner control."
     },
     {
+      "id": "SCRIPT-inline-program-code",
+      "candidate": "`program({ code, uses })`: a model-written program started from code in the call, as its own awaited run offered only the tools it names, stored like a background script's `{ code, title, tools }`",
+      "why": "The agent's own programs already are that run. It writes `programs/<name>.js` in the project's memory folder with its file tools (a quoted `uses` list and a default export), and `program('own:<name>')` starts it from its next step as a run offered only those tools, awaited in a script or sent to the background like any program; what it starts is asked about as a model's script's is (`programOrigin`). Keeping a procedure that worked is that same file, read again in later conversations. An inline variant saves the one step between writing the file and starting it, at the cost of a second way to run model-written code and a second record of it (the call's input as well as the file).",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#3-模型现写的程序能等能留下",
+      "reopenWhen": "When a model's own program must start in the step that wrote it, with evidence that the one-step delay costs real work.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/ProgramTool.ts",
+          "symbol": "ProgramTool",
+          "signature": "export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> = defineTool({…});"
+        },
+        {
+          "file": "packages/harness/src/agent/memory/ownPrograms.ts",
+          "symbol": "readOwnPrograms",
+          "signature": "export const readOwnPrograms = ( storage: string, name?: string, ): Effect.Effect<PluginPrograms, never, FileSystem.FileSystem> => {…};"
+        }
+      ]
+    },
+    {
+      "id": "TRIGGER-registration-row",
+      "candidate": "a trigger registration: a new run-history row a script writes (a time, an interval or a host-named event, the program to start, its `args` and a per-firing spend cap), approved once by a person and fired by a host clock that calls one \"fire what is due\" entry, with a periodic budget for work with no end condition",
+      "why": "Starting a program on a clock or an event is already a host's `session.start` over `programLaunch`, the public host export `texra run <program>` uses (packages/cli/src/commands/run.ts), so a cron entry, a CI job or an embedder's scheduler starts one today, each start a run in run history with its own `maxCostUsd`. Inside a run, `wake` covers being continued at a time, and the harness's rule is that nothing starts a run by itself: a note waits for its run's next resume (packages/harness/AGENTS.md, run loop). The one event source the plan named, the app's GitHub subscriptions, has left the app. A registration row would be a second scheduler, a new row kind and an approval that outlives the person who gave it, for what the host's own clock already does with one call.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#4-触发登记不是定时器",
+      "reopenWhen": "When a host ships a scheduler whose registrations must be audited and approved in run history rather than in the host's own configuration.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/programRun.ts",
+          "symbol": "programLaunch",
+          "signature": "export const programLaunch = Effect.fn('programLaunch')(function* ( name: string, args: Readonly<Record<string, Schema.Json>>, roots: Pick<WorkspaceRoots, 'storage'>, ) {…});"
+        },
+        {
+          "file": "packages/harness/src/agent/followUp/FollowUpReader.ts",
+          "symbol": "needsWake",
+          "signature": "export function needsWake( { start, inputClosed, pausedAt, followUps }: InboxState, now: number, ): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "SANDBOX-timers-clock-random",
+      "candidate": "timers, `Date.now()` and `Math.random()` in the script sandbox",
+      "why": "A script is replayed from its run's rows: a resume runs the script again and answers each call it already made from its recorded result. A timer, a clock read or a random number would make the replay diverge from the run it continues. Waiting is on a child (`executions wait`, an awaited call) or, across turns, the `wake` tool; a timed start is the host's (`programLaunch`).",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/ScriptTool.ts",
+          "symbol": "SURFACE",
+          "signature": "const SURFACE = [ … ].join('\\n');"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPT-receive-own-inbox",
+      "candidate": "`receive()`: a script or program that waits for the next message on its own run's input",
+      "why": "A run's input is consumed by one reader in whole batches that become one user message in one commit (`claimFollowUps`); taking items one at a time is a new write point. A waiting program whose process died is not woken by a later message, and a script would have to know the messaging layer, which knows nothing of scripts. A program that reacts to events is started once per event, with the event in its `args`.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "claimFollowUps",
+          "signature": "export const claimFollowUps = Effect.fn('FollowUps.claim')(function* ( run: AgentRunShape, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SELF-raise-own-limits",
+      "candidate": "script functions that raise the calling run's spend cap, change its acceptance condition or delete its history",
+      "why": "These are the three things a run cannot vouch for itself: authorization (what it may spend), acceptance (what counts as done) and the audit record (every operation it made on itself is a row it cannot remove). A cap only divides downward, since a child's cap is held against its whole tree by the session (`stopRunsAtCap`), and a goal's judge is a different run from its worker.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/spendCap.ts",
+          "symbol": "stopRunsAtCap",
+          "signature": "export const stopRunsAtCap: Effect.Effect< void, never, RunRegistry | SessionViewAccess > = Effect.gen(function* () {…});"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput(…), label: optionalInput(…), timeoutMs: timeoutMsField.annotate({…}), maxCostUsd: optionalInput(…), });"
+        }
+      ]
+    },
+    {
+      "id": "SELF-adopt-one-attempt",
+      "candidate": "a kernel tool that adopts one of several attempts a script ran in separate working copies, merging it into the project",
+      "why": "Bringing one working copy's changes into the project is ordinary file and git work the agent does with its own tools and can check for itself; no limit, acceptance condition or audit fact is at stake, so the kernel has nothing to guarantee. Each attempt is already a child run in its own directory (`self()` and `subagent()` with `working_directory`), whose report names that directory.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#顺序",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput(…), label: optionalInput(…), timeoutMs: timeoutMsField.annotate({…}), maxCostUsd: optionalInput(…), });"
+        }
+      ]
+    },
+    {
+      "id": "SELF-domain-specific-operations",
+      "candidate": "self-operations written for one discipline or one kind of file (a LaTeX or paper-specific way for an agent to act on its own run)",
+      "why": "The harness's surface is general: a capability is an exported function a script composes, named and described without assuming TeXRA, LaTeX, papers or code, so it reads for any application that embeds the harness. A domain's procedure is a plugin's program or the agent's own.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput(…), label: optionalInput(…), timeoutMs: timeoutMsField.annotate({…}), maxCostUsd: optionalInput(…), });"
+        }
+      ]
+    },
+    {
+      "id": "DELEGATION-hidden-model",
+      "candidate": "letting `subagent()`, `program()` and `self()` name a model the person has hidden from the enabled model list",
+      "why": "The enabled list is the person's statement of which models runs may use and spend on. `selectAvailableDelegationModel` already makes the one exception that follows from a fact the run holds: the parent's own model, judged by its route though not enabled, since an embedder names its run's model. A child naming any other unlisted model would let a run choose a cost the person turned off. The three launches share this one rule, so it changes for all of them or none.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#负责人问题",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "selectAvailableDelegationModel",
+          "signature": "export const selectAvailableDelegationModel = Effect.fn( 'selectAvailableDelegationModel', )(function* (input: { readonly requestedModel?: string | null; readonly parentModel: string; readonly settings: SettingsStores; }) {…});"
+        }
+      ]
+    },
+    {
+      "id": "REPORT-delivery-only-by-call",
+      "candidate": "delivering a child's report only as the result of a call the recipient has open: an unawaited child's end queues a one-line notice repeated at each turn boundary, and `executions wait` with no target returns whatever reports are waiting",
+      "why": "A direct `subagent` call runs in the background (`CHILD_TIMING`), so this would add a model step to the common case, for every report. A model that ignores the notice never reads the report, and the notice still rides the user turn, so the role question it answers stays open. The event already has one shape: one `followup.queued` row with its typed delivery, rendered by one function (`formatDelivery`); whether it is read as a tool result (`answered`) or in the next user message (`turn`) is decided by whether the recipient has a call open, which is what providers require of a tool result.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-27-how-a-report-reaches-the-receiving-model.md#b-delivery-only-as-the-result-of-a-call-the-recipient-has-open",
+      "reopenWhen": "When a provider gives harness input a role of its own that is neither the user's nor a tool result.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/deliveryEnvelope.ts",
+          "symbol": "formatDelivery",
+          "signature": "export function formatDelivery(delivery: ChildRunDelivery): string {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_TIMING",
+          "signature": "export const CHILD_TIMING = 'One-shot runs ignore `background` and always wait. Otherwise, direct calls run in the background. In scripts, set `background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';"
+        }
+      ]
+    },
+    {
+      "id": "REPORT-harness-authored-call-pair",
+      "candidate": "delivering a child's report as an `executions wait` call and result the harness writes into the recipient's conversation at the turn boundary",
+      "why": "An assistant message the harness writes is not the model's. With Anthropic extended thinking a tool call must follow the signed thinking block that produced it, and the OpenAI Responses routes (the ChatGPT subscription included) chain reasoning items to the calls they led to; a harness-written call has neither, so it is legal only by accident of position and breaks prompt-cache and encrypted-reasoning continuity on the routes that chain. It also adds a second writer of assistant rows beside `ModelInvoker`, and a person's message in the same batch still needs a user turn after it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-27-how-a-report-reaches-the-receiving-model.md#c-a-harness-authored-executions-call-and-result-pair",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/deliveryEnvelope.ts",
+          "symbol": "formatDelivery",
+          "signature": "export function formatDelivery(delivery: ChildRunDelivery): string {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "claimFollowUps",
+          "signature": "export const claimFollowUps = Effect.fn('FollowUps.claim')(function* ( run: AgentRunShape, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "STORE-handed-down-arguments-from-config",
+      "candidate": "deriving a `handed-down` call's `argumentsText` from the run's `AgentConfig.script` (its code, title and timeout) instead of storing it on the row",
+      "why": "The row is the pending response the loop dispatches, read the way every response kind is: a call and its arguments. The run state applies history rows only, so deriving the arguments would make the reducer read the run's record for one response kind, a special path in the one fold, to save one copy of a script's code per script run.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/rows.ts",
+          "symbol": "handedDown",
+          "signature": "export const handedDown = Effect.fn('rows.handedDown')(function* ( run: Pick<AgentRunShape, 'steps' | 'runId'>, call: NonNullable<AgentRunShape['script']>, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "STORE-run-start-identity-from-config",
+      "candidate": "deleting `run.start.identity` for a native run and reading the agent's label or the background script's title from `run.config`",
+      "why": "A process run's identity (`process` or an agent CLI, and its tool) is in no other row, so the field stays for it and its kind would first have to move onto the run's record: the fact moves, nothing is deleted. The view and the listing read a run's identity from its start row without loading its config.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/executeAgent.ts",
+          "symbol": "identityOf",
+          "signature": "const identityOf = (config: AgentConfig): RunIdentity => {…};"
+        }
+      ]
+    },
+    {
+      "id": "STORE-run-report-derived",
+      "candidate": "deriving `run.report` from `run.end`, `run.config` and the activation instead of storing it, or storing the delivery on `run.end` in its place",
+      "why": "No run kind's report can be rebuilt from other rows: every delivery carries `wallTimeMs`, read off the clock against the in-memory start time; a process child's carries what only its turn returned (an agent CLI's response, thread id and cost lines; a command's output tail and exit); a background script's carries the summary built at its end. Only where the end queues the delivery on a recipient's input is the report a copy, and an awaited child or a root has none. Moving the delivery onto `run.end` moves the copy and deletes nothing.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/childDelivery.ts",
+          "symbol": "childEndReport",
+          "signature": "export const childEndReport = Effect.fn('childEndReport')( function* ( ctx: RunLaunch, report: RunReport, stop: RunStopReason | undefined, wallTimeMs: number, ): Effect.fn.Return< ChildRunDelivery | null, DatabaseReadFailed, SessionRoots | SessionLog | SessionViewAccess | ToolRegistry > {…}, (built, { runId, config }, report) => …, );"
+        }
+      ]
+    },
+    {
+      "id": "STORE-delete-runs-without-removed-marker",
+      "candidate": "deleting a run's aggregate and its descendants' in one transaction (the foreign keys cascading) in place of the `run.removed` marker, the `closed_by` column and the deletion collector",
+      "why": "Measured on 2026-12-15: the collector, its queue, the pending pass, the closing and collecting statements, the marker's run list and the paged read's marker retention are about 150 lines, and about 60 come back: an append that rejects an absent aggregate for every row but `run.start` (else `NEXT_SEQ` recreates a deleted run at seq 1), a removed-runs list on the publisher's batch with its readers, and an existence check after a paged cold read. The remaining ~90 lines are a net deletion only with a store-stamp bump that makes every existing project store fail to open, or a dead `closed_by` column, and with run directories orphaned by a crash between the commit and their removal, which the marker's pending pass retries today.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "reopenWhen": "When the project store's stamp is bumped for another reason, so dropping `closed_by` costs no extra break.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/deletionCleanup.ts",
+          "symbol": "deletionCollector",
+          "signature": "export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(…);"
+        }
+      ]
+    },
+    {
+      "id": "STORE-request-blobs-foreground-only",
+      "candidate": "storing a request's context blobs only for background requests",
+      "why": "The blobs are stored once per digest, so the saving is about one small blob per foreground request, and they feed the check that rebuilds every sent request from the rows before it leaves the process.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/recordedRequest.ts",
+          "symbol": "checkRecordedRequest",
+          "signature": "export const checkRecordedRequest = Effect.fn('recordedRequest.check')( function* ( run: Pick<AgentRunShape, 'runId'>, sent: ResolvedTurn, selected: SentRequest, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "STORE-follow-up-queue-in-memory",
+      "candidate": "holding a run's follow-up queue in memory instead of as `followup.queued` rows",
+      "why": "The rows are the message record, as opencode stores a prompt before its loop takes it: a message survives a restart before its run reads it, and every recipient reads reports and messages the same way. A queue in memory would still need the feed the hosts read and the controls that edit it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "claimFollowUps",
+          "signature": "export const claimFollowUps = Effect.fn('FollowUps.claim')(function* ( run: AgentRunShape, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "STORE-projection-tables-inline",
+      "candidate": "dropping the `run_usage`, `listing_entry`, `current_value` and `event_blob` tables for inline copies on the rows",
+      "why": "Each has a peer equivalent (Codex's token totals, opencode's session summary and key-value state) or stores less than the inline copies would.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/deletionCleanup.ts",
+          "symbol": "deletionCollector",
+          "signature": "export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(…);"
+        }
+      ]
+    },
+    {
+      "id": "STORE-context-state-row",
+      "candidate": "deleting the `context.state` row",
+      "why": "It holds the context window the bound model had, which no other row records, and the cold context gauge reads it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/recordedRequest.ts",
+          "symbol": "checkRecordedRequest",
+          "signature": "export const checkRecordedRequest = Effect.fn('recordedRequest.check')( function* ( run: Pick<AgentRunShape, 'runId'>, sent: ResolvedTurn, selected: SentRequest, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "STORE-user-message-log-row",
+      "candidate": "deleting a user message's `log` row",
+      "why": "It carries the attachment kinds the message's media converted to, which only the conversion knew.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "claimFollowUps",
+          "signature": "export const claimFollowUps = Effect.fn('FollowUps.claim')(function* ( run: AgentRunShape, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "STORE-script-call-result-from-delivery",
+      "candidate": "dropping a model's `script` call's own `tool.result`, which restates the output its delivering append gives the model (#15548, reverted there)",
+      "why": "It meant holding the result in memory until the delivery, closing the script's card from the append and rebuilding the result from the delivered text: a second representation of a call's result and a special path for one tool, for about 1 KB per script call.",
+      "ruling": "https://github.com/LionSR/TeXRA/pull/15548",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/tools.ts",
+          "symbol": "dispatchFact",
+          "signature": "export function dispatchFact( name: string, registry: ReadonlyMap<string, StepTool> | undefined, ): CallDispatch {…}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-run-removed-run-ids",
+      "candidate": "deleting `run.removed.runIds` and reading the removed runs with a query",
+      "why": "It is read where the marker is published (packages/harness/src/controllers/session/sessionOwners.ts), which runs no query.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/deletionCleanup.ts",
+          "symbol": "deletionCollector",
+          "signature": "export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(…);"
+        }
+      ]
+    },
+    {
+      "id": "STORE-tool-result-log-id-derived",
+      "candidate": "deriving every card id from the response id and the call id, deleting a `tool.result`'s `logId`",
+      "why": "The card id is minted with the response (`dispatchFact`) or with a script's call because a provider may reuse a call id. Deriving it is a rule every opener and closer applies, changes the card ids SDK consumers correlate on, a script stage's id and a child's parent card, and cannot say that a host function's call has no card, which the null `logId` says today. It trades one stored id (about 45 bytes per call) for a second, computed representation.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-14-peer-parity-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/tools.ts",
+          "symbol": "dispatchFact",
+          "signature": "export function dispatchFact( name: string, registry: ReadonlyMap<string, StepTool> | undefined, ): CallDispatch {…}"
+        }
+      ]
+    },
+    {
+      "id": "START-continues-as-resume",
+      "candidate": "deleting `StartOptions.continues` by having a chat round resume the previous root run instead of starting a new run that takes its human grants",
+      "why": "The option has two producers, not one: the CLI chat's new round and the `task` tool, which starts a separate top-level conversation that takes its caller's human grants (packages/harness/src/agent/runtime/delegation/TaskTool.ts). A task cannot be a resume of its caller, so the start still needs to say whose grants it takes, and the option stays for it whatever the chat does.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-12-16-remainders-of-finished-plans.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runtimeRequest.ts",
+          "symbol": "StartOptionsSchema.continues",
+          "signature": "continues: Schema.optional(RunIdSchema),"
+        }
+      ]
+    },
+    {
+      "id": "DISPATCH-script-awaits-as-call-order",
+      "candidate": "inside a script, the guest's awaits as the only call order: no `barrier` lane, each call taking one slot of the concurrency window unless its lane is `own` (deleting `places`, `barrier` and `since` in callLanes.ts)",
+      "why": "The barrier is a guarantee the model is told and plugins are written against: \"Commands and edits wait for earlier calls and block later ones\" (the script tool's description). Without it a script's `Promise.all` over edits and commands runs them together: several approval cards at once and a plugin tool that needs to run alone no longer does. The state is about 25 lines that a response's calls share, so a script-only rule would add a case rather than remove one.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-12-16-remainders-of-finished-plans.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/callLanes.ts",
+          "symbol": "callLanes",
+          "signature": "export const callLanes = Effect.gen(function* () {…});"
+        }
+      ]
+    },
+    {
+      "id": "APP-capability-unavailable-helper",
+      "candidate": "one \"capability unavailable\" helper for the eight app tools that check their host capability",
+      "why": "It saves about four lines and would flatten the Coordinator's own guidance text into the shared wording.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/ProbeEnvironmentTool.ts",
+          "symbol": "setupCredentialReport",
+          "signature": "export const setupCredentialReport = Effect.fn('setupCredentialReport')(…);"
+        }
+      ]
+    },
+    {
+      "id": "APP-setup-credential-report-file-local",
+      "candidate": "making `setupCredentialReport` file-local in ProbeEnvironmentTool.ts",
+      "why": "It is exported for its suite alone, as a test hook, like `FoundTools`.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/ProbeEnvironmentTool.ts",
+          "symbol": "setupCredentialReport",
+          "signature": "export const setupCredentialReport = Effect.fn('setupCredentialReport')(…);"
+        }
+      ]
+    },
+    {
+      "id": "APP-program-tables-unfrozen",
+      "candidate": "removing `Object.freeze` from the app's program tables",
+      "why": "The tables are exported on their own and are frozen by `definePlugin` only once it runs, so an importer before that would hold a mutable shared table.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/theory/programs.ts",
+          "symbol": "THEORY_PROGRAMS",
+          "signature": "export const THEORY_PROGRAMS = Object.freeze({ annotate: Object.freeze({…}), … });"
+        }
+      ]
+    },
+    {
       "id": "PLUGIN-native-copies-in-system-temp",
       "candidate": "the native plugins' per-process copy directory (processCopies, which names a directory by its process id and removes those of processes no longer running) replaced by Effect's scoped temp directory under the system temp folder; with it, copying once per revision across processes instead of once per process, or releasing a revision's copy before the process ends",
       "why": "macOS and systemd remove files under the system temp folder that go unread for days, so a window open that long would lose the files its plugin imports later; the copy lives under global storage for that reason, and only a process that was killed leaves one behind, which the next load removes. The copy is what keeps the code that runs the files that were trusted, and an ES module may import its siblings at any time, so it must live as long as the process; a copy shared between processes needs a cross-process lifetime (a lock or a reference count) that costs more than one directory copy per process start.",
