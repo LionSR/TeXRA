@@ -1,9 +1,8 @@
 /**
  * A session's roots (`SessionRoots`, the data every run, tool call and host
  * command of the session takes its workspace from) and its rooted
- * filesystems, as Effect services: the workspace the session works on, the
- * storage root it keeps its own state under, and the cross-workspace global
- * root.
+ * filesystems, as Effect services: the workspace the session works on and
+ * the storage root it keeps its own state under.
  *
  * Each value is a {@link RootedFileSystem} — the standard library's
  * `FileSystem` confined to one root — and each layer captures that root when
