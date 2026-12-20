@@ -103,6 +103,14 @@ overstate the tokens used.
 
 MCP servers, custom instructions, and hooks come from Claude Code's own configuration.
 
+If Claude Code reports a valid result and then exits with an error, TeXRA marks
+the turn as failed and keeps its session ID and reported usage. On resume,
+TeXRA subtracts the amount already counted from Claude Code's cumulative
+estimate. If the estimate falls, TeXRA counts only new tokens until the
+cost exceeds the previous total or the session resets.
+If the CLI exits without a result, any text it streamed stays in the
+transcript as partial work.
+
 ### Follow-ups
 
 To continue an earlier Claude Code session, the calling agent calls

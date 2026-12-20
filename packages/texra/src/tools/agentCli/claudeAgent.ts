@@ -21,6 +21,7 @@
 // Third-party imports
 import {
   Effect,
+  Exit,
   Number as Num,
   Predicate,
   Result,
@@ -50,6 +51,7 @@ import {
 import {
   cacheReadSplit,
   collapseWhitespace,
+  NonNegativeIntSchema,
   previewLabel,
   type TokenUsageStats,
   type ToolCallStatus,
@@ -266,13 +268,39 @@ function claudeUsageStats(
 
 /** A Claude session's spend, in the SDK's per-model counts. */
 const ClaudeSpendSchema = Schema.Struct({
-  inputTokens: Schema.Finite,
-  outputTokens: Schema.Finite,
-  cacheReadInputTokens: Schema.Finite,
-  cacheCreationInputTokens: Schema.Finite,
-  costUSD: Schema.Finite,
-});
+  inputTokens: NonNegativeIntSchema,
+  outputTokens: NonNegativeIntSchema,
+  cacheReadInputTokens: NonNegativeIntSchema,
+  cacheCreationInputTokens: NonNegativeIntSchema,
+  costUSD: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+}).check(
+  Schema.makeFilter(
+    ({ inputTokens, cacheReadInputTokens, cacheCreationInputTokens }) =>
+      Number.isSafeInteger(
+        inputTokens + cacheReadInputTokens + cacheCreationInputTokens,
+      ),
+    { message: 'Claude Code reported too many input tokens.' },
+  ),
+);
 type ClaudeSpend = typeof ClaudeSpendSchema.Type;
+const decodeModelUsage = Schema.decodeUnknownEffect(
+  Schema.Record(Schema.String, ClaudeSpendSchema),
+);
+// The SDK reads these fields from the installed CLI. An invalid answer
+// must fail the turn without discarding independently reported usage.
+const isClaudeAnswer = Schema.is(
+  Schema.Struct({
+    result: Schema.String,
+    is_error: Schema.Boolean,
+    permission_denials: Schema.Array(
+      Schema.Struct({
+        tool_name: Schema.NonEmptyString,
+        auto_mode_unchecked: Schema.optional(Schema.String),
+      }),
+    ),
+  }),
+);
+const isClaudeErrors = Schema.is(Schema.Array(Schema.String));
 /** The counts that only grow while the session's total runs on: the
  *  token counts, not the estimated cost. */
 const TOKEN_COUNTS = [
@@ -283,9 +311,10 @@ const TOKEN_COUNTS = [
 ] as const satisfies readonly (keyof ClaudeSpend)[];
 
 /**
- * Each Claude session's spend as its last result in TeXRA reported it, by
- * session id. A resumed or forked session's results count on from the total
- * its transcript saved, so a turn's own spend is its result's less this.
+ * The spend TeXRA has counted for each Claude session. A resumed or forked
+ * session counts on from the total its transcript saved. If the estimated
+ * cost falls, keep the amount already counted until the total starts over
+ * or rises past it, so a correction cannot charge the same amount twice.
  */
 const CLAUDE_SESSION_SPEND: ValueFamily<ClaudeSpend> = Object.freeze({
   name: 'claude-code-session-spend',
@@ -298,9 +327,9 @@ const CLAUDE_SESSION_SPEND: ValueFamily<ClaudeSpend> = Object.freeze({
  * spent: a crash or startup-failure result carries zeroed counts.
  */
 export function claudeResultSpend(
-  result: Pick<SDKResultMessage, 'modelUsage'>,
+  modelUsage: Readonly<Record<string, ClaudeSpend>>,
 ): ClaudeSpend | null {
-  const models = Object.values(result.modelUsage);
+  const models = Object.values(modelUsage);
   if (models.length === 0) return null;
   const sum = (count: keyof ClaudeSpend) =>
     Num.sumAll(models.map((model) => model[count]));
@@ -448,15 +477,19 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   );
 
   const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
-  let spend: ClaudeSpend | null = null;
-  /** The session's spend the turn's result counts on from. */
-  let baseline: ClaudeSpend | undefined;
-  let sessionId: string | undefined;
-  /** Set when the provider reported the turn failed. */
-  let failure: string | undefined;
+  // A resumed or forked session's spend before the CLI adds to it.
+  let baseline =
+    options.resume === undefined
+      ? undefined
+      : yield* values
+          .get(CLAUDE_SESSION_SPEND, options.resume)
+          .pipe(Effect.mapError(asToolError));
+  if (options.resume !== undefined && baseline === undefined)
+    logger.warn(
+      `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
+    );
 
-  const onMessage = (raw: SDKMessage): void => {
-    if ('session_id' in raw && raw.session_id) sessionId = raw.session_id;
+  const progress = (raw: Exclude<SDKMessage, SDKResultMessage>): void => {
     switch (raw.type) {
       case 'assistant':
         handleAssistantBlocks(raw.message.content, logger, turn);
@@ -469,15 +502,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       case 'conversation_reset':
         // The session's total starts again from zero.
         baseline = undefined;
-        break;
-      case 'result':
-        spend = claudeResultSpend(raw);
-        if (raw.subtype === 'success') {
-          if (typeof raw.result === 'string') turn.answer(raw.result);
-        } else {
-          failure =
-            raw.errors?.join('\n') || raw.subtype || 'Claude Code error';
-        }
         break;
       case 'system':
         switch (raw.subtype) {
@@ -497,68 +521,129 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         break;
     }
   };
-  // A resumed or forked session's spend so far, read before the CLI adds to it.
-  baseline =
-    options.resume === undefined
-      ? undefined
-      : yield* values
-          .get(CLAUDE_SESSION_SPEND, options.resume)
-          .pipe(Effect.mapError(asToolError));
-  if (options.resume !== undefined && baseline === undefined)
-    logger.warn(
-      `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
+
+  // A single prompt has one result. The SDK can still yield notifications
+  // or throw on process exit after reporting the session and its charges.
+  let result: AgentCliTurn | undefined;
+  const record = Effect.fnUntraced(function* (raw: SDKResultMessage) {
+    if (result !== undefined)
+      return yield* new ToolError(
+        'Claude Code returned more than one result for a single prompt.',
+      );
+    const models = yield* decodeModelUsage(raw.modelUsage).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ToolError(`Invalid Claude Code usage. ${cause.message}`, {
+            cause,
+          }),
+      ),
     );
+    const spend = claudeResultSpend(models);
+    if (spend !== null && !Schema.is(ClaudeSpendSchema)(spend))
+      return yield* new ToolError(
+        'Claude Code reported usage beyond the supported range.',
+      );
+    const usage = spend === null ? null : claudeTurnUsage(spend, baseline);
+    const lowerEstimate = usage !== null && usage.cost < 0;
+    if (lowerEstimate)
+      logger.warn(
+        'Claude Code lowered its estimated session cost. This turn records its tokens with zero additional cost.',
+      );
 
-  // Starting a query spawns the CLI; one that throws is a failed launch.
-  const running = yield* Effect.try({
-    try: () => query({ prompt, options }),
-    catch: asToolError,
-  });
-  yield* Stream.fromAsyncIterable(running, asToolError).pipe(
-    Stream.runForEach((raw) =>
-      Effect.try({ try: () => onMessage(raw), catch: asToolError }),
-    ),
-    // Ending the stream's iteration does not stop the CLI: `close()` ends the
-    // process, its pending requests and its in-process MCP servers. Only an
-    // interrupted turn closes it; a finished one lets the CLI finish writing
-    // its session.
-    Effect.onInterrupt(() => Effect.sync(() => running.close())),
-    Effect.ensuring(Effect.sync(() => backgroundTasks.finish())),
-  );
+    const errors: string[] = [];
+    if (raw.subtype !== 'success') {
+      errors.push(
+        isClaudeErrors(raw.errors)
+          ? raw.errors.join('\n') || raw.subtype
+          : 'Claude Code returned an invalid error result.',
+      );
+    } else if (!isClaudeAnswer(raw)) {
+      errors.push('Claude Code returned an invalid answer.');
+    } else if (raw.is_error) {
+      // An unchecked denial leaves the assistant's final text in result.
+      const denied = raw.permission_denials.find(
+        (d) => d.auto_mode_unchecked !== undefined,
+      );
+      errors.push(
+        denied && raw.api_error_status == null
+          ? `Claude Code could not get approval for ${denied.tool_name}.`
+          : raw.result.trim() || 'Claude Code returned an error.',
+      );
+    } else {
+      turn.answer(raw.result);
+    }
 
-  if (options.forkSession && (!sessionId || sessionId === options.resume)) {
-    const forkFailure = 'Claude Code fork did not create a distinct session';
-    failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
-  }
-
-  const usage = spend === null ? null : claudeTurnUsage(spend, baseline);
-  if (spend !== null && sessionId !== undefined) {
-    const key = sessionId;
-    const total = spend;
-    yield* values
-      .modify(CLAUDE_SESSION_SPEND, [key], () =>
-        Result.succeed([undefined, { [key]: total }] as const),
-      )
-      .pipe(
-        Effect.catch((failed) =>
-          Effect.sync(() =>
-            logger.warn(
-              `Could not record Claude session ${key}'s spend, so a later turn on it counts the session's whole total: ${failed.message}`,
+    // A failed fork must never write the source session's baseline.
+    const key =
+      Schema.is(Schema.NonEmptyString)(raw.session_id) &&
+      !(options.forkSession && raw.session_id === options.resume)
+        ? raw.session_id
+        : undefined;
+    if (key === undefined)
+      errors.push(
+        options.forkSession
+          ? 'Claude Code fork did not create a distinct session.'
+          : 'Claude Code returned no session ID.',
+      );
+    result = turn.finish({
+      usage: lowerEstimate ? { ...usage, cost: 0 } : usage,
+      thread: key ?? (options.forkSession ? undefined : options.resume),
+      lines:
+        usage !== null && usage.cost > 0
+          ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
+          : undefined,
+      failure: errors.length ? errors.join('\n') : undefined,
+    });
+    if (spend !== null && key !== undefined) {
+      const total =
+        lowerEstimate && baseline
+          ? { ...spend, costUSD: baseline.costUSD }
+          : spend;
+      yield* values
+        .modify(CLAUDE_SESSION_SPEND, [key], () =>
+          Result.succeed([undefined, { [key]: total }] as const),
+        )
+        .pipe(
+          Effect.catch((failed) =>
+            Effect.sync(() =>
+              logger.warn(
+                `Could not record Claude session ${key}'s spend. A later turn may count it again: ${failed.message}`,
+              ),
             ),
           ),
-        ),
+        );
+    }
+  }, Effect.uninterruptible);
+
+  const stream = yield* Effect.acquireUseRelease(
+    Effect.try({ try: () => query({ prompt, options }), catch: asToolError }),
+    (running) =>
+      Stream.runForEach(Stream.fromAsyncIterable(running, asToolError), (raw) =>
+        raw.type === 'result'
+          ? record(raw)
+          : Effect.try({ try: () => progress(raw), catch: asToolError }),
+      ),
+    // Ending iteration alone does not stop a running CLI and its MCP
+    // servers. On normal completion let it finish writing its session.
+    (running, exit) =>
+      Exit.isFailure(exit) ? Effect.sync(() => running.close()) : Effect.void,
+  ).pipe(
+    Effect.ensuring(Effect.sync(() => backgroundTasks.finish())),
+    Effect.result,
+  );
+  if (Result.isFailure(stream)) {
+    if (result === undefined) return yield* stream.failure;
+    // The SDK also throws for an error result. Report that error once.
+    const { message } = stream.failure;
+    if (result.failure === undefined) return { ...result, failure: message };
+    if (!message.includes(result.failure))
+      logger.warn(
+        `Claude Code also failed while closing the stream: ${message}`,
       );
   }
-
-  return turn.finish({
-    usage,
-    thread: sessionId,
-    lines:
-      usage !== null && usage.cost > 0
-        ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
-        : undefined,
-    failure,
-  });
+  if (result === undefined)
+    return yield* new ToolError('Claude Code ended before reporting a result.');
+  return result;
 }, Effect.scoped);
 
 function handleAssistantBlocks(

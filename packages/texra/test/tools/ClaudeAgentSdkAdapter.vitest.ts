@@ -2,42 +2,41 @@
 // SDK's authoritative per-model usage, nested model calls included, and a
 // resumed session's turn counts only what it spent itself.
 
+// Standard library imports
+import { writeFileSync } from 'node:fs';
+
 // Third-party imports
+import { layer } from '@effect/vitest';
+import { Cache, Effect, Layer } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 // Local imports
+import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
 import {
   claudeResultSpend,
   claudeTurnUsage,
 } from '@texra/tools/agentCli/claudeAgent';
+import { claudeAgent } from '@texra/tools/agentCli/claudeAgentPlugin';
+import { CliBinaries } from '@texra/tools/agentCli/vendorPackages';
 
 describe('Claude Agent SDK adapter', () => {
   it('folds authoritative modelUsage across main and nested model calls', () => {
-    // cast: the SDK's ModelUsage type changes across versions; usage reads only these fields.
     const spend = claudeResultSpend({
-      modelUsage: {
-        main: {
-          inputTokens: 100,
-          outputTokens: 20,
-          cacheReadInputTokens: 40,
-          cacheCreationInputTokens: 5,
-          webSearchRequests: 0,
-          costUSD: 0.01,
-          contextWindow: 200_000,
-          maxOutputTokens: 32_000,
-        },
-        subagent: {
-          inputTokens: 70,
-          outputTokens: 30,
-          cacheReadInputTokens: 10,
-          cacheCreationInputTokens: 2,
-          webSearchRequests: 1,
-          costUSD: 0.02,
-          contextWindow: 200_000,
-          maxOutputTokens: 32_000,
-        },
+      main: {
+        inputTokens: 100,
+        outputTokens: 20,
+        cacheReadInputTokens: 40,
+        cacheCreationInputTokens: 5,
+        costUSD: 0.01,
       },
-    } as never);
+      subagent: {
+        inputTokens: 70,
+        outputTokens: 30,
+        cacheReadInputTokens: 10,
+        cacheCreationInputTokens: 2,
+        costUSD: 0.02,
+      },
+    });
 
     expect(spend && claudeTurnUsage(spend, undefined)).toEqual({
       inputTokens: 227,
@@ -75,3 +74,75 @@ describe('Claude Agent SDK adapter', () => {
     });
   });
 });
+
+// The SDK yields a billed error result and then throws on the CLI's exit.
+// Losing the result loses both the charge and the session to continue.
+layer(FakeHost.layer(), { excludeTestServices: true })(
+  'Claude Code task',
+  (it) => {
+    it.effect.skipIf(process.platform === 'win32')(
+      'keeps one charge and the session when the CLI exits after an error result',
+      () =>
+        Effect.gen(function* () {
+          const binary = (yield* FakeHost).path('claude');
+          const sessionId = '10000000-0000-4000-8000-000000000001';
+          writeFileSync(
+            binary,
+            `#!/usr/bin/env node
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { type, request_id } = JSON.parse(line);
+  if (type === 'control_request') console.log(JSON.stringify({
+    type: 'control_response', response: { subtype: 'success', request_id, response: {} }
+  }));
+  if (type !== 'user') return;
+  console.log(JSON.stringify({
+    type: 'result', subtype: 'success', is_error: true, session_id: '${sessionId}',
+    result: 'API error after a tool call', permission_denials: [],
+    modelUsage: { main: { inputTokens: 100, outputTokens: 8,
+      cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0.00028 } }
+  }));
+  process.exitCode = 1;
+  process.stdin.destroy();
+});
+`,
+            { mode: 0o755 },
+          );
+          const processLayer = Layer.effect(
+            CliBinaries,
+            Cache.make({
+              capacity: 1,
+              lookup: () => Effect.succeed<string | undefined>(binary),
+            }),
+          );
+          yield* Effect.gen(function* () {
+            const session = yield* TestSession.open(undefined, {
+              persistent: true,
+            });
+            const run = yield* session.start({
+              externalAgent: 'claude_code',
+              system: '',
+              model: 'anthropic/claude-sonnet-5-5',
+              instruction: 'Read the project.',
+            });
+            expect(yield* run.result).toMatchObject({
+              outcome: 'failed',
+              error: {
+                message: expect.stringContaining('API error after a tool call'),
+              },
+              usage: { inputTokens: 100, outputTokens: 8, cost: 0.00028 },
+            });
+            expect(yield* session.records.readReport(run.runId)).toContain(
+              `session-id="${sessionId}"`,
+            );
+          }).pipe(
+            Effect.scoped,
+            Effect.provide(
+              SessionGraph.with({
+                plugins: [{ ...claudeAgent, processLayer }],
+              }),
+            ),
+          );
+        }),
+    );
+  },
+);
