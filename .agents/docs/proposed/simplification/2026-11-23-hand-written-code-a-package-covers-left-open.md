@@ -308,8 +308,7 @@ against the tree on 2026-12-18.
   release.
 - **Small cases with no known input**: a function replacement for the
   restored `\bibliography` in `packages/texra/src/latex/latexdiff.ts`
-  (names hold no `$` in practice); the TikZ picture suffix past the 26th
-  picture of one figure (`packages/texra/src/latex/tikzPictures.ts`); a
+  (names hold no `$` in practice); a
   JSON error reply whose content type is not lowercase
   (`packages/llm/src/api/openaiResponses.ts`); a quote in the path of
   `VACUUM INTO` in test support; a lone carriage return as a line break in

@@ -60,11 +60,6 @@
         "enablement": "!virtualWorkspace"
       },
       {
-        "command": "texra.compileTikzFigures",
-        "title": "Compile TikZ Figures from Current File",
-        "category": "TeXRA"
-      },
-      {
         "command": "texra.downloadArXivSource",
         "title": "Download arXiv Source",
         "category": "TeXRA"
@@ -264,10 +259,6 @@
         },
         {
           "command": "texra.indentCurrentTeX",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.compileTikzFigures",
           "when": "texra.activated"
         },
         {

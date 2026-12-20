@@ -6,7 +6,7 @@ import TikzTroubleshootCards from '../.vitepress/components/TikzTroubleshootCard
 
 [TikZ](https://github.com/pgf-tikz/pgf) is a LaTeX package for creating vector graphics programmatically, commonly used for academic diagrams, plots, and technical illustrations. TeXRA assists with writing, compiling, and visually verifying TikZ figures directly in your project.
 
-In addition to a Command Palette command for compiling existing figures, TeXRA's assistant can write TikZ code, compile it, and visually inspect the rendered PDF.
+TeXRA's assistant can write TikZ code, compile it, and visually inspect the rendered PDF.
 
 ::: tip General media handling
 For other figure types (standard images, PDFs) and media selection in the UI, see the [Working with figures](./working-with-figures.md) guide.
@@ -70,37 +70,13 @@ Use blue for input components, green for processing steps, and red for output.
 Add a legend explaining the color scheme and improve the layout for better readability.
 ```
 
-## <wa-icon library="texra" name="file-submodule"></wa-icon> TikZ extraction
-
-TeXRA can extract TikZ figures from your LaTeX source for standalone compilation.
-
-### Compile from the Command Palette
-
-You can also extract and compile TikZ figures manually from the Command Palette:
-
-1. Open a LaTeX file containing TikZ figures.
-2. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
-3. Run **TeXRA: Compile TikZ Figures from Current File**.
-
-This wraps each TikZ figure in a standalone file, compiles it to PDF with `pdflatex`, and lets you open the result. Missing system dependencies show <wa-icon library="texra" name="warning"></wa-icon> on **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>).
-
-### In a chat
+## <wa-icon library="texra" name="file-submodule"></wa-icon> Rendering an existing figure
 
 The assistant does not have a dedicated extraction tool. To inspect a TikZ figure, it copies the `tikzpicture` environment into a standalone document, compiles it in the shell, and opens the PDF with `read_file` to attach it for a multimodal model. Request this directly in chat (for example, "render the second diagram and check the labels").
 
 ## <wa-icon library="texra" name="settings-gear"></wa-icon> Customizing TikZ processing
 
-Several configuration keys control how TeXRA processes TikZ figures. Because they are not exposed in the Settings UI, add them as flat `texra.*` keys in `<project>/.texra/config.json` (project-specific) or `~/.texra/v1/global-storage/config.json` (user-wide). All three hosts read these files; TeXRA does not read VS Code settings.
-
-### TikZ template
-
-The standalone document structure TeXRA uses for each extracted figure:
-
-```json
-"texra.latex.tikzTemplate": "\\documentclass[tikz,border=10pt]{standalone}\n\\usepackage{tikz}\n\\usepackage{pgfplots}\n\\usetikzlibrary{positioning}\n\\usetikzlibrary{patterns}\n\\usetikzlibrary{arrows.meta, shapes.geometric, matrix, calc, decorations.pathreplacing}\n\\usetikzlibrary{shapes, arrows}\n\n\\begin{document}\n{{ tikzpicture }}\n\\end{document}"
-```
-
-Customize this template to include additional packages or settings your figures need. Each `{{ tikzpicture }}` is replaced by the figure; everything else is copied as written, so macro definitions such as `\newcommand{\vect}[1]{\mathbf{#1}}` work in the preamble.
+Two configuration keys set the LaTeX search path of the compiles TeXRA runs itself, the PDF previews of an edit awaiting approval. Because they are not exposed in the Settings UI, add them as flat `texra.*` keys in `<project>/.texra/config.json` (project-specific) or `~/.texra/v1/global-storage/config.json` (user-wide). All three hosts read these files; TeXRA does not read VS Code settings.
 
 ### TikZ input directory
 
@@ -110,11 +86,11 @@ If your TikZ figures depend on custom styles or macros, specify an input directo
 "texra.latex.tikzInputDirectory": "/path/to/tikz/inputs"
 ```
 
-The directory is added to the LaTeX search path for every LaTeX compile TeXRA runs: figures, and the PDF previews of an edit awaiting approval.
+The directory is added to the LaTeX search path of those compiles. A compile the assistant runs in its shell uses the shell's own `TEXINPUTS`.
 
 ### Including project root in `TEXINPUTS`
 
-By default TeXRA adds your project root to `TEXINPUTS` for every LaTeX compile it runs, figures and edit previews alike:
+By default TeXRA adds your project root to `TEXINPUTS` for those compiles:
 
 ```json
 "texra.latex.includeWorkspaceInTexinputs": true

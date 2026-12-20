@@ -22,7 +22,7 @@ const issues = [
     title: 'Compilation errors',
     fixes: [
       'Check the LaTeX log for the error (build directory)',
-      'Verify required TikZ libraries are in the template',
+      'Verify the document loads the TikZ libraries the figure uses',
       'Ensure your distribution has the needed packages',
       'Simplify figures that may exceed compiler limits',
     ],
@@ -32,7 +32,7 @@ const issues = [
     title: 'Missing packages',
     fixes: [
       'Install packages via your LaTeX distribution manager',
-      'Add the packages to your TikZ template',
+      'Load the packages in the document’s preamble',
       'Ensure package paths are in TEXINPUTS',
     ],
   },

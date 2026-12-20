@@ -26,6 +26,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **Compile TikZ Figures from Current File is gone.** The VS Code command
+  and the `texra.latex.tikzTemplate` setting are removed: ask the assistant
+  to render a figure, which compiles it in its shell and reads the PDF.
+
 - **Fix LaTeX Compilation Errors is gone.** The VS Code command and its
   editor-title button are removed: ask the assistant to fix the file, which
   compiles and checks its own edits. SDK: `helperModel` is gone from

@@ -156,9 +156,8 @@ owner-gated.
   `packages/harness/src/tools/jsonRpc.ts`,
   `packages/texra/src/controllers/server/serve.ts` and parts of
   `packages/texra/src/telemetry/UsageLogService.ts`. `compileForDisplay`
-  (`packages/texra/src/controllers/approval/latexPreview.ts`) and
-  `compileTikzPictures` (`packages/texra/src/latex/tikzPictures.ts`) keep
-  inline channels too: both call `compileLatex2Pdf`, which logs on its
+  (`packages/texra/src/controllers/approval/latexPreview.ts`) keeps an
+  inline channel too: it calls `compileLatex2Pdf`, which logs on its
   caller's channel, and an outer aspect would move those lines.
 - **`apiKeys ?? environmentApiKeys()`** at three service-boundary sites:
   about five lines, each with a different payload shape.

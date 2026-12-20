@@ -10,13 +10,12 @@ TeXRA uses dedicated command-line utilities (`latexindent`, `tex-fmt`, `latexdif
 
 ## Overview
 
-| Task                                                                         | Underlying tool            |
-| ---------------------------------------------------------------------------- | -------------------------- |
-| <wa-icon library="texra" name="symbol-keyword"></wa-icon> Code formatting    | `latexindent` or `tex-fmt` |
-| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison    | `latexdiff`                |
-| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction      | Built-in                   |
-| <wa-icon library="texra" name="symbol-structure"></wa-icon> TikZ compilation | Built-in                   |
-| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math     | `wolframscript`            |
+| Task                                                                      | Underlying tool            |
+| ------------------------------------------------------------------------- | -------------------------- |
+| <wa-icon library="texra" name="symbol-keyword"></wa-icon> Code formatting | `latexindent` or `tex-fmt` |
+| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison | `latexdiff`                |
+| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction   | Built-in                   |
+| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math  | `wolframscript`            |
 
 All are configured from **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) or **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>), where each tool shows its status.
 
@@ -64,11 +63,11 @@ An agent opens a figure file with `read_file`, which returns it as an attachment
 
 ### TikZ figures
 
-**TeXRA: Compile TikZ Figures from Current File** wraps each `tikzpicture` of the open file in a standalone document and compiles it with `pdflatex`; in a chat, the assistant compiles a picture in the shell and reads the PDF. For a model without native PDF support, reading a PDF rasterizes it with Ghostscript plus GraphicsMagick or ImageMagick. The Plugins page does not list these; **Settings → LaTeX → Dependencies** shows a **TeX Distribution** row (`pdflatex`/`latexmk`) and an **Image Processing** row (Ghostscript + GraphicsMagick/ImageMagick), each with a setup guide when it is missing. `texra doctor` reports the compiler rows (`latexmk`, `pdflatex`) but not the image tools:
+The assistant copies a `tikzpicture` into a standalone document, compiles it in the shell and reads the PDF. For a model without native PDF support, reading a PDF rasterizes it with Ghostscript plus GraphicsMagick or ImageMagick. The Plugins page does not list these; **Settings → LaTeX → Dependencies** shows a **TeX Distribution** row (`pdflatex`/`latexmk`) and an **Image Processing** row (Ghostscript + GraphicsMagick/ImageMagick), each with a setup guide when it is missing. `texra doctor` reports the compiler rows (`latexmk`, `pdflatex`) but not the image tools:
 
 <TikzDepsHero />
 
-<p class="hero-caption">TikZ extraction requires a LaTeX compiler and, for rasterization, Ghostscript with GraphicsMagick or ImageMagick. Here <strong>Image Processing</strong> is marked <strong>Not found</strong>; select its <strong>Setup guide</strong> for installation instructions.</p>
+<p class="hero-caption">Rendering a TikZ figure requires a LaTeX compiler and, for rasterization, Ghostscript with GraphicsMagick or ImageMagick. Here <strong>Image Processing</strong> is marked <strong>Not found</strong>; select its <strong>Setup guide</strong> for installation instructions.</p>
 
 See the [TikZ figures guide](./tikz-figures.md) for workflows and the [installation guide](./installation.md) for dependency setup.
 
@@ -78,7 +77,7 @@ Agents run Wolfram Language code through `wolframscript` in the shell (`wolframs
 
 The **Wolfram Language** entry is located under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>). It requires a local [Wolfram Engine](https://www.wolfram.com/engine/) installation.
 
-For formatter paths, TikZ templates, and compile settings, see the [configuration guide](./configuration.md).
+For formatter paths and compile settings, see the [configuration guide](./configuration.md).
 
 ## Next steps
 

@@ -62,10 +62,6 @@ export const COMMAND_CATALOG = Object.freeze([
     title: 'Format Current LaTeX File',
   }),
   Object.freeze({
-    id: 'texra.compileTikzFigures',
-    title: 'Compile TikZ Figures from Current File',
-  }),
-  Object.freeze({
     id: 'texra.downloadArXivSource',
     title: 'Download arXiv Source',
   }),

@@ -171,7 +171,7 @@ Opening VS Code from a configured terminal provides the most reliable environmen
 ### TikZ and image processing errors
 
 - **Verify Ghostscript and GraphicsMagick / ImageMagick**: Rasterizing PDFs for models without native PDF support requires both tools (`gm version` or `magick --version`, and `gs --version`).
-- **Custom TikZ packages or macros**: Add custom packages to `"texra.latex.tikzTemplate"` and custom style paths to `"texra.latex.tikzInputDirectory"` in `.texra/config.json` (see [TikZ figures](./tikz-figures.md#customizing-tikz-processing)).
+- **Custom TikZ styles or macros**: Add custom style paths to `"texra.latex.tikzInputDirectory"` in `.texra/config.json` (see [TikZ figures](./tikz-figures.md#customizing-tikz-processing)).
 
 ## AI model and output issues
 

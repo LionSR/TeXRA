@@ -28,8 +28,7 @@ The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
   `latexToolchain.ts` (the one probe over the tools the
   `@texra/shared/constants/latexToolchain` catalog lists, and the tools the
   dependency banner names as missing); `latexLogging.ts` (the shared channel for
-  `formatter/` and the TikZ picture compiles; `latexdiff` callers name their
-  own with `withLogChannel`).
+  `formatter/`; `latexdiff` callers name their own with `withLogChannel`).
 - **Parsing**: `latexParsingUtils.ts` (comment stripping, the packages and
   class a file loads);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
@@ -41,7 +40,6 @@ The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
   `--flatten` fallback and the clean-up of its output, which restores
   bibliography directives and sanitizes `\DIFadd`/`\DIFdel`; it succeeds
   with the diff's path or fails with a typed error).
-- **Figures**: `tikzPictures.ts` (standalone TikZ rendering).
 - **Remote sources**: `arxivProcessor.ts` (arXiv IDs and source archives);
   `overleafProject.ts` (pure parsing and URL and credential derivation for an
   Overleaf remote; I/O-free Overleaf logic goes here) and `overleafClone.ts`

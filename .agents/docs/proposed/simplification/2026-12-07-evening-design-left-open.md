@@ -822,9 +822,6 @@ belonged to another sweep that evening.
   member the tool's `hostCapability` already gated: the members are
   optional in their services' shapes, so the checks are what the types
   require.
-- **`compileLatex2Pdf`'s `compiler` option** has one caller that names it
-  (`packages/texra/src/latex/tikzPictures.ts`): the choice follows from
-  what the caller compiles.
 - **`texraPlugin` wraps a plugin that `texraPlugins` wraps again**: the
   exported module-level plugins must be frozen where they are defined, and
   freezing twice is a no-op.

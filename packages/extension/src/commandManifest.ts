@@ -42,7 +42,6 @@ const PRESENTATION = {
     icon: '$(indent)',
     enablement: '!virtualWorkspace',
   },
-  'texra.compileTikzFigures': {},
   'texra.downloadArXivSource': {},
   'texra.execute': { palette: false },
   'texra.setApiKey': {},
