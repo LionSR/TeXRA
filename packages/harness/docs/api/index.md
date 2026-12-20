@@ -530,14 +530,14 @@ type ResumeInput = Pick<
 ## ResumeRefused
 
 A run `session.resume` will not continue, for the runtime's reason
-(`ResumeRefusal`).
+(`ResumeRejection`).
 
 ```ts
 class ResumeRefused extends Schema.TaggedError<ResumeRefused>()(
   'ResumeRefused',
   {
     runId: Schema.String,
-    reason: ResumeRefusalSchema,
+    reason: ResumeRejectionSchema,
     message: Schema.String,
   },
 )

@@ -167,8 +167,8 @@ interface LatexToolEntry {
   readonly label?: string;
   /**
    * A TeX Live Perl script, installed under `texmf-dist/scripts/<name>`: the
-   * TeX database locates it, its scripts directory joins the command PATH,
-   * and a copy without an extension on Windows runs through `perl`.
+   * TeX database locates it (`kpsewhich`), and a copy without an extension
+   * on Windows runs through `perl`.
    */
   readonly texLiveScript?: true;
   readonly health: HealthRole;

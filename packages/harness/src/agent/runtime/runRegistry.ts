@@ -44,7 +44,7 @@ import {
   runNoun,
 } from '@shared/schemas';
 import { DatabaseAggregateClosed, RunChanged } from '@shared/session/database';
-import { runActionRefusal } from '@shared/session/runActions';
+import { runActionRejection } from '@shared/session/runActions';
 import type { RunView } from '@shared/session/sessionView';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import {
@@ -367,7 +367,7 @@ export class SessionRunRegistry {
   remove(run: RunView): Effect.Effect<readonly RunId[], RequestError> {
     if (!run.actions.includes('delete'))
       return Effect.fail(
-        new Rejected({ reason: runActionRefusal(run, 'delete') }),
+        new Rejected({ reason: runActionRejection(run, 'delete') }),
       );
     const runId = run.id;
     return Effect.gen({ self: this }, function* () {

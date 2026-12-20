@@ -82,7 +82,7 @@ export function createProjectWorkbench(options: {
   const send = (message: DesktopWorkspaceRequest) =>
     postToMain({ ...message, session });
   // The editor's file I/O is a host request answered to the pane, its
-  // refusal worded as the progress view words one; closing the pane
+  // rejection worded as the progress view words one; closing the pane
   // interrupts whatever is still pending.
   const unexpected = (outcome: HostOutcome) =>
     Effect.fail(

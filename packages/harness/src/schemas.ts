@@ -10,7 +10,7 @@
  *   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
  *   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
  *   [`sessionActivity`](#sessionactivity),
- *   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
+ *   [`descendantRuns`](#descendantruns), [`runActionRejection`](#runactionrejection)).
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
  *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema),
@@ -82,7 +82,7 @@ export {
   type TranscriptView,
 } from '@shared/session/sessionView';
 // Why a run no longer takes an action its `actions` once listed.
-export { runActionRefusal } from '@shared/session/runActions';
+export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 // What a session store's reads answer with: a CLI input-history row, and the
@@ -114,7 +114,7 @@ export type {
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
   ResponseCut,
-  ResumeRefusal,
+  ResumeRejection,
   RunAction,
   RunId,
   RunIdentity,
@@ -305,7 +305,7 @@ export { entryDetail, entryLine } from '@logger/logSink';
 // words and a run end's, and the used-up plan it names, for an app that
 // words it itself.
 export {
-  describeRefusal,
+  describeRejection,
   modelFailureMessage,
   runEndErrorMessage,
   usageLimitMessage,

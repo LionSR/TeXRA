@@ -15,7 +15,7 @@ import {
   appendApprovalDiffNote,
   requestToolEditApproval,
 } from '@tools/approval/toolEditApproval';
-import { refusalResult } from '@tools/approval/refusalCopy';
+import { declineResult } from '@tools/approval/declineCopy';
 import { writeApprovedContent } from '@tools/approval/approvedWrite';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { readNormalizedFile } from '@utils/files/fsDurability';
@@ -92,7 +92,7 @@ export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
       sourceTool,
     });
     if (approval.action !== 'apply') {
-      return refusalResult('Tool edit', approval, {
+      return declineResult('Tool edit', approval, {
         rejected: `User rejected ${sourceTool} for ${displayPath}.`,
         target: `${sourceTool} for ${displayPath}.`,
       });

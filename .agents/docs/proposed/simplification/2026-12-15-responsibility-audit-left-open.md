@@ -163,7 +163,7 @@ come first.
 ### Runs, delegation and the session view
 
 19. **A failed record read becomes a rejection twice.** `deriveContinuation`
-    (`packages/harness/src/agent/storage/continuation.ts`) and `refusalFor`
+    (`packages/harness/src/agent/storage/continuation.ts`) and `rejectionFor`
     (`packages/harness/src/agent/runtime/resumeRun.ts`) both branch on
     `unusableRows`; only the first carries the cause on
     `unusableCheckpoint`. One reader needs the call on whether a resume's

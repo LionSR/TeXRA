@@ -1,6 +1,6 @@
 /**
  * The one rule for which actions a run's state licenses (`RunView.actions`),
- * and the refusal every handler words when a run no longer takes one.
+ * and the rejection every handler words when a run no longer takes one.
  */
 import {
   isLoopDriven,
@@ -103,8 +103,8 @@ const forkable = (
 ): boolean =>
   isPlainAgentIdentity(run.identity) && !run.program && run.forkPoint !== null;
 
-/** Why a run no longer takes `action`: the refusal every handler words. */
-export function runActionRefusal(
+/** Why a run no longer takes `action`: the rejection every handler words. */
+export function runActionRejection(
   run: Pick<RunView, 'holder' | 'label'>,
   action: RunAction,
 ): string {

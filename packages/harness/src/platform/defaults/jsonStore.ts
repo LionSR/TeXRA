@@ -24,7 +24,7 @@ type JsonRecord = Record<string, unknown>;
 /** The store's file could not be probed, read as a JSON object, or
  *  written; `cause` is the reason (`SyntaxError`, `TypeError`, or the Node
  *  filesystem error) and `message` is its text. */
-class JsonFileFailed extends Schema.TaggedError<JsonFileFailed>()(
+export class JsonFileFailed extends Schema.TaggedError<JsonFileFailed>()(
   'JsonFileFailed',
   { message: Schema.String, cause: Schema.Defect() },
 ) {}
@@ -184,8 +184,7 @@ export class JsonStore {
    */
   static readonly open = Effect.fn('JsonStore.open')(function* (
     filePath: string,
-    // `Error`, as `set` fails: the reason's class is not part of the surface.
-  ): Effect.fn.Return<JsonStore, Error, Path.Path> {
+  ): Effect.fn.Return<JsonStore, JsonFileFailed, Path.Path> {
     const path = yield* Path.Path;
     const storePath = path.resolve(filePath);
     // The version is taken before the read, so a write landing during it
@@ -242,7 +241,7 @@ export class JsonStore {
    * wrote nothing and read as committed until the process restarts. There is
    * one mutator: removal uses `set(key, undefined)` in this same region.
    */
-  set(key: string, value: unknown): Effect.Effect<void, Error> {
+  set(key: string, value: unknown): Effect.Effect<void, JsonFileFailed> {
     return Effect.suspend(() =>
       flush(this.filePath, key, value, this.snapshot()),
     ).pipe(

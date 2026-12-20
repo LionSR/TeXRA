@@ -43,26 +43,3 @@ git history. Every item was checked against `main` at `825b3ab`.
    protocol, so its digest and the API reports move. More than 600 lines,
    mostly in the UI and CLI. Needs the owner's go and a session that works
    on the UI and CLI.
-
-## Checked and left
-
-- **`IMAGE_LIMITS`** (`packages/llm/src/protocol.ts`): three identical
-  rows, but the table per protocol is the landed design of #15122, waiting
-  for each protocol's own numbers; collapsing it reverses that decision.
-- **Subscription plans**: already `PLAN_*` tables keyed by route.
-- **Request kinds**: each host renders them its own way; the union is the
-  contract.
-- **`RunIdentity.kind`**: every case has an owner that branches on it.
-- **`RunEnding` and `RunReport` `error?`**: a `CANCELLED` end carries a
-  failure, so the field is not implied by the outcome.
-- **`runRegistry` entries and answers**
-  (`packages/harness/src/agent/runtime/runRegistry.ts`): two maps with
-  different lifetimes.
-- **`ModelVerdict` and the picker row's `availability` with an optional
-  `unavailableReason` and `usageRoute`**
-  (`packages/harness/src/model/computeModelOptions.ts`,
-  `packages/texra/src/shared/pickerOptions.ts`): a union on the kind is
-  sound (every unavailable kind has a reason today), but it came out 51
-  lines longer with three new `/schemas` exports, to rule out states no
-  producer makes. `UNAVAILABLE_REASON_BUILDERS` keyed by the unavailable
-  kinds alone would drop the optional call for a few lines.

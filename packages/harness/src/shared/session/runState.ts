@@ -132,11 +132,8 @@ export type RunState = RunFacts & {
   /** The address of the context its model was told; `null` until a step
    *  opens it (the first, and after a view edit). */
   readonly offeredContext: string | null;
-  /** What it pinned besides: skills listed, module addresses. */
-  readonly offeredWith: Pick<
-    RowOf<'tools.offered'>['payload'],
-    'skills' | 'modules'
-  >;
+  /** The skills its latest step listed. */
+  readonly offeredSkills: RowOf<'tools.offered'>['payload']['skills'];
   /** The run's `context.blob` rows: model-facing content by address. */
   readonly contents: Readonly<Record<string, Schema.Json>>;
 };
@@ -181,7 +178,7 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   ...NO_FACTS,
   overflowCompacted: false,
   offeredTools: null,
-  offeredWith: { skills: [], modules: {} },
+  offeredSkills: [],
   offeredSystem: null,
   offeredContext: null,
   contents: {},
@@ -340,7 +337,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       Result.succeed({
         ...state,
         offeredTools: payload.tools,
-        offeredWith: Struct.pick(payload, ['skills', 'modules']),
+        offeredSkills: payload.skills,
         offeredSystem: payload.system,
         offeredContext: payload.context,
       }),

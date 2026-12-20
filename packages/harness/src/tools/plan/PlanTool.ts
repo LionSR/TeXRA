@@ -34,7 +34,7 @@ import {
   type ToolFact,
   type ToolResult,
 } from '@shared/schemas';
-import { refusalResult } from '@tools/approval/refusalCopy';
+import { declineResult } from '@tools/approval/declineCopy';
 import { backgroundScript } from '@tools/codemode/backgroundScript';
 import { defineTool } from '@tools/core/definition';
 import { MAX_TIMEOUT_MS, optionalInput } from '@tools/core/inputSchema';
@@ -229,7 +229,7 @@ const proposePlan = Effect.fn('PlanTool.proposePlan')(function* (
   yield* Effect.logInfo(`Plan approval: ${result.action}`).pipe(
     Effect.annotateLogs({ data: result }),
   );
-  return refusalResult('Plan approval', result, {
+  return declineResult('Plan approval', result, {
     rejected: 'Plan rejected: revise your approach and propose an updated plan',
   });
 }, withLogChannel(CHANNEL));

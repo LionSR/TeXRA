@@ -18,7 +18,7 @@
 import { Schema } from 'effect';
 
 import type { LaunchRefused } from '@common/errors/agentErrors';
-import { ResumeRefusalSchema } from '@shared/schemas';
+import { ResumeRejectionSchema } from '@shared/schemas';
 
 /**
  * The plugin list cannot be composed, for a defect `toolTable` refuses: an
@@ -55,12 +55,12 @@ export class RunFailure extends Schema.TaggedError<RunFailure>()('RunFailure', {
 }) {}
 
 /** A run `session.resume` will not continue, for the runtime's reason
- *  (`ResumeRefusal`). */
+ *  (`ResumeRejection`). */
 export class ResumeRefused extends Schema.TaggedError<ResumeRefused>()(
   'ResumeRefused',
   {
     runId: Schema.String,
-    reason: ResumeRefusalSchema,
+    reason: ResumeRejectionSchema,
     message: Schema.String,
   },
 ) {}

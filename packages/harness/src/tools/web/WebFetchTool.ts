@@ -48,7 +48,7 @@ const WebFetchInputSchema = Schema.Struct({
 
 type WebFetchInput = typeof WebFetchInputSchema.Type;
 
-const PRIVATE_ADDRESS_REFUSAL =
+const PRIVATE_ADDRESS_REJECTION =
   'Cannot fetch localhost or private network addresses. Provide a public URL instead.';
 
 /**
@@ -97,7 +97,7 @@ const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
       .map((entry) => (typeof entry === 'string' ? entry : entry.address));
     callback(
       resolved.some(isRestrictedIp)
-        ? new ToolError(PRIVATE_ADDRESS_REFUSAL)
+        ? new ToolError(PRIVATE_ADDRESS_REJECTION)
         : null,
       address,
       family,
@@ -125,7 +125,7 @@ const publicFetch = Effect.map(
 function assertPublicLiteral(url: URL) {
   // `URL#hostname` brackets an IPv6 literal, which `ipaddr.isValid` rejects.
   return isRestrictedIp(url.hostname.replaceAll(/^\[|\]$/g, ''))
-    ? Effect.fail(new ToolError(PRIVATE_ADDRESS_REFUSAL))
+    ? Effect.fail(new ToolError(PRIVATE_ADDRESS_REJECTION))
     : Effect.void;
 }
 

@@ -88,7 +88,7 @@ export const RequestDecisionSchema = Schema.Union([
 export type RequestDecision = typeof RequestDecisionSchema.Type;
 
 /** The cases that decline a request, whatever the provenance. */
-export type RefusalDecision = Extract<
+export type DeclineDecision = Extract<
   RequestDecision,
   { action: 'reject' | 'deny' }
 >;
@@ -130,7 +130,7 @@ export type RequestKind = RequestPayload['kind'];
  *  request takes. */
 type AnswerAction = Exclude<
   RequestDecision['action'],
-  RefusalDecision['action']
+  DeclineDecision['action']
 >;
 
 /** The actions each kind takes besides the two declines. */
@@ -161,7 +161,7 @@ export type DecisionOf<K extends RequestKind> =
           >;
         }
       : never)
-  | RefusalDecision;
+  | DeclineDecision;
 
 /**
  * Who answers a request: a person, or the run grant that answers it
