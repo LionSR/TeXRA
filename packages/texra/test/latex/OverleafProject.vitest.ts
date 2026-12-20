@@ -36,3 +36,12 @@ it('keeps a credential typed into the URL out of the remote host', () => {
     OVERLEAF_REMOTE,
   );
 });
+
+// Failure mode: a project URL on Overleaf's git host was read as a
+// self-hosted ShareLaTeX one, cloned from `/git/<id>` under a ShareLaTeX
+// token key.
+it('reads a project URL on the git host as Overleaf', () => {
+  expect(parseLatexGitUrl(`https://git.overleaf.com/project/${ID}`)).toEqual(
+    OVERLEAF_REMOTE,
+  );
+});
