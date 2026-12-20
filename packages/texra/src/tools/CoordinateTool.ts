@@ -12,6 +12,7 @@ import {
 import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
+  earliestNoteDue,
   heldRuns,
   isChildRun,
   isPlainAgentIdentity,
@@ -98,7 +99,7 @@ export const CoordinateTool = defineTool({
   hostCapability: capability,
   requiresApproval: 'inBody',
   description:
-    'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply.',
+    'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with noteDue continues by itself at that time (epoch milliseconds, as updated).',
   schema: TaskInput,
   returns: TaskResult,
   execute: (input) => call(input, TaskResult),
@@ -132,6 +133,7 @@ const summary = (run: RunView) => ({
   status: formatRunStatus(run),
   updated: run.lastTimestamp,
   acceptsMessages: acceptsFollowUp(run),
+  noteDue: earliestNoteDue(run) ?? null,
 });
 const notOpen = () =>
   new Rejected({

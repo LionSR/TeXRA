@@ -583,8 +583,7 @@ run took item 4 and the harness half of item 18, and added item 19.
   files and no component, and rewrites imports inside `schemas/`.
 - **A shared timeout field for the "integer, at least 1000 ms, at most a
   maximum" inputs** (`packages/harness/src/tools/core/inputSchema.ts`,
-  `packages/harness/src/tools/bash.ts`,
-  `packages/texra/src/tools/setup/SendToTerminalTool.ts`): the maximum
+  `packages/harness/src/tools/bash.ts`): the maximum
   differs per tool, and so does whether there is a default; a helper with
   parameters adds an element and changes what a model reads.
 - **One name for the discriminator of the command-union tools** (`command`

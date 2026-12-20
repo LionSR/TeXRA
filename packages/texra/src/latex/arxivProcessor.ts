@@ -33,11 +33,6 @@ import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import { LatexProgress } from './progress';
-import {
-  indentLatexFilesInDirectory,
-  type IndentLatexResult,
-} from './formatter/indentDirectory';
-import { resolveLatexFormatter } from './formatter/texFormatter';
 
 // Cover the entire request, including body streaming, while allowing large
 // tarballs to complete on a slow link.
@@ -100,17 +95,9 @@ const permanentFs = <T, R>(
 
 export type ArxivDownloadDestination = 'root' | 'references';
 
-/** Whether a download into `destination` is indented: never the workspace
- *  root, whose existing files the indenter would reformat. */
-export const indentsDestination = (
-  destination: ArxivDownloadDestination,
-): boolean => destination !== 'root';
-
 interface DownloadSourceOptions {
   readonly roots: WorkspaceRoots;
   readonly destination: ArxivDownloadDestination;
-  /** The caller's wish; a root download is not indented either way. */
-  readonly indent: boolean;
 }
 
 const INVALID_ARXIV_INPUT_ERROR =
@@ -118,24 +105,6 @@ const INVALID_ARXIV_INPUT_ERROR =
 
 const PDF_ONLY_SUBMISSION_ERROR =
   'This arXiv paper only has a PDF submission — no LaTeX source is available for download';
-
-/** What auto-indent did to a downloaded source, every outcome named. */
-function describeIndent(result: IndentLatexResult): string {
-  switch (result.status) {
-    case 'formatted':
-      return result.failed.length === 0
-        ? `Formatted ${result.count} LaTeX files`
-        : // One line per summary: each file's reason by its first line; the
-          // log keeps the whole message.
-          `Formatted ${result.count} LaTeX files; ${result.failed.length} could not be formatted: ${result.failed.map(({ file, reason }) => `${path.basename(file)} (${reason.split('\n', 1)[0]})`).join(', ')}`;
-    case 'disabled':
-      return 'LaTeX formatting is disabled; the source is left as downloaded';
-    case 'missing-config':
-      return `LaTeX formatting skipped: its config ${result.configPath} was not found`;
-    case 'error':
-      return `LaTeX formatting failed: ${toErrorMessage(result.error)}`;
-  }
-}
 
 const ARXIV_CHANNEL = 'arxivProcessor';
 
@@ -377,7 +346,7 @@ const extractTarFile = Effect.fn('arxivProcessor.extractTarFile')(function* (
  *  succeed with the directory it is in. */
 export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
   function* (input: string, options: DownloadSourceOptions) {
-    const { roots, destination, indent } = options;
+    const { roots, destination } = options;
     const workspaceRoot = roots.workspace;
     const progress = yield* LatexProgress;
     // Normalize input (URL or ID) to plain arXiv ID
@@ -404,25 +373,6 @@ export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
 
     if (!(yield* hasExistingSource(isRoot, paperDirFull))) {
       yield* claimDirAndPlaceSource(id, paperDirFull, isRoot);
-    }
-
-    if (indent && indentsDestination(destination)) {
-      progress('Formatting LaTeX files...', 85);
-
-      const indentResult = yield* permanentFs(
-        indentLatexFilesInDirectory(
-          workspaceRoot,
-          yield* resolveLatexFormatter(roots),
-          paperDirFull,
-        ),
-      );
-
-      // Formatting is post-processing on a source that has landed, so its
-      // failure does not fail the download; it is said, never a bare count.
-      const indented = describeIndent(indentResult);
-      if (indentResult.status !== 'formatted' || indentResult.failed.length)
-        yield* Effect.logWarning(indented);
-      progress(indented, 95);
     }
 
     progress('arXiv source downloaded successfully!', 100);

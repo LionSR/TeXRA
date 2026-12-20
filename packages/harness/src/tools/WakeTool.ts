@@ -17,6 +17,7 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 // Local imports
 import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
+import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolError, type RunId, PositiveIntSchema } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
@@ -179,6 +180,14 @@ const runWake = Effect.fn('wake.call')(function* (
   const { note, afterSeconds, at } = input;
   if ((afterSeconds == null) === (at == null))
     return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
+  // A wake starts a turn later, when nobody may be watching: a person, or
+  // the grant they gave this run's work, approves arranging one. Listing
+  // and cancelling start nothing, so they ask nobody.
+  const rejected = yield* commandApproval(call.runId, call.hook, {
+    command: `${WAKE_TOOL_NAME} ${JSON.stringify(input)}`,
+    cwd: undefined,
+  });
+  if (rejected !== undefined) return rejected;
   // The host's clock, read once: the due time is recorded with the call's
   // result.
   const now = yield* Clock.currentTimeMillis;
@@ -225,9 +234,8 @@ export const WAKE_TOOL_NAME = 'wake';
 /** The `wake` tool. */
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
-  // A wake starts a turn later, when nobody may be watching: a person, or
-  // the grant they gave this run's work, approves the call.
-  requiresApproval: true,
+  // Arranging a wake asks, in the body (`runWake`).
+  requiresApproval: 'inBody',
   returns: WakeReturnsSchema,
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 

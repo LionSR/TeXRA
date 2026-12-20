@@ -21,6 +21,7 @@ import {
   type ServiceClient,
 } from '@texra/controllers/server/client';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
+import { noteDueLabel } from '@ui/copy/queuedMessages';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
@@ -103,7 +104,9 @@ function taskLine(task: ProjectRun): string {
   // A title is a model's or a person's text: one line of it, no control
   // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
-  return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})`;
+  // After the project, so the columns a script reads stay where they were.
+  const due = noteDueLabel(task.noteDue);
+  return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})${due ? `  ${due}` : ''}`;
 }
 
 const listCommand = cliCommand('list', {

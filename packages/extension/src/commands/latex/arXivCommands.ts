@@ -17,7 +17,6 @@ import { withVSCodeProgress } from '@frontend/ui/progress';
 import { tokenCancelled } from '@frontend/vscode/vscodeEvents';
 import {
   downloadArxivSource,
-  indentsDestination,
   arxivReferencesDir,
   validateArxivId,
   type ArxivDownloadDestination,
@@ -77,14 +76,6 @@ export const downloadArXivSource: (
 
     const destination = destinationPick.value;
 
-    // Asked only where the download is indented at all.
-    const indent =
-      indentsDestination(destination) &&
-      (yield* quickPick(['Format files', 'Skip'], {
-        placeHolder: 'Format LaTeX files after download?',
-        canPickMany: false,
-      })) === 'Format files';
-
     const extractedPath = yield* withVSCodeProgress(
       {
         title: 'Downloading arXiv source…',
@@ -92,7 +83,7 @@ export const downloadArXivSource: (
       },
       (progress, token) =>
         Effect.raceFirst(
-          downloadArxivSource(arxivId, { roots, destination, indent }).pipe(
+          downloadArxivSource(arxivId, { roots, destination }).pipe(
             Effect.provideService(LatexProgress, (message, increment) =>
               progress.report({ message, increment }),
             ),
@@ -114,9 +105,7 @@ export const downloadArXivSource: (
 
     const result = yield* vscodeUi.ask(
       'info',
-      `arXiv source downloaded to ${path.basename(extractedPath.value)}${
-        indent ? ' with LaTeX files indented' : ''
-      }`,
+      `arXiv source downloaded to ${path.basename(extractedPath.value)}`,
       { items: ['Open Folder'] },
     );
 

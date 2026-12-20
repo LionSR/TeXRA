@@ -117,6 +117,9 @@ const taskSummary = {
   status: Schema.String,
   updated: Schema.Finite,
   acceptsMessages: Schema.Boolean,
+  /** When the task continues by itself: the earliest note it wrote for a
+   *  later time (`wake`), in epoch milliseconds like `updated`. */
+  noteDue: Schema.NullOr(Schema.Finite),
 };
 const paging = { total: Schema.Int, next: Schema.NullOr(Schema.Int) };
 export const ProjectExecutionsResult = Schema.Union([

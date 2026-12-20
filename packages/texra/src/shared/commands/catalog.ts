@@ -42,40 +42,12 @@ export interface CommandCatalogEntry {
  */
 export const COMMAND_CATALOG = Object.freeze([
   Object.freeze({
-    id: 'texra.createSampleProject',
-    title: 'Create Sample Project',
-  }),
-  Object.freeze({
     id: 'texra.runSetupAssistant',
     title: 'Run Setup Assistant',
   }),
   Object.freeze({
-    id: 'texra.openGettingStarted',
-    title: 'Open Getting Started Walkthrough',
-  }),
-  Object.freeze({
-    id: 'texra.cleanBuild',
-    title: 'Delete All build/ Folders in Project',
-  }),
-  Object.freeze({
     id: 'texra.cloneOverleafProject',
     title: 'Clone Overleaf/ShareLaTeX Project',
-  }),
-  Object.freeze({
-    id: 'texra.indentCurrentTeX',
-    title: 'Format Current LaTeX File',
-  }),
-  Object.freeze({
-    id: 'texra.fixCompilation',
-    title: 'Fix LaTeX Compilation Errors',
-  }),
-  Object.freeze({
-    id: 'texra.getTeXCount',
-    title: 'Count Words in Current LaTeX File',
-  }),
-  Object.freeze({
-    id: 'texra.compileTikzFigures',
-    title: 'Compile TikZ Figures from Current File',
   }),
   Object.freeze({
     id: 'texra.downloadArXivSource',

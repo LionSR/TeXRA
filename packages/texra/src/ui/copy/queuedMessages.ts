@@ -1,4 +1,11 @@
-import { formatResultCount, pluralize } from '@texra-ai/worldline/schemas';
+import {
+  earliestNoteDue,
+  formatResultCount,
+  joinFacts,
+  pluralize,
+  type RunView,
+} from '@texra-ai/worldline/schemas';
+import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 
 /** The heading over the messages waiting for the run to take them, in every
  *  host: `Queued messages (2)`. */
@@ -15,4 +22,28 @@ export function queuedMessagesCount(
   return style === 'narrow'
     ? `queued ${count}`
     : formatResultCount(count, 'queued message');
+}
+
+/**
+ * What waits on a run, as its tab or a status bar says it: the messages it
+ * has yet to read, then the earliest note it wrote itself for a later time
+ * (`note due Nov 14, 2026, 09:12 AM`), which is when it continues with
+ * nobody asking. Empty when nothing waits. The time is stated, never
+ * counted down, so the line stays true of a note that came due while no
+ * process held the run.
+ */
+/** When a run continues with nobody asking, as a list says it beside the
+ *  run; undefined when it holds no note for a later time. */
+export const noteDueLabel = (due: number | undefined): string | undefined =>
+  due === undefined ? undefined : `note due ${formatShortDateTime(due)}`;
+
+export function queuedInputLabel(
+  followUps: RunView['queuedFollowUps'],
+  style: 'long' | 'narrow' = 'long',
+): string {
+  const messages = followUps.filter(({ due }) => due === undefined).length;
+  return joinFacts([
+    messages > 0 ? queuedMessagesCount(messages, style) : undefined,
+    noteDueLabel(earliestNoteDue({ queuedFollowUps: followUps })),
+  ]);
 }

@@ -10,11 +10,10 @@ import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import { type ProcessServices } from '@texra-ai/worldline/host';
+import type { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
-import { createSampleProject } from '@commands/system/sampleProjectCommands';
-import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
@@ -23,7 +22,6 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HostFailed, NoticeLevel } from '@texra/hosts/uiHosts';
-import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
@@ -37,10 +35,6 @@ import { openFile } from './openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
-  /** The extension's id, which names its getting-started walkthrough. */
-  readonly extensionId: string;
-  /** The packaged resources the bundled sample project is copied from. */
-  readonly resourcesRoot: string;
   /** The settings view at a target (`texra.showDashboard`). */
   openSettings(
     target: SettingsTarget | undefined,
@@ -109,12 +103,10 @@ export function createExtensionHostRequests(
   const { roots } = options;
 
   /** What each getting-started action runs. */
-  const gettingStarted = (action: GettingStartedAction) => {
+  const gettingStarted = (
+    action: GettingStartedAction,
+  ): Effect.Effect<void, Error, ProcessServices | WorkspaceFs> => {
     switch (action) {
-      case 'createSampleProject':
-        return createSampleProject().pipe(
-          Effect.provideService(ResourcesRoot, options.resourcesRoot),
-        );
       case 'cloneOverleaf':
         return cloneOverleafProject();
       case 'downloadArxiv':
@@ -143,10 +135,6 @@ export function createExtensionHostRequests(
           // card's program runs, not when this table is built.
           Effect.suspend(() => options.signInSubscription(provider)),
         ),
-      openGettingStarted: runHandler(
-        'openGettingStarted',
-        openGettingStarted(options.extensionId),
-      ),
     },
     editor: {
       currentFile,

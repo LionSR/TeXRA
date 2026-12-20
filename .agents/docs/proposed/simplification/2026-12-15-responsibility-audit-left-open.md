@@ -445,11 +445,8 @@ come first.
     `packages/cli/src/chat/tui/state/subscribeApprovals.ts`) do not.
     Whether the terminal honours a choice made in a window is a product
     call.
-60. **`texra init` writes the config file itself** (`writeInitConfig`,
-    `packages/cli/src/runtime/platform/initConfig.ts`), replacing the whole
-    file, where every other setting write goes through `Settings.set` and
-    merges. The written object is part of the command's JSON result.
-    Decision: whether `--force` replaces or merges.
+60. Done: `texra init` is removed, and with it the one setting write that
+    replaced the whole config file.
 61. **`texra run --input <dir>` lists LaTeX files by its own rule**
     (`packages/texra/src/controllers/session/taskFiles.ts`): it now skips
     the directories every listing skips (`build/`, `node_modules/`) and

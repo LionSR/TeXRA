@@ -32,7 +32,7 @@ import {
   roundedContextPercent,
 } from '@ui/copy/contextGauge';
 import { isPlanRoute } from '@ui/copy/modelAccess';
-import { queuedMessagesCount } from '@ui/copy/queuedMessages';
+import { queuedInputLabel, queuedMessagesCount } from '@ui/copy/queuedMessages';
 import {
   limitingUsageWindow,
   planUsageName,
@@ -613,7 +613,7 @@ export function buildStatusBarDisplay(
       taskCostSegment(run, view),
       queuedCount > 0
         ? {
-            text: queuedMessagesCount(queuedCount, 'narrow'),
+            text: queuedInputLabel(run?.queuedFollowUps ?? [], 'narrow'),
             color: TONE_PAINT.warning.color,
             slot: 'queuedFollowUp',
           }

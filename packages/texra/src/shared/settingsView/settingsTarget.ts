@@ -40,12 +40,7 @@ export const SETTINGS_PAGE_SECTIONS = Object.freeze({
   models: Object.freeze(['subscriptions', 'keys', 'models'] as const),
   agents: Object.freeze(['skills', 'advanced'] as const),
   plugins: Object.freeze([] as const),
-  latex: Object.freeze([
-    'dependencies',
-    'compile',
-    'formatting',
-    'vscode',
-  ] as const),
+  latex: Object.freeze(['dependencies', 'compile', 'vscode'] as const),
   memory: Object.freeze([] as const),
   general: Object.freeze(['appearance', 'approval', 'privacy', 'git'] as const),
 } as const satisfies Record<SettingsTabPanelName, readonly string[]>);

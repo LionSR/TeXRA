@@ -373,12 +373,8 @@ the later sections keep their numbers.
     (`packages/texra/src/controllers/approval/latexPreview.ts`) with the
     host's open, build and show as ports. Decision: does a missing file
     fail?
-51. **The compile fixer's instruction and launch config are in the
-    extension** (`packages/extension/src/commands/latex/latexCommands.ts`):
-    `COMPILE_FIX_RULES`, `entryAgent()`, the default model and
-    `helperModel: true`, none of it VS Code's. Decision: whether the rules
-    survive the removal of prompt tutoring at all; if they do, they belong
-    beside `packages/texra/src/agent/entryAgent.ts`.
+51. Done: the compile fixer's command, its rules and the `helperModel`
+    start option it alone passed are removed.
 52. **Two launcher requests have no desktop binding.** `useCurrentFile` and
     `addOpenedFiles` are the shared window body's
     (`packages/texra/src/controllers/session/openGuiWindow.ts`), over an
@@ -438,9 +434,6 @@ the later sections keep their numbers.
   (`packages/cli/src/runtime/models/modelAccess.ts`). Only the terminal has
   a notice to word, and its sentence adds its own status words and
   recovery.
-- **`texra init`'s `.gitignore` check** (`packages/cli/src/commands/init.ts`)
-  matches exact lines where the harness has a full matcher that is not
-  exported; the cost is one redundant line.
 - **The picker's "expensive" badge reads the published price**
   (`packages/texra/src/shared/model/modelPicker.ts`), while the row's cost
   is the route's, $0 on a plan. The tooltip describes the model as
@@ -450,9 +443,6 @@ the later sections keep their numbers.
   that `readReplay`
   (`packages/harness/src/controllers/session/sessionViewLayer.ts`) checks:
   same result while the shell subscribes only to the trace's own run.
-- **The GitHub Action template's key names**
-  (`packages/cli/src/commands/installGithubAction.ts`): the action's inputs
-  are defined in its own repository.
 - **`blobAddress`** (`packages/harness/src/utils/core/idHash.ts`) is store
   vocabulary in `utils/` with four readers; moving it changes imports only.
 - **One writer for a model selection string**

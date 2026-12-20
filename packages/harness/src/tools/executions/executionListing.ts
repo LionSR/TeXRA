@@ -1,7 +1,7 @@
 /**
  * The /executions listing: every run in the session, most recent first,
- * each marked with where it stands relative to the caller and how much
- * input it has not read yet. Any listed tool-use run can be messaged
+ * each marked with where it stands relative to the caller, how much
+ * input it has not read yet and when it continues by itself. Any listed tool-use run can be messaged
  * (tmux's `list-sessions`).
  *
  * Not `listRuns` in `@agent/storage/runListing`: that is the history list, the
@@ -15,12 +15,14 @@ import { HashMap, Effect, Predicate } from 'effect';
 // Local imports
 import type { RunId } from '@shared/schemas';
 import {
+  earliestNoteDue,
   inRunTree,
   runViewOf,
   type RunView,
 } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { executed } from '@tools/core/result';
+import { formatLocalTime } from '@utils/text/stringUtils';
 
 // Local file imports
 import { formatListingLine } from '../executionFormatters';
@@ -56,9 +58,19 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
     if (inRunTree(view, run, caller)) return '(your downstream subagent)';
     return undefined;
   };
+  // A note a run wrote itself for a later time is not unread input: the
+  // run continues by itself at that time, which a caller about to message
+  // or wait for it needs to know.
   const marks = (run: RunView): string => {
-    const unread = run.queuedFollowUps.length;
-    return [relationTo(run), unread > 0 ? `unread=${unread}` : undefined]
+    const due = earliestNoteDue(run);
+    const unread = run.queuedFollowUps.filter(
+      (queued) => queued.due === undefined,
+    ).length;
+    return [
+      relationTo(run),
+      unread > 0 ? `unread=${unread}` : undefined,
+      due === undefined ? undefined : `wakes=${formatLocalTime(due)}`,
+    ]
       .filter(Predicate.isNotUndefined)
       .join('  ');
   };

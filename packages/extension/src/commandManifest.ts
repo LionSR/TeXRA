@@ -34,24 +34,8 @@ const ACTIVATED = 'texra.activated';
 /** One row per catalog command, so a new command fails the type check until
  *  it says how the manifest shows it. */
 const PRESENTATION = {
-  'texra.createSampleProject': {},
   'texra.runSetupAssistant': { icon: '$(rocket)' },
-  'texra.openGettingStarted': { icon: '$(mortar-board)' },
-  'texra.cleanBuild': { icon: '$(close-all)' },
   'texra.cloneOverleafProject': { icon: '$(repo-clone)' },
-  'texra.indentCurrentTeX': {
-    icon: '$(indent)',
-    enablement: '!virtualWorkspace',
-  },
-  'texra.fixCompilation': {
-    icon: '$(wrench)',
-    enablement: '!virtualWorkspace',
-  },
-  'texra.getTeXCount': {
-    icon: '$(symbol-number)',
-    enablement: '!virtualWorkspace',
-  },
-  'texra.compileTikzFigures': {},
   'texra.downloadArXivSource': {},
   'texra.execute': { palette: false },
   'texra.setApiKey': {},

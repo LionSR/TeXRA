@@ -38,13 +38,8 @@ import {
   setLogSink,
 } from '@texra-ai/worldline/node';
 import { decodingDefault, type StateKey } from '@texra-ai/worldline/schemas';
-import { openGettingStarted } from '@commands/system/walkthroughCommands';
-import { createSampleProjectWithoutWorkspace } from '@commands/system/sampleProjectCommands';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import {
-  executeVscodeCommand,
-  safeExecuteCommand,
-} from '@frontend/system/commandUtils';
+import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { installUnhandledRejectionSurface } from '@frontend/system/unhandledRejectionSurface';
 import { initializeLatexSupport } from '@frontend/setup';
 import { taskStatusBar } from '@frontend/statusBar/taskStatusBar';
@@ -67,10 +62,7 @@ import { createVsCodeLogSink } from '@frontend/vscode/vscodeLogSink';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostTelemetrySwitch } from '@texra/telemetry/UsageLogService';
 import { defaultNodeStorageRoot } from '@texra/platform/defaults/nodeStorage';
-import {
-  commandCatalogById,
-  type CommandId,
-} from '@texra/shared/commands/catalog';
+import type { CommandId } from '@texra/shared/commands/catalog';
 import {
   openGlobalConfig,
   openProjectRoots,
@@ -249,8 +241,8 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
 
 /**
  * The commands a window without a single folder registers, since nothing they
- * do needs a workspace: the walkthrough's credential and sample buttons work
- * before a folder is open. The full command surface is registered only on the
+ * do needs a workspace: the welcome view's credential links work before a
+ * folder is open. The full command surface is registered only on the
  * single-folder path, so these are standalone variants of its rows.
  */
 const noFolderCommands = (
@@ -258,10 +250,6 @@ const noFolderCommands = (
   roots: WorkspaceRoots,
 ) =>
   ({
-    // A first-time user without a LaTeX project can create the sample and
-    // land directly in a working workspace.
-    'texra.createSampleProject': createSampleProjectWithoutWorkspace,
-    'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
     // This window has no settings view to tell the user how the sign-in
     // ended, so the command does, in the same sentence.
     'texra.auth.chatgpt.signIn': () =>
@@ -282,46 +270,6 @@ const noFolderCommands = (
       ),
     'texra.setApiKey': setApiKeyHandler(roots),
   }) as const;
-
-/**
- * The commands that need a folder. The getting-started walkthrough's buttons
- * for them invoke one bridge command, so a no-workspace click can explain the
- * prerequisite without firing the real command's `onCommand` completion event.
- */
-type WalkthroughCommandNeedingWorkspace = Exclude<
-  CommandId,
-  keyof ReturnType<typeof noFolderCommands>
->;
-
-/** Internal command URI used by workspace-bound walkthrough links. */
-const WALKTHROUGH_WORKSPACE_ACTION_COMMAND = 'texra.walkthroughWorkspaceAction';
-
-const explainWorkspaceRequired = Effect.fn('explainWorkspaceRequired')(
-  function* () {
-    const openFolder = 'Open Folder';
-    const createSample = commandCatalogById['texra.createSampleProject'].title;
-    const choice = yield* vscodeUi.ask(
-      'info',
-      'Open a single project folder or create the sample project first.',
-      { items: [openFolder, createSample] },
-    );
-    if (choice === openFolder) {
-      yield* safeExecuteCommand('workbench.action.files.openFolder');
-    } else if (choice === createSample) {
-      yield* createSampleProjectWithoutWorkspace();
-    }
-  },
-  withLogChannel(EXTENSION_CHANNEL),
-);
-
-function registerWalkthroughWorkspaceAction(
-  context: vscode.ExtensionContext,
-  run: (command: WalkthroughCommandNeedingWorkspace) => unknown,
-): void {
-  context.subscriptions.push(
-    vscode.commands.registerCommand(WALKTHROUGH_WORKSPACE_ACTION_COMMAND, run),
-  );
-}
 
 export async function activate(context: vscode.ExtensionContext) {
   // This host's one root program, from `activate` to the last
@@ -368,7 +316,7 @@ const activateExtension = Effect.fn('activateExtension')(function* (
   if (vscode.workspace.workspaceFolders?.length !== 1) {
     // Credential-only platform. Every sign-in path stores into the shared
     // secrets file (the `Secrets` service) and the global `~/.texra` config — none of it
-    // needs a folder — so the walkthrough's credential buttons work before
+    // needs a folder — so the welcome view's credential links work before
     // one is open. Agents still require the workspace-backed platform below;
     // opening a folder reloads the window into that path (welcomeView.ts).
     const { runtime, fork, roots } = yield* initVscodePlatform(
@@ -382,9 +330,6 @@ const activateExtension = Effect.fn('activateExtension')(function* (
       fork,
       roots,
       noFolderCommands(context, roots),
-    );
-    registerWalkthroughWorkspaceAction(context, () =>
-      runtime.runPromise(explainWorkspaceRequired()),
     );
     return;
   }
@@ -511,9 +456,6 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
     roots,
   );
   yield* Deferred.succeed(settingsView, settingsViewProvider);
-  registerWalkthroughWorkspaceAction(context, (command) =>
-    vscode.commands.executeCommand(command),
-  );
   yield* registerFileDecorations;
 
   // Activation-lifetime listeners run in the activation scope, which ends

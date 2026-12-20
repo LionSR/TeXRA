@@ -10,7 +10,8 @@ import { meansAbsent, statIfPresent } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 
 import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
-import { CHANNEL } from './constants';
+
+const CHANNEL = 'Housekeeping';
 
 /** Exact suffixes after the source's stem. Backups have a variable suffix. */
 const AUX_EXTENSIONS = Object.freeze([

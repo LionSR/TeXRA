@@ -46,7 +46,11 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
     readonly command: string;
     readonly cwd: string | undefined;
   },
-): Effect.fn.Return<ToolResult | undefined, never, Approvals | Interactions> {
+): Effect.fn.Return<
+  Extract<ToolResult, { status: 'error' }> | undefined,
+  never,
+  Approvals | Interactions
+> {
   const cwd = ask.cwd?.trim();
   const decision = yield* requestApproval(
     { runId, hook },

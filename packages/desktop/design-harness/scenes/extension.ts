@@ -174,9 +174,9 @@ function sidebar(
 
 /** A first open: no sessions yet, the host's notices as the funnel and
  *  the folder leave them. */
-const LATEXINDENT: MissingTool = {
-  labels: ['latexindent'],
-  usedFor: 'format .tex files',
+const GHOSTSCRIPT: MissingTool = {
+  labels: ['gs'],
+  usedFor: 'turn PDF figures into images',
 };
 const IMAGE_TOOLS: MissingTool = {
   labels: ['GraphicsMagick', 'ImageMagick'],
@@ -185,7 +185,7 @@ const IMAGE_TOOLS: MissingTool = {
 
 function firstRun(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [LATEXINDENT],
+  missingTools: MissingTool[] = [GHOSTSCRIPT],
 ): TemplateResult {
   const view = emptyView();
   return sidebar(
@@ -209,7 +209,7 @@ const SETUP_MODELS: HostSnapshot['setup']['models'] = [
 
 function firstRunHost(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [LATEXINDENT],
+  missingTools: MissingTool[] = [GHOSTSCRIPT],
 ): HostSnapshot {
   const base = host();
   return {
@@ -656,7 +656,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // setup.
   'ext-first-run': () => firstRun('setup'),
   // Setup done, still no .tex in the folder: the project starter.
-  'ext-no-tex': () => firstRun('done', [LATEXINDENT, IMAGE_TOOLS]),
+  'ext-no-tex': () => firstRun('done', [GHOSTSCRIPT, IMAGE_TOOLS]),
   // First open without a credential: the welcome page's ways to connect.
   'ext-no-credential': () => firstRun('needs-credential'),
   // The desktop's first run: the page also offers the folders other

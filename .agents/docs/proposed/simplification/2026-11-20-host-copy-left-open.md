@@ -30,5 +30,3 @@ only what that pass left open; the rest of its text is in git history.
   (`packages/texra/src/ui/wa/actionButtons.ts`) each forward to one base
   function, but each narrows the options type (icon-only or labelled), so
   the four names are the type check.
-- **`runGuardedLatexCommand`'s `saveDocument`** varies (two commands save
-  first, two read the file on disk), so it is a real option.

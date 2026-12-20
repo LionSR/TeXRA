@@ -75,8 +75,7 @@ export const FILE_HANDLING_RULES = Object.freeze({
       'draft',
       'miscellaneous',
     ]),
-    /** Skipped by the operations that walk a whole workspace (formatting,
-     *  finding `build/` directories to clean): figures and notes are not
+    /** Skipped by formatting a whole workspace: figures and notes are not
      *  LaTeX sources to rewrite. */
     bulkOperationDirectories: Object.freeze([
       ...MANAGED_DIRECTORIES,

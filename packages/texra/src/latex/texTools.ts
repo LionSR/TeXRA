@@ -16,7 +16,6 @@ import {
   splitContentLines,
   type FileLocation,
 } from '@texra-ai/worldline/schemas';
-import { SUPPORTED_LATEX_COMPILERS } from '@texra/shared/constants/latexToolchain';
 import { runTool, type ToolMissing } from '@texra/utils/system/toolChecks';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
@@ -33,8 +32,6 @@ const LOG_TAIL_LINES = 200;
  *  type is the check. */
 interface LaTeXCompileOptions {
   readonly outputDirectory?: string;
-  /** The engine to drive: latexmk unless named. */
-  readonly compiler?: (typeof SUPPORTED_LATEX_COMPILERS)[number];
 }
 
 /**
@@ -196,7 +193,7 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   ToolMissing,
   FileSystem.FileSystem | WorkspaceFs | ChildProcessSpawner
 > {
-  const { outputDirectory, compiler = 'latexmk' } = options;
+  const { outputDirectory } = options;
   const fs = yield* FileSystem.FileSystem;
   const workspaceRoot = (yield* WorkspaceFs).root;
   const latexFile = latexLocation.absolutePath;
@@ -278,18 +275,13 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     // A missing latexmk falls back to pdflatex; a missing pdflatex is the
     // caller's `ToolMissing`. A run that did not succeed is answered by the
     // engine's log, even when latexmk's `-f` left a PDF behind.
-    const ran = yield* (
-      compiler === 'latexmk'
-        ? runEngine('latexmk', latexmkArgs).pipe(
-            Effect.catchTag('ToolMissing', () =>
-              Effect.logWarning(
-                'latexmk not found, falling back to single-pass pdflatex: ' +
-                  'bibliography, cross-references, and index may be incomplete',
-              ).pipe(Effect.andThen(pdflatex)),
-            ),
-          )
-        : pdflatex
-    ).pipe(
+    const ran = yield* runEngine('latexmk', latexmkArgs).pipe(
+      Effect.catchTag('ToolMissing', () =>
+        Effect.logWarning(
+          'latexmk not found, falling back to single-pass pdflatex: ' +
+            'bibliography, cross-references, and index may be incomplete',
+        ).pipe(Effect.andThen(pdflatex)),
+      ),
       Effect.as(true),
       Effect.catchTag('ToolRunFailed', () => Effect.succeed(false)),
     );

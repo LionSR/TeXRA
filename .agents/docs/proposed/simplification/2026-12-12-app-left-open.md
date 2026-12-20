@@ -35,12 +35,7 @@ whose text is in git history.
    those markers only drop a user's own comment. `%DIF ADD` is latexdiff's
    header and stays. Removing the two keeps such a line in the diff, a
    behaviour change for the approval preview.
-4. **"No TikZ figures found" when every figure failed.**
-   `packages/extension/src/commands/latex/figCommands.ts` reads an empty
-   list from `compileTikzPictures` as "none found", which is also what a
-   file whose figures all failed to compile returns (each failure is
-   logged at warn with its log tail). Telling the two apart needs a
-   wording decision for the failure notice.
+4. Done: the TikZ compile command it concerned is removed.
 5. **The settings view is the last webview channel on hand-written command
    messages.** Every other channel between TeXRA's own ends is
    `effect/rpc` over `packages/texra/src/shared/rpcOverMessages.ts`. The
@@ -74,17 +69,9 @@ whose text is in git history.
 - **The `host.request` switch in `openGuiWindow`** stays a switch: a
   handler map is the same cases as properties, and lifting its multi-step
   cases is single-caller extraction.
-- **`getTeXCount` succeeds with a `Result` of two strings**
-  (`packages/texra/src/latex/texcount.ts`): a tagged failure would carry
-  the same sentence and move the branch to `catchTag` in the one host
-  caller. `TeXCountStat { label }` is the extension's quick-pick item
-  shape.
 - **`DiagnosticsReadFailed.reason`** is printed, never branched on, but it
   is in the diagnostics tool's model-facing text and its producers are in
   `controllers/server/`.
-- **`extractTikzPictures` then `compileTikzPictures`** is called as one
-  pair by its one host; the suite tests the extraction alone, so merging
-  them trades an export for a test boundary.
 - **`LATEX_RECOMMENDED_SETTINGS` spells `build/`** where a build-directory
   constant exists: the catalog is browser code and the constant's module
   imports `node:path`.
@@ -101,10 +88,6 @@ whose text is in git history.
 - **The installed-plugin row in `pluginRows.ts`**: a field-by-field copy
   of the plugin listing on purpose; the listing's native entry, hooks and
   ignored files stay off the wire.
-- **`TerminalRunFailed.reason`** (`packages/texra/src/tools/setup/platform.ts`):
-  `SendToTerminalTool` branches on it, so it is a kind, not a message.
-- **`packages/texra/src/housekeeping/constants.ts`**: two lines, read by
-  both housekeeping modules, which would otherwise each spell the channel.
 - **`UsageLogService.ts` and `installId.ts`**
   (`packages/texra/src/telemetry/`): the install-id read is a separate
   state concern with its own key schema.

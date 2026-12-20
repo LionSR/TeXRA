@@ -547,6 +547,17 @@ A displayable row as read (`DisplayRowSchema`).
 type DisplayRow = typeof DisplayRowSchema.Type;
 ```
 
+## earliestNoteDue
+
+When a run continues with nobody asking: the earliest time among the
+notes it wrote itself for later (`wake`), in epoch milliseconds;
+undefined when it holds none. A time already past is a note that came
+due while no process held the run.
+
+```ts
+const earliestNoteDue: ({ queuedFollowUps, }: Pick<RunView, "queuedFollowUps">) => number | undefined
+```
+
 ## ensureError
 
 Coerce any thrown value, or the `Cause` of a failed Effect, to an Error
@@ -1656,7 +1667,7 @@ const PROJECT_STORE_FORMAT: "project-v1"
 A top-level run in the task list across projects.
 
 ```ts
-const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
+const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly noteDue: optionalKey<Int>; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
 ```
 
 ## ProposalFileFields
@@ -2509,7 +2520,7 @@ complete configuration an application host has already resolved. A host
 sends it to a service as it is.
 
 ```ts
-const StartRequestSchema: Union<readonly [Struct<{ readonly apiKeys: optional<$Record<String, String>>; readonly approval: optional<Literals<readonly ["autoApprove", "ask"]>>; readonly continues: optional<brand<String, "RunId">>; readonly externalAgent: optional<NonEmptyString>; readonly helperModel: optional<Boolean>; readonly instruction: String; readonly interactive: optional<Boolean>; readonly label: optional<String>; readonly maxCostUsd: optional<Finite>; readonly model: String; readonly runId: optional<brand<String, "RunId">>; readonly system: String; readonly title: optional<NonEmptyString>; readonly tools: optional<$Array<NonEmptyString>>; }>, Struct<{ readonly apiKeys: optional<$Record<String, String>>; readonly approval: optional<Literals<readonly ["autoApprove", "ask"]>>; readonly config: Struct<{ readonly contextFiles: withDecodingDefault<$Array<String>, never>; readonly displayInstruction: optional<String>; readonly inputFiles: withDecodingDefault<$Array<String>, never>; readonly instruction: withDecodingDefault<String, never>; readonly label: String; readonly mediaFiles: withDecodingDefault<$Array<String>, never>; readonly model: String; readonly outputSchema: optional<$Record<String, Unknown>>; readonly script: optional<Union<readonly [Struct<{ readonly code: NonEmptyString; readonly kind: Literal<"background">; readonly timeoutMs: optional<Int>; readonly title: NonEmptyString; readonly tools: $Array<NonEmptyString>; }>, Struct<{ readonly args: $Record<String, Codec<Json, Json, never, never>>; readonly kind: Literal<"program">; readonly name: NonEmptyString; }>]>>; readonly skills: optional<$Array<String>>; readonly system: withDecodingDefault<String, never>; readonly toolScope: optional<Literals<readonly ["declared", "topLevel"]>>; readonly tools: withDecodingDefault<$Array<NonEmptyString>, never>; readonly workingDirectory: optional<String>; }>; readonly continues: optional<brand<String, "RunId">>; readonly externalAgent: optional<NonEmptyString>; readonly helperModel: optional<Boolean>; readonly interactive: optional<Boolean>; readonly maxCostUsd: optional<Finite>; readonly runId: optional<brand<String, "RunId">>; readonly title: optional<NonEmptyString>; }>]>
+const StartRequestSchema: Union<readonly [Struct<{ readonly apiKeys: optional<$Record<String, String>>; readonly approval: optional<Literals<readonly ["autoApprove", "ask"]>>; readonly continues: optional<brand<String, "RunId">>; readonly externalAgent: optional<NonEmptyString>; readonly instruction: String; readonly interactive: optional<Boolean>; readonly label: optional<String>; readonly maxCostUsd: optional<Finite>; readonly model: String; readonly runId: optional<brand<String, "RunId">>; readonly system: String; readonly title: optional<NonEmptyString>; readonly tools: optional<$Array<NonEmptyString>>; }>, Struct<{ readonly apiKeys: optional<$Record<String, String>>; readonly approval: optional<Literals<readonly ["autoApprove", "ask"]>>; readonly config: Struct<{ readonly contextFiles: withDecodingDefault<$Array<String>, never>; readonly displayInstruction: optional<String>; readonly inputFiles: withDecodingDefault<$Array<String>, never>; readonly instruction: withDecodingDefault<String, never>; readonly label: String; readonly mediaFiles: withDecodingDefault<$Array<String>, never>; readonly model: String; readonly outputSchema: optional<$Record<String, Unknown>>; readonly script: optional<Union<readonly [Struct<{ readonly code: NonEmptyString; readonly kind: Literal<"background">; readonly timeoutMs: optional<Int>; readonly title: NonEmptyString; readonly tools: $Array<NonEmptyString>; }>, Struct<{ readonly args: $Record<String, Codec<Json, Json, never, never>>; readonly kind: Literal<"program">; readonly name: NonEmptyString; }>]>>; readonly skills: optional<$Array<String>>; readonly system: withDecodingDefault<String, never>; readonly toolScope: optional<Literals<readonly ["declared", "topLevel"]>>; readonly tools: withDecodingDefault<$Array<NonEmptyString>, never>; readonly workingDirectory: optional<String>; }>; readonly continues: optional<brand<String, "RunId">>; readonly externalAgent: optional<NonEmptyString>; readonly interactive: optional<Boolean>; readonly maxCostUsd: optional<Finite>; readonly runId: optional<brand<String, "RunId">>; readonly title: optional<NonEmptyString>; }>]>
 ```
 
 ## StateKey

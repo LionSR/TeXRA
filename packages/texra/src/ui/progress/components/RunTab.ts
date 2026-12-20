@@ -20,7 +20,7 @@ import {
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
-import { queuedMessagesCount } from '@ui/copy/queuedMessages';
+import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus, runStatusLook } from '@ui/copy/runStatus';
 import { designTokens } from '@ui/styles';
@@ -339,7 +339,7 @@ export class RunTab extends LitElement {
               ${
                 !projectRail && run.queuedFollowUps.length > 0
                   ? html`<span class="tab-rollup"
-                      >${queuedMessagesCount(run.queuedFollowUps.length)}</span
+                      >${queuedInputLabel(run.queuedFollowUps)}</span
                     >`
                   : nothing
               }

@@ -89,6 +89,7 @@ import {
   PAGE_ROWS,
   CARD_ROW_TYPES,
   LISTED,
+  PENDING,
   READ_INBOX,
   READ_INPUT_STATUS,
   READ_LISTING,
@@ -936,14 +937,25 @@ export const databaseLayer = (
                 (row) => row.type === 'run.start' && row.parent === null,
               );
               if (!roots.length) return [];
+              const aggregates = aggregateList(
+                roots.map((row) => row.aggregateId),
+              );
               const details = yield* exec(
                 `SELECT ${EVENT_COLUMNS} FROM ${LISTED}
                  WHERE l.aggregate IN (${AGGREGATE_LIST})
                    AND e.type IN ('run.description','run.activate','run.position','run.end')
                  ORDER BY e."commit"`,
-                [aggregateList(roots.map((row) => row.aggregateId))],
+                [aggregates],
               ).pipe(Effect.flatMap(reader.readListed));
-              return [...roots, ...details].filter(isDisplayRow);
+              // A note a run wrote itself for later is when it next
+              // continues, which the list states.
+              const pending = yield* exec(
+                `SELECT ${EVENT_COLUMNS} FROM ${PENDING}
+                 WHERE f.aggregate IN (${AGGREGATE_LIST})
+                 ORDER BY e."commit"`,
+                [aggregates],
+              ).pipe(Effect.flatMap(reader.readListed));
+              return [...roots, ...details, ...pending].filter(isDisplayRow);
             }),
           ),
         readReplay: ({ cursor, aggregates }, previous, sample) =>

@@ -117,8 +117,11 @@ export interface ServiceControl {
   readonly stop: (drain: boolean) => Effect.Effect<void>;
 }
 
-/** A project holds its lease while any run is at work. A launch counts
- * even before the view shows it. Only service.hello needs the full count. */
+/** The runs a drain waits for: those held here and not between turns. A
+ * launch counts even before the view shows it. Only service.hello needs
+ * the full count. A project's lease also counts a run waiting on a note
+ * not yet due (`openProjects`), which a drain stops: its note stays
+ * queued and is read at its next resume. */
 export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(

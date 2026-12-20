@@ -26,7 +26,6 @@ import { modelAvailabilityLabel, OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
   ONBOARDING_CHOICE_API_KEY,
   ONBOARDING_CHOICE_SKIP_LABEL,
-  ONBOARDING_OPEN_WALKTHROUGH,
   ONBOARDING_SETUP_HANDOFF,
   ONBOARDING_WAYS,
   TEXRA_TAGLINE,
@@ -320,17 +319,8 @@ export class WelcomePage extends TexraElement {
   }
 
   private renderFooter(): TemplateResult {
-    const walkthrough = renderLabeledActionButton({
-      id: 'onboardingWalkthroughButton',
-      icon: ONBOARDING_OPEN_WALKTHROUGH.icon,
-      text: ONBOARDING_OPEN_WALKTHROUGH.label,
-      kind: 'ghost',
-      className: 'is-compact',
-      onClick: () => this.onboarding('openGettingStarted'),
-    });
     if (this.host.onboarding === 'needs-credential') {
       return html`<div class="footer">
-        ${walkthrough}
         <div class="footer-end">
           <span class="caption">${ONBOARDING_WAYS}</span>
           ${renderLabeledActionButton({
@@ -343,7 +333,6 @@ export class WelcomePage extends TexraElement {
       </div>`;
     }
     return html`<div class="footer">
-      ${walkthrough}
       <div class="footer-end">
         ${renderLabeledActionButton({
           id: 'onboardingSkipSetupButton',

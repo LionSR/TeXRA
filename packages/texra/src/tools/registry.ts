@@ -59,18 +59,14 @@ import {
 } from './CoordinateTool';
 import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
-import { UnsetApiKeyTool } from './setup/UnsetApiKeyTool';
 import { InvokeCommandTool } from './setup/InvokeCommandTool';
-import { InstallVscodeExtensionTool } from './setup/InstallVscodeExtensionTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
-import { SendToTerminalTool } from './setup/SendToTerminalTool';
 import {
   SetupHost,
   SetupPlatform,
   type SetupPlatformShape,
 } from './setup/platform';
 import {
-  EDITOR_EXTENSIONS_CAPABILITY,
   EditorIntegration,
   type EditorIntegrationShape,
 } from '@texra/hosts/editorIntegration';
@@ -226,25 +222,19 @@ const setup = (
     id: 'setup',
     prompt: ({ offered }) =>
       offered.includes('coordinate') && offered.includes('script')
-        ? 'For TeXRA setup, call `await probe_environment()` in a script. Use `describeTool` for `read_config`, `update_config` and `unset_api_key`. Ask before changing settings, removing a key or installing dependencies. Verify changes and offer a first task in a project the user chooses.'
+        ? 'For TeXRA setup, call `await probe_environment()` in a script. Use `describeTool` for `read_config` and `update_config`. Ask before changing settings or installing dependencies. Verify changes and offer a first task in a project the user chooses.'
         : '',
     processLayer: Layer.mergeAll(
       Layer.succeed(SetupPlatform)(platform),
       Layer.succeed(SetupHost)(host),
       Layer.succeed(EditorIntegration)(editor),
-      serves(() => [
-        ...offeredMembers(platform),
-        ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
-      ]),
+      serves(() => offeredMembers(platform)),
     ),
     tools: [
       ProbeEnvironmentTool,
-      UnsetApiKeyTool,
       InvokeCommandTool,
-      InstallVscodeExtensionTool,
       ReadConfigTool,
       UpdateConfigTool,
-      SendToTerminalTool,
     ],
   });
 
@@ -263,8 +253,7 @@ export const texraPlugins = (host: {
   readonly name: SetupHost['Service'];
   /** The host's Comments UI behind `inline_comment`. */
   readonly inlineComments?: InlineCommentProvider;
-  /** The host's setup capabilities (VS Code's commands and terminal);
-   *  none elsewhere. */
+  /** The host's setup capabilities (VS Code's commands); none elsewhere. */
   readonly setup?: SetupPlatformShape;
   /** The host's code editor (VS Code); none elsewhere. */
   readonly editor?: EditorIntegrationShape;

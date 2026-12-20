@@ -7,7 +7,7 @@ import MockupFrame from './MockupFrame.vue';
 </script>
 
 <template>
-  <MockupFrame title="draft.tex — texra-sample">
+  <MockupFrame title="draft.tex — my-paper">
     <aside class="board">
       <div class="board-tabs">
         <span class="bt bt-on"
@@ -69,7 +69,7 @@ import MockupFrame from './MockupFrame.vue';
         </button>
       </div>
       <div class="surface">
-        <div class="cl"><span class="cmt">% sample project</span></div>
+        <div class="cl"><span class="cmt">% draft</span></div>
         <div class="cl"><span class="kw">\begin</span>{abstract}</div>
         <div class="cl indent">
           We present a novel and efficient method for the

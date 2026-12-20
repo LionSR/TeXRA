@@ -26,6 +26,76 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **Create Sample Project is gone.** The command, the bundled
+  `texra-sample` draft, the welcome view's **Start from a sample** row and
+  the **Create sample project** button of an empty project are removed.
+  Open the folder of a paper you have, or bring one in with **Import
+  Overleaf** or **Import arXiv**; the
+  [first-run guide](https://texra.ai/guide/first-run) has a six-line test
+  file.
+
+- **LaTeX formatting is gone.** **Format Current LaTeX File**, the
+  formatting step after **Download arXiv Source**, the **Formatting**
+  section of **Settings → LaTeX** and the settings `latex.formatter`,
+  `latex.latexindentConfig` and `latex.texfmtConfig` are removed, and
+  `latexindent` and Perl no longer appear as missing dependencies on first
+  use or in `texra doctor`. Format a file with your editor (LaTeX Workshop
+  runs `latexindent`), or ask the assistant to run `latexindent` or
+  `tex-fmt` in the shell. **Show criticism as editor diagnostics** moved
+  to **Settings → LaTeX → VS Code settings**.
+
+- **The setup script function `send_to_terminal` is gone.** In VS Code the
+  assistant no longer types a command into an integrated terminal. A
+  command that needs your password or an answer at a prompt (`sudo`, an
+  installer that asks to confirm) is one you run in your own terminal, as
+  in the desktop app and the terminal client; the assistant can check the
+  result afterwards.
+
+- **The setup script function `unset_api_key` is gone.** Remove a key
+  under **Settings → Models** or with **Remove API Key**, which already
+  did it.
+
+- **The Getting Started walkthrough is gone.** The VS Code walkthrough,
+  **Open Getting Started Walkthrough** and the welcome page's **Open
+  walkthrough** button are removed. The welcome page and **Run Setup
+  Assistant** are the one way in.
+
+- **`texra init` is gone.** `.texra/config.json` is a file you write
+  yourself or ask the assistant to write; the
+  [CLI guide](https://texra.ai/guide/texra-cli) lists its keys. `texra
+  config` and `/config` change the settings the configuration view shows.
+
+- **`texra install-github-action` is gone.** Add the code-review workflow
+  from the [code review guide](https://texra.ai/guide/code-review), which now shows
+  the file, or ask the assistant in that repository to add it and open the
+  pull request. SDK: `@texra-ai/worldline/node` no longer exports
+  `currentBranch`, `isGitRepository`, `localBranchExists`,
+  `originDefaultBranch`, `originUrl` and `repositoryRoot`.
+
+- **The setup script function `install_vscode_extension` is gone.**
+  Install LaTeX Workshop or the Lean 4 extension from **Settings → LaTeX**
+  or the plugin's card under **Settings → Plugins**, which already offered
+  it.
+
+- **Compile TikZ Figures from Current File is gone.** The VS Code command
+  and the `texra.latex.tikzTemplate` setting are removed: ask the assistant
+  to render a figure, which compiles it in its shell and reads the PDF.
+
+- **Fix LaTeX Compilation Errors is gone.** The VS Code command and its
+  editor-title button are removed: ask the assistant to fix the file, which
+  compiles and checks its own edits. SDK: `helperModel` is gone from
+  `StartOptionsSchema`; a start runs on the model its config names.
+
+- **Delete All build/ Folders in Project is gone.** The VS Code command is
+  removed. Delete a `build/` folder in the file explorer, ask the assistant
+  to, or use LaTeX Workshop's **Clean up auxiliary files**.
+
+- **Count Words in Current LaTeX File is gone.** The VS Code command and
+  the TeXcount row under Settings → LaTeX → Dependencies are removed, and
+  setup no longer asks you to install `texcount`. Ask the assistant for a
+  word count (it runs `texcount` in its shell when it is installed), or use
+  LaTeX Workshop's own word count.
+
 - **The bundled `arxiv` and `github` skills are gone.** The assistant still
   finds papers on the web and in your Zotero library, and can still run
   `gh` in its shell when you ask; it just no longer carries step-by-step
@@ -318,6 +388,55 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   connection speaks only LSP `Content-Length` framing.
 
 ### Features
+
+- **The assistant comes back on its own, with no window open.** When a
+  result will exist only later (a job running elsewhere, a reply you are
+  waiting for, a deadline you named), the assistant now arranges to be
+  continued at that time and says when, instead of waiting to be asked
+  again. On macOS and Linux, a conversation that asked to be continued
+  later (the `wake` tool) keeps its project open in the background service
+  until the note is due, so the turn runs at its time after you close the
+  window or leave the terminal. A
+  wake-up that comes due while the service is not running, or on Windows
+  with no window open, is still read late, when you next continue the
+  conversation.
+
+- **`texra tasks list` says when a task will continue by itself.** A task
+  that holds a note for a later time ends its row with
+  `note due <date and time>`, in projects that are not open too; `/tasks`
+  shows the same beside the status, and the JSON rows gain `noteDue`
+  (epoch milliseconds).
+
+- **The assistant keeps its notes current.** It is now told to write down
+  what a later conversation would otherwise have to find out again (a
+  decision and its reason, a convention, where something is kept, what was
+  tried and failed) and to correct a note it finds to be wrong, where it
+  used to be told only that the notes exist.
+
+- **The assistant lists and cancels its own wake-ups without asking.**
+  Only arranging a wake-up asks for approval, because only that starts a
+  turn later. Listing the pending ones and cancelling one that is no
+  longer needed used to ask too, which left a turn nobody was watching
+  blocked on a question.
+
+- **A wake-up arranged before a restart still happens.** Opening a project
+  (in the background service, or in a window that runs its own tasks)
+  continues each conversation that is waiting for a note it wrote for a
+  time still ahead, so the turn runs when the note is due. It used to wait
+  until you sent that conversation a message. Opening starts no turn: a
+  note already overdue, and a turn that was interrupted, still wait for
+  you.
+
+- **Other agents and Coordinator see when a task will continue by
+  itself.** `executions` marks a run holding a note for a later time with
+  `wakes=<time>` and no longer counts the note as unread input, and
+  `coordinate` and `project_executions` report it as `noteDue`, so an agent
+  about to message or wait for a task knows it will come back.
+
+- **A conversation says when it will continue by itself.** A conversation
+  holding a note it wrote for a later time shows `note due <date and time>`
+  on its tab in the desktop app and VS Code and in the terminal's status
+  bar, where it used to read as one more queued message.
 
 - **Desktop Activity shows the plan, subagents and scripts together.**
   Open **Activity** in the top right of a conversation to see the plan,

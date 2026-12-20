@@ -11,17 +11,8 @@ import {
   type WorkspaceFs,
 } from '@texra-ai/worldline/plugins';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
-import { confirmCleanBuild } from '@commands/housekeeping/cleanCommands';
-import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
-import {
-  handleIndentCurrentTeX,
-  handleFixCompilation,
-  handleGetTeXCount,
-} from '@commands/latex/latexCommands';
-import { handleCompileTikzFigures } from '@commands/latex/figCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
-import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
@@ -180,19 +171,11 @@ export function registerCommands(
     // New Task is the header's "+": the New-task state into view with the
     // launcher's selections as they are.
     'texra.showMainView': () => progressViewProvider.showLauncher(),
-    'texra.cleanBuild': () => confirmCleanBuild,
     'texra.auth.chatgpt.signIn': () =>
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
-    'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
-    'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
-    'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),
-    'texra.fixCompilation': () =>
-      handleFixCompilation(roots, progressViewProvider.window.runValidated),
-    'texra.getTeXCount': () => handleGetTeXCount(roots),
-    'texra.compileTikzFigures': () => handleCompileTikzFigures(roots),
     'texra.cloneOverleafProject': () => cloneOverleafProject(),
     'texra.removeApiKey': () => removeApiKey(roots),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),

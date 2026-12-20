@@ -79,12 +79,10 @@ const SETTINGS_TAB_METADATA: {
     group: 'Tools',
     icon: 'file-code',
     label: 'LaTeX',
-    description:
-      'Check dependencies and tune compile, diff, and formatting behavior.',
+    description: 'Check dependencies and tune compile and diff behavior.',
     sections: {
       dependencies: 'Dependencies',
       compile: 'Compile & diff',
-      formatting: 'Formatting',
       vscode: 'VS Code settings',
     },
   },

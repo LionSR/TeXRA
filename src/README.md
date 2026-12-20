@@ -45,7 +45,7 @@ CLI surfaces, and ships in nothing.
 | `platform/`     | Node defaults for host services (`defaults/`)                                                                                                                                              |
 | `utils/`        | App leaf helpers: pasted images (`files/`), binary lookup, tool checks and the update check (`system/`)                                                                                    |
 | `hosts/`        | UI host descriptors shared by the three hosts                                                                                                                                              |
-| `housekeeping/` | Workspace cleanup                                                                                                                                                                          |
+| `housekeeping/` | A LaTeX build's files                                                                                                                                                                      |
 | `telemetry/`    | Usage-log reporting                                                                                                                                                                        |
 | `types/`        | Ambient declarations                                                                                                                                                                       |
 

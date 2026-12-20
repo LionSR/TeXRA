@@ -114,9 +114,6 @@ the audit that found it.
   read.
 - **`texra models show|enable|disable` each describe their `id`** in their
   own words: each names the list its ids come from, which differ.
-- **`texra install-github-action` prints text whatever `--output-format`
-  says**: a guided workflow with no result record; a JSON shape for it
-  would be a new contract.
 - **`configureAnsi`**
   (`packages/cli/src/chat/tui/render/ansiMarkdown.ts`): a deep module whose
   split risks the golden frames for no element saved.

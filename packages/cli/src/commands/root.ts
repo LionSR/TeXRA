@@ -38,8 +38,6 @@ import { cloneCommand } from './clone';
 import { configCommand } from './config';
 import { doctorCommand } from './doctor';
 import { historyCommand } from './history';
-import { initCommand } from './init';
-import { installGithubActionCommand } from './installGithubAction';
 import { modelsCommand } from './models';
 import { pluginCommand } from './plugin';
 import { resumeCommand } from './resume';
@@ -73,11 +71,6 @@ const EXAMPLES = [
   [
     'texra plugin install github.com/<owner>/<repo>',
     'install a Claude Code or Codex plugin for its skills',
-  ],
-  ['texra init', 'save project defaults to .texra/config.json'],
-  [
-    'texra install-github-action',
-    'add the TeXRA code-review workflow and open a PR',
   ],
   ['texra doctor', 'check your environment and configuration'],
 ] as const;
@@ -133,9 +126,7 @@ const rootCommand = Command.make('texra', ROOT_CONFIG, startChatOrHelp).pipe(
     serveCommand,
     serviceCommand,
     tasksCommand,
-    initCommand,
     configCommand,
-    installGithubActionCommand,
     historyCommand,
     skillsCommand,
     pluginCommand,

@@ -9,8 +9,7 @@
  *
  * Owner by key: the CLI's startup rows (`model`, `chat`, `run`,
  * `outputFormat`), the bibliography
- * (`bib.*`), LaTeX (`latex.*`, the formatter), inline criticism and
- * telemetry.
+ * (`bib.*`), LaTeX (`latex.*`), inline criticism and telemetry.
  */
 
 // Third-party imports
@@ -36,19 +35,6 @@ import {
   type TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
 import type { SettingsViewSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
-
-/** Standalone preamble used when extracting a TikZ figure for compilation. */
-const DEFAULT_TIKZ_TEMPLATE =
-  '\\documentclass[tikz,border=10pt]{standalone}\n' +
-  '\\usepackage{tikz}\n' +
-  '\\usepackage{pgfplots}\n' +
-  '\\usetikzlibrary{positioning}\n' +
-  '\\usetikzlibrary{patterns}\n' +
-  '\\usetikzlibrary{arrows.meta, shapes.geometric, matrix, calc, decorations.pathreplacing}\n' +
-  '\\usetikzlibrary{shapes, arrows}\n\n' +
-  '\\begin{document}\n' +
-  '{{ tikzpicture }}\n' +
-  '\\end{document}';
 
 // The terminal client's own `.texra/config.json` rows (`model`, `chat`,
 // `run`, `outputFormat`): which model a command starts with, and how it
@@ -107,29 +93,13 @@ export const BIB_DEFAULT_PATH_SETTING = Object.freeze({
     'Default .bib file path for citation search (supports Zotero auto-export).',
 } as const satisfies SettingRow<string>);
 
-export const LATEXINDENT_CONFIG_SETTING = Object.freeze({
-  key: 'latex.latexindentConfig',
-  slot: 'config',
-  schema: decodingDefault(Schema.String, ''),
-  title: 'latexindent configuration file',
-  description: 'Optional config file path passed to latexindent.',
-} as const satisfies SettingRow<string>);
-
-export const TEXFMT_CONFIG_SETTING = Object.freeze({
-  key: 'latex.texfmtConfig',
-  slot: 'config',
-  schema: decodingDefault(Schema.String, ''),
-  title: 'tex-fmt configuration file',
-  description: 'Optional config file path passed to tex-fmt.',
-} as const satisfies SettingRow<string>);
-
 export const TIKZ_INPUT_DIRECTORY_SETTING = Object.freeze({
   key: 'latex.tikzInputDirectory',
   slot: 'config',
   schema: decodingDefault(Schema.String, ''),
   title: 'TikZ input directory',
   description:
-    'Extra absolute directory added to TEXINPUTS for every LaTeX compile TeXRA runs: TikZ figures and edit-approval PDF previews.',
+    'Extra absolute directory added to TEXINPUTS for the LaTeX compiles TeXRA runs: the PDF previews of an edit awaiting approval.',
 } as const satisfies SettingRow<string>);
 
 export const INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING = Object.freeze({
@@ -138,17 +108,8 @@ export const INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING = Object.freeze({
   schema: decodingDefault(Schema.Boolean, true),
   title: 'Project root in TEXINPUTS',
   description:
-    'Include the project root in TEXINPUTS for every LaTeX compile TeXRA runs: TikZ figures and edit-approval PDF previews.',
+    'Include the project root in TEXINPUTS for the LaTeX compiles TeXRA runs: the PDF previews of an edit awaiting approval.',
 } as const satisfies SettingRow<boolean>);
-
-export const TIKZ_TEMPLATE_SETTING = Object.freeze({
-  key: 'latex.tikzTemplate',
-  slot: 'config',
-  schema: decodingDefault(Schema.String, DEFAULT_TIKZ_TEMPLATE),
-  title: 'TikZ template',
-  description:
-    'Standalone LaTeX template used when extracting and compiling TikZ figures.',
-} as const satisfies SettingRow<string>);
 
 /**
  * What each field of a usage record is, in the words every surface uses, in
@@ -202,30 +163,6 @@ export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   surfaces: Object.freeze({ settingsView: 'telemetry' }),
 } as const satisfies TexraSettingRow<boolean>);
 
-/** The formatters the LaTeX formatter setting selects, or none. */
-const LatexFormatterSchema = Schema.Literals([
-  'latexindent',
-  'tex-fmt',
-  'none',
-]);
-
-export const LATEX_FORMATTER_SETTING = Object.freeze({
-  key: 'latex.formatter',
-  schema: decodingDefault(LatexFormatterSchema, 'latexindent'),
-  title: 'LaTeX formatter',
-  description: 'Which formatter to run when formatting LaTeX source.',
-  slot: 'workspaceState',
-  choices: Object.freeze({
-    latexindent: Object.freeze({ description: 'Needs Perl.' }),
-    'tex-fmt': Object.freeze({ description: 'A standalone Rust binary.' }),
-    none: Object.freeze({
-      label: 'None',
-      description: 'Leaves formatting unchanged.',
-    }),
-  }),
-  surfaces: Object.freeze({ settingsView: 'latex' }),
-} as const satisfies TexraSettingRow<typeof LatexFormatterSchema.Type>);
-
 /**
  * Editor squiggles and Problems-panel entries exist only in VS Code. The
  * shared LaTeX snapshot reads the row on every host; the desktop LaTeX page
@@ -258,17 +195,13 @@ const TEXRA_UNSHOWN_ROWS: readonly SettingRow[] = [
   CLI_RUN_SETTING,
   CLI_OUTPUT_FORMAT_SETTING,
   BIB_DEFAULT_PATH_SETTING,
-  LATEXINDENT_CONFIG_SETTING,
-  TEXFMT_CONFIG_SETTING,
   TIKZ_INPUT_DIRECTORY_SETTING,
   INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
-  TIKZ_TEMPLATE_SETTING,
 ];
 
 /** TeXRA's rows a TeXRA UI shows, its plugins' last, in catalog order. */
 const TEXRA_PLACED_ROWS: readonly TexraSettingRow[] = [
   TELEMETRY_ENABLED_SETTING,
-  LATEX_FORMATTER_SETTING,
   INLINE_CRITICISM_SETTING,
   ...LATEXDIFF_SETTINGS,
 ];

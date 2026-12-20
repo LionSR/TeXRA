@@ -3,16 +3,10 @@ import * as vscode from 'vscode';
 
 import type { ScopedFork } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import type { CommandId } from '@texra/shared/commands/catalog';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
-import {
-  GETTING_STARTED_ACTION_PRESENTATION,
-  ONBOARDING_OPEN_WALKTHROUGH,
-  TEXRA_TAGLINE,
-  WELCOME_TITLE,
-} from '@ui/copy/onboarding';
+import { TEXRA_TAGLINE, WELCOME_TITLE } from '@ui/copy/onboarding';
 import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 
 /**
@@ -35,8 +29,6 @@ class WelcomeWebviewProvider implements vscode.WebviewViewProvider {
 function renderWelcomeHtml(): string {
   const openFolder = 'command:workbench.action.files.openFolder';
   const cloneRepo = 'command:git.clone';
-  const createSample = `command:${'texra.createSampleProject' satisfies CommandId}`;
-  const openWalkthrough = `command:${'texra.openGettingStarted' satisfies CommandId}`;
 
   return /* html */ `
 <!DOCTYPE html>
@@ -162,13 +154,6 @@ function renderWelcomeHtml(): string {
       </div>
       <div class="row">
         <span class="row-text">
-          <span class="row-name">Start from a sample</span>
-          <span class="row-detail">A short paper to try TeXRA on</span>
-        </span>
-        <a class="button secondary" href="${createSample}">${GETTING_STARTED_ACTION_PRESENTATION.createSampleProject.label}</a>
-      </div>
-      <div class="row">
-        <span class="row-text">
           <span class="row-name">Clone a repository</span>
         </span>
         <a class="button secondary" href="${cloneRepo}">Clone</a>
@@ -184,7 +169,6 @@ function renderWelcomeHtml(): string {
     </section>
   </div>
   <div class="footer">
-    <a href="${openWalkthrough}">${ONBOARDING_OPEN_WALKTHROUGH.label}</a>
     <a href="${TEXRA_SITE_URL}">Read docs</a>
   </div>
 </body>

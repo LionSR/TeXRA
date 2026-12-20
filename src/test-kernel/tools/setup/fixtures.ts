@@ -6,7 +6,6 @@ import {
   SetupHost,
   SetupPlatform,
   type SetupPlatformShape,
-  type TerminalRunResult,
 } from '@texra/tools/setup/platform';
 
 /** `layer` with the setup plugin's services over `platform` (none of its
@@ -36,13 +35,5 @@ export function createFakeSetupPlatform(
       invoke: () => Effect.void,
       ...overrides.commands,
     },
-    terminal:
-      overrides.terminal ??
-      ((): Effect.Effect<TerminalRunResult> =>
-        Effect.succeed({
-          exitCode: undefined,
-          output: '',
-          timedOut: false,
-        })),
   };
 }

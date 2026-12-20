@@ -870,12 +870,15 @@ function applyRunEvent(
     case 'followup.consumed': {
       const queue = (work.queue ??= new Map());
       const { followUpId } = event;
-      if (event.type === 'followup.queued')
+      if (event.type === 'followup.queued') {
+        const { content } = event;
         queue.set(followUpId, {
           followUpId,
-          text: followUpDisplay(event.content),
+          text: followUpDisplay(content),
+          ...('text' in content &&
+            content.from.kind === 'self' && { due: content.from.due }),
         });
-      else queue.delete(followUpId);
+      } else queue.delete(followUpId);
       (u.queues ??= new Map()).set(work, queue);
       return run;
     }

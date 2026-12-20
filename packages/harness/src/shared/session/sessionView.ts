@@ -56,10 +56,28 @@ const TranscriptViewSchema = Schema.Struct({
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
 
 /** A run's queued follow-ups as a composer lists them (`followUpDisplay`):
- *  a set keyed by `followUpId`, queued, unconsumed, in order. */
+ *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
+ *  note the run wrote itself for a later time (the `wake` tool): the time,
+ *  in epoch milliseconds, from which the run reads it. Every other entry
+ *  is read at the run's next step. */
 const QueuedFollowUpsSchema = Schema.Array(
-  Schema.Struct({ followUpId: Schema.String, text: Schema.String }),
+  Schema.Struct({
+    followUpId: Schema.String,
+    text: Schema.String,
+    due: Schema.optionalKey(Schema.Int),
+  }),
 );
+
+/** When a run continues with nobody asking: the earliest time among the
+ *  notes it wrote itself for later (`wake`), in epoch milliseconds;
+ *  undefined when it holds none. A time already past is a note that came
+ *  due while no process held the run. */
+export const earliestNoteDue = ({
+  queuedFollowUps,
+}: Pick<RunView, 'queuedFollowUps'>): number | undefined => {
+  const dues = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  return dues.length > 0 ? Math.min(...dues) : undefined;
+};
 
 /** A task summary. A live text fragment leaves it in place. */
 const RunViewSchema = Schema.Struct({
@@ -303,6 +321,9 @@ export const ProjectRunSchema = Schema.Struct({
   launchedAt: RunViewSchema.fields.launchedAt,
   /** This process holds the run, including while it waits for a message. */
   live: Schema.Boolean,
+  /** When the task continues with nobody asking (`earliestNoteDue`), in
+   *  epoch milliseconds; absent when it holds no note for a later time. */
+  noteDue: Schema.optionalKey(Schema.Int),
 });
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;

@@ -9,63 +9,10 @@
  */
 
 // Third-party imports
-import { Context, type Effect, Schema } from 'effect';
+import { Context, type Effect } from 'effect';
 
 // Local imports
 import type { HostFailed } from '@texra/hosts/uiHosts';
-
-export interface TerminalRunRequest {
-  name: string;
-  command: string;
-  /** Hard cap on how long to wait for captured execution. */
-  timeoutMs: number;
-}
-
-/** How many characters of a terminal run's output a host keeps: its tail. */
-export const TERMINAL_OUTPUT_MAX_CHARS = 12_000;
-
-export interface TerminalRunResult {
-  /** Undefined when the host cannot observe the command exit code. */
-  exitCode: number | undefined;
-  /** ANSI-stripped, length-capped tail of command output when available. */
-  output: string;
-  /**
-   * Why the output could not be captured, in whole or in part; absent when
-   * `output` is everything the command printed (up to the cap). `output` then
-   * holds whatever was read before the loss, which may be nothing.
-   */
-  outputLost?: string;
-  timedOut: boolean;
-}
-
-/**
- * Why an integrated-terminal run never produced a result.
- *
- * Read off what the one implementation
- * (`packages/extension/src/frontend/setupTerminalRunner.ts`) can raise:
- * the host refusing to open or reveal a terminal, and the shell execution
- * itself faulting once a terminal exists. Neither a non-zero exit code nor
- * a timeout is a failure — both are reported in {@link TerminalRunResult}.
- */
-const TerminalRunFailureReasonSchema = Schema.Literals([
-  'terminal-unavailable',
-  'execution-failed',
-]);
-
-/**
- * The one failure of a terminal run. Callers match the tag and read
- * `reason` instead of a message, so "this host would not give us a
- * terminal" and "the command's shell execution faulted" stay
- * distinguishable at the call site.
- */
-export class TerminalRunFailed extends Schema.TaggedError<TerminalRunFailed>()(
-  'TerminalRunFailed',
-  {
-    reason: TerminalRunFailureReasonSchema,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
 
 /**
  * Per-command surface. The member is an `Effect`: a command the host
@@ -86,22 +33,6 @@ interface SetupCommandAdapter {
 export interface SetupPlatformShape {
   /** VS Code-only command invocation. */
   commands?: SetupCommandAdapter;
-  /**
-   * VS Code integrated-terminal execution: the surface the setup agent uses
-   * for commands the captured-stdio `bash` tool cannot handle (`sudo`
-   * password prompts, other interactive TTY prompts, anything the user must
-   * type into). An implementation should prefer VS Code's stable
-   * `Terminal.shellIntegration` API (since 1.93) so the agent reads back an
-   * exit code and output; without it the run may answer an `undefined` exit
-   * code and empty output, which the caller treats as "user interrupted".
-   *
-   * The member is an `Effect`: a host fault reaches the setup tool as
-   * {@link TerminalRunFailed} rather than as `unknown`, and interrupting the
-   * fiber abandons the wait instead of holding it open.
-   */
-  terminal?: (
-    request: TerminalRunRequest,
-  ) => Effect.Effect<TerminalRunResult, TerminalRunFailed>;
 }
 
 /**

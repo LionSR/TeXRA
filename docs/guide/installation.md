@@ -6,7 +6,7 @@ import InstallTroubleshootCards from '../.vitepress/components/InstallTroublesho
 
 # Installation guide
 
-Install TeXRA as a standalone [Desktop App](./desktop.md), a VS Code extension, or a terminal CLI. Chat, coding, and Lean tasks need only an API key or provider subscription; local LaTeX tools are needed for compiling PDFs, generating diffs, and formatting `.tex` files.
+Install TeXRA as a standalone [Desktop App](./desktop.md), a VS Code extension, or a terminal CLI. Chat, coding, and Lean tasks need only an API key or provider subscription; local LaTeX tools are needed for compiling PDFs and generating diffs.
 
 ## System requirements
 
@@ -80,20 +80,20 @@ To install from a release `.vsix` archive (`texra-<version>.vsix`), right-click 
 
 ## Installing system dependencies
 
-For compiling and diffing LaTeX documents, you need a local **LaTeX distribution** (optional if you only use TeXRA for chat, code, or Lean). Perl (for `latexdiff` and `latexindent`), GraphicsMagick/ImageMagick, and Ghostscript add optional features:
+For compiling and diffing LaTeX documents, you need a local **LaTeX distribution** (optional if you only use TeXRA for chat, code, or Lean). Perl (for `latexdiff`), GraphicsMagick/ImageMagick, and Ghostscript add optional features:
 
 <FeatureCards
   min="220px"
   :cards="[
     { icon: 'file-code', title: 'LaTeX distribution', tag: 'For LaTeX', tagVariant: 'accent', desc: 'Required for compiling and rendering .tex; optional for chat, code, or Lean.', chips: [{ text: 'MiKTeX / TeX Live', variant: 'neutral' }] },
-    { icon: 'diff-multiple', title: 'Perl', tag: 'Optional', tagVariant: 'neutral', desc: 'Required by the latexindent and latexdiff scripts.', chips: [{ text: 'auto-format', variant: 'info' }, { text: 'latexdiff', variant: 'info' }] },
+    { icon: 'diff-multiple', title: 'Perl', tag: 'Optional', tagVariant: 'neutral', desc: 'Required by the latexdiff script.', chips: [{ text: 'latexdiff', variant: 'info' }] },
     { icon: 'image', title: 'GraphicsMagick / ImageMagick', tag: 'Optional', tagVariant: 'neutral', desc: 'Figure and image processing.', chips: [{ text: 'figures', variant: 'info' }] },
     { icon: 'file-pdf', title: 'Ghostscript', tag: 'Optional', tagVariant: 'neutral', desc: 'Rasterizes PDF figures for the image tools above.', chips: [{ text: 'figures', variant: 'info' }] }
   ]"
 />
 
 ::: tip Check what's detected with `texra doctor`
-Run `texra doctor` to inspect what TeXRA detected: Node.js, project folder and packaged resources, available models, usage logging, the LaTeX toolchain (`latexmk`, `pdflatex`, `xelatex`, `lualatex`, `bibtex`, `biber`, `latexdiff`, `latexindent`), and the project config file. Optional image tools (GraphicsMagick/ImageMagick and Ghostscript) are checked on demand when a figure tool runs.
+Run `texra doctor` to inspect what TeXRA detected: Node.js, project folder and packaged resources, available models, usage logging, the LaTeX toolchain (`latexmk`, `pdflatex`, `xelatex`, `lualatex`, `bibtex`, `biber`, `latexdiff`), and the project config file. Optional image tools (GraphicsMagick/ImageMagick and Ghostscript) are checked on demand when a figure tool runs.
 :::
 
 <DoctorReportCard />
@@ -174,12 +174,12 @@ pdflatex --version
 ### Perl
 
 ::: info OPTIONAL
-`latexindent` and `latexdiff` are Perl scripts and require Perl. You only need Perl if you use auto-formatting or `latexdiff`. Perl is included with macOS and TeX Live and is present on most Linux installations, but it is **not** included with MiKTeX or minimal/container Linux images. Verify availability with `perl --version`.
+`latexdiff` is a Perl script and requires Perl. You only need Perl if you use `latexdiff`. Perl is included with macOS and TeX Live and is present on most Linux installations, but it is **not** included with MiKTeX or minimal/container Linux images. Verify availability with `perl --version`.
 :::
 
 #### Windows
 
-TeX Live for Windows includes Perl, so `latexindent` and `latexdiff` work with no additional setup. **MiKTeX does not bundle Perl.** If you installed MiKTeX (the option recommended above for beginners), install Perl separately:
+TeX Live for Windows includes Perl, so `latexdiff` works with no additional setup. **MiKTeX does not bundle Perl.** If you installed MiKTeX (the option recommended above for beginners), install Perl separately:
 
 1. Download [Strawberry Perl](https://strawberryperl.com/)
 2. Run the installer, which adds Perl to your PATH
@@ -189,7 +189,7 @@ TeX Live for Windows includes Perl, so `latexindent` and `latexdiff` work with n
 perl --version
 ```
 
-If you skip this on MiKTeX, TeXRA still compiles documents; only auto-formatting and `latexdiff` are unavailable. The Setup Assistant detects the missing dependency and links to the same download.
+If you skip this on MiKTeX, TeXRA still compiles documents; only `latexdiff` is unavailable. The Setup Assistant detects the missing dependency and links to the same download.
 
 #### macOS
 
@@ -318,7 +318,7 @@ See the [TeXRA CLI guide](./texra-cli.md) for provider keys, subscriptions, and 
 
 ## Verifying and troubleshooting installation
 
-Run `texra doctor` in the terminal, or open the TeXRA view in VS Code and run `TeXRA: Format Current LaTeX File` from the Command Palette on a `.tex` document. If a dependency is missing, TeXRA names the required tool in the error message.
+Run `texra doctor` in the terminal, or open **Settings → LaTeX → Dependencies**. Each missing dependency is named with how to install it.
 
 <InstallTroubleshootCards />
 

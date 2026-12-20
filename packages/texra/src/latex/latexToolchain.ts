@@ -62,8 +62,8 @@ export const latexToolchainHealth = Effect.fn('latex.latexToolchainHealth')(
 );
 
 /**
- * The tools TeXRA's features need that this machine lacks (latexindent,
- * Perl, Ghostscript, GraphicsMagick or ImageMagick), as the dependency
+ * The tools TeXRA's features need that this machine lacks (Ghostscript,
+ * GraphicsMagick or ImageMagick), as the dependency
  * banner lists them. Every probe answers `false` rather than failing, so
  * this has no failure of its own to mask; the banner is what tells the user.
  */

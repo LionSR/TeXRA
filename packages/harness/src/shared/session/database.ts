@@ -374,7 +374,8 @@ export class Database extends Context.Service<
       through: CommitOrdinal,
       deleted: readonly RowOf<'run.removed'>[],
     ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
-    /** The starts, titles and status rows for this project's matching roots. */
+    /** The starts, titles, status rows and unread messages of this
+     *  project's matching roots. */
     readonly readProjectRuns: (
       query: Required<ProjectRunQuery>,
     ) => Read<readonly DisplayRow[]>;

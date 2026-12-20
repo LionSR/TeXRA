@@ -186,7 +186,6 @@ export interface GuiWindowHost {
    *  the window's setup conversation in the body below. */
   readonly onboarding: {
     signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
-    readonly openGettingStarted: HostVerb<void>;
   };
   /** The host's code editor, where it has one. Its files are absolute
    *  paths; the body below turns them into the launcher's
@@ -738,9 +737,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               return done;
             case 'skipSetup':
               yield* setFirstRunDone(roots.globalState);
-              return done;
-            case 'openGettingStarted':
-              yield* host.onboarding.openGettingStarted;
               return done;
             case 'findProjects':
               yield* snapshot.answer({

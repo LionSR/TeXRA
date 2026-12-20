@@ -45,11 +45,8 @@ export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
  * logged. With no helper model the answer is `fallback`, and with neither
  * `undefined`.
  *
- * The one decision for both helper uses: a launch that opts in with
- * `helperModel` (small, quick fix-up actions a host runs off the user's
- * heavyweight model) and a helper call (`helperCall`). `stores` are the
- * setting slots the caller holds, so the preference and the availability
- * answer are read from the same stores as the run itself.
+ * `stores` are the setting slots the caller holds, so the preference and
+ * the availability answer are read from the same stores as the run itself.
  */
 export const servableHelperModel = Effect.fn('servableHelperModel')(function* (
   stores: SettingsStores,
