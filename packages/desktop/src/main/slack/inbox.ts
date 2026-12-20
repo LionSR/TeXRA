@@ -206,7 +206,11 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         if (!turn?.continued && !run.outcome && run.position !== 'waiting')
           return true;
         const text = turn?.text;
-        const files = yield* outputFiles(session, selection, turn).pipe(
+        const files = yield* outputFiles(
+          session,
+          selection,
+          turn?.continued ? undefined : turn,
+        ).pipe(
           Effect.map(({ offers }) => offers),
           Effect.catch(() =>
             warning('Could not list Slack attachments.').pipe(Effect.as([])),
@@ -355,10 +359,13 @@ const receive = Effect.fn('slack.receive')(function* (
       )
         return;
       if ('action' in body) {
+        if (!body.action.startsWith('file:'))
+          return yield* relay.reply(id, 'That request has already closed.');
+        const delivery = body.action.split(':')[1];
         const loaded = yield* Stream.runHead(threadViews(session, prior));
         if (Option.isNone(loaded) || !selectedRun(loaded.value, prior))
           return yield* relay.reply(id, expired);
-        const turn = slackTurn(loaded.value, prior, prior.event);
+        const turn = slackTurn(loaded.value, prior, delivery);
         const { read } = yield* outputFiles(session, prior.run, turn);
         const file = yield* read(body.action);
         if (!file)
@@ -366,7 +373,18 @@ const receive = Effect.fn('slack.receive')(function* (
             id,
             'That request has already closed or the file changed. Check TeXRA for the latest version.',
           );
-        return yield* relay.file(id, file.name, file.bytes);
+        // A DM can span many Slack threads. Use the original receipt for
+        // both the upload destination and the time limit on the offer.
+        return yield* relay.file(delivery, file.name, file.bytes).pipe(
+          Effect.catchIf(
+            (error) => error.status === 410,
+            () =>
+              relay.reply(
+                id,
+                'This file offer expired. Ask Bot for a new copy.',
+              ),
+          ),
+        );
       }
     }
     if (!('text' in body)) return;

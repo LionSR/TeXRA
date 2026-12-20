@@ -4,6 +4,9 @@ The Slack app serves one Bot per connected member. A workspace has a shared bot 
 
 ## Deploy the relay
 
+Deploy the relay before updating Desktop. File buttons carry the original
+Slack event ID so a later click can use that event's thread and expiry.
+
 1. Apply the private `slack_mailbox`, `slack_personal_access` and `slack_thread_replies` migrations in that order. The database needs Vault, Realtime, `pg_net` and `pg_cron`. Check that the `slack` tables use RLS, only the service role has access to the Slack RPCs, and the `texra-slack-expiry` job is active. No change to Supabase Auth is needed.
 2. Register an internal Slack app in the target workspace. Set `SLACK_APP_ID`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` as Edge Function secrets. Keep their values out of the manifest and repository.
 3. Deploy the `slack` function from the repository root with the Supabase connector or CLI. Select the same project that serves the TeXRA Cloud domain. The function verifies Slack signatures, browser state, single-use codes and device credentials itself.
@@ -28,6 +31,7 @@ A request to `/install` without a challenge and port should return 400. An unsig
 - Mention the bot after a message in a channel. With personal access enabled, the desktop requests up to six messages through Slack MCP, ending at the mention's timestamp. A request inside a thread reads that thread. Check that the member can continue without another mention, that unrelated channel messages stay out of the mailbox and that a repeated mention produces one turn.
 - Upload a screenshot and ask about its contents. Check that shared conversations can retrieve only Slack-hosted images in that channel. Open the source in TeXRA and verify that it leads to the original message.
 - Delegate work to a project. Check that the button in Slack opens the right task in that project.
+- Request two different files in successive DMs. Restart Desktop and use the first file's **Send** button. Confirm that only that file reaches the first thread. Edit the second file locally and check that its old button reports the change.
 
 Check the mailbox tables using counts. Delivered events have a null body. Receipts expire after 24 hours. The followed thread addresses contain no message content and are removed with the mailbox. An undelivered message can trigger one offline notice after five minutes. Pending browser exchanges expire after five minutes. Disconnecting removes that member's token and mailbox. Uninstalling the Slack app removes the workspace connections.
 

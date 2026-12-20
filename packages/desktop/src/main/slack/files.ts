@@ -25,7 +25,7 @@ export const outputFiles = Effect.fn('slack.outputFiles')(function* (
   const { workspace } = session.roots;
   const offers: SlackButton[] = [];
   const files = new Map<string, { name: string; path: string; size: number }>();
-  if (workspace && turn && !turn.continued) {
+  if (workspace && turn) {
     for (const edit of turn.edits) {
       if (offers.length >= 10) break;
       const path = resolve(workspace, edit);
@@ -45,7 +45,7 @@ export const outputFiles = Effect.fn('slack.outputFiles')(function* (
         size > 8 * 1024 * 1024
       )
         continue;
-      const value = hash(
+      const version = hash(
         'sha256',
         JSON.stringify([
           run.historyId,
@@ -58,6 +58,7 @@ export const outputFiles = Effect.fn('slack.outputFiles')(function* (
         ]),
         'hex',
       );
+      const value = `file:${turn.event}:${version}`;
       if (files.has(value)) continue;
       offers.push({ label: `Send ${name}`, value });
       files.set(value, { name, path, size });

@@ -88,9 +88,11 @@ export const Mailbox = Schema.Struct({
   id: Schema.String.check(Schema.isUUID()),
   ...SlackAccount.fields,
 });
-/** Opaque review or file choice, or a reference to a specific local task. */
+/** A review choice, a task to open, or the delivery that offered a file. */
 export const ButtonValue = Schema.String.check(
-  Schema.isPattern(/^(?:open:[a-f0-9]{12}:)?[a-f0-9]{64}$/),
+  Schema.isPattern(
+    /^(?:(?:open:[a-f0-9]{12}|file:Ev[a-zA-Z0-9]+):)?[a-f0-9]{64}$/,
+  ),
 );
 export const Incoming = Schema.Struct({
   id: Schema.NonEmptyString,

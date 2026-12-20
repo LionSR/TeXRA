@@ -118,8 +118,9 @@ Keep the app running while you decide. If you quit before approving,
 ask Bot to prepare the request again.
 
 When Bot writes a file for your Slack request, choose **Send** to share it
-in the thread (up to 8 MiB). The button expires when you send the next
-message in that conversation or the file changes.
+in the original thread (up to 8 MiB). You can keep chatting and send the
+file later. The button works for 24 hours from your request, as long as
+the file stays unchanged.
 
 Slack sends TeXRA Cloud events from channels the bot has joined. It queues
 your requests and button clicks for up to 24 hours, removes the content
