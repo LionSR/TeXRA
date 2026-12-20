@@ -82,6 +82,10 @@ You can ask about any open project without linking a channel to a folder.
    **@texra** to a channel. Mention it once, then reply in the same thread.
    Only follow-ups from your connected Slack account reach your Bot.
 
+On macOS, closing the window keeps TeXRA running in the background while
+Slack is connected. Quitting the app pauses delivery. When you reopen it,
+TeXRA checks for replies still waiting to go back to Slack.
+
 Use the history button beside **Bot** to reopen a channel thread
 or an earlier task. Requests waiting for your input come first. You can also
 use **Search** to find a conversation by title or Slack channel. Select
@@ -109,6 +113,9 @@ replies, questions and any files you share.
 Replies come from **@texra**. To send a message as yourself, ask in a
 direct message or in Bot. Review the destination and text, then
 choose **Send**. Only your account can answer a request for your tasks.
+Bot can wait up to 24 hours for you to approve a message or task in Slack.
+Keep the app running while you decide. If you quit before approving,
+ask Bot to prepare the request again.
 Choose a file's **Send** button to share it in the thread (up to 8 MiB).
 
 Slack sends TeXRA Cloud events from channels the bot has joined. It queues
