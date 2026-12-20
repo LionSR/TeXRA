@@ -230,7 +230,19 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       const previous = view.listing;
       if (u.queues)
         for (const [work, queue] of u.queues) {
-          work.run = { ...work.run, queuedFollowUps: [...queue.values()] };
+          const { pausedAt, end } = work.record;
+          const interruptedThrough = Math.max(
+            pausedAt ?? 0,
+            end && end.outcome !== 'completed' ? end.commit : 0,
+          );
+          const queuedFollowUps = Array.from(
+            queue.values(),
+            ({ commit, message }) =>
+              commit <= interruptedThrough
+                ? { ...message, interrupted: true as const }
+                : message,
+          );
+          work.run = { ...work.run, queuedFollowUps };
           if (!queue.size) work.queue = undefined;
         }
       // Publish one transcript and one summary per affected run, even
@@ -494,7 +506,10 @@ function updateTotals(u: Update, previous: SessionListing): void {
 // ---------------------------------------------------------------------------
 
 /** Pending display entries, indexed by delivery id in insertion order. */
-type PendingQueue = Map<string, RunView['queuedFollowUps'][number]>;
+type PendingQueue = Map<
+  string,
+  { commit: number; message: RunView['queuedFollowUps'][number] }
+>;
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
@@ -875,10 +890,13 @@ function applyRunEvent(
       if (event.type === 'followup.queued') {
         const { content } = event;
         queue.set(followUpId, {
-          followUpId,
-          text: followUpDisplay(content),
-          ...('text' in content &&
-            content.from.kind === 'self' && { due: content.from.due }),
+          commit: event.commit,
+          message: {
+            followUpId,
+            text: followUpDisplay(content),
+            ...('text' in content &&
+              content.from.kind === 'self' && { due: content.from.due }),
+          },
         });
       } else queue.delete(followUpId);
       (u.queues ??= new Map()).set(work, queue);
@@ -901,8 +919,7 @@ function applyRunEvent(
       const model = run.identity.kind === 'process' ? null : kept;
       run.title = run.description || assignment || run.label;
       run.model = model;
-      if ('messageService' in config)
-        run.messageService = config.messageService;
+      if ('messageSource' in config) run.messageSource = config.messageSource;
       run.modelLabel = model === null ? null : modelSelectionLabel(model);
       run.command =
         run.identity.kind === 'process' && 'instruction' in config
@@ -1014,7 +1031,13 @@ function applyEvent(u: Update, input: EventInput): boolean {
       throw new Error(`${event.type} on ${runId}: ${problem}`);
   }
   const before = work.run;
+  const { pausedAt, end } = work.record;
   work.record = recordAfter(work.record, event);
+  if (
+    work.queue &&
+    (pausedAt !== work.record.pausedAt || end !== work.record.end)
+  )
+    (u.queues ??= new Map()).set(work, work.queue);
   const next = applyRunEvent(u, work, input);
   // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;

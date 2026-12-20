@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import { Effect, FiberMap, Result, Stream } from 'effect';
+import { Effect, FiberMap, Option, Result, Stream } from 'effect';
 
 // Local imports - desktop projects and conversations
 import type { Session } from '@texra-ai/worldline';
@@ -21,6 +21,8 @@ import {
   headExcerpt,
   isRunId,
   runViewOf,
+  topRuns,
+  transcriptOf,
   SelectedRunSchema,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
@@ -96,6 +98,18 @@ function linkedTask(
   }
 }
 
+// The listing arrives before the transcript when a thread is reopened.
+// Hold the subscription for exactly as long as the watcher or click needs it.
+const threadViews = (session: Session, thread: Thread) =>
+  Stream.unwrap(
+    Effect.as(session.view.subscribe([thread.run.runId]), session.view.changes),
+  ).pipe(
+    Stream.filter(
+      (view) =>
+        !selectedRun(view, thread) || !!transcriptOf(view, thread.run.runId),
+    ),
+  );
+
 /** Follow only the Slack turn. A later turn from a local window is private.
  * A pending request does not block the inbox that brings its answer. */
 const followTurn = Effect.fn('slack.followTurn')(function* (
@@ -110,14 +124,14 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   const { run: selection } = thread;
   const pending = thread.replies?.[event];
   if (!pending) return;
-  const announced = new Set(pending.announced);
+  const announced = new Set(pending);
   const save = (cards: readonly string[] | null) =>
     values.modify(THREADS, [key], (current) => {
       const latest = current[key];
       if (!latest?.replies?.[event])
         return Result.succeed([undefined] as const);
       const replies = { ...latest.replies };
-      if (cards) replies[event] = { after: pending.after, announced: cards };
+      if (cards) replies[event] = cards;
       else delete replies[event];
       return Result.succeed([
         undefined,
@@ -146,14 +160,33 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   // working. Only a delivered answer or an expired receipt ends the wait.
   const finish = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
     reply(text, buttons).pipe(Effect.andThen(save(null)), Effect.as(false));
-  yield* session.view.subscribe([selection.runId]);
-  yield* session.view.changes.pipe(
+  yield* threadViews(session, thread).pipe(
     Stream.runForEachWhile(
       Effect.fnUntraced(function* (view) {
         const run = selectedRun(view, thread);
         if (!run) return yield* finish(expired);
         const turn = slackTurn(view, thread, event);
-        if (!turn && !run.outcome) return true;
+        // A message sent after Stop can wake the run. Until it does,
+        // the listing still shows the outcome of the previous turn.
+        const queued = run.queuedFollowUps.find((q) => q.followUpId === event);
+        if (
+          !turn &&
+          !queued?.interrupted &&
+          (!run.outcome || run.messageSource?.deliveryId !== event)
+        )
+          return true;
+        if (
+          !turn?.continued &&
+          (queued?.interrupted ||
+            run.outcome === 'cancelled' ||
+            run.outcome === 'failed')
+        ) {
+          return yield* finish(
+            run.outcome === 'failed'
+              ? 'The task failed. Open it in TeXRA for details.'
+              : 'The task was stopped.',
+          );
+        }
         const requests =
           !turn || turn.continued ? [] : requestsFor(view.listing, run.id);
         for (const request of requests) {
@@ -170,38 +203,15 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
             run.queuedFollowUps.some((q) => q.due === undefined))
         )
           return true;
-        if (
-          !turn?.continued &&
-          (run.outcome === 'cancelled' || run.outcome === 'failed')
-        ) {
-          return yield* finish(
-            run.outcome === 'cancelled'
-              ? 'The task was stopped.'
-              : 'The task failed. Open it in TeXRA for details.',
-          );
-        }
-        if (
-          !turn?.continued &&
-          !run.outcome &&
-          !(
-            run.position === 'waiting' &&
-            run.forkPoint !== null &&
-            run.forkPoint !== pending.after
-          )
-        )
+        if (!turn?.continued && !run.outcome && run.position !== 'waiting')
           return true;
         const text = turn?.text;
-        const files =
-          !turn || turn.continued
-            ? []
-            : yield* outputFiles(session, selection).pipe(
-                Effect.map(({ offers }) => offers),
-                Effect.catch(() =>
-                  warning('Could not list Slack attachments.').pipe(
-                    Effect.as([]),
-                  ),
-                ),
-              );
+        const files = yield* outputFiles(session, selection, turn).pipe(
+          Effect.map(({ offers }) => offers),
+          Effect.catch(() =>
+            warning('Could not list Slack attachments.').pipe(Effect.as([])),
+          ),
+        );
         const tasks = new Map<string, SlackButton>();
         const answer = headExcerpt(
           text || 'The task finished without a text reply.',
@@ -345,7 +355,11 @@ const receive = Effect.fn('slack.receive')(function* (
       )
         return;
       if ('action' in body) {
-        const { read } = yield* outputFiles(session, prior.run);
+        const loaded = yield* Stream.runHead(threadViews(session, prior));
+        if (Option.isNone(loaded) || !selectedRun(loaded.value, prior))
+          return yield* relay.reply(id, expired);
+        const turn = slackTurn(loaded.value, prior, prior.event);
+        const { read } = yield* outputFiles(session, prior.run, turn);
         const file = yield* read(body.action);
         if (!file)
           return yield* relay.reply(
@@ -356,6 +370,43 @@ const receive = Effect.fn('slack.receive')(function* (
       }
     }
     if (!('text' in body)) return;
+    const bind = Effect.fnUntraced(function* (
+      selection: typeof SelectedRunSchema.Type,
+    ) {
+      const next = yield* values.modify(THREADS, [key], (current) => {
+        const binding: Thread = {
+          channel,
+          channelName: body.channelName ?? prior?.channelName,
+          event: id,
+          run: selection,
+          replies: {
+            ...current[key]?.replies,
+            [id]: [],
+          },
+        };
+        return Result.succeed([binding, { [key]: binding }] as const);
+      });
+      if (!prior || prior.channelName !== next.channelName)
+        yield* projects.slack.newThread;
+      yield* watch(session, key, next, id);
+    });
+    // The service can commit a launch before Desktop records its binding.
+    // Reconnect that delivery before fetching any media or starting work.
+    if (!prior) {
+      const accepted = topRuns(view.listing).find(
+        (task) =>
+          !task.launch &&
+          !task.forkedFrom &&
+          task.messageSource?.service === SLACK_SERVICE &&
+          task.messageSource.deliveryId === id,
+      );
+      if (accepted)
+        return yield* bind({
+          runId: accepted.id,
+          historyId,
+          createdAt: accepted.createdAt,
+        });
+    }
     // Store uploads exactly like pasted images, so the model and transcript
     // both get the actual media. A filename in quoted history is not a photo.
     const mediaFiles: string[] = [];
@@ -479,22 +530,7 @@ const receive = Effect.fn('slack.receive')(function* (
       if (!started) return yield* new SlackFailed({ message: expired });
       selection = { runId, historyId, createdAt: started.createdAt };
     }
-    const next = yield* values.modify(THREADS, [key], (current) => {
-      const binding: Thread = {
-        channel,
-        channelName: body.channelName ?? prior?.channelName,
-        event: id,
-        run: selection,
-        replies: {
-          ...current[key]?.replies,
-          [id]: { after: run?.forkPoint ?? 0, announced: [] },
-        },
-      };
-      return Result.succeed([binding, { [key]: binding }] as const);
-    });
-    if (!prior || prior.channelName !== next.channelName)
-      yield* projects.slack.newThread;
-    yield* watch(session, key, next, id);
+    yield* bind(selection);
   });
 
   // Read once on connect, then immediately after each local delivery.

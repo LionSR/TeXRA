@@ -44,15 +44,9 @@ const Thread = Schema.Struct({
   run: SelectedRunSchema,
   // The latest address stays available after sending the reply.
   event: Schema.NonEmptyString,
-  // Each delivery has its own reply target, even on a shared DM run.
+  // Pending deliveries and the review cards each has already shown.
   replies: Schema.optional(
-    Schema.Record(
-      Schema.NonEmptyString,
-      Schema.Struct({
-        after: Schema.Int,
-        announced: Schema.Array(Schema.NonEmptyString),
-      }),
-    ),
+    Schema.Record(Schema.NonEmptyString, Schema.Array(Schema.NonEmptyString)),
   ),
 });
 export type SlackThread = typeof Thread.Type;
@@ -116,7 +110,7 @@ export const botHome = Effect.fn('desktop.botHome')(function* (
     .filter(
       (run) =>
         !linked.has(run.id) &&
-        !run.messageService &&
+        !run.messageSource &&
         run.label === label &&
         isPlainAgentIdentity(run.identity) &&
         !run.program &&
@@ -136,7 +130,7 @@ export function slackTurn(
   event?: string,
 ) {
   const rows = transcriptOf(view, thread.run.runId)?.rows;
-  if (!rows || !thread.replies) return;
+  if (!rows) return;
   const start = rows.findLastIndex(
     (row) =>
       row.kind === 'user' &&
@@ -146,15 +140,23 @@ export function slackTurn(
   const first = rows[start];
   if (first?.kind !== 'user' || first.source?.service !== SLACK_SERVICE) return;
   const id = first.source.deliveryId;
-  if (!id || !thread.replies[id]) return;
+  // A review needs a pending delivery. An explicit lookup can also
+  // reconstruct the files of an answer the user has already received.
+  if (!id || (event === undefined && !thread.replies?.[id])) return;
   let text: string | undefined;
+  const edits = new Set<string>();
   for (let i = start + 1; i < rows.length; i++) {
     const row = rows[i];
     if (row.kind === 'user' && !row.sender)
-      return { event: id, text, continued: true };
+      return { event: id, text, continued: true, edits };
     if (row.kind === 'assistant' && !row.streaming) text = row.text.full;
+    if (row.kind === 'tool') {
+      const result = row.log.result;
+      if (result?.status === 'executed' && !result.reusedFrom)
+        for (const edit of result.edits ?? []) edits.add(edit.path);
+    }
   }
-  return { event: id, text, continued: false };
+  return { event: id, text, continued: false, edits };
 }
 
 /** A reused run id must never open or inherit a different Slack conversation. */
@@ -299,7 +301,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
         message: 'Enable personal access in TeXRA Desktop → Settings → Slack.',
       });
     const { account, conversation, values } = target;
-    if (!conversation && caller.messageService === SLACK_SERVICE)
+    if (!conversation && caller.messageSource?.service === SLACK_SERVICE)
       return yield* new SlackFailed({
         message: 'This Slack conversation is no longer connected.',
       });

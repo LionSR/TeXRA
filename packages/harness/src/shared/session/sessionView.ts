@@ -11,6 +11,7 @@ import { HashMap, Iterable, Option, Schema, Struct } from 'effect';
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
+  ListedMessageSourceSchema,
   isPlainAgentIdentity,
   CardStageIdSchema,
   RunIdSchema,
@@ -64,6 +65,8 @@ const QueuedFollowUpsSchema = Schema.Array(
   Schema.Struct({
     followUpId: Schema.String,
     text: Schema.String,
+    /** Still in the queue when the run was stopped or failed. */
+    interrupted: Schema.optionalKey(Schema.Literal(true)),
     due: Schema.optionalKey(Schema.Int),
   }),
 );
@@ -96,8 +99,8 @@ const RunViewSchema = Schema.Struct({
    *  run was given, effort and mode included, not what its route snapped
    *  the effort to. */
   modelLabel: Schema.NullOr(Schema.String),
-  /** Service that delivered the opening message, independent of the agent's name. */
-  messageService: Schema.optional(Schema.NonEmptyString),
+  /** The service and delivery that opened this conversation. */
+  messageSource: Schema.optional(ListedMessageSourceSchema),
   /** Full, untruncated command that spawned a process run. */
   command: Schema.NullOr(Schema.String),
   /** The run's input files, from `run.config`. */

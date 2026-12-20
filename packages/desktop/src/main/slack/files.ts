@@ -1,69 +1,66 @@
 // Node imports
 import { hash } from 'node:crypto';
-import { basename, isAbsolute, resolve, sep } from 'node:path';
+import { basename, resolve, sep } from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, Option } from 'effect';
 
 // Local imports - files recorded by this task
 import type { Session } from '@texra-ai/worldline';
-import { listRunGeneratedFiles } from '@texra-ai/worldline/host';
-import { runDirUnder } from '@texra-ai/worldline/plugins';
+import { meansAbsent } from '@texra-ai/worldline/node';
 import type { SelectedRunSchema } from '@texra-ai/worldline/schemas';
 import type { SlackButton } from '@cloud/slack';
+import type { slackTurn } from './profile.js';
 import { SlackFailed } from './relay.js';
 
-/** Recreate the offers from the task's files on a click. Slack supplies
+/** Recreate the offers from the same turn's edits on a click. Slack supplies
  * neither a path nor file bytes. A file changed since the offer needs a
  * new offer, and only the clicked file leaves the computer. */
 export const outputFiles = Effect.fn('slack.outputFiles')(function* (
   session: Session,
   run: typeof SelectedRunSchema.Type,
+  turn: ReturnType<typeof slackTurn>,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const { storage, workspace } = session.roots;
+  const { workspace } = session.roots;
   const offers: SlackButton[] = [];
   const files = new Map<string, { name: string; path: string; size: number }>();
-  const groups = [
-    {
-      root: runDirUnder(storage, run.runId),
-      entries: yield* listRunGeneratedFiles(run.runId, storage),
-    },
-    {
-      root: workspace,
-      entries: yield* session.records.readWorkspaceFiles(run),
-    },
-  ];
-  for (const { root, entries } of groups) {
-    if (!root) continue;
-    for (const entry of entries) {
+  if (workspace && turn && !turn.continued) {
+    for (const edit of turn.edits) {
       if (offers.length >= 10) break;
-      if (
-        entry.isDirectory ||
-        !entry.size ||
-        entry.size > 8 * 1024 * 1024 ||
-        isAbsolute(entry.path)
-      )
-        continue;
-      const path = resolve(root, entry.path);
-      if (!path.startsWith(root + sep) || (yield* fs.realPath(path)) !== path)
-        continue;
+      const path = resolve(workspace, edit);
+      if (!path.startsWith(workspace + sep)) continue;
+      const name = basename(path);
+      if (name.length > 68 || /[\p{C}]/u.test(name)) continue;
+      const real = yield* fs
+        .realPath(path)
+        .pipe(Effect.catchIf(meansAbsent, () => Effect.undefined));
+      if (real !== path) continue;
       const info = yield* fs.stat(path);
+      const size = Number(info.size);
       if (
         info.type !== 'File' ||
         Option.getOrElse(info.nlink, () => 1n) > 1n ||
-        Number(info.size) !== entry.size
+        !size ||
+        size > 8 * 1024 * 1024
       )
         continue;
       const value = hash(
         'sha256',
-        JSON.stringify([run, path, entry.size, Option.getOrNull(info.mtime)]),
+        JSON.stringify([
+          run.historyId,
+          run.runId,
+          run.createdAt,
+          turn.event,
+          path,
+          size,
+          Option.getOrNull(info.mtime),
+        ]),
         'hex',
       );
-      const name = basename(path);
-      if (name.length > 68 || /[\p{C}]/u.test(name)) continue;
+      if (files.has(value)) continue;
       offers.push({ label: `Send ${name}`, value });
-      files.set(value, { name, path, size: entry.size });
+      files.set(value, { name, path, size });
     }
   }
   return {

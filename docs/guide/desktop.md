@@ -116,7 +116,10 @@ choose **Send**. Only your account can answer a request for your tasks.
 Bot can wait up to 24 hours for you to approve a message or task in Slack.
 Keep the app running while you decide. If you quit before approving,
 ask Bot to prepare the request again.
-Choose a file's **Send** button to share it in the thread (up to 8 MiB).
+
+When Bot writes a file for your Slack request, choose **Send** to share it
+in the thread (up to 8 MiB). The button expires when you send the next
+message in that conversation or the file changes.
 
 Slack sends TeXRA Cloud events from channels the bot has joined. It queues
 your requests and button clicks for up to 24 hours, removes the content

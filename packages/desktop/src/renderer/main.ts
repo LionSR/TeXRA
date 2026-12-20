@@ -791,7 +791,7 @@ const palette = createDesktopCommandPalette({
           category: needsUser(run) ? 'Waiting for input' : 'Bot history',
           icon: origin?.icon ?? BOT_ICON,
           detail: [
-            origin?.label ?? run.messageService ?? run.modelLabel,
+            origin?.label ?? run.messageSource?.service ?? run.modelLabel,
             formatShortDateTime(run.lastTimestamp),
           ]
             .filter(Boolean)
