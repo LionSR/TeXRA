@@ -68,6 +68,17 @@ const QueuedFollowUpsSchema = Schema.Array(
   }),
 );
 
+/** When a run continues with nobody asking: the earliest time among the
+ *  notes it wrote itself for later (`wake`), in epoch milliseconds;
+ *  undefined when it holds none. A time already past is a note that came
+ *  due while no process held the run. */
+export const earliestNoteDue = ({
+  queuedFollowUps,
+}: Pick<RunView, 'queuedFollowUps'>): number | undefined => {
+  const dues = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  return dues.length > 0 ? Math.min(...dues) : undefined;
+};
+
 /** A task summary. A live text fragment leaves it in place. */
 const RunViewSchema = Schema.Struct({
   /** The run id: the aggregate's logical id, minted once at launch. */

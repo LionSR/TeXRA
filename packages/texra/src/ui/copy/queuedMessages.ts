@@ -1,4 +1,5 @@
 import {
+  earliestNoteDue,
   formatResultCount,
   joinFacts,
   pluralize,
@@ -35,11 +36,10 @@ export function queuedInputLabel(
   followUps: RunView['queuedFollowUps'],
   style: 'long' | 'narrow' = 'long',
 ): string {
-  const dues = followUps.flatMap(({ due }) => due ?? []);
-  const messages = followUps.length - dues.length;
-  const due = dues.length > 0 ? formatShortDateTime(Math.min(...dues)) : null;
+  const messages = followUps.filter(({ due }) => due === undefined).length;
+  const due = earliestNoteDue({ queuedFollowUps: followUps });
   return joinFacts([
     messages > 0 ? queuedMessagesCount(messages, style) : undefined,
-    due === null ? undefined : `note due ${due}`,
+    due === undefined ? undefined : `note due ${formatShortDateTime(due)}`,
   ]);
 }

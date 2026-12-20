@@ -346,6 +346,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **Other agents and Coordinator see when a task will continue by
+  itself.** `executions` marks a run holding a note for a later time with
+  `wakes=<time>` and no longer counts the note as unread input, and
+  `coordinate` and `project_executions` report it as `noteDue`, so an agent
+  about to message or wait for a task knows it will come back.
+
 - **A conversation says when it will continue by itself.** A conversation
   holding a note it wrote for a later time shows `note due <date and time>`
   on its tab in the desktop app and VS Code and in the terminal's status

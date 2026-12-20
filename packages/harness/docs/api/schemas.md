@@ -547,6 +547,17 @@ A displayable row as read (`DisplayRowSchema`).
 type DisplayRow = typeof DisplayRowSchema.Type;
 ```
 
+## earliestNoteDue
+
+When a run continues with nobody asking: the earliest time among the
+notes it wrote itself for later (`wake`), in epoch milliseconds;
+undefined when it holds none. A time already past is a note that came
+due while no process held the run.
+
+```ts
+const earliestNoteDue: ({ queuedFollowUps, }: Pick<RunView, "queuedFollowUps">) => number | undefined
+```
+
 ## ensureError
 
 Coerce any thrown value, or the `Cause` of a failed Effect, to an Error
