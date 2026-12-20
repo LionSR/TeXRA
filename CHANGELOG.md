@@ -26,6 +26,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **The setup script function `install_vscode_extension` is gone.**
+  Install LaTeX Workshop or the Lean 4 extension from **Settings → LaTeX**
+  or the plugin's card under **Settings → Plugins**, which already offered
+  it.
+
 - **Compile TikZ Figures from Current File is gone.** The VS Code command
   and the `texra.latex.tikzTemplate` setting are removed: ask the assistant
   to render a figure, which compiles it in its shell and reads the PDF.

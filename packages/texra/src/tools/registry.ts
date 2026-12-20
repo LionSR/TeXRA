@@ -61,7 +61,6 @@ import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
 import { UnsetApiKeyTool } from './setup/UnsetApiKeyTool';
 import { InvokeCommandTool } from './setup/InvokeCommandTool';
-import { InstallVscodeExtensionTool } from './setup/InstallVscodeExtensionTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
 import { SendToTerminalTool } from './setup/SendToTerminalTool';
 import {
@@ -70,7 +69,6 @@ import {
   type SetupPlatformShape,
 } from './setup/platform';
 import {
-  EDITOR_EXTENSIONS_CAPABILITY,
   EditorIntegration,
   type EditorIntegrationShape,
 } from '@texra/hosts/editorIntegration';
@@ -232,16 +230,12 @@ const setup = (
       Layer.succeed(SetupPlatform)(platform),
       Layer.succeed(SetupHost)(host),
       Layer.succeed(EditorIntegration)(editor),
-      serves(() => [
-        ...offeredMembers(platform),
-        ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
-      ]),
+      serves(() => offeredMembers(platform)),
     ),
     tools: [
       ProbeEnvironmentTool,
       UnsetApiKeyTool,
       InvokeCommandTool,
-      InstallVscodeExtensionTool,
       ReadConfigTool,
       UpdateConfigTool,
       SendToTerminalTool,
