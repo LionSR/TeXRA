@@ -1978,6 +1978,395 @@
           "signature": "export const StoredOriginSchema = Schema.Struct({ protocol: StoredProtocolSchema, requestedModel: Schema.NonEmptyString, deployment: Schema.Struct({ endpoint: Schema.NonEmptyString, credentialScope: Schema.NonEmptyString, }), codecVersion: PositiveIntSchema, });"
         }
       ]
+    },
+    {
+      "id": "TRANSCRIPT-delegated-edit-names-canonical",
+      "candidate": "the agent-CLI plugins recording the harness's canonical tool name (edit_file) for a delegated agent's edit, so isEditLikeToolName keeps only the harness's names",
+      "why": "Claude Code's cards are stored under its own names (claude:Edit, claude:MultiEdit) and shown that way; recording edit_file would also give an external Read, Write or Bash the harness's file and shell treatments, change the row header, and change the names stored on those rows. The vendor names stay as two exact matches; the substring matches no producer wrote are gone.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/tools/toolKind.ts",
+          "symbol": "isEditLikeToolName",
+          "signature": "export function isEditLikeToolName(toolName: string): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-run-verbs-optional",
+      "candidate": "the desktop's no-op `runs` verbs (revealProgress, showRunView) as optional members guarded in the window body",
+      "why": "Its progress surface is always on screen; an optional member trades two stubs for a `?.` at three call sites.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopHostRequests.ts",
+          "symbol": "revealProgress",
+          "signature": "revealProgress: () => Effect.void, showRunView: () => Effect.void,"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-draft-requests-as-process-service",
+      "candidate": "the desktop's HostDraftRequests as a process service instead of threading it through four layers",
+      "why": "The desktop makes it at that point of its shutdown order on purpose (a take stops after the sessions close and before the projects go); a process layer is released after both.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/hostDraftRequests.ts",
+          "symbol": "HostDraftRequests",
+          "signature": "export class HostDraftRequests {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOST-open-file-off-process-runtime",
+      "candidate": "the GUI hosts' openFile verbs built without withProcessServices",
+      "why": "The process runtime decides the build's project environment; building elsewhere would decide it twice.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/processLayer.ts",
+          "symbol": "withProcessServices",
+          "signature": "export function withProcessServices<A, E, R = ProcessServices | Sessions>( runtime: ManagedRuntime.ManagedRuntime<R, never>, effect: Effect.Effect<A, E, NoInfer<R>>, ): Effect.Effect<A, E> {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOST-window-optional-members-required",
+      "candidate": "a window host's optional members made required, with stubs on the hosts that lack them",
+      "why": "They are the capabilities a window offers (capabilitiesOf reads them); the terminal attaches with `emit` alone.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/windowHost.ts",
+          "symbol": "capabilitiesOf",
+          "signature": "export const capabilitiesOf = (host: WindowHost): HostCapability[] => HostCapabilitySchema.literals.filter( (kind) => host[kind === 'notices' ? 'emit' : kind] !== undefined, );"
+        }
+      ]
+    },
+    {
+      "id": "HOST-open-local-session-from-context",
+      "candidate": "openLocalSession reading Sessions from context instead of taking it",
+      "why": "The terminal's memoized open is typed with no requirement, so reading Sessions from context moves a provision and deletes none.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/openProjectSession.ts",
+          "symbol": "openLocalSession",
+          "signature": "export const openLocalSession = ( sessions: Context.Service.Shape<typeof Sessions>, roots: WorkspaceRoots, ): Effect.Effect<LocalSession, SessionOpenError, Scope.Scope> => …;"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-external-opener-flattened",
+      "candidate": "the settings bindings' externalOpener (an object of one method) flattened to the method, as the window host takes it",
+      "why": "The test fakes assemble the object; flattening moves lines without deleting a concept.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/settingsHostBindings.ts",
+          "symbol": "externalOpener",
+          "signature": "readonly externalOpener: ExternalOpener;"
+        }
+      ]
+    },
+    {
+      "id": "HOST-per-host-teardown-and-sign-in",
+      "candidate": "one shared implementation of what each host does its own way: where the close-all finalizer sits in its teardown, the sign-in flow's presentation, the attention badge against the dock badge and notifications",
+      "why": "Each is a host's presentation or teardown order, not a policy decided twice; the policy beneath each is already one owner's.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
+          "symbol": "desktopSignInPresenters",
+          "signature": "export function desktopSignInPresenters( window: BrowserWindow, openExternal: (url: string) => Effect.Effect<void, Error>, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-row-model-reads-into-runtime",
+      "candidate": "moving the row-model reads only the runtime uses (freshRunState, isResuming, consumedRow, reportRecipients) out of shared/ into agent/runtime/",
+      "why": "The layer order puts session rows and their reads in shared/, and packages/harness/AGENTS.md names these modules as their homes.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runState.ts",
+          "symbol": "isResuming",
+          "signature": "export const isResuming = ( state: Pick<RunState, 'activatedAt' | 'steppedAt'>, ): boolean => state.steppedAt < state.activatedAt;"
+        },
+        {
+          "file": "packages/harness/src/shared/session/runRowReads.ts",
+          "symbol": "reportRecipients",
+          "signature": "export function reportRecipients( { since, firstEnd }: AskedBy, parent: RowOf<'run.start'>['parent'], ): AskedBy['since'] {…}"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-per-kind-row-decisions-into-store",
+      "candidate": "moving the per-kind row decisions only the store reads (listingKeyOf, DISPLAY_ROW_TYPES) out of sessionEvent.ts into the store",
+      "why": "Each is a decision per row kind beside the union, so a new kind fails to compile where it is declared.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/sessionEvent.ts",
+          "symbol": "listingKeyOf",
+          "signature": "export function listingKeyOf(event: SessionRow): string | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-generic-helpers-to-their-readers",
+      "candidate": "moving toJsonValue, escapeTextStrict, the disabled-tools record and the MCP tool-name format to the layer that reads them",
+      "why": "toJsonValue is read by agent modules in three directories; escapeTextStrict is a generic helper beside the two it builds on; disabledTools.ts is one record read by skills/, agent/ and tools/; the MCP name format is parsed by agent/ and tools/ and built by the app through the public entry. Each has one owner already.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/jsonValue.ts",
+          "symbol": "toJsonValue",
+          "signature": "export const toJsonValue = (value: unknown): Schema.Json => Schema.decodeUnknownSync(Schema.Json)( JSON.parse(JSON.stringify(value) ?? 'null'), );"
+        },
+        {
+          "file": "packages/harness/src/shared/tools/toolDisplayName.ts",
+          "symbol": "mcpServerOfToolName",
+          "signature": "export const mcpServerOfToolName = (name: string): string | undefined => splitMcpToolName(name)?.server;"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-public-exports-one-host-reads",
+      "candidate": "moving the public exports one host reads (isScriptCall, formatConversationMessage, elideText and planSummaryLine by the terminal, decodingDefaultType by the desktop) into that host",
+      "why": "They are on the 0.x API, so moving them is a surface change, not a layer fix.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/scriptStage.ts",
+          "symbol": "isScriptCall",
+          "signature": "export function isScriptCall(row: ReadonlyDeep<TranscriptRow>): row is Extract< TranscriptRow, {…} > {…}"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-lookalike-conditions-one-predicate",
+      "candidate": "one predicate for the conditions that look alike at two sites (`holder === 'here' && position !== 'ready'` in acceptsFollowUp and runSection; `agent && !program && hasSavedSteps` in compaction and the follow-up)",
+      "why": "They mean different things at their two sites, so one name would be a vague one.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionView.ts",
+          "symbol": "acceptsFollowUp",
+          "signature": "export function acceptsFollowUp(run: RunView): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-reads-skipped-off-name",
+      "candidate": "readsSkipped reading a skip off something other than the result's name",
+      "why": "It reads a typed error name a script also sees, not text.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/toolResult.ts",
+          "symbol": "readsSkipped",
+          "signature": "export const readsSkipped = ( skipped: boolean, result: FinishedToolResult | undefined, ): boolean => skipped || (result?.status === 'error' && result.name === SKIPPED_RESULT_NAME);"
+        }
+      ]
+    },
+    {
+      "id": "PLATFORM-app-signal-accessors-inlined",
+      "candidate": "emitAppSignal and appSignalStream inlined as pass-throughs",
+      "why": "emitAppSignal is the service accessor for its many call sites; appSignalStream subscribes when the stream starts, where subscribeAppSignal subscribes in the caller's scope first: two lifetimes the callers choose between.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/appSignals.ts",
+          "symbol": "emitAppSignal",
+          "signature": "export const emitAppSignal = <K extends AppSignal>( signal: K, payload: AppSignalPayloads[K], ): Effect.Effect<void, never, AppSignals> => AppSignals.useSync((signals) => signals.emit(signal, payload));"
+        },
+        {
+          "file": "packages/harness/src/platform/appSignals.ts",
+          "symbol": "appSignalStream",
+          "signature": "export function appSignalStream<K extends AppSignal>( signal: K, ): Stream.Stream<AppSignalPayloads[K], never, AppSignals> {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLATFORM-app-state-layer-inlined",
+      "candidate": "AppState.layer inlined as a plain Layer.succeed",
+      "why": "Its members bind to a class-based store, and it adds the `changes` feed a supplied store does not have.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/interfaces.ts",
+          "symbol": "AppState",
+          "signature": "export class AppState extends Context.Service<AppState, AppStateStore>()( '@texra-ai/worldline/platform/AppState', ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "RUNTIME-launch-child-agent-inlined",
+      "candidate": "launchChildAgent inlined as a pass-through",
+      "why": "It adds the call's span and the run-session provision.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/AgentTool.ts",
+          "symbol": "launchChildAgent",
+          "signature": "export const launchChildAgent = (launch: ChildLaunch) => inRunSession((call) => agentCall(call, launch)).pipe( Effect.withSpan('AgentTool.call'), );"
+        }
+      ]
+    },
+    {
+      "id": "APP-run-action-wrappers-inlined",
+      "candidate": "resumeRun and forkRun in runActionPolicy.ts inlined at their callers",
+      "why": "The GUI hosts and the terminal share them, and each maps the session's errors to one request rejection.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/runActionPolicy.ts",
+          "symbol": "resumeRun",
+          "signature": "export const resumeRun = ( session: Session, runId: RunId, ): Effect.Effect<RunHandle, RequestRejection | LaunchRefused | RunFailure> => …;"
+        },
+        {
+          "file": "packages/texra/src/controllers/session/runActionPolicy.ts",
+          "symbol": "forkRun",
+          "signature": "export const forkRun = ( session: Session, runId: RunId, at?: number, ): Effect.Effect<OutcomeOf<'run.fork'>, RequestRejection> => …;"
+        }
+      ]
+    },
+    {
+      "id": "APP-onboarding-setters-inlined",
+      "candidate": "setOnboardingDeclined and setFirstRunDone inlined at their callers",
+      "why": "They keep the stored keys private to the funnel module.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/onboarding/onboardingFunnel.ts",
+          "symbol": "setFirstRunDone",
+          "signature": "export function setFirstRunDone( state: StateStore, ): Effect.Effect<void, StateWriteFailed> {…}"
+        }
+      ]
+    },
+    {
+      "id": "APP-from-host-inlined",
+      "candidate": "fromHost inlined at its callers",
+      "why": "It wraps a host promise once and tags the failure with the member that failed.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/hostCallFailure.ts",
+          "symbol": "fromHost",
+          "signature": "export function fromHost<A>( member: string, call: () => PromiseLike<A>, what?: string, ): Effect.Effect<A, HostFailed> {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLATFORM-undici-fetch-through-inlined",
+      "candidate": "undiciFetchThrough inlined at its two consumers",
+      "why": "It carries the cast between undici's typings and the DOM typings once.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/defaults/longRunningModelTransport.ts",
+          "symbol": "undiciFetchThrough",
+          "signature": "export const undiciFetchThrough = ( dispatcher: Dispatcher, input: Parameters<typeof fetch>[0], init?: RequestInit, ): Promise<Response> => domUndiciFetch(input, { ...init, dispatcher });"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-tasks-list-handler-inlined",
+      "candidate": "the service's 'tasks.list' handler collapsed onto listTasks",
+      "why": "Its span and orDie match the handlers beside it; collapsing it removes a trace span, not a layer.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/service.ts",
+          "symbol": "'tasks.list'",
+          "signature": "'tasks.list': ({ prefix }) => …"
+        }
+      ]
+    },
+    {
+      "id": "CLI-tasks-start-through-launch-decoder",
+      "candidate": "`texra tasks start` decoding its payload with the launch config decoder",
+      "why": "Sharing it saves nothing and changes the wording of a failure that cannot happen.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/tasks.ts",
+          "symbol": "AgentConfigSchema",
+          "signature": "yield* Schema.decodeUnknownEffect(AgentConfigSchema)(payload);"
+        }
+      ]
+    },
+    {
+      "id": "HARNESS-general-media-and-interop-facts-to-app",
+      "candidate": "moving OFFICE_EXTENSIONS, the read tool's PDF and image input, INTEROP_SKILL_DIRS and the .claude-plugin and .codex-plugin manifests out of the harness as app facts",
+      "why": "They are general media input and other agent tools' formats the harness reads for any app, not LaTeX or TeXRA facts.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/files/mimeUtils.ts",
+          "symbol": "OFFICE_EXTENSIONS",
+          "signature": "const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([ '.doc', '.docx', '.odt', '.rtf', '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp', '.pages', '.numbers', '.key', ]);"
+        },
+        {
+          "file": "packages/harness/src/skills/skillSources.ts",
+          "symbol": "INTEROP_SKILL_DIRS",
+          "signature": "const INTEROP_SKILL_DIRS = Object.freeze([ '.agents', '.claude', '.codex', '.gemini', ] as const);"
+        }
+      ]
+    },
+    {
+      "id": "HARNESS-json-rpc-off-plugin-entry",
+      "candidate": "taking the JSON-RPC process connection (tools/jsonRpc.ts) off the ./plugins entry into the app",
+      "why": "LSP-style framing over a child's stdio is general authoring surface; the app's Lean server and the Antigravity plugin import it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/jsonRpc.ts",
+          "symbol": "connectJsonRpcProcess",
+          "signature": "export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* ( handle: ChildProcessSpawner.ChildProcessHandle, options: JsonRpcProcessOptions, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "HARNESS-comments-naming-texra-commands",
+      "candidate": "removing the harness comments that name TeXRA's commands (`texra history show`, `texra models enabled`, `texra config`)",
+      "why": "They say who reads a value; they state no rule the harness follows.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/disabledTools.ts",
+          "symbol": "readDisabledTools",
+          "signature": "export function readDisabledTools(store: StateStore) {…}"
+        }
+      ]
+    },
+    {
+      "id": "TRANSCRIPT-display-by-tool-name-as-cards",
+      "candidate": "the transcript's display treatment by tool name (toolRowSections.ts, toolKind.ts, toolInputPreview.ts) replaced by a card every producer states",
+      "why": "It is the row model working as designed: a tool's name selects its treatment, and a stated card overrides it where a producer has one.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/tools/toolKind.ts",
+          "symbol": "toolDisplayKind",
+          "signature": "export function toolDisplayKind(toolName: string): ToolDisplayKind | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOST-vscode-capability-ports-collapsed",
+      "candidate": "collapsing SetupPlatform, EditorIntegration and InlineComments into one VS Code port, or stubbing them on the other hosts",
+      "why": "Each is a VS Code capability gating its own tools by hostCapability; the other hosts leave them out, and their absence is the capability missing.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/hosts/editorIntegration.ts",
+          "symbol": "EditorIntegration",
+          "signature": "export const EditorIntegration = Context.Reference< EditorIntegrationShape | undefined >('@texra-ai/texra/hosts/EditorIntegration', { defaultValue: () => undefined });"
+        }
+      ]
     }
   ]
 }
