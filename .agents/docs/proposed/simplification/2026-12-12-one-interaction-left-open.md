@@ -23,27 +23,7 @@ first.
    number changes what `texra history list --output-format json` prints,
    so it is an output-format decision first.
    Left on 2026-12-19: the sweep may not change that JSON.
-2. **The terminal's status bar counts requests in its own nouns.** It
-   reads "2 approvals", "1 question" or "3 requests"
-   (`approvalQueueStatusKind`,
-   `packages/cli/src/chat/tui/panes/statusBarDisplay.ts`), where the web
-   rail and a script's stage count what waits on the person as "1 waiting
-   on you" (`sectionCountLabel`, `packages/texra/src/ui/copy/runStatus.ts`).
-   The bar counts requests and the rail counts runs, so taking the rail's
-   words changes what the bar counts.
-   Decided 2026-12-18, no change: "1 waiting on you" on the bar would
-   count requests where the rail's same words count runs, so one phrase
-   would carry two counts; the bar's nouns say which kind waits, which
-   the rail does not.
-3. **Two predicates say whether a turn is collapsed.**
-   `packages/texra/src/ui/progress/components/StageList.ts` collapses a
-   turn by `position === 'running'` beside the same file's `isWorking`.
-   They differ for an interrupted run (the open turn stays open) and for a
-   run another process holds (`isWorking` is false there, so it would
-   collapse a turn still being worked). Which one the transcript's open
-   turn follows is a behaviour decision.
-   Landed by #15711: the layout reads `isWorking` alone.
-4. **What a LaTeX tool is for is worded in three tables.** The settings
+2. **What a LaTeX tool is for is worded in three tables.** The settings
    view's dependency cards (`DEPENDENCIES` in
    `packages/texra/src/ui/settings/tabs/LaTeXTab.ts`), `texra doctor`'s
    rows (`health.purpose` in

@@ -34,27 +34,6 @@ the owner is changing.
    repeats that sequence by hand. One registry method that replays the
    current projects to an observer would hold the order once. The owner is
    changing both files, so this waits until that work lands.
-3. **A command's own output ceiling never reaches its message.**
-   `CommandOutput.maxChars` (`packages/harness/src/utils/system/execUtils.ts`)
-   sets a ceiling per call, but the `LimitExceeded` text always names the
-   shared default. Only the default can trip today: `bash` passes
-   `Infinity`, and `grep` streams with the default; the message should read
-   the ceiling the call set once a caller sets a finite one.
-   Landed 2026-12-18 (the `LimitExceeded` end carries the call's `limit`,
-   which the command, `grep` and `git` messages read; the default is
-   file-local).
-4. **Two comments disagree on whether a tool definition can change.**
-   `packages/harness/src/tools/catalogEntries.ts` says only the immutable
-   definition owns its memoized values;
-   `packages/harness/src/tools/codemode/discovery.ts` and
-   `packages/harness/src/tools/codemode/declarations.ts` check the text again
-   because "a registration can supply new wording". No in-place change of a
-   definition was found, so the second check seems to guard only the same
-   definition under another plugin. Settle which is true and make the three
-   say the same.
-   Landed 2026-12-18 (a definition is read once, at registration; search
-   reuses a tool's counts while its plugin is the same and no longer
-   rebuilds the text to compare it; the three comments say so).
 
 ## Checked and left
 

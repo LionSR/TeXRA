@@ -303,62 +303,13 @@ format batch (decided 2026-10-30): a `remind` tool adds it as
 | 2   | Foundation order, done another way: `logger/` and `types/` stay layer 1 of the harness AGENTS.md layer order, there is no `eventBus/`, and the run-storage leaves went to `common/storage/` (#14550); the `@common/webview` alias removed (done, #14682)                                                                                                                                                                                                                                                                                                                                                                                                                                 | M      | 11          |
 | 2b  | Session merge, with the history lint zone: not for 1.0 (the release PRD's layout comparison: a `session/` directory removes no layer edge)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | M      | ~55         |
 | 3   | Vocabulary as data: done (#14364, #14369); the llm branding is one `ClientIdentity` (`@texra-ai/llm/node`) the app supplies at composition (`Secrets.layer`, `Secrets.announcing`, `Composition.client`), with no default in llm: the xAI referrer, the ChatGPT agent name and the Responses tool namespace (`toolNamespace`, from `BindSpec.client`). TeXRA's is `TEXRA_CLIENT` (`packages/texra/src/controllers/texraProcessLayer.ts`)                                                                                                                                                                                                                                                 | M      | 9           |
-| 4   | Done (#14211): `satisfies never` after `transcriptUpdate.ts`'s `record` switch; the writer items closed on re-check (below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | —      | 0           |
+| 4   | Done (#14211): `satisfies never` after `transcriptUpdate.ts`'s `record` switch; the writer items closed on re-check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | —      | 0           |
 | 4b  | Built-ins fence, measured and redesigned as one tool contract in the tool-layer design, which has landed (the fence itself is its decision 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | S      | 0           |
 | 5   | The timed follow-up with its first consumer tool (not in the 1.0 format batch, decided 2026-10-30); `defineTool({ deferred: true })` when tool counts need it; the storage port only for a named second driver                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | M      | 0           |
 | 6   | Freeze: `storage:freeze` at the first release (a `releasing` step, not a lane)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | S      | 0           |
 | 7   | Host dedup, done: the GUI hosts answer through one request body over `SharedHostCommandBindings` (`packages/texra/src/controllers/session/openGuiWindow.ts`), and each binds only its native verb (the launcher picker, a link's rejection and the install-guide link moved into the body, 2026-11-19); the three hosts pass facts to `texraProcessLayer` (`packages/texra/src/controllers/texraProcessLayer.ts`), which builds the agent-directories layer once, so `processLayer` keeps taking a layer, a port for `Sessions.layer` and the test kernel. Left: the export format choices, one table over two native dialogs. The CLI notices through `LocalSession.emit` are not built | L      | 0           |
 | 8   | `./promise`: not built; the 2026-09-21 ruling holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | S      | 0           |
 | 9   | Publish (the owner's `releasing` step); `docs/spec.md` and the numbered examples ladder are done (`packages/harness/docs/spec.md`, `packages/harness/example/`); the 2026-12-03 pass checked the README, spec, ladder README and `docs/api/` guides against `config/api-reports/` and fixed what had gone stale (`run.files`, `fileList` rows, `MemoryStore`, `requireRun`, `guard`, plugin aggregates, `pluginTrust`, `cap`, what a close writes)                                                                                                                                                                                                                                       | M      | 0           |
-
-### Lane 4 re-check (2026-10-21, at `6e5b262`)
-
-Before lane 4 started, each item was read against the tree. None of the writer
-items needs code; one guard does:
-
-- **activate's cancels** (`agent/runtime/RunHistory.ts`, `activate`) are written
-  in the claim's transaction, for exactly the requests the fold shows open and
-  undecided (`unboundRequests`). `decisionRow`
-  (`agent/runtime/requestPolicy.ts`) exists to settle a race between two
-  answering surfaces; routing activation through it would add one read per
-  request and close no race. `decide` is the one writer of a surface's answer;
-  activation answers for a process that exited.
-- **Card producers: one per run.** Deleting `agent/trace/toolUseHelpers.ts`
-  moved its emission into `TraceEmitter.openToolCard`
-  (`agent/trace/TraceEmitter.ts:139`). Its callers are the agent-CLI tools
-  (`packages/texra/src/tools/claudeAgent.ts`, `codex.ts`,
-  `claudeAgentBackgroundTasks.ts`), and they write on the trace of the child run
-  that `launchAgentCliSession` registers through `ChildRuns.launchProcess`
-  (`packages/texra/src/tools/agentCliShared.ts`), a run "outside the normal run
-  loop", after the launching call's card has closed. A loop run's cards are the
-  loop's; a process run's are `openToolCard`'s; no run has two writers. Moving
-  them to `stream.chunk` on the launching card would drop them.
-- **Grants**: `grantsKept`, `inheritedGrants` (`shared/approvalBypassKind.ts`)
-  and `delegatedChildGrants` (`tools/delegation/subagentRun.ts`) are three rules (kept
-  after a detach, inherited, a delegated child's birth grants), not one rule
-  three times. `grantsKeptFromRows` already delegates to `grantsKept`.
-- **`run.config`**: its three producers (registration, activation, and the
-  loop's `configRow`, called from the loop, model switch and fork) differ on
-  purpose: the binding exists only once the loop binds, and activation writes
-  only a changed configuration.
-- **`followup.consumed`**: the copies are three-line literals over different
-  inputs (follow-up records, ids, filtered controls); one builder saves nothing.
-- **`satisfies never`**: `applySessionFacts` in `sessionViewUpdate.ts` is partial by
-  design (the run arm takes the rest) and stays so. `transcriptUpdate.ts`'s
-  `record` switch covers all ten transcript event kinds today but has no
-  `satisfies never`, so a new kind would compile and vanish from a durable fold.
-  Lane 4 is that guard.
-- **Cross-protocol switches**: `admitSwitch`
-  (`agent/runtime/modelAccess/routeDecision.ts`) already refuses them
-  (`DIFFERENT_FORMAT`). It compares backends, not protocols, which is stricter
-  on purpose: a run keeps its backend (`shared/schemas/runFacts.ts`,
-  `ModelBackendSchema`), and a stored Responses history replays its reasoning's
-  `encrypted_content` (`packages/llm/src/api/openaiResponsesLower.ts`), which
-  only the vendor that issued it accepts. Its refusal text says "conversation
-  format" for both cases.
-
-A timed wake (now the timed follow-up, see the 2026-10-28 re-check) and
-`deferred` are features, not fixes, and move to lane 5.
 
 ### Re-check (2026-10-28, at `5d6fd81`)
 

@@ -16,19 +16,17 @@ Each part changes computed styles, so each wants a visual check (the design
 harness in `packages/desktop/design-harness/`, or the running views) that an
 unattended run cannot do.
 
-1. **Three style idioms are still written per component.** The base classes
+1. **Two style idioms are still written per component.** The base classes
    in `packages/texra/src/ui/litBase.ts` (`TexraElement`,
    `TexraSignalElement`) own the pair `designTokens, commonViewStyles` for
    the components that opened with exactly that pair. Left:
-   - Nine components open with `designTokens` and no `commonViewStyles`
+   - Eight components open with `designTokens` and no `commonViewStyles`
      (`StageList`, `UserMessage`, `FileSelectGroup`, `RunTab`, `ScriptStage`,
-     `LaunchAttachments`, `UsagePanel`, `NewTaskHero` under
+     `LaunchAttachments`, `UsagePanel` under
      `packages/texra/src/ui/progress/components/`, and
      `packages/texra/src/ui/progress/ProgressApp.ts`). They cannot adopt the
      base without gaining `commonViewStyles`, so they want either a
      tokens-only base or a confirmed-safe addition of the second sheet.
-   - `:host { display: block; }` is repeated in about 34 components. Do not
-     put it in `designTokens`: hosts that are inline or flex would change.
    - `truncateDeclarations`
      (`packages/texra/src/ui/styles/controlStyles.ts`),
      `overlineDeclarations`

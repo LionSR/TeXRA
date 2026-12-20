@@ -32,120 +32,16 @@ writer and one reader path. These values kept growing second ones.
    `RcMap`, a keyed cache, a sequencer).
 9. A comment or a thrown error that admits an ordering the code hopes for.
 
-## Landed in this run
-
-One commit each on `claude/friendly-cerf-fbuny0`.
-
-- **The publisher holds everything a reader is handed, behind one signal.**
-  Was: the trace sink appended streamed text to a `SubscriptionRef` through a
-  `FiberSet` runtime and checked with `pollUnsafe` that the append ran; a
-  second feed read the committed rows to drop finished text, with a
-  store-read failure shown to the person; the local facts were written from
-  synchronous callbacks through `void fork(...)`; committed rows reached a
-  reader through a queue of batches per subscriber, and the tail and the
-  view reader each had their own code for the batches that queue dropped.
-  Now `SessionEvents` holds the live text
-  (`packages/harness/src/shared/session/liveText.ts`), the local facts and
-  the rows of its newest commits as plain state written in its own turns. A
-  reader takes all three in one synchronous step (`liveText`, `local`,
-  `since`), so they agree, and reads from the store only the commits the
-  publisher no longer keeps. `TextChunkSource`, `LocalRuntimeSource` and
-  `subscribe` are deleted.
-- **Every reader hears each change.** The first version of that signal was a
-  one-slot `PubSub` written with `publishUnsafe`, which refuses a value
-  while any subscriber has not taken the one before: with one reader
-  stalled, the others stopped hearing. It is a latch that opens at the next
-  change and is replaced, taken by a reader before it reads. `Queue.offerUnsafe`
-  on a sliding queue does slide; a grep found no other `publishUnsafe` on a
-  bounded `PubSub`.
-- **The session store runs its presenter.** `SessionStore.present` replaces
-  the `feed()` factory; a read failure reaches one handler.
-- **An answered request stops waiting in the step that answers it**
-  (`packages/harness/src/agent/runtime/runGrants.ts`). Was: it stayed listed
-  until its asker's fiber woke, and `waiting` hid that with
-  `Deferred.isDoneUnsafe`.
-- **A run's loop no longer tells its own reader it ended.**
-  `FollowUps.release`, `SessionInbox.ended` and `finishRun` opened the
-  `closed` latch of a reader whose only waiter, the loop, had already
-  exited.
-- **A notice raised while a host attaches waits for its replay**
-  (`packages/harness/src/agent/runtime/HostInteractions.ts`). Was: the host
-  was set, then the queued notices replayed, and a notice raised between the
-  two was shown ahead of older ones.
-- **A `/config` row reads the store again once its write ends**
-  (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`). Was: the value shown
-  during a write was never dropped on success, and a failure restored a
-  value captured before the write.
-- **A tool edit's card survives `/clear`, in the view's order**
-  (`packages/cli/src/chat/tui/state/approvalQueue.ts`). Was: the staged
-  previews were chat state that `/clear` emptied while their follower, which
-  stages a listed request once, lived on; and the modal's order was a
-  module-level set written inside a computed value.
-- **A CLI root launch is on its way or ended with a code**
-  (`packages/cli/src/chat/tui/state/sessionRunState.ts`). Was: a `Deferred`
-  beside an optional exit code, read with `Deferred.isDoneUnsafe`.
-
-- **The desktop badge is a function of the open projects' views**
-  (`packages/desktop/src/main/desktopAttention.ts`). Was: a count per
-  project kept in a map and corrected by hand when the list changed, with
-  followers of closed projects ignored instead of stopped. Now the badge is
-  the sum of each open view's `attentionOf`, and one announcer per project
-  lives in a `FiberMap`. Checked against the old module with Electron
-  mocked; not run in the app.
-- **The extension's badge and the desktop's menu hold no last value**
-  (`packages/extension/src/progressView/ProgressViewProvider.ts`,
-  `packages/desktop/src/main/desktopWindow.ts`): each follows its source
-  through `Stream.changes`.
-
 ## Open
 
-1. **Resolved. The run registry no longer depends on when a fiber starts.**
-   The registry claims the id and gives the opening its entry through a
-   deferred value. The opening installs the loop's controls before answering
-   the launcher. An early stop can finish a run even when the opening fails
-   or has yet to start. A stop for an id that never arrives still lasts until
-   the session closes.
-2. **A background task could replace the terminal conversation.** A program
-   resumed beside an empty chat became its root. The terminal now uses the
-   result of the user's own launch, resume or message, and no longer compares
-   every pair of session views to infer which run it should follow. The
-   headless child list still compares views because a local child can leave
-   without writing a row.
-3. **CLI approvals keep `decided` per surface**
-   (`packages/cli/src/chat/tui/state/approvalQueue.ts`,
-   `packages/cli/src/chat/tui/forms/TasksForm.tsx`). A decision leaves on a
-   forked fiber and a service chat has a round trip, so a second key press
-   needs it; `.agents/docs/refuted-candidates.json` records the same. Left.
-
-4. **Resolved. Desktop projects closing and reopening under the same key.**
-   When another project took time to open, the renderer could miss the
-   close and keep sending messages to the old session. The registry now
-   delivers each change to the window and releases its bindings before
-   another project can reuse the key.
-5. **Resolved. Each attached session port has its own scope.**
-   The placement orders replacements with a semaphore. Both the bridge
-   and the view can close the attachment, and the next attachment waits for
-   its predecessor's cleanup. A delayed request from a closed view cannot
-   stop a later recording.
-6. **A service window's run end arrives on two transports**
-   (`packages/texra/src/controllers/server/serviceSession.ts`, `endOf`,
-   `answeredAt`): the RPC answer and the watch stream, joined in one place
-   to fill the `log` port `replayTrace` takes. Removing it changes that
-   port.
-7. **A desktop terminal is `child`, `disposed` and `heldInput` plus a map**
+1. **A desktop terminal is `child`, `disposed` and `heldInput` plus a map**
    (`packages/desktop/src/main/desktopPtyHost.ts`). A scoped fiber per
    terminal would replace them; it is a rewrite of the node-pty paths, which
    no suite runs.
-8. **The skill list's lane is per process**
+2. **The skill list's lane is per process**
    (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`): a
    window and the service can still interleave a read-modify-write. It needs
    a compare-and-set in the harness's `Settings`.
-9. **Tried and withdrawn: the window's project surface as a `ScopedRef`**
-   (`packages/desktop/src/main/desktopProjectSurface.ts`). `ScopedRef.set`
-   acquires the next value before it releases the last and keeps the last
-   readable while it closes, so a settings message during a switch would
-   reach the surface being torn down; the three variables there clear it
-   first.
 
 ## Read and found sound
 

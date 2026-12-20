@@ -93,26 +93,6 @@ step a scheduled run could land.
    Blocked on the owner accepting report-before-append; without that, both
    exports stay and nothing is deleted.
 
-### Approvals and the public tool surface
-
-5. **`ApprovalPolicyLimit` is a one-member enum.** Since #15253 removed the
-   Block policy, `ApprovalPolicyLimitSchema`
-   (`packages/harness/src/shared/approvalBypassKind.ts`) is
-   `Schema.Literal('ask')`, `ApprovalGrants.limit` is that or absent, and the
-   `policy.set` command's `limit` field
-   (`packages/harness/src/shared/session/runtimeRequest.ts`) is the same
-   literal, sent by one issuer (`packages/cli/src/chat/tui/runChatTui.tsx`).
-   Readers ask only present or absent. It is not a free collapse to a
-   boolean: `runPolicy` (`packages/harness/src/agent/runtime/runGrants.ts`)
-   returns `limit ?? project`, so the limit doubles as the resulting policy
-   value, and the type means "the policy a launch may narrow a run to". A
-   boolean gives up narrowing to any policy other than Ask, should one below
-   it return. Decide: keep the subset-of-policy type, or collapse. The
-   collapse is a format change (the `approval.policy` row version in
-   `packages/harness/src/shared/schemas/rowVersions.ts`, now 2, and the
-   `policy.set` command across the harness, the CLI and the app; about five
-   files), which is the reason to decide before the 1.0 format freeze.
-
 ## Checked and left
 
 Indirection that earns its place:

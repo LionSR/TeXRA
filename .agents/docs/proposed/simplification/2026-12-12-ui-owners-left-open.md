@@ -16,35 +16,14 @@ replaces the two daily notes of that name, whose text is in git history.
    `packages/cli/src/chat/tui/panes/ReaderPane.tsx` shows the same lines
    through `ScrollableModalText`. The form's input owns the arrow keys
    while it composes, so the two need one key owner first.
-2. **A form's failure is drawn two ways.** `renderAsyncListFormTransient`
-   (`packages/cli/src/chat/tui/forms/_shared/FormFrame.tsx`) and the busy
-   frame in `packages/cli/src/chat/tui/commands/slashForms.tsx` print the
-   error as plain text inside a danger-toned frame titled "… · error",
-   where `packages/cli/src/chat/tui/forms/_shared/TextEntryForm.tsx` and
-   `/login` use `ToneLine`. The frame already says error twice (its colour
-   and its title), so the marker would be a third; which form stays is a
-   visible call.
-   Decided 2026-12-18, no change: a framed failure and an inline one are
-   different layouts. The frame is a form that has nothing but its error
-   to show, so its tone and title already mark it; a `ToneLine` is an
-   error under a form that keeps its fields, where the mark is what sets
-   the line apart.
-3. **The tool edit card's diff stops short of its frame.**
-   `EDIT_DIFF_PADDING = 6`
-   (`packages/cli/src/chat/tui/modals/ToolEditRequest.tsx`) is neither the
-   bordered card's four columns of chrome nor the compact card's none, so
-   the diff bands end two and six columns early. The card hands its body
-   the right width; whether the diff takes it is a visible call.
-   Landed 2026-12-18: the diff takes `bodyWidth`, and the constant and the
-   card's own window-size read are gone.
-4. **The model list's warning mark names its own colour.**
+2. **The model list's warning mark names its own colour.**
    `packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts`
    builds a warning icon classed `model-row-icon--warning`, coloured by
    `--wa-color-list-warning-fg` (`ModelSelectionList.styles.ts`), in a
    component that adopts `statusMarkStyles`. Inside the editor that token
    is the list's own warning colour, so whether a list row follows the
    list or the status tone is the call.
-5. **The conversation's width and gutter have two owners.**
+3. **The conversation's width and gutter have two owners.**
    `packages/texra/src/ui/styles/standalonePalette.css` sets
    `--conversation-width: 800px` and `--conversation-gutter: 28px`;
    `packages/texra/src/ui/progress/components/RunConversation.ts` sets
