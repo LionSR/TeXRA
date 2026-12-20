@@ -463,6 +463,19 @@ interface JsonConfigProviderOptions {
 }
 ```
 
+## JsonFileFailed
+
+The store's file could not be probed, read as a JSON object, or
+written; `cause` is the reason (`SyntaxError`, `TypeError`, or the Node
+filesystem error) and `message` is its text.
+
+```ts
+class JsonFileFailed extends Schema.TaggedError<JsonFileFailed>()(
+  'JsonFileFailed',
+  { message: Schema.String, cause: Schema.Defect() },
+)
+```
+
 ## JsonStore
 
 File-backed key-value store, persisted as a flat JSON object.
