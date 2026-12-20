@@ -41,17 +41,6 @@ export class StorageFs extends Context.Service<StorageFs, RootedFileSystem>()(
   '@texra-ai/worldline/platform/StorageFs',
 ) {}
 
-/**
- * The cross-workspace global storage root, shared by every session of the
- * process. Process-wide by construction — every host derives it from the one
- * storage root it opened — so it is provided once by the process runtime
- * ({@link globalStorageFsLayer}) rather than per session.
- */
-export class GlobalStorageFs extends Context.Service<
-  GlobalStorageFs,
-  RootedFileSystem
->()('@texra-ai/worldline/platform/GlobalStorageFs') {}
-
 /** A rooted view built from the `FileSystem` and `Path` the process provides. */
 function rootedLayer<I>(
   tag: Context.Key<I, RootedFileSystem>,
@@ -64,18 +53,6 @@ function rootedLayer<I>(
       return rootedFileSystem(root, fs, path);
     }),
   );
-}
-
-/**
- * The cross-workspace global storage view, built once per process by the
- * composition root that installs the process runtime. One owner: every host
- * derives this root from the one storage root it opened, so a per-session
- * copy would be a second source for one datum.
- */
-export function globalStorageFsLayer(
-  root: string,
-): Layer.Layer<GlobalStorageFs, never, FileSystem.FileSystem | Path.Path> {
-  return rootedLayer(GlobalStorageFs, root);
 }
 
 /**

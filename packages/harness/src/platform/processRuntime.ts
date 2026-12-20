@@ -39,7 +39,6 @@ import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { AppState, AppStateStore } from './interfaces';
-import type { GlobalStorageFs } from './rootedFs';
 import type { Secrets } from './secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
@@ -79,9 +78,8 @@ export class StateStores extends Context.Service<
  * `Path` and `ChildProcessSpawner`, which the same install provides from
  * `@effect/platform-node` so a program that reads a file or starts a child
  * process takes them from context instead of building a Node layer of its
- * own, and `GlobalStorageFs`, the cross-workspace storage view every session
- * of the process shares, `GlobalDatabase`, that same root's one database
- * handle, which the app's records and the CLI's input history read through,
+ * own, `GlobalDatabase`, the global storage root's one database handle,
+ * which the app's records and the CLI's input history read through,
  * and `AppSignals`, the process's app-lifecycle signal hub. Every run and
  * session of the process is provided these, beneath the run-level services
  * the agent runtime adds (`RunServices`) and the `ProcessServices` a
@@ -92,7 +90,6 @@ export type PlatformServices =
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner
-  | GlobalStorageFs
   | GlobalDatabase
   | HttpClient.HttpClient
   | Secrets
