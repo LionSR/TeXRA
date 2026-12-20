@@ -36,6 +36,10 @@ export const booleanWithDefault = (value: boolean) =>
 export const customEndpoint = (input: string): string =>
   (input.includes('://') ? input : `https://${input}`).replace(/\/+$/, '');
 
+/** What a stored endpoint the check now rejects reads as: an `.invalid`
+ *  host, which never resolves (RFC 2606), named for the setting to fix. */
+const REJECTED_ENDPOINT = 'https://stored-endpoint-setting-rejected.invalid';
+
 /** An endpoint row's value: empty for the default endpoint, else a URL the
  *  run history accepts as an origin's endpoint (`endpointViolation`), so a
  *  value carrying userinfo, a query string or a fragment is refused when it
@@ -59,6 +63,11 @@ const endpointRow = <const Id extends BackendProviderId>(id: Id) =>
     id,
     key: `endpoint.${id}.${BACKEND_PROTOCOLS[id]}` as const,
     schema: decodingDefault(EndpointSettingSchema, ''),
+    // A stored value that no longer passes must not fall back to the
+    // provider's own endpoint, which would send requests past the gateway
+    // the person chose; it reads as a host that cannot resolve, so the call
+    // fails instead of going elsewhere.
+    invalidValue: REJECTED_ENDPOINT,
     title: `${providerDisplayName(id)} endpoint`,
     description: `Custom base URL for ${providerDisplayName(id)} requests, which use the ${PROTOCOL_API_NAMES[BACKEND_PROTOCOLS[id]]}. Leave empty to use the default endpoint.`,
     slot: 'globalState',
