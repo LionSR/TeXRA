@@ -401,19 +401,6 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
-- **The assistant shows its plan before a large change.** Before
-  restructuring a paper, rewriting across many files or deleting material,
-  it is now told to propose the change as a plan and wait for your answer;
-  a small change that is easy to reverse still needs none.
-
-- **The assistant has another model review work that is costly to get
-  wrong.** Before it delivers a proof, a derivation a paper's claim rests
-  on or a change across many files, it is now told to hand the work to a
-  reviewer that did not write it (a subagent on a different model, or an
-  agent CLI that is on), with what the work must establish and without its
-  own conclusion, and to resolve what the reviewer finds first. One model
-  still does the writing.
-
 - **`texra tasks list` says when a task will continue by itself.** A task
   that holds a note for a later time ends its row with
   `note due <date and time>`, in projects that are not open too; `/tasks`
@@ -425,18 +412,6 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   decision and its reason, a convention, where something is kept, what was
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
-
-- **The assistant lays out options for a choice that is yours.** For the
-  route of a derivation, a proof strategy, a restructuring or a design, it
-  now shows two to four options side by side, leaving things as they are
-  among them, with what each gains and costs, and says which it would take
-  and why, instead of presenting one.
-
-- **The assistant says what it noticed and what it would do next.** Beyond
-  the answer you asked for, it now points out what you would want to know
-  (an error elsewhere in the document, a result that contradicts a claim,
-  a citation that does not support its sentence) and names the next step
-  the work points to, offering to take it instead of starting it unasked.
 
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
