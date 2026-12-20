@@ -83,9 +83,8 @@ export const toolUseStyles = css`
     margin: 0;
     padding: 0;
     background: transparent;
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
     line-height: var(--line-height-normal);
     ${preservedTextDeclarations}
   }
