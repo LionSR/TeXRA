@@ -206,7 +206,7 @@ export class LaTeXTab extends TexraSignalElement {
     const actionSlot =
       workshop && !installed
         ? renderLabeledActionButton({
-            icon: 'cloud-arrow-down',
+            icon: ACTION_ICON.install,
             text: PLUGINS_PAGE.installExtension,
             kind: 'secondary',
             onClick: () =>

@@ -217,7 +217,7 @@ export class PluginCard extends TexraElement {
         });
       case 'extension':
         return renderLabeledActionButton({
-          icon: 'cloud-arrow-down',
+          icon: ACTION_ICON.install,
           text: PLUGINS_PAGE.installExtension,
           kind: 'primary',
           onClick: () =>
