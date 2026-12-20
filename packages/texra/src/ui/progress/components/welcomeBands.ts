@@ -158,7 +158,7 @@ export function renderProjectStarter(starter: {
   };
   const { dismiss } = starter;
   return html`${renderRow({
-      lead: waIcon('file-circle-plus'),
+      lead: waIcon('file'),
       name: 'No LaTeX files yet',
       detail:
         'Start from a sample, or bring a paper in from Overleaf or arXiv.',

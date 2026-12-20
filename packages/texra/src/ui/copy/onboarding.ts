@@ -74,7 +74,7 @@ export const ONBOARDING_SETUP_HANDOFF =
 export const GETTING_STARTED_ACTION_PRESENTATION = Object.freeze({
   createSampleProject: Object.freeze({
     label: 'Create sample project',
-    icon: 'file-circle-plus',
+    icon: ACTION_ICON.add,
   }),
   cloneOverleaf: Object.freeze({ label: 'Import Overleaf', icon: 'download' }),
   downloadArxiv: Object.freeze({ label: 'Import arXiv', icon: 'download' }),
