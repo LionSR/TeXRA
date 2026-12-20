@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 122
+Exports: 121
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -37,7 +37,6 @@ Exports: 122
 - `FactKind` — `interface FactKind { readonly plugin: string; readonly kind: string; readonly version: number; readonly schema: Schema.Codec<unknown, unknown>; }`
 - `FactKinds` — `type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>; ≡ Readonly<Record<FactName, "retired" | FactKind>>`
 - `formatRunStatus` — `function formatRunStatus: (run: RunView) => string`
-- `GlobalStorageFs` — `class GlobalStorageFs extends Context.Service<GlobalStorageFs, RootedFileSystem>()("@texra-ai/worldline/platform/GlobalStorageFs") { constructor: new (_: never) => GlobalStorageFs; static: ; instance:  }`
 - `GlobalValues` — `class GlobalValues extends Context.Service<GlobalValues, CurrentValues>()("@texra-ai/worldline/GlobalValues") { constructor: new (_: never) => GlobalValues; static: ; instance:  }`
 - `HostCapabilities` — `class HostCapabilities extends Context.Service<HostCapabilities, { readonly of: (storage: string) => ReadonlySet<string>; }>()("@texra-ai/worldline/agent/HostCapabilities") { constructor: new (_: never) => HostCapabilities; static: ; instance:  }`
 - `Hunk` — `type Hunk = Readonly<Omit<StructuredPatchHunk, 'lines'>> & { readonly lines: readonly string[]; }; ≡ Hunk`

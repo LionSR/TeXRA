@@ -38,8 +38,8 @@ plugin is written with. The built-in plugins are
   [`StateValueInvalid`](#statevalueinvalid),
   [`StateWriteFailed`](#statewritefailed) or
   [`ConfigWriteFailed`](#configwritefailed)), the rooted file systems
-  ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs),
-  [`GlobalStorageFs`](#globalstoragefs)), and the process services a
+  ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs)), and the
+  process services a
   plugin layer may read ([`AppState`](#appstate),
   [`GlobalValues`](#globalvalues), [`ToolCatalog`](#toolcatalog),
   [`AppSignals`](#appsignals)).
@@ -749,20 +749,6 @@ knows the difference.
 
 ```ts
 function formatRunStatus(run: RunView): string
-```
-
-## GlobalStorageFs
-
-The cross-workspace global storage root, shared by every session of the
-process. Process-wide by construction — every host derives it from the one
-storage root it opened — so it is provided once by the process runtime
-({@link globalStorageFsLayer}) rather than per session.
-
-```ts
-class GlobalStorageFs extends Context.Service<
-  GlobalStorageFs,
-  RootedFileSystem
->()('@texra-ai/worldline/platform/GlobalStorageFs')
 ```
 
 ## GlobalValues

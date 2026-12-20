@@ -96,23 +96,17 @@ the later sections keep their numbers.
     into the draft as the paste lands, before the host answers; naming on
     the host makes the chip wait for that answer, which is a change to the
     composer and not a move.
-13. **`GlobalStorageFs` has no reader.** The process builds it
-    (`globalStorageFsLayer`, `packages/harness/src/platform/rootedFs.ts`)
-    and the platform services list it, but no program in any package reads
-    it; every reader of global storage takes the path as data. Removing it
-    from the `./plugins` entry changes the published surface, which is the
-    owner's call.
-14. **Two image measures.** `isOversizedImage`
+13. **Two image measures.** `isOversizedImage`
     (`packages/harness/src/tools/attachments.ts`) and `getImageDimensions`
     (`packages/harness/src/utils/files/mediaConversion.ts`) both call
     `image-size`; one treats unreadable bytes as not oversized, the other
     fails. A shared reader would need both policies, so it saves nothing
     until one of them changes.
-15. **"Redact with this machine's home" is written twice**
+14. **"Redact with this machine's home" is written twice**
     (`packages/cli/src/runtime/doctor.ts`,
     `packages/desktop/src/main/desktopAppLog.ts`), with the same result. Two
     callers.
-16. **The persistent deadline's expiry is one event with two error kinds
+15. **The persistent deadline's expiry is one event with two error kinds
     (2026-12-17).** The harness raises `invalid-request` when the deadline
     it keeps passes (`packages/harness/src/agent/runtime/ModelInvoker.ts`);
     the codec raises `provider-rejection` for the provider's
@@ -120,14 +114,14 @@ the later sections keep their numbers.
     sentence. Neither retries. One llm builder for both needs one kind
     chosen, and `packages/harness/test/agent/runtime/RetryState.vitest.ts`
     pins the text.
-17. **`firstPartyResponses` tests the provider inside a per-provider table
+16. **`firstPartyResponses` tests the provider inside a per-provider table
     (2026-12-17).** The `openai`, `xai` and `meta` rows of
     `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`)
     share one function that asks `config.provider` four times. A fields
     record per row, as `vendorRoute` takes, was sketched and left: three of
     its five columns are one fact (OpenAI's own endpoint), so the record
     restates the branch as data.
-18. **The run tab reads a model's provider off its string (2026-12-17).**
+17. **The run tab reads a model's provider off its string (2026-12-17).**
     `packages/texra/src/ui/progress/components/RunTab.ts` falls back to
     `run.model.split('/')[0]` for a reference the catalog lacks, such as
     `google/antigravity`. One reader.
