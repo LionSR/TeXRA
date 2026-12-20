@@ -142,10 +142,20 @@ export class TraceEmitter implements AgentTrace {
       input: toJsonValue(log.input),
       ...(log.card ? { card: log.card } : {}),
     });
-    if (log.status === undefined || log.status === 'in_progress')
-      return new ToolCardHandleImpl(this, logId, log, true);
-    this.emit({ type: 'tool.end', logId, ...cardEnd(log, log.status) });
-    return new ToolCardHandleImpl(this, logId, log, false);
+    const status = log.status ?? 'in_progress';
+    const running = status === 'in_progress';
+    // A `tool.start` holds the name, input and card; what else the log
+    // states (a running tool's summary or output so far) is its first
+    // `tool.end`, as a later update's would be.
+    if (
+      !running ||
+      log.summary !== undefined ||
+      log.output !== undefined ||
+      log.error !== undefined ||
+      log.exitCode !== undefined
+    )
+      this.emit({ type: 'tool.end', logId, ...cardEnd(log, status) });
+    return new ToolCardHandleImpl(this, logId, log, running);
   }
 }
 

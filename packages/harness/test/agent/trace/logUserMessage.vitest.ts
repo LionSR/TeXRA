@@ -136,3 +136,25 @@ describe('a plugin tool card the schema rejects', () => {
     });
   });
 });
+
+// Failure mode: a card opened while its tool runs showed only its name and
+// input until the next update; the summary and output the log was opened
+// with were lost (an agent CLI's first background-task snapshot, a Codex
+// item's first state).
+describe('a tool card opened in progress', () => {
+  it('states the summary and output it was opened with', () => {
+    const events: AgentEvent[] = [];
+    const trace = new TraceEmitter((event) => events.push(event));
+    trace.openToolCard({
+      toolName: 'plugin:probe',
+      summary: '2 tasks',
+      output: { tasks: ['a', 'b'] },
+      status: 'in_progress',
+    });
+    expect(events.map(({ type }) => type)).toEqual(['tool.start', 'tool.end']);
+    expect(events[1]).toMatchObject({
+      status: 'in_progress',
+      log: { summary: '2 tasks', output: { tasks: ['a', 'b'] } },
+    });
+  });
+});
