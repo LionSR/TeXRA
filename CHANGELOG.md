@@ -372,6 +372,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **The assistant keeps its notes current.** It is now told to write down
+  what a later conversation would otherwise have to find out again (a
+  decision and its reason, a convention, where something is kept, what was
+  tried and failed) and to correct a note it finds to be wrong, where it
+  used to be told only that the notes exist.
+
 - **The assistant lays out options for a choice that is yours.** For the
   route of a derivation, a proof strategy, a restructuring or a design, it
   now shows two to four options side by side, leaving things as they are
