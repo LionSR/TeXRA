@@ -21,7 +21,6 @@
  *   [`executeCommand`](#executecommand),
  *   [`executeOutsideProject`](#executeoutsideproject),
  *   [`probeVersion`](#probeversion),
- *   [`writeFileAtomic`](#writefileatomic),
  *   [`readNormalizedFile`](#readnormalizedfile), and a workspace text
  *   file's [`readEditorText`](#readeditortext) and
  *   [`writeEditorText`](#writeeditortext).
@@ -118,7 +117,6 @@ export {
   readEditorText,
   readNormalizedFile,
   writeEditorText,
-  writeFileAtomic,
   type EditorText,
 } from '@utils/files/fsDurability';
 export {
@@ -155,5 +153,5 @@ export {
 // file-backed JSON store a host's configuration files open as, with the
 // Node file services both write through.
 export { FileSecrets, secretsDirectory } from '@platform/defaults/fileSecrets';
-export { JsonStore } from '@platform/defaults/jsonStore';
+export { JsonFileFailed, JsonStore } from '@platform/defaults/jsonStore';
 export { nodeFileServices } from '@utils/files/fsDurability';

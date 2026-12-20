@@ -247,8 +247,8 @@ const PACKAGES_NEEDING_NEWLINE = [
 /** Pattern to match TEX root comments (handles various spacing: %!TEX, % !TEX, %! TEX). */
 const TEX_ROOT_COMMENT = /^%\s?!\s?TEX root/;
 
-/** Markers that indicate start of preamble content to skip (before document starts). */
-const PREAMBLE_SKIP_MARKERS = ['%DIF ADD', 'Here is', '以下是'];
+/** The start of latexdiff's own header, skipped up to the document's start. */
+const LATEXDIFF_HEADER = '%DIF ADD';
 
 /** Markers that indicate document structure has begun. */
 const DOCUMENT_START_MARKERS = ['\\documentclass', '\\input'];
@@ -396,18 +396,15 @@ function processLineByLine(content: string): string {
   for (const line of content.split('\n')) {
     if (TEX_ROOT_COMMENT.test(line)) continue;
 
-    // latexdiff's header contains a skip marker. A command ahead of
-    // the class can start the document as the class does.
+    // A command ahead of the class can start the document as the class
+    // does.
     if (!documentStarted) {
       if (
         DOCUMENT_START_MARKERS.some((marker) => line.includes(marker)) ||
         (skippingPreambleBlock && /^\s*\\/.test(line))
       ) {
         documentStarted = true;
-      } else if (
-        skippingPreambleBlock ||
-        PREAMBLE_SKIP_MARKERS.some((marker) => line.includes(marker))
-      ) {
+      } else if (skippingPreambleBlock || line.includes(LATEXDIFF_HEADER)) {
         skippingPreambleBlock = true;
         continue;
       }

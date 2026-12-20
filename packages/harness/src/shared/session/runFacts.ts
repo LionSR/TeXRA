@@ -169,8 +169,8 @@ export function resultFacts(
 type ContextReplace = typeof ContextReplaceSchema.Type;
 
 /** Input that asks the run to do something: a message from its user or
- *  from any run. A run's report at its end, a host notice and a run's own
- *  note to itself only inform it. */
+ *  from any run. A run's report at its end and a run's own note to itself
+ *  only inform it. */
 export const isInstruction = (
   content: FollowUpContent,
 ): content is FollowUpMessage =>

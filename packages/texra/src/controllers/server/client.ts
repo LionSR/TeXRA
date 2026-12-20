@@ -140,9 +140,9 @@ const ServiceFailureSchema = Schema.Union([
    *  running. */
   Schema.Struct({ kind: Schema.Literal('incompatible') }),
   /** The running service answered the hello with something this build
-   *  cannot read, or refused the hello itself: a build from before the
-   *  digest. Its socket, for the one procedure every build keeps,
-   *  `service.stop`. */
+   *  cannot read, or the hello failed otherwise (a reset connection, a
+   *  reply that does not decode). Its socket, for the one procedure every
+   *  build keeps, `service.stop`. */
   Schema.Struct({
     kind: Schema.Literal('unreadable'),
     socket: Schema.String,
@@ -568,8 +568,8 @@ const ensureService = Effect.fn('server.ensureService')(function* (
   ServiceUnavailable,
   Scope.Scope | GlobalValues
 > {
-  // A service from before the digest cannot read this hello: it is older
-  // by construction, and `service.stop` is the one procedure it shares.
+  // A service whose hello this build cannot read is retired through
+  // `service.stop`, the one procedure every build shares.
   const probe = probeRecordedService.pipe(
     Effect.tap((info) => {
       if (info === null || compatible(info)) return Effect.void;

@@ -10,7 +10,7 @@
  *   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
  *   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
  *   [`sessionActivity`](#sessionactivity),
- *   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
+ *   [`descendantRuns`](#descendantruns), [`runActionRejection`](#runactionrejection)).
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
  *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema),
@@ -82,14 +82,12 @@ export {
   type TranscriptView,
 } from '@shared/session/sessionView';
 // Why a run no longer takes an action its `actions` once listed.
-export { runActionRefusal } from '@shared/session/runActions';
+export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-// What a session store's reads answer with: a CLI input-history row, the
-// refusal of a closed aggregate, and the notice of a store moved aside on
-// open.
+// What a session store's reads answer with: a CLI input-history row, and the
+// notice of a store moved aside on open.
 export type {
-  DatabaseAggregateClosed,
   InputHistoryRecord,
   SessionStoreMovedAside,
 } from '@shared/session/database';
@@ -105,26 +103,23 @@ export type {
   DisplayRow,
   FileLocation,
   FinishedToolResult,
-  FollowUpSender,
   HarnessInstructionKey,
   LogLevel,
   LogMessageType,
   MediaAttachmentKind,
   ModelFailure,
   ModelAvailabilityKind,
-  ModelBackend,
   RequestPayload,
   ProposalFileGroup,
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
   ResponseCut,
-  ResumeRefusal,
+  ResumeRejection,
   RunAction,
   RunId,
   RunIdentity,
   RunOutcome,
   RunPosition,
-  ScriptDeliverySummary,
   SessionRow,
   SessionRowDraft,
   Stage,
@@ -206,7 +201,6 @@ export {
   readTraceFacts,
   TraceDocumentSchema,
   TraceMissingSchema,
-  type AssembleTraceResult,
   type TraceDocument,
 } from '@shared/schemas/traceDocument';
 // Path basics that hold in a browser: forward slashes, a path's base name,
@@ -311,7 +305,7 @@ export { entryDetail, entryLine } from '@logger/logSink';
 // words and a run end's, and the used-up plan it names, for an app that
 // words it itself.
 export {
-  describeRefusal,
+  describeRejection,
   modelFailureMessage,
   runEndErrorMessage,
   usageLimitMessage,

@@ -32,8 +32,8 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
 }
 
 /**
- * A host notification reaches only an existing reader. After a Stop,
- * only a newer user message can wake the run until its next activation.
+ * Whether the inbox holds a message that starts the run's reader. After a
+ * Stop, only a newer user message can wake the run until its next activation.
  * Earlier messages stay in order for that reader.
  */
 export function needsWake(
@@ -46,7 +46,6 @@ export function needsWake(
     takesMessages(start) &&
     followUps.some((row) => {
       const { kind } = row.content.from;
-      if (kind === 'notification') return false;
       if (pausedAt !== null && (kind !== 'user' || row.commit <= pausedAt))
         return false;
       const due = wakeNoteOf(row)?.due;

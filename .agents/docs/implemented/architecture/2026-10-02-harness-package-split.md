@@ -11,9 +11,12 @@ stands and the rulings behind it. "The durable doc" is
 [`2026-10-02-durable-harness.md`](./2026-10-02-durable-harness.md); "the
 codemode doc" is
 [`2026-10-01-codemode-everywhere.md`](./2026-10-01-codemode-everywhere.md). What
-the harness still lacks as a general package (a storage and execution port, a
-smaller root entry, a `./host` subpath) is planned in the
-[harness general-package design](../../proposed/architecture/2026-10-21-harness-general-package-design.md).
+the harness lacked as a general package (a storage and execution port, a
+smaller root entry, a `./host` subpath) was planned in the harness
+general-package design
+(`83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md`):
+the root entry and `./host` landed, and the two ports are refused until a
+named embedder needs them (`.agents/docs/refuted-candidates.json`).
 
 **Owner rulings, 2026-10-02.** (1) "Ledger" is renamed "history" everywhere:
 `RunLedger` became `RunHistory` (§6, #13653). (2) Model access (the catalog,

@@ -154,9 +154,9 @@ and llm alias bans are read from the `tsconfig.json` `paths`, so a new alias nee
 (`packages/harness/AGENTS.md` "Core quality"). The other boundaries (no
 `@shared/schemas/<leaf>` import, one owner per fact) are conventions with no mechanical check. `.agents/docs/refuted-candidates.json` records refactors
 investigated and refused; landing one on new evidence rewrites its entry in
-the same PR. The open work is the public surface in
-`.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md`,
-not another lint rule. The harness and llm packages publish together, on
+the same PR. A published name that nothing imports and no published
+signature names is deleted (`config/api-reports/` lists each entry's names).
+The harness and llm packages publish together, on
 their own version, from an `sdk-v` release (`releasing` skill).
 
 Where things go:
