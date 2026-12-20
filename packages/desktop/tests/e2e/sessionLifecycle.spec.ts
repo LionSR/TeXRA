@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
@@ -18,6 +18,7 @@ import {
   dismissOnboarding,
   expect,
   findWorkspaceStoragePath,
+  resizeWindow,
   test,
   type LaunchedApp,
   type Profile,
@@ -415,6 +416,10 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     'Review the derivation',
     'Verify the eigenvalues',
   ]);
+  await expect(
+    activity.getByRole('heading', { name: 'Summary' }),
+  ).toBeVisible();
+  await activity.getByRole('button', { name: 'Show details' }).click();
   const summary = activity.locator('.dispatch-summary');
   await expect(summary).not.toContainText('command');
   await expect(summary).toContainText('1 completed');
@@ -468,6 +473,123 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     inEventDatabase(fixture, copy, canonicalRows(fixture)),
   );
   expect(reloaded).toEqual(persisted);
+});
+
+test('Activity separates outputs from sources and opens the selected file', async ({
+  profile,
+  launch,
+}) => {
+  await closeTexraApp(await launch());
+  const { fixture, storagePath } = await seedCanonicalRuns(profile);
+  copyFileSync(
+    new URL('../../../../docs/public/examples/draft.pdf', import.meta.url),
+    join(profile.workspaceRoot, 'appendix.pdf'),
+  );
+  const calls = [
+    ['read_file', 'references.bib'],
+    ['write_file', 'derivation.tex'],
+    ['edit_file', 'derivation.tex'],
+    ['write_file', 'measurements.csv'],
+    ['write_file', 'figure.svg'],
+    ['write_file', 'notes.md'],
+    ['write_file', 'plot.py'],
+    ['write_file', 'report.pdf'],
+    ['write_file', 'appendix.pdf'],
+    ['write_file', 'failed.tex'],
+  ];
+  await inEventDatabase(
+    fixture,
+    storagePath,
+    Effect.flatMap(fixture.Database, (db) =>
+      db.appendAll([
+        {
+          type: 'run.position',
+          aggregateId: WAITING_RUN,
+          payload: { at: 'turn.begin', turn: 1 },
+        },
+        {
+          type: 'log',
+          aggregateId: WAITING_RUN,
+          level: 'info',
+          messageType: 'webSearch',
+          message: 'Search',
+          data: { query: 'Spectral theorem' },
+        },
+        ...calls.flatMap(([toolName, path], seq) => {
+          const callId = `prepare/${seq}`;
+          return [
+            {
+              type: 'script.call' as const,
+              aggregateId: WAITING_RUN,
+              stageId: 'prepare',
+              payload: {
+                scriptCallId: 'prepare',
+                seq,
+                callId,
+                toolName,
+                input: { path, old_str: 'x', new_str: 'y' },
+                logId: callId,
+                section: null,
+              },
+            },
+            {
+              type: 'tool.result' as const,
+              aggregateId: WAITING_RUN,
+              payload: {
+                responseId: '6747733a-fbb9-4cca-9e52-cafa1fec90cb',
+                callId,
+                logId: callId,
+                attachments: [],
+                result:
+                  path === 'failed.tex'
+                    ? { status: 'error' as const, error: 'Write failed' }
+                    : { status: 'executed' as const, output: 'ok' },
+              },
+            },
+          ];
+        }),
+        {
+          type: 'run.position',
+          aggregateId: WAITING_RUN,
+          payload: { at: 'waiting', turn: 1 },
+        },
+      ]),
+    ),
+  );
+  const launched = await launch();
+  const { page } = launched;
+  await dismissOnboarding(page);
+  await railRow(launched, WAITING_RUN).locator('.tab-title').click();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  const activity = page.getByRole('complementary', { name: 'Activity' });
+  const outputs = activity.getByRole('region', { name: 'Outputs' });
+  const sources = activity.getByRole('region', { name: 'Sources' });
+  await expect(
+    sources.getByRole('button', { name: 'Open references.bib' }),
+  ).toBeVisible();
+  await expect(sources).toContainText('Spectral theorem');
+  await expect(outputs.locator('.file-link')).toHaveCount(6);
+  await page.screenshot({
+    path: test.info().outputPath('activity-summary.png'),
+    animations: 'disabled',
+  });
+  await resizeWindow(launched, 960, 640);
+  await expect(activity).toHaveCSS('position', 'absolute');
+  await outputs.getByRole('button', { name: 'Show 1 more' }).click();
+  await expect(outputs.locator('.file-link')).toHaveCount(7);
+  await expect(outputs).not.toContainText('failed.tex');
+  await page.screenshot({
+    path: test.info().outputPath('activity-narrow.png'),
+    animations: 'disabled',
+  });
+  await outputs
+    .getByRole('button', { name: 'Open appendix.pdf' })
+    .press('Enter');
+  await expect(page.locator('.shell-dock-tab[data-kind="pdf"]')).toContainText(
+    'appendix.pdf',
+  );
+  await activity.getByRole('button', { name: 'Close activity' }).click();
+  await expect(activity).toBeHidden();
 });
 
 test('a sent image opens from its stored bytes in a lightbox', async ({

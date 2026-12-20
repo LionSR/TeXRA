@@ -144,19 +144,11 @@ export const progressAppStyles = css`
   }
 
   .activity {
-    flex: 0 0 clamp(280px, 30%, 380px);
+    display: flex;
+    flex: 0 0 clamp(300px, 31%, 380px);
     min-width: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--wa-space-s);
     border-inline-start: var(--border-thin) solid var(--color-border);
     background: var(--wa-color-surface-default);
-  }
-
-  .activity h2 {
-    margin: var(--wa-space-xs) var(--wa-space-xs) var(--wa-space-s);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
   }
 
   @container (max-width: 740px) {
