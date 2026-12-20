@@ -89,13 +89,17 @@ const listModels = Effect.fn('listModels')(function* (
         safeTerminalText(
           models
             .map(({ value, label, efforts }) => {
-              const levels =
-                efforts?.variants?.map(({ value }) => value) ?? efforts?.levels;
+              const variants = efforts?.variants?.map(
+                ({ level, value }) => `${level}=${value}`,
+              );
               return [
                 value,
                 label,
                 value === agent.defaultModel ? 'default' : '',
-                levels?.join(', '),
+                variants?.length
+                  ? `variants ${variants.join(', ')}`
+                  : efforts?.levels.length &&
+                    `efforts ${efforts.levels.join(', ')}`,
               ]
                 .filter(Boolean)
                 .join('\t');

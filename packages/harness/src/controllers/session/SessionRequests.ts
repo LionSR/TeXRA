@@ -261,6 +261,9 @@ const request = Effect.fn('SessionRequests.request')(function* (
     const inbox = yield* Inbox;
     const send = Effect.gen(function* () {
       if (req.kind === 'followUp.report') {
+        // The host checks the worker's turn in its own project. This
+        // inbox can verify the recipient and deduplicate the delivery,
+        // but cannot look up a worker in another project's history.
         const { runId, sender, target, output } = req;
         return yield* inbox.submit(
           runId,

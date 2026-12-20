@@ -201,7 +201,9 @@ For example, ask “Which tasks are waiting for me? Open my other project
 at `/work/atlas`, ask a worker to check the references, and summarize
 its reply.” The terminal stays in its starting folder (`--cwd`). Opening
 another project adds it to that chat until you close it or leave the chat.
-Only the desktop can switch the displayed project.
+Only the desktop can switch the displayed project. If a worker in another
+project needs approval or asks a question, its card appears in your terminal
+with the project path and task ID, even without the background service.
 
 TeXRA gives the agent a temporary MCP connection for each turn. The
 connection is local to this machine and requires no global MCP settings.
