@@ -373,12 +373,8 @@ the later sections keep their numbers.
     (`packages/texra/src/controllers/approval/latexPreview.ts`) with the
     host's open, build and show as ports. Decision: does a missing file
     fail?
-51. **The compile fixer's instruction and launch config are in the
-    extension** (`packages/extension/src/commands/latex/latexCommands.ts`):
-    `COMPILE_FIX_RULES`, `entryAgent()`, the default model and
-    `helperModel: true`, none of it VS Code's. Decision: whether the rules
-    survive the removal of prompt tutoring at all; if they do, they belong
-    beside `packages/texra/src/agent/entryAgent.ts`.
+51. Done: the compile fixer's command, its rules and the `helperModel`
+    start option it alone passed are removed.
 52. **Two launcher requests have no desktop binding.** `useCurrentFile` and
     `addOpenedFiles` are the shared window body's
     (`packages/texra/src/controllers/session/openGuiWindow.ts`), over an

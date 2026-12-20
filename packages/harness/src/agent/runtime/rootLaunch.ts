@@ -25,7 +25,6 @@ import {
   executeAgent,
   type ExecuteAgentOptions,
 } from './executeAgent';
-import { servableHelperModel } from './helperModelName';
 import { externalAgentRun } from './processRun';
 import { type LaunchRejection, RunRegistry } from './runRegistry';
 import type { SecretsFailed } from '@texra-ai/llm';
@@ -125,23 +124,12 @@ export const rootRun = Effect.fn('rootRun')(function* (
       }),
     );
   }
-  // The model (the helper model swap reads the enabled-model list and the
-  // routing switches from this session's setting slots), the agent and its
-  // tools resolve in the opening, each refused before any run is registered.
+  // The model, the agent and its tools resolve in the opening, each refused
+  // before any run is registered.
   return yield* runs.start(
     runId,
     Effect.gen(function* () {
-      const config = launch.helperModel
-        ? {
-            ...launch.config,
-            model:
-              (yield* servableHelperModel(
-                yield* SessionRoots,
-                launch.config.model,
-              )) ?? launch.config.model,
-          }
-        : launch.config;
-      return yield* executeAgent(runId, config, {
+      return yield* executeAgent(runId, launch.config, {
         stopAfterCycle: launch.interactive !== true,
         tools: launch.tools,
         entry: { kind: 'fresh', registration },

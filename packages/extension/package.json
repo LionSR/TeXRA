@@ -60,13 +60,6 @@
         "enablement": "!virtualWorkspace"
       },
       {
-        "command": "texra.fixCompilation",
-        "title": "Fix LaTeX Compilation Errors",
-        "category": "TeXRA",
-        "icon": "$(wrench)",
-        "enablement": "!virtualWorkspace"
-      },
-      {
         "command": "texra.compileTikzFigures",
         "title": "Compile TikZ Figures from Current File",
         "category": "TeXRA"
@@ -252,13 +245,6 @@
       ]
     },
     "menus": {
-      "editor/title": [
-        {
-          "when": "texra.activated && editorLangId == latex",
-          "command": "texra.fixCompilation",
-          "group": "navigation"
-        }
-      ],
       "commandPalette": [
         {
           "command": "texra.createSampleProject",
@@ -278,10 +264,6 @@
         },
         {
           "command": "texra.indentCurrentTeX",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.fixCompilation",
           "when": "texra.activated"
         },
         {

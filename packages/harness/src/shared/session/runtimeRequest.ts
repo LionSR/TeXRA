@@ -281,8 +281,6 @@ export const StartOptionsSchema = Schema.Struct({
   /** The earlier run this one continues in a chat: the new run starts with
    *  the approvals the person granted there. */
   continues: Schema.optional(RunIdSchema),
-  /** Run on the configured helper model instead of the selected one. */
-  helperModel: Schema.optional(Schema.Boolean),
   /** Auto-approve this run's work (its grants start on), or narrow its
    *  policy to Ask. Absent, it follows the project's. */
   approval: Schema.optional(LaunchApprovalSchema),

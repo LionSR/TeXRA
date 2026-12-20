@@ -77,7 +77,7 @@ release closes every session it opened, then the process under them.
   builds the configuration itself.
 
 Both take the start options beside them (`runId`, `continues`,
-`helperModel`, `approval`, `interactive`, `apiKeys`; `StartOptionsSchema`
+`approval`, `interactive`, `apiKeys`; `StartOptionsSchema`
 says when each belongs there rather than on the config). Tools for this run
 alone, made with `defineTool`, go in `runTools`; a resume of the run passes
 them again (`session.resume(runId, { runTools })`).

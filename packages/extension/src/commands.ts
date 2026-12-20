@@ -13,10 +13,7 @@ import {
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
-import {
-  handleIndentCurrentTeX,
-  handleFixCompilation,
-} from '@commands/latex/latexCommands';
+import { handleIndentCurrentTeX } from '@commands/latex/latexCommands';
 import { handleCompileTikzFigures } from '@commands/latex/figCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { openGettingStarted } from '@commands/system/walkthroughCommands';
@@ -186,8 +183,6 @@ export function registerCommands(
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
     'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),
-    'texra.fixCompilation': () =>
-      handleFixCompilation(roots, progressViewProvider.window.runValidated),
     'texra.compileTikzFigures': () => handleCompileTikzFigures(roots),
     'texra.cloneOverleafProject': () => cloneOverleafProject(),
     'texra.removeApiKey': () => removeApiKey(roots),
