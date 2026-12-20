@@ -545,8 +545,7 @@ Run `texra config` in a terminal, or `/config` in a chat, to open the
 configuration view; `texra config show` prints the settings for scripts.
 
 The CLI reads optional, non-secret defaults from `.texra/config.json` in the
-current project. Scaffold one with `texra init` (add `--yes` to accept
-defaults non-interactively, or `--gitignore` to add `.texra/` to `.gitignore`).
+current project, a file you write yourself or ask the assistant to write.
 Command-line flags override environment variables, environment variables
 override the project file, the project file overrides your user
 configuration file (`~/.texra/v1/global-storage/config.json`), and that file

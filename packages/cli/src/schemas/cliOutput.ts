@@ -68,7 +68,6 @@ export const CLI_RESULT_FIELD = Object.freeze({
   'model-catalog': 'model',
   'models-enabled': 'models',
   'model-enabled': 'model',
-  'init-config': 'init',
   'history-entry': 'entry',
   'history-detail': 'detail',
   'history-delete': 'result',

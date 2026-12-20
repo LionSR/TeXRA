@@ -652,10 +652,6 @@ belonged to another sweep that evening.
   default (`yolo`), so it is not a restated default.
 - **`invalidatesModelOptions` on the coding-plan rows and the `'ignored'`
   write result** wait on the CLI's `/config` form, a UI file.
-- **`texra init` writes the project file itself** (`writeInitConfig`,
-  `packages/cli/src/runtime/platform/initConfig.ts`): writing through
-  `Settings.set` would merge into an existing file where `--force`
-  replaces it.
 
 ### Storage
 

@@ -434,9 +434,6 @@ the later sections keep their numbers.
   (`packages/cli/src/runtime/models/modelAccess.ts`). Only the terminal has
   a notice to word, and its sentence adds its own status words and
   recovery.
-- **`texra init`'s `.gitignore` check** (`packages/cli/src/commands/init.ts`)
-  matches exact lines where the harness has a full matcher that is not
-  exported; the cost is one redundant line.
 - **The picker's "expensive" badge reads the published price**
   (`packages/texra/src/shared/model/modelPicker.ts`), while the row's cost
   is the route's, $0 on a plan. The tooltip describes the model as

@@ -35,8 +35,7 @@ export function assertExplicitModelKnown(
   return resolved;
 }
 
-/** The last tier: the model a launch takes when nothing names one, which
- *  `texra init` also offers as its default. */
+/** The last tier: the model a launch takes when nothing names one. */
 export const CLI_DEFAULT_MODEL_CANDIDATE = Object.freeze({
   model: CLI_CHEAP_START_MODEL,
   reason: 'builtin-default',

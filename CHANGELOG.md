@@ -26,6 +26,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **`texra init` is gone.** `.texra/config.json` is a file you write
+  yourself or ask the assistant to write; the
+  [CLI guide](https://texra.ai/guide/texra-cli) lists its keys. `texra
+  config` and `/config` change the settings the configuration view shows.
+
 - **`texra install-github-action` is gone.** Add the code-review workflow
   from the [code review guide](https://texra.ai/guide/code-review), which now shows
   the file, or ask the assistant in that repository to add it and open the
