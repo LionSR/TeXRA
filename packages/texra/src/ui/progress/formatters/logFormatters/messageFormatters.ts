@@ -78,8 +78,9 @@ const SENDER_ICON = {
 } as const satisfies Record<MessageSender['kind'], IconName>;
 
 /**
- * A message the run took from another run or its own note: one line, as a tool call is, naming who sent it and how it starts.
- * A desktop job expands in place. Other runs link to their conversation.
+ * A message the run took from another run or its own note: one line, as a
+ * tool call is, naming who sent it and how it starts. A desktop job expands
+ * in place. Other runs link to their conversation.
  */
 export function formatReceivedMessageTemplate(
   row: UserRow,

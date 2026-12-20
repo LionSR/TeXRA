@@ -1,9 +1,9 @@
 /**
  * One follow-up: input put on a run's queue and read at its next turn
- * boundary. Every producer — the user's composer, a child's report, a
- * parent's or peer's message, the run's own note for a later time — writes this one row, so messaging between runs and subagent
- * reporting are the same row: a message's text, or a child's report as its
- * typed delivery.
+ * boundary. Every producer (the user's composer, a child's report, a
+ * parent's or peer's message, the run's own note for a later time) writes
+ * this one row, so messaging between runs and subagent reporting are the
+ * same row: a message's text, or a child's report as its typed delivery.
  */
 import { Schema, Struct } from 'effect';
 
@@ -171,10 +171,10 @@ export const ResumeRejectionSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('notResumable') }),
 ]);
-/** One reason a resume is refused ({@link ResumeRejectionSchema}). */
+/** One reason a resume is rejected ({@link ResumeRejectionSchema}). */
 export type ResumeRejection = typeof ResumeRejectionSchema.Type;
 
-/** The reason a message or resume was refused, shared by hosts and tools. */
+/** The reason a message or resume was rejected, shared by hosts and tools. */
 export function describeRejection(reason: ResumeRejection): string {
   switch (reason.kind) {
     case 'missing':

@@ -485,7 +485,7 @@ function descendantRuns(
 
 ## describeRejection
 
-The reason a message or resume was refused, shared by hosts and tools.
+The reason a message or resume was rejected, shared by hosts and tools.
 
 ```ts
 function describeRejection(reason: ResumeRejection): string
@@ -1913,7 +1913,7 @@ type ResponseCut = typeof ResponseCutSchema.Type;
 
 ## ResumeRejection
 
-One reason a resume is refused ({@link ResumeRejectionSchema}).
+One reason a resume is rejected ({@link ResumeRejectionSchema}).
 
 ```ts
 type ResumeRejection = typeof ResumeRejectionSchema.Type;

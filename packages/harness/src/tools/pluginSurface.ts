@@ -81,7 +81,7 @@ export {
   type JsonRpcProcessOptions,
   type JsonRpcRequestError,
 } from '@tools/jsonRpc';
-// What a request of each kind is answered with, and the three ways any
+// What a request of each kind is answered with, and the two ways any
 // request is declined.
 export type { DecisionOf, DeclineDecision } from '@shared/schemas';
 export { asToolError, ToolError } from '@shared/schemas';

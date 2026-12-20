@@ -939,7 +939,7 @@ it and lets that one waiting call go on.
 ### 8.2 Decisions
 
 A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
-`reject`, `deny` and `cancel`
+`reject` and `deny`
 (`shared/schemas/request.ts#RequestDecisionSchema`).
 
 ### 8.3 Protocol
