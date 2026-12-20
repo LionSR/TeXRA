@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Cache, Effect, Layer } from 'effect';
+import { Cache, Effect, Layer, Stream } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 // Local imports
@@ -75,13 +75,13 @@ describe('Claude Agent SDK adapter', () => {
   });
 });
 
-// The SDK yields a billed error result and then throws on the CLI's exit.
-// Losing the result loses both the charge and the session to continue.
+// The SDK can emit a result before exiting with an error. A billed turn
+// established a session. A failed startup can name one that never existed.
 layer(FakeHost.layer(), { excludeTestServices: true })(
   'Claude Code task',
   (it) => {
     it.effect.skipIf(process.platform === 'win32')(
-      'keeps one charge and the session when the CLI exits after an error result',
+      'keeps the billed session through a failed Claude Code restart',
       () =>
         Effect.gen(function* () {
           const binary = (yield* FakeHost).path('claude');
@@ -90,12 +90,16 @@ layer(FakeHost.layer(), { excludeTestServices: true })(
             binary,
             `#!/usr/bin/env node
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-  const { type, request_id } = JSON.parse(line);
+  const { type, request_id, message } = JSON.parse(line);
   if (type === 'control_request') console.log(JSON.stringify({
     type: 'control_response', response: { subtype: 'success', request_id, response: {} }
   }));
   if (type !== 'user') return;
-  console.log(JSON.stringify({
+  console.log(JSON.stringify(message.content[0].text === 'Continue.' ? {
+    type: 'result', subtype: 'error_during_execution', is_error: true,
+    session_id: '20000000-0000-4000-8000-000000000002', modelUsage: {},
+    startup_failure_reason: 'config_file_invalid', errors: ['Invalid config']
+  } : {
     type: 'result', subtype: 'success', is_error: true, session_id: '${sessionId}',
     result: 'API error after a tool call', permission_denials: [],
     modelUsage: { main: { inputTokens: 100, outputTokens: 8,
@@ -134,6 +138,25 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             expect(yield* session.records.readReport(run.runId)).toContain(
               `session-id="${sessionId}"`,
             );
+
+            const after = session.view.head();
+            yield* session.request({
+              kind: 'followUp.send',
+              runId: run.runId,
+              text: 'Continue.',
+            });
+            yield* session.view.eventBatches(after).pipe(
+              Stream.filter((batch) =>
+                batch.rows.some(
+                  (row) =>
+                    row.type === 'run.end' && row.aggregateId === run.runId,
+                ),
+              ),
+              Stream.runHead,
+            );
+            const report = yield* session.records.readReport(run.runId);
+            expect(report).toContain('Invalid config');
+            expect(report).toContain(`session-id="${sessionId}"`);
           }).pipe(
             Effect.scoped,
             Effect.provide(

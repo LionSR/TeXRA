@@ -573,21 +573,29 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       turn.answer(raw.result);
     }
 
-    const reported =
-      Schema.is(Schema.NonEmptyString)(raw.session_id) &&
-      !(options.forkSession && raw.session_id === options.resume)
-        ? raw.session_id
-        : undefined;
-    if (reported === undefined)
-      errors.push(
-        options.forkSession
-          ? 'Claude Code fork did not create a distinct session.'
-          : 'Claude Code returned no session ID.',
-      );
-    // Keep the charge with the session the report continues. A failed
-    // fork must never write the source session's baseline.
-    const thread =
-      reported ?? (options.forkSession ? undefined : options.resume);
+    // On startup failure the CLI can emit a provisional ID before it
+    // opens a transcript. Only the original request knows what to retry.
+    const startupFailed =
+      raw.subtype === 'error_during_execution' &&
+      raw.startup_failure_reason !== undefined;
+    let thread: string | undefined;
+    if (!startupFailed) {
+      if (
+        Schema.is(Schema.NonEmptyString)(raw.session_id) &&
+        !(options.forkSession && raw.session_id === options.resume)
+      ) {
+        thread = raw.session_id;
+      } else {
+        errors.push(
+          options.forkSession
+            ? 'Claude Code fork did not create a distinct session.'
+            : 'Claude Code returned no session ID.',
+        );
+        // A billed turn without an ID can still update the session it
+        // resumed. A fork must never write the source session's baseline.
+        if (!options.forkSession) thread = options.resume;
+      }
+    }
     result = turn.finish({
       usage: lowerEstimate ? { ...usage, cost: 0 } : usage,
       thread,

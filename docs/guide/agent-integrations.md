@@ -119,6 +119,12 @@ new prompt is appended to that session as the next turn. A session with a turn
 still in progress rejects additional calls until that turn completes and
 returns its result.
 
+If Claude Code fails to start, for example because its configuration file
+is invalid, fix the problem and send the instruction again. A task keeps
+its previous session ID, and a delegated resume returns the ID it tried
+to open. A failed first launch or fork has no new session ID to continue.
+TeXRA does not resend the failed instruction automatically.
+
 ## Google Antigravity
 
 TeXRA drives the Antigravity CLI through the Agent Client Protocol
