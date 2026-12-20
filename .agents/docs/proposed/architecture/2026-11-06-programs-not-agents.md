@@ -1122,7 +1122,7 @@ newer-built-in 提示存在的唯一理由是 built-in 太大、改得太勤，�
 
 ### 随 #14773 搁置的两条发现
 
-red-flags 的顺序（`2026-11-07-red-flags-round-2-and-order.md` lane 5 的
+red-flags 的顺序（`83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md` lane 5 的
 5.5 条）把 M4、M9、H9 放在顺序之外，"等负责人回到 #14773"。M9（catalog
 follower 的三个订阅和 readiness `Deferred`）已被第 5 期取代：
 代码里已没有 `agentCatalogFollower`。负责人 2026-11-14 回来了，改写后的

@@ -107,7 +107,7 @@
       "id": "RT-child-environment-one-owner",
       "candidate": "one owner for the environment a child process starts from, with the machine git helper on the project's .env",
       "why": "The three builders are three policies, not one spelled three times. Every name in API_KEY_ENV_NAMES already matches the MCP server's credential regex, so no credential the harness reads reaches an MCP server; shell commands keep their credential-shaped names by the owner's decision; and the machine git helper reads process.env on purpose, since it runs at plugin install and Overleaf clone outside any approval, where a project's .env GIT_SSH_COMMAND would run an arbitrary command.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#m3-refused-on-investigation",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#m3-refused-on-investigation",
       "symbols": [
         {
           "file": "packages/harness/src/utils/system/envFlags.ts",
@@ -130,7 +130,7 @@
       "id": "RT-tool-edit-staging-one-owner",
       "candidate": "the tool-edit approval's staging in the controller, with each host reduced to its diff verbs",
       "why": "The hosts differ where the flow matters: where the two copies live (a per-request temp directory, the extension's storage directory), where the user's edits are read from (the saved file, the unsaved editor buffer) and what survives an unapplied edit (the proposed file on disk, an untitled editor). Writing the copies is already one function, writeApprovalTempFiles; a controller-owned staging would have to know which files each host removes. What remains duplicated is two path getters; the diff's title is one label in packages/texra/src/ui/copy/toolEditPreview.ts.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopToolEditApproval.ts",
@@ -148,7 +148,7 @@
       "id": "LEAN-lake-lane-server-semaphore",
       "candidate": "lean/direct/lakeCommands.ts's module-level workspaceLanes as a Semaphore(1) held by the root's LeanServer service",
       "why": "The lane guards a root's .lake directory, which outlives any one server: restart_server and stop_server drop a root's server from the pool's LayerMap and start a new one while a build still holds a lease on the old one, so a semaphore owned by the server would let the new server's build run beside the old one's. The lane is a fact about the files on disk, which every runtime in the process shares, so its owner is the module, keyed by the resolved root, and withPerKeyLane already drops a root's entry once nothing holds or waits on it.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#c-plugins",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#c-plugins",
       "symbols": [
         {
           "file": "packages/texra/src/tools/lean/direct/lakeCommands.ts",
@@ -174,7 +174,7 @@
       "id": "RT-desktop-window-fiberhandle",
       "candidate": "the desktop window as one FiberHandle: open as FiberHandle.run with onlyIfMissing, the closed event as FiberHandle.clear, the shutdown as awaitEmpty, the quit's resume as a Deferred",
       "why": "FiberHandle.run with onlyIfMissing returns an already-interrupted fiber while the handle still holds the closing window's fiber (FiberHandle.js runImpl), and clear holds it there until the window's scope has released. A reopen asked for during a close (the macOS dock click right after closing) would be dropped instead of waiting for the release and opening, which the current open does by waiting on the `closing` state's `release`. awaitEmpty before run cannot replace it: on an open window it never returns, so open would need the closing state again. The quit's resume must also stay on setImmediate: a quit requested from inside `closed` lands before Electron removes the window and is abandoned. The three optionals are one state value instead (closed, open, closing), not a different primitive.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopWindows.ts",
@@ -187,7 +187,7 @@
       "id": "RT-listing-entry-actions",
       "candidate": "the run listing entry carries RunView.actions (runActions) in place of continues/continueBlocked, so listRuns stops calling deriveContinuation",
       "why": "The two answer different questions. The listing's continues is deriveContinuation's checkpoint: a run that continues from its rows whatever its outcome, so a completed conversation is listed as continuing and the CLI resume list enables it, and continueBlocked carries why rows cannot be continued here (an earlier build, damaged rows, a plugin this process does not load). runActions offers resume only on an interrupted loop-driven run or an unfinished script, and reads the view, which holds no plugin facts, so the listing would disable every finished conversation and lose the blocked reason (packages/harness/example/10-external-plugin.ts asserts it). continuesFromRows is the shared rule both read on purpose, not a second decider.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
       "symbols": [
         {
           "file": "packages/harness/src/agent/storage/runListing.ts",
@@ -213,7 +213,7 @@
       "id": "RT-cli-exit-code-one-function",
       "candidate": "the CLI's exit code decided by one function at the process edge (exitCodeOf(outcome) in packages/cli/src/bin/texra.ts), deleting CliConfigExecuteResult.exitCode and ChatExit.signal's code",
       "why": "The names left are not edge decisions: CliConfigExecuteResult.exitCode is a headless run's program result; a signal exit with a waiting run calls process.exit because that run holds the event loop open; runOutcomeExitCode is already the one outcome-to-code mapping. What changed (effect/cli, 2026-11-19): the command line already ends in one code. The parse answers a launch or a code through `CliSelection`, `runCliCommandLine` runs the launch and answers the code for both binaries, and setExitCode with its module slot is deleted, so the citty half of this candidate is done and only the names above remain refused.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
       "symbols": [
         {
           "file": "packages/cli/src/commands/_helpers/cliCommand.ts",
@@ -226,7 +226,7 @@
       "id": "SESSION-roots-carry-rooted-fs",
       "candidate": "WorkspaceFs and StorageFs as fields of one SessionRoots value instead of context tags",
       "why": "Ten call sites run a program over a project's files with no session of their own (withSessionFs over a WorkspaceRoots or a Pick of it: the settings view, the LaTeX preview, VS Code commands, the CLI memory commands and memory list form, the clipboard image, a run's file deletion). As fields of SessionRoots each would build the whole session roots value to hand a LaTeX helper or the memory store one rooted view, and every such program would require the session's roots: two tags deleted, the builder renamed, wider requirements, no element removed. The SessionWorkspace tag (packages/harness/src/controllers/session/sessionWorkspace.ts) is the storage key of a session graph, provided as { storage } alone by the read-only session reader and the project database, which hold no roots.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
       "symbols": [
         {
           "file": "packages/harness/src/platform/rootedFs.ts",
@@ -239,7 +239,7 @@
       "id": "PLATFORM-roots-drop-global-slots",
       "candidate": "WorkspaceRoots without globalStorage and globalState, readers taking GlobalStorageFs and AppState from the process services",
       "why": "Both are read as data below platform/, where AppState and GlobalStorageFs are defined: Settings resolves a globalState row against the SettingsStores the caller holds (no ambient reader), and the plugin record, trust and managed directories take PluginEnv (globalState, globalStorage) in common/plugins. Dropping the fields moves both services below common/ and makes the globalState slot an ambient requirement of every Settings read: a redesign of the settings contract, not a sweep.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
       "symbols": [
         {
           "file": "packages/harness/src/common/plugins/installRecord.ts",
@@ -252,7 +252,7 @@
       "id": "MCP-failed-start-rcmap-lookup",
       "candidate": "the MCP pool's failed start held as a failing RcMap lookup, with the failed-key Set deleted",
       "why": "RcMap has no read that does not acquire: RcMap.has only reports that a key is present, and getOption retains the entry and waits on a start still in flight (RcMap.d.ts, effect 4.1.4). A root run's sweep over the keys would wait up to the start timeout on starts in flight and renew every idle server's lifetime; the sweep in `projectServers`'s `hold` reads only the keys in the failed-start Set, whose starts have finished. The rule that a task waits on a dead start only once needs the Set. Found as M2 (round 2, M-harness-tools.md); refused in #14786; re-checked by round 3's V (S9).",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
       "symbols": [
         {
           "file": "packages/harness/src/tools/mcp/mcpConfig.ts",
@@ -283,7 +283,7 @@
       "id": "ARXIV-download-retry-cause-pair",
       "candidate": "the arXiv download's catchCause/failCause wrapper around Effect.retry replaced by a retry on the typed error, and autoIndent folded into a null formatter",
       "why": "The cause pair is deliberate: retrying on the typed error alone would drop a cleanup defect that rides beside the failure. autoIndent and a null formatter are two facts: a null formatter with indenting asked for tells the user formatting is off. Found as I8 (round 2, I-latex-documents.md); refused in #14786; re-checked by round 3's V (S9). The tar extraction is a stream since: effect's Tar decoder, with the path checks in extractTarFile.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
       "symbols": [
         {
           "file": "packages/texra/src/latex/arxivProcessor.ts",
@@ -296,7 +296,7 @@
       "id": "RT-desktop-projects-rcmap",
       "candidate": "the desktop's open projects as an RcMap keyed by root (open as RcMap.get, close as RcMap.invalidate), the bindings as a second RcMap, deleting the per-root lanes, the uninterruptible hand-offs and the projects list",
       "why": "RcMap.invalidate removes an entry but closes it only once no scope holds a reference (node_modules/effect/dist/RcMap.js invalidate: `if (entry.refCount > 0) return`). A desktop project is held for as long as it is open, past any window (macOS keeps the projects when the window closes), so its holder is the process scope, and close would never release it unless each project kept a scope of its own for the lookup to be held in: the per-project scope the registry already opens and closes. The reference count would be a second count beside the registry's ordered list, which the rail and the selection need anyway (an RcMap keeps no order). What was a hand-rolled primitive is gone instead: the Symbol-keyed lane is one Semaphore(1).",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopProjects.ts",
