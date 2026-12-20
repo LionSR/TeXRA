@@ -4297,6 +4297,78 @@
           "signature": "const UPDATABLE_ROWS: ReadonlyMap<UpdatableKey, SettingRow> = new Map(…);"
         }
       ]
+    },
+    {
+      "id": "LLM-image-limits-collapsed",
+      "candidate": "collapsing IMAGE_LIMITS's identical rows into one shared limit",
+      "why": "The table per protocol is the landed design of #15122, waiting for each protocol's own numbers; collapsing it reverses that decision.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-14-data-structures-left-open.md",
+      "reopenWhen": "Every protocol's own limits are established and still agree.",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "IMAGE_LIMITS",
+          "signature": "export const IMAGE_LIMITS = Object.freeze({ 'anthropic-messages': Object.freeze({ maxDimension: 8000, manyImageMaxDimension: 2000, }), … });"
+        }
+      ]
+    },
+    {
+      "id": "UI-request-kinds-one-renderer",
+      "candidate": "one shared renderer for the request kinds across hosts",
+      "why": "Each host renders them its own way; the payload union is the contract.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-14-data-structures-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/request.ts",
+          "symbol": "RequestPayloadSchema",
+          "signature": "const RequestPayloadSchema = Schema.Union([…]);"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-run-identity-kinds-merged",
+      "candidate": "merging cases of RunIdentity.kind",
+      "why": "Every case has an owner that branches on it.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-14-data-structures-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/runIdentity.ts",
+          "symbol": "RunIdentitySchema",
+          "signature": "export const RunIdentitySchema = Schema.Union([…]);"
+        }
+      ]
+    },
+    {
+      "id": "RUN-ending-error-from-outcome",
+      "candidate": "deriving RunEnding's and RunReport's optional error from the outcome",
+      "why": "A CANCELLED end can carry a failure too, so the field is not implied by the outcome.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-14-data-structures-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/storage/runLifecycle.ts",
+          "symbol": "RunEnding",
+          "signature": "export interface RunEnding { readonly outcome: RunOutcome; readonly error?: RunEnd['error']; readonly output?: RunEndOutput; … }"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/runReport.ts",
+          "symbol": "RunReport",
+          "signature": "export type RunReport = Pick<RunEnd, 'outcome' | 'output'> & { readonly failure?: RunEndError; };"
+        }
+      ]
+    },
+    {
+      "id": "MODEL-verdict-union-on-kind",
+      "candidate": "ModelVerdict and the picker row's availability as a union on the kind, so the unavailable kinds alone carry unavailableReason and the runnable ones usageRoute",
+      "why": "Sound (every unavailable kind has a reason today), but it came out 51 lines longer with three new /schemas exports, to rule out states no producer makes.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-14-data-structures-left-open.md",
+      "reopenWhen": "A producer makes one of those states, or the picker row's shape changes for another reason.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "ModelVerdict",
+          "signature": "export type ModelVerdict = | { readonly model: string; readonly availability: 'unknown-model'; readonly unavailableReason: string; readonly usageRoute?: undefined; } | { readonly model: string; readonly availability: ModelAvailabilityKind; readonly unavailableReason?: string; … };"
+        }
+      ]
     }
   ]
 }
