@@ -1851,6 +1851,19 @@
           "signature": "export function isPathWithin(base: string, target: string): boolean {…}"
         }
       ]
+    },
+    {
+      "id": "SIGNIN-presentation-failure-owner",
+      "candidate": "a stated owner (a wrapper or catch in the sign-in flow) for the rule that a failed sign-in presentation never aborts the sign-in",
+      "why": "The presenter port's types already own it: presentDeviceCode's error channel is empty, so a host must handle its own failure, and presentSignInUrl fails only with Cancelled (the user backing out) or HostFailed (the flow falls back to a device code). Both hosts satisfy the port; a wrapper would restate what the compiler holds.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-24-subscription-sign-in-presenters-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/modelAccess/subscriptionProviders.ts",
+          "symbol": "SubscriptionSignInPresenter",
+          "signature": "export interface SubscriptionSignInPresenter { presentDeviceCode(prompt: SubscriptionDeviceCodePrompt): Effect.Effect<void>; presentSignInUrl(url: string): Effect.Effect<void, Cancelled | HostFailed>; }"
+        }
+      ]
     }
   ]
 }
