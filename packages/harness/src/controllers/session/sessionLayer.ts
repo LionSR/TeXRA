@@ -37,7 +37,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { effectDiagnosticsLayer } from '@logger/effectDiagnostics';
 import { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
-import { globalStorageFsLayer, SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/rootedFs';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -347,10 +347,8 @@ export function processServicesLayer(
     // Its probes read the plugins' layers and the services below.
     Layer.provideMerge(toolAvailability),
     Layer.provideMerge(services),
-    // Every session shares this process's global-storage view.
-    Layer.provideMerge(globalStorageFsLayer(globalStorage)),
-    // The records' handle on that same root, for the same reason: one
-    // connection and one change poll per process, outside the entry.
+    // The records' handle on the global storage root: one connection and
+    // one change poll per process, outside the entry.
     Layer.provideMerge(globalDatabase),
     Layer.provideMerge(
       Layer.mergeAll(

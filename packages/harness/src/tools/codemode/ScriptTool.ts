@@ -320,7 +320,7 @@ const SURFACE = [
   'Use `Promise.all` for parallel calls. Commands and edits wait for earlier calls and block later ones. Catch `ToolFailed` or tool-specific errors.',
   `\`await searchTools(query, { limit })\` finds callable tools including unlisted MCP and plugin tools. It returns \`{ name, line }[]\` (default ${DEFAULT_SEARCH_LIMIT}, max ${MAX_SEARCH_LIMIT}).`,
   '`await describeTool(name)` returns full `tools.<name>(args)` help or module/program source. For globals, pass the named positional field first and the rest as options.',
-  '`await self(prompt, { fork, schema, model, timeoutMs, maxCostUsd, label })` runs a child with your instructions, tools and history through the triggering message. Include later findings in `prompt`. Read `response` or `structured`. Set `fork: false` for a fresh start (required in programs).',
+  '`await self(prompt, { fork, schema, model, working_directory, timeoutMs, maxCostUsd, label })` runs a child with your instructions, tools and history through the triggering message. Include later findings in `prompt`. Read `response` or `structured`. Set `fork: false` for a fresh start (required in programs).',
   `\`section(title)\` labels subsequent calls. \`console.log\` streams to the card. The result includes the last ${RUN_LOG_MAX_LINES} lines.`,
   'Use `await import(specifier)` for listed modules. No static imports or timers.',
 ].join('\n');

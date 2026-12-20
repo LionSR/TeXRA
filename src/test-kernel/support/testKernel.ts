@@ -51,7 +51,6 @@ import {
   AppSignals,
   Secrets,
   AppState,
-  GlobalStorageFs,
   GlobalValues,
   StateStores,
   ToolCatalog,
@@ -179,8 +178,8 @@ const followedPorts = (current: Ref.Ref<HostRecord>) => {
  * `Context.pick`: the `ProcessServices` type is a union nothing enumerates
  * as values, so they are listed once here. Every process serves the
  * platform services (`PlatformServices`): the Node
- * `FileSystem`, `Path` and `ChildProcessSpawner`, `GlobalStorageFs`, the
- * `GlobalDatabase` handle, the `HttpClient`,
+ * `FileSystem`, `Path` and `ChildProcessSpawner`, the `GlobalDatabase`
+ * handle, the `HttpClient`,
  * `Secrets` with its `SubscriptionAccounts`, `AppState`,
  * `GlobalValues`, `StateStores`, `UsageLog` and `AppSignals`. The agent runtime adds (`RunServices`)
  * the plans' `PlanQuotas`, the `ToolRegistry`
@@ -193,7 +192,6 @@ const PROCESS_SERVICES = [
   FileSystem.FileSystem,
   Path.Path,
   ChildProcessSpawner,
-  GlobalStorageFs,
   GlobalDatabase,
   ProjectDatabases,
   HttpClient.HttpClient,

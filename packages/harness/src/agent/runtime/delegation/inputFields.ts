@@ -102,11 +102,13 @@ export const fileList = (
   nullishWithDefault(Schema.Array(Schema.String), [], description);
 
 /**
- * The fields every child launch takes, `self()` included: the model the
- * child runs on, its card label, how long its call waits for it
- * (`withinTime`, `agentChild.ts`) and its spend cap (`spendCap.ts`).
+ * The fields every child launch takes, `self()` included: the directory the
+ * child works in, the model it runs on, its card label, how long its call
+ * waits for it (`withinTime`, `agentChild.ts`) and its spend cap
+ * (`spendCap.ts`).
  */
 export const CHILD_FIELDS = Object.freeze({
+  working_directory: workingDirectoryField,
   model: optionalInput(
     Schema.String,
     'Model reference with an optional `@effort` suffix (`@low` … `@max`, `@none`). Defaults to your current model when available.',
@@ -132,12 +134,11 @@ export const CHILD_TIMING =
 /** The fields a `subagent` or `program` launch takes beside its own: those of
  *  every child, the call's reuse id, and whether a script waits. */
 export const CALL_FIELDS = Object.freeze({
-  working_directory: workingDirectoryField,
+  ...CHILD_FIELDS,
   id: optionalInput(
     Schema.String,
     'Distinguishes otherwise identical calls. Completed calls are reused when a later call has the same prompt, options and files.',
   ),
-  ...CHILD_FIELDS,
   background: optionalInput(
     Schema.Boolean,
     'In scripts, set true to receive a follow-up instead of waiting. Defaults to false. Ignored in one-shot runs.',

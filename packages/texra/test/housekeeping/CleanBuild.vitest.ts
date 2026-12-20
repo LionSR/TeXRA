@@ -31,7 +31,6 @@ describe('findBuildDirectories', () => {
             rootedFsLayer({
               workspace,
               storage: path.join(workspace, '.texra'),
-              globalStorage: path.join(workspace, '.global'),
             }),
           ),
         );

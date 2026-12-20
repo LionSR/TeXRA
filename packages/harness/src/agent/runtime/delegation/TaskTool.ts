@@ -35,11 +35,7 @@ import { errorResult, executed } from '@tools/core/result';
 
 // Local file imports
 import { childModel } from './AgentTool';
-import {
-  CALL_FIELDS,
-  CHILD_FIELDS,
-  rejectUnusableWorkingDirectory,
-} from './inputFields';
+import { CHILD_FIELDS, rejectUnusableWorkingDirectory } from './inputFields';
 import { decideDelegation } from './proposalFlow';
 
 const TaskInputSchema = Schema.Struct({
@@ -55,7 +51,7 @@ const TaskInputSchema = Schema.Struct({
     Schema.NonEmptyString,
     'System prompt replacing yours, defining its role and how it works. If omitted, the task uses your system prompt.',
   ),
-  working_directory: CALL_FIELDS.working_directory,
+  working_directory: CHILD_FIELDS.working_directory,
   model: CHILD_FIELDS.model,
   maxCostUsd: optionalInput(
     SpendCapUsdSchema,

@@ -5,9 +5,9 @@ Status: proposed
 
 Origin: the scheduled sweep of `packages/texra/src` outside `ui/` on
 2026-12-19. Three read-only scans covered the controllers and hosts, the
-tools, and the app's other directories. The pull requests that carry this
-sweep land the items that keep behaviour; the one below changes what a
-machine finds.
+tools, and the app's other directories. The item below changes what a machine
+finds; the other findings landed or were refused
+(`.agents/docs/refuted-candidates.json`).
 
 ## Open
 
@@ -22,16 +22,6 @@ machine finds.
    serve the resolver's `<tool>.pl` candidate: the files are Perl scripts,
    so nothing finds them on `PATH` by bare name. Dropping the globs leaves
    the lookup to `kpsewhich` and takes the directories off child `PATH`s,
-   at the cost of a machine that has the scripts but no `kpsewhich`.
-   Decision first: is such a machine supported?
-
-## Checked and left
-
-- One "capability unavailable" helper for the eight tools that check their
-  host capability: it saves about four lines and would flatten the
-  Coordinator's own guidance text.
-- `setupCredentialReport` in
-  `packages/texra/src/tools/setup/ProbeEnvironmentTool.ts` is exported for
-  its suite alone; it is a test hook, like `FoundTools`.
-- Removing `Object.freeze` from the program tables: they are exported on
-  their own and only frozen by `definePlugin` once it runs.
+   at the cost of a machine that has the scripts but no `kpsewhich`. Such a
+   machine is not supported: TeX Live and MiKTeX both ship `kpsewhich`
+   beside the scripts, so drop the globs.

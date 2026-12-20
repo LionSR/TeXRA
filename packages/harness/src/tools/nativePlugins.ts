@@ -75,6 +75,7 @@ import {
 // Local imports
 import {
   NAMED_KINDS,
+  namedContribution,
   NATIVE_ENTRY_FILE,
   SINGLE_KINDS,
   type NativeEntry,
@@ -246,8 +247,8 @@ const NAMED = {
 
 /** What a plugin contributes, in `provides` words. */
 const contributions = (plugin: Plugin): readonly string[] => [
-  ...Object.entries(NAMED).flatMap(([word, names]) =>
-    names(plugin).map((name) => `${word}:${name}`),
+  ...Struct.keys(NAMED).flatMap((word) =>
+    NAMED[word](plugin).map((name) => namedContribution(word, name)),
   ),
   ...Struct.keys(SINGLE_KINDS).filter((word) => plugin[word] !== undefined),
 ];

@@ -14,8 +14,6 @@ import { Effect, type FileSystem, Layer, type Path } from 'effect';
 // Local imports
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import {
-  type GlobalStorageFs,
-  globalStorageFsLayer,
   sessionFsLayer,
   type StorageFs,
   type WorkspaceFs,
@@ -52,22 +50,14 @@ export const nodePlatformLayer = Layer.mergeAll(
 export function rootedFsLayer(roots: {
   readonly workspace: string | undefined;
   readonly storage: string;
-  readonly globalStorage: string;
 }): Layer.Layer<
   | WorkspaceFs
   | StorageFs
-  | GlobalStorageFs
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner
 > {
-  return Layer.provideMerge(
-    Layer.merge(
-      sessionFsLayer(roots),
-      globalStorageFsLayer(roots.globalStorage),
-    ),
-    nodePlatformLayer,
-  );
+  return Layer.provideMerge(sessionFsLayer(roots), nodePlatformLayer);
 }
 
 /**
