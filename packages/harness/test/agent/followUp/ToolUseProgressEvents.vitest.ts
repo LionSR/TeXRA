@@ -32,6 +32,7 @@ import {
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
 import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { captureLogEntries } from '@test/support/logSinkCapture';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
@@ -276,13 +277,22 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       // Failure mode: a threshold summary near the window's edge asked for
       // every token its input left of the window, with no room for
       // tokenization differences, so the provider could refuse it.
-      // A child routed its requests to a different cache than its parent.
+      // A nested child routed to the intermediate run instead of the root.
       // Its summary also dropped the key and rewrote the cached prefix.
       it.effect('a child keeps its prefix and summary budget', () =>
         Effect.gen(function* () {
           const session = yield* quietSession();
-          const parentId = generateRunId();
-          const runId = yield* startedRun(session, parentId);
+          const rootId = yield* publishTestRunStart(session);
+          const parentId = yield* publishTestRunStart(
+            session,
+            generateRunId(),
+            {
+              parent: rootId,
+            },
+          );
+          const runId = yield* publishTestRunStart(session, generateRunId(), {
+            parent: parentId,
+          });
           // The compaction's debug entry goes to the process log.
           const log = yield* captureLogEntries;
           const requests: TurnRequest[] = [];
@@ -350,8 +360,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const previous = requests.at(-3);
           const summary = requests.at(-2);
           assert(previous && summary);
-          expect(previous.cacheKey).toBe(parentId);
-          expect(summary.cacheKey).toBe(parentId);
+          expect(previous.cacheKey).toBe(rootId);
+          expect(summary.cacheKey).toBe(rootId);
           expect(summary.continuation).toBeUndefined();
           expect(summary.system).toBe(previous.system);
           expect(summary.tools).toEqual(previous.tools);

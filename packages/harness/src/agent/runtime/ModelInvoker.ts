@@ -13,6 +13,7 @@ import {
   Equal,
   Exit,
   type FileSystem,
+  HashMap,
   Layer,
   ScopedRef,
   Stream,
@@ -59,10 +60,12 @@ import type { AcceptedOperation } from '@shared/session/inFlight';
 import { readCause } from './causeReading';
 import {
   SessionLog,
+  SessionViewAccess,
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
 import type { StateReadFailed } from '@shared/config/settings';
+import { rootRunOf, runViewOf } from '@shared/session/sessionView';
 import type { RunState } from '@shared/session/runState';
 import { UsageLog } from '@shared/usageLog';
 
@@ -177,7 +180,19 @@ export const modelInvokerLayer = (): Layer.Layer<
       // A child or fork can reuse a common prefix. Share only the routing
       // key: history, continuations and charges belong to this run.
       const { parent, provenance } = run.entry.start;
-      const cacheKey = parent?.id ?? provenance?.from.id ?? runId;
+      let cacheKey = parent?.id ?? provenance?.from.id ?? runId;
+      if (parent || provenance) {
+        // The current run need not be registered yet. Each source's root
+        // skips all intermediate children (including background scripts).
+        // Follow forks of roots, stopping at a removed source or a cycle.
+        const listing = (yield* SessionViewAccess).reader.current().listing;
+        for (let left = HashMap.size(listing.runs); left > 0; left--) {
+          const root = rootRunOf(listing, runViewOf(listing, cacheKey));
+          if (!root) break;
+          cacheKey = root.forkedFrom?.id ?? root.id;
+          if (!root.forkedFrom) break;
+        }
+      }
       const recordRequest = requestContext(run);
       const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
