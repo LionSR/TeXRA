@@ -5,7 +5,10 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { GETTING_STARTED_ACTION_PRESENTATION } from '@ui/copy/onboarding';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -38,10 +41,9 @@ export const welcomeBandStyles = css`
 
   .band-name {
     margin: 0;
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-normal);
     line-height: var(--row-height);
-    color: var(--color-text-secondary);
   }
 
   .band-rows {
@@ -156,7 +158,7 @@ export function renderProjectStarter(starter: {
   };
   const { dismiss } = starter;
   return html`${renderRow({
-      lead: waIcon('file-circle-plus'),
+      lead: waIcon('file'),
       name: 'No LaTeX files yet',
       detail:
         'Start from a sample, or bring a paper in from Overleaf or arXiv.',

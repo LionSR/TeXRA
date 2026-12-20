@@ -296,7 +296,7 @@ class ScriptStage extends LitElement {
       }}
     >
       ${content}
-      ${waIcon(talk ? 'comments' : 'chevron-right', {
+      ${waIcon(talk ? 'comment' : 'chevron-right', {
         className: 'row-open',
         label: talk ? TALK_TO_AGENT : undefined,
       })}

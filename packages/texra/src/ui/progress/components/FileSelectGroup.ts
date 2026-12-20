@@ -245,7 +245,7 @@ export class FileSelectGroup extends LitElement {
             })}
             ${renderIconActionButton({
               id: `empty${typeLabel}FilesButton`,
-              icon: 'trash',
+              icon: ACTION_ICON.dismiss,
               label: `Clear all ${type} files`,
               disabled: this.files.length === 0,
               onClick: this.handleEmptyFiles,

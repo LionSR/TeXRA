@@ -5,6 +5,7 @@ import { css, type CSSResult } from 'lit';
 import {
   captionDeclarations,
   pageTitleDeclarations,
+  detailTextDeclarations,
 } from '@ui/styles/commonViewStyles';
 import { iconBoxDeclarations } from '@ui/styles/controlStyles';
 
@@ -66,11 +67,10 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-section-button::part(base) {
       min-height: var(--height-control);
       padding-inline: var(--wa-space-xs);
-      font-size: var(--font-size-sm);
+      ${detailTextDeclarations}
       border: 0;
       border-radius: var(--row-radius);
       background: transparent;
-      color: var(--color-text-secondary);
     }
 
     .settings-section-button[data-active='true']::part(base) {
@@ -91,8 +91,7 @@ export const settingsViewStyles: CSSResult[] = [
       border: 0;
       border-radius: 0;
       background: transparent;
-      color: var(--color-text-secondary);
-      font-size: var(--font-size-sm);
+      ${detailTextDeclarations}
       font-weight: var(--font-weight-normal);
       letter-spacing: var(--letter-spacing-tight);
       box-shadow: inset 0 -2px transparent;
@@ -148,8 +147,7 @@ export const settingsViewStyles: CSSResult[] = [
 
     .settings-page-header p {
       margin: var(--wa-space-2xs) 0 0;
-      color: var(--color-text-secondary);
-      font-size: var(--font-size-sm);
+      ${detailTextDeclarations}
       line-height: var(--line-height-normal);
       max-width: 65ch;
       text-wrap: pretty;

@@ -14,6 +14,7 @@ import { customElement, property } from 'lit/decorators.js';
 // Local imports
 import { TickerController } from '@ui/litControllers/TickerController';
 import { formatCompactDuration } from '@texra-ai/worldline/schemas';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 @customElement('tool-timer')
 export class ToolTimer extends LitElement {
@@ -24,8 +25,7 @@ export class ToolTimer extends LitElement {
     /* Metadata is secondary text, not faded text: an opacity over the
        secondary token falls under the normal-text contrast floor. */
     .timer {
-      font-size: var(--font-size-sm);
-      color: var(--color-text-secondary);
+      ${detailTextDeclarations}
       margin-inline-start: var(--wa-space-xs);
       font-variant-numeric: tabular-nums;
     }

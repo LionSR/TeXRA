@@ -3,7 +3,10 @@
 import { css, type CSSResult } from 'lit';
 
 import { visuallyHiddenDeclarations } from '@ui/styles';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 
 export const userQuestionPanelStyles: CSSResult = css`
   /* The questions are the card; the dock scrolls rather than this body. */
@@ -48,8 +51,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__header {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-semibold);
     flex: 0 0 auto;
   }

@@ -629,7 +629,7 @@ export class SessionComposer extends TexraElement {
     const { parent } = this;
     if (parent === undefined || !acceptsFollowUp(parent)) return nothing;
     return html`<div class="routing">
-      ${waIcon('code-branch')}
+      ${waIcon('reply')}
       <span class="routing-target">Your message goes to ${run.label}</span>
       ${factDot()}
       ${renderLabeledActionButton({

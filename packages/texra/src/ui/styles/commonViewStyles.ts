@@ -53,6 +53,16 @@ export const captionDeclarations: CSSResult = css`
 `;
 
 /**
+ * Secondary text one step above a caption: a row's help, a card's
+ * description, a request's detail line. Interpolate it into the rule that
+ * places the text.
+ */
+export const detailTextDeclarations: CSSResult = css`
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+`;
+
+/**
  * A column that takes the room its flex parent has left and clips at its own
  * edge, so that a child inside it scrolls and the page does not. Each level
  * between the view's root and its scroller needs it: one level without
@@ -307,9 +317,8 @@ export const commonViewStyles: CSSResult = css`
   .collapsible-quiet::part(header) {
     padding: var(--wa-space-3xs) var(--wa-space-2xs);
     min-height: 20px;
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-normal);
-    color: var(--color-text-secondary);
   }
 
   .collapsible-quiet[open]::part(header) {
@@ -500,8 +509,7 @@ export const commonViewStyles: CSSResult = css`
   .settings-section-heading-description {
     max-width: 72ch;
     margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 

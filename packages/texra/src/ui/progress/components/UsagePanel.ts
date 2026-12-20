@@ -37,6 +37,7 @@ import { factDot } from '@ui/wa/factDot';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
 import { renderTooltipAnchor } from '@ui/wa/tooltipAnchor';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /** Each counter's icon and tooltip anchor in the strip; its name, order
  *  and visibility are `visibleTokenStats`'. */
@@ -46,7 +47,7 @@ const TOKEN_STAT_ICONS = Object.freeze({
   cacheMissInputTokens: { icon: 'cloud-arrow-up', id: 'usage-cache-miss-icon' },
   cacheWriteTokens: { icon: 'database', id: 'usage-cache-write-icon' },
   outputTokens: { icon: 'arrow-down', id: 'usage-output-icon' },
-  reasoningTokens: { icon: 'comments', id: 'usage-reasoning-icon' },
+  reasoningTokens: { icon: 'lightbulb', id: 'usage-reasoning-icon' },
 } satisfies Record<TokenUsageStat['key'], { icon: IconName; id: string }>);
 
 function renderTokenStat(stat: TokenUsageStat): TemplateResult {
@@ -82,8 +83,7 @@ export class UsagePanel extends LitElement {
         row-gap: var(--wa-space-3xs);
         justify-content: space-between;
         align-items: baseline;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
       }
 
       /* No opacity here or on the icons below. --color-text-secondary is
@@ -96,8 +96,7 @@ export class UsagePanel extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        color: var(--color-text-secondary);
-        font-size: var(--font-size-sm);
+        ${detailTextDeclarations}
       }
 
       :is(.run-summary, .context-state) wa-icon {

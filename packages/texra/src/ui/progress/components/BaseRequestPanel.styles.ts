@@ -8,6 +8,7 @@
 import { css, type CSSResult } from 'lit';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
 import { growingTextareaDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 export const requestCardStyles: CSSResult = css`
   :host {
@@ -72,8 +73,7 @@ export const requestCardStyles: CSSResult = css`
     align-items: center;
     gap: var(--wa-space-2xs);
     margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   /* The quoted context an agent attaches to a question. */
@@ -81,8 +81,7 @@ export const requestCardStyles: CSSResult = css`
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
     background: var(--panel-background);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 
