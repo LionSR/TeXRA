@@ -329,10 +329,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
-- **A wake-up fires with no window open.** On macOS and Linux, a
-  conversation that asked to be continued later (the `wake` tool) keeps its
-  project open in the background service until the note is due, so the turn
-  runs at its time after you close the window or leave the terminal. A
+- **The assistant comes back on its own, with no window open.** When a
+  result will exist only later (a job running elsewhere, a reply you are
+  waiting for, a deadline you named), the assistant now arranges to be
+  continued at that time and says when, instead of waiting to be asked
+  again. On macOS and Linux, a conversation that asked to be continued
+  later (the `wake` tool) keeps its project open in the background service
+  until the note is due, so the turn runs at its time after you close the
+  window or leave the terminal. A
   wake-up that comes due while the service is not running, or on Windows
   with no window open, is still read late, when you next continue the
   conversation.
