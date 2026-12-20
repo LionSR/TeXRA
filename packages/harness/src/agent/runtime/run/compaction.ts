@@ -201,7 +201,7 @@ const completed = (
 const compact = Effect.fn('compaction.compact')(function* (
   cell: RunCell,
   trigger: Trigger,
-  prefix: SummaryPrefix | null,
+  offered: SummaryPrefix | null,
   /** The tokens a threshold summary leaves as written. */
   tail = 0,
 ) {
@@ -238,9 +238,18 @@ const compact = Effect.fn('compaction.compact')(function* (
     withLogChannel(CHANNEL),
   );
   const activity = startCompactionActivity(logger);
-  // Keep the normal request intact up to the end of the range. Append
-  // the instructions instead of replacing its system text. After overflow
-  // omit the tools and context updates to leave room for the summary.
+  // A threshold summary leaves out the tail. A manual one sends the whole
+  // view, so reserve room for its two extra messages (conservatively one
+  // token per character). When they would fill the window, use the same
+  // smaller request as overflow recovery, without tools or context updates.
+  const prompt = compactionUserPrompt(from);
+  const input =
+    tokensBefore +
+    (trigger === 'user' ? COMPACTION_INSTRUCTIONS.length + prompt.length : 0);
+  const prefix =
+    trigger === 'user' && contextWindow > 0 && input >= contextWindow
+      ? null
+      : offered;
   // Earlier summaries provide context but stay outside the replaced range.
   const conversation = state.messages.slice(0, to);
   const messages = prefix
@@ -249,15 +258,22 @@ const compact = Effect.fn('compaction.compact')(function* (
   if (prefix) messages.push({ role: 'system', text: COMPACTION_INSTRUCTIONS });
   messages.push({
     role: 'user',
-    content: [{ kind: 'text', text: compactionUserPrompt(from) }],
+    content: [{ kind: 'text', text: prompt }],
   });
   const tools = prefix?.tools ?? [];
   const limit = bound.config.maxOutputTokens;
-  const budget = outputBudget(state, {
-    config: bound.config,
-    maxOutputTokens: limit,
-    textOnly: tools.length === 0,
-  });
+  // The provider count includes the system and declarations we just removed
+  // on a slim request. Size that request from the messages it actually sends.
+  const budget = outputBudget(
+    prefix
+      ? input
+      : estimateMessageTokens(messages) + COMPACTION_INSTRUCTIONS.length,
+    {
+      config: bound.config,
+      maxOutputTokens: limit,
+      textOnly: tools.length === 0,
+    },
+  );
   // Only declarations travel with the prefix. This call has no dispatch
   // step, no forced tool choice and no continuation over the retained tail.
   const summarized = yield* Effect.exit(

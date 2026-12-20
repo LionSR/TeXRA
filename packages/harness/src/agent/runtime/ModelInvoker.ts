@@ -372,7 +372,9 @@ export const modelInvokerLayer = (): Layer.Layer<
         // background one is the provider's to size.
         const { contextWindow } = bound.config;
         const budget =
-          mode === 'background' ? null : outputBudget(state, bound);
+          mode === 'background'
+            ? null
+            : outputBudget(contextTokens(state), bound);
         if (budget?.kind === 'overflow')
           return yield* new ModelError({
             kind: 'context-overflow',
