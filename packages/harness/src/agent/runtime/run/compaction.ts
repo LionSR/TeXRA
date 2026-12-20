@@ -262,12 +262,16 @@ const compact = Effect.fn('compaction.compact')(function* (
   });
   const tools = prefix?.tools ?? [];
   const limit = bound.config.maxOutputTokens;
-  // The provider count includes the system and declarations we just removed
-  // on a slim request. Size that request from the messages it actually sends.
+  // Dropping tools and updates does not make the remaining history cheap.
+  // The local estimate can miss most of a PDF or non-English text, so never
+  // budget a slim request below the run's measured input.
   const budget = outputBudget(
     prefix
       ? input
-      : estimateMessageTokens(messages) + COMPACTION_INSTRUCTIONS.length,
+      : Math.max(
+          tokensBefore,
+          estimateMessageTokens(messages) + COMPACTION_INSTRUCTIONS.length,
+        ),
     {
       config: bound.config,
       maxOutputTokens: limit,
@@ -303,6 +307,13 @@ const compact = Effect.fn('compaction.compact')(function* (
     return yield* cell.current;
   }
   const { turn } = summarized.value;
+  // A near-full window can leave only a handful of output tokens. A
+  // truncated summary must not replace the complete conversation.
+  if (turn.finishReason === 'length') {
+    logger.warn('Compaction summary was truncated, keeping original messages');
+    activity.finish({ state: 'skipped' });
+    return yield* cell.current;
+  }
   // Text accompanying a tool call is not a summary. Never replace history
   // with a preamble to work the summarizer must not execute.
   if (turn.content.some((part) => part.kind === 'local-call')) {
