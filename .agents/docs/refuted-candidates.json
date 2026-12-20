@@ -1882,6 +1882,102 @@
           "signature": "export const SUBSCRIPTION_ROUTES = Object.freeze({ chatgpt: 'chatgpt-subscription', grok: 'xai-subscription', }) satisfies Readonly<Record<string, SessionPlanRoute>>;"
         }
       ]
+    },
+    {
+      "id": "CLI-json-derived-fields",
+      "candidate": "dropping DoctorReport.ok from `texra doctor --output-format json` because it follows from `checks`",
+      "why": "The JSON is an output scripts read, an external format; `ok` is decided once where the report is built and is what the command's exit code and its summary line read. Dropping it makes every consumer restate the fail rule. The other half of the finding, CliHistoryDetails.outcome restating run.outcome, no longer holds: the details' `run` carries no outcome.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/doctor.ts",
+          "symbol": "DoctorReport",
+          "signature": "export interface DoctorReport { readonly ok: boolean; readonly checks: readonly DoctorCheck[]; }"
+        }
+      ]
+    },
+    {
+      "id": "LATEX-overleaf-flag-derived-from-host",
+      "candidate": "OverleafRemote.isOverleaf derived from `host === 'git.overleaf.com'` at its readers, and OverleafTokenSpec.tokenValidator folded into the spec",
+      "why": "The parse decides once, at the boundary, whether a remote is Overleaf's, and a dozen readers (the token spec, the clone copy) carry that answer; deriving it at each reader re-decides it. The one case where the two readings differed, a project URL on git.overleaf.com, was a misparse and is fixed in the parse. The validator is the Overleaf token's one format rule, optional because a ShareLaTeX token has none.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/overleafProject.ts",
+          "symbol": "OverleafRemote",
+          "signature": "export interface OverleafRemote { host: string; path: string; isOverleaf: boolean; }"
+        }
+      ]
+    },
+    {
+      "id": "FILES-remove-best-effort-always-recursive",
+      "candidate": "removeBestEffort without its `recursive` option, always removing recursively",
+      "why": "The option guards the callers that remove only files: a directory where a file was expected is left alone, not deleted with its contents.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/files/removeBestEffort.ts",
+          "symbol": "removeBestEffort",
+          "signature": "export const removeBestEffort = Effect.fn('removeBestEffort')(function* ( fs: FileSystem.FileSystem, paths: readonly string[], what: string, options: { readonly recursive?: boolean } = {}, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "CLI-resume-options-as-union",
+      "candidate": "ResumeCommandOptions.outputFormat and .print as one union, since their one producer sets them together",
+      "why": "A union deletes no field and no branch: the reader still asks both questions.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/resumeCommand.ts",
+          "symbol": "ResumeCommandOptions",
+          "signature": "interface ResumeCommandOptions { readonly approvalPolicy: ApprovalPolicy | undefined; readonly fork?: boolean; readonly outputFormat?: CliOutputFormat; readonly print?: boolean; }"
+        }
+      ]
+    },
+    {
+      "id": "HOST-capability-members-grouped",
+      "candidate": "grouping the members of EditorCapabilities and SetupPlatformShape that today's producers set together",
+      "why": "Each member is a host capability gated on its own (`hostCapability` per tool); a host that offers one and not another must stay expressible.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/platform.ts",
+          "symbol": "SetupPlatformShape",
+          "signature": "export interface SetupPlatformShape { commands?: SetupCommandAdapter; terminal?: ( request: TerminalRunRequest, ) => Effect.Effect<TerminalRunResult, TerminalRunFailed>; }"
+        },
+        {
+          "file": "packages/texra/src/tools/editorHost.ts",
+          "symbol": "EditorCapabilities",
+          "signature": "export interface EditorCapabilities { readonly coordinate?: (…) => Effect.Effect<…>; readonly readDiagnostics?: (…) => Effect.Effect<string, …>; … }"
+        }
+      ]
+    },
+    {
+      "id": "ONBOARDING-found-project-name-derived",
+      "candidate": "FoundProject.name derived from `path` in the renderer",
+      "why": "The host computes it so the renderer decides nothing; the renderer would need the platform's path rules.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/session/hostSnapshot.ts",
+          "symbol": "FoundProjectSchema",
+          "signature": "const FoundProjectSchema = Schema.Struct({ path: Schema.NonEmptyString, name: Schema.String, sources: Schema.Array(HistorySourceSchema), sessions: Schema.Int, lastActive: Schema.String, suggested: Schema.Boolean, });"
+        }
+      ]
+    },
+    {
+      "id": "STORE-stored-origin-protocol-literals",
+      "candidate": "StoredOriginSchema's protocol narrowed to llm's TurnProtocolSchema literals, as ModelOriginSchema has it",
+      "why": "A stored turn must outlive the adapters: a protocol a later build drops still decodes, and the bind refuses it by name.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-unread-fields-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/storedTurn.ts",
+          "symbol": "StoredOriginSchema",
+          "signature": "export const StoredOriginSchema = Schema.Struct({ protocol: StoredProtocolSchema, requestedModel: Schema.NonEmptyString, deployment: Schema.Struct({ endpoint: Schema.NonEmptyString, credentialScope: Schema.NonEmptyString, }), codecVersion: PositiveIntSchema, });"
+        }
+      ]
     }
   ]
 }
