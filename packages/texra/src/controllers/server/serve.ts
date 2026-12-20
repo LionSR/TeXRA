@@ -35,7 +35,6 @@ import {
   Effect,
   Exit,
   FileSystem,
-  identity,
   Iterable,
   Layer,
   Option,
@@ -50,7 +49,7 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
-import { Sessions } from '@texra-ai/worldline';
+import { type LocalSession, Sessions } from '@texra-ai/worldline';
 import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
@@ -144,8 +143,8 @@ const CHANNEL = 'service';
  * and closed with it. A project is its session, opened on first use and
  * released once nothing has held it for `idleAfter` (`RcMap`): a client's
  * lease is its scope on `open`, and a run at work holds a lease of the
- * project's own, taken as the view shows one and let go as none is left,
- * so a project with a task running never idles out.
+ * project's own. A run waiting for a future note keeps that lease between
+ * turns so the project never idles out before the note is due.
  */
 const openProjects = Effect.fn('server.openProjects')(function* (
   storageRoot: string,
@@ -249,9 +248,6 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       Effect.andThen(Effect.never),
       Stream.fromEffect,
       Stream.scoped,
-      // A drain must check the live runs again when a working project
-      // releases its lease, even though the same projects remain open.
-      Stream.ensuring(SubscriptionRef.update(active, identity)),
     );
     yield* Effect.forkScoped(
       // Every listing change, not activity alone: cancelling a waiting
@@ -458,34 +454,36 @@ export const serve = Effect.fn('server.serve')(function* (
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
   ).pipe(withLogChannel(CHANNEL));
 
-  // The facts the lifetime follows, as they change: the service's own and
-  // its open projects.
-  const facts = Stream.zipLatest(
-    SubscriptionRef.changes(state),
-    SubscriptionRef.changes(projects.active),
-  );
-  // A drain ends once no task is at work and none is starting. The
-  // projects' leases trigger a check; the decision reads the registries, which
-  // hold a run as its start ends, where the view shows it only once its
-  // rows are applied.
+  // A turn can finish without releasing its project's lease when a wake
+  // is pending. Wait for one busy session at a time, then read the live
+  // set again. Another project may have opened and begun work meanwhile.
   yield* Effect.forkScoped(
-    facts.pipe(
-      Stream.filterEffect(([now]) =>
-        now.leaving === 'drain' && now.starting === 0
-          ? Effect.map(sessions.list, (open) =>
-              open.every((session) => Iterable.isEmpty(runsAtWork(session))),
-            )
-          : Effect.succeed(false),
-      ),
-      Stream.runHead,
-      Effect.andThen(Deferred.succeed(ended, 'drained')),
-    ),
+    Effect.gen(function* () {
+      yield* SubscriptionRef.changes(state).pipe(
+        Stream.filter((now) => now.leaving === 'drain' && now.starting === 0),
+        Stream.runHead,
+      );
+      const working = (session: LocalSession) =>
+        !Iterable.isEmpty(runsAtWork(session));
+      for (;;) {
+        const busy = (yield* sessions.list).find(working);
+        if (!busy) break;
+        yield* busy.view.activity.pipe(
+          Stream.filter(() => !working(busy)),
+          Stream.runHead,
+        );
+      }
+      yield* Deferred.succeed(ended, 'drained');
+    }),
   );
   // Idle: no project open and nothing starting, for `idleAfter`. The leave
   // is decided in the same step that checks the starts again, so a
   // start that landed meanwhile keeps its run.
   yield* Effect.forkScoped(
-    facts.pipe(
+    Stream.zipLatest(
+      SubscriptionRef.changes(state),
+      SubscriptionRef.changes(projects.active),
+    ).pipe(
       Stream.map(
         ([now, open]) =>
           now.leaving === null && now.starting === 0 && open.length === 0,
