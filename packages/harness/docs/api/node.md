@@ -24,7 +24,6 @@ Node.js platform implementation and host building blocks for
   [`executeCommand`](#executecommand),
   [`executeOutsideProject`](#executeoutsideproject),
   [`probeVersion`](#probeversion),
-  [`writeFileAtomic`](#writefileatomic),
   [`readNormalizedFile`](#readnormalizedfile), and a workspace text
   file's [`readEditorText`](#readeditortext) and
   [`writeEditorText`](#writeeditortext).
@@ -951,20 +950,6 @@ write lane around its read and this write.
 
 ```ts
 const writeEditorText: (fs: FileSystem, target: string, text: string, existing: EditorText | null) => Effect<void, PlatformError, never>
-```
-
-## writeFileAtomic
-
-Crash-safe replace, delegated to `write-file-atomic` rather than
-re-derived: it stages under a name
-unique across processes and threads, fsyncs, preserves an existing
-target's mode and ownership, and resolves the target's real path so a
-symlinked target is replaced where it points. For durable state a torn
-file would make unreadable on resume. A workspace file is replaced through
-its own view instead ({@link writeEditorText}), which keeps it confined.
-
-```ts
-const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Effect<void, PlatformError, never>
 ```
 
 ## writeLogLine

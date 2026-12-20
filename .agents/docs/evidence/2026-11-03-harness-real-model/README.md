@@ -1,7 +1,7 @@
 # Harness real-model acceptance: status
 
 The real-model half of the 1.0 acceptance in
-[the harness 1.0 PRD](../../proposed/architecture/2026-10-28-harness-1-release-prd.md):
+the harness 1.0 PRD (`83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md`):
 "真实模型验收至少覆盖两条受支持的模型路线". The routes, by the owner's ruling of
 2026-11-03, are Anthropic and DeepSeek. No budget is set, so only small manual
 runs are allowed and nothing runs in CI.

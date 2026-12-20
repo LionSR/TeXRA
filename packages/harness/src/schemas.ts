@@ -85,11 +85,9 @@ export {
 export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-// What a session store's reads answer with: a CLI input-history row, the
-// rejection of a closed aggregate, and the notice of a store moved aside on
-// open.
+// What a session store's reads answer with: a CLI input-history row, and the
+// notice of a store moved aside on open.
 export type {
-  DatabaseAggregateClosed,
   InputHistoryRecord,
   SessionStoreMovedAside,
 } from '@shared/session/database';
@@ -105,14 +103,12 @@ export type {
   DisplayRow,
   FileLocation,
   FinishedToolResult,
-  FollowUpSender,
   HarnessInstructionKey,
   LogLevel,
   LogMessageType,
   MediaAttachmentKind,
   ModelFailure,
   ModelAvailabilityKind,
-  ModelBackend,
   RequestPayload,
   ProposalFileGroup,
   RequestShowErrorPayload,
@@ -124,7 +120,6 @@ export type {
   RunIdentity,
   RunOutcome,
   RunPosition,
-  ScriptDeliverySummary,
   SessionRow,
   SessionRowDraft,
   Stage,
@@ -206,7 +201,6 @@ export {
   readTraceFacts,
   TraceDocumentSchema,
   TraceMissingSchema,
-  type AssembleTraceResult,
   type TraceDocument,
 } from '@shared/schemas/traceDocument';
 // Path basics that hold in a browser: forward slashes, a path's base name,

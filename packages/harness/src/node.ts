@@ -21,7 +21,6 @@
  *   [`executeCommand`](#executecommand),
  *   [`executeOutsideProject`](#executeoutsideproject),
  *   [`probeVersion`](#probeversion),
- *   [`writeFileAtomic`](#writefileatomic),
  *   [`readNormalizedFile`](#readnormalizedfile), and a workspace text
  *   file's [`readEditorText`](#readeditortext) and
  *   [`writeEditorText`](#writeeditortext).
@@ -118,7 +117,6 @@ export {
   readEditorText,
   readNormalizedFile,
   writeEditorText,
-  writeFileAtomic,
   type EditorText,
 } from '@utils/files/fsDurability';
 export {
