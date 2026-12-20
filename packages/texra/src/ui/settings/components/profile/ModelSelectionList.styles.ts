@@ -12,10 +12,6 @@ export const modelSelectionListStyles: CSSResult = css`
    * Model Selection List
    * ============================================ */
 
-  .model-selection-section {
-    margin-top: var(--wa-space-l);
-  }
-
   .provider-group-name {
     font-weight: var(--font-weight-medium);
     flex: 1;

@@ -267,7 +267,7 @@ export class ModelSelectionList extends TexraSignalElement {
   override render(): TemplateResult {
     const { groups = [], helperChoices = [] } = hostState.get().models ?? {};
     return html`
-      <div class="model-selection-section">
+      <div class="settings-section">
         ${renderSettingsSectionHeading({
           title: 'Model selection',
           description:
