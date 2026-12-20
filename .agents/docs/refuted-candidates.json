@@ -2187,7 +2187,7 @@
     {
       "id": "APP-capability-unavailable-helper",
       "candidate": "one \"capability unavailable\" helper for the eight app tools that check their host capability",
-      "why": "It saves about four lines and would flatten the Coordinator's own guidance text into the shared wording.",
+      "why": "It saves about four lines and would flatten the Bot's own guidance text into the shared wording.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
       "symbols": [
         {
@@ -2364,7 +2364,7 @@
     {
       "id": "OWN-desktop-project-display-derived",
       "candidate": "dropping DesktopProjectFacts.display (and key) as values derived from the project's roots",
-      "why": "display is not a function of the roots alone: the desktop names its coordinator project COORDINATOR_NAME with coordinator: true, a decision made once where the project opens and passed to the window as openGuiWindow's project; the host snapshot derives a display only when none is passed. key is the map key of some twenty reads; replacing it with roots.storage trades one field for twenty longer reads.",
+      "why": "display is not a function of the roots alone: the desktop names its Bot project BOT_NAME with bot: true, a decision made once where the project opens and passed to the window as openGuiWindow's project; the host snapshot derives a display only when none is passed. key is the map key of some twenty reads; replacing it with roots.storage trades one field for twenty longer reads.",
       "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-12-04-ownership-left-open.md",
       "symbols": [
         {

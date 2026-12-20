@@ -427,7 +427,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   note already overdue, and a turn that was interrupted, still wait for
   you.
 
-- **Other agents and Coordinator see when a task will continue by
+- **Other agents and Bot see when a task will continue by
   itself.** `executions` marks a run holding a note for a later time with
   `wakes=<time>` and no longer counts the note as unread input, and
   `coordinate` and `project_executions` report it as `noteDue`, so an agent

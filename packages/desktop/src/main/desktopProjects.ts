@@ -41,7 +41,7 @@ import {
   openProjectSession,
 } from '@texra/controllers/session/openProjectSession';
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
-import { COORDINATOR_NAME } from '../shared/desktopCommandSurface.js';
+import { BOT_NAME } from '../shared/desktopCommandSurface.js';
 import { openDesktopProjectRecords } from './desktopProjectRecords.js';
 import { noticeIn } from './desktopDialogs.js';
 import type { ConfigStore } from '@texra-ai/worldline/node';
@@ -109,7 +109,7 @@ interface ProjectObserver {
 
 export interface DesktopProjectRegistry {
   /** The dedicated working folder for tasks started without choosing a project. */
-  readonly coordinatorRoot: string;
+  readonly botRoot: string;
   /**
    * Open a folder as a project, remember it for the next launch, or return
    * the one already open. Its stores read through the process runtime's
@@ -219,21 +219,19 @@ export const openDesktopProjectRegistry = Effect.fn(
   // A project's warnings outlive its open and end with the process.
   const notice = noticeIn(options.processScope);
   const warn = (message: string) => notice('warning', message);
-  const coordinatorRoot = canonicalizeWorkspaceRoot(
-    join(options.dataRoot, 'Personal'),
-  );
+  const botRoot = canonicalizeWorkspaceRoot(join(options.dataRoot, 'Personal'));
   /** One session over `roots`, released by closing `scope`. */
   const openProject = (roots: WorkspaceRoots, scope: Scope.Closeable) =>
     openProjectSession(roots, service, warn).pipe(
       Effect.map((opened): DesktopProject => ({
         key: roots.storage,
         display:
-          roots.workspace === coordinatorRoot
+          roots.workspace === botRoot
             ? {
                 key: roots.storage,
-                name: COORDINATOR_NAME,
-                root: coordinatorRoot,
-                coordinator: true,
+                name: BOT_NAME,
+                root: botRoot,
+                bot: true,
               }
             : projectDisplayOf(roots.storage, roots.workspace),
         roots,
@@ -337,7 +335,7 @@ export const openDesktopProjectRegistry = Effect.fn(
       return state;
     },
     fallback,
-    coordinatorRoot,
+    botRoot,
     remembered: Effect.map(records.read, ({ remembered }) => remembered),
     withSelection: selectionLane.withPermit,
     observe: (observer) =>

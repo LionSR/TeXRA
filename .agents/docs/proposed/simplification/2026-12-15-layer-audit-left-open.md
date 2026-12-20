@@ -408,7 +408,7 @@ the later sections keep their numbers.
     run that is gone shows a rejection; a root stop and the web follow-up
     return silently. Decision: does a root stop the view cannot bind say
     so?
-55. **Coordinator counts a run active by the web list's grouping.**
+55. **Bot counts a run active by the web list's grouping.**
     `activeRun` (`packages/texra/src/tools/CoordinateTool.ts`) reads
     `runSection` from `packages/texra/src/ui/copy/runStatus.ts`, so a held
     child idle between turns is an active subtask, which `isLive`

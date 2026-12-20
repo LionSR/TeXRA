@@ -28,8 +28,8 @@ import {
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import '@ui/progress/components/PlanUsageMeters';
 import {
-  COORDINATOR_ICON,
-  COORDINATOR_NAME,
+  BOT_ICON,
+  BOT_NAME,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
@@ -70,7 +70,7 @@ export type ProjectAction = 'new-task' | 'close';
 
 interface ShellSidebarCallbacks {
   onNewTask(): void;
-  onCoordinator(): void;
+  onBot(): void;
   onOpenCommands(): void;
   onOpenFolder(): void;
   onOpenRecent(root: string): void;
@@ -179,7 +179,7 @@ function projectSection(
               class="shell-project-mark"
               aria-hidden="true"
               style=${`--project-hue:${hue}`}
-              >${project.display.coordinator ? '🧭' : initials}</span
+              >${project.display.bot ? '🤖' : initials}</span
             >${renderIconActionButton({
               id: `${idBase}-toggle`,
               expanded: !collapsed,
@@ -276,16 +276,16 @@ export function shellSidebarTemplate(
             })}
           </div>
           ${
-            projects.some(({ display }) => display.coordinator)
+            projects.some(({ display }) => display.bot)
               ? nothing
               : sidebarAction({
-                  icon: COORDINATOR_ICON,
-                  label: COORDINATOR_NAME,
+                  icon: BOT_ICON,
+                  label: BOT_NAME,
                   hint: {
-                    id: 'shellCoordinator',
-                    tooltip: `Open the ${COORDINATOR_NAME} project`,
+                    id: 'shellBot',
+                    tooltip: `Open the ${BOT_NAME} project`,
                   },
-                  onClick: callbacks.onCoordinator,
+                  onClick: callbacks.onBot,
                 })
           }
           ${

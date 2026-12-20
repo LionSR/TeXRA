@@ -34,13 +34,13 @@ export function createProjectNavigation(options: {
 
   return {
     open,
-    openCoordinator: Effect.gen(function* () {
+    openBot: Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      yield* fs.makeDirectory(projects.coordinatorRoot, {
+      yield* fs.makeDirectory(projects.botRoot, {
         recursive: true,
         mode: 0o700,
       });
-      yield* open(projects.coordinatorRoot);
+      yield* open(projects.botRoot);
     }),
     select: (key: string) =>
       Effect.suspend(() => {

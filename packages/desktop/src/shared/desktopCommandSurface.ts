@@ -183,10 +183,10 @@ const settingsPageIcons = new Map<string, IconName>(
   SETTINGS_NAV_ENTRIES.map(({ panel, icon }) => [panel, icon]),
 );
 
-/** Opening Coordinator is a project message, not a palette command, so its
+/** Opening Bot is a project message, not a palette command, so its
  *  buttons read their icon and its name here. */
-export const COORDINATOR_ICON: IconName = 'comments';
-export const COORDINATOR_NAME = 'Coordinator';
+export const BOT_ICON: IconName = 'comments';
+export const BOT_NAME = 'Bot';
 
 /** Command `id`'s icon, on the palette and on every button that runs it. */
 export function desktopCommandIcon(id: DesktopCommandId): IconName {

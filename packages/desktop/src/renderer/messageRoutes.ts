@@ -39,7 +39,7 @@ type DesktopRequest =
   | {
       readonly command:
         | typeof DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS
-        | typeof DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR
+        | typeof DESKTOP_PROJECT_COMMANDS.OPEN_BOT
         | typeof DESKTOP_LOG_COMMANDS.REQUEST_LOG
         | typeof DESKTOP_LOG_COMMANDS.COPY_LOG
         | typeof DESKTOP_LOG_COMMANDS.EXPORT_LOG
