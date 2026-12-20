@@ -4059,6 +4059,62 @@
         }
       ],
       "reopenWhen": "Effect ships a keyed cache whose lookup waits for a closing entry to release"
+    },
+    {
+      "id": "PROGRAMS-delegation-targets-in-agent-description",
+      "candidate": "the step's delegation targets (installed plugins' agents, the models a child can run) folded into the subagent tool's description instead of their own prompt section",
+      "why": "A tool's description sits in the cached prefix of every request, and these targets change with plugin switches and model settings mid-conversation; in the description each change would break the cache for the whole prefix. As a prompt section they are pinned per step and sent as an update message when they change, which is what that mechanism is for.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#第-5-期的实施切片2026-11-22负责人现在整期做",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "readDelegationTargets",
+          "signature": "export const readDelegationTargets = Effect.fn('readDelegationTargets')( function* ( { registry }: Pick<StepTools, 'registry'>, installed: readonly LoadablePlugin[], stores: SettingsStores, ) {…} )"
+        }
+      ],
+      "reopenWhen": "tool descriptions leave the cached prefix, or the targets stop changing within a conversation"
+    },
+    {
+      "id": "PROGRAMS-installed-helper-modules",
+      "candidate": "an installed plugin's programs/ directory loading undeclared .js files as helper modules its programs can import",
+      "why": "An installed plugin's program is third-party code read only by text: the loader takes its two quoted declarations without evaluating it, the trust review lists each program and each refused file, and the digest covers the directory. A helper module would be code no declaration describes that every program of the plugin can import, so the review would list files whose role it cannot state. A program that needs shared code can inline it or start another program.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#分期",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginPrograms.ts",
+          "symbol": "readPrograms",
+          "signature": "export const readPrograms = Effect.fn('readPrograms')(function* ( { root, prefix, named }: ProgramFiles, program?: string, ): Effect.fn.Return<PluginPrograms, never, FileSystem.FileSystem> {…})"
+        }
+      ],
+      "reopenWhen": "a published plugin needs code shared across its programs that inlining cannot carry"
+    },
+    {
+      "id": "PROGRAMS-headless-stdin-file-lists",
+      "candidate": "texra run reading a file list from stdin and printing artifact paths to stdout, so shell pipelines compose runs",
+      "why": "No consumer asks for it: texra run already writes NDJSON that scripts and texra-action read, and a run's files are named in its instruction. A second input channel would be a CLI contract to keep with no caller.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#更彻底的方案unix",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/run.ts",
+          "symbol": "headlessRunCommand",
+          "signature": "export const headlessRunCommand = cliCommand('run', {…});"
+        }
+      ],
+      "reopenWhen": "a script or CI integration needs to pipe runs together and NDJSON does not serve it"
+    },
+    {
+      "id": "PROGRAMS-session-scoped-child-cache",
+      "candidate": "content-addressed reuse of a child run's result widened from the calling run to the whole session, so rerunning a pipeline after a one-line edit reruns only the changed steps",
+      "why": "Reuse is scoped to the run that issued the call (and a background script run of it): that run's rows say which call was answered by which child, and replay owns resuming an interrupted one. A session-wide cache would make a new run's result depend on another run's children, a second owner of 'this call was already answered', and would reuse output from runs the person has since deleted or rejected.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#更彻底的方案unix",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/AgentTool.ts",
+          "symbol": "reuseKey",
+          "signature": "...(key !== undefined && { reuseKey: key })"
+        }
+      ],
+      "reopenWhen": "a measured pipeline reruns identical children across runs often enough to matter"
     }
   ]
 }
