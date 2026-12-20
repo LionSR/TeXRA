@@ -4090,6 +4090,1005 @@
           "signature": "export class RunRegistry extends Context.Service< RunRegistry, RunRegistryShape >()(…) {…}"
         }
       ]
+    },
+    {
+      "id": "PKG-acorn-program-header",
+      "candidate": "acorn parsing a program file's header (`export const description` and `export const uses`) in place of the hand-written lexer readDeclarations",
+      "why": "A parser reads the whole file, so a syntax error anywhere rejects a program whose header is fine; it is a new dependency of the published SDK; and the header reader accepts strictly less than any engine, where acorn would accept or reject by its own grammar while the sandbox runs QuickJS's.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginPrograms.ts",
+          "symbol": "readDeclarations",
+          "signature": "function readDeclarations( source: string, list: HeaderList, ): Result.Result<"
+        }
+      ],
+      "reopenWhen": "A program header needs more than a string and a list of strings."
+    },
+    {
+      "id": "AGENTCLI-codex-limits-read-finds-npm-install",
+      "candidate": "the harness's Codex limits read finding the native binary inside a global npm @openai/codex install on Windows, as the app's codex tool does (findCliBinary)",
+      "why": "The lookup is the app's and the read the harness's; a port for one binary is more than a pre-first-reply limits badge is worth, and after the first reply the limits arrive from the turn.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/vendorPackages.ts",
+          "symbol": "findCliBinary",
+          "signature": "export const findCliBinary = Effect.fn('vendorPackages.findCliBinary')( function* ( config: ResolveBinaryConfig, ): Effect.fn.Return<"
+        }
+      ],
+      "reopenWhen": "A second harness caller needs an app-installed agent binary."
+    },
+    {
+      "id": "LLM-minimax-meta-key-shapes",
+      "candidate": "declaring key shapes other than `sk-` for MiniMax and Meta in the redaction table",
+      "why": "No key of another shape from either provider has been seen; a shape added without one is a guess that can redact ordinary text.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/providers/providerPlugins.ts",
+          "symbol": "SK_KEYS",
+          "signature": "const SK_KEYS = [String.raw`sk-[A-Za-z0-9_-]{12,}`] as const;"
+        }
+      ],
+      "reopenWhen": "A MiniMax or Meta key of another shape is seen."
+    },
+    {
+      "id": "DEPS-texmath-replacement-pattern",
+      "candidate": "patching markdown-it-texmath's `rule.tmpl.replace(/\\$1/, …)`, which reads `$&` or `$1` in KaTeX's output as a replacement pattern",
+      "why": "It is the package's own line, and KaTeX's output holds no such pair for any input found; a local patch would fork a dependency for no observed case.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/types/ambient.d.ts",
+          "symbol": "markdown-it-texmath",
+          "signature": "declare module 'markdown-it-texmath' {…}"
+        }
+      ],
+      "reopenWhen": "A formula whose rendered HTML holds `$&` or `$1` is found; then report it upstream."
+    },
+    {
+      "id": "PKG-jose-decode-unverified",
+      "candidate": "Jwt.decodeUnverified (effect/jose) for decodeJwtClaimsWithSchema",
+      "why": "It returns an Effect, and the callers build a session synchronously; making that effectful to save a split('.') is the larger change.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/oauth/jwtDecode.ts",
+          "symbol": "decodeJwtClaimsWithSchema",
+          "signature": "export function decodeJwtClaimsWithSchema<T>( token: string, schema: Schema.Codec<T, unknown>, empty: T, ): T {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-semver-release-version",
+      "candidate": "semver for scripts/release-version.mjs",
+      "why": "The release jobs run the script before the workspace is installed, and it accepts only X.Y.Z and X.Y.Z-preview.N, which a general parser would widen.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "scripts/release-version.mjs",
+          "symbol": "parseVersion",
+          "signature": "export function parseVersion(text) {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-mime-types-office-set",
+      "candidate": "OFFICE_MIME_TYPES derived through mime-types",
+      "why": "The MIME set is not a second spelling of the extension list: mime-types maps .dot, .xlt, .pps and others to the same types, and the read tool accepts those through the MIME set.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/files/mimeUtils.ts",
+          "symbol": "OFFICE_MIME_TYPES",
+          "signature": "const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([ // Word processing 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.oasis.opendocument.text', 'application/rtf', 'text/rtf',"
+        }
+      ]
+    },
+    {
+      "id": "PKG-slice-ansi-visible-prefix",
+      "candidate": "slice-ansi for splitRawAtVisiblePrefix",
+      "why": "It needs the raw bytes of the prefix, where slice-ansi re-emits the open styles on each side; the tokenizer under it also serves the streaming no-colour stripper, which must hold a sequence split across two writes.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/tui/ansiWrap.ts",
+          "symbol": "splitRawAtVisiblePrefix",
+          "signature": "function splitRawAtVisiblePrefix( line: string, visiblePrefixLength: number, ): { prefix: string; rest: string } {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-mime-types-pasted-images",
+      "candidate": "mime-types for the pasted-image table",
+      "why": "Webview code; mime-types requires node:path and all of mime-db.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/clipboardImages.ts",
+          "symbol": "IMAGE_MIME_TYPES",
+          "signature": "const IMAGE_MIME_TYPES: Record<string, string> = {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-cross-spawn-and-open",
+      "candidate": "cross-spawn for escapeCmdArgument and the open package for the CLI's browser launch",
+      "why": "Both spawn outside Effect's ChildProcess, and cross-spawn 7.0.6 carries the backslash fault this code fixed.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/windowsCommandLine.ts",
+          "symbol": "escapeCmdArgument",
+          "signature": "function escapeCmdArgument(arg: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-jsonrpc-connection-for-codex-limits",
+      "candidate": "connectJsonRpcProcess for the Codex limits read (codexCliPlanUsage)",
+      "why": "The read lives in llm, which cannot import the harness's connection; what is hand-written there is four request lines and a schema per answer, over Effect's ChildProcessSpawner and Stream.splitLines.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/providers/planUsage.ts",
+          "symbol": "codexCliPlanUsage",
+          "signature": "export const codexCliPlanUsage = (binary: string, client: ClientIdentity) => Effect.gen(function* () {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-vscode-jsonrpc-framing",
+      "candidate": "vscode-jsonrpc for the Content-Length framing",
+      "why": "A new dependency for 45 lines.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/jsonRpc.ts",
+          "symbol": "connectJsonRpcProcess",
+          "signature": "export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* ( handle: ChildProcessSpawner.ChildProcessHandle, options: JsonRpcProcessOptions, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-minisearch-tool-ranker",
+      "candidate": "minisearch for the BM25 ranker in searchTools",
+      "why": "A new dependency of the published SDK for 65 lines with no fault; it scores under other constants, so rankings would change.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/discovery.ts",
+          "symbol": "searchTools",
+          "signature": "export function searchTools( catalog: ScriptDoor['catalog'], query: string, limit: number, ): { readonly name: string; readonly line: string }[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-image-package-gif-frames",
+      "candidate": "an image package for gifFrameCount",
+      "why": "llm has none, and image-size in the harness reports dimensions only.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "gifFrameCount",
+          "signature": "function gifFrameCount(bytes: Uint8Array): number | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-diff3-merge-edit",
+      "candidate": "diff or node-diff3 for mergeEditOnto",
+      "why": "jsdiff has no merge, and neither applies the rule that touching edits conflict.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/unifiedDiff.ts",
+          "symbol": "mergeEditOnto",
+          "signature": "export function mergeEditOnto( oldText: string, newText: string, targetText: string, ): string | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-cli-truncate-leading-ellipsis",
+      "candidate": "cli-truncate with position 'start' for leadingEllipsisDisplay",
+      "why": "The marker is shown even when the text fits, and the caller needs the count of code units removed.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/input/textInputDisplay.ts",
+          "symbol": "leadingEllipsisDisplay",
+          "signature": "function leadingEllipsisDisplay( text: string, width: number, ): LeadingEllipsisDisplay {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-highlightjs-diff-grammar",
+      "candidate": "highlight.js's diff grammar for getDiffLineClass",
+      "why": "About 25 lines against a new grammar in the webview bundle and restyled classes.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/formatters/htmlBuilders.ts",
+          "symbol": "getDiffLineClass",
+          "signature": "function getDiffLineClass(line: string): string | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-file-type-sniffing",
+      "candidate": "file-type for the arXiv sniff and the office-container check",
+      "why": "A new dependency for three magic numbers each, and it cannot tell a gzipped tar from a gzipped file without the same decompress-and-look.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/arxivProcessor.ts",
+          "symbol": "placeSourceFiles",
+          "signature": "const placeSourceFiles = Effect.fn('arxivProcessor.placeSourceFiles')( function* (…) {…})"
+        }
+      ]
+    },
+    {
+      "id": "PKG-script-helpers-on-bare-node",
+      "candidate": "markdown-it for the link and heading reader in check-guidance-refs.mjs and the fence tracking in check-proposal-status.mjs, minimatch.braceExpand and pretty-bytes for two script helpers",
+      "why": "The scripts run on bare Node before anything is installed, and none of the packages is a root dependency.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "scripts/check-guidance-refs.mjs",
+          "symbol": "ignoredLines",
+          "signature": "function ignoredLines(lines) {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-notifier-clipboard-log",
+      "candidate": "update-notifier, clipboardy, electron-log",
+      "why": "Each spawns or stores outside Effect or lacks the case the code handles (Homebrew, OSC 52, images).",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/updateChecker.ts",
+          "symbol": "notifyCliUpdate",
+          "signature": "export function notifyCliUpdate( context: CliContext, ): Effect.Effect<number | undefined, Error, ProcessServices> {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-zip-and-edit-distance",
+      "candidate": "a zip library for the unzip spawn in verify-vsix-contents.mjs, and an edit-distance package for the CLI's editDistance",
+      "why": "Neither is a dependency, and each replaces under fifteen lines.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "scripts/verify-vsix-contents.mjs",
+          "symbol": "unzip",
+          "signature": "function unzip(args, options = {}) {…}"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/commands/editDistance.ts",
+          "symbol": "typoDistance",
+          "signature": "export function typoDistance(a: string, b: string): number | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-acp-sdk-antigravity",
+      "candidate": "@agentclientprotocol/sdk for the antigravity agent CLI tool",
+      "why": "It would replace five wire schemas (about 85 lines), but it has Zod as a peer dependency, which this tree removed, and a Promise-based connection whose handlers would each need a runtime; the tool also uses two methods that are the CLI's own.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/antigravity.ts",
+          "symbol": "AntigravityInputSchema",
+          "signature": "const AntigravityInputSchema = Schema.Struct({…})"
+        }
+      ]
+    },
+    {
+      "id": "PKG-icon-package-maker-marks",
+      "candidate": "an icon package for MAKER_MARKS",
+      "why": "Twelve path strings are in the bundle under the source's licence; a package would add a dependency to the UI kit to read the same twelve.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/makerMarks.ts",
+          "symbol": "MAKER_MARKS",
+          "signature": "export const MAKER_MARKS = Object.freeze({…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-disposable-email-domains",
+      "candidate": "disposable-email-domains-js for the sign-up blocklist",
+      "why": "The list is the domains seen farming accounts; the package's tens of thousands would change who can sign up, which is a policy decision.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "supabase/functions/before-user-created/emailPolicy.ts",
+          "symbol": "DISPOSABLE_EMAIL_DOMAINS",
+          "signature": "const DISPOSABLE_EMAIL_DOMAINS: ReadonlySet<string> = new Set([ 'atomicmail.io', 'tempmail.com', 'temp-mail.org', 'temp-mail.io', '10minutemail.com', '10minutemail.net',"
+        }
+      ]
+    },
+    {
+      "id": "PKG-hono-cors",
+      "candidate": "hono/cors for supabase/functions/_shared/cors.ts",
+      "why": "Only auth-device is a Hono app, and the shared handler answers a disallowed origin with 403 and a request without an Origin with *, neither of which the middleware does.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "supabase/functions/_shared/cors.ts",
+          "symbol": "handleCors",
+          "signature": "export function handleCors(req: Request): Response | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "PKG-std-html-and-schema-in-functions",
+      "candidate": "jsr:@std/html for escapeHtml in auth-bridge, and Effect Schema for auth-device's request bodies",
+      "why": "The first function has no import map and the helper is five replacements; the second does not load Effect, and each read is one line.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "supabase/functions/auth-bridge/index.ts",
+          "symbol": "escapeHtml",
+          "signature": "function escapeHtml(value: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-jsonpointer-ref-walk",
+      "candidate": "JsonPointer.parseUriFragment for the $ref walk in typeOf, and Codegen.propertyKey and Codegen.docComment for declarations.ts",
+      "why": "It returns undefined for a fragment holding a character that should have been percent-encoded, and a third-party tool's #/$defs/Some Name resolves today; the Codegen helpers are marked experimental and replace about fifteen lines.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/declarations.ts",
+          "symbol": "typeOf",
+          "signature": "function typeOf( schema: unknown, root: Schema, full: boolean, indent: string, resolving: ReadonlySet<string> = new Set(), ): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-intl-number-format",
+      "candidate": "Intl.NumberFormat for formatCompactTokenCount and formatCostUsd",
+      "why": "Compact notation prints 12K where the code prints 12k and 4.1K for 4097 where it prints 4k, and the currency style adds group separators and moves the minus sign.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/text/stringUtils.ts",
+          "symbol": "formatCompactTokenCount",
+          "signature": "export function formatCompactTokenCount(tokens: number): string {…}"
+        },
+        {
+          "file": "packages/harness/src/utils/text/stringUtils.ts",
+          "symbol": "formatCostUsd",
+          "signature": "export function formatCostUsd(cost: number): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-rcmap-per-key-lane",
+      "candidate": "RcMap for withPerKeyLane",
+      "why": "The callers pass their own Map or WeakMap and rely on the key's lifetime; RcMap would make each call scoped.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/core/perKeyQueue.ts",
+          "symbol": "withPerKeyLane",
+          "signature": "export function withPerKeyLane<Key>( lanes: PerKeyLanes<Key>, key: Key, ): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> {…}"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-urlpattern-executions-paths",
+      "candidate": "URLPattern for the executions path table",
+      "why": "Not a Node 22 global.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/ExecutionsTool.ts",
+          "symbol": "ExecutionsTool",
+          "signature": "export const ExecutionsTool = defineTool({…}"
+        }
+      ],
+      "reopenWhen": "The supported Node floor ships URLPattern as a global."
+    },
+    {
+      "id": "BUILTIN-fs-cp-plugin-copy",
+      "candidate": "readDirectory({ recursive: true }) and fs.cp for the plugin digest walk and copyPlugin",
+      "why": "The walk skips .git, and the copy re-points a link inside the plugin, which fs.cp does not.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "copyPlugin",
+          "signature": "export const copyPlugin = Effect.fn('pluginDigest.copyPlugin')( function* (root: string, dest: string) {…}"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-pathtofileurl-sqlite-uri",
+      "candidate": "pathToFileURL for the SQLite URI filename",
+      "why": "It writes file:///C:/… and encodes more than the three characters SQLite reads.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/databaseLayer.ts",
+          "symbol": "databaseLayer",
+          "signature": "export const databaseLayer = ( mode: StoreMode, ): Layer.Layer<"
+        }
+      ]
+    },
+    {
+      "id": "EFF-from-readable-stream-pull",
+      "candidate": "Stream.fromReadableStream for pullStream",
+      "why": "The abort-before-cancel order is the point.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/transport.ts",
+          "symbol": "pullStream",
+          "signature": "export const pullStream = <R extends PullResult<PullValue<R>>, E>( pull: () => PromiseLike<R>, onError: (cause: unknown) => E, ): Stream.Stream<PullValue<R>, E> =>"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-fileurltopath-browser",
+      "candidate": "fileURLToPath for filePathOfFileUrl",
+      "why": "The module is in the browser closure.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/core/pathBasics.ts",
+          "symbol": "filePathOfFileUrl",
+          "signature": "export function filePathOfFileUrl(url: string): string | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-readline-clearline",
+      "candidate": "readline.clearLine for CLEAR_LINE",
+      "why": "It writes to the stream itself; the constant is joined into one write.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/headless/runProgressRenderer.ts",
+          "symbol": "CLEAR_LINE",
+          "signature": "const CLEAR_LINE = '\\r\\x1b[2K';"
+        }
+      ]
+    },
+    {
+      "id": "EFF-retry-after-at-most",
+      "candidate": "HttpClient.retryAfterAtMost for retryAfterMsOf",
+      "why": "It reads an HttpClient response; retryAfterMsOf reads an SDK's Headers.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/errors.ts",
+          "symbol": "retryAfterMsOf",
+          "signature": "function retryAfterMsOf(headers: Headers | undefined): number | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-string-has-non-whitespace",
+      "candidate": "String.hasNonWhitespace for the .trim() !== '' tests",
+      "why": "No shorter at any site.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/onboarding/agentHistoryProjects.ts",
+          "symbol": "nonEmpty",
+          "signature": "const nonEmpty = (folder: string | undefined): string | undefined => folder === undefined || folder.trim() === '' ? undefined : folder;"
+        }
+      ]
+    },
+    {
+      "id": "EFF-cli-capabilities-and-confirm",
+      "candidate": "effect/cli's TerminalCapabilities and Prompt.Confirm",
+      "why": "One colour verdict where the CLI decides per stream, read before any runtime exists; a prompt that draws its own interface. (Completions.generate is CLI-completions-on-effect-cli.)",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/cliContext.ts",
+          "symbol": "resolveStreamColor",
+          "signature": "function resolveStreamColor(streamIsTty: boolean): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "INK-use-animation-live-clock",
+      "candidate": "Ink 8's useAnimation for useLiveNowMs",
+      "why": "Its frames count from each subscriber's start, and the status bar, the confirm card and the subagent list share one clock in phase.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/tui/useLiveNowMs.ts",
+          "symbol": "useLiveNowMs",
+          "signature": "export function useLiveNowMs(shouldTick: boolean, resetKey?: unknown): number {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-fs-glob-app-globs",
+      "candidate": "FileSystem.glob for the app's two uses of glob",
+      "why": "The first needs hasMagic and windowsPathsNoEscape; the second runs synchronously while the process layer is built.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/taskFiles.ts",
+          "symbol": "expandSpec",
+          "signature": "const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (…) {…})"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-parseargs-login-flags",
+      "candidate": "util.parseArgs for /login's two flags",
+      "why": "Fifteen lines, no fault.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/models/loginOptions.ts",
+          "symbol": "parseChatLoginSlashArgs",
+          "signature": "export function parseChatLoginSlashArgs( input: string, ): CliLoginSlashArgs | 'conflict' | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-provider-sdk-retries",
+      "candidate": "the provider SDKs' own retries",
+      "why": "Every adapter sets maxRetries: 0, since a turn retries in ModelInvoker.invoke over its rows.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/ModelInvoker.ts",
+          "symbol": "ModelInvoker",
+          "signature": "export class ModelInvoker extends Context.Service< ModelInvoker, {…}"
+        }
+      ]
+    },
+    {
+      "id": "LATEX-comment-aware-macro-calls",
+      "candidate": "a comment-aware findBraceBalancedMacroCalls",
+      "why": "A parser spike found three differences (a commented-out call, a call inside \\verb, a brace inside a comment), but annotate writes each annotation into compiled text, and a commented-out one is decorated, not acted on. The parser itself is LATEX-unified-latex-parser.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/braceBalancedMacro.ts",
+          "symbol": "findBraceBalancedMacroCalls",
+          "signature": "export function* findBraceBalancedMacroCalls( source: string, macroName: string, argCount: number, ): IterableIterator<BraceMacroCall> {…}"
+        }
+      ]
+    },
+    {
+      "id": "EML-to-uint8array-string-case",
+      "candidate": "dropping the string case of toUint8Array",
+      "why": "The parser's default returns an ArrayBuffer, so the base64 line never runs, but its type is still the three-way union and the narrowing would stay.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/emlParser.ts",
+          "symbol": "toUint8Array",
+          "signature": "function toUint8Array(content: ArrayBuffer | Uint8Array | string): Uint8Array {…}"
+        }
+      ]
+    },
+    {
+      "id": "FN-workflow-identity-at-sign",
+      "candidate": "splitting a workflow identity at its first @ so a branch name may hold @",
+      "why": "The workflow file texra.yml@x.yml would read as texra.yml; the check rejects what it cannot tell apart, on purpose.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "supabase/functions/github-app-token-exchange/auth.ts",
+          "symbol": "validateWorkflowIdentity",
+          "signature": "export function validateWorkflowIdentity( claims: GitHubActionsClaims, repository: Pick<GitHubRepositoryIdentity, 'id' | 'ownerId'>, ): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "WEB-fetch-media-type-table",
+      "candidate": "a media-type allow-list for web_fetch",
+      "why": "An allow-list of text types misses the next one; the body's own NUL characters decide.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/web/WebFetchTool.ts",
+          "symbol": "WebFetchTool",
+          "signature": "export const WebFetchTool = defineTool({…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-completion-negations",
+      "candidate": "offering --no-<name> for every switch in completion",
+      "why": "The parser takes it only where the descriptor leaves the negation open.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/completion/completionCommandTree.ts",
+          "symbol": "CompletionCommand",
+          "signature": "export interface CompletionCommand {…}"
+        }
+      ]
+    },
+    {
+      "id": "APP-file-filter-substring-names",
+      "candidate": "hiding drawings, conversions and mytemplate again in the file list",
+      "why": "They were hidden by a substring match, and nothing says they should be.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/common/files/fileListingRules.ts",
+          "symbol": "passesFileFilters",
+          "signature": "export function passesFileFilters( relativePath: string, filters: FileFilterConfig, ): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-empty-no-color",
+      "candidate": "an empty NO_COLOR= leaving colour on",
+      "why": "The comment says any value, on purpose.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/cliContext.ts",
+          "symbol": "resolveStreamColor",
+          "signature": "function resolveStreamColor(streamIsTty: boolean): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "CODEMODE-search-tools-stemming",
+      "candidate": "stemming or non-ASCII terms in searchTools",
+      "why": "Tool text is English, and a rule for -uses would take the e off causes and pauses.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/discovery.ts",
+          "symbol": "searchTools",
+          "signature": "export function searchTools( catalog: ScriptDoor['catalog'], query: string, limit: number, ): { readonly name: string; readonly line: string }[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-bump-rewrites-install-commands",
+      "candidate": "limiting the install-command rewrite in bump-workspace-version.mjs",
+      "why": "A stable bump changes the command in docs/guide/installation.md under a sentence that still says to install the pre-release: prose to revise at the first stable release, not a script rule.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "scripts/bump-workspace-version.mjs",
+          "symbol": "nextWorkspaceVersion",
+          "signature": "function nextWorkspaceVersion(rawVersion) {…}"
+        }
+      ]
+    },
+    {
+      "id": "MISC-small-cases-no-input",
+      "candidate": "the small cases with no known input: a function replacement for the restored \\bibliography in latexdiff.ts, a JSON error reply whose content type is not lowercase, a quote in the VACUUM INTO path of test support, a lone carriage return in bashDelivery.ts, the settings number field's float step, formatRelativeTime at a quarter or year boundary, a trailing dot in a blocked sign-up domain, bearerToken matching Bearer by case",
+      "why": "No input that reaches any of them is known; each change would be written for a case nobody has.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/latexdiff.ts",
+          "symbol": "latexdiff",
+          "signature": "export const latexdiff = Effect.fn('latexdiff')(function* ( base: StagedDocument, revised: StagedDocument, roots: WorkspaceRoots, outputPath: string, ) {…}"
+        }
+      ],
+      "reopenWhen": "An input that reaches one of them turns up."
+    },
+    {
+      "id": "MEDIA-opening-through-attached-media",
+      "candidate": "the opening message's media read through attachedMedia and storedMediaParts, deleting mediaInputParts, partsForFile and MediaInputParts",
+      "why": "The two paths differ in more than image size. The opening fails loudly on a PDF the image tool cannot rasterize (the failure policy in mediaInput.ts), where storedMediaParts sends a not-sent note; attachedMedia stores the PDF's bytes under their address even when only page images are sent, so the opening's row would carry a blob nothing names; it refuses a type no protocol takes with Rejected where the opening raises LaunchRefused; and promptRow appends through addressedMessages and takes no blobs. Matching all of that costs about what the deletion saves.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/mediaInput.ts",
+          "symbol": "mediaInputParts",
+          "signature": "export const mediaInputParts = Effect.fn('mediaInput')(function* ( locations: readonly FileLocation[], bound: Pick<BoundModel, 'config' | 'origin'>, config: ConfigProvider, ): Effect.fn.Return<"
+        }
+      ],
+      "reopenWhen": "The opening's row is changed to store its media as a follow-up's row does."
+    },
+    {
+      "id": "LLM-image-limits-rows",
+      "candidate": "IMAGE_LIMITS collapsed to one constant, or its two placeholder rows replaced by limits read elsewhere",
+      "why": "The table makes a new protocol fail to compile without a row (#15122), and the placeholder rows hold the only limit the repository can cite; a number with no citable source would change GPT and Gemini image sizing on a guess.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "IMAGE_LIMITS",
+          "signature": "export const IMAGE_LIMITS = Object.freeze({…}"
+        }
+      ],
+      "reopenWhen": "A provider documents an image limit other than the Anthropic one."
+    },
+    {
+      "id": "RUN-price-and-report-in-one",
+      "candidate": "priceTurnUsage and reportUsage merged into one function",
+      "why": "On the turn path the priced usage is written on the durable response row between the two calls, and the failure path reports without pricing; a merge would write the usage log ahead of the durable append and change the crash window of accounting, which is worse, for one export.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/pricing.ts",
+          "symbol": "priceTurnUsage",
+          "signature": "export function priceTurnUsage( bound: BoundModel, usage: TurnResult['usage'], ): TokenUsageStats | null {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/run/pricing.ts",
+          "symbol": "reportUsage",
+          "signature": "export const reportUsage = Effect.fn('pricing.reportUsage')(function* ( usageLog: UsageLog['Service'], bound: BoundModel, usage: TurnResult['usage'], responseTimeMs: number, attribution: UsageAttribution, { config }: SettingsStores,"
+        }
+      ]
+    },
+    {
+      "id": "MODELACCESS-provide-service-chain",
+      "candidate": "ModelAccess.inProject's six Effect.provideService calls as one Context.pick",
+      "why": "Two of the six are Context.References, and Context.pick over a context that never set one drops it; roughly line-neutral, and no symbol goes.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/ModelAccess.ts",
+          "symbol": "ModelAccess",
+          "signature": "export class ModelAccess extends Context.Service< ModelAccess, {…}"
+        }
+      ]
+    },
+    {
+      "id": "PROMPT-inline-load-agents-md",
+      "candidate": "inlining loadAgentsMd into PromptBuilder",
+      "why": "One caller, but a self-contained module (two roots, the merge, the error) whose concern is not prompt assembly.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/prompt/agentsMd.ts",
+          "symbol": "loadAgentsMd",
+          "signature": "export const loadAgentsMd = Effect.fn('agentsMd.loadAgentsMd')(function* ( workspace: string | undefined, storageRoot: string, ): Effect.fn.Return<string, AgentsMdUnread, FileSystem.FileSystem> {…}"
+        }
+      ],
+      "reopenWhen": "A wider prompt-module consolidation takes it."
+    },
+    {
+      "id": "SERVER-inline-notice-of",
+      "candidate": "inlining NOTICE_OF in hostWindows.ts",
+      "why": "The table is typed PresentationEventHandlers, so leaving out a key is a compile error; inlining needs a cast that discards that.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/hostWindows.ts",
+          "symbol": "NOTICE_OF",
+          "signature": "const NOTICE_OF: PresentationEventHandlers<Notice> = {…}"
+        }
+      ]
+    },
+    {
+      "id": "DEBUG-inline-model-io-saver",
+      "candidate": "inlining saveModelIOIfEnabled into ModelInvoker",
+      "why": "Deletes a file by adding filesystem and config concerns to the largest module in the area.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/debug/debugMessageSaver.ts",
+          "symbol": "saveModelIOIfEnabled",
+          "signature": "export function saveModelIOIfEnabled({…}"
+        }
+      ]
+    },
+    {
+      "id": "TRACE-inline-context-management-log",
+      "candidate": "inlining logContextManagementEvent",
+      "why": "One caller, but the function carries the documented rule that its text and data come from token counts only, never provider or tool text.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/trace/traceLogs.ts",
+          "symbol": "logContextManagementEvent",
+          "signature": "export function logContextManagementEvent( trace: AgentTrace, text: string, data: ContextManagementData, ): void {…}"
+        }
+      ]
+    },
+    {
+      "id": "MODELACCESS-inline-route-credential",
+      "candidate": "inlining routeCredential",
+      "why": "It would move the route-kind dispatch out of the module that owns which credential a route bills.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/credentials.ts",
+          "symbol": "routeCredential",
+          "signature": "export function routeCredential( route: CredentialRoute, ): Effect.Effect<"
+        }
+      ]
+    },
+    {
+      "id": "MODELACCESS-accept-switch-second-owner",
+      "candidate": "acceptSwitch as a second owner of the bind decision",
+      "why": "It only sequences decideRoute and decideReasoning, which are the owners.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/routeDecision.ts",
+          "symbol": "acceptSwitch",
+          "signature": "export const acceptSwitch = Effect.fn('acceptSwitch')( function* ( selected: SelectedModel, backend: string, settings: ModelSettings, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "LOOP-read-cause-re-raise-switches",
+      "candidate": "one shared form of the readCause re-raise switches (twice in ModelInvoker.ts, once in toolUseDispatch.ts)",
+      "why": "The branches differ per site; readCause already owns the classification.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/causeReading.ts",
+          "symbol": "readCause",
+          "signature": "export const readCause = <E>( runId: RunId, cause: Cause.Cause<E>, ): | { readonly kind: 'interrupted' }"
+        }
+      ]
+    },
+    {
+      "id": "LLM-one-loose-json-reader",
+      "candidate": "one reader for loose provider JSON in failureReply.ts and planUsage.ts",
+      "why": "They coerce differently on purpose (failureReply must not read '429' as a number); sharing needs an option per caller.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/failureReply.ts",
+          "symbol": "numberField",
+          "signature": "export const numberField = (value: Fields, key: string): number | undefined => {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-plan-limits-as-data",
+      "candidate": "PLAN_LIMITS as data",
+      "why": "The GLM entry computes a reset time the others lack, so a data shape brings a GLM branch back.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/verdict.ts",
+          "symbol": "PLAN_LIMITS",
+          "signature": "const PLAN_LIMITS = Object.freeze({…}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-inventory-deleted-kept-merge",
+      "candidate": "merging deleted and kept in deleteStorageInventory's result",
+      "why": "The caller's outcome narrowing stops working (TS2339 on message).",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/projectDatabase.ts",
+          "symbol": "deleteStorageInventory",
+          "signature": "export const deleteStorageInventory = Effect.fn('deleteStorageInventory')( function* ( storageRoot: string, inventory: Pick<StorageInventory, 'orphans' | 'asides'>, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "RUN-second-orchestration-layer",
+      "candidate": "a second orchestration layer, or units split into independent agents",
+      "why": "A run is already the independent-agent unit (executeAgent, a child through childLaunch.ts, a program, the task tool).",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/executeAgent.ts",
+          "symbol": "executeAgent",
+          "signature": "export const executeAgent = ( runId: RunId, config: AgentConfig, options: ExecuteAgentOptions, ): Launch<CommitOrdinal, AgentOpeningError, LoopError | EndError> =>"
+        }
+      ]
+    },
+    {
+      "id": "LOOP-unexport-opening-types",
+      "candidate": "unexporting ToolUseOpening and OpeningError",
+      "why": "The exported openToolUse names them, and they reach the exported executeAgent through its opening's inferred type; unexporting either fails the declaration build with TS4023.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/runLoop.ts",
+          "symbol": "ToolUseOpening",
+          "signature": "export interface ToolUseOpening {…}"
+        }
+      ]
+    },
+    {
+      "id": "EXPORTS-test-only-readers",
+      "candidate": "dropping decideApproval, ResumeRunOptions, entryChannel, entryMessage and the other module exports whose one outside reader is a test",
+      "why": "A test is a consumer, and rewriting it to drop an export spends the test budget for nothing.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/requests.ts",
+          "symbol": "decideApproval",
+          "signature": "export function decideApproval(input: {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-alias-reexports-billing-sessions",
+      "candidate": "dropping BillingRoute, ChatgptSession and XaiSession from the llm entries",
+      "why": "Each appears in the API report only on its own line because the report prints the structure, but the emitted declarations name the alias: removing a re-export fails forgotten-exports.mjs.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/node.ts",
+          "symbol": "XaiSession",
+          "signature": "export type { XaiSession } from './oauth/xai/xaiProvider.js';"
+        }
+      ]
+    },
+    {
+      "id": "EXT-command-manifest-exports",
+      "candidate": "dropping packageCommandContributions, packageCommandPalette and commandKeybindings",
+      "why": "No TypeScript importer, but scripts/sync-package-contributes.mjs reads them.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/commandManifest.ts",
+          "symbol": "packageCommandContributions",
+          "signature": "export const packageCommandContributions = COMMAND_CATALOG.map((entry) => {…}"
+        }
+      ]
+    },
+    {
+      "id": "APPROVAL-run-bypasses-iterate-owner",
+      "candidate": "runBypasses iterating its owner instead of spelling three keys",
+      "why": "Its return type Record<ApprovalBypassKind, boolean> already makes a new kind a compile error there; iterating the owner needs a cast.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/approvalBypassKind.ts",
+          "symbol": "runBypasses",
+          "signature": "export function runBypasses( source: ApprovalGrantSource, runId: RunId, ): Readonly<Record<ApprovalBypassKind, boolean>> {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOOKS-stop-outcome-typed",
+      "candidate": "the Stop hook's outcome: string typed as RUN_OUTCOME",
+      "why": "Loosened on purpose at the hook boundary, where the hook's JSON is read.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/hooks.ts",
+          "symbol": "stop",
+          "signature": "stop: Effect.fn('Hooks.stop')(function* ( outcome: string, lastMessage: string, blockedBefore: boolean, …) {…})"
+        }
+      ]
+    },
+    {
+      "id": "TOOL-command-literals-as-booleans",
+      "candidate": "ToolCommand.cwd?: 'unknown' and grant?: 'bash' as booleans",
+      "why": "Each is two states, a literal or absent, and the literal says what the state means; neither is a constant column.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/ToolTypes.ts",
+          "symbol": "ToolCommand",
+          "signature": "export interface ToolCommand<T> {…}"
+        }
+      ]
+    },
+    {
+      "id": "TOOL-described-string-path-fields",
+      "candidate": "describedString for every tool's path field",
+      "why": "ReadTool, EditTool, WriteTool and the rest describe different parameters and do not want the trim and non-empty decode; PathFieldSchema is the /executions virtual path, a different fact.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-15-agent-sdk-readiness-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/executions/toolInput.ts",
+          "symbol": "PathFieldSchema",
+          "signature": "const PathFieldSchema = Schema.String.annotate({…}"
+        }
+      ]
     }
   ]
 }
