@@ -49,6 +49,24 @@ plugin is written with. The built-in plugins are
   [`SessionPluginLayer`](#sessionpluginlayer), [`PluginHold`](#pluginhold),
   [`FactKind`](#factkind), and [`Program`](#program).
 
+## AgentQuota
+
+An external agent's account quota: the windows its account is metered
+by and when the least recent of them was learned, in epoch
+milliseconds, with the subscription plan that bills the same account
+when there is one (the two then draw on one quota); or why nothing is
+known.
+
+```ts
+type AgentQuota =
+  | {
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+      readonly plan?: PlanRoute;
+    }
+  | { readonly unknown: string };
+```
+
 ## AgentTrace
 
 Agent-general SDK surface. Every method ultimately reduces to `emit()` so
@@ -683,6 +701,12 @@ what its turn reads of its plugin's own services.
 ```ts
 interface ExternalAgent<R = never> {
   readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
+  /** What is known now of the quota of the account the agent signs in
+   *  with, for an agent that can tell. It is read when someone asks (the
+   *  `resources` tool, for each agent whose plugin is on) and never on a
+   *  timer, so an agent that asks its CLI keeps the answer a while itself.
+   *  It runs in a tool's call, where the process's `PlanQuotas` is too. */
+  readonly quota?: Effect.Effect<AgentQuota, never, R | PlanQuotas>;
 }
 ```
 
@@ -1415,6 +1439,9 @@ interface ProcessReport {
   /** How a command exited, recorded on the run's `run.end`: a code other
    *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
+  /** An agent's guess at the message the person sends next, recorded on
+   *  the `run.end` of a turn that completed. */
+  readonly suggestedFollowUp?: string;
 }
 ```
 

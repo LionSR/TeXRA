@@ -698,6 +698,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
     resultPreview: null,
+    suggestedFollowUp: null,
     ...emptyRunTranscript(),
   };
   const work: RunWork = {
@@ -809,6 +810,7 @@ function withActivity(
     rollup,
     statusNotice,
     resultPreview: end?.preview ?? null,
+    suggestedFollowUp: end?.suggestedFollowUp ?? null,
   };
   // Only immutable derived fields are compared. A transcript can still
   // be written in place during this batch.

@@ -36,7 +36,7 @@ import {
 // Local imports
 import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
+import type { BotReview } from '@texra/shared/session/botReview';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import { runSection } from '@ui/copy/runStatus';
 import {
@@ -60,13 +60,13 @@ const call = Effect.fn('coordinate.call')(function* <A extends Schema.Json>(
   const coordinate = (yield* EditorHost).at(env.roots.storage).coordinate;
   if (!coordinate)
     return yield* new ToolError(
-      'Open Coordinator in TeXRA desktop to manage projects.',
+      'Open Bot in TeXRA desktop to manage projects.',
     );
   const result = yield* coordinate({ input, runId }).pipe(
     Effect.mapError((error) => new ToolError(error.message)),
   );
   if (!Schema.is(returns)(result))
-    return yield* new ToolError('Unexpected Coordinator response.');
+    return yield* new ToolError('Unexpected Bot response.');
   return {
     status: 'executed' as const,
     output: JSON.stringify(result),
@@ -230,12 +230,12 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       check: () => boolean,
     ): Effect.Effect<void, Error>;
   },
-  confirm: (review: CoordinatorReview) => Effect.Effect<boolean, Error>,
+  confirm: (review: BotReview) => Effect.Effect<boolean, Error>,
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
   const sourceId = source.view.current().historyId;
-  const coordinator = () => {
+  const bot = () => {
     if (!sessions().includes(source)) return;
     const view = source.view.current();
     if (!sourceId || sourceId !== view.historyId) return;
@@ -249,19 +249,19 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       ? run
       : undefined;
   };
-  const caller = coordinator();
+  const caller = bot();
   if (!caller)
     return yield* new Rejected({
       reason:
-        'Only top-level Coordinator chats controlled by this window can direct other projects.',
+        'Only top-level Bot chats controlled by this window can direct other projects.',
     });
 
   // A run ID may be reused after deletion. A confirmation belongs to the
   // specific chat that asked, and a message to the task that was shown.
-  const stillHere = () => coordinator()?.createdAt === caller.createdAt;
+  const stillHere = () => bot()?.createdAt === caller.createdAt;
   const changed = () =>
     new Rejected({
-      reason: 'The project or Coordinator changed during the request.',
+      reason: 'The project or Bot changed during the request.',
     });
   const find = (root: string) =>
     sessions().find((s) => s !== source && s.roots.workspace === root);
@@ -346,7 +346,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     const { project } = target;
     if (project === source.roots.workspace)
       return yield* new Rejected({
-        reason: 'Choose a project other than Coordinator.',
+        reason: 'Choose a project other than Bot.',
       });
     const show = request.action === 'show';
     const ready = () =>
@@ -362,7 +362,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     if (!confirmed) return declined;
     if (!Equal.equals(yield* folder(project), target) || !stillHere())
       return yield* new Rejected({
-        reason: 'The folder or Coordinator changed before confirmation.',
+        reason: 'The folder or Bot changed before confirmation.',
       });
     yield* host.open(project, show);
     if (!ready())

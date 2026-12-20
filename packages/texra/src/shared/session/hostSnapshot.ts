@@ -43,7 +43,7 @@ const ProjectDisplaySchema = Schema.Struct({
   name: Schema.String,
   /** Absent while the window has no open folder. */
   root: Schema.optional(Schema.NonEmptyString),
-  coordinator: Schema.optional(Schema.Literal(true)),
+  bot: Schema.optional(Schema.Literal(true)),
 });
 export type ProjectDisplay = typeof ProjectDisplaySchema.Type;
 

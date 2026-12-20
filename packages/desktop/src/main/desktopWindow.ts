@@ -259,14 +259,12 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     // `surface` is declared below and read only when a card asks.
     settings: () => surface.settings(),
     runSetup: Effect.gen(function* () {
-      yield* navigation.openCoordinator;
-      const coordinator = projects.state.open.find(
-        (p) => p.display.coordinator,
-      );
-      const binding = coordinator && bindings.get(coordinator.key);
+      yield* navigation.openBot;
+      const bot = projects.state.open.find((p) => p.display.bot);
+      const binding = bot && bindings.get(bot.key);
       if (!binding)
         return yield* new Rejected({
-          reason: 'Coordinator closed before setup started.',
+          reason: 'Bot closed before setup started.',
         });
       yield* binding.runSetup;
     }),
@@ -288,12 +286,12 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   let pageAskedForProjects = false;
   // The pinned project already has an entry when closed.
   const recentFolders = (roots: readonly string[]) =>
-    roots.filter((root) => root !== projects.coordinatorRoot);
+    roots.filter((root) => root !== projects.botRoot);
   const postProjects = () => {
     const { open, active, recent } = projects.state;
     const keys: string[] = [];
     for (const { key, display } of open) {
-      if (display.coordinator) keys.unshift(key);
+      if (display.bot) keys.unshift(key);
       else keys.push(key);
     }
     host.post({
@@ -384,8 +382,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
             }),
           ),
         ),
-      [DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR]: () =>
-        navigation.openCoordinator,
+      [DESKTOP_PROJECT_COMMANDS.OPEN_BOT]: () => navigation.openBot,
       [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: parsedRoute(
         DesktopSelectProjectMessageSchema,
         (message) => navigation.select(message.key),

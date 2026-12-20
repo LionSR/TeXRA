@@ -125,7 +125,7 @@ export const createDesktopHostRequests = (
       open: (root) => open(root, false),
       show: (root) => open(root, true),
     },
-    window: project.display.coordinator
+    window: project.display.bot
       ? {
           coordinate: (request) =>
             coordinateProjects(
@@ -154,7 +154,7 @@ export const createDesktopHostRequests = (
                     }),
                   ),
               },
-              prompts.reviewCoordinator,
+              prompts.reviewBot,
               request,
             ).pipe(Effect.provideContext(options.services)),
         }

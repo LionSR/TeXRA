@@ -17,12 +17,14 @@ import {
 } from 'effect';
 
 // Local imports
+import type { PlanQuotas } from '@texra-ai/worldline/host';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
   defineTool,
   launchProcessChild,
   type AgentTrace,
   type DefinedTool,
+  type AgentQuota,
   type ExternalAgent,
   type PluginHold,
   type PluginToolServices,
@@ -203,6 +205,9 @@ export interface AgentCliTurn {
   readonly lines?: readonly string[];
   /** Set when the provider reported the turn failed without throwing. */
   readonly failure?: string;
+  /** The agent's guess at the message the person sends next, when the
+   *  launch asked for one and the agent made it. */
+  readonly suggestedFollowUp?: string;
 }
 
 /** A launch the provider prepared from the call's input. */
@@ -251,11 +256,15 @@ interface AgentCliProvider<I, S, R> {
   }): I;
   /** The launch for `input`, working in `place`. `autoApproved` says
    *  whether the run's work is auto-approved, which decides how much the
-   *  launch lets the CLI do unasked. */
+   *  launch lets the CLI do unasked. `answersPerson` says a person reads
+   *  the turn's answer and writes the next message (a task's own agent), so
+   *  a guess at that message is worth asking the agent for; a model that
+   *  called the tool has no use for one. */
   prepare(
     input: I,
     place: ToolEnv,
     autoApproved: boolean,
+    answersPerson: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
 
@@ -314,6 +323,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
             provider.input({ prompt, model, thread }),
             env,
             autoApproved,
+            true,
           );
           if (thread === undefined) return yield* launch.turn(logger);
           // The thread is this task's own, so only a tool call that named
@@ -346,8 +356,16 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
  * its result as a follow-up. The command a call gets approved is its prompt
  * after the tool's name, asked by the loop-side guard, not a step in here.
  */
-export function agentCliTool<I extends { readonly prompt: string }, S, R>(
+export function agentCliTool<
+  I extends { readonly prompt: string },
+  S,
+  R,
+  Q = never,
+>(
   provider: AgentCliProvider<I, S, R>,
+  /** What the CLI says of its own account's quota (`ExternalAgent.quota`),
+   *  with the services it reads beside the process's `PlanQuotas`. */
+  quota?: Effect.Effect<AgentQuota, never, Q | PlanQuotas>,
 ): {
   readonly tool: DefinedTool<I, R | S | PluginToolServices>;
   /** The provider's part of its plugin, which the plugin spreads: the tool,
@@ -355,7 +373,7 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
    *  claims its session layer serves, and off until a person turns it on. */
   readonly plugin: {
     readonly tools: readonly [DefinedTool<I, R | S | PluginToolServices>];
-    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S>>>;
+    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S | Q>>>;
     readonly sessionLayer: Layer.Layer<S, never, PluginHold>;
     readonly toggle: 'off';
   };
@@ -375,7 +393,12 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
     tool,
     plugin: {
       tools: [tool],
-      externalAgents: { [provider.name]: agentCliAgent(provider) },
+      externalAgents: {
+        [provider.name]: {
+          ...agentCliAgent(provider),
+          ...(quota !== undefined && { quota }),
+        },
+      },
       sessionLayer: threadClaimsLayer(provider.store),
       toggle: 'off',
     },
@@ -432,7 +455,12 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
     const { env, autoApproved } = yield* ToolContext;
-    const launch = yield* provider.prepare(input, env, yield* autoApproved);
+    const launch = yield* provider.prepare(
+      input,
+      env,
+      yield* autoApproved,
+      false,
+    );
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
@@ -531,6 +559,7 @@ function childTurn<R = never>(params: {
         ...(turn.usage !== null && { usage: turn.usage }),
         lines: turn.lines,
       },
+      suggestedFollowUp: turn.suggestedFollowUp,
     };
   }).pipe(
     Effect.onExit((exit) =>

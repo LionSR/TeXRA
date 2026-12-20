@@ -217,7 +217,7 @@ test('dictation requires an OpenAI key before accessing the microphone', async (
   await page.screenshot({ path: test.info().outputPath('dictation-key.png') });
 });
 
-test('Coordinator reviews long instructions without replacing a pending decision', async ({
+test('Bot reviews long instructions without replacing a pending decision', async ({
   launch,
 }) => {
   const launched = await launch({ DEEPSEEK_API_KEY: 'synthetic-key' });
@@ -240,7 +240,7 @@ test('Coordinator reviews long instructions without replacing a pending decision
       command: 'desktop:showPrompt',
       message: {
         _tag: 'Request',
-        tag: 'reviewCoordinator',
+        tag: 'reviewBot',
         id,
         headers: [],
         payload,
@@ -277,7 +277,7 @@ test('Coordinator reviews long instructions without replacing a pending decision
   });
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.screenshot({
-    path: test.info().outputPath('coordinator-review.png'),
+    path: test.info().outputPath('bot-review.png'),
     animations: 'disabled',
   });
   await page.keyboard.press('Escape');
@@ -291,19 +291,17 @@ test('Coordinator reviews long instructions without replacing a pending decision
   await expect(next).toHaveCount(0);
 });
 
-test('pin Coordinator above other projects and keep its draft', async ({
+test('pin Bot above other projects and keep its draft', async ({
   launch,
   profile,
 }) => {
   const { page } = await launch({ DEEPSEEK_API_KEY: 'synthetic-deepseek-key' });
   await dismissOnboarding(page);
-  await page.locator('#shellCoordinator').click();
-  await expect(page.locator('.shell-workspace-project')).toHaveText(
-    'Coordinator',
-  );
+  await page.locator('#shellBot').click();
+  await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
   const rows = page.locator('.shell-project-row');
-  await expect(rows.first()).toHaveText('Coordinator');
-  await expect(page.locator('.shell-project-mark')).toHaveText(['🧭', 'PR']);
+  await expect(rows.first()).toHaveText('Bot');
+  await expect(page.locator('.shell-project-mark')).toHaveText(['🤖', 'PR']);
   await expect(page.locator('#shellNewTask')).toBeVisible();
   await expect(
     page.locator('session-composer:visible model-picker'),
@@ -313,22 +311,18 @@ test('pin Coordinator above other projects and keep its draft', async ({
     .first();
   await draft.fill('Which tasks need my attention?');
   await rows.nth(1).click();
-  await expect(page.locator('.shell-workspace-project')).not.toHaveText(
-    'Coordinator',
-  );
+  await expect(page.locator('.shell-workspace-project')).not.toHaveText('Bot');
   const file = join(profile.dataRoot, 'Personal', 'note.txt');
   writeFileSync(file, 'A personal note.');
   await rows.first().click();
   await expect(rows).toHaveCount(2);
-  await expect(page.locator('.shell-workspace-project')).toHaveText(
-    'Coordinator',
-  );
+  await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
   await expect(draft).toHaveValue('Which tasks need my attention?');
   await page.locator('#shellToggleSidePanel').click();
   await expect(
     page.getByText('note.txt', { exact: true }).first(),
   ).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('coordinator.png') });
+  await page.screenshot({ path: test.info().outputPath('bot.png') });
 });
 
 test('offers sign-in again when the active account has expired', async ({

@@ -51,7 +51,7 @@ subscriptions, and requests go straight from your machine to the provider.
   crash without repeating finished work, and fork at any turn. On macOS and
   Linux a background service keeps a task alive across Desktop, VS Code, and
   the CLI. In the desktop app, **Activity** shows the plan, helper agents, and
-  scripts for the open conversation, and **Coordinator** reviews tasks across
+  scripts for the open conversation, and **Bot** reviews tasks across
   open projects.
 - **Tailored to your project.** Add rules in `AGENTS.md`, Markdown memory,
   `SKILL.md` skills, and Claude Code, Codex, or Antigravity plugins (including

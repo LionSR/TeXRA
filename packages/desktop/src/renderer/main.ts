@@ -40,8 +40,8 @@ import type { OsPlatform } from '@texra/shared/osPlatform';
 import { type Shell } from './shell';
 
 import {
-  COORDINATOR_ICON,
-  COORDINATOR_NAME,
+  BOT_ICON,
+  BOT_NAME,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
@@ -349,13 +349,13 @@ function showFilesView(): void {
   currentWorkbench().workbench.showKind('files');
 }
 
-function openCoordinator(): void {
-  postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR });
+function openBot(): void {
+  postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_BOT });
 }
 
 const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 {
-  // Coordinator creates its working folder on demand.
+  // Bot creates its working folder on demand.
   noWorkspacePlaceholder.className = 'desktop-empty-workspace';
   render(
     html`
@@ -377,15 +377,14 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
           <li>Bring your own model keys or subscriptions.</li>
         </ul>
         <p>
-          Chat with ${COORDINATOR_NAME} here, or open a project to work with its
-          files.
+          Chat with ${BOT_NAME} here, or open a project to work with its files.
         </p>
         <div class="desktop-empty-workspace-actions">
           ${renderLabeledActionButton({
-            icon: COORDINATOR_ICON,
-            text: `Open ${COORDINATOR_NAME}`,
+            icon: BOT_ICON,
+            text: `Open ${BOT_NAME}`,
             kind: 'primary',
-            onClick: openCoordinator,
+            onClick: openBot,
           })}
           ${renderLabeledActionButton({
             icon: desktopCommandIcon(
@@ -574,7 +573,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                   },
                   {
                     onNewTask: returnToLauncher,
-                    onCoordinator: openCoordinator,
+                    onBot: openBot,
                     onOpenCommands: () => palette.open(),
                     onOpenFolder: () =>
                       postToMain({
@@ -743,7 +742,7 @@ document.body.append(palette.element);
 
 // Clear the active run so the conversation shell shows its empty state.
 function returnToLauncher(): void {
-  if (!hasWorkspace()) return openCoordinator();
+  if (!hasWorkspace()) return openBot();
   projectSessions.act(shell.active, { kind: 'selectNew' });
 }
 

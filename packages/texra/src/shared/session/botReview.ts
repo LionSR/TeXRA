@@ -6,7 +6,7 @@ const destination = {
   project: Schema.NonEmptyString,
   name: Schema.NonEmptyString,
 };
-export const CoordinatorReview = Schema.Union([
+export const BotReview = Schema.Union([
   Schema.Struct({
     ...destination,
     kind: Schema.Literals(['open', 'show', 'close']),
@@ -25,4 +25,4 @@ export const CoordinatorReview = Schema.Union([
     instruction: Schema.NonEmptyString,
   }),
 ]);
-export type CoordinatorReview = typeof CoordinatorReview.Type;
+export type BotReview = typeof BotReview.Type;

@@ -17,8 +17,18 @@
  */
 
 // Third-party imports
-import { Effect, Option, Schema } from 'effect';
+import {
+  Cache,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+} from 'effect';
 import { EFFORT_SCALE, type ReasoningEffort } from '@texra-ai/llm';
+import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -34,6 +44,7 @@ import {
   connectJsonRpcProcess,
   optionalInput,
   ToolError,
+  type AgentQuota,
   type AgentTrace,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
@@ -580,41 +591,178 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
 });
 
-/** Antigravity as a tool and as a task's own agent. */
-export const antigravityCli = agentCliTool({
-  name: ANTIGRAVITY_AGENT_NAME,
-  description:
-    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
-    'Each call runs one turn.',
-  schema: AntigravityInputSchema,
-  cwd: 'unknown',
-  card: (input) =>
-    agentCliCallCard(
-      ANTIGRAVITY_AGENT_NAME,
-      input.prompt,
-      namedThread(input.session_id) !== undefined,
-    ),
-  label: 'Antigravity',
-  threadLabel: 'Antigravity session',
-  idField: 'session_id',
-  store: AntigravitySessions,
-  resumeId: (input: AntigravityInput) => namedThread(input.session_id),
-  // A task's model is the CLI's own id, with or without the launch
-  // reference's prefix. Any other name reaches the CLI, which refuses one
-  // it lacks.
-  input: ({ prompt, model, thread }) => ({
-    prompt,
-    model:
-      model === ANTIGRAVITY_DEFAULT_MODEL
-        ? null
-        : model.startsWith(MODEL_REF_PREFIX)
-          ? model.slice(MODEL_REF_PREFIX.length)
-          : model,
-    session_id: thread,
+// ============================================================================
+// Account quota
+// ============================================================================
+
+/** The first `agy` whose `usage` command reads the account's quota with the
+ *  sign-in it already has and does nothing else. An earlier one has no such
+ *  command, and may take the word for a prompt or open a browser to sign
+ *  in, so it is never asked. */
+const USAGE_MIN_VERSION = [1, 5, 22] as const;
+
+/** `agy usage --output-format json`: one line, each group a family of
+ *  models and each bucket one of its windows. */
+const UsageReplySchema = Schema.fromJsonString(
+  Schema.Struct({
+    status: Schema.Literal('SUCCESS'),
+    command: Schema.Struct({
+      name: Schema.Literal('usage'),
+      data: Schema.Struct({
+        groups: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            buckets: Schema.Array(
+              Schema.Struct({
+                /** `weekly`, `5h`. */
+                window: Schema.String,
+                remaining_fraction: Schema.Finite,
+                reset_time: Schema.optional(Schema.NullOr(Schema.String)),
+                /** A window the account is not metered by. */
+                disabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+              }),
+            ),
+          }),
+        ),
+      }),
+    }),
   }),
-  prepare: prepareLaunch,
+);
+
+/** The CLI's own word on a failed read. */
+const UsageErrorSchema = Schema.fromJsonString(
+  Schema.Struct({ status: Schema.Literal('ERROR'), error: Schema.String }),
+);
+
+const USAGE_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
+  weekly: 10_080,
+  '5h': 300,
 });
+
+/** What the CLI at `binary` says of its account's quota now. */
+const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
+  binary: string,
+): Effect.fn.Return<AgentQuota, never, ChildProcessSpawner> {
+  const run = (args: readonly string[], timeout: number) =>
+    executeOutsideProject([binary, ...args], {
+      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+      quiet: true,
+      timeout,
+    });
+  const stated = yield* run(['--version'], 5000);
+  const version = /(\d+)\.(\d+)\.(\d+)/
+    .exec(stated.stdout)
+    ?.slice(1)
+    .map((part) => Number.parseInt(part, 10));
+  if (!stated.success || version === undefined)
+    return { unknown: 'The Antigravity CLI did not state its version.' };
+  const behind = USAGE_MIN_VERSION.findIndex(
+    (part, index) => version[index] !== part,
+  );
+  if (behind !== -1 && version[behind] < USAGE_MIN_VERSION[behind])
+    return {
+      unknown: `Antigravity CLI ${version.join('.')} cannot report its quota; ${USAGE_MIN_VERSION.join('.')} or later can.`,
+    };
+  const result = yield* run(['usage', '--output-format', 'json'], 30_000);
+  const at = yield* Clock.currentTimeMillis;
+  // The CLI may print log lines around its answer.
+  const lines = result.stdout.split(/\r?\n/).map((line) => line.trim());
+  for (const line of lines) {
+    const reply = Schema.decodeUnknownOption(UsageReplySchema)(line);
+    if (Option.isNone(reply)) continue;
+    const windows = reply.value.command.data.groups.flatMap((group) =>
+      group.buckets.flatMap((bucket): PlanUsageWindow[] => {
+        if (bucket.disabled === true) return [];
+        const reset = Date.parse(bucket.reset_time ?? '');
+        const minutes = USAGE_WINDOW_MINUTES[bucket.window];
+        return [
+          {
+            name: bucket.window,
+            model: group.name,
+            percentUsed:
+              Math.round(
+                Math.min(1, Math.max(0, 1 - bucket.remaining_fraction)) * 1000,
+              ) / 10,
+            // A window with no reset scheduled states the zero time.
+            ...(reset > 0 && { resetAt: reset }),
+            ...(minutes !== undefined && { windowMinutes: minutes }),
+          },
+        ];
+      }),
+    );
+    return windows.length === 0
+      ? { unknown: 'The Antigravity CLI named no metered window.' }
+      : { at, windows };
+  }
+  const failed = lines
+    .map((line) => Schema.decodeUnknownOption(UsageErrorSchema)(line))
+    .find(Option.isSome);
+  return {
+    unknown: `The Antigravity CLI did not report its quota: ${failed?.value.error ?? (result.stderr.trim() || result.end._tag)}`,
+  };
+});
+
+/** Each binary's last answer, kept a minute while the plugin is on: the CLI
+ *  is asked when someone reads the quota, and readers that ask meanwhile
+ *  share one answer. */
+export class AntigravityQuota extends Context.Service<
+  AntigravityQuota,
+  Cache.Cache<string, AgentQuota>
+>()('@texra-ai/texra/tools/agentCli/AntigravityQuota') {
+  static readonly layer = Layer.effect(
+    AntigravityQuota,
+    Cache.makeWith(readAccountQuota, {
+      capacity: 4,
+      timeToLive: () => Duration.minutes(1),
+    }),
+  );
+}
+
+const accountQuota = Effect.gen(function* () {
+  const binary = yield* findAntigravityBinary;
+  return binary === undefined
+    ? { unknown: 'The Antigravity CLI is not installed.' }
+    : yield* Cache.get(yield* AntigravityQuota, binary);
+});
+
+/** Antigravity as a tool and as a task's own agent. */
+export const antigravityCli = agentCliTool(
+  {
+    name: ANTIGRAVITY_AGENT_NAME,
+    description:
+      'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
+      "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+      'Each call runs one turn.',
+    schema: AntigravityInputSchema,
+    cwd: 'unknown',
+    card: (input) =>
+      agentCliCallCard(
+        ANTIGRAVITY_AGENT_NAME,
+        input.prompt,
+        namedThread(input.session_id) !== undefined,
+      ),
+    label: 'Antigravity',
+    threadLabel: 'Antigravity session',
+    idField: 'session_id',
+    store: AntigravitySessions,
+    resumeId: (input: AntigravityInput) => namedThread(input.session_id),
+    // A task's model is the CLI's own id, with or without the launch
+    // reference's prefix. Any other name reaches the CLI, which refuses one
+    // it lacks.
+    input: ({ prompt, model, thread }) => ({
+      prompt,
+      model:
+        model === ANTIGRAVITY_DEFAULT_MODEL
+          ? null
+          : model.startsWith(MODEL_REF_PREFIX)
+            ? model.slice(MODEL_REF_PREFIX.length)
+            : model,
+      session_id: thread,
+    }),
+    prepare: prepareLaunch,
+  },
+  accountQuota,
+);
 
 /** The icons of the tool's own call and of the steps it reports as calls. */
 export const ANTIGRAVITY_ICONS: Readonly<Record<string, string>> =

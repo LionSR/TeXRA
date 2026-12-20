@@ -179,6 +179,10 @@ const core = (
           sections.push(
             'Use `project_executions` for read-only history including completed children.',
           );
+        if (offered.includes('resources'))
+          sections.push(
+            'Before starting a task, read `resources`: choose a model or agent with quota left, and say so when the one asked for is nearly used up.',
+          );
       } else if (offered.includes('task') && offered.includes('bash'))
         sections.push(
           'To use another project’s history and settings, run `texra tasks start --cwd <folder> --instruction <prompt>` with your shell.',

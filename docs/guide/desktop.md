@@ -25,13 +25,13 @@ On macOS, open the `.dmg`, drag **TeXRA** into **Applications**, and launch it. 
 ## First run
 
 <FlowSteps :steps="[
-  { n: 1, icon: 'folder-open', title: 'Choose where to work', desc: 'Chat with Coordinator or open a project folder.', chips: [{ text: 'project folder', variant: 'info', icon: 'folder-tree' }] },
+  { n: 1, icon: 'folder-open', title: 'Choose where to work', desc: 'Chat with Bot or open a project folder.', chips: [{ text: 'project folder', variant: 'info', icon: 'folder-tree' }] },
   { n: 2, icon: 'key', title: 'Connect a model', desc: 'Sign in with ChatGPT/Grok or add API keys under Settings → Models (or a project .env).', chips: [{ text: 'Models', variant: 'accent' }, { text: '.env', variant: 'info', icon: 'file-code' }] },
   { n: 3, icon: 'gear', title: 'Review settings', desc: 'Check Agents, Plugins, Memory, LaTeX, and General (Approval & Git) in Settings.', chips: [{ text: 'Settings', variant: 'accent' }] },
   { n: 4, icon: 'play', title: 'Start a task', desc: 'Ask TeXRA to tighten a section or check a proof and review the diff.', chips: [{ text: 'Tasks', variant: 'success', icon: 'list-check' }] }
 ]" />
 
-On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, and **Set up with Coordinator**. Coordinator checks model access and missing dependencies, asks before making changes, and helps you choose a first task. You can also ask for setup help in any Coordinator chat.
+On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, and **Set up with Bot**. Bot checks model access and missing dependencies, asks before making changes, and helps you choose a first task. You can also ask for setup help in any Bot chat.
 
 Choose **Open project settings** on the welcome page or go to **Settings → Projects**. Select **Find my projects** to search. TeXRA looks for local working folders in Claude Code, Codex, Antigravity, Kimi Code, Grok, and OpenCode session records. It groups matches by folder and skips projects already open. Review the paths, select the folders you want, and choose **Open**. This adds the projects to the sidebar without importing conversations. Use **Search again** to refresh the list.
 
@@ -47,15 +47,15 @@ Opening the same project folder in the desktop app, VS Code extension, or CLI au
 
 The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Review**, **Terminal**, and **Logs** in split panes whose layout persists across restarts and project switches.
 
-Choose **Coordinator** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
+Choose **Bot** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
 
-Use a top-level Coordinator chat controlled by this window to work across projects. You can keep your conversation in view.
+Use a top-level Bot chat controlled by this window to work across projects. You can keep your conversation in view.
 
 - **Projects** (`projects`) lists open, remembered and recent folders. Adding a folder keeps the current project selected, including at the next launch. Showing a folder also selects it. Save edits and finish active work before closing a project. Closing removes it from the sidebar and keeps its files and history.
 - **Execution history** (`project_executions`) lists runs in an open project, including completed subtasks. You can read conversation pages, a report or the list of edited workspace files.
-- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Coordinator’s model or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
+- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Bot’s model or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
 
-Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may be closed in this window. Ask Coordinator to open it before reading its tasks.
+Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may be closed in this window. Ask Bot to open it before reading its tasks.
 
 The sidebar shows each project with its initials. Use its **⋯** menu to start a new task or close the project. Closing a project keeps its task history. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
 

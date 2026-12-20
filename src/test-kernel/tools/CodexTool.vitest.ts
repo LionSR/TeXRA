@@ -8,7 +8,8 @@ import { writeFileSync } from 'node:fs';
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Cache, Context, Effect, Layer, Schema } from 'effect';
-import { expect } from 'vitest';
+import { SubscriptionAccounts } from '@texra-ai/llm/node';
+import { assert, expect } from 'vitest';
 
 // Local imports - agent CLI and session
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -80,6 +81,78 @@ EOF
 });
 
 layer(texraHosted, { excludeTestServices: true })('codex tool', (it) => {
+  // The account whose quota matters is the one the agent's own binary is
+  // signed in to: the bundled CLI, which may not be on the search path.
+  // A quota is an account's: named as a plan's only when the CLI is signed
+  // in to the account that plan bills, never for an account the app does
+  // not hold.
+  it.effect.skipIf(process.platform === 'win32')(
+    "asks the agent's own binary for its account's limits",
+    () =>
+      Effect.gen(function* () {
+        const binary = (yield* FakeHost).path('codex');
+        writeFileSync(
+          binary,
+          `#!/usr/bin/env node
+if (process.argv[2] !== 'app-server') process.exit(2);
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id } = JSON.parse(line);
+  if (id === 2) console.log(JSON.stringify({ id, result: { rateLimits: {
+    primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: 4102488000 }, secondary: null
+  } } }));
+  if (id === 3) console.log(JSON.stringify({ id, result: { account: { email: 'Person@Example.com' } } }));
+});
+`,
+          { mode: 0o755 },
+        );
+        const binaries = yield* Cache.make<
+          Parameters<typeof findCliBinary>[0],
+          string | undefined
+        >({ capacity: 1, lookup: () => Effect.succeed(binary) });
+        const [agent] = Object.values(codexCli.plugin.externalAgents);
+        assert(agent.quota);
+        const quota = agent.quota.pipe(
+          Effect.provideService(CliBinaries, binaries),
+          Effect.provideService(CodexThreads, () => Effect.undefined),
+        );
+        const services = Layer.merge(
+          codexRouteEffortsLayer,
+          nativeToolTestLayer(),
+        );
+        const windows = [
+          {
+            name: 'primary',
+            percentUsed: 40,
+            resetAt: 4102488000000,
+            windowMinutes: 300,
+          },
+        ];
+        const own = yield* quota.pipe(Effect.provide(services));
+        expect(own).toMatchObject({ windows });
+        expect(own).not.toHaveProperty('plan');
+
+        // The same answer, once the app's ChatGPT plan bills that account.
+        const accounts = yield* SubscriptionAccounts;
+        const active = {
+          key: 'a',
+          email: 'person@example.com',
+          signedIn: true,
+        };
+        const shared = yield* quota.pipe(
+          Effect.provideService(SubscriptionAccounts, {
+            ...accounts,
+            'chatgpt-subscription': {
+              // Only the status is read.
+              ...accounts['chatgpt-subscription'],
+              getStatus: () => Effect.succeed({ accounts: [active], active }),
+            },
+          }),
+          Effect.provide(services),
+        );
+        expect(shared).toMatchObject({ windows, plan: 'chatgpt-subscription' });
+      }),
+  );
+
   it.effect.skipIf(process.platform === 'win32')(
     'reports the last answer and charges each completed turn once',
     () =>

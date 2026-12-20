@@ -21,8 +21,11 @@
  * what was queued, on the thread its last report names.
  */
 import { Effect, Exit, type Schema } from 'effect';
+import type { PlanRoute } from '@texra-ai/llm';
+import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
+import type { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
   RunRegistry,
@@ -86,6 +89,9 @@ export interface ProcessReport {
   /** How a command exited, recorded on the run's `run.end`: a code other
    *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
+  /** An agent's guess at the message the person sends next, recorded on
+   *  the `run.end` of a turn that completed. */
+  readonly suggestedFollowUp?: string;
 }
 
 /** A process run's one turn, built around the run's trace. `R` is what an
@@ -143,7 +149,26 @@ export interface ExternalTurn {
  */
 export interface ExternalAgent<R = never> {
   readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
+  /** What is known now of the quota of the account the agent signs in
+   *  with, for an agent that can tell. It is read when someone asks (the
+   *  `resources` tool, for each agent whose plugin is on) and never on a
+   *  timer, so an agent that asks its CLI keeps the answer a while itself.
+   *  It runs in a tool's call, where the process's `PlanQuotas` is too. */
+  readonly quota?: Effect.Effect<AgentQuota, never, R | PlanQuotas>;
 }
+
+/** An external agent's account quota: the windows its account is metered
+ *  by and when the least recent of them was learned, in epoch
+ *  milliseconds, with the subscription plan that bills the same account
+ *  when there is one (the two then draw on one quota); or why nothing is
+ *  known. */
+export type AgentQuota =
+  | {
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+      readonly plan?: PlanRoute;
+    }
+  | { readonly unknown: string };
 
 /** What a process run's opening answers: its trace and its turn. */
 interface OpenedProcess {
@@ -176,11 +201,15 @@ const endProcessChild = Effect.fnUntraced(
       report,
       error,
       exit: processExit,
+      suggestedFollowUp,
     } = endingOf(turn, exit, verdict.thrown);
     yield* commitEnd(runId, {
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
       ...(processExit !== undefined && { exit: processExit }),
+      // A guess follows an answer: a failed or stopped turn offers none.
+      ...(verdict.outcome === RUN_OUTCOME.COMPLETED &&
+        suggestedFollowUp !== undefined && { suggestedFollowUp }),
       // An agent's answer is the run's reply, as a loop run's is.
       ...(report?.response !== undefined && {
         output: { response: report.response, files: [] },
@@ -219,6 +248,7 @@ const endingOf = (
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
   readonly exit?: ProcessExit;
+  readonly suggestedFollowUp?: string;
 } => {
   if (Exit.isSuccess(exit)) {
     const failure = failureOf(exit.value);

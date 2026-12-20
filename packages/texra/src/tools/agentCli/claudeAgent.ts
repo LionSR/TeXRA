@@ -18,10 +18,16 @@
  * Requires the native `claude` CLI, checked in claudeAgentPlugin.ts.
  */
 
+// Node imports
+import { createHash } from 'node:crypto';
+
 // Third-party imports
 import {
+  Clock,
+  Context,
   Effect,
   Exit,
+  Layer,
   Number as Num,
   Predicate,
   Result,
@@ -31,6 +37,7 @@ import {
 } from 'effect';
 
 // Local imports
+import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import {
   isClaudeCodeModel,
   type ModelConfig,
@@ -84,11 +91,14 @@ import {
 
 // Third-party type imports (import/order places these after local imports)
 import type {
+  AccountInfo,
   EffortLevel,
   Options as ClaudeAgentSdkOptions,
   PermissionMode,
+  Query,
   SDKAssistantMessage,
   SDKMessage,
+  SDKRateLimitInfo,
   SDKResultMessage,
   SDKUserMessage,
   ThinkingConfig,
@@ -462,14 +472,139 @@ function describeToolInput(toolName: string, input: unknown): string {
  *  owns. */
 type ClaudeTurnOptions = Omit<ClaudeAgentSdkOptions, 'abortController'>;
 
+/** A guess longer than this is not a message a person would send as it
+ *  stands, and would not fit the field that offers it. */
+const SUGGESTION_MAX = 200;
+
+/** The CLI's guess at the person's next message as one line, or undefined
+ *  when it is empty or too long to offer. */
+const readSuggestion = (text: string): string | undefined => {
+  const line = text.trim().replaceAll(/\s+/g, ' ');
+  return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
+};
+
+/** The plan windows Claude Code has named for one account, by window name,
+ *  each with when it was named. */
+type AccountWindows = Map<
+  string,
+  { readonly at: number; readonly window: PlanUsageWindow }
+>;
+
+/**
+ * What Claude Code has said in this process of the plan windows of the
+ * account its latest turn was signed in to. A turn billed to a claude.ai
+ * plan names one window whenever that window's standing changes
+ * (`rate_limit_event`); a turn billed to an API key names none. An event
+ * does not say whose window it is, so a turn says who it is signed in as
+ * when it starts, and its windows are kept with that account's alone. Kept
+ * while the plugin's process layer is up.
+ */
+export class ClaudeAccountLimits extends Context.Service<
+  ClaudeAccountLimits,
+  {
+    /** Where a turn that starts signed in as `account` keeps the windows it
+     *  is told: the latest turn's set when that turn was signed in to the
+     *  same account, and otherwise a new empty one, which becomes the
+     *  latest. A turn that cannot say who it is (`undefined`) always starts
+     *  a new one: nothing says an earlier turn's windows are its account's.
+     *  A turn still running on the account before keeps its own set. */
+    readonly startTurn: (account: string | undefined) => AccountWindows;
+    /** The windows of the account the latest turn was signed in to. */
+    readonly latest: () => AccountWindows | undefined;
+  }
+>()('@texra-ai/texra/tools/agentCli/ClaudeAccountLimits') {
+  static readonly layer = Layer.sync(ClaudeAccountLimits, () => {
+    let latest:
+      | {
+          readonly account: string | undefined;
+          readonly windows: AccountWindows;
+        }
+      | undefined;
+    return {
+      startTurn: (account) => {
+        if (account === undefined || latest?.account !== account)
+          latest = { account, windows: new Map() };
+        return latest.windows;
+      },
+      latest: () => latest?.windows,
+    };
+  });
+}
+
+/**
+ * Who a turn's CLI is signed in as, from its answer at startup: a digest
+ * of the address and organization it names, so the account can be told
+ * from another without being kept or shown. Undefined when the CLI names
+ * neither, or does not answer: the stream then fails with the cause.
+ */
+const signedInAccount = (running: Query) =>
+  Effect.tryPromise({
+    try: () => running.initializationResult(),
+    catch: asToolError,
+  }).pipe(
+    Effect.map((started) => {
+      // A CLI signed in with an API key names no account.
+      const account: AccountInfo | undefined = started.account;
+      return account?.email === undefined && account?.organization === undefined
+        ? undefined
+        : createHash('sha256')
+            .update(JSON.stringify([account.email, account.organization]))
+            .digest('hex');
+    }),
+    Effect.catch(() => Effect.undefined),
+  );
+
+/** The window a `rate_limit_event` names. The stream states the share used
+ *  as a fraction and the reset in epoch seconds; a refused request has used
+ *  its window up. Undefined when the event names no window or no share. */
+const limitWindow = ({
+  rateLimitType,
+  status,
+  utilization,
+  resetsAt,
+}: SDKRateLimitInfo): PlanUsageWindow | undefined => {
+  const used = status === 'rejected' ? 1 : utilization;
+  if (rateLimitType === undefined || used === undefined) return undefined;
+  return {
+    name: rateLimitType,
+    percentUsed: Math.min(100, Math.round(used * 1000) / 10),
+    ...(resetsAt !== undefined && { resetAt: resetsAt * 1000 }),
+  };
+};
+
+/** The windows Claude Code has named for the account its latest turn was
+ *  signed in to that have not reset since, as of the least recent of
+ *  them. The CLI is not asked: an account it was switched to since that
+ *  turn shows at its next one. */
+const accountQuota = Effect.gen(function* () {
+  const windows = (yield* ClaudeAccountLimits).latest();
+  const now = yield* Clock.currentTimeMillis;
+  const current = [...(windows?.values() ?? [])].filter(
+    ({ window }) => window.resetAt === undefined || window.resetAt > now,
+  );
+  return current.length === 0
+    ? {
+        unknown:
+          windows === undefined
+            ? 'Claude Code names a plan window during a turn billed to a claude.ai plan, and no turn has run since TeXRA started.'
+            : 'Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none that still holds for the account its latest turn was signed in to.',
+      }
+    : {
+        at: Math.min(...current.map(({ at }) => at)),
+        windows: current.map(({ window }) => window),
+      };
+});
+
 const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   logger: AgentTrace;
   options: ClaudeTurnOptions;
   /** Where each session's spend so far is kept. */
   values: CurrentValues;
+  limits: ClaudeAccountLimits['Service'];
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
-  const { logger, prompt, options, values } = params;
+  const { logger, prompt, options, values, limits } = params;
+  const clock = yield* Clock.Clock;
   const turn = yield* AgentCliTurnRecord.make(logger, prompt);
 
   const query = yield* importClaudeAgentSdk().pipe(
@@ -489,7 +624,14 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
     );
 
-  const progress = (raw: Exclude<SDKMessage, SDKResultMessage>): void => {
+  // A single prompt has one result. The SDK can still yield notifications
+  // or throw on process exit after reporting the session and its charges.
+  let result: AgentCliTurn | undefined;
+
+  const progress = (
+    raw: Exclude<SDKMessage, SDKResultMessage>,
+    windows: AccountWindows,
+  ): void => {
     switch (raw.type) {
       case 'assistant':
         handleAssistantBlocks(raw.message.content, logger, turn);
@@ -502,6 +644,23 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       case 'conversation_reset':
         // The session's total starts again from zero.
         baseline = undefined;
+        break;
+      case 'rate_limit_event': {
+        const window = limitWindow(raw.rate_limit_info);
+        if (window !== undefined)
+          windows.set(window.name, {
+            at: clock.currentTimeMillisUnsafe(),
+            window,
+          });
+        break;
+      }
+      case 'prompt_suggestion':
+        // It follows the result it guesses from; a failed turn offers none.
+        if (result !== undefined && result.failure === undefined)
+          result = {
+            ...result,
+            suggestedFollowUp: readSuggestion(raw.suggestion),
+          };
         break;
       case 'system':
         switch (raw.subtype) {
@@ -522,9 +681,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     }
   };
 
-  // A single prompt has one result. The SDK can still yield notifications
-  // or throw on process exit after reporting the session and its charges.
-  let result: AgentCliTurn | undefined;
   const record = Effect.fnUntraced(function* (raw: SDKResultMessage) {
     if (result !== undefined)
       return yield* new ToolError(
@@ -629,11 +785,21 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   const stream = yield* Effect.acquireUseRelease(
     Effect.try({ try: () => query({ prompt, options }), catch: asToolError }),
     (running) =>
-      Stream.runForEach(Stream.fromAsyncIterable(running, asToolError), (raw) =>
-        raw.type === 'result'
-          ? record(raw)
-          : Effect.try({ try: () => progress(raw), catch: asToolError }),
-      ),
+      Effect.gen(function* () {
+        // Before the first message, so a window is never kept for an
+        // account other than the one the turn runs on.
+        const windows = limits.startTurn(yield* signedInAccount(running));
+        yield* Stream.runForEach(
+          Stream.fromAsyncIterable(running, asToolError),
+          (raw) =>
+            raw.type === 'result'
+              ? record(raw)
+              : Effect.try({
+                  try: () => progress(raw, windows),
+                  catch: asToolError,
+                }),
+        );
+      }),
     // Ending iteration alone does not stop a running CLI and its MCP
     // servers. On normal completion let it finish writing its session.
     (running, exit) =>
@@ -737,6 +903,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
   { roots, cwd }: ToolEnv,
   autoApproved: boolean,
+  answersPerson: boolean,
 ) {
   // File edits auto-accepted when a person approved the launch. When the
   // run's work is auto-approved, auto mode: its classifier runs what the
@@ -747,6 +914,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     : 'acceptEdits';
   const claudeRun = yield* readClaudeCodeRun(input);
   const values = yield* GlobalValues;
+  const limits = yield* ClaudeAccountLimits;
   // Mirrors codex so subagents can see the project: a call from inside the
   // workspace runs in that directory with read access to the workspace root
   // for sibling files; an out-of-workspace cwd runs isolated. The SDK's
@@ -786,32 +954,49 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ...(input.session_id ? { resume: input.session_id } : {}),
     ...(input.fork_session === true ? { forkSession: true } : {}),
     ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
+    // The CLI guesses the next message after its result, from the turn's
+    // own prompt cache. It makes none on a session's first turn, or when the
+    // person turned suggestions off in their Claude Code settings.
+    ...(answersPerson ? { promptSuggestions: true } : {}),
   };
   return {
     modelRef: claudeRun.ref,
     launchedLine: `Claude Code agent launched (model: ${claudeRun.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.note ? ` ${claudeRun.note}` : ''}`,
     turn: (logger: AgentTrace) =>
-      runStreamedTurn({ prompt: input.prompt, logger, options, values }),
+      runStreamedTurn({
+        prompt: input.prompt,
+        logger,
+        options,
+        values,
+        limits,
+      }),
   };
 });
 
 /** Claude Code as a tool and as a task's own agent. */
-export const claudeCodeCli = agentCliTool({
-  name: CLAUDE_AGENT_NAME,
-  description:
-    'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
-    "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
-    'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
-    'Each call runs one turn. ' +
-    'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
-  schema: ClaudeAgentInputSchema,
-  label: 'Claude Code CLI',
-  threadLabel: 'Claude Code session',
-  idField: 'session_id',
-  store: ClaudeAgentSessions,
-  // A fork only reads its source session: it claims nothing.
-  resumeId: (input: ClaudeAgentInput) =>
-    input.fork_session === true ? undefined : (input.session_id ?? undefined),
-  input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
-  prepare: prepareLaunch,
-});
+export const claudeCodeCli = agentCliTool(
+  {
+    name: CLAUDE_AGENT_NAME,
+    description:
+      'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
+      "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
+      'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
+      'Each call runs one turn. ' +
+      'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
+    schema: ClaudeAgentInputSchema,
+    label: 'Claude Code CLI',
+    threadLabel: 'Claude Code session',
+    idField: 'session_id',
+    store: ClaudeAgentSessions,
+    // A fork only reads its source session: it claims nothing.
+    resumeId: (input: ClaudeAgentInput) =>
+      input.fork_session === true ? undefined : (input.session_id ?? undefined),
+    input: ({ prompt, model, thread }) => ({
+      prompt,
+      model,
+      session_id: thread,
+    }),
+    prepare: prepareLaunch,
+  },
+  accountQuota,
+);

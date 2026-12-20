@@ -2,7 +2,7 @@
  *  availability check and its card. */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
@@ -13,7 +13,7 @@ import {
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
-import { claudeCodeCli } from './claudeAgent';
+import { ClaudeAccountLimits, claudeCodeCli } from './claudeAgent';
 import { claudeAccountLine } from './cliAccounts';
 import {
   findClaudeBinaryPath,
@@ -33,11 +33,12 @@ const CLAUDE_CODE_INSTALL: InstallCommands = {
 };
 
 export const claudeAgent: TexraPlugin = texraPlugin({
-  ...definePlugin<CliBinaries, ClaudeAgentSessions>({
+  ...definePlugin<CliBinaries | ClaudeAccountLimits, ClaudeAgentSessions>({
     ...claudeCodeCli.plugin,
     id: 'claude-code',
-    // The binary found, kept while the plugin is on.
-    processLayer: cliBinariesLayer,
+    // The binary found and what the CLI said of its account's quota, kept
+    // while the plugin is on.
+    processLayer: Layer.merge(cliBinariesLayer, ClaudeAccountLimits.layer),
     availability: {
       check: Effect.fn('claudeAgent.availability')(function* () {
         const status = yield* probeSdkBinaryStatus({

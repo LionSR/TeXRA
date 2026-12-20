@@ -346,7 +346,7 @@ export class WelcomePage extends TexraElement {
           text:
             this.host.foundProjects === null
               ? commandCatalogById['texra.runSetupAssistant'].title
-              : 'Set up with Coordinator',
+              : 'Set up with Bot',
           tooltip:
             this.host.foundProjects === null
               ? ONBOARDING_SETUP_HANDOFF

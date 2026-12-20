@@ -92,7 +92,7 @@ export const HostCapabilitySchema = Schema.Literals([
 ] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag']>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
-/** How long a run waits for each call it waits on. A Coordinator request
+/** How long a run waits for each call it waits on. A Bot request
  *  can wait for the user to confirm a new task or follow-up. */
 export const ASKED_WITHIN = Object.freeze({
   readDiagnostics: '2 minutes',

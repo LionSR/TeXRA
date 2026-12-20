@@ -209,7 +209,7 @@ export interface GuiWindowHost {
    *  one, and show one it has open. The welcome page offers the folders
    *  other agents' history names only on a host with them. */
   readonly projects?: ProjectOpener & {
-    /** Open the shared setup conversation in the window's Coordinator project. */
+    /** Open the shared setup conversation in the window's Bot project. */
     readonly runSetup: HostVerb<void>;
   };
   /** What the window's editor does for its project's runs, here or in the

@@ -4,7 +4,7 @@ import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, Semaphore, type ManagedRuntime } from 'effect';
 import { html, nothing, render } from 'lit';
-import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
+import type { BotReview } from '@texra/shared/session/botReview';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -120,7 +120,7 @@ export function createDesktopPromptOverlay(
   // A later tool call must never change the destination under a person's
   // pointer. Each review owns its own dialog until Web Awesome finishes hiding it.
   const reviews = Semaphore.makeUnsafe(1);
-  const reviewCoordinator = (review: CoordinatorReview) =>
+  const reviewBot = (review: BotReview) =>
     reviews.withPermit(
       Effect.callback<boolean>((resume) => {
         const { name, project, kind } = review;
@@ -228,7 +228,7 @@ export function createDesktopPromptOverlay(
     RpcServer.make(DesktopPromptRpcs).pipe(
       Effect.provide(
         DesktopPromptRpcs.toLayer({
-          reviewCoordinator,
+          reviewBot,
           hasUnsavedChanges: ({ key }) =>
             Effect.sync(() => hasUnsavedChanges(key)),
           // Main stops waiting (its asker gave up) without closing the

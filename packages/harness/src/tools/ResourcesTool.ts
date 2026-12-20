@@ -2,8 +2,9 @@
  * The `resources` tool: what the run's resources are now, as the process
  * knows them. The time, the models that can run now with how each is
  * billed and its listed prices, what is known of each subscription plan's
- * quota and when it was learned, and what the run has spent with any cap
- * it or a run above it was started with. It reads and changes nothing
+ * quota and when it was learned, what each external agent that is on
+ * knows of its own account's quota, and what the run has spent with any
+ * cap it or a run above it was started with. It reads and changes nothing
  * else.
  */
 // Third-party imports
@@ -18,12 +19,14 @@ import {
   PlanQuotas,
   type PlanQuota,
 } from '@agent/runtime/modelAccess/planQuotas';
+import { ProjectTools } from '@agent/runtime/loop/step';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
 import { modelOptionsFor } from '@model/computeModelOptions';
 import { isModelOptionAvailable } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool } from '@tools/core/definition';
+import { registeredAgent, ToolRegistry } from '@tools/toolTable';
 import { formatLocalTime } from '@utils/text/stringUtils';
 
 /** One request's rates, USD per million tokens. */
@@ -77,6 +80,20 @@ const ResourcesReturnsSchema = Schema.Struct({
     ),
   ),
   plansUnknown: Schema.optionalKey(Schema.String),
+  agents: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        agent: Schema.String,
+        quota: Schema.Struct({
+          asOf: Schema.optionalKey(Schema.String),
+          windows: Schema.optionalKey(Schema.Array(WindowSchema)),
+          sameAccountAs: Schema.optionalKey(Schema.String),
+          unknown: Schema.optionalKey(Schema.String),
+        }),
+      }),
+    ),
+  ),
+  agentsUnknown: Schema.optionalKey(Schema.String),
   spend: Schema.Struct({
     runUsd: Schema.Finite,
     treeUsd: Schema.Finite,
@@ -234,6 +251,55 @@ const plansNow = Effect.fn('resources.plans')(function* (
   );
 });
 
+/** Each external agent that is on and can tell its own account's quota,
+ *  with what it knows now. The agent is asked inside its plugin's services,
+ *  held for the read. */
+const agentsNow = Effect.fn('resources.agents')(function* () {
+  const tools = yield* ProjectTools;
+  const reporting = [...(yield* ToolRegistry).entries.values()].flatMap(
+    ({ id: plugin, externalAgents }) =>
+      Object.entries(externalAgents ?? {}).flatMap(([name, { quota }]) =>
+        quota === undefined ? [] : [{ plugin, name, quota }],
+      ),
+  );
+  const asked = yield* Effect.forEach(
+    reporting,
+    Effect.fnUntraced(function* ({ plugin, name, quota }) {
+      const registered = yield* registeredAgent({ plugin, name });
+      if (!registered?.enabled) return [];
+      const known = yield* tools.services(registered.owner).pipe(
+        Effect.flatMap((services) => Effect.provide(quota, services)),
+        Effect.scoped,
+      );
+      if ('unknown' in known)
+        return [
+          {
+            agent: { agent: name, quota: { unknown: known.unknown } },
+            text: known.unknown,
+          },
+        ];
+      const asOf = formatLocalTime(known.at);
+      const windows = known.windows.map(windowOf);
+      const { plan } = known;
+      return [
+        {
+          agent: {
+            agent: name,
+            quota: {
+              asOf,
+              windows,
+              ...(plan !== undefined && { sameAccountAs: plan }),
+            },
+          },
+          text: `${windowsText(windows)}; from its own account${plan === undefined ? '' : `, the one ${plan} bills (one quota for both)`} as of ${asOf}`,
+        },
+      ];
+    }),
+    { concurrency: 'unbounded' },
+  );
+  return asked.flat();
+});
+
 /** What the call's run, and it with every run under it, have spent. */
 const spendNow = Effect.fn('resources.spend')(function* (call: RunToolCall) {
   const view = yield* (yield* SessionViewAccess).latest;
@@ -267,6 +333,17 @@ const text = (now: string, parts: Parts): string => {
       ),
     );
   else lines.push(`Plans: not known (${parts.plans.failure.message})`);
+  if (Result.isFailure(parts.agents))
+    lines.push(
+      `Agents' own accounts: not known (${parts.agents.failure.message})`,
+    );
+  else if (parts.agents.success.length > 0)
+    lines.push(
+      "Agents' own accounts:",
+      ...parts.agents.success.map(
+        ({ agent: { agent }, text }) => `- ${agent}: ${text}`,
+      ),
+    );
   const { spend } = parts;
   lines.push(
     `Spent: this run ${usd(spend.runUsd)}; with the runs it started ${usd(spend.treeUsd)}`,
@@ -280,7 +357,7 @@ const text = (now: string, parts: Parts): string => {
   return lines.join('\n');
 };
 
-/** What the call reads: the models and plans each read or why not. */
+/** What the call reads: the models, plans and agents each read or why not. */
 interface Parts {
   readonly models: Result.Result<
     Effect.Success<ReturnType<typeof modelsNow>>,
@@ -289,6 +366,10 @@ interface Parts {
   readonly plans: Result.Result<
     Effect.Success<ReturnType<typeof plansNow>>,
     Effect.Error<ReturnType<typeof plansNow>>
+  >;
+  readonly agents: Result.Result<
+    Effect.Success<ReturnType<typeof agentsNow>>,
+    Effect.Error<ReturnType<typeof agentsNow>>
   >;
   readonly spend: Effect.Success<ReturnType<typeof spendNow>>;
 }
@@ -301,6 +382,7 @@ const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
     {
       models: Effect.result(modelsNow(read)),
       plans: Effect.result(plansNow(call, read)),
+      agents: Effect.result(agentsNow()),
       spend: spendNow(call),
     },
     { concurrency: 'unbounded' },
@@ -313,6 +395,11 @@ const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
     ...(Result.isSuccess(parts.plans)
       ? { plans: parts.plans.success.map(({ plan }) => plan) }
       : { plansUnknown: parts.plans.failure.message }),
+    ...(Result.isFailure(parts.agents)
+      ? { agentsUnknown: parts.agents.failure.message }
+      : parts.agents.success.length > 0 && {
+          agents: parts.agents.success.map(({ agent }) => agent),
+        }),
     spend: parts.spend,
   };
   return {
@@ -334,9 +421,10 @@ It answers:
 - \`now\`: the current time in this machine's zone: ISO 8601 with its UTC offset, then the zone's name in brackets. Every time in the answer is written the same way.
 - \`models\`: the models a run can use now, each with \`billing\` (the subscription plan its next request is paid by, or \`api-key:<provider>\`) and its listed prices in US dollars per million tokens (input, cached input, output; \`aboveInputTokens\` when a longer prompt is billed at other rates). A request paid by a plan costs nothing per token; the listed prices are what the provider's API key is billed.
 - \`plans\`: each subscription plan, whether it carries requests now (\`on\`), and what is known of its quota: each window's share remaining and when it resets, with \`asOf\`, when that was learned and from which \`source\`. A plan's quota endpoint is asked at most every 30 seconds; a plan whose replies state its quota is known only as of its last reply, which may be long ago. \`failed\` names why a quota read gave nothing; \`unknown\` says why nothing is known.
+- \`agents\`: each coding agent that is on and reports the quota of the account it signs in with: each window's share remaining and when it resets, as of \`asOf\`, or \`unknown\` with why nothing is known. \`sameAccountAs\` names the plan above that bills the same account: the agent and the plan draw on one quota, not two. An agent's CLI is asked at most once a minute. An agent that reports none is not listed.
 - \`spend\`: what this run has spent in US dollars (\`runUsd\`), and with every run it started (\`treeUsd\`), and \`caps\`: each spend cap this run or a run it belongs to was started with; that run and the runs it started are stopped once their spend reaches \`maxCostUsd\`.
 
-A field that could not be read is replaced by one that says why (\`modelsUnknown\`, \`plansUnknown\`).`,
+A field that could not be read is replaced by one that says why (\`modelsUnknown\`, \`plansUnknown\`, \`agentsUnknown\`).`,
   schema: Schema.Struct({}),
   execute: () => inRunSession(runResources),
 });
