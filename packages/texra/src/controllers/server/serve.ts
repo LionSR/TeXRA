@@ -64,6 +64,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
+  continueWakeHolders,
   openLocalSession,
   openProjectRoots,
 } from '@texra/controllers/session/openProjectSession';
@@ -224,6 +225,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     // (registered after them, so released first); the service's exit
     // closes every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
+    yield* continueWakeHolders(session);
     // A damaged store moved aside at open is said once, in
     // the service's log and to the project's first window: the windows
     // open no store of their own to notice it.

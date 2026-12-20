@@ -6,7 +6,14 @@
  * scope. The window's state carries the answer (`GuiSession.where`), so its
  * banner says when a folder's tasks run here.
  */
-import { type Context, Effect, Result, type Scope } from 'effect';
+import {
+  Clock,
+  type Context,
+  Effect,
+  HashMap,
+  Result,
+  type Scope,
+} from 'effect';
 
 import {
   type LocalSession,
@@ -169,6 +176,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   if (local !== null)
     yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
   const session = yield* openLocalSession(yield* Sessions, roots);
+  yield* continueWakeHolders(session);
   // A damaged store moved aside at open is said once.
   if (session.storeMovedAside)
     yield* warn(sessionStoreMovedAsideMessage(session.storeMovedAside));
@@ -180,6 +188,46 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
       hosts.attachLocal(session, window, focused),
     writeFile: writeFileIfUnchanged,
   };
+});
+
+/**
+ * Continue each conversation of `session` that waits for a note it wrote
+ * itself for a later time (`wake`) and that no process drives, so its own
+ * reader here delivers the note when due: without this a wake arranged
+ * before a restart would wait until a person continued the conversation.
+ * Only a conversation between turns whose every queued input is such a
+ * note still in the future is continued, so opening a project starts no
+ * turn: a note already due, a message or an interrupted turn waits for a
+ * person, as before. One that cannot continue keeps its note queued.
+ */
+export const continueWakeHolders = Effect.fn('continueWakeHolders')(function* (
+  session: LocalSession,
+) {
+  const now = yield* Clock.currentTimeMillis;
+  // Not waited for: a model's setup can take as long as it likes.
+  yield* Effect.forkScoped(
+    Effect.forEach(
+      HashMap.entries(session.view.current().listing.runs),
+      ([runId, run]) =>
+        run.holder === 'none' &&
+        run.outcome === null &&
+        run.position === 'waiting' &&
+        run.queuedFollowUps.length > 0 &&
+        run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
+          ? session
+              .resume(runId, { interactive: true })
+              .pipe(
+                Effect.catch(
+                  logFailure(
+                    CHANNEL,
+                    `The task ${runId} was not continued to wait for its wake; its note stays queued until a person continues it.`,
+                  ),
+                ),
+              )
+          : Effect.void,
+      { discard: true },
+    ),
+  );
 });
 
 /**

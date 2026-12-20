@@ -110,6 +110,11 @@ cancelled note releases the project. A drain does not wait for such a run.
   (`queuedFollowUps`), so nothing is stored.
 - A wake missed while the machine was off is read late at the next open, as
   today.
+- Done: a wake not yet due when its process stopped is waited for again
+  from the next open of the project (`continueWakeHolders`,
+  `packages/texra/src/controllers/session/openProjectSession.ts`): the
+  conversation is resumed between turns, and its own reader delivers the
+  note. Opening starts no turn.
 - With no service reached, a project's tasks run in its window
   (`packages/texra/src/controllers/session/openProjectSession.ts`), and a
   wake fires only while that window is open. The window's existing notice

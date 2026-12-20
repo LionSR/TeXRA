@@ -350,6 +350,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **A wake-up arranged before a restart still happens.** Opening a project
+  (in the background service, or in a window that runs its own tasks)
+  continues each conversation that is waiting for a note it wrote for a
+  time still ahead, so the turn runs when the note is due. It used to wait
+  until you sent that conversation a message. Opening starts no turn: a
+  note already overdue, and a turn that was interrupted, still wait for
+  you.
+
 - **Other agents and Coordinator see when a task will continue by
   itself.** `executions` marks a run holding a note for a later time with
   `wakes=<time>` and no longer counts the note as unread input, and
