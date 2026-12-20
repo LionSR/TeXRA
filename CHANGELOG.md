@@ -393,6 +393,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **The assistant shows its plan before a large change.** Before
+  restructuring a paper, rewriting across many files or deleting material,
+  it is now told to propose the change as a plan and wait for your answer;
+  a small change that is easy to reverse still needs none.
+
 - **The assistant has another model review work that is costly to get
   wrong.** Before it delivers a proof, a derivation a paper's claim rests
   on or a change across many files, it is now told to hand the work to a
