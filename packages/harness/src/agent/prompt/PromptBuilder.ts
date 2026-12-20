@@ -65,19 +65,41 @@ export function promptLines(
   told?: PromptSections,
 ): string[] {
   const lines: string[] = [];
+  // Sections the model read under one opening line cannot be told apart by
+  // it, so a change to any of them withdraws the group once and restates
+  // the members that still apply, unchanged ones included.
+  const groups = new Map<string, string[]>();
+  for (const [name, text] of Object.entries(told?.sections ?? {}))
+    groups.set(opening(text), [...(groups.get(opening(text)) ?? []), name]);
+  const restated = new Set<string>();
+  for (const [first, names] of groups)
+    if (
+      names.length > 1 &&
+      names.some((name) => now.sections[name] !== told?.sections[name])
+    ) {
+      restated.add(first);
+      lines.push(
+        `The earlier instructions that began "${first}" no longer apply.`,
+      );
+      for (const name of names)
+        if (Object.hasOwn(now.sections, name)) lines.push(now.sections[name]);
+    }
+
   for (const [name, text] of Object.entries(now.sections)) {
     const earlier = told?.sections[name];
     if (earlier === text) continue;
-    if (earlier !== undefined)
+    if (earlier !== undefined) {
+      if (restated.has(opening(earlier))) continue;
       lines.push(
         `These instructions replace the earlier ones that began "${opening(earlier)}":`,
       );
+    }
     lines.push(text);
   }
 
   if (told) {
     for (const [name, text] of Object.entries(told.sections))
-      if (!Object.hasOwn(now.sections, name))
+      if (!Object.hasOwn(now.sections, name) && !restated.has(opening(text)))
         lines.push(
           `The earlier instructions that began "${opening(text)}" no longer apply.`,
         );
