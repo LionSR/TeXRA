@@ -70,8 +70,8 @@ instead of stopping the script. A finished call resolves to its result:
 the reply (`response`), the files it edited (`files`), a value it submitted
 (`structured`), and what it spent. Besides `subagent(...)` and `program(...)`,
 a script can call `self(...)` (the assistant again, for example with a
-second model as an independent check) and any other tool the assistant
-has. TeXRA records every call, so when the assistant runs an interrupted
+second model as an independent check, or in a git worktree of its own
+through `working_directory` on a fresh, unforked child) and any other tool the assistant has. TeXRA records every call, so when the assistant runs an interrupted
 script again, the helper agents that had finished are reused.
 
 For independent work, the assistant can start a new **task** (`task(...)`),
