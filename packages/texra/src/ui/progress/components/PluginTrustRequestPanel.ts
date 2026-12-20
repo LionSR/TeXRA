@@ -12,6 +12,7 @@ import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 
 // Local imports - base class
 import { BaseRequestPanel } from './BaseRequestPanel';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 const pluginTrustRequestPanelStyles: CSSResult = css`
   .plugin-trust__native {
@@ -21,8 +22,7 @@ const pluginTrustRequestPanelStyles: CSSResult = css`
 
   .plugin-trust__facts {
     margin: var(--wa-space-2xs) 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     overflow-wrap: anywhere;
   }
 

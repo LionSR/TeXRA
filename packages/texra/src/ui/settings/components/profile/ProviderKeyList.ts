@@ -233,7 +233,7 @@ export class ProviderKeyList extends TexraSignalElement {
     const title = plans ? 'Coding plans' : 'API keys';
     const statuses = hostState.get().profile;
     return html`
-      <div class="provider-keys-section">
+      <div class="settings-section">
         ${renderSettingsSectionHeading({
           title,
           description: plans

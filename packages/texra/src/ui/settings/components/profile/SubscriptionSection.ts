@@ -37,6 +37,7 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import './SubscriptionAccountRow';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /** Everything one provider contributes to the shared section. */
 interface SubscriptionSectionProvider {
@@ -74,8 +75,7 @@ export class SubscriptionSection extends TexraSignalElement {
         align-items: flex-start;
         gap: var(--wa-space-xs);
         margin: 0 0 var(--wa-space-xs);
-        color: var(--color-text-secondary);
-        font-size: var(--font-size-sm);
+        ${detailTextDeclarations}
       }
       .keyless-source__limit wa-icon {
         flex: 0 0 auto;

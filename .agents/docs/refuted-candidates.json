@@ -1689,6 +1689,159 @@
         }
       ],
       "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
+    },
+    {
+      "id": "UI-shared-device-code-dialog",
+      "candidate": "one presenter for the subscription device-code dialog across the extension and the desktop, over a new shared one-button GUI dialog helper",
+      "why": "What the two copies share is already shared: the dialog's text (`deviceCodeDetail`, which also copies the code) and its target (`verificationTarget`) live in the app. What remains is each host's own dialog call, VS Code's information message returning a label against Electron's `choose` returning a value, and the CLI renders a third way. A helper over two sites whose primitives differ adds a layer that only forwards.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-24-subscription-sign-in-presenters-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/modelAccess/subscriptionProviders.ts",
+          "symbol": "deviceCodeDetail",
+          "signature": "export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* ( copy: (text: string) => Effect.Effect<void, HostFailed>, displayName: string, prompt: SubscriptionDeviceCodePrompt, ) {…});"
+        }
+      ],
+      "reopenWhen": "a third windowed host renders the device-code prompt, or the two hosts gain one shared dialog port for other reasons."
+    },
+    {
+      "id": "UI-one-interrupt-passing-reporter",
+      "candidate": "one app owner for \"report a failure, pass an interrupt\" that the roughly fifteen `catchCause` + `Cause.hasInterruptsOnly` sites move onto",
+      "why": "The two answers are two behaviours, not drift. A handler that ends a nested call (`reportingFailure` in the extension, the window host's `asked` and `told`) raises the interrupt again so its caller's fiber ends interrupted; a program's last handler on a forked fiber (`reported` in the desktop window host, the settings body) ends with `Effect.void` because nothing waits on it. One owner would take that choice as a parameter, and each site already reads as one `Cause.hasInterruptsOnly` ternary with its own report.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-28-callback-species-and-caption-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/frontend/ui/errorHandlingUtils.ts",
+          "symbol": "reportingFailure",
+          "signature": "export const reportingFailure = <R2>(report: (error: unknown) => Effect.Effect<unknown, never, R2>) => <E, R>( program: Effect.Effect<void, E, R>, ): Effect.Effect<void, never, R | R2> => Effect.catchCause(program, (cause) => {…});"
+        }
+      ],
+      "reopenWhen": "several sites are found to pick the wrong answer for whether their caller waits on them."
+    },
+    {
+      "id": "UI-request-buttons-read-action-icon",
+      "candidate": "a request card's Decline (`xmark`) and a proposal's Edit (`pencil`) reading `ACTION_ICON`",
+      "why": "Neither is a recurring action of the table: Decline is a request's answer and Edit opens the proposal for change, each with one home. The table's rule is that an action with a single home names its own icon; adding a `decline` or `edit` entry for one site each is a table row that is constant to one caller.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-03-action-icons-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/copy/actionIcons.ts",
+          "symbol": "ACTION_ICON",
+          "signature": "export const ACTION_ICON = Object.freeze({…} as const satisfies Record<string, IconName>);"
+        }
+      ],
+      "reopenWhen": "a second surface declines a request or edits a proposal."
+    },
+    {
+      "id": "UI-projects-heading-command-icon",
+      "candidate": "the desktop's Projects heading button reading the open-folder command's icon, as the empty rail's \"Open a project\" row does",
+      "why": "Both run the same command, but the heading's button is the add control of a list that grows, which the table gives `ACTION_ICON.add` on every list heading; the empty row names the command and so draws its icon. Reading the command's icon in the heading would give one list heading a different add mark from the others.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-03-action-icons-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/desktopShell.ts",
+          "symbol": "shellProjectAdd",
+          "signature": "renderIconActionButton({ id: 'shellProjectAdd', icon: ACTION_ICON.add, label: OPEN_FOLDER_TITLE, onClick: callbacks.onOpenFolder, })"
+        }
+      ]
+    },
+    {
+      "id": "UI-guide-buttons-open-external-icon",
+      "candidate": "\"Open key guide\" and \"Install guide\" drawing `ACTION_ICON.openExternal` because they open a web page",
+      "why": "Every guide button opens documentation, and where it opens differs by host and guide (the walkthrough is inside the editor, the desktop's docs and these two guides are web pages). The icon names what is opened, the documentation, so all guide buttons draw `ACTION_ICON.guide`; splitting two of them onto the open-outside icon would give documentation two icons by where it happens to be hosted.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-recurring-icons-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/copy/actionIcons.ts",
+          "symbol": "ACTION_ICON.guide",
+          "signature": "guide: 'book',"
+        }
+      ],
+      "reopenWhen": "the guides move into TeXRA and some documentation buttons still leave it."
+    },
+    {
+      "id": "UI-model-picker-search-on-wa-input",
+      "candidate": "the model picker's search moving from a native input onto `wa-input` with a compact step of the `.input-plain` skin",
+      "why": "The picker's search is a combobox whose `aria-activedescendant` names an option in the picker's own shadow root. On a native input in that root the reference resolves; on `wa-input` the focused element is the inner input in the control's shadow root, where the option ids do not resolve, so the active option would no longer be announced. The native input already shares the filter's key handling (`handleFilterListKey`).",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-05-pointer-only-controls-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/keyActivation.ts",
+          "symbol": "handleFilterListKey",
+          "signature": "export function handleFilterListKey( {…}"
+        }
+      ],
+      "reopenWhen": "Web Awesome forwards a host's `aria-activedescendant` to its inner input, or the browsers ship cross-root ARIA references."
+    },
+    {
+      "id": "UI-header-tooltips-as-tab-stops",
+      "candidate": "the run header's title and status mark, the run row's kind icon and the worktree chip moving onto `renderTooltipAnchor`, so their tooltips take keyboard focus",
+      "why": "Each would become a tab stop that does nothing in a header or a list a person tabs through often. The status mark's notice is also the conversation's own banner and the worktree chip's tooltip repeats the folder the chip shows, so a keyboard user loses nothing; declined twice on the same grounds.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-05-pointer-only-controls-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/tooltipAnchor.ts",
+          "symbol": "renderTooltipAnchor",
+          "signature": "export function renderTooltipAnchor(anchor: TooltipAnchor): TemplateResult {…}"
+        }
+      ],
+      "reopenWhen": "one of those tooltips carries a fact the view shows nowhere else."
+    },
+    {
+      "id": "UI-fixed-row-sizes-onto-control-tokens",
+      "candidate": "the fixed sizes beside the kit's size tokens (a script stage's 28px row, the new-task mark's 24px, the dock tab strip's 34px, a log banner's 26px header, the desktop's fixed row heights) reading `--control-size-*`, `--height-header` or `--row-height`",
+      "why": "Each value equals a token only at the token's fallback or equals none: the desktop palette sets the control sizes to 24px and the header to 44px, the extension sets its control sizes to 20px, 22px and 24px, and `--row-height` is 24px against 30px. Reading a token moves the box on at least one host (the 28px row on both), and these are content rows and marks, not controls, so the token would tie their size to a scale they do not belong to. A new token per row would be one more knob per site.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-ui-sweep-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/ScriptStage.ts",
+          "symbol": "min-height",
+          "signature": "min-height: 28px;"
+        }
+      ],
+      "reopenWhen": "the hosts' control scales agree, or a row is seen out of step with its neighbouring controls on one host."
+    },
+    {
+      "id": "UI-dependency-uses-merged-at-writer",
+      "candidate": "one missing-tool entry per use at the writer (`missingDependencyTools`), so the dependency banner drops its `new Set` over `usedFor`",
+      "why": "Each entry is one missing tool with its own name and install steps, and two tools can share a use: Ghostscript is needed together with an image tool, not instead of one. Merging per use would turn an entry into several \"or\" groups and change `MissingToolSchema` for a sentence; listing the distinct uses of the missing tools is the banner's own phrasing, not a repair of duplicated data.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-render-repairs-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/session/hostSnapshot.ts",
+          "symbol": "MissingToolSchema",
+          "signature": "const MissingToolSchema = Schema.Struct({…});"
+        }
+      ],
+      "reopenWhen": "a second reader of the missing tools needs them grouped by use."
+    },
+    {
+      "id": "UI-hand-built-settings-rows-onto-helper",
+      "candidate": "the recommended LaTeX setting row (`renderSettingCard`) and the subscription account row moving onto `renderSettingsRow`, with a template label or the key and value passed as help",
+      "why": "`renderSettingsRow` hides its label and help from assistive technology when the control names itself and is not described by them. The LaTeX row's controls are a status mark and an Apply or Reset button that do not name the setting, and the account row's label is a live region holding the status; on the helper both would be read by nobody. Passing the key and value as help also sets them in the help's type.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-settings-rows-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/settingsSection.ts",
+          "symbol": "renderSettingsRow",
+          "signature": "export function renderSettingsRow(options: SettingsRowOptions): TemplateResult {…}"
+        }
+      ],
+      "reopenWhen": "the helper gains a label that stays exposed for a row whose control does not name itself."
+    },
+    {
+      "id": "UI-helper-select-help-by-id",
+      "candidate": "the helper model's `wa-select` taking the settings row's help by an id (`helpId`) instead of repeating its label and help in hidden `label` and `hint` slots",
+      "why": "An id reference from the row cannot reach the select's inner combobox in its shadow root; a Web Awesome control names and describes its inner input from its own `label` and `hint` slots, which is why the kit hides them (`.has-hidden-label`). `helpId` already serves native controls (the coding agent rows).",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-settings-rows-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/settingsSection.ts",
+          "symbol": "SettingsRowOptions.helpId",
+          "signature": "readonly helpId?: string;"
+        }
+      ],
+      "reopenWhen": "Web Awesome forwards `aria-describedby` from its host to its inner control."
     }
   ]
 }
