@@ -98,8 +98,6 @@ whose text is in git history.
   ignored files stay off the wire.
 - **`TerminalRunFailed.reason`** (`packages/texra/src/tools/setup/platform.ts`):
   `SendToTerminalTool` branches on it, so it is a kind, not a message.
-- **`packages/texra/src/housekeeping/constants.ts`**: two lines, read by
-  both housekeeping modules, which would otherwise each spell the channel.
 - **`UsageLogService.ts` and `installId.ts`**
   (`packages/texra/src/telemetry/`): the install-id read is a separate
   state concern with its own key schema.

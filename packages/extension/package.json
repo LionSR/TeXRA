@@ -47,12 +47,6 @@
         "icon": "$(mortar-board)"
       },
       {
-        "command": "texra.cleanBuild",
-        "title": "Delete All build/ Folders in Project",
-        "category": "TeXRA",
-        "icon": "$(close-all)"
-      },
-      {
         "command": "texra.cloneOverleafProject",
         "title": "Clone Overleaf/ShareLaTeX Project",
         "category": "TeXRA",
@@ -276,10 +270,6 @@
         },
         {
           "command": "texra.openGettingStarted",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.cleanBuild",
           "when": "texra.activated"
         },
         {

@@ -11,7 +11,6 @@ import {
   type WorkspaceFs,
 } from '@texra-ai/worldline/plugins';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
-import { confirmCleanBuild } from '@commands/housekeeping/cleanCommands';
 import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
 import {
@@ -179,7 +178,6 @@ export function registerCommands(
     // New Task is the header's "+": the New-task state into view with the
     // launcher's selections as they are.
     'texra.showMainView': () => progressViewProvider.showLauncher(),
-    'texra.cleanBuild': () => confirmCleanBuild,
     'texra.auth.chatgpt.signIn': () =>
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,

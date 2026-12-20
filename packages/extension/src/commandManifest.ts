@@ -37,7 +37,6 @@ const PRESENTATION = {
   'texra.createSampleProject': {},
   'texra.runSetupAssistant': { icon: '$(rocket)' },
   'texra.openGettingStarted': { icon: '$(mortar-board)' },
-  'texra.cleanBuild': { icon: '$(close-all)' },
   'texra.cloneOverleafProject': { icon: '$(repo-clone)' },
   'texra.indentCurrentTeX': {
     icon: '$(indent)',

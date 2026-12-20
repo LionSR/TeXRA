@@ -54,10 +54,6 @@ export const COMMAND_CATALOG = Object.freeze([
     title: 'Open Getting Started Walkthrough',
   }),
   Object.freeze({
-    id: 'texra.cleanBuild',
-    title: 'Delete All build/ Folders in Project',
-  }),
-  Object.freeze({
     id: 'texra.cloneOverleafProject',
     title: 'Clone Overleaf/ShareLaTeX Project',
   }),

@@ -26,6 +26,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **Delete All build/ Folders in Project is gone.** The VS Code command is
+  removed. Delete a `build/` folder in the file explorer, ask the assistant
+  to, or use LaTeX Workshop's **Clean up auxiliary files**.
+
 - **Count Words in Current LaTeX File is gone.** The VS Code command and
   the TeXcount row under Settings → LaTeX → Dependencies are removed, and
   setup no longer asks you to install `texcount`. Ask the assistant for a
