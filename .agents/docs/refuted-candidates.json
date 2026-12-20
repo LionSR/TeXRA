@@ -1810,6 +1810,43 @@
           "signature": "export const selectAvailableDelegationModel = Effect.fn( 'selectAvailableDelegationModel', )(function* (input: { readonly requestedModel?: string | null; readonly parentModel: string; readonly settings: SettingsStores; }) {…});"
         }
       ]
+    },
+    {
+      "id": "REPORT-delivery-only-by-call",
+      "candidate": "delivering a child's report only as the result of a call the recipient has open: an unawaited child's end queues a one-line notice repeated at each turn boundary, and `executions wait` with no target returns whatever reports are waiting",
+      "why": "A direct `subagent` call runs in the background (`CHILD_TIMING`), so this would add a model step to the common case, for every report. A model that ignores the notice never reads the report, and the notice still rides the user turn, so the role question it answers stays open. The event already has one shape: one `followup.queued` row with its typed delivery, rendered by one function (`formatDelivery`); whether it is read as a tool result (`answered`) or in the next user message (`turn`) is decided by whether the recipient has a call open, which is what providers require of a tool result.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-27-how-a-report-reaches-the-receiving-model.md#b-delivery-only-as-the-result-of-a-call-the-recipient-has-open",
+      "reopenWhen": "When a provider gives harness input a role of its own that is neither the user's nor a tool result.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/deliveryEnvelope.ts",
+          "symbol": "formatDelivery",
+          "signature": "export function formatDelivery(delivery: ChildRunDelivery): string {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_TIMING",
+          "signature": "export const CHILD_TIMING = 'One-shot runs ignore `background` and always wait. Otherwise, direct calls run in the background. In scripts, set `background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';"
+        }
+      ]
+    },
+    {
+      "id": "REPORT-harness-authored-call-pair",
+      "candidate": "delivering a child's report as an `executions wait` call and result the harness writes into the recipient's conversation at the turn boundary",
+      "why": "An assistant message the harness writes is not the model's. With Anthropic extended thinking a tool call must follow the signed thinking block that produced it, and the OpenAI Responses routes (the ChatGPT subscription included) chain reasoning items to the calls they led to; a harness-written call has neither, so it is legal only by accident of position and breaks prompt-cache and encrypted-reasoning continuity on the routes that chain. It also adds a second writer of assistant rows beside `ModelInvoker`, and a person's message in the same batch still needs a user turn after it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-27-how-a-report-reaches-the-receiving-model.md#c-a-harness-authored-executions-call-and-result-pair",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/deliveryEnvelope.ts",
+          "symbol": "formatDelivery",
+          "signature": "export function formatDelivery(delivery: ChildRunDelivery): string {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "claimFollowUps",
+          "signature": "export const claimFollowUps = Effect.fn('FollowUps.claim')(function* ( run: AgentRunShape, ) {…});"
+        }
+      ]
     }
   ]
 }
