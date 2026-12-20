@@ -1,5 +1,5 @@
 /** The Claude Code CLI plugin: the `claude_code` tool and its sessions, its
- *  availability check, its icons and its card. */
+ *  availability check and its card. */
 
 // Third-party imports
 import { Effect } from 'effect';
@@ -97,9 +97,6 @@ export const claudeAgent: TexraPlugin = texraPlugin({
       }),
     },
   }),
-  // Anthropic's native text-editor tool, which the delegated agent can
-  // report even though TeXRA registers no tool of that name.
-  icons: { str_replace_editor: 'pencil' },
   dashboard: {
     name: 'Claude Code CLI',
     description:

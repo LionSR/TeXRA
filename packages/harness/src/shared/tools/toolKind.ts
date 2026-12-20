@@ -61,19 +61,12 @@ export function toolDisplayKind(toolName: string): ToolDisplayKind | undefined {
   return Object.hasOwn(kinds, key) ? kinds[key] : undefined;
 }
 
-/** True for tools whose input renders as an old/new diff. Beyond the exact
- *  `edit` display-kind names above: a delegated Claude Code sub-agent reports
- *  its own built-in tool names (`edit`, `multiedit`) verbatim, and some
- *  provider tool-use variants carry a `str_replace`/`text_editor` substring
- *  instead of one of the exact names. This is the single edit-classification
- *  entry point so every host's diff treatment matches. */
+/** True for tools whose input renders as an old/new diff: the harness's
+ *  `edit_file`, and the `Edit` and `MultiEdit` a delegated Claude Code
+ *  reports under its own names (`claude:Edit`). This is the single
+ *  edit-classification entry point so every host's diff treatment matches. */
 export function isEditLikeToolName(toolName: string): boolean {
   if (toolDisplayKind(toolName) === 'edit') return true;
   const name = normalizeToolName(toolName);
-  return (
-    name === 'edit' ||
-    name === 'multiedit' ||
-    name.includes('str_replace') ||
-    name.includes('text_editor')
-  );
+  return name === 'edit' || name === 'multiedit';
 }

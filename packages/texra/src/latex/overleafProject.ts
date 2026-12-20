@@ -56,10 +56,11 @@ export function parseLatexGitUrl(input: string): OverleafRemote | null {
   }
 
   // Project URL (e.g. https://www.overleaf.com/project/<id> or
-  // https://sharelatex.example.com/project/<id>)
+  // https://sharelatex.example.com/project/<id>). One on Overleaf's git
+  // host is Overleaf's, cloned from `/<id>` like any other.
   if (kind === 'project') {
     const host = url.host.replace(/^www\./, '');
-    const isOverleaf = host === 'overleaf.com';
+    const isOverleaf = host === 'overleaf.com' || host === 'git.overleaf.com';
     return {
       host: isOverleaf ? 'git.overleaf.com' : host,
       path: isOverleaf ? `/${id}` : `/git/${id}`,
