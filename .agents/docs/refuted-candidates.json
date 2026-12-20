@@ -1689,6 +1689,127 @@
         }
       ],
       "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
+    },
+    {
+      "id": "SCRIPT-inline-program-code",
+      "candidate": "`program({ code, uses })`: a model-written program started from code in the call, as its own awaited run offered only the tools it names, stored like a background script's `{ code, title, tools }`",
+      "why": "The agent's own programs already are that run. It writes `programs/<name>.js` in the project's memory folder with its file tools (a quoted `uses` list and a default export), and `program('own:<name>')` starts it from its next step as a run offered only those tools, awaited in a script or sent to the background like any program; what it starts is asked about as a model's script's is (`programOrigin`). Keeping a procedure that worked is that same file, read again in later conversations. An inline variant saves the one step between writing the file and starting it, at the cost of a second way to run model-written code and a second record of it (the call's input as well as the file).",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#3-模型现写的程序能等能留下",
+      "reopenWhen": "When a model's own program must start in the step that wrote it, with evidence that the one-step delay costs real work.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/ProgramTool.ts",
+          "symbol": "ProgramTool",
+          "signature": "export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> = defineTool({…});"
+        },
+        {
+          "file": "packages/harness/src/agent/memory/ownPrograms.ts",
+          "symbol": "readOwnPrograms",
+          "signature": "export const readOwnPrograms = ( storage: string, name?: string, ): Effect.Effect<PluginPrograms, never, FileSystem.FileSystem> => {…};"
+        }
+      ]
+    },
+    {
+      "id": "TRIGGER-registration-row",
+      "candidate": "a trigger registration: a new run-history row a script writes (a time, an interval or a host-named event, the program to start, its `args` and a per-firing spend cap), approved once by a person and fired by a host clock that calls one \"fire what is due\" entry, with a periodic budget for work with no end condition",
+      "why": "Starting a program on a clock or an event is already a host's `session.start` over `programLaunch`, the public host export `texra run <program>` uses (packages/cli/src/commands/run.ts), so a cron entry, a CI job or an embedder's scheduler starts one today, each start a run in run history with its own `maxCostUsd`. Inside a run, `wake` covers being continued at a time, and the harness's rule is that nothing starts a run by itself: a note waits for its run's next resume (packages/harness/AGENTS.md, run loop). The one event source the plan named, the app's GitHub subscriptions, has left the app. A registration row would be a second scheduler, a new row kind and an approval that outlives the person who gave it, for what the host's own clock already does with one call.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#4-触发登记不是定时器",
+      "reopenWhen": "When a host ships a scheduler whose registrations must be audited and approved in run history rather than in the host's own configuration.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/programRun.ts",
+          "symbol": "programLaunch",
+          "signature": "export const programLaunch = Effect.fn('programLaunch')(function* ( name: string, args: Readonly<Record<string, Schema.Json>>, roots: Pick<WorkspaceRoots, 'storage'>, ) {…});"
+        },
+        {
+          "file": "packages/harness/src/agent/followUp/FollowUpReader.ts",
+          "symbol": "needsWake",
+          "signature": "export function needsWake( { start, inputClosed, pausedAt, followUps }: InboxState, now: number, ): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "SANDBOX-timers-clock-random",
+      "candidate": "timers, `Date.now()` and `Math.random()` in the script sandbox",
+      "why": "A script is replayed from its run's rows: a resume runs the script again and answers each call it already made from its recorded result. A timer, a clock read or a random number would make the replay diverge from the run it continues. Waiting is on a child (`executions wait`, an awaited call) or, across turns, the `wake` tool; a timed start is the host's (`programLaunch`).",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/ScriptTool.ts",
+          "symbol": "SURFACE",
+          "signature": "const SURFACE = [ … ].join('\\n');"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPT-receive-own-inbox",
+      "candidate": "`receive()`: a script or program that waits for the next message on its own run's input",
+      "why": "A run's input is consumed by one reader in whole batches that become one user message in one commit (`claimFollowUps`); taking items one at a time is a new write point. A waiting program whose process died is not woken by a later message, and a script would have to know the messaging layer, which knows nothing of scripts. A program that reacts to events is started once per event, with the event in its `args`.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "claimFollowUps",
+          "signature": "export const claimFollowUps = Effect.fn('FollowUps.claim')(function* ( run: AgentRunShape, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SELF-raise-own-limits",
+      "candidate": "script functions that raise the calling run's spend cap, change its acceptance condition or delete its history",
+      "why": "These are the three things a run cannot vouch for itself: authorization (what it may spend), acceptance (what counts as done) and the audit record (every operation it made on itself is a row it cannot remove). A cap only divides downward, since a child's cap is held against its whole tree by the session (`stopRunsAtCap`), and a goal's judge is a different run from its worker.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/spendCap.ts",
+          "symbol": "stopRunsAtCap",
+          "signature": "export const stopRunsAtCap: Effect.Effect< void, never, RunRegistry | SessionViewAccess > = Effect.gen(function* () {…});"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput(…), label: optionalInput(…), timeoutMs: timeoutMsField.annotate({…}), maxCostUsd: optionalInput(…), });"
+        }
+      ]
+    },
+    {
+      "id": "SELF-adopt-one-attempt",
+      "candidate": "a kernel tool that adopts one of several attempts a script ran in separate working copies, merging it into the project",
+      "why": "Bringing one working copy's changes into the project is ordinary file and git work the agent does with its own tools and can check for itself; no limit, acceptance condition or audit fact is at stake, so the kernel has nothing to guarantee. Each attempt is already a child run in its own directory (`self()` and `subagent()` with `working_directory`), whose report names that directory.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#顺序",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput(…), label: optionalInput(…), timeoutMs: timeoutMsField.annotate({…}), maxCostUsd: optionalInput(…), });"
+        }
+      ]
+    },
+    {
+      "id": "SELF-domain-specific-operations",
+      "candidate": "self-operations written for one discipline or one kind of file (a LaTeX or paper-specific way for an agent to act on its own run)",
+      "why": "The harness's surface is general: a capability is an exported function a script composes, named and described without assuming TeXRA, LaTeX, papers or code, so it reads for any application that embeds the harness. A domain's procedure is a plugin's program or the agent's own.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#不做的事",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput(…), label: optionalInput(…), timeoutMs: timeoutMsField.annotate({…}), maxCostUsd: optionalInput(…), });"
+        }
+      ]
+    },
+    {
+      "id": "DELEGATION-hidden-model",
+      "candidate": "letting `subagent()`, `program()` and `self()` name a model the person has hidden from the enabled model list",
+      "why": "The enabled list is the person's statement of which models runs may use and spend on. `selectAvailableDelegationModel` already makes the one exception that follows from a fact the run holds: the parent's own model, judged by its route though not enabled, since an embedder names its run's model. A child naming any other unlisted model would let a run choose a cost the person turned off. The three launches share this one rule, so it changes for all of them or none.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md#负责人问题",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "selectAvailableDelegationModel",
+          "signature": "export const selectAvailableDelegationModel = Effect.fn( 'selectAvailableDelegationModel', )(function* (input: { readonly requestedModel?: string | null; readonly parentModel: string; readonly settings: SettingsStores; }) {…});"
+        }
+      ]
     }
   ]
 }

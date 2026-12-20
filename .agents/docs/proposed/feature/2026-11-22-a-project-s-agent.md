@@ -147,7 +147,8 @@ changed.
   project's agent is then that entry's run with nothing chosen. Built before
   phase 5, it is a run of whichever agent the first message started. This
   PRD adds no persona for phase 5 to delete.
-- **[The script is how an agent runs itself](../architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md),
+- **The script is how an agent runs itself
+  (`d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md`),
   section 4**, says an event starts one short run, not a resident loop. Both
   hold. A registered trigger starts a program for work that needs none of a
   conversation. A wake continues one run, and nothing runs between its
