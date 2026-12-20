@@ -28,7 +28,7 @@ import type {
   RequestDecision,
 } from '@shared/schemas';
 import { Approvals } from '@shared/session/runHistory';
-import { refusalResult } from '@tools/approval/refusalCopy';
+import { declineResult } from '@tools/approval/declineCopy';
 import { errorResult } from '@tools/core/result';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -202,7 +202,7 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
 
   const { result } = decision;
   if (result.action !== 'approve')
-    return refusalResult(`Delegation to '${proposal.label}'`, result, {
+    return declineResult(`Delegation to '${proposal.label}'`, result, {
       rejected: `User rejected delegation to '${proposal.label}'`,
       note: `Your delegation was: ${summarizeProposal(proposal)}`,
     });

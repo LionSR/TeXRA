@@ -524,7 +524,7 @@ belonged to another sweep that evening.
   (`packages/harness/src/agent/runtime/runRegistry.ts`): a launch and a
   resume treat a stop differently from a closing session, so the merge
   changes behavior.
-- **`resumeRun`'s `refusalFor` catch**
+- **`resumeRun`'s `rejectionFor` catch**
   (`packages/harness/src/agent/runtime/resumeRun.ts`): it decides on part
   of the errors, and `catchIf` would compute the reason twice. Narrowing
   `resumeRun`'s and `openResume`'s error types deletes no code either:

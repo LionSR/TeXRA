@@ -26,7 +26,7 @@ import { asksApproval } from '@agent/runtime/agentToolResolution';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   AgentConfigSchema,
-  describeRefusal,
+  describeRejection,
   type RunId,
   generateRunId,
 } from '@shared/schemas';
@@ -171,7 +171,7 @@ function resume(
       return yield* new ResumeRefused({
         runId,
         reason: resumed.failed,
-        message: describeRefusal(resumed.failed),
+        message: describeRejection(resumed.failed),
       });
     return yield* runView(session, runId, resumed.activation);
   });

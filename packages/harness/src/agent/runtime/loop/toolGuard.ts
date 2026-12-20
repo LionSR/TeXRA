@@ -25,7 +25,7 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
-import { refusalResult } from '@tools/approval/refusalCopy';
+import { declineResult } from '@tools/approval/declineCopy';
 import type { Approvals, CellError } from '@shared/session/runHistory';
 import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
@@ -62,7 +62,7 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
   );
   if (decision.action === 'approve') return undefined;
   const preview = previewLabel(ask.command);
-  return refusalResult('Command', decision, {
+  return declineResult('Command', decision, {
     rejected: `User rejected command: ${preview}`,
     target: preview,
   });
@@ -74,7 +74,7 @@ type CallHooks = Pick<ToolCallHooks, 'outcomes' | 'fromHook'>;
 /**
  * A call's input as it was issued (`raw`: by the model, a script, or a
  * `PreToolUse` hook's rewrite) and as its tool reads it (`decoded`): the
- * value, the schema's refusal, or the defect of a schema whose own check
+ * value, the schema's rejection, or the defect of a schema whose own check
  * threw, which fails only the call that reads it.
  */
 export interface CallInput {

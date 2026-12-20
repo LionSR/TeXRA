@@ -3,18 +3,18 @@
  * change, a plan or a delegation. Host-neutral.
  */
 
-import type { RefusalDecision, ToolResult } from '@shared/schemas';
+import type { DeclineDecision, ToolResult } from '@shared/schemas';
 import { errorResult } from '@tools/core/result';
 
 /**
- * The one wording of a declined request, over the union's two refusal
+ * The one wording of a declined request, over the union's two declining
  * cases: what the summary says about `subject` (a command, a plan, a
  * delegation), the detail that names why, and the feedback a person left for
  * the agent, which only a `reject` carries.
  */
-export function refusalCopy(
+export function declineCopy(
   subject: string,
-  refusal: RefusalDecision,
+  decision: DeclineDecision,
 ): {
   readonly summary: string;
   readonly detail: string | undefined;
@@ -24,18 +24,18 @@ export function refusalCopy(
     const text = value?.trim();
     return text ? text : undefined;
   };
-  switch (refusal.action) {
+  switch (decision.action) {
     case 'deny':
       return {
         summary: `${subject} denied`,
-        detail: trimmed(refusal.reason),
+        detail: trimmed(decision.reason),
         feedback: undefined,
       };
     case 'reject':
       return {
         summary: `${subject} rejected by the user`,
         detail: undefined,
-        feedback: trimmed(refusal.feedback),
+        feedback: trimmed(decision.feedback),
       };
   }
 }
@@ -47,18 +47,18 @@ export function refusalCopy(
  * deny's reason, with a reject's feedback as the instruction the
  * model reads.
  */
-export function refusalResult(
+export function declineResult(
   subject: string,
-  refusal: RefusalDecision,
+  decision: DeclineDecision,
   wording: {
     readonly rejected: string;
     readonly target?: string;
     readonly note?: string;
   },
 ): Extract<ToolResult, { status: 'error' }> {
-  const copy = refusalCopy(subject, refusal);
+  const copy = declineCopy(subject, decision);
   const summary =
-    refusal.action === 'reject'
+    decision.action === 'reject'
       ? wording.rejected
       : wording.target === undefined
         ? copy.summary

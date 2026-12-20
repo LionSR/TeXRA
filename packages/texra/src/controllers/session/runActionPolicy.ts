@@ -15,7 +15,7 @@ import {
 } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import {
-  describeRefusal,
+  describeRejection,
   Rejected,
   toErrorMessage,
   Unavailable,
@@ -49,7 +49,7 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
   const { config } = setup;
   if (config === null)
     return yield* new Rejected({
-      reason: describeRefusal({ kind: 'missing', record: 'configuration' }),
+      reason: describeRejection({ kind: 'missing', record: 'configuration' }),
     });
   return { ...setup, config };
 });

@@ -80,8 +80,8 @@ export interface StreamingTextRow extends TranscriptRowBase {
   readonly cut?: ResponseCut;
 }
 
-/** A message from another run, a host notice or the receiving run's
- *  own note for a later time. */
+/** A message from another run or the receiving run's own note for a
+ *  later time. */
 export type MessageSender =
   | {
       readonly kind: 'run';
@@ -91,18 +91,16 @@ export type MessageSender =
        *  while this same run holds the id. */
       readonly createdAt?: CommitOrdinal;
     }
-  | { readonly kind: 'notification'; readonly source: string }
   | { readonly kind: 'self' };
 
-/** A message the run took: the person's own, or one a run or a
- *  notification sent it. */
+/** A message the run took: the person's own, or one a run sent it. */
 export interface UserRow extends TranscriptRowBase {
   readonly kind: 'user';
   /** Who sent it; absent on the person's own message. Every host draws a
    *  message with a sender as received from it, never as the person's. */
   readonly sender?: MessageSender;
   /** The message as its follow-up shows it (`followUpDisplay`): a delivery
-   *  or notice is its summary, not its envelope. */
+   *  is its summary, not its envelope. */
   readonly text: TranscriptText;
   /** Present on a background script's delivery, whose text is its summary. */
   readonly scriptDelivery?: true;

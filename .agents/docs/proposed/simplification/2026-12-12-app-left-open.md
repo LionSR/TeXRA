@@ -25,18 +25,9 @@ whose text is in git history.
    renames `context` to `contextWindow` for the Models tab. One change to
    the item's shape and its renderer removes the copy.
 
-### Needs a decision first
+### Needs the UI work
 
-3. **latexdiff drops a preamble line that says "Here is".**
-   `PREAMBLE_SKIP_MARKERS` (`packages/texra/src/latex/latexdiff.ts`) skips
-   lines before `\documentclass` that contain `Here is` or `以下是`: the
-   chatter a model wrote ahead of a document the deleted pipeline diffed.
-   Today latexdiff runs only on a workspace file and its proposed edit, so
-   those markers only drop a user's own comment. `%DIF ADD` is latexdiff's
-   header and stays. Removing the two keeps such a line in the diff, a
-   behaviour change for the approval preview.
-4. Done: the TikZ compile command it concerned is removed.
-5. **The settings view is the last webview channel on hand-written command
+3. **The settings view is the last webview channel on hand-written command
    messages.** Every other channel between TeXRA's own ends is
    `effect/rpc` over `packages/texra/src/shared/rpcOverMessages.ts`. The
    settings view keeps the `SETTINGS_VIEW_COMMANDS` table
@@ -52,51 +43,3 @@ whose text is in git history.
    procedure per command. It rewrites the settings frontend's dispatcher
    and its senders, so it belongs with the UI work, and it adds to each
    bundle what the session change added.
-6. **The service client keeps a path for a service from before the digest
-   hello** (`packages/texra/src/controllers/server/client.ts`). Every
-   released build answers the digest, so the path serves only development
-   builds. The same branch also catches a hello that fails neither by
-   timeout nor by a refused socket (a reset, a decode failure), and
-   `texra service stop` reaches such a service through it, so deleting it
-   is a behaviour change to decide first.
-
-## Checked and left
-
-- **`GuiWindowHost.runs.revealProgress` and `.showRunView`**
-  (`packages/texra/src/controllers/session/openGuiWindow.ts`) are no-ops on
-  the desktop, whose run view is always on screen; optional members would
-  add a branch to every caller for no deleted line.
-- **The `host.request` switch in `openGuiWindow`** stays a switch: a
-  handler map is the same cases as properties, and lifting its multi-step
-  cases is single-caller extraction.
-- **`DiagnosticsReadFailed.reason`** is printed, never branched on, but it
-  is in the diagnostics tool's model-facing text and its producers are in
-  `controllers/server/`.
-- **`LATEX_RECOMMENDED_SETTINGS` spells `build/`** where a build-directory
-  constant exists: the catalog is browser code and the constant's module
-  imports `node:path`.
-- **`describeIndent` keeps `toErrorMessage(result.error)`**
-  (`packages/texra/src/latex/arxivProcessor.ts`): it joins the cause chain,
-  so `result.error.message` would change the text.
-- **`invalidatesModelOptions` on the coding-plan rows**
-  (`packages/texra/src/shared/settings/settingSurfaces.ts`): derivable for
-  two of three rows, so deriving it adds a branch and deletes no field.
-- **`settingsToolCommands` and `settingsPluginCommands`**: single-caller
-  factories, but each captures the roots, bindings and presentation for a
-  page's handlers; inlining them moves some 250 lines into the body for no
-  deleted element.
-- **The installed-plugin row in `pluginRows.ts`**: a field-by-field copy
-  of the plugin listing on purpose; the listing's native entry, hooks and
-  ignored files stay off the wire.
-- **`UsageLogService.ts` and `installId.ts`**
-  (`packages/texra/src/telemetry/`): the install-id read is a separate
-  state concern with its own key schema.
-- **`CodexThreads` and `ClaudeAgentSessions`** are one implementation
-  under two services because each plugin's session layer serves its own.
-- **`UPDATABLE_ROWS.get`** (`packages/texra/src/tools/setup/ConfigTools.ts`)
-  answers `undefined` only in type; a record keyed by the four literals
-  needs a cast to build.
-- **`ClaudeBackgroundTaskTracker` as one card of the turn's `AgentCliTurnRecord`**
-  (`packages/texra/src/tools/agentCli/claudeAgentBackgroundTasks.ts`):
-  replacing the class drops a `tool.update` the transcript reads for an
-  in-progress call's summary and output.
