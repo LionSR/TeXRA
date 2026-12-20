@@ -413,8 +413,32 @@ wa-input.desktop-command-palette-input {
 }
 
 /* =====================================================================
-   Empty workspace + bootstrap fallback (preserved, lighter footprint)
+   Startup and empty workspace
    --------------------------------------------------------------------- */
+
+.desktop-startup {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--wa-space-l);
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: var(--wa-space-l);
+  -webkit-app-region: drag;
+}
+
+.desktop-startup > svg {
+  height: 40px;
+}
+
+.desktop-startup [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: var(--wa-space-xs);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
 
 .desktop-empty-workspace {
   display: grid;
