@@ -2004,6 +2004,32 @@
           "signature": "export function dispatchFact( name: string, registry: ReadonlyMap<string, StepTool> | undefined, ): CallDispatch {…}"
         }
       ]
+    },
+    {
+      "id": "START-continues-as-resume",
+      "candidate": "deleting `StartOptions.continues` by having a chat round resume the previous root run instead of starting a new run that takes its human grants",
+      "why": "The option has two producers, not one: the CLI chat's new round and the `task` tool, which starts a separate top-level conversation that takes its caller's human grants (packages/harness/src/agent/runtime/delegation/TaskTool.ts). A task cannot be a resume of its caller, so the start still needs to say whose grants it takes, and the option stays for it whatever the chat does.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-12-16-remainders-of-finished-plans.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runtimeRequest.ts",
+          "symbol": "StartOptionsSchema.continues",
+          "signature": "continues: Schema.optional(RunIdSchema),"
+        }
+      ]
+    },
+    {
+      "id": "DISPATCH-script-awaits-as-call-order",
+      "candidate": "inside a script, the guest's awaits as the only call order: no `barrier` lane, each call taking one slot of the concurrency window unless its lane is `own` (deleting `places`, `barrier` and `since` in callLanes.ts)",
+      "why": "The barrier is a guarantee the model is told and plugins are written against: \"Commands and edits wait for earlier calls and block later ones\" (the script tool's description). Without it a script's `Promise.all` over edits and commands runs them together: several approval cards at once and a plugin tool that needs to run alone no longer does. The state is about 25 lines that a response's calls share, so a script-only rule would add a case rather than remove one.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-12-16-remainders-of-finished-plans.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/callLanes.ts",
+          "symbol": "callLanes",
+          "signature": "export const callLanes = Effect.gen(function* () {…});"
+        }
+      ]
     }
   ]
 }
