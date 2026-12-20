@@ -123,35 +123,35 @@ lists the findings it closes and the primitive.
 
 **Lane 2, the view and the hosts' verbs** (package A; the largest lane).
 
-1. **R6**, the view carries `position`, `outcome`, `holder`, `actions`; one
-   app function maps them to words. J7 (three tone tables, two of which
-   disagree) lands here. This step unblocks the rest of the lane. Done:
-   PR 14789 (rows R6, C1, C2, J7). `RUN_PHASE`, `durableOutcome`,
-   `isTerminalOutcomePhase`, `HISTORY_RUN_STATUS` and `cliRunStanding`
-   have 0 references; `statusKey` stays as a field of the task listing
-   (8 references, `packages/texra/src/controllers/server/protocol.ts`),
-   whose `actions` were refused (`RT-listing-entry-actions`).
-2. **R10's hosts' verbs, exit code and drainer**, with G4 (`openGuiWindow`'s
-   contract typed from four controllers' parameter lists, the thirteen-field
-   bag), G5 (a refused launch presented from three sites, final output opened
-   from two, three pass-through ports), N2 (binding tables carrying whole
-   flows), K5 (the chat's exit decided in one place and run from three) and
-   K9's controller half. After PR 14713 for `hostRunActions.ts`; one PR with
-   step 2.3. Done except one refused part: the GUI half with G4, G5 and
-   N2 in PR 14794, the drainer (F6) in PR 14794, K5 and K9 in PR 14802,
-   the chat's launch path (F3) in PR 14875 (rows R10, G4, G5, N2, K5, K9,
-   F3, F6); `createHostRunActions` is the one action body. The one exit
-   function was refused (`RT-cli-exit-code-one-function`), so
-   `setExitCode` stays (15 references in `packages/cli`). The remainders
-   are the 2026-11-15 rows CL-1 (K9's 21-field bag, #14975) and TC-2
-   (G4's `FileOpResult`, #14973), both landed.
-3. **R8's second half**, with M8 (platform ports carrying app facts as
-   optional members; `WorkspaceRoots` restating `GlobalStorageFs` and
-   `AppState` as fields). Taken on 2026-11-07 as far as the evidence below
-   carries it. Done in PR 14802 (rows R8, M8, B7), with the refused parts
-   below; `SessionHostInteractions` has 0 references. Its remainder, the
-   app's command directories read from a module cache, is the 2026-11-15
-   row TC-6, landed in #14973.
+- **2.1 R6**, the view carries `position`, `outcome`, `holder`, `actions`; one
+  app function maps them to words. J7 (three tone tables, two of which
+  disagree) lands here. This step unblocks the rest of the lane. Done:
+  PR 14789 (rows R6, C1, C2, J7). `RUN_PHASE`, `durableOutcome`,
+  `isTerminalOutcomePhase`, `HISTORY_RUN_STATUS` and `cliRunStanding`
+  have 0 references; `statusKey` stays as a field of the task listing
+  (8 references, `packages/texra/src/controllers/server/protocol.ts`),
+  whose `actions` were refused (`RT-listing-entry-actions`).
+- **2.2 R10's hosts' verbs, exit code and drainer**, with G4 (`openGuiWindow`'s
+  contract typed from four controllers' parameter lists, the thirteen-field
+  bag), G5 (a refused launch presented from three sites, final output opened
+  from two, three pass-through ports), N2 (binding tables carrying whole
+  flows), K5 (the chat's exit decided in one place and run from three) and
+  K9's controller half. After PR 14713 for `hostRunActions.ts`; one PR with
+  step 2.3. Done except one refused part: the GUI half with G4, G5 and
+  N2 in PR 14794, the drainer (F6) in PR 14794, K5 and K9 in PR 14802,
+  the chat's launch path (F3) in PR 14875 (rows R10, G4, G5, N2, K5, K9,
+  F3, F6); `createHostRunActions` is the one action body. The one exit
+  function was refused (`RT-cli-exit-code-one-function`), so
+  `setExitCode` stays (15 references in `packages/cli`). The remainders
+  are the 2026-11-15 rows CL-1 (K9's 21-field bag, #14975) and TC-2
+  (G4's `FileOpResult`, #14973), both landed.
+- **2.3 R8's second half**, with M8 (platform ports carrying app facts as
+  optional members; `WorkspaceRoots` restating `GlobalStorageFs` and
+  `AppState` as fields). Taken on 2026-11-07 as far as the evidence below
+  carries it. Done in PR 14802 (rows R8, M8, B7), with the refused parts
+  below; `SessionHostInteractions` has 0 references. Its remainder, the
+  app's command directories read from a module cache, is the 2026-11-15
+  row TC-6, landed in #14973.
 
 #### R8's second half and M8: what landed and what was refused
 
@@ -205,82 +205,83 @@ Refused on investigation:
 
 **Lane 3, one lifetime per request and window** (package B; no root).
 
-1. **The tool-edit preview: G1 + I11.** The request's `Scope` (the fiber
-   `followPendingRequests`' `FiberMap.run` already gives it) is the only
-   "finished": the temp files are finalizers of a child scope forked first,
-   a preview's fiber is in the request's scope, and `Semaphore.make(1)` per
-   entry is "one LaTeX operation at a time". Deletes `settled`, `isSettled`,
-   `workspaceTempCleanup`, `latexOperationInProgress`, `registerCleanup` and
-   one uninterruptible mask. Landed in PR 14784 (2026-11-07). The approval's masks and the
-   `applied` Ref wait for R7. N10, one staging for both hosts, was refused
-   on investigation (below).
+- **3.1 The tool-edit preview: G1 + I11.** The request's `Scope` (the fiber
+  `followPendingRequests`' `FiberMap.run` already gives it) is the only
+  "finished": the temp files are finalizers of a child scope forked first,
+  a preview's fiber is in the request's scope, and `Semaphore.make(1)` per
+  entry is "one LaTeX operation at a time". Deletes `settled`, `isSettled`,
+  `workspaceTempCleanup`, `latexOperationInProgress`, `registerCleanup` and
+  one uninterruptible mask. Landed in PR 14784 (2026-11-07). The approval's masks and the
+  `applied` Ref wait for R7. N10, one staging for both hosts, was refused
+  on investigation (below).
 
-   **N10: refused on investigation.** The two hosts differ exactly where the
-   flow matters: the desktop stages each request in a temp directory of its
-   own and reads the user's edits from the saved file, while VS Code stages
-   into its storage directory and reads the unsaved editor buffer; an
-   unapplied edit stays on disk beside the editor in the desktop, and moves
-   to an untitled editor in VS Code before both copies go. The shared part,
-   writing the two copies, is already one function
-   (`writeApprovalTempFiles`). Moving the staging into the controller would
-   make it know which files each host removes. What stays duplicated is two
-   path getters and two spellings of the diff's title; the title could be
-   one string in `ui/copy/toolEditPreview.ts` if the two hosts should show
-   the same one. Recorded as `RT-tool-edit-staging-one-owner`.
+  **N10: refused on investigation.** The two hosts differ exactly where the
+  flow matters: the desktop stages each request in a temp directory of its
+  own and reads the user's edits from the saved file, while VS Code stages
+  into its storage directory and reads the unsaved editor buffer; an
+  unapplied edit stays on disk beside the editor in the desktop, and moves
+  to an untitled editor in VS Code before both copies go. The shared part,
+  writing the two copies, is already one function
+  (`writeApprovalTempFiles`). Moving the staging into the controller would
+  make it know which files each host removes. What stays duplicated is two
+  path getters and two spellings of the diff's title; the title could be
+  one string in `ui/copy/toolEditPreview.ts` if the two hosts should show
+  the same one. Recorded as `RT-tool-edit-staging-one-owner`.
 
-2. **A window's session: N1 + N7.** One opener as `Layer.effect` over
-   `Effect.acquireRelease`, built into the window's `Scope`, used by all three
-   hosts; the desktop's open projects as `RcMap` keyed by root, so the
-   bindings map, its hand diff, the `released` flag and the Symbol-keyed lane
-   go. Done in PR 14799 (rows N1, N7): one `openProjectSession`, and the
-   open projects behind one `Semaphore`; the `RcMap` design was refused
-   (`RT-desktop-projects-rcmap`). Its remainder, the recent-projects
-   mirror, is the 2026-11-15 row DT-5, landed in #14976.
-3. **The desktop window and renderer: N9, N5, N4, N8.** `FiberHandle` with
-   `onlyIfMissing` and a `Deferred` for the window's lifecycle; one `post` for
-   the renderer with its failure surfaced, not a fallback "so tests work";
-   one presenter as a `Context.Reference`; the editor pane's five generation
-   counters as one `FiberHandle.run` per supersedable read. Done: N9 as one
-   `WindowState` and N4 in PR 14799 (N9's `FiberHandle` design refused,
-   `RT-desktop-window-fiberhandle`), N5 in PR 14791, N8 in PR 14806 (rows
-   N4, N5, N8, N9).
-   **Lane 4, plugins** (package C, but I8 + H10 are package F's; each PR stays
-   inside one plugin).
+- **3.3 A window's session: N1 + N7.** One opener as `Layer.effect` over
+  `Effect.acquireRelease`, built into the window's `Scope`, used by all three
+  hosts; the desktop's open projects as `RcMap` keyed by root, so the
+  bindings map, its hand diff, the `released` flag and the Symbol-keyed lane
+  go. Done in PR 14799 (rows N1, N7): one `openProjectSession`, and the
+  open projects behind one `Semaphore`; the `RcMap` design was refused
+  (`RT-desktop-projects-rcmap`). Its remainder, the recent-projects
+  mirror, is the 2026-11-15 row DT-5, landed in #14976.
+- **3.6 The desktop window and renderer: N9, N5, N4, N8.** `FiberHandle` with
+  `onlyIfMissing` and a `Deferred` for the window's lifecycle; one `post` for
+  the renderer with its failure surfaced, not a fallback "so tests work";
+  one presenter as a `Context.Reference`; the editor pane's five generation
+  counters as one `FiberHandle.run` per supersedable read. Done: N9 as one
+  `WindowState` and N4 in PR 14799 (N9's `FiberHandle` design refused,
+  `RT-desktop-window-fiberhandle`), N5 in PR 14791, N8 in PR 14806 (rows
+  N4, N5, N8, N9).
 
-4. **Lean: H5 + H7, then H6 and H8.** The pool on `LayerMap`'s own `RcMap`
-   count with a lease in the run's `Scope`, which deletes the second refcount,
-   the owners table and the module `WeakSet`; the roster derived from
-   `RcMap.keys`; the per-file condition variable as a `SubscriptionRef` per
-   file read with `Stream.takeUntil` and `Stream.debounce` under
-   `Effect.timeout`; the port without optional host hooks. Landed in
-   PR 14790. Rule 3 then took the step further: the port's second
-   implementation, the VS Code Lean 4 extension bridge, served only a
-   window's local fallback once a folder window's tasks ran in the
-   background service, so it was deleted with the host's `lean` option
-   and the probe's VS Code branch ("One Lean backend", 2026-11-17); the
-   port has one implementation, the `lake` pool.
-5. **LaTeX tools and arXiv: I6, I10, I8 + H10.** One latexdiff orchestrator
-   failing with `Schema.TaggedError`s; the toolchain catalog as data rendered
-   by one function, not prose parsed back; the arXiv download as
-   `Stream.run(NodeSink.fromWritable(…))` under `Effect.timeout` with
-   `Effect.retry({ while })` on the typed error, and its rate limit served by
-   the plugin's `processLayer` (`effect/persistence`'s `RateLimiter` over
-   `layerStoreMemory`) instead of a module `SynchronizedRef`. Done except
-   I8: I6 in PRs 14790 and 14796 (`LatexDiffManager` has 0 references),
-   I10 in PR 14790, H10 in PR 14786; I8 refused
-   (`ARXIV-download-retry-cause-pair`), its tar extraction as a stream left
-   open as unproven (rows I6, I8, I10, H10). I10's remainder is the
-   2026-11-15 row TT-10, landed in #14973.
+**Lane 4, plugins** (package C, but I8 + H10 are package F's; each PR stays
+inside one plugin).
+
+- **4.2 Lean: H5 + H7, then H6 and H8.** The pool on `LayerMap`'s own `RcMap`
+  count with a lease in the run's `Scope`, which deletes the second refcount,
+  the owners table and the module `WeakSet`; the roster derived from
+  `RcMap.keys`; the per-file condition variable as a `SubscriptionRef` per
+  file read with `Stream.takeUntil` and `Stream.debounce` under
+  `Effect.timeout`; the port without optional host hooks. Landed in
+  PR 14790. Rule 3 then took the step further: the port's second
+  implementation, the VS Code Lean 4 extension bridge, served only a
+  window's local fallback once a folder window's tasks ran in the
+  background service, so it was deleted with the host's `lean` option
+  and the probe's VS Code branch ("One Lean backend", 2026-11-17); the
+  port has one implementation, the `lake` pool.
+- **4.4 LaTeX tools and arXiv: I6, I10, I8 + H10.** One latexdiff orchestrator
+  failing with `Schema.TaggedError`s; the toolchain catalog as data rendered
+  by one function, not prose parsed back; the arXiv download as
+  `Stream.run(NodeSink.fromWritable(…))` under `Effect.timeout` with
+  `Effect.retry({ while })` on the typed error, and its rate limit served by
+  the plugin's `processLayer` (`effect/persistence`'s `RateLimiter` over
+  `layerStoreMemory`) instead of a module `SynchronizedRef`. Done except
+  I8: I6 in PRs 14790 and 14796 (`LatexDiffManager` has 0 references),
+  I10 in PR 14790, H10 in PR 14786; I8 refused
+  (`ARXIV-download-retry-cause-pair`), its tar extraction as a stream left
+  open as unproven (rows I6, I8, I10, H10). I10's remainder is the
+  2026-11-15 row TT-10, landed in #14973.
 
 **Lane 5, the harness's built-in tools** (package F).
 
-5. Set aside with PR 14773 (owner, 2026-11-07; superseded by 14940), not
-   in the order: M4 (the
-   plan tool reads its fact row, not its own past tool results) and
-   H9 (a plugin reaches its host one way). Still open, both held
-   (rows M4, H9). M4 holds: `runPlanAsGoal`
-   (`packages/harness/src/tools/plan/PlanTool.ts`) still finds its goal by
-   decoding its own past `plan` results. H9 is held whole.
+- **5.5** Set aside with PR 14773 (owner, 2026-11-07; superseded by 14940), not
+  in the order: M4 (the
+  plan tool reads its fact row, not its own past tool results) and
+  H9 (a plugin reaches its host one way). Still open, both held
+  (rows M4, H9). M4 holds: `runPlanAsGoal`
+  (`packages/harness/src/tools/plan/PlanTool.ts`) still finds its goal by
+  decoding its own past `plan` results. H9 is held whole.
 
 ## Who takes what
 
@@ -288,10 +289,9 @@ Refused on investigation:
 
 - **Goal:** each plugin's state is one structure with one lifetime; each
   plugin PR stays inside that plugin.
-- **Steps:** 4.1 GitHub (H1 + H2, then H3 + H4), 4.2 Lean (H5 + H7, then H6
-  and H8), 4.3 the document task's record (I5, I4, I1, then I2, I3, I7 and
-  J9; after PR 14713), 4.4's I6 (one latexdiff orchestrator) and I10 (the
-  toolchain catalog as data).
+- **Steps left:** 4.2 Lean (H5 + H7, then H6 and H8) and 4.4's I6 (one
+  latexdiff orchestrator) and I10 (the toolchain catalog as data); 4.1
+  GitHub and 4.3 the document task's record have landed.
 - **Files:** `packages/texra/src/tools/github/`, `tools/lean/`,
   `tools/documents/`, `agent/output/`, `latex/latexdiff/`,
   `shared/constants/latexToolchain.ts`. The Lean port's VS Code half is
@@ -328,7 +328,7 @@ Done as one PR, #14786 (2026-11-07), after each finding was re-checked on
   open.
 - **Still package F's, later:** 8.1, the module-level facts, one package at a
   time after that package's owner has landed there; M10 last. Both have
-  since landed (step 8.1 and step 5.4 above).
+  since landed (steps 8.1 and 5.4, cut from the lanes above once done).
 
 ## Findings by area
 
@@ -338,20 +338,20 @@ item a report lists without a lane. Full deletion lists are in the reports.
 | Id  | Finding                                                                                     | Species | Step      |
 | --- | ------------------------------------------------------------------------------------------- | ------- | --------- |
 | G1  | the tool-edit preview fights its own scope: five `uninterruptible`, a `settled` Deferred    | S1      | landed    |
-| G2  | the process recorder: two booleans, two Deferreds, a detached fiber, a listener Set         | S1, S2  | 3.7       |
-| G3  | the host snapshot as a hand-written `SubscriptionRef`; capabilities as optional members     | S2      | 3.2       |
+| G2  | the process recorder: two booleans, two Deferreds, a detached fiber, a listener Set         | S1, S2  | landed    |
+| G3  | the host snapshot as a hand-written `SubscriptionRef`; capabilities as optional members     | S2      | landed    |
 | G4  | `openGuiWindow`'s contract typed from four controllers; a thirteen-field bag                | S4      | 2.2       |
 | G5  | `hostRunActions`: refused launch from three sites, output from two, pass-through ports      | S4      | 2.2       |
-| G6  | the onboarding funnel as a boolean, a lane and a mutable `current`, its state three times   | S2      | 3.2       |
-| G7  | `SessionBridge`: nullable replay fiber and queue, a scope `_tag` test, every request masked | S1      | 3.7       |
-| G8  | the settings body repaints by hand; the host's name as a discriminator                      | S2, S4  | 3.4       |
-| G9  | `UsageLogService`: an array queue, a dropping trigger, a boolean, a lane, once-flags        | S1      | 8.2       |
-| G10 | `uiHosts.ts` 52% prose; nine error tags nothing branches on                                 | S6      | 8.3       |
-| G11 | batched: process layer optionals, setup launch outcomes, module probe caches, …             | S3      | 8.1       |
-| H1  | "run R subscribed to K" in two tables joined by a hand-off protocol                         | S1, S3  | 4.1       |
-| H2  | a tick commits state piecemeal; a staged-cache hand-off                                     | S1      | 4.1       |
-| H3  | a typed failure wrapped in a defect carrier, unwrapped at four sites                        | S6      | 4.1       |
-| H4  | the target grammar in six modules; three registries per command                             | S5      | 4.1       |
+| G6  | the onboarding funnel as a boolean, a lane and a mutable `current`, its state three times   | S2      | landed    |
+| G7  | `SessionBridge`: nullable replay fiber and queue, a scope `_tag` test, every request masked | S1      | landed    |
+| G8  | the settings body repaints by hand; the host's name as a discriminator                      | S2, S4  | landed    |
+| G9  | `UsageLogService`: an array queue, a dropping trigger, a boolean, a lane, once-flags        | S1      | landed    |
+| G10 | `uiHosts.ts` 52% prose; nine error tags nothing branches on                                 | S6      | landed    |
+| G11 | batched: process layer optionals, setup launch outcomes, module probe caches, …             | S3      | landed    |
+| H1  | "run R subscribed to K" in two tables joined by a hand-off protocol                         | S1, S3  | landed    |
+| H2  | a tick commits state piecemeal; a staged-cache hand-off                                     | S1      | landed    |
+| H3  | a typed failure wrapped in a defect carrier, unwrapped at four sites                        | S6      | landed    |
+| H4  | the target grammar in six modules; three registries per command                             | S5      | landed    |
 | H5  | the Lean pool's second refcount, run-owners table, module "once per run" set                | S1, S3  | 4.2       |
 | H6  | a per-file condition variable re-armed per notification                                     | S2      | 4.2       |
 | H7  | the server roster as a second record of the pool, with a generation counter                 | S5      | 4.2       |
@@ -359,66 +359,66 @@ item a report lists without a lane. Full deletion lists are in the reports.
 | H9  | a plugin reaches its host six ways; a capability as a bare flag                             | S4      | held      |
 | H10 | the arXiv rate limit as a module `SynchronizedRef`                                          | S3      | landed    |
 | H11 | batched: two Zotero classifiers, a field-scan decision, two `AppSignals` paths, …           | —       | —         |
-| I1  | a revision's record as a mutable map six modules write into                                 | S5      | 4.3       |
-| I2  | an output's lineage as two fields flattened to one path, origin re-derived                  | S5      | 4.3       |
-| I3  | the compile outcome in script variables, a sentinel path and three setting reads            | S6      | 4.3       |
-| I4  | a task's documents reported twice; five compatibility defaults on persisted shapes          | S5      | 4.3       |
-| I5  | the `r<N>` grammar at eight sites with two meanings                                         | S5      | 4.3       |
+| I1  | a revision's record as a mutable map six modules write into                                 | S5      | landed    |
+| I2  | an output's lineage as two fields flattened to one path, origin re-derived                  | S5      | landed    |
+| I3  | the compile outcome in script variables, a sentinel path and three setting reads            | S6      | landed    |
+| I4  | a task's documents reported twice; five compatibility defaults on persisted shapes          | S5      | landed    |
+| I5  | the `r<N>` grammar at eight sites with two meanings                                         | S5      | landed    |
 | I6  | two latexdiff orchestrators; a service as three one-use classes                             | S5      | 4.4       |
-| I7  | the extraction ladder decides "which files may this reply name" twice                       | S5      | 4.3       |
+| I7  | the extraction ladder decides "which files may this reply name" twice                       | S5      | landed    |
 | I8  | the arXiv download hand-joins a promise; a cause wrapper around `Effect.retry`              | S6      | 4.4       |
 | I9  | `compileLatex2Pdf` reports success before the PDF exists                                    | S6      | landed    |
 | I10 | the toolchain catalog's install advice as prose parsed back                                 | S5      | 4.4       |
 | I11 | the LaTeX preview re-implements the request's scope                                         | S1      | landed    |
-| I12 | batched: helpers, `applyFor`'s enum, `LatexTrace`, `taskFileSnapshots`'s `WeakMap`, …       | S3      | 8.1       |
-| J1  | the webview transport as a hand-rolled RPC beside its own runtime                           | S2      | 3.5       |
-| J2  | a response carries both kinds' outcomes; its error decoded and said twice                   | S6      | 3.5       |
-| J3  | "what the shell shows" as three nullable fields                                             | S5      | 3.5       |
-| J4  | per-run surface state as five parallel maps with a hand-written codec                       | S5      | 3.5       |
-| J5  | sixteen pushed settings message kinds for one host record                                   | S2, S4  | 3.4       |
-| J6  | two generic dispatchers, one with a test-mode switch                                        | S4      | 3.4       |
+| I12 | batched: helpers, `applyFor`'s enum, `LatexTrace`, `taskFileSnapshots`'s `WeakMap`, …       | S3      | landed    |
+| J1  | the webview transport as a hand-rolled RPC beside its own runtime                           | S2      | landed    |
+| J2  | a response carries both kinds' outcomes; its error decoded and said twice                   | S6      | landed    |
+| J3  | "what the shell shows" as three nullable fields                                             | S5      | landed    |
+| J4  | per-run surface state as five parallel maps with a hand-written codec                       | S5      | landed    |
+| J5  | sixteen pushed settings message kinds for one host record                                   | S2, S4  | landed    |
+| J6  | two generic dispatchers, one with a test-mode switch                                        | S4      | landed    |
 | J7  | the UI re-derives status from nine fields; three tone tables                                | R6      | 2.1       |
 | J8  | `htmlBuilders.ts`: a sentinel icon, producers' vocabularies in the painter                  | S5      | after 2.1 |
-| J9  | renderers that rebuild what the data model split                                            | S5      | 4.3       |
+| J9  | renderers that rebuild what the data model split                                            | S5      | landed    |
 | J10 | `commandCatalog` membership columns its consumers' tables already state                     | S5      | —         |
-| K1  | "what the terminal already shows" as three epochs, a render key, a cursor, an oracle        | S2      | 6.1       |
-| K2  | the TUI prints the settled prefix in a second order and checks the two agree                | S5      | 6.1       |
-| K3  | the typed message has five homes                                                            | S2      | 6.2       |
-| K4  | the runtime install and platform init as memoized singletons and a refusing stand-in        | S3      | 8.1       |
+| K1  | "what the terminal already shows" as three epochs, a render key, a cursor, an oracle        | S2      | landed    |
+| K2  | the TUI prints the settled prefix in a second order and checks the two agree                | S5      | landed    |
+| K3  | the typed message has five homes                                                            | S2      | landed    |
+| K4  | the runtime install and platform init as memoized singletons and a refusing stand-in        | S3      | landed    |
 | K5  | the chat's exit decided in `leave` and run from three places                                | S1      | 2.2       |
-| K6  | the status bar polls two facts on timers and a hand-bumped version                          | S2      | 6.3       |
-| K7  | two fitting algorithms; "never drop" as a priority number                                   | S5      | 6.4       |
-| K8  | the child list's focus as a reducer reconciled during render                                | S2      | 6.3       |
+| K6  | the status bar polls two facts on timers and a hand-bumped version                          | S2      | landed    |
+| K7  | two fitting algorithms; "never drop" as a priority number                                   | S5      | landed    |
+| K8  | the child list's focus as a reducer reconciled during render                                | S2      | landed    |
 | K9  | the slash-command registry: a global table from a 21-field bag of optional callbacks        | S4      | 2.2, 6.5  |
-| K10 | "which read is current" hand-rolled per site: counters, `interruptUnsafe`, once-flags       | S1      | 6.3       |
+| K10 | "which read is current" hand-rolled per site: counters, `interruptUnsafe`, once-flags       | S1      | landed    |
 | K11 | batched                                                                                     | —       | —         |
-| M1  | `toolAvailability`'s latest-wins scheduler, refcount and signal relay                       | S2      | 5.2       |
+| M1  | `toolAvailability`'s latest-wins scheduler, refcount and signal relay                       | S2      | landed    |
 | M2  | the MCP pool caches a failed start as a success and remembers it in a Set                   | S3, S6  | refused   |
 | M3  | a child process's environment decided in four modules, two vocabularies                     | S5      | refused   |
 | M4  | the plan tool decodes its own past results to find its goal                                 | S5      | held      |
 | M5  | `/executions` paths per run kind spelled three times                                        | S5      | landed    |
-| M6  | the background shell's in-memory capture beside its `process.output` rows                   | S5      | 5.3       |
-| M7  | eleven process facts in module `let`s; two proxy policies                                   | S3      | 8.1       |
+| M6  | the background shell's in-memory capture beside its `process.output` rows                   | S5      | landed    |
+| M7  | eleven process facts in module `let`s; two proxy policies                                   | S3      | landed    |
 | M8  | platform ports carry app facts as optionals; `WorkspaceRoots` restates services             | S4      | 2.3       |
-| M10 | `utils/` holds domain modules; `utils/core/index.ts` a three-topic barrel                   | —       | 5.4       |
+| M10 | `utils/` holds domain modules; `utils/core/index.ts` a three-topic barrel                   | —       | landed    |
 | M11 | batched: `JsonStore`'s one-caller options, `FileSecrets.watch`, …                           | S2      | —         |
 | N1  | "open a window's session" written by all three hosts                                        | S4      | 3.3       |
 | N2  | binding tables carry whole flows where the host owns one verb                               | S4      | 2.2       |
-| N3  | the onboarding funnel and the setup launch wired twice; a third credential cache            | S4      | 3.2       |
+| N3  | the onboarding funnel and the setup launch wired twice; a third credential cache            | S4      | landed    |
 | N4  | the desktop builds every window port twice to decide "present or not"                       | S4      | 3.6       |
 | N5  | renderer reachability as a tri-state optional with a fallback for tests                     | S6      | 3.6       |
-| N6  | the progress view's two surfaces as four optional fields and a callback                     | S1      | 3.7       |
+| N6  | the progress view's two surfaces as four optional fields and a callback                     | S1      | landed    |
 | N7  | open projects: a persisted list read four times, a Symbol lane, a hand-diffed map           | S3      | 3.3       |
 | N8  | the editor pane's five generation counters and a promise lane                               | S2      | 3.6       |
 | N9  | the desktop window's lifecycle as three optionals beside a FiberSet and a Semaphore         | S1      | 3.6       |
 | N10 | tool-edit staging implemented twice, down to the preview class                              | S4      | refused   |
 | N11 | batched: settings frontend's "not loaded" ×3, trace viewer, logs poll, …                    | S2, S3  | 3.4, 8.1  |
-| O1  | the route decided in three steps the harness sequences; the endpoint in three constants     | S5      | 7.1       |
-| O2  | reasoning controls decided in `models/` and in each `api/` row                              | S5      | 7.1       |
-| O3  | a subscription provider as a one-implementation port memoized in a `WeakMap`                | S3, S4  | 1.4       |
-| O4  | the Anthropic codec keeps its own position state beside the assembly's                      | S5      | 7.2       |
-| O5  | a synthetic transport identity on the turn, patched back by the harness                     | S5      | 7.3       |
-| O6  | "this route takes a document" decided by the harness and by llm                             | S5      | 7.1       |
-| O7  | the sign-in flows fight the fiber model                                                     | S1      | 1.3       |
-| O8  | the API-key lookup as four projections; its origin re-spelled as a status                   | S5      | 7.3       |
-| O9  | batched; "add a provider" touches five files                                                | S5      | 7.1       |
+| O1  | the route decided in three steps the harness sequences; the endpoint in three constants     | S5      | landed    |
+| O2  | reasoning controls decided in `models/` and in each `api/` row                              | S5      | landed    |
+| O3  | a subscription provider as a one-implementation port memoized in a `WeakMap`                | S3, S4  | landed    |
+| O4  | the Anthropic codec keeps its own position state beside the assembly's                      | S5      | landed    |
+| O5  | a synthetic transport identity on the turn, patched back by the harness                     | S5      | landed    |
+| O6  | "this route takes a document" decided by the harness and by llm                             | S5      | landed    |
+| O7  | the sign-in flows fight the fiber model                                                     | S1      | landed    |
+| O8  | the API-key lookup as four projections; its origin re-spelled as a status                   | S5      | landed    |
+| O9  | batched; "add a provider" touches five files                                                | S5      | landed    |

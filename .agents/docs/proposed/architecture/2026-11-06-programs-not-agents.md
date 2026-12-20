@@ -1120,11 +1120,13 @@ newer-built-in 提示存在的唯一理由是 built-in 太大、改得太勤，�
   一次脚本审批、1.0 的 SQL 只读视图、codemode 的关注点分离表、"code
   mode stays domain-free"、`RUN-trusted-script-launch-grants` 的否决。
 
-### 随 #14773 搁置的三条发现
+### 随 #14773 搁置的两条发现
 
-red-flags 的顺序（`2026-11-07-red-flags-round-2-and-order.md` lane 5 的第
-5 条）把 M4、M9、H9 放在顺序之外，"等负责人回到 #14773"。负责人
-2026-11-14 回来了，改写后的设计对这三条的影响不一样：
+red-flags 的顺序（`2026-11-07-red-flags-round-2-and-order.md` lane 5 的
+5.5 条）把 M4、M9、H9 放在顺序之外，"等负责人回到 #14773"。M9（catalog
+follower 的三个订阅和 readiness `Deferred`）已被第 5 期取代：
+`agentCatalogFollower` 在 #15180 删除。负责人 2026-11-14 回来了，改写后的
+设计对剩下两条的影响不一样：
 
 - **M4**（plan 工具从自己过去的 tool result 里找它启动的 goal）不被取
   代。本提案不动 goal：`builtIn:goal`、`launchBackgroundScript` 和
