@@ -2367,6 +2367,776 @@
           "signature": "export const EditorIntegration = Context.Reference< EditorIntegrationShape | undefined >('@texra-ai/texra/hosts/EditorIntegration', { defaultValue: () => undefined });"
         }
       ]
+    },
+    {
+      "id": "LLM-sorted-json-on-safe-stable-stringify",
+      "candidate": "llm's sortedJson replaced by safe-stable-stringify",
+      "why": "The text is not the same: sortedJson builds each object with its keys inserted in code-unit order and lets JSON.stringify write it, so integer-like keys come first in numeric order ({\"2\":…,\"10\":…}), while safe-stable-stringify sorts every key as a string ({\"10\":…,\"2\":…}). Stored continuation anchors hash this text, so the swap would break every anchor whose history holds such a key, and the incremental prefix digest reads `ordered` directly as well.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/continuation.ts",
+          "symbol": "sortedJson",
+          "signature": "export const sortedJson = (value: unknown): string => JSON.stringify(ordered(value, '')) ?? 'null';"
+        }
+      ]
+    },
+    {
+      "id": "STORE-cold-listing-reads-display-kinds",
+      "candidate": "the cold replay's listing read narrowed in SQL to the display kinds instead of `.filter(isDisplayRow)` after decoding",
+      "why": "The wide read is how the listing meets a damaged row and marks its run unreadable; narrowing it would leave a row damaged after the projection read it unnoticed in a cold view. The rows it decodes and drops are a run's few listed lifecycle rows, and nothing has measured them.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/sessionEvent.ts",
+          "symbol": "DISPLAY_ROW_TYPES",
+          "signature": "export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze( DisplaySessionEventDraftSchema.members.map( (schema) => schema.fields.type.literal, ), );"
+        }
+      ],
+      "reopenWhen": "a profile shows the cold listing's decode of non-display rows in a view's open time."
+    },
+    {
+      "id": "HISTORY-query-reads-four-kinds",
+      "candidate": "HistoryQuery.feed reading only the four kinds callWrites uses (model.message, script.call, tool.intent, tool.result) through readAggregate, bounded by the query's commit",
+      "why": "The strict whole-history read is what marks a run's calls missing when any of its history rows is damaged; a four-kind read would no longer meet that damage, and the aggregate read has no commit bound.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/historyQuery/HistoryQuery.ts",
+          "symbol": "callWrites",
+          "signature": "function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "DEPS-http-status-codes-out",
+      "candidate": "removing http-status-codes by recording the vendor reply's own status text on a model failure",
+      "why": "Its one use, reasonPhrase, is in the browser closure of /schemas and /transcript, so node:http STATUS_CODES is out (and words differently); Effect's HttpStatus has no reason phrase; recording the vendor's text adds a stored field and changes the words a failure shows.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/errors.ts",
+          "symbol": "reasonPhrase",
+          "signature": "export function reasonPhrase(statusCode: number): string | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "DEPS-pathe-over-node-path",
+      "candidate": "replacing pathe with node:path",
+      "why": "The path helpers are in the browser closure; node:path is not.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "pathe",
+          "signature": "\"pathe\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-lru-cache-over-effect-cache",
+      "candidate": "replacing lru-cache with an Effect Cache or a Map",
+      "why": "The UI and TUI sites read synchronously and the markdown cache is bounded by size; Node has no LRU. FoundTools (binaryResolver.ts) is read from probes, LaTeX builds and Lean, which no one plugin layer serves, so an Effect Cache would need a process service every caller provides.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "lru-cache",
+          "signature": "\"lru-cache\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-ipaddr-over-block-list",
+      "candidate": "replacing ipaddr.js with node:net BlockList",
+      "why": "BlockList is a deny list; the fetch tool denies everything but `unicast` and needs the total classification.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "ipaddr.js",
+          "signature": "\"ipaddr.js\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-is-wsl-kept",
+      "candidate": "replacing is-wsl with a hand-written check",
+      "why": "Node has no WSL test, and the package's container exclusion is the behavior.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "is-wsl",
+          "signature": "\"is-wsl\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-write-file-atomic-kept",
+      "candidate": "replacing write-file-atomic with a write and rename",
+      "why": "Node has no atomic replace that keeps the target's mode and owner and follows a symlinked target.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "write-file-atomic",
+          "signature": "\"write-file-atomic\": \"catalog:\""
+        }
+      ]
+    },
+    {
+      "id": "DEPS-format-libraries-kept",
+      "candidate": "replacing mime-types, image-size, turndown, postal-mime, diff or which with a built-in",
+      "why": "No built-in covers them.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "mime-types",
+          "signature": "\"mime-types\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-safe-stable-stringify-kept",
+      "candidate": "replacing safe-stable-stringify with JSON.stringify",
+      "why": "JSON.stringify does not sort keys, and the id hash reads the output.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "safe-stable-stringify",
+          "signature": "\"safe-stable-stringify\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-undici-kept",
+      "candidate": "replacing undici with Node's bundled fetch",
+      "why": "Node's bundled undici rejects this package's dispatchers, and the proxy policy needs EnvHttpProxyAgent.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/package.json",
+          "symbol": "undici",
+          "signature": "\"undici\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-ws-kept",
+      "candidate": "replacing ws with Node's global WebSocket",
+      "why": "The global WebSocket gives no failed handshake's status, `ping` or `terminate`.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/package.json",
+          "symbol": "ws",
+          "signature": "\"ws\": \"8.23.3\""
+        }
+      ]
+    },
+    {
+      "id": "DEPS-semver-in-cli-bundle",
+      "candidate": "replacing semver in the CLI bundle script with Effect's SemVer",
+      "why": "The script reads `minVersion` of the engines range, which Effect's SemVer lacks.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/package.json",
+          "symbol": "semver",
+          "signature": "\"semver\": \"^7.8.6\","
+        }
+      ]
+    },
+    {
+      "id": "DEPS-agent-sdks-kept",
+      "candidate": "removing @anthropic-ai/claude-agent-sdk and @openai/codex-sdk",
+      "why": "The Codex and Claude Code plugins exist; removing them is a feature decision.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/package.json",
+          "symbol": "@anthropic-ai/claude-agent-sdk",
+          "signature": "\"@anthropic-ai/claude-agent-sdk\": \"catalog:\","
+        }
+      ]
+    },
+    {
+      "id": "EFF-service-option-as-reference",
+      "candidate": "the services read with Effect.serviceOption (AppNamespace, ModelFetch) as Context.References",
+      "why": "None has a default value: absent means the service is not there, and the other readers require it; ModelFetch's fallback is built from the run's project, so it cannot be a constant.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/defaults/longRunningModelTransport.ts",
+          "symbol": "ModelFetch",
+          "signature": "const supplied = yield* Effect.serviceOption(ModelFetch);"
+        }
+      ]
+    },
+    {
+      "id": "EFF-bash-elapsed-as-effect-timed",
+      "candidate": "Effect.timed for the startedAt and elapsed pairs in bash.ts",
+      "why": "It reads the monotonic clock in nanoseconds where the sites read wall-clock milliseconds, so the stored wallTimeMs would turn fractional.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/bash.ts",
+          "symbol": "wallTimeMs",
+          "signature": "const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;"
+        }
+      ]
+    },
+    {
+      "id": "EFF-read-json-file-from-json-string",
+      "candidate": "readJsonFile (pluginManifest.ts) onto Schema.fromJsonString",
+      "why": "Its two failures (not JSON, not the schema) say different things, which one decode would merge.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginManifest.ts",
+          "symbol": "readJsonFile",
+          "signature": "export const readJsonFile = Effect.fn('readJsonFile')(function* <T>( file: string, schema: Schema.Codec<T, unknown>, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "EFF-timeout-or-else-fail-helper",
+      "candidate": "a helper for Effect.timeoutOrElse with an orElse that only fails",
+      "why": "Effect 4 has no timeoutFail, and a helper over two fields saves nothing.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/agentChild.ts",
+          "symbol": "withinTime",
+          "signature": "export const withinTime = <E, R>( timeoutMs: number | null | undefined, work: Effect.Effect<ChildRunEnd, E, R>, ): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> => …;"
+        }
+      ]
+    },
+    {
+      "id": "EFF-date-parse-as-datetime",
+      "candidate": "Date.parse in planUsage.ts and retryAfterMsOf (llm errors.ts) as DateTime",
+      "why": "DateTime.make parses with the same Date parser, and retryAfterMsOf is a pure function with no Clock.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/errors.ts",
+          "symbol": "retryAfterMsOf",
+          "signature": "function retryAfterMsOf(headers: Headers | undefined): number | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-memos-as-cache",
+      "candidate": "HttpAgents (longRunningModelTransport.ts) and ContentHashes (pluginDigest.ts) as Effect Caches",
+      "why": "One is a synchronous memo of a synchronous constructor, the other a bounded memo inside the digest's own walk; neither is a shared lookup.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "ContentHashes",
+          "signature": "const ContentHashes = Context.Reference( '@texra-ai/worldline/PluginContentHashes', { defaultValue: () => new LRUCache<string, string>({ max: 10_000 }), }, );"
+        }
+      ]
+    },
+    {
+      "id": "EFF-model-option-verdict-reads-cached",
+      "candidate": "caching the verdict reads in computeModelOptions.ts beyond one call",
+      "why": "They are already Effect.cached per provider within one call; across calls the answer may change.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "catalog",
+          "signature": "const catalog = yield* Effect.cached(…);"
+        }
+      ]
+    },
+    {
+      "id": "LLM-websocket-frames-as-stream",
+      "candidate": "the Responses WebSocket frame buffer (openaiResponsesWebSocket.ts) as a Stream.fromIterableEffectRepeat",
+      "why": "A stream would hide the buffer, and the turn's end reads it to reject data buffered past the terminal event.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesWebSocket.ts",
+          "symbol": "MAX_BUFFERED_EVENTS",
+          "signature": "const MAX_BUFFERED_EVENTS = 1024;"
+        }
+      ]
+    },
+    {
+      "id": "LLM-ambient-headers-through-config",
+      "candidate": "refuseAmbientHeaders (llm transport.ts) reading the environment through Config",
+      "why": "The provider SDKs read *_CUSTOM_HEADERS from the live process.env, while a ConfigProvider copies the environment once; a Config read would miss a variable set after that copy, which the SDK still sends.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/transport.ts",
+          "symbol": "refuseAmbientHeaders",
+          "signature": "export const refuseAmbientHeaders = ( envVar: string, message: string, ): Effect.Effect<void, ModelError> => …;"
+        }
+      ]
+    },
+    {
+      "id": "LOGGER-redaction-on-record-map",
+      "candidate": "the redaction's field copy (Object.fromEntries over Object.entries in redaction.ts) as Record.map",
+      "why": "Record.map copies own symbol-keyed properties, which Object.fromEntries drops, so redacted Effect errors would log differently.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/redaction.ts",
+          "symbol": "redactSecrets",
+          "signature": "export function redactSecrets(text: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "STORAGE-posix-normalize-on-pathe",
+      "candidate": "path.posix.normalize(normalizeFilePath(x)) in storageLayout.ts and fileLocation.ts as pathe's normalize",
+      "why": "pathe's normalize also uppercases a drive letter, so it is not exact.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/storage/fileLocation.ts",
+          "symbol": "relativePath",
+          "signature": "const relativePath = path.posix.normalize(normalizeFilePath(target));"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-spawn-service-on-effect-child-process",
+      "candidate": "the background service's spawn (spawnService, client.ts) on Effect's ChildProcess, and its bundle existsSync on FileSystem",
+      "why": "The service is spawned detached so it outlives the window that started it; Effect's child process belongs to a scope that kills it on close. The existsSync check runs before any FileSystem is in reach.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "spawnService",
+          "signature": "export function spawnService( storageRoot: string, command: string, args: readonly string[], env: Readonly<Record<string, string>> = {}, ): ServiceStart {…}"
+        }
+      ]
+    },
+    {
+      "id": "SQL-list-runs-one-statement",
+      "candidate": "listRuns reading every run's facts in one statement instead of one per run",
+      "why": "One statement would need the strict per-run failure split back out in JavaScript, and on an in-process driver the per-run statements cost no round trip.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/storage/runListing.ts",
+          "symbol": "listRuns",
+          "signature": "export const listRuns = Effect.fn('listRuns')(function* ( query: AgentRunQuery = {}, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SQL-grant-ancestry-recursive-cte",
+      "candidate": "the ancestry reads of a run's grants (runGrants.ts) as one recursive CTE",
+      "why": "A CTE could name the ancestors, but each facts read is a decode of that run's record rows either way.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/approvalBypassKind.ts",
+          "symbol": "ApprovalGrantSource",
+          "signature": "export interface ApprovalGrantSource { readonly runs: HashMap.HashMap< RunId, { readonly parentId: RunId | null; readonly grants: ApprovalGrants; } >; }"
+        }
+      ]
+    },
+    {
+      "id": "SQL-session-records-one-read",
+      "candidate": "Session.records reading a run's facts once for all fields",
+      "why": "Each field is its own public read, and each is one indexed statement.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/sessions.ts",
+          "symbol": "records",
+          "signature": "readonly records: RunRecords;"
+        }
+      ]
+    },
+    {
+      "id": "SQL-deletion-markers-typed-in-store",
+      "candidate": "the deletion collector's type check (deletionCleanup.ts) moved into the store by typing pending deletions as markers",
+      "why": "It narrows rows SQL selected as run.removed; typing them in the store moves the same check, deleting none.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/deletionCleanup.ts",
+          "symbol": "CleanupRejected",
+          "signature": "class CleanupRejected extends Schema.TaggedError<CleanupRejected>()(…) {}"
+        }
+      ]
+    },
+    {
+      "id": "SQL-blob-inserts-batched",
+      "candidate": "one insert for all of a commit's blobs through json_each",
+      "why": "Blob values are bytes, which a json_each array cannot carry without hex encoding.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/databaseLayer.ts",
+          "symbol": "appendRows",
+          "signature": "const appendRows = Effect.fn('appendRows')(function* (…) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SQL-spend-projection-as-aggregate",
+      "candidate": "the spend projection's per-event read of its prior row (projections.ts) as a SQL aggregate",
+      "why": "The sum is sumUsageStats over the usage record's fields, not a SQL aggregate.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/usage.ts",
+          "symbol": "sumUsageStats",
+          "signature": "export function sumUsageStats( items: Iterable<TokenUsageStats>, ): TokenUsageStats {…}"
+        }
+      ]
+    },
+    {
+      "id": "SQL-desktop-projects-as-rows",
+      "candidate": "the desktop's project lists (DESKTOP_PROJECTS) as rows per project",
+      "why": "They are two arrays in one current value so one write changes both; rows per project would need a format stamp bump for no read that filters them.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjectRecords.ts",
+          "symbol": "DESKTOP_PROJECTS",
+          "signature": "const DESKTOP_PROJECTS: ValueFamily<ProjectLists> = Object.freeze({ name: 'desktop-projects', schema: ProjectListsSchema, });"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-is-file-on-throw-if-no-entry",
+      "candidate": "isFile (harness declarations.mjs) as statSync(path, { throwIfNoEntry: false })",
+      "why": "That answers undefined only for ENOENT; the helper also reads ENOTDIR as absent.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/scripts/declarations.mjs",
+          "symbol": "isFile",
+          "signature": "export async function isFile(filePath) {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-format-bytes-on-pretty-bytes",
+      "candidate": "pretty-bytes for formatBytes in verify-desktop.mjs",
+      "why": "It prints decimal megabytes where the size budget's messages say MiB.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "scripts/verify-desktop.mjs",
+          "symbol": "formatBytes",
+          "signature": "function formatBytes(bytes) {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-ADOPT-json-rpc-on-rpc-client",
+      "candidate": "tools/jsonRpc.ts onto Effect's RpcClient and RpcSerialization",
+      "why": "Effect has no Content-Length framing, which the Lean server speaks, and RpcClient needs a static RpcGroup where LSP methods are open strings; the connection also answers the peer's requests.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/jsonRpc.ts",
+          "symbol": "connectJsonRpcProcess",
+          "signature": "export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* ( handle: ChildProcessSpawner.ChildProcessHandle, options: JsonRpcProcessOptions, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "CLI-completions-on-effect-cli",
+      "candidate": "the CLI's shell completions onto effect/cli's Completions.generate",
+      "why": "Effect's generators are static; ours complete agent and model names by asking texra.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/completion/completionCommandTree.ts",
+          "symbol": "CompletionCommand",
+          "signature": "export interface CompletionCommand {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-color-from-terminal-capabilities",
+      "candidate": "the CLI's color decision from effect's TerminalCapabilities",
+      "why": "It has one canColor, from stdout; resolveStreamColor answers per stream, and doctor and the progress renderer use stderr's.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/cliContext.ts",
+          "symbol": "resolveStreamColor",
+          "signature": "function resolveStreamColor(streamIsTty: boolean): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-ask-question-on-effect-prompt",
+      "candidate": "askCliQuestion on effect/cli's Prompt",
+      "why": "Its terminal writes to stdout; ours asks on stderr so stdout stays parseable, and reads piped stdin.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/logSinks.ts",
+          "symbol": "askCliQuestion",
+          "signature": "export function askCliQuestion( question: string, options: { readonly hidden?: boolean; } = {}, ): Effect.Effect<string, CliPromptFailed> {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-root-shortcuts-as-effect-cli",
+      "candidate": "expandRootShortcuts and the --no-color scan before the parse as effect/cli features",
+      "why": "effect/cli has no rewrite from a flag to a subcommand, and the presenter must exist before the parse that reads --no-color.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/root.ts",
+          "symbol": "expandRootShortcuts",
+          "signature": "function expandRootShortcuts(argv: readonly string[]): readonly string[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-ADOPT-stores-on-key-value-store",
+      "candidate": "JsonStore, FileSecrets or AppState onto Effect's KeyValueStore",
+      "why": "Effect's file store is one file per key written without a rename. JsonStore is one hand-edited JSON object with an atomic write and a read-modify-write under the file's lane; FileSecrets keeps owner-only modes, a staged rename with its Windows retry, an uninterruptible commit that announces the change, and a watch; AppState needs a transactional update over several keys and a stream of changes.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/defaults/jsonStore.ts",
+          "symbol": "JsonStore",
+          "signature": "export class JsonStore {…}"
+        },
+        {
+          "file": "packages/harness/src/platform/defaults/fileSecrets.ts",
+          "symbol": "FileSecrets",
+          "signature": "export class FileSecrets implements CredentialStore {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-home-on-user-directories",
+      "candidate": "the home directory from Effect's UserDirectories",
+      "why": "It reads HOME or USERPROFILE only, where os.homedir() falls back to the passwd entry, and TeXRA stores under ~/.texra, not the XDG directories.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/platformPaths.ts",
+          "symbol": "readHomeDirectory",
+          "signature": "export function readHomeDirectory(): Result.Result< string, HomeDirectoryUnresolved > {…}"
+        }
+      ]
+    },
+    {
+      "id": "USAGE-sender-on-grouped-within",
+      "candidate": "UsageLogService's sender onto Stream.groupedWithin or PersistedQueue",
+      "why": "The sender keeps one failed batch with its id for the retry, reads consent at send time and sends what is left exactly once on close; it is already Queue, Schedule and a finalizer.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/telemetry/UsageLogService.ts",
+          "symbol": "usageLogLayer",
+          "signature": "export const usageLogLayer = ( options: UsageLogOptions, ): Layer.Layer<UsageLog, never, HttpClient.HttpClient | AppState> => …;"
+        }
+      ]
+    },
+    {
+      "id": "LLM-anthropic-thread-cache-on-cache",
+      "candidate": "the thread cache of anthropicThreads.ts onto Effect's Cache",
+      "why": "It looks up by prefix and removes on read.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicThreads.ts",
+          "symbol": "SdkSource",
+          "signature": "export type SdkSource = | Stream<RawMessageStreamEvent> | Stream<BetaRawMessageStreamEvent>;"
+        }
+      ]
+    },
+    {
+      "id": "APP-update-check-on-persisted-cache",
+      "candidate": "the update check's daily stamp onto PersistedCache",
+      "why": "The stamp is a row in the SQLite store beside the last notified version; a second backing for one timestamp is a loss.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/utils/system/updateCheck.ts",
+          "symbol": "UPDATE_CHECKS",
+          "signature": "export const UPDATE_CHECKS: ValueFamily<UpdateCheckRecord> = Object.freeze({ name: 'update-check', schema: UpdateCheckRecordSchema, });"
+        }
+      ]
+    },
+    {
+      "id": "LOGGER-host-sinks-on-logger-to-file",
+      "candidate": "the host log sinks onto Logger.toFile",
+      "why": "Callers with no fiber write to the sink, and the desktop's file sink appends synchronously and rotates.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopAppLog.ts",
+          "symbol": "installDesktopAppLog",
+          "signature": "export function installDesktopAppLog(): void {…}"
+        }
+      ]
+    },
+    {
+      "id": "LOGGER-redaction-on-redacted",
+      "candidate": "redaction.ts onto Effect's Redacted",
+      "why": "Redacted wraps a value known to be secret; redaction scrubs free text for key shapes.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/redaction.ts",
+          "symbol": "redactSecrets",
+          "signature": "export function redactSecrets(text: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "RT-run-registry-on-fiber-map",
+      "candidate": "the run registry's entries as a FiberMap, and its Deferreds as a Latch or Semaphore",
+      "why": "The fibers already live in the session's FiberMap; the registry's map holds entry kinds with no fiber, and awaitDrained waits for one run id, which awaitEmpty cannot. A waiter on an ending or busy entry reads the entry again afterwards; a semaphore would hand it the run.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "RunRegistry",
+          "signature": "export class RunRegistry extends Context.Service< RunRegistry, SessionRunRegistry >()('@texra-ai/worldline/session/RunRegistry') {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-per-key-lane-on-partitioned-semaphore",
+      "candidate": "withPerKeyLane as Effect's PartitionedSemaphore",
+      "why": "That shares one pool of permits across its partitions; a lane is one permit per key.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/core/perKeyQueue.ts",
+          "symbol": "withPerKeyLane",
+          "signature": "export function withPerKeyLane<Key>( lanes: PerKeyLanes<Key>, key: Key, ): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> {…}"
+        }
+      ]
+    },
+    {
+      "id": "LEAN-servers-on-pool",
+      "candidate": "the Lean servers on Effect's Pool or ScopedCache",
+      "why": "The pool is keyed and held by run scope, with no idle timeout on purpose.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/leanServerPool.ts",
+          "symbol": "directLeanLanguageServices",
+          "signature": "export const directLeanLanguageServices: Layer.Layer< LeanLanguageServices, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem > = Layer.effect(LeanLanguageServices)(make());"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-link-scope-as-handle",
+      "candidate": "the connection scope made in linkService (client.ts) carried by a handle",
+      "why": "It outlives the call and is closed on loss; no handle carries the loss signal beside it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "linkService",
+          "signature": "export const linkService = Effect.fn('server.linkService')(function* ( start: ServiceStart, policy: LinkPolicy, ): Effect.fn.Return< ServiceLink, ServiceUnavailable, Scope.Scope | GlobalValues > {…});"
+        }
+      ]
+    },
+    {
+      "id": "HASH-sorts-on-locale-order",
+      "candidate": "a locale order for the sorts whose output is hashed (sortedJson, the plugin trust digest, the service protocol digest)",
+      "why": "They stay code-unit whatever rule listings take, since the bytes are a hash input.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/protocol.ts",
+          "symbol": "digest12",
+          "signature": "const digest12 = (value: unknown): string => hash('sha256', JSON.stringify(value), 'hex').slice(0, 12);"
+        }
+      ]
+    },
+    {
+      "id": "TRANSCRIPT-child-and-delegation-tools-one-set",
+      "candidate": "CHILD_TOOLS (scriptStage.ts) and DELEGATION_TOOLS (toolRowSections.ts) as one set",
+      "why": "Two predicates that overlap only on agent and program: self is a script child and no delegation card, task the reverse.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/scriptStage.ts",
+          "symbol": "CHILD_TOOLS",
+          "signature": "const CHILD_TOOLS: Readonly<Record<string, 'agent' | 'program'>> = {…};"
+        },
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowSections.ts",
+          "symbol": "DELEGATION_TOOLS",
+          "signature": "const DELEGATION_TOOLS: ReadonlySet<string> = new Set([ AGENT_TOOL_NAME, PROGRAM_TOOL_NAME, TASK_TOOL_NAME, ]);"
+        }
+      ]
+    },
+    {
+      "id": "AGENTCLI-platform-key-type-shared",
+      "candidate": "one platform key type for PLATFORM_PACKAGES (claudeAgentImport.ts) and PLATFORM_INFO (codexImport.ts)",
+      "why": "Each is keyed by what its vendor's npm packages exist for, two facts that coincide today; a shared type would forbid a later difference.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/claudeAgentImport.ts",
+          "symbol": "PLATFORM_PACKAGES",
+          "signature": "const PLATFORM_PACKAGES: Record<string, readonly string[]> = {…};"
+        },
+        {
+          "file": "packages/texra/src/tools/agentCli/codexImport.ts",
+          "symbol": "PLATFORM_INFO",
+          "signature": "const PLATFORM_INFO: Record<string, PlatformInfo> = {…};"
+        }
+      ]
+    },
+    {
+      "id": "LLM-turn-usage-counts-not-null",
+      "candidate": "TurnUsage's nullable token counts as plain numbers",
+      "why": "null means the provider did not report the count, which anthropicCost reads differently from a reported 0.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "TurnUsageSchema",
+          "signature": "export const TurnUsageSchema = Schema.Struct({ inputTokens: Schema.NullOr(CountSchema), outputTokens: Schema.NullOr(CountSchema), totalTokens: Schema.NullOr(CountSchema), cachedInputTokens: Schema.NullOr(CountSchema), … });"
+        }
+      ]
+    },
+    {
+      "id": "EFF-arr-dedupe-and-sort-with",
+      "candidate": "Arr.dedupe for the `[...new Set(…)]` sites and Arr.sortWith for the inline comparators",
+      "why": "No line saved; the repo uses Set in bare expressions and Arr and Order inside pipelines.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/declarations.ts",
+          "symbol": "unique",
+          "signature": "const unique = [...new Set(types)];"
+        }
+      ]
+    },
+    {
+      "id": "AGENTCLI-background-tasks-on-turn-record",
+      "candidate": "ClaudeBackgroundTaskTracker as one card of the turn's AgentCliTurnRecord",
+      "why": "The record fails every open card when the turn finishes and updates a closed card again on its next log; the tracker completes its card when the session ends and opens a new one when tasks return after an empty snapshot. Folding it changes both. With openToolCard now stating an in-progress log, the tracker is two branches.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/claudeAgentBackgroundTasks.ts",
+          "symbol": "ClaudeBackgroundTaskTracker",
+          "signature": "export class ClaudeBackgroundTaskTracker {…}"
+        }
+      ]
     }
   ]
 }
