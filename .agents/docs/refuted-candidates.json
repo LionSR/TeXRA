@@ -1864,6 +1864,24 @@
           "signature": "export interface SubscriptionSignInPresenter { presentDeviceCode(prompt: SubscriptionDeviceCodePrompt): Effect.Effect<void>; presentSignInUrl(url: string): Effect.Effect<void, Cancelled | HostFailed>; }"
         }
       ]
+    },
+    {
+      "id": "PLAN-session-accounts-from-sign-in-table",
+      "candidate": "deleting SESSION_ACCOUNTS (the app's sign-in copy restated by session route) in favour of a route-to-sign-in lookup over SUBSCRIPTION_ROUTES",
+      "why": "Its index already fails to compile for a session plan without a row, so nothing drifts, and deleting it needs a reverse lookup from route to sign-in id that no other reader wants.",
+      "ruling": "d54e7c5:.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/copy/modelAccess.ts",
+          "symbol": "SESSION_ACCOUNTS",
+          "signature": "const SESSION_ACCOUNTS = Object.freeze({ 'chatgpt-subscription': SUBSCRIPTION_AUTH_COPY.chatgpt, 'xai-subscription': SUBSCRIPTION_AUTH_COPY.grok, });"
+        },
+        {
+          "file": "packages/harness/src/shared/model/subscriptionAuth.ts",
+          "symbol": "SUBSCRIPTION_ROUTES",
+          "signature": "export const SUBSCRIPTION_ROUTES = Object.freeze({ chatgpt: 'chatgpt-subscription', grok: 'xai-subscription', }) satisfies Readonly<Record<string, SessionPlanRoute>>;"
+        }
+      ]
     }
   ]
 }
