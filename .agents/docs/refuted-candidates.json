@@ -4115,6 +4115,72 @@
         }
       ],
       "reopenWhen": "a measured pipeline reruns identical children across runs often enough to matter"
+    },
+    {
+      "id": "PERF-conversation-of-inlined",
+      "candidate": "conversationOf in SelfTool.ts inlined into self's body",
+      "why": "WakeTool.ts reads it too: which conversation a call belongs to (the run, or a script run's parent) is one rule with two callers, and inlining it would write the rule twice.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-17-perf-leftovers-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/SelfTool.ts",
+          "symbol": "conversationOf",
+          "signature": "export const conversationOf = Effect.fn('conversationOf')(function* ({ run, }: Pick<RunToolCall, 'run'>) {…})"
+        }
+      ]
+    },
+    {
+      "id": "PERF-latex-workshop-outdir-once",
+      "candidate": "the LaTeX Workshop outDir computed once in openBuilt instead of per opened build",
+      "why": "It adds lines and can change the path's spelling on Windows (the expansion reads the file's own path each time), for a read that costs nothing measurable.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-17-perf-leftovers-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/src/frontend/latex/openBuild.ts",
+          "symbol": "openBuilt",
+          "signature": "export const openBuilt = Effect.fn('openBuild.openBuilt')(function* ( roots: WorkspaceRoots, location: FileLocation, ) {…})"
+        }
+      ]
+    },
+    {
+      "id": "OWN-persistent-deadline-one-constant",
+      "candidate": "PERSISTENT_DEADLINE's wire value and milliseconds as one constant, one parsed from the other",
+      "why": "The SDK types the wire value as a literal ('24h'), and parsing it back into milliseconds reads worse than the two values side by side in one frozen object, which is already one owner.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/models/reasoningChoice.ts",
+          "symbol": "PERSISTENT_DEADLINE",
+          "signature": "export const PERSISTENT_DEADLINE = Object.freeze({ wire: '24h', ms: 86_400_000, } as const);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-child-timing-one-sentence",
+      "candidate": "the script tool's line on subagent and program timing built from CHILD_TIMING",
+      "why": "The two texts answer different readers: CHILD_TIMING sits in the subagent and program tools' descriptions and covers direct calls (which run in the background) as well as scripts; the script tool's line covers only calls inside a script and adds the cost limit. Built from one sentence, the script description would either carry the direct-call rule it has no use for or split the sentence into fragments, a prompt change for no fact removed.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_TIMING",
+          "signature": "export const CHILD_TIMING = 'One-shot runs ignore `background` and always wait. …';"
+        }
+      ],
+      "reopenWhen": "the two texts state a rule differently, or one changes without the other"
+    },
+    {
+      "id": "OWN-claude-agent-key-sentence",
+      "candidate": "the Claude Code plugin's unreadable-key message replaced by keyUnreadableSentence",
+      "why": "The message names a different key: the managed Anthropic key TeXRA hands the Claude Code binary's environment, not a model route's API key, and keyUnreadableSentence's wording ('Could not read the Anthropic API key') would lose which one failed.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "keyUnreadableSentence",
+          "signature": "export const keyUnreadableSentence = ( provider: string, cause?: string, ): string => …;"
+        }
+      ]
     }
   ]
 }
