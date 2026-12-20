@@ -367,6 +367,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **The assistant lays out options for a choice that is yours.** For the
+  route of a derivation, a proof strategy, a restructuring or a design, it
+  now shows two to four options side by side, leaving things as they are
+  among them, with what each gains and costs, and says which it would take
+  and why, instead of presenting one.
+
 - **The assistant says what it noticed and what it would do next.** Beyond
   the answer you asked for, it now points out what you would want to know
   (an error elsewhere in the document, a result that contradicts a claim,
