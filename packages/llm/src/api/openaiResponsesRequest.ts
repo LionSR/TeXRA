@@ -1,3 +1,6 @@
+// Node imports
+import { toUSVString } from 'node:util';
+
 // Third-party imports
 import { Effect, Schema } from 'effect';
 import OpenAI from 'openai';
@@ -121,13 +124,6 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
     const parameters: ResponseCreateParamsBase = {
       model: turn.requestedModel,
       ...wireInput,
-      ...(turn.system !== undefined &&
-      !(
-        config.continuationInheritsInstructions &&
-        wireInput.previous_response_id !== undefined
-      )
-        ? { instructions: turn.system }
-        : {}),
       ...(turn.controls.maxOutputTokens !== null
         ? { max_output_tokens: turn.controls.maxOutputTokens }
         : {}),
@@ -190,8 +186,31 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
           }
         : {}),
     };
+    const chatgpt = config.requestDialect.kind === 'chatgpt';
+    if (turn.system !== undefined) {
+      if (chatgpt) {
+        // GPT-6.2+ appends top-level instructions after the cacheable input.
+        // Keep standing instructions first, outside the reusable message encoding.
+        parameters.input = [
+          { role: 'developer', content: turn.system },
+          ...wireInput.input,
+        ];
+      } else if (
+        !config.continuationInheritsInstructions ||
+        wireInput.previous_response_id === undefined
+      ) {
+        parameters.instructions = turn.system;
+      }
+    }
+    // ChatGPT routes HTTP cache reads by session-id, not the body key alone.
+    // Run IDs pass through unchanged; SDK callers may supply arbitrary text.
+    const key = turn.controls.promptCacheKey;
     return {
       parameters,
+      headers:
+        chatgpt && key !== undefined
+          ? { 'session-id': encodeURIComponent(toUSVString(key)) }
+          : undefined,
       encoded: input,
       finalize: (result: TurnResult) =>
         Effect.succeed(finishResponsesTurn(history, turn, result, prefix)),
