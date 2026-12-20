@@ -1,11 +1,7 @@
 import { Effect } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
-import {
-  SessionRoots,
-  type StorageFs,
-  type WorkspaceFs,
-} from '@platform/rootedFs';
+import type { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import {
   APPROVAL_BYPASS_KINDS,
   NO_APPROVAL_GRANTS,
@@ -128,12 +124,10 @@ export const rootRun = Effect.fn('rootRun')(function* (
   // before any run is registered.
   return yield* runs.start(
     runId,
-    Effect.gen(function* () {
-      return yield* executeAgent(runId, launch.config, {
-        stopAfterCycle: launch.interactive !== true,
-        tools: launch.tools,
-        entry: { kind: 'fresh', registration },
-      });
+    executeAgent(runId, launch.config, {
+      stopAfterCycle: launch.interactive !== true,
+      tools: launch.tools,
+      entry: { kind: 'fresh', registration },
     }),
   );
 });

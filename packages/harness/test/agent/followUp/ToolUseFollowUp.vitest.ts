@@ -166,6 +166,37 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
+    it.effect(
+      'limits concurrent sends to twenty pending wakes and accepts retries',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = yield* startedRun(session);
+          yield* holdTestRun(session, runId);
+          const inbox = Context.get(session, Inbox);
+          const send = (id: string) =>
+            inbox
+              .submit(runId, {
+                text: id,
+                from: { kind: 'self', due: 2_000_000_000_000 },
+                deliveryId: id,
+              })
+              .pipe(Effect.provide(session));
+          for (let i = 0; i < 19; i++) yield* send(String(i));
+          const results = yield* Effect.all([send('a'), send('b')], {
+            concurrency: 'unbounded',
+          });
+          expect(results.map(({ status }) => status).toSorted()).toEqual([
+            'failed',
+            'sent',
+          ]);
+          expect((yield* send('0')).status).toBe('sent');
+          expect(yield* queuedTexts(session, runId)).toHaveLength(20);
+          yield* inbox.cancelWake(runId, '0');
+          expect((yield* send('c')).status).toBe('sent');
+        }),
+    );
+
     it.effect('admits a replayed child delivery at most once', () =>
       Effect.gen(function* () {
         const session = yield* isolatedTestSession();
@@ -187,24 +218,25 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
     );
 
     it.effect(
-      "refuses a run's message to a run its user stopped, and queues nothing",
+      'rejects messages from other runs and late wake requests after Stop',
       () =>
         Effect.gen(function* () {
           const session = yield* isolatedTestSession();
           const runId = yield* startedRun(session);
+          yield* seedRunRecord(session, runId, chat());
           yield* Context.get(session, RunRegistry).stop(runId, 'user');
           const peer = {
             kind: 'run' as const,
             runId: RunIdSchema.make('c41dc41dc41d'),
           };
 
-          const result = yield* Context.get(session, Inbox)
-            .submit(runId, { text: 'carry on', from: peer })
-            .pipe(Effect.provide(session));
-
-          // The sender is told; a row nobody wakes the run for would have
-          // read as delivered.
-          expect(result).toMatchObject({ status: 'failed' });
+          const self = { kind: 'self' as const, due: 2_000_000_000_000 };
+          for (const from of [peer, self]) {
+            const result = yield* Context.get(session, Inbox)
+              .submit(runId, { text: 'carry on', from })
+              .pipe(Effect.provide(session));
+            expect(result.status).toBe('failed');
+          }
           expect(yield* queuedTexts(session, runId)).toEqual([]);
         }),
     );

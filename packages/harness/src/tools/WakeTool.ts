@@ -5,18 +5,15 @@
  * (`FollowUpSender` `self`), so a pending wake is a queued follow-up: it
  * survives the process, is listed and cancelled as one, and is read once,
  * by the run's own reader when the time comes while a fiber here drives
- * it, or else at its next resume. Nothing starts a run for a note by
- * itself, so a run that ends after its cycle cannot set one. The harness
- * decides nothing about what the run does when it reads the note.
+ * it, or else at its next resume. A host can resume a conversation to
+ * wait for a future note. A run that ends after its cycle cannot set one.
  */
-// Node imports
-
 // Third-party imports
 import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 
 // Local imports
 import { wakeNotes } from '@agent/followUp/followUpMessages';
-import { Inbox } from '@agent/followUp/Inbox';
+import { Inbox, MAX_PENDING_WAKES } from '@agent/followUp/Inbox';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolError, type RunId, PositiveIntSchema } from '@shared/schemas';
@@ -35,9 +32,6 @@ import {
  *  (by mistake, or as a repeating job) takes at most one such turn a minute
  *  for each wake it holds. */
 const MIN_DELAY_SECONDS = 60;
-/** The wakes one run may hold pending: what bounds the rows it queues and
- *  the turns they start, however it arranges them. */
-const MAX_PENDING = 20;
 
 const WakeInputSchema = Schema.Union([
   Schema.Struct({
@@ -131,7 +125,7 @@ const answer = Effect.fn('wake.answer')(function* (
     pending.length === 0
       ? ['No wake is pending.']
       : [
-          `Pending wakes (${pending.length} of at most ${MAX_PENDING}):`,
+          `Pending wakes (${pending.length} of at most ${MAX_PENDING_WAKES}):`,
           ...pending.map(
             ({ id, due, note }) =>
               `- ${id}, due ${formatLocalTime(due)}: ${note}`,
@@ -159,6 +153,23 @@ const runWake = Effect.fn('wake.call')(function* (
   input: WakeInput,
 ) {
   const runId = yield* wokenRun(call);
+  if (input.command === 'set') {
+    if (yield* endsAfterCycle(call, runId))
+      return yield* new ToolError(
+        'This run ends after its current turn (a subagent, a one-shot run, or a script one of them started), so no wake can fire in it. Say in your answer what should be checked later instead.',
+      );
+    if ((input.afterSeconds == null) === (input.at == null))
+      return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
+  }
+  // Only setting a wake starts another turn. A hook can still require
+  // a person to approve any command, even when the run has a grant.
+  if (input.command === 'set' || call.hook === 'ask') {
+    const rejected = yield* commandApproval(call.runId, call.hook, {
+      command: `${WAKE_TOOL_NAME} ${JSON.stringify(input)}`,
+      cwd: undefined,
+    });
+    if (rejected !== undefined) return rejected;
+  }
   const inbox = yield* Inbox;
   if (input.command === 'list')
     return yield* answer(runId, { summary: 'Listed wakes' });
@@ -173,21 +184,7 @@ const runWake = Effect.fn('wake.call')(function* (
       summary: 'Cancelled a wake',
     });
   }
-  if (yield* endsAfterCycle(call, runId))
-    return yield* new ToolError(
-      'This run ends after its current turn (a subagent, a one-shot run, or a script one of them started), so no wake can fire in it. Say in your answer what should be checked later instead.',
-    );
   const { note, afterSeconds, at } = input;
-  if ((afterSeconds == null) === (at == null))
-    return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
-  // A wake starts a turn later, when nobody may be watching: a person, or
-  // the grant they gave this run's work, approves arranging one. Listing
-  // and cancelling start nothing, so they ask nobody.
-  const rejected = yield* commandApproval(call.runId, call.hook, {
-    command: `${WAKE_TOOL_NAME} ${JSON.stringify(input)}`,
-    cwd: undefined,
-  });
-  if (rejected !== undefined) return rejected;
   // The host's clock, read once: the due time is recorded with the call's
   // result.
   const now = yield* Clock.currentTimeMillis;
@@ -200,13 +197,6 @@ const runWake = Effect.fn('wake.call')(function* (
   if (due - now < MIN_DELAY_SECONDS * 1000)
     return yield* new ToolError(
       `A wake is at least ${MIN_DELAY_SECONDS} seconds from now. Now is ${formatLocalTime(now)}, and it was asked for ${formatLocalTime(due)}.`,
-    );
-  const held = wakeNotes(
-    (yield* (yield* SessionLog).inbox(runId)).followUps,
-  ).length;
-  if (held >= MAX_PENDING)
-    return yield* new ToolError(
-      `This run already has ${held} wakes pending, the most it may hold. Cancel one first; \`list\` answers them.`,
     );
   const id = crypto.randomUUID();
   const sent = yield* inbox.submit(runId, {
@@ -234,13 +224,13 @@ export const WAKE_TOOL_NAME = 'wake';
 /** The `wake` tool. */
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
-  // Arranging a wake asks, in the body (`runWake`).
+  // The command and any hook request are checked together in runWake.
   requiresApproval: 'inBody',
   returns: WakeReturnsSchema,
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 
 Commands:
-- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both), at least ${MIN_DELAY_SECONDS} seconds from now. It returns the wake's \`id\` and \`due\` time. A run can hold at most ${MAX_PENDING} pending wakes.
+- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both), at least ${MIN_DELAY_SECONDS} seconds from now. It returns the wake's \`id\` and \`due\` time. A run can hold at most ${MAX_PENDING_WAKES} pending wakes.
 - \`list\` returns all pending wakes.
 - \`cancel\` requires \`id\` and removes that pending wake.
 
