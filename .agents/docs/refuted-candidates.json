@@ -1149,14 +1149,14 @@
     },
     {
       "id": "RUN-resume-refusal-worded-kinds",
-      "candidate": "folding ResumeRefusal's unusableCheckpoint and notResumable, which nothing branches on, into the refusal's message",
-      "why": "ResumeRefusal is the published SDK's resume answer (ResumeRefused.reason, @texra-ai/worldline), the union an embedder switches over: the example branches on pluginUnavailable, the app on missing (runActionPolicy.ts), the listing on finished (runListing.ts). Each remaining kind has its one producer (resumeRun.ts) and its own wording in describeRefusal. Folding two into a message would make the union part kinds and part free text, so an embedder could no longer tell a run whose saved state cannot be read from one that cannot take input now without parsing words.",
+      "candidate": "folding ResumeRejection's unusableCheckpoint and notResumable, which nothing branches on, into the refusal's message",
+      "why": "ResumeRejection is the published SDK's resume answer (ResumeRefused.reason, @texra-ai/worldline), the union an embedder switches over: the example branches on pluginUnavailable, the app on missing (runActionPolicy.ts), the listing on finished (runListing.ts). Each remaining kind has its one producer (resumeRun.ts) and its own wording in describeRejection. Folding two into a message would make the union part kinds and part free text, so an embedder could no longer tell a run whose saved state cannot be read from one that cannot take input now without parsing words.",
       "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#5-stop-and-interruption-one-answer-to-did-it-stop-or-fail",
       "symbols": [
         {
           "file": "packages/harness/src/shared/schemas/followUp.ts",
-          "symbol": "ResumeRefusalSchema",
-          "signature": "export const ResumeRefusalSchema = Schema.Union([ Schema.Struct({ kind: Schema.Literal('missing'), record: Schema.Literals(['run', 'configuration']), }), Schema.Struct({ kind: Schema.Literal('finished') }), Schema.Struct({ kind: Schema.Literal('unusableCheckpoint') }), Schema.Struct({ kind: Schema.Literal('pluginUnavailable'), plugin: Schema.String, cause: Schema.String, }), Schema.Struct({ kind: Schema.Literal('notResumable') }), ]);"
+          "symbol": "ResumeRejectionSchema",
+          "signature": "export const ResumeRejectionSchema = Schema.Union([ Schema.Struct({ kind: Schema.Literal('missing'), record: Schema.Literals(['run', 'configuration']), }), Schema.Struct({ kind: Schema.Literal('finished') }), Schema.Struct({ kind: Schema.Literal('unusableCheckpoint') }), Schema.Struct({ kind: Schema.Literal('pluginUnavailable'), plugin: Schema.String, cause: Schema.String, }), Schema.Struct({ kind: Schema.Literal('notResumable') }), ]);"
         }
       ]
     },

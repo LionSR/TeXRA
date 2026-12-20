@@ -157,7 +157,7 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * the run holds, and `cause` names its plugin, kind and stored version),
  * or `notResumable` (e.g. its input is closed).
  */
-export const ResumeRefusalSchema = Schema.Union([
+export const ResumeRejectionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('missing'),
     record: Schema.Literals(['run', 'configuration']),
@@ -171,11 +171,11 @@ export const ResumeRefusalSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('notResumable') }),
 ]);
-/** One reason a resume is refused ({@link ResumeRefusalSchema}). */
-export type ResumeRefusal = typeof ResumeRefusalSchema.Type;
+/** One reason a resume is refused ({@link ResumeRejectionSchema}). */
+export type ResumeRejection = typeof ResumeRejectionSchema.Type;
 
 /** The reason a message or resume was refused, shared by hosts and tools. */
-export function describeRefusal(reason: ResumeRefusal): string {
+export function describeRejection(reason: ResumeRejection): string {
   switch (reason.kind) {
     case 'missing':
       return reason.record === 'run'

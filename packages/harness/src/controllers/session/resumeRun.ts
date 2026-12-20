@@ -18,9 +18,9 @@ import { readAgentConfig, readRunReport } from '@agent/storage/runOwnership';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   type CommitOrdinal,
-  describeRefusal,
-  type ResumeRefusal,
-  ResumeRefusalSchema,
+  describeRejection,
+  type ResumeRejection,
+  ResumeRejectionSchema,
   type RunId,
 } from '@shared/schemas';
 import {
@@ -45,14 +45,14 @@ import {
 } from '@agent/runtime/runRegistry';
 
 /** What a resume answers: the commit of the activation it opened, which
- *  the caller now holds, or the refusal its records decided. */
+ *  the caller now holds, or the rejection its records decided. */
 type ResumeHandOff = { readonly activation: CommitOrdinal } | ResumeRefused;
 
-/** A resume's answer short of an activation: the refusal its records
+/** A resume's answer short of an activation: the rejection its records
  *  decided. */
-type ResumeRefused = { readonly failed: ResumeRefusal };
+type ResumeRefused = { readonly failed: ResumeRejection };
 
-/** A resume's refusal of a run that cannot continue here. */
+/** A resume's rejection of a run that cannot continue here. */
 const REFUSED: ResumeRefused = Object.freeze({
   failed: Object.freeze({ kind: 'notResumable' }),
 });
@@ -63,18 +63,18 @@ type ResumeRunOptions = Pick<ExecuteAgentOptions, 'tools' | 'stopAfterCycle'>;
 const CHANNEL = 'ResumeRun';
 
 /** A resume that did not open: told as the opening's failure, so the
- *  run's fiber ends with nothing opened, and answered as the refusal it
+ *  run's fiber ends with nothing opened, and answered as the rejection it
  *  carries. */
 class ResumeNotOpened extends Schema.TaggedError<ResumeNotOpened>()(
   'ResumeNotOpened',
-  { failed: ResumeRefusalSchema },
+  { failed: ResumeRejectionSchema },
 ) {}
 
 /**
  * Rows that this build cannot use prevent a resume. Other failures, such
  * as a disk error, propagate to the caller.
  */
-function refusalFor<E extends Error>(
+function rejectionFor<E extends Error>(
   error: E,
   runId: RunId,
 ): Effect.Effect<ResumeRefused, E> {
@@ -96,7 +96,7 @@ const activate = (
     Effect.catchTag('ResumeNotOpened', ({ failed }) =>
       Effect.succeed<ResumeHandOff>({ failed }),
     ),
-    Effect.catch((error) => refusalFor(error, runId)),
+    Effect.catch((error) => rejectionFor(error, runId)),
   );
 
 /** Join a concurrent opening only while its activation remains current.
@@ -212,7 +212,7 @@ export function inputResumes(
     );
     if (answer && 'failed' in answer)
       yield* Effect.logWarning(
-        `Run ${id} was not resumed for its input: ${describeRefusal(answer.failed)}`,
+        `Run ${id} was not resumed for its input: ${describeRejection(answer.failed)}`,
       ).pipe(withLogChannel(CHANNEL));
   });
 

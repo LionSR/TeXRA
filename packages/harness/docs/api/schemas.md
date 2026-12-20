@@ -13,7 +13,7 @@ Browser-safe Effect Schemas, derived types, and pure read helpers for
   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
   [`sessionActivity`](#sessionactivity),
-  [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
+  [`descendantRuns`](#descendantruns), [`runActionRejection`](#runactionrejection)).
 - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema),
@@ -483,12 +483,12 @@ function descendantRuns(
 ): ReadonlyMap<RunId, RunView>
 ```
 
-## describeRefusal
+## describeRejection
 
 The reason a message or resume was refused, shared by hosts and tools.
 
 ```ts
-function describeRefusal(reason: ResumeRefusal): string
+function describeRejection(reason: ResumeRejection): string
 ```
 
 ## DETAIL_SEPARATOR
@@ -1911,12 +1911,12 @@ The limit that ended a response early: the model's output budget
 type ResponseCut = typeof ResponseCutSchema.Type;
 ```
 
-## ResumeRefusal
+## ResumeRejection
 
-One reason a resume is refused ({@link ResumeRefusalSchema}).
+One reason a resume is refused ({@link ResumeRejectionSchema}).
 
 ```ts
-type ResumeRefusal = typeof ResumeRefusalSchema.Type;
+type ResumeRejection = typeof ResumeRejectionSchema.Type;
 ```
 
 ## rollupOf
@@ -1977,12 +1977,12 @@ Something a person may do to a run, which its view lists.
 type RunAction = typeof RunActionSchema.Type;
 ```
 
-## runActionRefusal
+## runActionRejection
 
-Why a run no longer takes `action`: the refusal every handler words.
+Why a run no longer takes `action`: the rejection every handler words.
 
 ```ts
-function runActionRefusal(
+function runActionRejection(
   run: Pick<RunView, 'holder' | 'label'>,
   action: RunAction,
 ): string
