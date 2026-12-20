@@ -42,6 +42,13 @@ export const NAMED_KINDS = Object.freeze({
   module: 'script modules',
 } as const);
 
+/** How `provides` names the contribution `name` of the named kind `word`,
+ *  the one spelling a header, the loader and the review share. */
+export const namedContribution = (
+  word: keyof typeof NAMED_KINDS,
+  name: string,
+): string => `${word}:${name}`;
+
 /** The kinds a plugin has one of or none, each named in `provides` by its
  *  word, the plugin's field of that name: the word, and what a review says
  *  of it. */
@@ -54,13 +61,18 @@ export const SINGLE_KINDS = Object.freeze({
 /** How `provides` names each kind, as a message or a description lists
  *  them. */
 const PROVIDES_WORDS: readonly string[] = Object.freeze([
-  ...Struct.keys(NAMED_KINDS).map((word) => `${word}:<name>`),
+  ...Struct.keys(NAMED_KINDS).map((word) => namedContribution(word, '<name>')),
   ...Struct.keys(SINGLE_KINDS),
 ]);
 
 /** One contribution `provides` may name. */
 const CONTRIBUTION = new RegExp(
-  `^(?:(?:${Struct.keys(NAMED_KINDS).join('|')}):[A-Za-z0-9_-]+|${Struct.keys(SINGLE_KINDS).join('|')})$`,
+  `^(?:${[
+    ...Struct.keys(NAMED_KINDS).map((word) =>
+      namedContribution(word, '[A-Za-z0-9_-]+'),
+    ),
+    ...Struct.keys(SINGLE_KINDS),
+  ].join('|')})$`,
 );
 
 /**
@@ -69,11 +81,14 @@ const CONTRIBUTION = new RegExp(
  * it has of the single kinds.
  */
 export const describeProvides = (provides: readonly string[]): string => {
-  const named = Object.entries(NAMED_KINDS).flatMap(([word, label]) => {
+  const named = Struct.keys(NAMED_KINDS).flatMap((word) => {
+    const prefix = namedContribution(word, '');
     const names = provides.flatMap((item) =>
-      item.startsWith(`${word}:`) ? [item.slice(word.length + 1)] : [],
+      item.startsWith(prefix) ? [item.slice(prefix.length)] : [],
     );
-    return names.length === 0 ? [] : [`${label} ${names.join(', ')}`];
+    return names.length === 0
+      ? []
+      : [`${NAMED_KINDS[word]} ${names.join(', ')}`];
   });
   const single = Object.entries(SINGLE_KINDS).flatMap(([word, says]) =>
     provides.includes(word) ? [says] : [],
