@@ -113,7 +113,7 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
     const result = resultById.get(plugin.id);
     if (result === undefined) continue;
     const { status, statusLabel, statusDetail } = result;
-    const { actions, configNotes, authNote } = card.setup ?? { actions: [] };
+    const { actions, configNotes } = card.setup ?? { actions: [] };
     externalItems.push({
       ...shown,
       setup: {
@@ -127,7 +127,6 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
         ),
         configNotes,
         statusDetail,
-        authNote,
       },
       switch:
         plugin.toggle === undefined

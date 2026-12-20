@@ -1,4 +1,5 @@
-/** The Wolfram plugin: a probe and a card; agents run `wolframscript` in `bash`. */
+/** The Wolfram plugin: a probe and a card; agents run `wolframscript` in `bash`.
+ *  The settings switch starts on. Off, the assistant is not told to run it. */
 
 // Third-party imports
 import { Effect } from 'effect';
@@ -10,6 +11,7 @@ import { probeCommand } from '@texra/utils/system/toolChecks';
 
 export const wolfram: TexraPlugin = texraPlugin({
   id: 'wolfram',
+  toggle: 'on',
   prompt: ({ offered }) =>
     offered.includes('bash')
       ? "Run Wolfram Language through bash with `wolframscript -code '...'` or `wolframscript -file script.wl`. Each run starts a fresh session."

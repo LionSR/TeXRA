@@ -16,6 +16,7 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports - shared styles
+import '@ui/progress/components/ProjectImage';
 import '@ui/wa/CopyButton';
 import { designTokens } from '@ui/styles';
 import {
@@ -97,6 +98,27 @@ export class UserMessage extends LitElement {
         display: var(--texra-fork-from-here, inline-flex);
       }
 
+      .user-message-media {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--wa-space-xs);
+        margin-bottom: var(--wa-space-xs);
+      }
+
+      .user-message-media project-image {
+        display: block;
+      }
+
+      .user-message-media img {
+        display: block;
+        width: auto;
+        height: 3lh;
+        max-width: min(240px, 100%);
+        object-fit: cover;
+        border-radius: var(--wa-border-radius-m);
+        cursor: pointer;
+      }
+
       .user-message-content {
         color: var(--wa-color-text-normal);
         ${preservedTextDeclarations}
@@ -161,6 +183,9 @@ export class UserMessage extends LitElement {
     const { row } = this;
     const text = row.text.full;
     const isStructuredDelivery = row.scriptDelivery === true;
+    const images = row.media?.filter((media) =>
+      media.mimeType.startsWith('image/'),
+    );
 
     const folds = !isStructuredDelivery && isLong(text);
     const folded = folds && !this.expanded;
@@ -173,6 +198,16 @@ export class UserMessage extends LitElement {
         })}
       >
         <div class="user-message-bubble" role="group" aria-label="User message">
+          ${
+            images?.length
+              ? html`<div class="user-message-media">
+                  ${images.map(
+                    (media) =>
+                      html`<project-image .media=${media}></project-image>`,
+                  )}
+                </div>`
+              : nothing
+          }
           ${
             isStructuredDelivery
               ? html`<div

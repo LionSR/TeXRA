@@ -5,12 +5,7 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { apiKey, apiKeyEnvName, apiKeySecretName, envVar } from '@texra-ai/llm';
-import {
-  definePlugin,
-  Secrets,
-  withLogChannel,
-} from '@texra-ai/worldline/plugins';
+import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   installCommandLines,
@@ -19,6 +14,7 @@ import {
   type InstallCommands,
 } from './availabilityProbes';
 import { claudeCodeCli } from './claudeAgent';
+import { claudeAccountLine } from './cliAccounts';
 import {
   findClaudeBinaryPath,
   importClaudeAgentSdk,
@@ -27,8 +23,6 @@ import { CliBinaries, cliBinariesLayer } from './vendorPackages';
 import type { TexraPlugin } from '../registry';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
-
-const anthropicApiKeyEnv = apiKeyEnvName('anthropic');
 
 /** A global npm install leaves Windows only shims TeXRA cannot spawn, so
  *  Windows gets winget's native binary. */
@@ -45,8 +39,6 @@ export const claudeAgent: TexraPlugin = texraPlugin({
     // The binary found, kept while the plugin is on.
     processLayer: cliBinariesLayer,
     availability: {
-      // The status detail says where the Anthropic key comes from.
-      reprobeOnSecrets: [apiKeySecretName('anthropic')],
       check: Effect.fn('claudeAgent.availability')(function* () {
         const status = yield* probeSdkBinaryStatus({
           importSdk: importClaudeAgentSdk,
@@ -57,42 +49,9 @@ export const claudeAgent: TexraPlugin = texraPlugin({
         });
         if (!status.ok)
           return { available: false, statusDetail: status.message };
-        // A secret store that will not answer is not the same fact as an
-        // unset key. An environment key is still known (the launch uses it
-        // first); without one the origin is unknown, and the detail says why.
-        const key = yield* apiKey(yield* Secrets, 'anthropic').pipe(
-          Effect.map(({ origin }) => ({ origin, failure: null })),
-          Effect.catchTag('SecretsFailed', (failure) =>
-            Effect.logWarning(
-              `Reading the Anthropic API key failed: ${failure.message}`,
-            ).pipe(
-              withLogChannel('claudeAgentPlugin'),
-              Effect.annotateLogs({ data: failure }),
-              Effect.andThen(envVar(anthropicApiKeyEnv)),
-              Effect.map((env) => ({
-                origin: env ? ('env' as const) : ('unknown' as const),
-                failure: failure.message,
-              })),
-            ),
-          ),
-        );
-        const hasOauthToken =
-          (yield* envVar('CLAUDE_CODE_OAUTH_TOKEN')) !== undefined;
-        const authBits: string[] = [];
-        if (key.origin === 'secret')
-          authBits.push(`${anthropicApiKeyEnv} (TeXRA Settings)`);
-        if (key.origin === 'env')
-          authBits.push(`${anthropicApiKeyEnv} (environment)`);
-        if (hasOauthToken) authBits.push('CLAUDE_CODE_OAUTH_TOKEN');
-        let authNote =
-          authBits.length > 0
-            ? `Auth detected: ${authBits.join(', ')}.`
-            : 'No ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN detected: the CLI will use whatever `claude login` session you have.';
-        if (key.failure !== null)
-          authNote = `${authBits.length > 0 ? authNote : 'No CLAUDE_CODE_OAUTH_TOKEN detected.'} The ${anthropicApiKeyEnv} in TeXRA Settings could not be read (${key.failure}).`;
         return {
           available: true,
-          statusDetail: `Claude CLI ready. Binary: ${status.binaryPath}. ${authNote}`,
+          statusDetail: yield* claudeAccountLine(status.binaryPath),
         };
       }),
     },
@@ -126,7 +85,6 @@ export const claudeAgent: TexraPlugin = texraPlugin({
         ];
       },
       configNotes: 'Requires the native `claude` binary.',
-      authNote: 'OAuth, OAuth token, or API key',
     },
   },
 });

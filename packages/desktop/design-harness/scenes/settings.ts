@@ -162,14 +162,13 @@ const CLI_AGENTS: SettingsHostState['cliAgents'] = [
   {
     id: 'claude-code',
     name: 'Claude Code CLI',
-    detail:
-      'Claude CLI ready. Binary: /usr/local/bin/claude. No ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN detected: the CLI will use whatever `claude login` session you have.',
+    detail: 'Signed in as ada@example.com (Max 20x).',
     enabled: true,
   },
   {
     id: 'antigravity',
     name: 'Google Antigravity CLI',
-    detail: 'Antigravity CLI ready. Binary: /usr/local/bin/agy',
+    detail: 'Signed in as ada@example.com (Google OAuth).',
     enabled: false,
   },
 ];

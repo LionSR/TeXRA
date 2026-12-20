@@ -169,6 +169,11 @@ export const HostCommandSchema = Schema.Union([
       }),
     ]),
   }),
+  /** A sent message's stored media, read by content address. */
+  Schema.Struct({
+    kind: Schema.Literal('readMedia'),
+    media: StoredMediaSchema,
+  }),
   /** A tool-edit prompt's verbs over the preview the host staged: the
    *  approval applies the proposed file as the user left it, so the host
    *  reads the edit back and sends the `request.decide` itself; the others

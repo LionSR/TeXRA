@@ -313,6 +313,14 @@ export class RunTab extends LitElement {
                     ></span>`
                   : nothing
               }
+              ${
+                mark
+                  ? iconGlyph(mark, {
+                      className: 'tab-maker',
+                      title: run.modelLabel ?? undefined,
+                    })
+                  : nothing
+              }
               <span id="run-tab-title" class="tab-title"
                 >${
                   !projectRail && run.parentId
@@ -322,14 +330,6 @@ export class RunTab extends LitElement {
                     : nothing
                 }${runTitle}</span
               >
-              ${
-                mark
-                  ? iconGlyph(mark, {
-                      className: 'tab-maker',
-                      title: run.modelLabel ?? undefined,
-                    })
-                  : nothing
-              }
               ${projectRail ? relativeTimestamp(run.lastTimestamp, this.age, 'tab-time') : nothing}
               ${
                 showRollup

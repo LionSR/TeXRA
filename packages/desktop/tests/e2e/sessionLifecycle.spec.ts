@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
@@ -381,10 +382,10 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     await expect(
       railRow(launched, runId).getByRole('button', { name: status }),
     ).toBeVisible();
-  // Each row shows whose model it runs on, where the icon set has the mark.
-  await expect(
-    railRow(launched, WAITING_RUN).locator('.tab-maker'),
-  ).toBeVisible();
+  // Each row shows whose model it runs on before its conversation summary.
+  const waiting = railRow(launched, WAITING_RUN);
+  await expect(waiting.locator('.tab-maker')).toBeVisible();
+  await expect(waiting.locator('.tab-maker + .tab-title')).toBeVisible();
   await expect(railRow(launched, ORPHAN_RUN).locator('.tab-maker')).toHaveCount(
     0,
   );
@@ -467,6 +468,64 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     inEventDatabase(fixture, copy, canonicalRows(fixture)),
   );
   expect(reloaded).toEqual(persisted);
+});
+
+test('a sent image opens from its stored bytes in a lightbox', async ({
+  profile,
+  launch,
+}) => {
+  await closeTexraApp(await launch());
+  const { fixture, storagePath } = await seedCanonicalRuns(profile);
+  const base64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZrX8AAAAASUVORK5CYII=';
+  const digest = createHash('sha256')
+    .update(JSON.stringify(base64))
+    .digest('hex');
+  await inEventDatabase(
+    fixture,
+    storagePath,
+    Effect.flatMap(fixture.Database, (db) =>
+      db.appendAll([
+        {
+          type: 'log',
+          aggregateId: WAITING_RUN,
+          level: 'info',
+          message: 'Check [Image #1]',
+          messageType: 'userMessage',
+          data: {
+            media: [
+              {
+                name: 'pasted_1700000000000_abc123.png',
+                reference: '[Image #1]',
+                mimeType: 'image/png',
+                digest,
+              },
+            ],
+          },
+          blobs: [{ digest, text: base64 }],
+        },
+      ]),
+    ),
+  );
+
+  const launched = await launch();
+  const { page } = launched;
+  await dismissOnboarding(page);
+  await railRow(launched, WAITING_RUN).locator('.tab-title').click();
+  const message = page.locator('user-message').filter({
+    hasText: 'Check [Image #1]',
+  });
+  const thumbnail = message.getByRole('img', { name: '[Image #1]' });
+  await expect(thumbnail).toHaveAttribute(
+    'src',
+    `data:image/png;base64,${base64}`,
+  );
+  await thumbnail.click();
+  await expect(message.locator('wa-lightbox')).toHaveAttribute('open', '');
+  await page.screenshot({
+    path: test.info().outputPath('sent-image-lightbox.png'),
+    animations: 'disabled',
+  });
 });
 
 test('a fork omits the plan when its latest version is unreadable', async ({
@@ -688,10 +747,10 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
   ]);
   const centerX = centers.map((found) => found.x + found.width / 2);
   expect(Math.max(...centerX) - Math.min(...centerX)).toBeLessThan(1);
-  // A task's title starts where its project's name does.
-  const titleBox = await box(row.locator('.tab-title'));
+  // A task's provider icon starts where its project's name does.
+  const makerBox = await box(row.locator('.tab-maker'));
   const nameBox = await box(page.locator('.shell-project-name').first());
-  expect(Math.abs(titleBox.x - nameBox.x)).toBeLessThan(1);
+  expect(Math.abs(makerBox.x - nameBox.x)).toBeLessThan(1);
   await currentLaunch.page.screenshot({
     path: test.info().outputPath('rail-row-hover.png'),
     animations: 'disabled',

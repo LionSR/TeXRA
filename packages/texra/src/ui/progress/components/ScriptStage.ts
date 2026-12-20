@@ -76,7 +76,7 @@ const scriptStageStyles = css`
     align-items: center;
     gap: var(--wa-space-xs);
     width: 100%;
-    min-height: 28px;
+    min-height: var(--height-control-compact);
     min-width: 0;
     padding: 0 var(--wa-space-2xs);
     border-radius: var(--border-radius);
@@ -114,7 +114,7 @@ const scriptStageStyles = css`
 
   .row-label {
     flex: 0 1 auto;
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-normal);
     ${truncateDeclarations}
   }
 

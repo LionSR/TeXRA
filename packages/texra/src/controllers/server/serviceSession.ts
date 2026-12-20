@@ -299,6 +299,8 @@ export function serviceHistory(
           client['records.readMessages']({ workspace, run, query }),
         ),
     },
+    readMedia: (media) =>
+      read((client) => client['session.readMedia']({ workspace, media })),
     listRuns: (query = {}) =>
       read((client) => client['session.listRuns']({ workspace, query })),
     deleteRuns: (target) =>
