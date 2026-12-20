@@ -1126,11 +1126,6 @@ red-flags 的顺序（`2026-11-07-red-flags-round-2-and-order.md` lane 5 的第
 5 条）把 M4、M9、H9 放在顺序之外，"等负责人回到 #14773"。负责人
 2026-11-14 回来了，改写后的设计对这三条的影响不一样：
 
-- **M9**（catalog follower 的三个订阅和一个 readiness `Deferred`）由第 5
-  期取代，不单独排。三个订阅里，custom agent 目录和 active team 的两个随
-  它们的 key 一起删。第三个（停用的工具、安装的插件）只在"负责人问题"1
-  的答案是"插件带的 agent 留作子运行"时才留，那时它就是 M9 要的那一个
-  feed，`Deferred` 在同一期换掉。
 - **M4**（plan 工具从自己过去的 tool result 里找它启动的 goal）不被取
   代。本提案不动 goal：`builtIn:goal`、`launchBackgroundScript` 和
   `kind: 'background'` 都原样，第 1 期只换了 `recipe` 那一个成员。建议它回
