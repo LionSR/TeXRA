@@ -684,7 +684,7 @@ folded kind has one handler in a table keyed by row type: the state it requires
 requires an opened run refuses a row before the opening `run.position`
 (`shared/session/runState.ts#applyRow`). A row of any other kind is refused: its reader selects the kinds the fold reads
 (`shared/session/runState.ts#RUN_STATE_ROW_TYPES`, `#isRunStateRow`), so no
-display row reaches it. A refusal is a typed `RunHistoryInconsistent` whose
+display row reaches it. A rejection is a typed `RunHistoryInconsistent` whose
 `detail` says what broke; only a delivery its results do not match is marked
 (`mismatchedDelivery`), the one case a writer reads
 (`shared/session/runState.ts#RunHistoryInconsistent`). The fold never defaults a
@@ -901,13 +901,13 @@ previous process left waiting went with it: nothing of it is stored, so
 there is nothing to cancel, and the call that asked asks again only if it
 runs again (section 8.3).
 
-### 7.3 Refusals
+### 7.3 Rejections
 
 A write to a closed aggregate gets a `RunHistoryRefused` from the
 run's next append, with nothing written
 (`agent/runtime/makeRunHistory.ts#notOwner`,
 `shared/session/runHistory.ts#runWriteError`). A tool call that meets a storage
-refusal fails the dispatch instead of settling
+rejection fails the dispatch instead of settling
 (`agent/runtime/loop/toolCall.ts#readCause`). A request on a
 run a launch here holds that would need the run stopped first is refused as
 `RunActive` (`agent/runtime/runRegistry.ts#remove`).
@@ -921,7 +921,8 @@ visits the children separately only when the parent could not be removed.
 
 The request kinds are a closed set the harness declares
 (`shared/schemas/request.ts#RequestPayloadSchema`), each with the answers it
-takes besides the three refusals (`shared/schemas/request.ts#REQUEST_ANSWERS`):
+takes besides the two declines, `reject` and `deny`
+(`shared/schemas/request.ts#REQUEST_ANSWERS`):
 
 | Kind           | Asks                                    | Answered with                 |
 | -------------- | --------------------------------------- | ----------------------------- |

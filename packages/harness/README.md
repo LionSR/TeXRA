@@ -224,7 +224,7 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   runs within a budget and logs any still live; releasing the layer closes all
   sessions. `RunEnd` is
   `{ outcome, usage?, output: { response, files, structured? }, error? }`
-  (`runEndErrorMessage` formats errors). Pre-entry refusals fail with
+  (`runEndErrorMessage` formats errors). Pre-entry rejections fail with
   `LaunchRefused`, `ToolsRefused`, or `RunFailure`; `resume` fails with
   `ResumeRefused` (`finished`, `unusableCheckpoint`, `pluginUnavailable`,
   `notResumable`).

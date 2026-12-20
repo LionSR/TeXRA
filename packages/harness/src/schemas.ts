@@ -86,7 +86,7 @@ export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 // What a session store's reads answer with: a CLI input-history row, the
-// refusal of a closed aggregate, and the notice of a store moved aside on
+// rejection of a closed aggregate, and the notice of a store moved aside on
 // open.
 export type {
   DatabaseAggregateClosed,

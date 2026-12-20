@@ -252,7 +252,7 @@ export function taskNotFoundText(
 /**
  * The saved setup a resume of `id` continues under (`readRelaunchSetup`).
  * A run the project's store does not list is not found, as `texra history
- * show` says; one it cannot relaunch is a usage refusal that says how to
+ * show` says; one it cannot relaunch is a usage error that says how to
  * inspect it.
  */
 export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (

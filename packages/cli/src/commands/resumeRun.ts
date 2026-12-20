@@ -33,7 +33,7 @@ function loadFailureMessage(id: RunId, error: unknown): string {
   return `Could not load session ${id}: ${toErrorMessage(error)}`;
 }
 
-/** Report a failed resume step: a usage refusal names itself, any other
+/** Report a failed resume step: a usage error names itself, any other
  *  failure reads as a session that could not load. */
 function resumeFailureExit(id: RunId, error: unknown): number {
   if (error instanceof CliUsageError) {
