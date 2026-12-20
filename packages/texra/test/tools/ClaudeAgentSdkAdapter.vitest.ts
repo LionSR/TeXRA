@@ -266,28 +266,50 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
     );
 
     // A turn billed to a claude.ai plan names the window its request
-    // counted against. The plugin keeps it, and `resources` states it.
+    // counted against. The plugin keeps it, and `resources` states it. The
+    // event does not say whose window it is, so what is kept must be the
+    // windows of the account the latest turn was signed in to, alone:
+    // - a second window of the same account joins the first;
+    // - another account's window replaces the earlier account's windows,
+    //   not only the one of the same name;
+    // - an account that named no window answers with none.
     it.effect.skipIf(process.platform === 'win32')(
       'reports the quota Claude Code states for its own account',
       () =>
         Effect.gen(function* () {
           const binary = (yield* FakeHost).path('claude');
           const sessionId = '50000000-0000-4000-8000-000000000005';
+          // What the CLI's next start answers: who is signed in, and the
+          // window its turn names.
+          const signedIn = (
+            name: string,
+            window?: { rateLimitType: string; utilization: number },
+          ) =>
+            writeFileSync(
+              `${binary}.turn`,
+              JSON.stringify({
+                account: {
+                  email: `${name}@example.com`,
+                  organization: `Organization ${name}`,
+                },
+                window,
+              }),
+            );
           writeFileSync(
             binary,
             `#!/usr/bin/env node
+const turn = JSON.parse(require('node:fs').readFileSync(__filename + '.turn', 'utf8'));
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-  const { type, request_id } = JSON.parse(line);
+  const { type, request_id, request } = JSON.parse(line);
   if (type === 'control_request') console.log(JSON.stringify({
-    type: 'control_response', response: { subtype: 'success', request_id, response: {} }
+    type: 'control_response', response: { subtype: 'success', request_id,
+      response: request.subtype === 'initialize' ? { account: turn.account } : {} }
   }));
   if (type !== 'user') return;
-  console.log(JSON.stringify({
+  if (turn.window) console.log(JSON.stringify({
     type: 'rate_limit_event', uuid: '60000000-0000-4000-8000-000000000006',
     session_id: '${sessionId}',
-    rate_limit_info: {
-      status: 'allowed', rateLimitType: 'five_hour', utilization: 0.42, resetsAt: 4102488000
-    }
+    rate_limit_info: { status: 'allowed', resetsAt: 4102488000, ...turn.window }
   }));
   console.log(JSON.stringify({
     type: 'result', subtype: 'success', is_error: false, session_id: '${sessionId}',
@@ -306,28 +328,54 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
               ({ definition }) => definition.name === 'resources',
             );
             assert(resources);
-            const run = yield* session.start({
-              externalAgent: 'claude_code',
-              system: '',
-              model: 'anthropic/claude-sonnet-5-5',
-              instruction: 'Fix the proof.',
+            // One turn, then what `resources` says of the agent's account.
+            const afterTurn = Effect.fnUntraced(function* () {
+              const run = yield* session.start({
+                externalAgent: 'claude_code',
+                system: '',
+                model: 'anthropic/claude-sonnet-5-5',
+                instruction: 'Fix the proof.',
+              });
+              expect(yield* run.result).toMatchObject({ outcome: 'completed' });
+              const answer = yield* callTool(resources, {}).pipe(
+                Effect.provide(
+                  nativeToolTestLayer({
+                    roots: session.roots,
+                    run: {
+                      runId: run.runId,
+                      session: yield* sessionHandleOf(session),
+                    },
+                  }),
+                ),
+              );
+              assert(answer.status === 'executed');
+              assert(answer.output !== undefined);
+              const line = answer.output
+                .split('\n')
+                .find((text) => text.startsWith('- claude_code: '));
+              assert(line !== undefined);
+              return line;
             });
-            expect(yield* run.result).toMatchObject({ outcome: 'completed' });
-            const answer = yield* callTool(resources, {}).pipe(
-              Effect.provide(
-                nativeToolTestLayer({
-                  roots: session.roots,
-                  run: {
-                    runId: run.runId,
-                    session: yield* sessionHandleOf(session),
-                  },
-                }),
-              ),
-            );
+
+            signedIn('a', { rateLimitType: 'five_hour', utilization: 0.42 });
             // Noon UTC on the first of January is in 2100 in every zone.
-            assert(answer.status === 'executed');
-            expect(answer.output).toContain(
+            expect(yield* afterTurn()).toContain(
               '- claude_code: five_hour 58% left, resets 2100-',
+            );
+
+            signedIn('a', { rateLimitType: 'seven_day', utilization: 0.2 });
+            const both = yield* afterTurn();
+            expect(both).toContain('five_hour 58% left');
+            expect(both).toContain('seven_day 80% left');
+
+            signedIn('b', { rateLimitType: 'seven_day', utilization: 0.1 });
+            const switched = yield* afterTurn();
+            expect(switched).toContain('seven_day 90% left');
+            expect(switched).not.toContain('five_hour');
+
+            signedIn('c');
+            expect(yield* afterTurn()).toBe(
+              '- claude_code: Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none that still holds for the account its latest turn was signed in to.',
             );
           }).pipe(
             Effect.scoped,

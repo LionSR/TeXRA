@@ -18,6 +18,9 @@
  * Requires the native `claude` CLI, checked in claudeAgentPlugin.ts.
  */
 
+// Node imports
+import { createHash } from 'node:crypto';
+
 // Third-party imports
 import {
   Clock,
@@ -88,9 +91,11 @@ import {
 
 // Third-party type imports (import/order places these after local imports)
 import type {
+  AccountInfo,
   EffortLevel,
   Options as ClaudeAgentSdkOptions,
   PermissionMode,
+  Query,
   SDKAssistantMessage,
   SDKMessage,
   SDKRateLimitInfo,
@@ -478,19 +483,76 @@ const readSuggestion = (text: string): string | undefined => {
   return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
 };
 
+/** The plan windows Claude Code has named for one account, by window name,
+ *  each with when it was named. */
+type AccountWindows = Map<
+  string,
+  { readonly at: number; readonly window: PlanUsageWindow }
+>;
+
 /**
- * What Claude Code has said of its own account's plan windows in this
- * process, by window name. A turn billed to a claude.ai plan names one
- * window whenever that window's standing changes (`rate_limit_event`); a
- * turn billed to an API key names none. Kept while the plugin's process
- * layer is up.
+ * What Claude Code has said in this process of the plan windows of the
+ * account its latest turn was signed in to. A turn billed to a claude.ai
+ * plan names one window whenever that window's standing changes
+ * (`rate_limit_event`); a turn billed to an API key names none. An event
+ * does not say whose window it is, so a turn says who it is signed in as
+ * when it starts, and its windows are kept with that account's alone. Kept
+ * while the plugin's process layer is up.
  */
 export class ClaudeAccountLimits extends Context.Service<
   ClaudeAccountLimits,
-  Map<string, { readonly at: number; readonly window: PlanUsageWindow }>
+  {
+    /** Where a turn that starts signed in as `account` keeps the windows it
+     *  is told: the latest turn's set when that turn was signed in to the
+     *  same account, and otherwise a new empty one, which becomes the
+     *  latest. A turn that cannot say who it is (`undefined`) always starts
+     *  a new one: nothing says an earlier turn's windows are its account's.
+     *  A turn still running on the account before keeps its own set. */
+    readonly startTurn: (account: string | undefined) => AccountWindows;
+    /** The windows of the account the latest turn was signed in to. */
+    readonly latest: () => AccountWindows | undefined;
+  }
 >()('@texra-ai/texra/tools/agentCli/ClaudeAccountLimits') {
-  static readonly layer = Layer.sync(ClaudeAccountLimits, () => new Map());
+  static readonly layer = Layer.sync(ClaudeAccountLimits, () => {
+    let latest:
+      | {
+          readonly account: string | undefined;
+          readonly windows: AccountWindows;
+        }
+      | undefined;
+    return {
+      startTurn: (account) => {
+        if (account === undefined || latest?.account !== account)
+          latest = { account, windows: new Map() };
+        return latest.windows;
+      },
+      latest: () => latest?.windows,
+    };
+  });
 }
+
+/**
+ * Who a turn's CLI is signed in as, from its answer at startup: a digest
+ * of the address and organization it names, so the account can be told
+ * from another without being kept or shown. Undefined when the CLI names
+ * neither, or does not answer: the stream then fails with the cause.
+ */
+const signedInAccount = (running: Query) =>
+  Effect.tryPromise({
+    try: () => running.initializationResult(),
+    catch: asToolError,
+  }).pipe(
+    Effect.map((started) => {
+      // A CLI signed in with an API key names no account.
+      const account: AccountInfo | undefined = started.account;
+      return account?.email === undefined && account?.organization === undefined
+        ? undefined
+        : createHash('sha256')
+            .update(JSON.stringify([account.email, account.organization]))
+            .digest('hex');
+    }),
+    Effect.catch(() => Effect.undefined),
+  );
 
 /** The window a `rate_limit_event` names. The stream states the share used
  *  as a fraction and the reset in epoch seconds; a refused request has used
@@ -510,18 +572,22 @@ const limitWindow = ({
   };
 };
 
-/** The windows Claude Code has named that have not reset since, as of the
- *  least recent of them. */
+/** The windows Claude Code has named for the account its latest turn was
+ *  signed in to that have not reset since, as of the least recent of
+ *  them. The CLI is not asked: an account it was switched to since that
+ *  turn shows at its next one. */
 const accountQuota = Effect.gen(function* () {
-  const limits = yield* ClaudeAccountLimits;
+  const windows = (yield* ClaudeAccountLimits).latest();
   const now = yield* Clock.currentTimeMillis;
-  const current = [...limits.values()].filter(
+  const current = [...(windows?.values() ?? [])].filter(
     ({ window }) => window.resetAt === undefined || window.resetAt > now,
   );
   return current.length === 0
     ? {
         unknown:
-          'Claude Code names a plan window during a turn billed to a claude.ai plan, and no such turn has run since TeXRA started.',
+          windows === undefined
+            ? 'Claude Code names a plan window during a turn billed to a claude.ai plan, and no turn has run since TeXRA started.'
+            : 'Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none that still holds for the account its latest turn was signed in to.',
       }
     : {
         at: Math.min(...current.map(({ at }) => at)),
@@ -562,7 +628,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   // or throw on process exit after reporting the session and its charges.
   let result: AgentCliTurn | undefined;
 
-  const progress = (raw: Exclude<SDKMessage, SDKResultMessage>): void => {
+  const progress = (
+    raw: Exclude<SDKMessage, SDKResultMessage>,
+    windows: AccountWindows,
+  ): void => {
     switch (raw.type) {
       case 'assistant':
         handleAssistantBlocks(raw.message.content, logger, turn);
@@ -579,7 +648,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       case 'rate_limit_event': {
         const window = limitWindow(raw.rate_limit_info);
         if (window !== undefined)
-          limits.set(window.name, {
+          windows.set(window.name, {
             at: clock.currentTimeMillisUnsafe(),
             window,
           });
@@ -716,11 +785,21 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   const stream = yield* Effect.acquireUseRelease(
     Effect.try({ try: () => query({ prompt, options }), catch: asToolError }),
     (running) =>
-      Stream.runForEach(Stream.fromAsyncIterable(running, asToolError), (raw) =>
-        raw.type === 'result'
-          ? record(raw)
-          : Effect.try({ try: () => progress(raw), catch: asToolError }),
-      ),
+      Effect.gen(function* () {
+        // Before the first message, so a window is never kept for an
+        // account other than the one the turn runs on.
+        const windows = limits.startTurn(yield* signedInAccount(running));
+        yield* Stream.runForEach(
+          Stream.fromAsyncIterable(running, asToolError),
+          (raw) =>
+            raw.type === 'result'
+              ? record(raw)
+              : Effect.try({
+                  try: () => progress(raw, windows),
+                  catch: asToolError,
+                }),
+        );
+      }),
     // Ending iteration alone does not stop a running CLI and its MCP
     // servers. On normal completion let it finish writing its session.
     (running, exit) =>
