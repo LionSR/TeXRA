@@ -99,7 +99,7 @@ export function dockGroupActions(
       renderActionMenu({
         trigger: {
           id: `dock-pane-actions-${group.id}`,
-          icon: 'plus',
+          icon: ACTION_ICON.more,
           label: 'Pane actions',
           size: 'm',
         },
