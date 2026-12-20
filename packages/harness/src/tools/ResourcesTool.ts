@@ -87,6 +87,7 @@ const ResourcesReturnsSchema = Schema.Struct({
         quota: Schema.Struct({
           asOf: Schema.optionalKey(Schema.String),
           windows: Schema.optionalKey(Schema.Array(WindowSchema)),
+          sameAccountAs: Schema.optionalKey(Schema.String),
           unknown: Schema.optionalKey(Schema.String),
         }),
       }),
@@ -279,10 +280,18 @@ const agentsNow = Effect.fn('resources.agents')(function* () {
         ];
       const asOf = formatLocalTime(known.at);
       const windows = known.windows.map(windowOf);
+      const { plan } = known;
       return [
         {
-          agent: { agent: name, quota: { asOf, windows } },
-          text: `${windowsText(windows)}; from its own account as of ${asOf}`,
+          agent: {
+            agent: name,
+            quota: {
+              asOf,
+              windows,
+              ...(plan !== undefined && { sameAccountAs: plan }),
+            },
+          },
+          text: `${windowsText(windows)}; from its own account${plan === undefined ? '' : `, the one ${plan} bills (one quota for both)`} as of ${asOf}`,
         },
       ];
     }),
@@ -412,7 +421,7 @@ It answers:
 - \`now\`: the current time in this machine's zone: ISO 8601 with its UTC offset, then the zone's name in brackets. Every time in the answer is written the same way.
 - \`models\`: the models a run can use now, each with \`billing\` (the subscription plan its next request is paid by, or \`api-key:<provider>\`) and its listed prices in US dollars per million tokens (input, cached input, output; \`aboveInputTokens\` when a longer prompt is billed at other rates). A request paid by a plan costs nothing per token; the listed prices are what the provider's API key is billed.
 - \`plans\`: each subscription plan, whether it carries requests now (\`on\`), and what is known of its quota: each window's share remaining and when it resets, with \`asOf\`, when that was learned and from which \`source\`. A plan's quota endpoint is asked at most every 30 seconds; a plan whose replies state its quota is known only as of its last reply, which may be long ago. \`failed\` names why a quota read gave nothing; \`unknown\` says why nothing is known.
-- \`agents\`: each coding agent that is on and reports the quota of the account it signs in with (not a plan above): each window's share remaining and when it resets, as of \`asOf\`, or \`unknown\` with why nothing is known. An agent's CLI is asked at most once a minute. An agent that reports none is not listed.
+- \`agents\`: each coding agent that is on and reports the quota of the account it signs in with: each window's share remaining and when it resets, as of \`asOf\`, or \`unknown\` with why nothing is known. \`sameAccountAs\` names the plan above that bills the same account: the agent and the plan draw on one quota, not two. An agent's CLI is asked at most once a minute. An agent that reports none is not listed.
 - \`spend\`: what this run has spent in US dollars (\`runUsd\`), and with every run it started (\`treeUsd\`), and \`caps\`: each spend cap this run or a run it belongs to was started with; that run and the runs it started are stopped once their spend reaches \`maxCostUsd\`.
 
 A field that could not be read is replaced by one that says why (\`modelsUnknown\`, \`plansUnknown\`, \`agentsUnknown\`).`,

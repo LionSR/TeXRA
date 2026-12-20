@@ -53,11 +53,17 @@ plugin is written with. The built-in plugins are
 
 An external agent's account quota: the windows its account is metered
 by and when the least recent of them was learned, in epoch
-milliseconds; or why nothing is known.
+milliseconds, with the subscription plan that bills the same account
+when there is one (the two then draw on one quota); or why nothing is
+known.
 
 ```ts
 type AgentQuota =
-  | { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+  | {
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+      readonly plan?: PlanRoute;
+    }
   | { readonly unknown: string };
 ```
 

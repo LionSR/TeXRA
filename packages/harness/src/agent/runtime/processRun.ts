@@ -21,6 +21,7 @@
  * what was queued, on the thread its last report names.
  */
 import { Effect, Exit, type Schema } from 'effect';
+import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
@@ -158,9 +159,15 @@ export interface ExternalAgent<R = never> {
 
 /** An external agent's account quota: the windows its account is metered
  *  by and when the least recent of them was learned, in epoch
- *  milliseconds; or why nothing is known. */
+ *  milliseconds, with the subscription plan that bills the same account
+ *  when there is one (the two then draw on one quota); or why nothing is
+ *  known. */
 export type AgentQuota =
-  | { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+  | {
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+      readonly plan?: PlanRoute;
+    }
   | { readonly unknown: string };
 
 /** What a process run's opening answers: its trace and its turn. */

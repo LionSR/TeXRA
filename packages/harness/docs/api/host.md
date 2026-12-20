@@ -483,12 +483,17 @@ interface PlanQuotasShape {
   >;
   /** The limits of the account the Codex CLI at `binary` is signed in to,
    *  as it answered within the last minute, with when; readers that ask
-   *  meanwhile share one answer. Undefined when it is signed out, names no
-   *  window, cannot start or does not answer in time. */
-  readonly codexCli: (
-    binary: string,
-  ) => Effect.Effect<
-    | { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+   *  meanwhile share one answer. When that is the account a plan bills now,
+   *  `plan` names the plan and the reading is the account's latest, a later
+   *  reply's included: the two draw on one quota. Undefined when the CLI is
+   *  signed out, names no window, cannot start or does not answer in
+   *  time. */
+  readonly codexCli: (binary: string) => Effect.Effect<
+    | {
+        readonly at: number;
+        readonly windows: readonly PlanUsageWindow[];
+        readonly plan?: ReplyPlanRoute;
+      }
     | undefined,
     never,
     SubscriptionAccounts
