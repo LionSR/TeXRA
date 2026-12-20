@@ -277,8 +277,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       // every token its input left of the window, with no room for
       // tokenization differences, so the provider could refuse it.
       // A child routed its requests to a different cache than its parent.
-      // Its summary also dropped the key.
-      it.effect('a child keeps its cache key and summary budget', () =>
+      // Its summary also dropped the key and rewrote the cached prefix.
+      it.effect('a child keeps its prefix and summary budget', () =>
         Effect.gen(function* () {
           const session = yield* quietSession();
           const parentId = generateRunId();
@@ -353,6 +353,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect(previous.cacheKey).toBe(parentId);
           expect(summary.cacheKey).toBe(parentId);
           expect(summary.continuation).toBeUndefined();
+          expect(summary.system).toBe(previous.system);
+          expect(summary.tools).toEqual(previous.tools);
+          // The first six exchanges precede the two left in the tail.
+          expect(summary.messages.slice(0, 13)).toEqual(
+            previous.messages.slice(0, 13),
+          );
           const limit = summary.maxOutputTokens;
           assert(limit != null);
           expect(limit + inputTokens).toBeLessThan(200_000);
