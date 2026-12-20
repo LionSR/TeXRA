@@ -26,6 +26,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **The setup script function `unset_api_key` is gone.** Remove a key
+  under **Settings → Models** or with **Remove API Key**, which already
+  did it.
+
 - **The Getting Started walkthrough is gone.** The VS Code walkthrough,
   **Open Getting Started Walkthrough** and the welcome page's **Open
   walkthrough** button are removed. The welcome page and **Run Setup

@@ -59,7 +59,6 @@ import {
 } from './CoordinateTool';
 import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
-import { UnsetApiKeyTool } from './setup/UnsetApiKeyTool';
 import { InvokeCommandTool } from './setup/InvokeCommandTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
 import { SendToTerminalTool } from './setup/SendToTerminalTool';
@@ -224,7 +223,7 @@ const setup = (
     id: 'setup',
     prompt: ({ offered }) =>
       offered.includes('coordinate') && offered.includes('script')
-        ? 'For TeXRA setup, call `await probe_environment()` in a script. Use `describeTool` for `read_config`, `update_config` and `unset_api_key`. Ask before changing settings, removing a key or installing dependencies. Verify changes and offer a first task in a project the user chooses.'
+        ? 'For TeXRA setup, call `await probe_environment()` in a script. Use `describeTool` for `read_config` and `update_config`. Ask before changing settings or installing dependencies. Verify changes and offer a first task in a project the user chooses.'
         : '',
     processLayer: Layer.mergeAll(
       Layer.succeed(SetupPlatform)(platform),
@@ -234,7 +233,6 @@ const setup = (
     ),
     tools: [
       ProbeEnvironmentTool,
-      UnsetApiKeyTool,
       InvokeCommandTool,
       ReadConfigTool,
       UpdateConfigTool,

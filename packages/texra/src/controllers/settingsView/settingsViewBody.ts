@@ -473,8 +473,8 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           // The re-probe's network checks never hold the
           // view's ready answer, so the host's tab reveal is not kept waiting.
           moved([]).pipe(Stream.runForEach(() => finish(toolsPage.refresh))),
-          // A provider key written by any writer (the setup agent's
-          // `unset_api_key`, another window). OAuth tokens and other
+          // A provider key written by any writer (a command, another
+          // window). OAuth tokens and other
           // secrets are not provider keys, so they change nothing here.
           followSignal('credentialChanged', ({ key }) => {
             const provider = routedApiKeyProvider(key);
