@@ -24,6 +24,7 @@ import { Clock, Effect, Result, Schema } from 'effect';
 import {
   asToolError,
   optionalInput,
+  ToolError,
   withLogChannel,
   type AgentTrace,
   type ToolEnv,
@@ -469,6 +470,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
 ) {
   const clock = yield* Clock.Clock;
   const turn = yield* AgentCliTurnRecord.make(logger, prompt);
+  let completed: AgentCliTurn | undefined;
   let active: { card: ToolCardHandle; startedAt: number } | undefined;
   const closeTurn = (state: 'completed' | 'failed', error?: string) => {
     if (!active) return;
@@ -498,7 +500,6 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
       const { events } = await thread.runStreamed(prompt, { signal });
       signal.throwIfAborted();
       const unknownItemTypes = new Set<string>();
-      let result: AgentCliTurn | undefined;
       for await (const event of events) {
         signal.throwIfAborted();
         switch (event.type) {
@@ -510,7 +511,6 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
               return failed(
                 'Codex started a new turn before finishing the previous one.',
               );
-            result = undefined;
             unknownItemTypes.clear();
             active = {
               startedAt: clock.currentTimeMillisUnsafe(),
@@ -540,7 +540,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
               );
             const usage = counts.success;
             closeTurn('completed');
-            result = turn.finish({
+            completed = turn.finish({
               usage: {
                 inputTokens: usage.input_tokens,
                 outputTokens: usage.output_tokens,
@@ -563,10 +563,23 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
         }
       }
       signal.throwIfAborted();
-      return result ?? failed('Codex ended before completing its turn.');
+      return active === undefined ? completed : undefined;
     },
     catch: asToolError,
-  }).pipe(Effect.ensuring(Effect.sync(() => closeTurn('failed'))));
+  }).pipe(
+    Effect.filterOrFail(
+      (result) => result !== undefined,
+      () => new ToolError('Codex ended before completing its turn.'),
+    ),
+    // Codex can emit thread.started before it creates a transcript. If
+    // the stream breaks, only a completed turn establishes a new ID.
+    Effect.catch((error) =>
+      completed === undefined
+        ? Effect.fail(error)
+        : Effect.succeed({ ...completed, failure: error.message }),
+    ),
+    Effect.ensuring(Effect.sync(() => closeTurn('failed'))),
+  );
 }, Effect.scoped);
 
 // ============================================================================
@@ -640,8 +653,7 @@ export const codexCli = agentCliTool({
     'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
     "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
     'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and thread_id. ' +
-    'Codex may take several turns to finish a goal. Pass thread_id on a later call to continue that thread with a follow-up instruction. ' +
+    'Codex may take several turns to finish a goal. ' +
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
   // A resumed thread keeps its stored workspace: name none, not the wrong one.

@@ -1,6 +1,7 @@
 /** Component-scoped styles for {@link ProviderKeyList}. */
 
 import { css, type CSSResult } from 'lit';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 export const providerKeyListStyles: CSSResult = css`
   .provider-name {
@@ -26,9 +27,8 @@ export const providerKeyListStyles: CSSResult = css`
   .provider-row-hint {
     margin: 0;
     padding: 0 var(--wa-space-s) var(--wa-space-xs) var(--wa-space-l);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
-    color: var(--color-text-secondary);
   }
 
   wa-button.provider-setting-link {

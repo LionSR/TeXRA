@@ -44,14 +44,7 @@ stored format, or need a decision first.
    and by its name elsewhere; the preview strips a namespace the other two
    keep. One table and one naming function would decide it, but each
    disagreement is a choice of which reading wins.
-4. **A local plugin stores its path twice.** `installedPlugins.ts`
-   (`packages/harness/src/common/plugins/installedPlugins.ts`) writes the
-   same directory as `source` and `path`, and whether a plugin is local is
-   read from whether `commit` is set. An optional `origin` record in
-   `InstalledPluginSchema`
-   (`packages/harness/src/shared/schemas/installedPlugin.ts`) would hold
-   the git fields once. It changes the stored `plugins.installed` record.
-5. **Smaller leads the scans found, not yet checked to the end.**
+4. **Smaller leads the scans found, not yet checked to the end.**
    `routeDecision.ts`
    (`packages/harness/src/agent/runtime/modelAccess/routeDecision.ts`)
    tests a plan's credential kind where it decides whether a plan is tied

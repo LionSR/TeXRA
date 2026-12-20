@@ -1,6 +1,7 @@
 // Third-party imports
 import { css } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /**
  * Base log entry styles for log lines, banners, and common elements.
@@ -181,8 +182,7 @@ export const logEntryStyles = css`
   .details-summary {
     gap: var(--wa-space-xs);
     min-width: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   .details-summary > .icon {

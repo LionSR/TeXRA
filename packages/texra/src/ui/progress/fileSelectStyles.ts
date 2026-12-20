@@ -7,6 +7,7 @@ import { css } from 'lit';
 import { compactFormControlStyles } from '@ui/styles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { buttonStyles } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /** Core file-select layout styles. */
 const fileSelectLayoutStyles = css`
@@ -54,8 +55,7 @@ const fileSelectLayoutStyles = css`
   }
 
   .file-select-count {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   .file-select-actions {
@@ -150,8 +150,7 @@ const multiFilesStyles = css`
   }
 
   .file-folder {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   .file-folder wa-icon {

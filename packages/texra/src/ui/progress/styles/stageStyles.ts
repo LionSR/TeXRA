@@ -1,6 +1,7 @@
 // Third-party imports
 import { css } from 'lit';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /**
  * Stage styles: a collapsible section, and a script stage's container.
@@ -41,8 +42,7 @@ export const stageStyles = css`
   }
 
   .stage-time {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     margin-inline-start: var(--wa-space-2xs);
   }
 

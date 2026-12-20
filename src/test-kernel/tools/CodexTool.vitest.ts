@@ -109,6 +109,32 @@ layer(texraHosted, { excludeTestServices: true })('codex tool', (it) => {
       }),
   );
 
+  // The SDK throws on a broken line. The first turn still ran, but its
+  // answer must not stand in for the one that never finished.
+  it.effect.skipIf(process.platform === 'win32')(
+    'keeps the completed thread when the next turn breaks the stream',
+    () =>
+      Effect.gen(function* () {
+        const { id, session, log } = yield* runScriptedCodex(
+          `{"type":"thread.started","thread_id":"goal-thread"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"a","type":"agent_message","text":"Working."}}
+{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":4}}
+{"type":"turn.started"}
+{"type":`,
+        );
+        const report = yield* readRunReport(yield* log.facts(id)).pipe(
+          Effect.provide(session),
+        );
+        expect(report).toContain('<codex-error ');
+        expect(report).toContain('thread-id="goal-thread"');
+        expect(report).not.toContain('Working.');
+        expect(yield* log.rows(id, ['usage'])).toMatchObject([
+          { usage: { inputTokens: 10, outputTokens: 4 } },
+        ]);
+      }),
+  );
+
   // The items Codex 0.178 added are each recorded: a warning stays a
   // warning, an interrupted call does not read as done, and a tool attempt
   // Codex only started never reads as a success.

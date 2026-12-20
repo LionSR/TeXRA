@@ -3,7 +3,10 @@
 // Third-party imports
 import { css, type CSSResult } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
-import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  fillColumnDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 export const conversationContentStyles: CSSResult = css`
@@ -151,8 +154,7 @@ export const conversationContentStyles: CSSResult = css`
     min-height: var(--height-button);
     padding: var(--wa-space-s) 0 0;
     border-top: var(--border-thin) solid var(--color-border);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   /* A fork's first line, where its own transcript begins. */
@@ -161,8 +163,7 @@ export const conversationContentStyles: CSSResult = css`
     align-items: baseline;
     gap: var(--wa-space-2xs);
     margin: var(--wa-space-xs) 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   .conversation-ended > span {

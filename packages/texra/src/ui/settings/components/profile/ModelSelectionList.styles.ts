@@ -1,17 +1,16 @@
 /** Component-scoped styles for {@link ModelSelectionList}. */
 
 import { css, type CSSResult } from 'lit';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const modelSelectionListStyles: CSSResult = css`
   /* ============================================
    * Model Selection List
    * ============================================ */
-
-  .model-selection-section {
-    margin-top: var(--wa-space-l);
-  }
 
   .provider-group-name {
     font-weight: var(--font-weight-medium);
@@ -20,8 +19,7 @@ export const modelSelectionListStyles: CSSResult = css`
   }
 
   .provider-group-count {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     white-space: nowrap;
   }
 

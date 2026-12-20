@@ -25,31 +25,12 @@ colours and borders outside `tui/ui/`, status colours not read from
    card that fits needs a rule for which metadata lines a short card
    keeps (the explanation restates the `y` and `a` hints the title row
    already shows), which changes what the card says.
-   Checked 2026-12-19, still open (entry 1 of
-   `2026-12-19-one-interaction-left-open.md`): the title row drops key
+   Checked 2026-12-19, still open: the title row drops key
    hints at narrow widths, so there the explanation is the only place
    `a` is stated.
-2. **Adjacent thoughts read as one row on the web and as several in the
-   terminal** (entry 1 of `2026-12-17-ui-left-open.md`). Neither design is
-   clearly simpler. A joined row from the projector changes the transcript
-   row model both hosts read, and the web's grouping lives in
-   `packages/texra/src/ui/progress/turnLayout.ts`, which PR #15711 holds;
-   holding a thought back in the terminal changes what the live region
-   keeps, which wants a real terminal to judge.
-   Checked 2026-12-19 and still open, for the same reasons.
 
-## Held by open PRs
+## Also open
 
-- **The model access line says "signed out"**
-  (`packages/cli/src/chat/tui/apiStatus.ts`, PR #15710), where
-  `texra auth <provider> status` and the settings row now say
-  `ACCOUNT_LIST.signInNeeded`. Once #15710 merges, the line can read the
-  same word.
-  Landed: #15710 removed the branch (no line could reach it); the lines'
-  remaining words read `PLAN_SETUP` in `copy/modelAccess.ts` since
-  2026-12-19.
 - **`/help`'s goal-mode sentence**
   (`packages/cli/src/chat/tui/commands/helpText.ts`) states what the plan
-  card's `PLAN_GOAL_COPY.cliNotice` says, in other words. The copy module,
-  `packages/texra/src/ui/copy/delegationApproval.ts`, is held by PR #15708.
-  Still held on 2026-12-19.
+  card's `PLAN_GOAL_COPY.cliNotice` says, in other words.
