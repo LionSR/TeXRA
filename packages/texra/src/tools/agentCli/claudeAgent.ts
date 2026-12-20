@@ -573,41 +573,44 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       turn.answer(raw.result);
     }
 
-    // A failed fork must never write the source session's baseline.
-    const key =
+    const reported =
       Schema.is(Schema.NonEmptyString)(raw.session_id) &&
       !(options.forkSession && raw.session_id === options.resume)
         ? raw.session_id
         : undefined;
-    if (key === undefined)
+    if (reported === undefined)
       errors.push(
         options.forkSession
           ? 'Claude Code fork did not create a distinct session.'
           : 'Claude Code returned no session ID.',
       );
+    // Keep the charge with the session the report continues. A failed
+    // fork must never write the source session's baseline.
+    const thread =
+      reported ?? (options.forkSession ? undefined : options.resume);
     result = turn.finish({
       usage: lowerEstimate ? { ...usage, cost: 0 } : usage,
-      thread: key ?? (options.forkSession ? undefined : options.resume),
+      thread,
       lines:
         usage !== null && usage.cost > 0
           ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
           : undefined,
       failure: errors.length ? errors.join('\n') : undefined,
     });
-    if (spend !== null && key !== undefined) {
+    if (spend !== null && thread !== undefined) {
       const total =
         lowerEstimate && baseline
           ? { ...spend, costUSD: baseline.costUSD }
           : spend;
       yield* values
-        .modify(CLAUDE_SESSION_SPEND, [key], () =>
-          Result.succeed([undefined, { [key]: total }] as const),
+        .modify(CLAUDE_SESSION_SPEND, [thread], () =>
+          Result.succeed([undefined, { [thread]: total }] as const),
         )
         .pipe(
           Effect.catch((failed) =>
             Effect.sync(() =>
               logger.warn(
-                `Could not record Claude session ${key}'s spend. A later turn may count it again: ${failed.message}`,
+                `Could not record Claude session ${thread}'s spend. A later turn may count it again: ${failed.message}`,
               ),
             ),
           ),
