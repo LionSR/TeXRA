@@ -26,6 +26,16 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **LaTeX formatting is gone.** **Format Current LaTeX File**, the
+  formatting step after **Download arXiv Source**, the **Formatting**
+  section of **Settings → LaTeX** and the settings `latex.formatter`,
+  `latex.latexindentConfig` and `latex.texfmtConfig` are removed, and
+  `latexindent` and Perl no longer appear as missing dependencies on first
+  use or in `texra doctor`. Format a file with your editor (LaTeX Workshop
+  runs `latexindent`), or ask the assistant to run `latexindent` or
+  `tex-fmt` in the shell. **Show criticism as editor diagnostics** moved
+  to **Settings → LaTeX → VS Code settings**.
+
 - **The setup script function `send_to_terminal` is gone.** In VS Code the
   assistant no longer types a command into an integrated terminal. A
   command that needs your password or an answer at a prompt (`sudo`, an

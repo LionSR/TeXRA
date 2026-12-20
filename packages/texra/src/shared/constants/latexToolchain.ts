@@ -259,30 +259,6 @@ const LATEX_TOOLS = [
     texLiveScript: true,
   },
   {
-    name: 'latexindent',
-    install: {
-      brew: 'latexindent',
-      apt: 'texlive-extra-utils',
-      tex: 'latexindent',
-      notes: {
-        darwin:
-          'Also included with MacTeX. Requires Perl (pre-installed on macOS).',
-        linux: 'Requires Perl.',
-        win32: 'Also requires Perl (Strawberry Perl recommended).',
-      },
-    },
-    health: { row: 'optional', purpose: 'LaTeX formatting' },
-    probe: 'required',
-    core: true,
-    texLiveScript: true,
-  },
-  {
-    name: 'tex-fmt',
-    install: { brew: 'tex-fmt', apt: 'tex-fmt', cargo: 'tex-fmt' },
-    health: { row: 'none' },
-    probe: 'none',
-  },
-  {
     name: 'perl',
     install: {
       apt: 'perl',
@@ -294,7 +270,6 @@ const LATEX_TOOLS = [
     },
     health: { row: 'none' },
     probe: 'required',
-    core: true,
   },
   {
     name: 'gs',
@@ -444,7 +419,7 @@ export const PROBED_LATEX_TOOLS: readonly ProbedLatexTool[] = Object.freeze(
 
 /**
  * The named tools the dependency banner probes, with the image tools: the
- * ones TeXRA's own features (formatting, figure conversion) run, whatever
+ * ones TeXRA's own features (figure conversion) run, whatever
  * toolchain compiles the document. Derived, not restated.
  */
 export const CORE_DEPENDENCY_TOOLS: readonly CoreEntry['name'][] =
@@ -467,8 +442,6 @@ export const IMAGE_LATEX_TOOLS: readonly ImageLatexTool[] = Object.freeze(
 export const DEPENDENCY_USE: Readonly<
   Record<CoreEntry['name'] | ImageLatexTool, string>
 > = Object.freeze({
-  latexindent: 'format .tex files',
-  perl: 'run latexindent',
   gs: 'turn PDF figures into images',
   gm: 'turn PDF figures into images',
   magick: 'turn PDF figures into images',
@@ -566,14 +539,6 @@ export const LATEX_DEPENDENCIES = Object.freeze({
     label: 'latexdiff',
     needs: Object.freeze([Object.freeze(['latexdiff'] as const)] as const),
     installs: Object.freeze(['latexdiff'] as const),
-  } as const),
-  latexindent: Object.freeze({
-    label: 'latexindent',
-    needs: Object.freeze([
-      Object.freeze(['latexindent'] as const),
-      Object.freeze(['perl'] as const),
-    ] as const),
-    installs: Object.freeze(['latexindent', 'perl'] as const),
   } as const),
   image: Object.freeze({
     label: 'Image Processing',

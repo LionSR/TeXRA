@@ -47,13 +47,6 @@
         "icon": "$(repo-clone)"
       },
       {
-        "command": "texra.indentCurrentTeX",
-        "title": "Format Current LaTeX File",
-        "category": "TeXRA",
-        "icon": "$(indent)",
-        "enablement": "!virtualWorkspace"
-      },
-      {
         "command": "texra.downloadArXivSource",
         "title": "Download arXiv Source",
         "category": "TeXRA"
@@ -184,10 +177,6 @@
         },
         {
           "command": "texra.cloneOverleafProject",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.indentCurrentTeX",
           "when": "texra.activated"
         },
         {

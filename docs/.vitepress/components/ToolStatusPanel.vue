@@ -31,16 +31,10 @@ const groups = [
         status: 'available',
       },
       {
-        icon: 'symbol-keyword',
-        name: 'latexindent',
-        backend: 'not on PATH',
-        status: 'not-found',
-      },
-      {
         icon: 'file-media',
         name: 'Image Processing',
-        backend: 'Ghostscript · GraphicsMagick',
-        status: 'available',
+        backend: 'not on PATH',
+        status: 'not-found',
       },
     ],
   },

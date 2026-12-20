@@ -1,5 +1,5 @@
 /** LaTeX settings page, one section at a time: dependencies, compile and
- *  diff, formatting and review, and recommended VS Code settings. */
+ *  diff, and the editor's settings (recommended VS Code settings, review). */
 
 import { Predicate, Struct } from 'effect';
 import '@awesome.me/webawesome/dist/components/details/details.js';
@@ -55,10 +55,7 @@ import {
 } from '../components/shared/stateSettingRows';
 import { hostState } from '../settingsState';
 import { latexTabStyles } from './LaTeXTab.styles';
-import {
-  INLINE_CRITICISM_SETTING,
-  LATEX_FORMATTER_SETTING,
-} from '@texra/shared/settings/texraSettings';
+import { INLINE_CRITICISM_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
   LATEXDIFF_MATH_MARKUP_SETTING,
@@ -76,8 +73,7 @@ interface DependencyInfo {
   readonly installedDesc: string;
   readonly missingDesc: string;
   /** The paths shown when installed, one line each: of the tools a line
-   *  names, the first one found. Perl backs latexindent but is never shown
-   *  with a path of its own. */
+   *  names, the first one found. */
   readonly pathLines?: readonly (readonly ProbedLatexTool[])[];
 }
 
@@ -100,15 +96,6 @@ const DEPENDENCIES: DependencyInfo[] = [
     missingDesc:
       'Install via your TeX distribution to enable diff comparisons.',
     pathLines: [['latexdiff']],
-  },
-  {
-    key: 'latexindent',
-    installedDesc:
-      'Used by agents to clean up formatting after editing your LaTeX source.',
-    missingDesc:
-      'Without it, agents may produce inconsistent indentation ' +
-      'when editing .tex files. Requires Perl.',
-    pathLines: [['latexindent']],
   },
   {
     key: 'image',
@@ -337,7 +324,7 @@ export class LaTeXTab extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           title: 'Dependencies',
           description:
-            'TeXRA checks the local tools used for compilation, diffs, formatting, and document analysis.',
+            'TeXRA checks the local tools used for compilation, diffs, and document analysis.',
           icon: 'box',
         })}
         ${this.renderPrerequisiteHint()}
@@ -405,10 +392,11 @@ export class LaTeXTab extends TexraSignalElement {
     const sections = {
       dependencies: () => this.renderDependencies(),
       compile: () => this.renderCompileDiffSettings(),
-      formatting: () => this.renderFormattingSettings(),
       vscode: () =>
         this.settings.editor
-          ? this.renderRecommendedSettings(this.settings.editor.recommended)
+          ? html`${this.renderRecommendedSettings(
+              this.settings.editor.recommended,
+            )}${this.renderReviewSettings()}`
           : nothing,
     };
     return html`
@@ -459,21 +447,16 @@ export class LaTeXTab extends TexraSignalElement {
     `;
   }
 
-  private renderFormattingSettings(): TemplateResult {
+  /** Inline criticism is an editor's diagnostics, so it sits with the
+   *  editor's own settings. */
+  private renderReviewSettings(): TemplateResult {
     return html`
       <div class="settings-section">
         ${renderSettingsSectionHeading({
-          title: 'Formatting and review',
+          title: 'Review',
           icon: 'wand-magic-sparkles',
         })}
-        ${renderStateSettingChoiceRow(LATEX_FORMATTER_SETTING)}
-        ${
-          // Inline criticism is an editor's diagnostics: shown where there is
-          // an editor.
-          this.settings.editor
-            ? renderStateSettingToggleRow(INLINE_CRITICISM_SETTING)
-            : nothing
-        }
+        ${renderStateSettingToggleRow(INLINE_CRITICISM_SETTING)}
       </div>
     `;
   }

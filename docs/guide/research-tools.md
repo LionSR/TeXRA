@@ -93,6 +93,6 @@ See [The assistant and programs](./programs.md) for the full list.
 ## Next steps
 
 - [Lean 4 proofs](./lean.md): formalize proofs, inspect goal states, and search Mathlib
-- [LaTeX tools](./latex-tools.md): formatting, diffs, document statistics, figures, bibliography
+- [LaTeX tools](./latex-tools.md): diffs, figures, symbolic math
 - [Agent integrations](./agent-integrations.md): delegate long-running code tasks to Codex or Claude Code
 - [Working with figures](./working-with-figures.md): pass figures and PDFs to vision models

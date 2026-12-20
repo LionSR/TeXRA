@@ -55,7 +55,6 @@ describe('arXiv source download filenames', () => {
         );
         const download = downloadArxivSource('2404.12175', {
           roots: createFakeWorkspaceRoots({ workspaceRoot }),
-          indent: false,
           destination: 'root',
         }).pipe(
           // No header names the file: the archive is known by its bytes.

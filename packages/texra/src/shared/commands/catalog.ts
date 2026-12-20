@@ -54,10 +54,6 @@ export const COMMAND_CATALOG = Object.freeze([
     title: 'Clone Overleaf/ShareLaTeX Project',
   }),
   Object.freeze({
-    id: 'texra.indentCurrentTeX',
-    title: 'Format Current LaTeX File',
-  }),
-  Object.freeze({
     id: 'texra.downloadArXivSource',
     title: 'Download arXiv Source',
   }),

@@ -12,7 +12,7 @@ import {
   applyStateSettingUpdate,
   setSkillEnabled,
 } from '@texra/controllers/settingsView/stateSettingWrite';
-import { LATEX_FORMATTER_SETTING } from '@texra/shared/settings/texraSettings';
+import { LATEXDIFF_MATH_MARKUP_SETTING } from '@texra/shared/settings/latexdiffSettings';
 
 describe('applyStateSettingUpdate', () => {
   it.effect('uses null as an explicit reset', () =>
@@ -21,19 +21,23 @@ describe('applyStateSettingUpdate', () => {
       const roots = { ...fake.stores, workspace: '/workspace' };
 
       yield* applyStateSettingUpdate(
-        LATEX_FORMATTER_SETTING,
-        'latexindent',
+        LATEXDIFF_MATH_MARKUP_SETTING,
+        'fine',
         roots,
       );
       expect(
-        yield* fake.workspaceState.get(LATEX_FORMATTER_SETTING.key),
+        yield* fake.workspaceState.get(LATEXDIFF_MATH_MARKUP_SETTING.key),
       ).toBeDefined();
 
       expect(
-        yield* applyStateSettingUpdate(LATEX_FORMATTER_SETTING, null, roots),
+        yield* applyStateSettingUpdate(
+          LATEXDIFF_MATH_MARKUP_SETTING,
+          null,
+          roots,
+        ),
       ).toMatchObject({ kind: 'applied' });
       expect(
-        yield* fake.workspaceState.get(LATEX_FORMATTER_SETTING.key),
+        yield* fake.workspaceState.get(LATEXDIFF_MATH_MARKUP_SETTING.key),
       ).toBeUndefined();
     }).pipe(
       Effect.provide(AppSignals.layer),

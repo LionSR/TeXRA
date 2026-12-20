@@ -13,7 +13,6 @@ import {
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
-import { handleIndentCurrentTeX } from '@commands/latex/latexCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
@@ -179,7 +178,6 @@ export function registerCommands(
     'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
-    'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),
     'texra.cloneOverleafProject': () => cloneOverleafProject(),
     'texra.removeApiKey': () => removeApiKey(roots),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),

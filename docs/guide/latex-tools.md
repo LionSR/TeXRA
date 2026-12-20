@@ -6,16 +6,15 @@ import DoctorSliceHero from '../.vitepress/components/DoctorSliceHero.vue';
 
 # LaTeX tools
 
-TeXRA uses dedicated command-line utilities (`latexindent`, `tex-fmt`, `latexdiff`) and built-in extractors to format LaTeX source and compute diffs instead of performing those operations with a language model.
+TeXRA uses a dedicated command-line utility (`latexdiff`) and built-in extractors to compute diffs and read figures instead of performing those operations with a language model.
 
 ## Overview
 
-| Task                                                                      | Underlying tool            |
-| ------------------------------------------------------------------------- | -------------------------- |
-| <wa-icon library="texra" name="symbol-keyword"></wa-icon> Code formatting | `latexindent` or `tex-fmt` |
-| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison | `latexdiff`                |
-| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction   | Built-in                   |
-| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math  | `wolframscript`            |
+| Task                                                                      | Underlying tool |
+| ------------------------------------------------------------------------- | --------------- |
+| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison | `latexdiff`     |
+| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction   | Built-in        |
+| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math  | `wolframscript` |
 
 All are configured from **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) or **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>), where each tool shows its status.
 
@@ -28,26 +27,14 @@ You can check the same toolchain status from the terminal with `texra doctor`:
 <DoctorSliceHero
   :rows="[
     { state: 'pass', name: 'LaTeX latexmk', message: 'LaTeX build orchestration' },
-    { state: 'pass', name: 'LaTeX latexdiff', message: 'LaTeX diff generation' },
     {
       state: 'warn',
-      name: 'LaTeX latexindent',
-      message: 'latexindent was not found on PATH.',
-      hint: 'Install latexindent: sudo apt-get install -y texlive-extra-utils (requires Perl).',
+      name: 'LaTeX latexdiff',
+      message: 'latexdiff was not found on PATH.',
+      hint: 'Install latexdiff: sudo apt-get install -y latexdiff (requires Perl).',
     },
   ]"
 />
-
-## <wa-icon library="texra" name="symbol-keyword"></wa-icon> Formatting tools
-
-**Supported formatters:**
-
-- **`latexindent`**: the default formatter; highly configurable
-- **`tex-fmt`**: a faster alternative with simpler configuration
-
-Formatting does not run automatically after an agent finishes. The selected formatter runs only when you invoke it manually or after **Download arXiv Source** unpacks a project. In VS Code, run **TeXRA: Format Current LaTeX File** from the Command Palette (`Ctrl+Shift+P`) to format the active editor file.
-
-**Configuration:** Configure and install formatters in **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>). See [LaTeX configuration settings](./configuration.md#latex-configuration) for all available options.
 
 ## <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison with `latexdiff`
 
@@ -77,7 +64,7 @@ Agents run Wolfram Language code through `wolframscript` in the shell (`wolframs
 
 The **Wolfram Language** entry is located under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>). It requires a local [Wolfram Engine](https://www.wolfram.com/engine/) installation.
 
-For formatter paths and compile settings, see the [configuration guide](./configuration.md).
+For compile and diff settings, see the [configuration guide](./configuration.md).
 
 ## Next steps
 

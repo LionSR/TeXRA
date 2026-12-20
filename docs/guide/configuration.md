@@ -25,8 +25,8 @@ The last selected sub-tab on each page is preserved while Settings remains open.
 - **Plugins**: extensions that provide tools or programs, including built-in
   plugins (such as Codex, Claude Code, Lean, and GitHub), installed Claude Code
   and Codex plugins, and MCP servers. Each plugin can be enabled or disabled.
-- **LaTeX**: **Dependencies**, **Compile & diff**, **Formatting**, and, in VS
-  Code, the recommended **VS Code settings**.
+- **LaTeX**: **Dependencies**, **Compile & diff**, and, in VS Code, the
+  **VS Code settings**.
 - **General**: **Appearance** (desktop app only), **Approval** (the approval
   policy and project-folder protection), **Privacy**
   (telemetry), and **Git** (Git commit attribution).
@@ -165,8 +165,7 @@ context, edited files, and media. Discovery has no user settings.
 The **LaTeX** page provides settings for:
 
 - how the latexdiff preview of an edit is drawn (only changed pages in diff
-  PDFs, math markup in diffs);
-- formatter selection; and
+  PDFs, math markup in diffs); and
 - inline criticism display (VS Code only).
 
 The auto-compile and latexdiff timeouts are edited from the CLI's `/config`.

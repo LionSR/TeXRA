@@ -27,8 +27,7 @@ The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
 - **Compilation**: `texTools.ts` (kpathsea search path, `compileLatex2Pdf`);
   `latexToolchain.ts` (the one probe over the tools the
   `@texra/shared/constants/latexToolchain` catalog lists, and the tools the
-  dependency banner names as missing); `latexLogging.ts` (the shared channel for
-  `formatter/`; `latexdiff` callers name their own with `withLogChannel`).
+  dependency banner names as missing).
 - **Parsing**: `latexParsingUtils.ts` (comment stripping, the packages and
   class a file loads);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
@@ -47,7 +46,3 @@ The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
   without retrying).
 
 ## Subdirectories
-
-- **`formatter/`**: `texFormatter.ts` (the `latexindent` and `tex-fmt`
-  runners, and the one the workspace setting picks), `indentDirectory.ts`
-  (a whole directory).

@@ -16,7 +16,6 @@ const groups = [
       { name: 'bibtex', status: 'found' },
       { name: 'biber', status: 'found' },
       { name: 'latexdiff', status: 'found' },
-      { name: 'latexindent', status: 'found' },
     ],
   },
   {

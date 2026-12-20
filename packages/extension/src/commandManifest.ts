@@ -37,10 +37,6 @@ const PRESENTATION = {
   'texra.createSampleProject': {},
   'texra.runSetupAssistant': { icon: '$(rocket)' },
   'texra.cloneOverleafProject': { icon: '$(repo-clone)' },
-  'texra.indentCurrentTeX': {
-    icon: '$(indent)',
-    enablement: '!virtualWorkspace',
-  },
   'texra.downloadArXivSource': {},
   'texra.execute': { palette: false },
   'texra.setApiKey': {},
