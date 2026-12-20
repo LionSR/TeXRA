@@ -1689,6 +1689,55 @@
         }
       ],
       "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
+    },
+    {
+      "id": "STORE-aside-sql-helpers-into-store-schema",
+      "candidate": "run, pragmaValue and STORE_FILE_SUFFIXES moved out of storeAside.ts into their one consumer, storeSchema.ts",
+      "why": "No owner changes and no symbol goes: the three move from one module of the store to another, and the SQL helpers sit beside the Sql alias and the SQLite failure readings (isBusy, mapDatabaseFailure) that the other store modules import from storeAside.ts.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-20-storage-and-tooling-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/storeAside.ts",
+          "symbol": "run",
+          "signature": "export const run = (sql: Sql, statement: string) => sql.unsafe(statement, []);"
+        },
+        {
+          "file": "packages/harness/src/controllers/session/storeAside.ts",
+          "symbol": "pragmaValue",
+          "signature": "export const pragmaValue = (sql: Sql, pragma: string) => sql .unsafe<Record<string, unknown>>(`PRAGMA ${pragma}`, []) .pipe(Effect.map((rows) => rows[0]?.[pragma]));"
+        },
+        {
+          "file": "packages/harness/src/controllers/session/storeAside.ts",
+          "symbol": "STORE_FILE_SUFFIXES",
+          "signature": "export const STORE_FILE_SUFFIXES = Object.freeze(['', '-wal', '-shm'] as const);"
+        }
+      ]
+    },
+    {
+      "id": "PARSE-safe-parse-json-inlined",
+      "candidate": "safeParseJson inlined as Result.try at its callers, or replaced by a Schema JSON-string decode",
+      "why": "It names the `unknown` result of untrusted text once for its two callers (parseCallArguments, the hook protocol's output read). A Schema decode would change the hook warning's text, which quotes JSON.parse's own message, and inlining restates the same four lines twice.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-20-storage-and-tooling-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/parsing/safeParseJson.ts",
+          "symbol": "safeParseJson",
+          "signature": "export function safeParseJson(text: string): Result.Result<unknown, Error> {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-containment-on-is-path-within",
+      "candidate": "the containment checks written by hand in repo scripts (verify-desktop.mjs, check-guidance-refs.mjs, vscode-host-e2e-suite.cjs, the harness's forgotten-exports.mjs) on the harness's isPathWithin",
+      "why": "A script runs under bare Node and cannot import the harness's TypeScript sources, and each compares paths it built itself with path.relative, so there is no symlink or root rule to share.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-20-storage-and-tooling-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/core/pathCore.ts",
+          "symbol": "isPathWithin",
+          "signature": "export function isPathWithin(base: string, target: string): boolean {…}"
+        }
+      ]
     }
   ]
 }
