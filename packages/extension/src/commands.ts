@@ -15,7 +15,6 @@ import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
 import { handleIndentCurrentTeX } from '@commands/latex/latexCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
-import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
@@ -177,7 +176,6 @@ export function registerCommands(
     'texra.auth.chatgpt.signIn': () =>
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
-    'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
     'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),

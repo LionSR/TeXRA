@@ -26,6 +26,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **The Getting Started walkthrough is gone.** The VS Code walkthrough,
+  **Open Getting Started Walkthrough** and the welcome page's **Open
+  walkthrough** button are removed. The welcome page and **Run Setup
+  Assistant** are the one way in.
+
 - **`texra init` is gone.** `.texra/config.json` is a file you write
   yourself or ask the assistant to write; the
   [CLI guide](https://texra.ai/guide/texra-cli) lists its keys. `texra

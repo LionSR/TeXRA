@@ -41,12 +41,6 @@
         "icon": "$(rocket)"
       },
       {
-        "command": "texra.openGettingStarted",
-        "title": "Open Getting Started Walkthrough",
-        "category": "TeXRA",
-        "icon": "$(mortar-board)"
-      },
-      {
         "command": "texra.cloneOverleafProject",
         "title": "Clone Overleaf/ShareLaTeX Project",
         "category": "TeXRA",
@@ -159,67 +153,6 @@
         "icon": "$(history)"
       }
     ],
-    "walkthroughs": [
-      {
-        "id": "texra.gettingStarted",
-        "title": "Get started with TeXRA",
-        "description": "Connect a model, open your project, run the setup assistant, and start your first task.",
-        "steps": [
-          {
-            "id": "texra.gettingStarted.signIn",
-            "title": "Connect a model",
-            "description": "Sign in with a ChatGPT or Grok subscription, or add an API key (Anthropic, OpenAI, Google, DeepSeek, Kimi, GLM, and more).\n\n[Sign in with ChatGPT](command:texra.auth.chatgpt.signIn)\n\n[Set API key](command:texra.setApiKey)",
-            "media": {
-              "image": "resources/walkthroughs/media/api-key-setup.png",
-              "altText": "Screenshot of the provider API key settings"
-            },
-            "completionEvents": [
-              "onCommand:texra.auth.chatgpt.signIn",
-              "onCommand:texra.setApiKey"
-            ]
-          },
-          {
-            "id": "texra.gettingStarted.openPaper",
-            "title": "Open a project",
-            "description": "Open your LaTeX project folder, or start with one of the options below.\n\n[Open folder](command:workbench.action.files.openFolder)\n\n[Create sample project](command:texra.createSampleProject)\n\n[Import Overleaf](command:texra.walkthroughWorkspaceAction?%5B%22texra.cloneOverleafProject%22%5D)\n\n[Import arXiv](command:texra.walkthroughWorkspaceAction?%5B%22texra.downloadArXivSource%22%5D)",
-            "media": {
-              "image": "resources/walkthroughs/media/file-selection.png",
-              "altText": "Screenshot of a project's files attached to a new task"
-            },
-            "completionEvents": [
-              "onContext:workspaceFolderCount == 1",
-              "onCommand:texra.createSampleProject",
-              "onCommand:texra.cloneOverleafProject",
-              "onCommand:texra.downloadArXivSource"
-            ]
-          },
-          {
-            "id": "texra.gettingStarted.setupAssistant",
-            "title": "Run the Setup Assistant",
-            "description": "Checks your LaTeX tools, helps install anything missing, and runs a quick test edit with diff preview.\n\n[Run Setup Assistant](command:texra.walkthroughWorkspaceAction?%5B%22texra.runSetupAssistant%22%5D)",
-            "media": {
-              "image": "resources/walkthroughs/media/texra-progressboard.png",
-              "altText": "Screenshot of a TeXRA task"
-            },
-            "completionEvents": [
-              "onCommand:texra.runSetupAssistant"
-            ]
-          },
-          {
-            "id": "texra.gettingStarted.firstTask",
-            "title": "Start your first task",
-            "description": "Open **New task**, describe what you need (e.g., \"tighten the introduction\"), and send. Track running or past work under **Tasks**.\n\n[New task](command:texra.walkthroughWorkspaceAction?%5B%22texra.showMainView%22%5D)\n\nNew projects default to **Auto-approve**; switch to **Ask** anytime in **Settings → General → Approval**.\n\n[Approval settings](command:texra.walkthroughWorkspaceAction?%5B%22texra.showApprovalSettings%22%5D)",
-            "media": {
-              "image": "resources/walkthroughs/media/vscode-compare.png",
-              "altText": "Screenshot of the VS Code diff view"
-            },
-            "completionEvents": [
-              "onCommand:texra.showMainView"
-            ]
-          }
-        ]
-      }
-    ],
     "viewsContainers": {
       "secondarySidebar": [
         {
@@ -247,10 +180,6 @@
         },
         {
           "command": "texra.runSetupAssistant",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.openGettingStarted",
           "when": "texra.activated"
         },
         {

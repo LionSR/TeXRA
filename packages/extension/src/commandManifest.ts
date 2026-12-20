@@ -36,7 +36,6 @@ const ACTIVATED = 'texra.activated';
 const PRESENTATION = {
   'texra.createSampleProject': {},
   'texra.runSetupAssistant': { icon: '$(rocket)' },
-  'texra.openGettingStarted': { icon: '$(mortar-board)' },
   'texra.cloneOverleafProject': { icon: '$(repo-clone)' },
   'texra.indentCurrentTeX': {
     icon: '$(indent)',

@@ -20,10 +20,7 @@ import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 import { finishedEditTitle } from '@ui/copy/toolEditPreview';
 import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
-import {
-  DESKTOP_DOCS_URL,
-  postDesktopSettingsView,
-} from '../shared/desktopCommandSurface.js';
+import { postDesktopSettingsView } from '../shared/desktopCommandSurface.js';
 import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
@@ -114,11 +111,6 @@ export const createDesktopHostRequests = (
                 }),
               );
         }),
-      // The desktop has no walkthrough of its own: the welcome page's "Open
-      // walkthrough" opens the desktop docs, as the other links open.
-      openGettingStarted: Effect.suspend(() =>
-        previewHost.openExternal(DESKTOP_DOCS_URL),
-      ),
     },
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.

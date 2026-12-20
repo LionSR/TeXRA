@@ -50,10 +50,6 @@ export const COMMAND_CATALOG = Object.freeze([
     title: 'Run Setup Assistant',
   }),
   Object.freeze({
-    id: 'texra.openGettingStarted',
-    title: 'Open Getting Started Walkthrough',
-  }),
-  Object.freeze({
     id: 'texra.cloneOverleafProject',
     title: 'Clone Overleaf/ShareLaTeX Project',
   }),

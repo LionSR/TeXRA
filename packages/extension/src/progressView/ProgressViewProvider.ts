@@ -248,7 +248,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         host: {
           ...createExtensionHostRequests({
             roots,
-            extensionId: context.extension.id,
             resourcesRoot: yield* ResourcesRoot,
             ...settings,
           }),

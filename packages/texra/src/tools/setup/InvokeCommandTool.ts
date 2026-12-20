@@ -22,7 +22,6 @@ const LEAN4_SETUP_COMMANDS = [
  */
 const SETUP_INVOKABLE_COMMANDS = [
   'texra.createSampleProject',
-  'texra.openGettingStarted',
   'texra.cloneOverleafProject',
   'texra.downloadArXivSource',
   'texra.setApiKey',
@@ -90,7 +89,7 @@ export const InvokeCommandTool = defineTool({
   // Offered where the host passes its commands (VS Code).
   hostCapability: 'commands' satisfies keyof SetupPlatform['Service'],
   requiresApproval: true,
-  description: `Invoke an allowlisted VS Code command; \`command\` lists them. Use this to hand off to TeXRA's existing UX: the API-key quick-picks, the main view, the getting-started page and the settings-dashboard tab openers, the sample-project creator, the Overleaf clone wizard, the arXiv source downloader, and the Lean 4 extension's toolchain installers.`,
+  description: `Invoke an allowlisted VS Code command; \`command\` lists them. Use this to hand off to TeXRA's existing UX: the API-key quick-picks, the main view and the settings-dashboard tab openers, the sample-project creator, the Overleaf clone wizard, the arXiv source downloader, and the Lean 4 extension's toolchain installers.`,
   schema: InvokeCommandInputSchema,
   execute: invokeCommand,
 });

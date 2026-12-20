@@ -16,12 +16,6 @@ Editing a document typically takes five steps:
 4. Approve the program run the assistant proposes
 5. Review the diff
 
-::: tip Get started walkthrough
-Inside VS Code you can open the **Get started with TeXRA** walkthrough from the Get Started page
-(or by running `TeXRA: Open Getting Started Walkthrough`). It covers the same setup sequence in four steps (connect a
-model, open your paper, run the setup assistant, your first task) and links directly to the relevant commands.
-:::
-
 ::: tip Using the terminal
 This guide covers the VS Code extension. If you installed the
 [CLI](./texra-cli.md), the same assistant runs from the command line: start an

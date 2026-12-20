@@ -14,7 +14,6 @@ import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { createSampleProject } from '@commands/system/sampleProjectCommands';
-import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
@@ -37,8 +36,6 @@ import { openFile } from './openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
-  /** The extension's id, which names its getting-started walkthrough. */
-  readonly extensionId: string;
   /** The packaged resources the bundled sample project is copied from. */
   readonly resourcesRoot: string;
   /** The settings view at a target (`texra.showDashboard`). */
@@ -143,10 +140,6 @@ export function createExtensionHostRequests(
           // card's program runs, not when this table is built.
           Effect.suspend(() => options.signInSubscription(provider)),
         ),
-      openGettingStarted: runHandler(
-        'openGettingStarted',
-        openGettingStarted(options.extensionId),
-      ),
     },
     editor: {
       currentFile,

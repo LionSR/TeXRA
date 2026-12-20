@@ -211,7 +211,6 @@ export const HostCommandSchema = Schema.Union([
       'skip',
       'runSetup',
       'skipSetup',
-      'openGettingStarted',
       'findProjects',
     ]),
   }),
