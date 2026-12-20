@@ -466,7 +466,7 @@ export class ProgressApp extends LitElement {
             documentPass
               ? html`<wa-details class="context" open>
                   <span slot="summary" class="context-summary"
-                    >${waIcon('file-circle-plus')} Documents and attachments
+                    >${waIcon('file')} Documents and attachments
                     <span class="context-files"
                       >${
                         selectedFiles.length === 0

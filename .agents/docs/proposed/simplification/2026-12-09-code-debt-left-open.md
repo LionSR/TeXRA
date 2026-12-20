@@ -29,12 +29,7 @@ leaves to the owner, and renames that change a public name.
    `new Error('The answer named no usage window.')` into its failure
    helper. Fix with the quota failure's own message field, if the helper
    grows one.
-4. **An unreadable secrets store reads as an `unknown` key origin with no
-   log.** The environment probe
-   (`packages/texra/src/tools/setup/ProbeEnvironmentTool.ts`) tells the
-   setup model where each key comes from, and catches `SecretsFailed` to
-   `'unknown'` silently. Proposed: log the cause at warn.
-5. **A fatal refresh drops the cause of an unreadable stored session.**
+4. **A fatal refresh drops the cause of an unreadable stored session.**
    The subscription coordinator's refresh
    (`packages/llm/src/oauth/SubscriptionOAuthCoordinator.ts`) reads the
    stored record with `Effect.orElseSucceed` before it signs the account
@@ -42,14 +37,14 @@ leaves to the owner, and renames that change a public name.
    session to adopt, and a store that cannot be reached fails the write
    that follows), but the read's own cause is never logged. Proposed: log
    it at warn.
-6. **The credential switch is still called a "move"** in
+5. **The credential switch is still called a "move"** in
    `packages/harness/src/agent/runtime/modelAccess/routeDecision.ts` and
    beside `PLAN_ROUTES` in `packages/llm/src/errors.ts`. The root guide
    asks for the outcome's own name; the wording is the owner's.
 
 ### Needs a decision
 
-7. **`UsageLog` could be a `Context.Reference`.** `UsageLog`
+6. **`UsageLog` could be a `Context.Reference`.** `UsageLog`
    (`packages/harness/src/shared/usageLog.ts`) has a sensible default,
    `UsageLog.disabled`, which the process layer provides by hand when the
    host passes none
@@ -67,7 +62,7 @@ leaves to the owner, and renames that change a public name.
    convert and keep the option typed by a branded layer alias, or keep the
    service and accept the hand-provided default as the one place an
    embedder's "no reporting" is said.
-8. **The "refusal" family behind public names.** `RefusalDecision`
+7. **The "refusal" family behind public names.** `RefusalDecision`
    (`packages/harness/src/shared/schemas/request.ts`),
    `ResumeRefusalSchema` and `runActionRefusal` name TeXRA's own rejection
    on the public surface. Their internal companions were left with them so
@@ -81,7 +76,7 @@ leaves to the owner, and renames that change a public name.
    (`DeclineDecision`, `ResumeRejectionSchema`, `runActionRejection`) and
    the companions with them. The 2026-12-09 run held it for #15425, which
    edited `packages/harness/src/schemas.ts`.
-9. **"refusal" in comments.** Fewer than a hundred lines outside the
+8. **"refusal" in comments.** Fewer than a hundred lines outside the
    tests still say "refusal", some for TeXRA's own rejection or a
    person's denial (the llm package's model refusals are correct). They
    need a per-site read: `rejection` for TeXRA's own, `denial` for a

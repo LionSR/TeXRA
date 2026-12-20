@@ -749,20 +749,18 @@ started; that is no longer so for R6 and for part of R10.
 - **Names on those delete lists that are still referenced**, so the items
   that name them stay open unless PR 1's record says why they were kept:
   `afterCommit` (`controllers/session/currentValues.ts`,
-  `controllers/session/databaseLayer.ts`), `InPublisherJob`,
-  `NO_LOCAL_STATE` (R1; the per-write store gate is gone for a project
+  `controllers/session/databaseLayer.ts`), `InPublisherJob` (R1; the per-write store gate is gone for a project
   store, whose gate runs at open, and stays on the global store, whose
   other processes can be newer builds: `transact` in
   `controllers/session/databaseLayer.ts`); `RunControls`,
-  `LiveRun`, `awaitDrained`, `attachControls`, and `isResumableIdle` in the
-  CLI (R2); `openResume`, `wakeRun`, `ResumeHandOff`, `viaControls`,
-  `agent/storage/resumability.ts` (R3); `endVerdict`, `endIn`,
+  `LiveRun`, `awaitDrained`, and `isResumableIdle` in the
+  CLI (R2); `openResume`, `ResumeHandOff` (R3); `endVerdict`, `endIn`,
   `RunOpening` (R4; on 2026-11-19 `registrationDrafts`,
   `activationDrafts` and `runEndDraft` went, their rows built by the
   transactions in `agent/storage/runLifecycle.ts` that commit them, and
   `RunOpening` became one of three cases, not three optionals; what stays
   of it is below R4's "Gives up"); `markDecided`, `reopenRequest`, `stagePresentation`,
-  `dropPresentation`, `presentedOrder`, `createHeadlessCliHostInteractions`
+  `dropPresentation`
   (R7; the TUI's own approval surface was kept on purpose, see PR 1's record
   §4); `PresentationProgram` (R8).
 - **R6: in the tree.** `RunView` carries `position`, `outcome` and `holder`
@@ -770,15 +768,14 @@ started; that is no longer so for R6 and for part of R10.
   `RUN_LIFECYCLE_READY`, `durableOutcome`, `isTerminalOutcomePhase`,
   `isInFlightPhase`, `RUN_STATUS_TONE_OF`, `PHASE_AT`,
   `decidedSinceActivation`, `RUN_SUBSTATE`, `HISTORY_RUN_STATUS` and
-  `cliRunStanding` have no reference. Still open from its list: the listing
-  entry's `resumable` and `resumeBlocked` (`shared/schemas/runRecords.ts`),
-  C7's `RunRowVerdict` and `RowRejection` (`shared/session/runRows.ts`,
+  `cliRunStanding` have no reference. Still open from its list:
+  C7's `RowRejection` (`shared/session/runRows.ts`,
   `shared/session/inFlight.ts`), and a `statusKey` the CLI and the task list still carry
   (`packages/cli/src/runtime/history.ts`,
   `packages/harness/src/controllers/session/projectRuns.ts`).
 - **R8's second half:** ended or rejected on 2026-11-07, as PR 1's record
   §1.5 says.
-- **R9: in the tree, less two items.** `InvocationDriver`, `Asker`,
+- **R9: in the tree.** `InvocationDriver`, `Asker`,
   `InvocationPurpose`, `ProviderErrorClassificationSchema`,
   `classificationOf`, `swapModel`, `subscriptionToken`, `HelperRequest`,
   `credentialRenewal`, `SharedAttempt`, `SerializedWrites`,
@@ -786,19 +783,14 @@ started; that is no longer so for R6 and for part of R10.
   `packages/llm/src/oauth/sharedAttempt.ts` is gone.
   `agent/runtime/run/modelCall.ts` still exists although R9's list names
   the file: the root `AGENTS.md` now gives it as where a call off the rows
-  retries. Still open: `attemptStarts`, the `WeakMap` of D8
-  (`agent/runtime/ModelInvoker.ts`), and `backgroundOn` of D3
-  (`agent/runtime/modelAccess/binding.ts`).
-- **R10: the session half and the drainer are in the tree; the exit code is
-  open.** `CliRunReads`, `localRunReads`, `serviceRunReads`,
+  retries.
+- **R10: the session half and the drainer are in the tree.** `CliRunReads`, `localRunReads`, `serviceRunReads`,
   `serviceRecords`, `runEnded`, `admitLaunch`, `reportRunFailure`,
   `settleIfDrained`, `childrenPending` and `registerCliStateResetHook` have
   no reference, and the CLI chat calls `createHostRunActions`
   (`packages/cli/src/chat/chatSessionController.ts`). Still open:
-  `packages/cli/src/commands/_helpers/exitCode.ts` and its `setExitCode`
-  (15 references), with no `exitCodeOf`; `launchRootRun` in the chat
-  controller; the `GuiSession` name (12 references) and `runningTasks` in
-  the service, neither of which was read further. `useCurrentFile` left the
+  `launchRootRun` in the chat controller and the `GuiSession` name, neither
+  of which was read further. `useCurrentFile` left the
   extension on 2026-11-21: the shared window body answers it.
 - **Second-order:** F7's hook is gone (`registerCliStateResetHook`). E4's
   trust half is gone (`isTrustedScript`); `handedDown` is still read at seven

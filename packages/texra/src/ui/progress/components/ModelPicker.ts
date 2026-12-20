@@ -50,6 +50,7 @@ import {
 } from '@ui/styles/controlStyles';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/popoverPanelStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { handleFilterListKey } from '@ui/wa/keyActivation';
 import { matchesQuery } from '@ui/wa/listInteraction';
@@ -189,10 +190,19 @@ export class ModelPicker extends TexraElement {
         color: var(--color-text-secondary);
         cursor: not-allowed;
       }
-      .choice-name {
+      .choice-text {
+        display: flex;
         flex: 1 1 auto;
+        flex-direction: column;
         min-width: 0;
+      }
+      .choice-name {
         ${truncateDeclarations}
+      }
+      /* Why a model cannot be chosen, under its name: a disabled row shows
+         no hover hint to a keyboard or a touch screen. */
+      .choice-reason {
+        ${captionDeclarations}
       }
       .choice-check {
         flex: none;
@@ -308,20 +318,27 @@ export class ModelPicker extends TexraElement {
     current: ModelChoice,
   ): TemplateResult {
     const chosen = choice === current;
+    const reason = choice.row?.unavailableReason;
     return html`<button
       id=${choiceId(index)}
       type="button"
       role="option"
       class=${classMap({ choice: true, 'is-active': index === this.active })}
       aria-selected=${chosen}
-      title=${choice.row?.unavailableReason ?? ''}
       ?disabled=${choice.disabled}
       @pointermove=${() => {
         this.active = index;
       }}
       @click=${() => this.pick(choice, current)}
     >
-      <span class="choice-name">${choice.label}</span>
+      <span class="choice-text">
+        <span class="choice-name">${choice.label}</span>
+        ${
+          reason === undefined
+            ? nothing
+            : html`<span class="choice-reason">${reason}</span>`
+        }
+      </span>
       ${chosen ? waIcon('check', { className: 'choice-check' }) : nothing}
     </button>`;
   }

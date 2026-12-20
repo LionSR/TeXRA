@@ -3,6 +3,7 @@
 import { css, type CSSResult } from 'lit';
 
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 export const latexTabStyles: CSSResult = css`
   :host {
@@ -36,8 +37,7 @@ export const latexTabStyles: CSSResult = css`
   }
 
   .dependency-description {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     margin-top: var(--wa-space-3xs);
   }
 
@@ -58,8 +58,7 @@ export const latexTabStyles: CSSResult = css`
   .dependency-path {
     margin-top: var(--wa-space-3xs);
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     overflow-wrap: anywhere;
   }
 
@@ -96,8 +95,7 @@ export const latexTabStyles: CSSResult = css`
 
   .setting-config-key {
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     margin-bottom: var(--wa-space-2xs);
   }
 
