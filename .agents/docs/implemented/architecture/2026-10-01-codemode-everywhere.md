@@ -327,10 +327,12 @@ everything that delegate_multi_agents can do."
 10. **Q7. `agent` replaces `delegate_agent` and `delegate_workflow`**
     (2026-10-02). They differed only by category, which the named agent
     decides.
-11. **Q8. No script files** (2026-10-02): no `path`, drafts under
-    `.texra/scripts/`, `args`, `files` or `script.source` row. The source is
-    on the `model.message` row, and a rerun with a fix re-sends the code
-    while Q2 reuse keeps finished children free.
+11. **Q8. No script files** (2026-10-02, narrowed 2026-11-14): a script
+    the model writes has no `path`, drafts under `.texra/scripts/`, `args`,
+    `files` or `script.source` row. The source is on the `model.message`
+    row, and a rerun with a fix re-sends the code while Q2 reuse keeps
+    finished children free. A program a plugin registers, or one the agent
+    wrote to its memory folder, is a file started by name with `args`.
 12. **Q9. No per-call Restart** (2026-10-02). Skip stays, as a stop of the
     child run; a script retries in code, and a user who wants a call redone
     stops it and asks. No `call.control` or per-call session request.
