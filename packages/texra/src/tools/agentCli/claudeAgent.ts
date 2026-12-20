@@ -462,6 +462,17 @@ function describeToolInput(toolName: string, input: unknown): string {
  *  owns. */
 type ClaudeTurnOptions = Omit<ClaudeAgentSdkOptions, 'abortController'>;
 
+/** A guess longer than this is not a message a person would send as it
+ *  stands, and would not fit the field that offers it. */
+const SUGGESTION_MAX = 200;
+
+/** The CLI's guess at the person's next message as one line, or undefined
+ *  when it is empty or too long to offer. */
+const readSuggestion = (text: string): string | undefined => {
+  const line = text.trim().replaceAll(/\s+/g, ' ');
+  return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
+};
+
 const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   logger: AgentTrace;
@@ -489,6 +500,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
     );
 
+  // A single prompt has one result. The SDK can still yield notifications
+  // or throw on process exit after reporting the session and its charges.
+  let result: AgentCliTurn | undefined;
+
   const progress = (raw: Exclude<SDKMessage, SDKResultMessage>): void => {
     switch (raw.type) {
       case 'assistant':
@@ -502,6 +517,14 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       case 'conversation_reset':
         // The session's total starts again from zero.
         baseline = undefined;
+        break;
+      case 'prompt_suggestion':
+        // It follows the result it guesses from; a failed turn offers none.
+        if (result !== undefined && result.failure === undefined)
+          result = {
+            ...result,
+            suggestedFollowUp: readSuggestion(raw.suggestion),
+          };
         break;
       case 'system':
         switch (raw.subtype) {
@@ -522,9 +545,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     }
   };
 
-  // A single prompt has one result. The SDK can still yield notifications
-  // or throw on process exit after reporting the session and its charges.
-  let result: AgentCliTurn | undefined;
   const record = Effect.fnUntraced(function* (raw: SDKResultMessage) {
     if (result !== undefined)
       return yield* new ToolError(
@@ -737,6 +757,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
   { roots, cwd }: ToolEnv,
   autoApproved: boolean,
+  answersPerson: boolean,
 ) {
   // File edits auto-accepted when a person approved the launch. When the
   // run's work is auto-approved, auto mode: its classifier runs what the
@@ -786,6 +807,10 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ...(input.session_id ? { resume: input.session_id } : {}),
     ...(input.fork_session === true ? { forkSession: true } : {}),
     ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
+    // The CLI guesses the next message after its result, from the turn's
+    // own prompt cache. It makes none on a session's first turn, or when the
+    // person turned suggestions off in their Claude Code settings.
+    ...(answersPerson ? { promptSuggestions: true } : {}),
   };
   return {
     modelRef: claudeRun.ref,

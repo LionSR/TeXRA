@@ -1415,6 +1415,9 @@ interface ProcessReport {
   /** How a command exited, recorded on the run's `run.end`: a code other
    *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
+  /** An agent's guess at the message the person sends next, recorded on
+   *  the `run.end` of a turn that completed. */
+  readonly suggestedFollowUp?: string;
 }
 ```
 

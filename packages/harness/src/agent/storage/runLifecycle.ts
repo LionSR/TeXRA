@@ -133,6 +133,8 @@ export interface RunEnding {
   /** How a process run's command exited; absent for any other run, and
    *  for a stopped one (the interruption is the fact). */
   readonly exit?: ProcessExit;
+  /** The agent's guess at the person's next message (`RunEnd`). */
+  readonly suggestedFollowUp?: string;
   /** The run's report: its delivery, kept rendered as the run's
    *  `run.report` (the envelope a recipient's model reads) and queued typed
    *  on the input of each run it worked for, unless that run's call awaits
@@ -223,7 +225,7 @@ const endIn = Effect.fn('endIn')(function* (
   input: RunEnding,
   ahead: readonly NonStateDraft[] = [],
 ): Effect.fn.Return<EndedRun, EndError> {
-  const { outcome, error, exit } = input;
+  const { outcome, error, exit, suggestedFollowUp } = input;
   if (facts.end !== null) {
     if (error !== undefined)
       yield* Effect.logWarning(
@@ -237,6 +239,7 @@ const endIn = Effect.fn('endIn')(function* (
     ...(error && { error }),
     ...(exit && { exit }),
     output: input.output ?? emptyRunEndOutput(),
+    ...(suggestedFollowUp && { suggestedFollowUp }),
   };
   const report =
     input.report == null

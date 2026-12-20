@@ -86,6 +86,9 @@ export interface ProcessReport {
   /** How a command exited, recorded on the run's `run.end`: a code other
    *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
+  /** An agent's guess at the message the person sends next, recorded on
+   *  the `run.end` of a turn that completed. */
+  readonly suggestedFollowUp?: string;
 }
 
 /** A process run's one turn, built around the run's trace. `R` is what an
@@ -176,11 +179,15 @@ const endProcessChild = Effect.fnUntraced(
       report,
       error,
       exit: processExit,
+      suggestedFollowUp,
     } = endingOf(turn, exit, verdict.thrown);
     yield* commitEnd(runId, {
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
       ...(processExit !== undefined && { exit: processExit }),
+      // A guess follows an answer: a failed or stopped turn offers none.
+      ...(verdict.outcome === RUN_OUTCOME.COMPLETED &&
+        suggestedFollowUp !== undefined && { suggestedFollowUp }),
       // An agent's answer is the run's reply, as a loop run's is.
       ...(report?.response !== undefined && {
         output: { response: report.response, files: [] },
@@ -219,6 +226,7 @@ const endingOf = (
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
   readonly exit?: ProcessExit;
+  readonly suggestedFollowUp?: string;
 } => {
   if (Exit.isSuccess(exit)) {
     const failure = failureOf(exit.value);

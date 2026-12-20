@@ -69,7 +69,7 @@ Exports: 121
 - `ProcessChildLaunch` — `interface ProcessChildLaunch { readonly identity: Extract<RunIdentity, { kind: 'agent' | 'process'; }>; readonly config: RunRecord; readonly description: string; readonly turn: (ctx: { readonly logger: AgentTrace; readonly runId: RunId; }) => ProcessTurn; }`
 - `ProcessOutputStream` — `type ProcessOutputStream = typeof ProcessOutputStreamSchema.Type; ≡ "stderr" | "stdout"`
 - `ProcessPluginLayer` — `type ProcessPluginLayer<ROut = never> = Layer.Layer<ROut, never, PluginLayerServices>; ≡ ProcessPluginLayer<ROut>`
-- `ProcessReport` — `interface ProcessReport { readonly report: ChildRunDelivery; readonly exit?: ProcessExit; }`
+- `ProcessReport` — `interface ProcessReport { readonly report: ChildRunDelivery; readonly exit?: ProcessExit; readonly suggestedFollowUp?: string; }`
 - `ProcessTurn` — `interface ProcessTurn<R = never> { readonly run: Effect.Effect<ProcessReport, Error, PlatformServices | R>; readonly reportError: (error: Error) => ChildRunDelivery; }`
 - `Program` — `interface Program { readonly description: string; readonly tools: readonly string[]; }`
 - `PromptSection` — `type PromptSection = (ctx: { readonly offered: readonly string[]; readonly config: ConfigProvider; }) => string; ≡ PromptSection`

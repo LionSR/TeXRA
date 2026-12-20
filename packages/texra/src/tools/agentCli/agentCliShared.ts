@@ -203,6 +203,9 @@ export interface AgentCliTurn {
   readonly lines?: readonly string[];
   /** Set when the provider reported the turn failed without throwing. */
   readonly failure?: string;
+  /** The agent's guess at the message the person sends next, when the
+   *  launch asked for one and the agent made it. */
+  readonly suggestedFollowUp?: string;
 }
 
 /** A launch the provider prepared from the call's input. */
@@ -251,11 +254,15 @@ interface AgentCliProvider<I, S, R> {
   }): I;
   /** The launch for `input`, working in `place`. `autoApproved` says
    *  whether the run's work is auto-approved, which decides how much the
-   *  launch lets the CLI do unasked. */
+   *  launch lets the CLI do unasked. `answersPerson` says a person reads
+   *  the turn's answer and writes the next message (a task's own agent), so
+   *  a guess at that message is worth asking the agent for; a model that
+   *  called the tool has no use for one. */
   prepare(
     input: I,
     place: ToolEnv,
     autoApproved: boolean,
+    answersPerson: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
 
@@ -314,6 +321,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
             provider.input({ prompt, model, thread }),
             env,
             autoApproved,
+            true,
           );
           if (thread === undefined) return yield* launch.turn(logger);
           // The thread is this task's own, so only a tool call that named
@@ -432,7 +440,12 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
     const { env, autoApproved } = yield* ToolContext;
-    const launch = yield* provider.prepare(input, env, yield* autoApproved);
+    const launch = yield* provider.prepare(
+      input,
+      env,
+      yield* autoApproved,
+      false,
+    );
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
@@ -531,6 +544,7 @@ function childTurn<R = never>(params: {
         ...(turn.usage !== null && { usage: turn.usage }),
         lines: turn.lines,
       },
+      suggestedFollowUp: turn.suggestedFollowUp,
     };
   }).pipe(
     Effect.onExit((exit) =>

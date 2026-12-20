@@ -259,6 +259,16 @@ export class SessionComposer extends TexraElement {
     return this.surface.launch.instruction;
   }
 
+  /** The agent's guess at the next message, while the field offers it: the
+   *  run's last turn ended with one, nothing waits behind it and the draft
+   *  is empty. */
+  private get suggestion(): string | null {
+    const run = this.run;
+    if (!run || run.queuedFollowUps.length > 0) return null;
+    if (this.draft.text !== '' || this.draft.images.length > 0) return null;
+    return run.suggestedFollowUp;
+  }
+
   private get recordingTarget(): RunId | 'launch' {
     return this.run?.id ?? 'launch';
   }
@@ -361,6 +371,19 @@ export class SessionComposer extends TexraElement {
           return;
         }
       }
+    }
+    if (
+      event.key === 'Tab' &&
+      !event.isComposing &&
+      !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+    ) {
+      // Tab takes the offered message into the draft, where it is edited
+      // or sent as any typed one; without an offer it moves focus on.
+      const suggestion = this.suggestion;
+      if (suggestion === null) return;
+      event.preventDefault();
+      this.setText(suggestion);
+      return;
     }
     if (!isCommitEnter(event) || event.shiftKey) return;
     event.preventDefault();
@@ -671,6 +694,9 @@ export class SessionComposer extends TexraElement {
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
     const sending = this.surface.sending.has(run?.id ?? 'launch');
+    const suggestion = this.suggestion;
+    let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
+    if (suggestion !== null) placeholder = `${suggestion}  (Tab)`;
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -693,7 +719,7 @@ export class SessionComposer extends TexraElement {
         <textarea
           id="composer-text"
           name=${compact ? 'follow-up-message' : 'instruction'}
-          placeholder=${compact ? 'Follow-up' : 'Ask TeXRA…'}
+          placeholder=${placeholder}
           rows="2"
           autocomplete="off"
           spellcheck="true"
@@ -706,6 +732,11 @@ export class SessionComposer extends TexraElement {
         <div id="composer-text-hint" class="visually-hidden">
           Press Enter to send or Shift+Enter for a new line. Paste images to
           attach them. A long paste shows as one chip and is sent in full.
+          ${
+            suggestion === null
+              ? nothing
+              : 'The field shows a suggested next message. Press Tab to put it in the field.'
+          }
         </div>
         <div class="row">
           ${this.renderChips()}
