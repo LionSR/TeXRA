@@ -313,7 +313,7 @@ export type RunEnd = typeof RunEndSchema.Type;
 /**
  * The terminal fact, written once per lifecycle as the `run.end` row: the
  * outcome, the classified error, a process run's exit and the stored
- * output. Every run's usage is its priced response rows'.
+ * output. The activation's usage is read from the rows that recorded it.
  */
 export const RunEndRowSchema = RunEndSchema.mapFields(Struct.omit(['usage']));
 
