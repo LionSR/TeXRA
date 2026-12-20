@@ -26,6 +26,7 @@ import {
   type SettingsStores,
 } from '@shared/config/settings';
 import {
+  customEndpoint,
   PROVIDER_ENDPOINT_SETTINGS,
   PROVIDER_REGION_SETTINGS,
 } from '@shared/state/providerSettings';
@@ -117,27 +118,12 @@ export const readEndpointFacts = Effect.fn('readEndpointFacts')(function* (
   return {
     endpoints: Object.fromEntries(
       endpoints.flatMap(([id, url]) =>
-        url ? [[id, baseUrl(url)] as const] : [],
+        url ? [[id, customEndpoint(url)] as const] : [],
       ),
     ),
     chinaPlatforms: regions.flatMap(([id, china]) => (china ? [id] : [])),
   };
 });
-
-/**
- * A custom endpoint as a base URL without trailing slashes. The protocol is
- * the one written (a local OpenAI-compatible server speaks plain `http:`);
- * a bare `host/path` is called over `https:`.
- */
-function baseUrl(input: string): string {
-  const parsed = URL.parse(input.includes('://') ? input : `https://${input}`);
-  if (!parsed)
-    return `https://${input.replace(/^https?:\/\//, '')}`.replace(/\/+$/, '');
-  return `${parsed.protocol}//${parsed.host}${parsed.pathname}`.replace(
-    /\/+$/,
-    '',
-  );
-}
 
 /**
  * Read every model-access setting from `stores` and the process
