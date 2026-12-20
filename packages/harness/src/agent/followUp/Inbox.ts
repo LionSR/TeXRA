@@ -266,7 +266,7 @@ export const queueMessage = Effect.fnUntraced(function* (
     type: 'followup.queued',
     aggregateId: runId,
     followUpId: deliveryId ?? crypto.randomUUID(),
-    holdUntil: holdUntil ?? (from.kind === 'notification' ? 'turn' : undefined),
+    holdUntil,
   } as const;
   if ('delivery' in item)
     return [{ ...row, content: { delivery: item.delivery, from } }];

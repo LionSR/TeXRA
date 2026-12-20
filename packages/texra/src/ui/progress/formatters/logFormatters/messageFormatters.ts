@@ -74,13 +74,11 @@ function logLineTimestamp(
 
 const SENDER_ICON = {
   run: 'reply',
-  notification: 'circle-info',
   self: 'clock',
 } as const satisfies Record<MessageSender['kind'], IconName>;
 
 /**
- * A message the run took from another run, a host's notice or its own
- * note: one line, as a tool call is, naming who sent it and how it starts.
+ * A message the run took from another run or its own note: one line, as a tool call is, naming who sent it and how it starts.
  * A desktop job expands in place. Other runs link to their conversation.
  */
 export function formatReceivedMessageTemplate(
