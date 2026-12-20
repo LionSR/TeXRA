@@ -67,11 +67,11 @@ const PROJECTORS = {
   usage: {
     // v2: the rows carry `TurnUsage`'s count names and no `elapsedTime`.
     // v3: a model label's `run.description` is priced too.
-    // v4: no `usage` row is stored: a display read takes it off its priced
-    // row (`pricedUsage`).
+    // v4: a display read takes a model call's usage off its priced row.
     // v5: index model activity and its charges by commit.
-    version: 5,
-    inputs: [...PRICED_ROW_TYPES, 'usage'],
+    // v6: index a process turn's own charge for activation results too.
+    version: 6,
+    inputs: PRICED_ROW_TYPES,
   },
   cards: {
     version: 1,
@@ -265,12 +265,13 @@ export function projectionUpkeep(
           );
       }
       if (!usage) continue;
-      const charge = type === 'usage' ? event.usage : pricedUsage(event);
+      const charge = pricedUsage(event);
       // An append can contain the entire prompt or a tool's output. No
-      // display or call read needs it. A summary contributes only its cost.
+      // display or call read needs it. A run's title is counted separately
+      // after its calls, so it stays out of the activation's charge index.
       if (
         (type === 'model.message' && event.payload.kind !== 'append') ||
-        (type === 'context.edit' && charge !== null)
+        (charge !== null && type !== 'run.description')
       )
         yield* exec(
           'INSERT INTO model_activity ("commit", usage) VALUES (?, ?)',

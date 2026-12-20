@@ -235,7 +235,8 @@ function shownOver(table: ToolTable) {
   return (row: SessionRow): readonly DisplayRow[] => {
     const display = displayParts(row, statedCard);
     const usage = pricedUsage(row);
-    if (usage !== null) {
+    // A standalone charge is already a display row.
+    if (row.type !== 'usage' && usage !== null) {
       const { aggregateId, seq, commit, at } = row;
       display.push({ type: 'usage', usage, aggregateId, seq, commit, at });
     }

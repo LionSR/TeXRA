@@ -101,9 +101,11 @@ takes effect at the next process start, and listing, installing or
 reviewing one runs none of its code. A plugin's layers are `RcMap` entries
 keyed by its id (`LayerKey`); a native plugin's session layer comes up in
 each step before the step offers anything of it, and one that does not is
-left out of that step. `ToolRegistry` holds the listed table outside any
-run (a native plugin contributes nothing read there: no row kinds, switch,
-probe, external agents or injected tools) and the loaded one inside a run.
+left out of that step. `ToolRegistry` holds the listed table until a launch
+or step loads tools. A native plugin contributes no row kinds, switch,
+probe, external agents or injected tools. An external agent runs with its
+own tools, so its turn checks the listed owner and borrows just that
+plugin's layers without loading installed plugins or their MCP servers.
 
 The host decides how a native tool runs, not its definition: the loader
 (`hostRun`, `tools/nativePlugins.ts`) gives each the gate and deadline an

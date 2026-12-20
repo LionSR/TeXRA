@@ -24,6 +24,10 @@ Each integration is configured from its row under **Settings → Plugins**. When
 the assistant invokes the tool, the delegated session streams live in a
 separate tab in the Tasks view while TeXRA continues its own work.
 
+When you start a task directly with a coding agent, it uses its own tools.
+Starting or continuing that task does not load TeXRA's installed plugins
+or start their MCP servers.
+
 ## Quick start
 
 Both integrations follow the same setup flow from the TeXRA Settings.
@@ -98,6 +102,14 @@ overstate the tokens used.
 | **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum` | `Medium`     | Reasoning effort level for Claude Code. If the model does not support the selected level, the nearest supported level is used. |
 
 MCP servers, custom instructions, and hooks come from Claude Code's own configuration.
+
+If Claude Code reports a valid result and then exits with an error, TeXRA marks
+the turn as failed and keeps its session ID and reported usage. On resume,
+TeXRA subtracts the amount already counted from Claude Code's cumulative
+estimate. If the estimate falls, TeXRA counts only new tokens until the
+cost exceeds the previous total or the session resets.
+If the CLI exits without a result, any text it streamed stays in the
+transcript as partial work.
 
 ### Follow-ups
 

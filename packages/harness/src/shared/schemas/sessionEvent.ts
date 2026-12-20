@@ -401,12 +401,13 @@ export function listingKeyOf(event: SessionRow): string | null {
   return type;
 }
 
-/** The kinds of row a model call's spend is recorded on: {@link pricedUsage}
- *  has a case for each, which the compiler checks. */
+/** The rows that record spend, including a process turn's own charge.
+ *  {@link pricedUsage} has a case for each, which the compiler checks. */
 export const PRICED_ROW_TYPES = Object.freeze([
   'model.message',
   'context.edit',
   'run.description',
+  'usage',
 ] as const);
 const PRICED_KINDS: readonly string[] = PRICED_ROW_TYPES;
 const isPricedRow = (
@@ -429,6 +430,7 @@ export function pricedUsage(event: SessionRow): TokenUsageStats | null {
     case 'context.edit':
       if (event.payload.cause === 'compaction') priced = event.payload.usage;
       break;
+    case 'usage':
     case 'run.description':
       priced = event.usage;
       break;

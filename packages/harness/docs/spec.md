@@ -228,8 +228,9 @@ the same two functions (`controllers/session/rowCodec.ts#listedConfig`,
 event by its run, commit, sequence and kind.
 The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
-An activation's result counts its calls in sequence order, then its title
-if priced. A program also counts the children it started during that
+An activation's result counts its charges in sequence order, including
+standalone `usage` rows from external agents, then its title if priced.
+A program also counts the children it started during that
 activation, newest first, through the program's end. The order fixes
 floating-point rounding. Each charge interval ends at a particular
 `run.end` commit so a reused id cannot bring in another run's charges
