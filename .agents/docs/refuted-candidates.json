@@ -3923,6 +3923,173 @@
           "signature": "export class ClaudeBackgroundTaskTracker {…}"
         }
       ]
+    },
+    {
+      "id": "HARNESS-session-directory",
+      "candidate": "one `session/` directory in the harness: controllers/session, shared/session and the session-lifetime files of agent/runtime (SessionEvents, RunHistory, SessionHandle, runRegistry, runs, FollowUps, HostInteractions) merged, its storage half a lint zone that could become a `@texra-ai/history` package by a rename",
+      "why": "It removes no layer edge: the layer check (scripts/check-import-boundaries.mjs) already holds the directory order, and controllers/ has no upward edge. It renames about 55 files and their suites for a package split no embedder has asked for; the six same-basename pairs it was to resolve are gone (the owners are services composed in sessionOwners.ts).",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "RunRegistry",
+          "signature": "export class RunRegistry extends Context.Service< RunRegistry, RunRegistryShape >()(…) {…}"
+        }
+      ],
+      "reopenWhen": "A second embedder needs the stored history without the run loop."
+    },
+    {
+      "id": "HARNESS-storage-port",
+      "candidate": "a Storage port: the session store opened over an Effect SqlClient from context, with a conformance suite parameterised by client",
+      "why": "openStore is bound to a file: it moves a damaged file aside by rename and reconnects, so a ready-made client cannot stand in for it. A port moves about 40 lines and adds about 20, the crash suite writes files directly and gains nothing, and browser or edge targets need more than a client (WAL, data_version polling, process-identity liveness, BEGIN IMMEDIATE).",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/storeSchema.ts",
+          "symbol": "openStore",
+          "signature": "export const openStore = Effect.fnUntraced(function* <E, R>( connect: Effect.Effect<Sql, E, R | Scope.Scope>, path: string, filename: string, schema: StoreSchema, …) {…})"
+        }
+      ],
+      "reopenWhen": "A second storage driver is named by an embedder who will use it."
+    },
+    {
+      "id": "HARNESS-deferred-tool-flag",
+      "candidate": "`defineTool({ deferred: true })`: a tool offered by name only and discovered through codemode's search",
+      "why": "No catalog is large enough to need it: script-only dispatch (`OfferedTool.sent` false) and codemode's tool discovery already exist, and the flag changes no row, so it can be added in about seven lines whenever a tool count calls for it.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/definition.ts",
+          "symbol": "defineTool",
+          "signature": "export function defineTool< T, R = never, const Name extends string = string, V extends Schema.Json = Schema.Json, >( def: DefineToolOptions<T, R, V> & { readonly name: Name }, …) {…}"
+        }
+      ],
+      "reopenWhen": "A session's offered tool definitions measurably crowd the model's context."
+    },
+    {
+      "id": "HARNESS-builtins-fence-directory",
+      "candidate": "a `builtins/` directory in the harness whose files may import only the public entries, the built-in tools moved into it out of tools/",
+      "why": "Every built-in is already a definePlugin value on the one tool contract, and the app's own plugins import no harness internal (the HARNESS_INTERNALS lint zone holds that). The engine tools (the script door, delegation, edit approval) need internals by design, so the fence would split tools/ along a line nothing crosses wrongly today.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/builtinPlugins.ts",
+          "symbol": "harnessBuiltins",
+          "signature": "export const harnessBuiltins: readonly Plugin[] = [ … ]"
+        }
+      ],
+      "reopenWhen": "An embedder cannot write a built-in it needs on the public surface."
+    },
+    {
+      "id": "SDK-promise-entry",
+      "candidate": "a `./promise` entry of the SDK: one ManagedRuntime and Promise-returning wrappers over Sessions and Run",
+      "why": "The SDK's public surface is Effect (rulings ledger, 2026-09-21), and the owner declined an implementation on 2026-10-06 (tracking issue #13723, item 8); the package-split doc states there is no Promise API. An embedder runs the Effect program with Effect.runPromise, as the examples do.",
+      "ruling": ".agents/docs/implemented/architecture/2026-10-02-harness-package-split.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/sessions.ts",
+          "symbol": "Run",
+          "signature": "export interface Run extends RunHandle {…}"
+        }
+      ]
+    },
+    {
+      "id": "SDK-run-forwarding-methods",
+      "candidate": "methods on Run or Session (`text`, `followUp`, `stop`, `decide`, `transcript`) that only forward to `session.request`, or several request doors split by concern",
+      "why": "`session.request` is the one typed door: `OutcomeOf<K>` and the kind table already type each answer, so a forwarding method is a second spelling of the same call and a pass-through layer. `run.events.pipe(responseText)` streams the answer's text.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/sessions.ts",
+          "symbol": "Session.request",
+          "signature": "readonly request: <R extends RuntimeCommand>( request: R, ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>;"
+        }
+      ]
+    },
+    {
+      "id": "RULES-mechanical-checks-for-conventions",
+      "candidate": "lint or test checks for four AGENTS.md conventions: the barrel ban, the single-caller ban, `Date.now()` in renderers, and silent degradation outside the harness and llm",
+      "why": "The repository keeps these as conventions with no baseline files and no architecture tests (root AGENTS.md); the ratchets that once counted them were removed with their wrappers (#15684). Review holds them, and a heuristic check of each mostly flags legitimate sites.",
+      "ruling": "AGENTS.md",
+      "symbols": [
+        {
+          "file": "oxlint.config.mts",
+          "symbol": "CORE",
+          "signature": "CORE (the core directories the syntax bans hold in)"
+        }
+      ]
+    },
+    {
+      "id": "TRANSCRIPT-apply-run-event-default",
+      "candidate": "a `default` case in applyRunEvent (sessionViewUpdate.ts) in place of the cases that return the run unchanged",
+      "why": "The switch is exhaustive over the view's own row kinds, so a new kind fails to compile until it is placed; a default would drop it silently. The 2026-11-26 read of the file found no fact kept twice.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionViewUpdate.ts",
+          "symbol": "applyRunEvent",
+          "signature": "function applyRunEvent( u: Update, work: RunWork, { event, read }: EventInput, ): Types.Mutable<RunView> {…}"
+        }
+      ]
+    },
+    {
+      "id": "SURFACE-kept-unimported-names",
+      "candidate": "deleting published names nobody in the repository imports: NativeEntryModule and NativePluginHost (./plugins), requestToolEditApproval and approvedWriteConflict (./plugins, only harness tests import them), DEFAULT_MODEL_CAPABILITIES (@texra-ai/llm), PlanQuotaFailure (./schemas), RunServices and PlatformServices (./host), ChatgptSession (@texra-ai/llm/node), and onAppSignal and subscribeAppSignal beside appSignalStream (./host)",
+      "why": "A third-party harness.mjs is written against NativeEntryModule and NativePluginHost; the edit-approval pair is how a plugin's file-editing tool asks the person and writes the approved text; DEFAULT_MODEL_CAPABILITIES belongs to the llm-zoo catalog the entry re-exports; the rest are named by a published signature (the forgotten-exports check in packages/harness/scripts/forgotten-exports.mjs fails without them) or keep one importer and a behaviour the stream lacks (onAppSignal's warning on a failing listener, subscribeAppSignal's live-on-return subscription).",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/nativePlugins.ts",
+          "symbol": "NativeEntryModule",
+          "signature": "export interface NativeEntryModule {…}"
+        },
+        {
+          "file": "packages/harness/src/platform/appSignals.ts",
+          "symbol": "onAppSignal",
+          "signature": "export function onAppSignal<K extends AppSignal>( signal: K, listener: (payload: AppSignalPayloads[K]) => void, ): Effect.Effect<void, never, AppSignals> {…}"
+        }
+      ],
+      "reopenWhen": "The measurement of importers and signature references over the nine entries shows one of these free with its reason gone."
+    },
+    {
+      "id": "SCRIPT-workspace-relative-imports",
+      "candidate": "workspace-relative imports in scripts and include in prompt templates",
+      "why": "A script imports only the modules its step offers, by exact specifier (the sandbox's module loader rejects any other, a relative path included), and a started script resumes on the saved source. A relative resolver needs its own rules for source, escape, cycles and resume, and nothing asks for it.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/codeSandbox/worker.ts",
+          "symbol": "setModuleLoader",
+          "signature": "runtime.setModuleLoader( (name) => { const source = Object.hasOwn(input.modules, name) ? input.modules[name] : undefined; …"
+        }
+      ],
+      "reopenWhen": "A named use needs a script to load code from the project."
+    },
+    {
+      "id": "RUN-peer-lifecycle-mechanisms",
+      "candidate": "lifecycle mechanisms from pi-durable and DeepSeek Harness: pi's scheduler as the owner of stops, pi's hand-passed context, session-granularity leases, pi's single commit(tx) write door, pi's storage consistency suite, DeepSeek's tool pipeline stages, its open event table, persistence as an optional plugin, and retry and approval decorators assembled from configuration",
+      "why": "Measured against the code in the 2026-10-29 comparison: the session already has one publisher, one storage implementation and an execute that runs in stages; a scheduler conflicts with no flow engine and one writer of the run history; an open event table and configured decorators make who answers an approval a runtime question.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionLog.ts",
+          "symbol": "SessionLogShape",
+          "signature": "export interface SessionLogShape {…}"
+        }
+      ]
+    },
+    {
+      "id": "HARNESS-run-registry-structures",
+      "candidate": "the run runtime placed in a session/ directory above agent/, the run registry driving runs itself, the whole session handle put in context, and a wide-records interface rule",
+      "why": "The session's owners are separate services read from context (sessionOwners.ts), the registry owns only fibers and claims, and a directory above agent/ would invert the layer order the layer check holds.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "RunRegistry",
+          "signature": "export class RunRegistry extends Context.Service< RunRegistry, RunRegistryShape >()(…) {…}"
+        }
+      ]
     }
   ]
 }
