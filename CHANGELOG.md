@@ -355,6 +355,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **The assistant lists and cancels its own wake-ups without asking.**
+  Only arranging a wake-up asks for approval, because only that starts a
+  turn later. Listing the pending ones and cancelling one that is no
+  longer needed used to ask too, which left a turn nobody was watching
+  blocked on a question.
+
 - **A wake-up arranged before a restart still happens.** Opening a project
   (in the background service, or in a window that runs its own tasks)
   continues each conversation that is waiting for a note it wrote for a
