@@ -4165,6 +4165,138 @@
           "signature": "const last = children[children.length - 1];"
         }
       ]
+    },
+    {
+      "id": "SERVER-pre-digest-hello-path",
+      "candidate": "deleting the service client's path for a service whose hello this build cannot read (the `unreadable` failure), since every released build answers the digest",
+      "why": "The same branch catches any hello that fails neither by timeout nor by a refused socket (a reset connection, a reply that does not decode), and `texra service stop` and a window's retirement reach such a service through it: deleting it leaves a live service no command can stop.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "probeService",
+          "signature": "export function probeService( socket: string, ): Effect.Effect<ServiceInfo | null, ServiceUnavailable> {…}"
+        },
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "stopRunningService",
+          "signature": "export const stopRunningService: Effect.Effect< { readonly pid?: number } | null, ServiceUnavailable, GlobalValues > = Effect.gen(function* () {…});"
+        }
+      ]
+    },
+    {
+      "id": "APP-gui-host-request-handler-map",
+      "candidate": "the host.request switch in openGuiWindow as a handler map, its multi-step cases lifted into functions",
+      "why": "A handler map is the same cases as properties, and lifting the multi-step cases is single-caller extraction.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/openGuiWindow.ts",
+          "symbol": "host.request",
+          "signature": "switch (request.kind) {…}"
+        }
+      ]
+    },
+    {
+      "id": "APP-latex-outdir-constant",
+      "candidate": "LATEX_RECOMMENDED_SETTINGS spelling build/ through the build-directory constant",
+      "why": "The catalog is browser code, and the constant's module imports node:path.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/constants/latexToolchain.ts",
+          "symbol": "LATEX_RECOMMENDED_SETTINGS",
+          "signature": "export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({ outDir: Object.freeze({ kind: 'scalar', key: 'latex-workshop.latex.outDir', value: '%DIR%/build/', … }), … });"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-toggle-invalidation-derived",
+      "candidate": "deriving invalidatesModelOptions on the provider toggles (providerToggle) instead of passing it",
+      "why": "It is derivable for some of the rows only, so deriving it adds a branch and deletes no field.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/settings/settingSurfaces.ts",
+          "symbol": "providerToggle",
+          "signature": "function providerToggle( model: ModelsTabSurface, invalidatesModelOptions?: true, ): Placement {…}"
+        }
+      ]
+    },
+    {
+      "id": "APP-settings-page-commands-inlined",
+      "candidate": "inlining the single-caller settingsToolCommands and settingsPluginCommands into settingsViewBody",
+      "why": "Each captures the roots, bindings and presentation for a page's handlers; inlining moves some 250 lines into the body for no deleted element.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/settingsToolCommands.ts",
+          "symbol": "settingsToolCommands",
+          "signature": "export function settingsToolCommands(ports: { readonly roots: PluginPageRoots; readonly bindings: SettingsHostBindings; readonly present: Pick< SettingsPresentation, … >; }) {…}"
+        },
+        {
+          "file": "packages/texra/src/controllers/settingsView/settingsPluginCommands.ts",
+          "symbol": "settingsPluginCommands",
+          "signature": "export function settingsPluginCommands(ports: { readonly roots: PluginEnv & { readonly workspace: string | undefined; readonly storageRoot: string; }; … }) {…}"
+        }
+      ]
+    },
+    {
+      "id": "APP-installed-plugin-row-spread",
+      "candidate": "the installed-plugin row in pluginRows.ts as a spread of the plugin listing instead of a field-by-field copy",
+      "why": "The copy is on purpose: the listing's native entry, hooks and ignored files stay off the wire.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/pluginRows.ts",
+          "symbol": "installed row",
+          "signature": "const recorded = { name: plugin.name, source: plugin.source, commit: plugin.commit, version: plugin.version, enabled: plugin.enabled, };"
+        }
+      ]
+    },
+    {
+      "id": "USAGE-install-id-into-usage-log",
+      "candidate": "folding installId.ts into UsageLogService.ts",
+      "why": "The install-id read is a separate state concern with its own key schema.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/telemetry/installId.ts",
+          "symbol": "readOrCreateInstallId",
+          "signature": "export const readOrCreateInstallId = Effect.fn('UsageLogService.installId')( function* () {…}, );"
+        }
+      ]
+    },
+    {
+      "id": "AGENTCLI-thread-stores-one-service",
+      "candidate": "CodexThreads and ClaudeAgentSessions as one service",
+      "why": "They are one implementation under two services because each plugin's session layer serves its own.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/agentCliSessionStores.ts",
+          "symbol": "CodexThreads",
+          "signature": "export class CodexThreads extends Context.Service<CodexThreads, ClaimThread>()( '@texra-ai/texra/tools/CodexThreads', ) {}"
+        },
+        {
+          "file": "packages/texra/src/tools/agentCli/agentCliSessionStores.ts",
+          "symbol": "ClaudeAgentSessions",
+          "signature": "export class ClaudeAgentSessions extends Context.Service< ClaudeAgentSessions, ClaimThread >()('@texra-ai/texra/tools/ClaudeAgentSessions') {}"
+        }
+      ]
+    },
+    {
+      "id": "APP-updatable-rows-record",
+      "candidate": "UPDATABLE_ROWS as a record keyed by the four literals, so get never answers undefined",
+      "why": "It answers undefined only in type; a record keyed by the literals needs a cast to build.",
+      "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-12-12-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/ConfigTools.ts",
+          "symbol": "UPDATABLE_ROWS",
+          "signature": "const UPDATABLE_ROWS: ReadonlyMap<UpdatableKey, SettingRow> = new Map(…);"
+        }
+      ]
     }
   ]
 }
