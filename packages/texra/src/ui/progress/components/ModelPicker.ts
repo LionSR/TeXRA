@@ -42,6 +42,7 @@ import type {
   ModelOptionData,
 } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
@@ -190,6 +191,11 @@ export class ModelPicker extends TexraElement {
         color: var(--color-text-secondary);
         cursor: not-allowed;
       }
+      .choice-maker {
+        flex: none;
+        width: 1em;
+        ${captionDeclarations}
+      }
       .choice-text {
         display: flex;
         flex: 1 1 auto;
@@ -319,6 +325,9 @@ export class ModelPicker extends TexraElement {
   ): TemplateResult {
     const chosen = choice === current;
     const reason = choice.row?.unavailableReason;
+    const mark = makerIcon(
+      choice.row?.provider ?? choice.value.split('/')[0] ?? '',
+    );
     return html`<button
       id=${choiceId(index)}
       type="button"
@@ -331,6 +340,7 @@ export class ModelPicker extends TexraElement {
       }}
       @click=${() => this.pick(choice, current)}
     >
+      ${mark ? waIcon(mark, { className: 'choice-maker' }) : nothing}
       <span class="choice-text">
         <span class="choice-name">${choice.label}</span>
         ${

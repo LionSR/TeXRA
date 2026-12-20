@@ -125,7 +125,15 @@ test('Astra switches between persistent reasoning and a fixed effort in the comp
   await chip.click();
   const persistent = picker.getByRole('radio', { name: 'Persistent (24h)' });
   await expect(persistent).toHaveCount(0);
-  await picker.getByRole('option', { name: 'GPT-6.3 Astra' }).click();
+  const astra = picker.getByRole('option', { name: 'GPT-6.3 Astra' });
+  await expect(astra.locator('.choice-maker')).toHaveAttribute(
+    'name',
+    'brand-openai',
+  );
+  await expect(
+    astra.locator('.choice-maker + .choice-text .choice-name'),
+  ).toHaveText('GPT-6.3 Astra');
+  await astra.click();
   await expect(chip).toContainText('GPT-6.3 Astra');
   await expect(picker.locator('[role=listbox]')).toBeHidden();
   await chip.click();
