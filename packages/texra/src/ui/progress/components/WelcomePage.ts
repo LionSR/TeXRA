@@ -1,6 +1,6 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import { html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
+import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
@@ -32,7 +32,7 @@ import {
   WELCOME_TITLE,
 } from '@ui/copy/onboarding';
 import { statusGlyph } from '@ui/copy/runStatus';
-import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
+import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { pageTitleDeclarations } from '@ui/styles/commonViewStyles';
@@ -81,14 +81,6 @@ export class WelcomePage extends TexraElement {
         display: block;
         width: fit-content;
         margin-bottom: var(--wa-space-m);
-        --texra-mark-brace: light-dark(
-          ${unsafeCSS(TEXRA_MARK_COLORS.light.brace)},
-          ${unsafeCSS(TEXRA_MARK_COLORS.dark.brace)}
-        );
-        --texra-mark-letter: light-dark(
-          ${unsafeCSS(TEXRA_MARK_COLORS.light.letter)},
-          ${unsafeCSS(TEXRA_MARK_COLORS.dark.letter)}
-        );
       }
 
       .mark svg {

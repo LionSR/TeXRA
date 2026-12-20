@@ -43,7 +43,6 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { designTokens } from '@ui/styles';
-import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { renderFilterField } from '@ui/wa/filterField';
 import {
   renderIconActionButton,
@@ -56,11 +55,11 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
-import { agentAncestors, hasDesktopChildren } from './desktopActivity';
 import { progressAppStyles } from './progressAppStyles';
 import './components/RunTabs';
 import './components/RunConversation';
 import './components/BackgroundTasksPanel';
+import './components/ActivitySummary';
 import './components/PlanView';
 import './components/SessionBanners';
 import './components/SessionComposer';
@@ -120,6 +119,11 @@ export class ProgressApp extends LitElement {
 
   @state() private activityOpen = false;
 
+  private closeActivity = (): void => {
+    this.activityOpen = false;
+    this.renderRoot.querySelector<HTMLElement>('#shell-activity')?.focus();
+  };
+
   // A restored drawer must wait for the editor width. A wide editor
   // already has the list alongside the conversation.
   @state() private editorTasks?: 'dock' | 'drawer';
@@ -153,49 +157,37 @@ export class ProgressApp extends LitElement {
     const desktop = this.placement === 'embedded';
     const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
-    const ancestor =
-      desktop && run && run.identity.kind !== 'agent'
-        ? agentAncestors(view, run).next().value
-        : undefined;
-    const owner = ancestor ?? run;
     const plan =
-      owner && !owner.program && owner.identity.kind !== 'process'
-        ? planOf(owner)
+      !desktop && run && !run.program && run.identity.kind !== 'process'
+        ? planOf(run)
         : null;
-    const children =
-      owner &&
-      (desktop ? hasDesktopChildren(owner) : owner.childIds.length > 0);
-    const activity =
-      owner && (plan || children)
+    const inline =
+      !desktop && run && (plan || run.childIds.length)
         ? html`
             ${
               plan
                 ? html`<plan-view
                     .plan=${plan}
-                    .runId=${owner.id}
+                    .runId=${run.id}
                     .controls=${surface.runs}
-                    ?side=${desktop}
                   ></plan-view>`
                 : nothing
             }
             ${
-              children
+              run.childIds.length
                 ? html`<background-tasks-panel
-                    .activity=${{ owner, view }}
-                    .controls=${surface.runs.get(owner.id)}
+                    .activity=${{ owner: run, view }}
+                    .controls=${surface.runs.get(run.id)}
                     .selected=${selected}
-                    ?side=${desktop}
                   ></background-tasks-panel>`
                 : nothing
             }
           `
-        : desktop && owner?.identity.kind === 'agent'
-          ? renderEmptyMessage('No activity yet.')
-          : nothing;
+        : nothing;
 
     const shell = html`
       <div class=${classMap({ shell: true, 'is-docked': tasks === 'dock' })}>
-        ${this.renderHeader(run, host, surface, view, desktop && activity !== nothing)}
+        ${this.renderHeader(run, host, surface, view)}
         <div class="shell-body">
           ${
             editor || tasks
@@ -222,16 +214,20 @@ export class ProgressApp extends LitElement {
                     .parent=${runViewOf(view, run.parentId)}
                     .surface=${surface}
                     .host=${host}
-                    >${desktop ? nothing : activity}</run-conversation
+                    >${inline}</run-conversation
                   >`
                 : this.renderEmptyState(view, surface, host)
             }
           </main>
           ${
-            desktop && this.activityOpen && activity !== nothing
+            desktop && this.activityOpen && run
               ? html`<aside class="activity" aria-label="Activity">
-                  <h2>Activity</h2>
-                  ${activity}
+                  <activity-summary
+                    .snapshots=${this.snapshots}
+                    .run=${run}
+                    .controls=${surface.runs}
+                    .close=${this.closeActivity}
+                  ></activity-summary>
                 </aside>`
               : nothing
           }
@@ -271,7 +267,6 @@ export class ProgressApp extends LitElement {
     host: HostSnapshot,
     surface: Surface,
     view: SessionListing,
-    hasActivity: boolean,
   ): TemplateResult | typeof nothing {
     const embedded = this.placement === 'embedded';
     const sessions = renderIconActionButtonParts({
@@ -327,12 +322,12 @@ export class ProgressApp extends LitElement {
                   ${this.renderOverflow()}`
           }
           ${
-            hasActivity
+            embedded && run
               ? renderLabeledActionButton({
                   id: 'shell-activity',
                   icon: ACTION_ICON.activity,
                   text: 'Activity',
-                  tooltip: 'Plan, agents, and unfinished commands and scripts',
+                  tooltip: 'Outputs, agents, jobs, sources, and plan',
                   kind: 'ghost',
                   className: 'is-compact',
                   pressed: this.activityOpen,

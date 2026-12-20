@@ -48,6 +48,10 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
+import {
+  activitySectionStyles,
+  renderActivitySection,
+} from './activitySection';
 import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import type { SessionListing, RunView } from '@texra-ai/worldline/schemas';
@@ -67,6 +71,7 @@ export class BackgroundTasksPanel extends TexraElement {
   static override styles = [
     TexraElement.styles,
     toneStyles,
+    activitySectionStyles,
     css`
       :host {
         display: block;
@@ -115,27 +120,26 @@ export class BackgroundTasksPanel extends TexraElement {
 
       /* Conversations open on click. Running jobs have their own Stop button. */
       .task-row {
+        ${buttonResetDeclarations}
+        padding-inline-start: calc(
+          var(--wa-space-xs) + var(--tree-depth, 0) * var(--wa-space-m)
+        );
+        text-align: start;
+      }
+      :host(:not([side])) .task-row {
         display: flex;
         align-items: center;
         gap: var(--wa-space-2xs);
         width: 100%;
         min-height: 1.75rem;
-        padding: var(--wa-space-3xs) var(--wa-space-xs);
-        padding-inline-start: calc(
-          var(--wa-space-xs) + var(--tree-depth, 0) * var(--wa-space-m)
-        );
-        ${buttonResetDeclarations}
+        padding-block: var(--wa-space-3xs);
+        padding-inline-end: var(--wa-space-xs);
         border-radius: var(--border-radius);
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);
-        text-align: start;
       }
       button.task-row:hover {
         background: var(--surface-hover);
-      }
-
-      .task-row.background {
-        cursor: default;
       }
 
       .task-icon {
@@ -169,20 +173,9 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--tone-color);
       }
 
-      :host([side]) wa-details.dispatch::part(base) {
-        border: 0;
-      }
-
-      :host([side]) wa-details.dispatch::part(header) {
-        padding-inline: var(--wa-space-xs);
-      }
-
-      :host([side]) .task-row {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        padding-block: var(--wa-space-xs);
-        column-gap: var(--wa-space-xs);
-        row-gap: var(--wa-space-3xs);
+      :host([side]) .dispatch-summary {
+        margin: 0 var(--wa-space-xs) var(--wa-space-xs);
+        ${captionDeclarations}
       }
 
       :host([side]) .task-row[aria-current='true'] {
@@ -191,6 +184,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
       :host([side]) .task-name {
         max-width: none;
+        font-weight: var(--font-weight-normal);
       }
 
       :host([side]) .task-latest {
@@ -203,8 +197,8 @@ export class BackgroundTasksPanel extends TexraElement {
         overflow-wrap: anywhere;
       }
 
-      :host([side]) .task-chevron {
-        display: none;
+      :host([side]) .task-row.background {
+        cursor: default;
       }
 
       .task-chevron {
@@ -215,6 +209,7 @@ export class BackgroundTasksPanel extends TexraElement {
   ];
 
   @property({ type: Boolean }) side = false;
+  @property({ type: Boolean }) detailed = false;
   @property({
     attribute: false,
     hasChanged: (next: Activity, before?: Activity) =>
@@ -276,8 +271,50 @@ export class BackgroundTasksPanel extends TexraElement {
 
   override render(): TemplateResult | typeof nothing {
     if (!this.rows.length) return nothing;
+    const list = (limit: number) => html`
+      <div class="task-list" role="list">
+        ${repeat(
+          this.rows.slice(0, limit),
+          ({ child }) => child.id,
+          ({ child, depth }) => {
+            const current = this.selected === child.id;
+            const now = this.side && !this.detailed ? 0 : this._ticker.now;
+            return guard([child, depth, current, now, this.detailed], () =>
+              this.renderChildRow(child, depth, current, now),
+            );
+          },
+        )}
+      </div>
+    `;
+    if (this.side) {
+      const agents = this.activity.owner.rollup.kinds.agent;
+      const heading =
+        agents === 0
+          ? 'Jobs'
+          : agents === this.rows.length
+            ? 'Agents'
+            : 'Agents and jobs';
+      return renderActivitySection(
+        this,
+        this.activity.owner.id,
+        this.controls,
+        DISPATCH_GROUP_KEY,
+        heading,
+        this.rows.length,
+        (limit) => html`
+          ${this.detailed ? html`<div class="dispatch-summary">${this.summary}</div>` : nothing}
+          ${list(limit)}
+        `,
+        // Never tuck an unanswered request or a job's Stop control behind Show more.
+        this.rows.findLastIndex(
+          ({ child }) =>
+            child.approval === 'own' ||
+            child.actions.includes('stop') ||
+            child.id === this.selected,
+        ) + 1,
+      );
+    }
     const open = this.controls?.disclosures.get(DISPATCH_GROUP_KEY) !== false;
-
     return html`
       <wa-details
         class="dispatch"
@@ -286,23 +323,7 @@ export class BackgroundTasksPanel extends TexraElement {
         @wa-hide=${this.handleToggle}
       >
         <span slot="summary" class="dispatch-summary">${this.summary}</span>
-        ${
-          open
-            ? html`<div class="task-list" role="list">
-                ${repeat(
-                  this.rows,
-                  ({ child }) => child.id,
-                  ({ child, depth }) => {
-                    const current = this.selected === child.id;
-                    const now = this._ticker.now;
-                    return guard([child, depth, current, now], () =>
-                      this.renderChildRow(child, depth, current, now),
-                    );
-                  },
-                )}
-              </div>`
-            : nothing
-        }
+        ${open ? list(this.rows.length) : nothing}
       </wa-details>
     `;
   }
@@ -327,10 +348,15 @@ export class BackgroundTasksPanel extends TexraElement {
       child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
     const detail = latest && latest !== child.title ? latest : status.word;
     const indent = styleMap({ '--tree-depth': String(depth) });
+    const compact = this.side && !this.detailed;
+    const meta = compact
+      ? html`<span class="summary-meta">${status.word}</span>`
+      : renderClock(child, now);
+    const rowClass = this.side ? 'task-row summary-row' : 'task-row';
     const description = html`
       ${statusMark(status, 'task-icon')}
       <span class="task-name">${child.title}</span>
-      <span class="task-latest">${detail}</span>
+      ${compact ? nothing : html`<span class="task-latest">${detail}</span>`}
     `;
     // Open a job to answer its request or inspect an interrupted run.
     if (
@@ -340,7 +366,7 @@ export class BackgroundTasksPanel extends TexraElement {
       !isInterrupted(child)
     )
       return html`<div
-        class="task-row background tone-${status.tone}"
+        class="${rowClass} background tone-${status.tone}"
         role="listitem"
         style=${indent}
       >
@@ -354,14 +380,14 @@ export class BackgroundTasksPanel extends TexraElement {
                 onClick: () =>
                   this.dispatchEvent(SessionUiEvents.stopTask(child)),
               })
-            : renderClock(child, now)
+            : meta
         }
       </div>`;
     return html`
       <button
         type="button"
         role="listitem"
-        class="task-row focus-ring-inset tone-${status.tone}"
+        class="${rowClass} focus-ring-inset tone-${status.tone}"
         style=${indent}
         aria-label=${`Open ${child.title}: ${status.word}`}
         aria-current=${String(current)}
@@ -371,8 +397,8 @@ export class BackgroundTasksPanel extends TexraElement {
             SessionUiEvents.surface({ kind: 'select', runId: child.id }),
           )}
       >
-        ${description} ${renderClock(child, now)}
-        ${waIcon('chevron-right', { className: 'task-chevron' })}
+        ${description} ${meta}
+        ${this.side ? nothing : waIcon('chevron-right', { className: 'task-chevron' })}
       </button>
     `;
   }

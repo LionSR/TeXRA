@@ -22,6 +22,7 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
+import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
@@ -33,7 +34,9 @@ import {
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
+import { waSpinner } from '@ui/wa/spinner';
 import { TEXRA_TAGLINE } from '@ui/copy/onboarding';
+import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
@@ -650,27 +653,26 @@ function rerenderShell(): void {
         }));
     }
   }
+  const startupStatus =
+    draining === null
+      ? 'Opening your projects…'
+      : draining.remainingTasks === 0
+        ? 'Finishing the update…'
+        : draining.remainingTasks === null
+          ? 'Waiting for earlier tasks to finish…'
+          : `Waiting for ${formatResultCount(draining.remainingTasks, 'task')} to finish…`;
   render(
     project
       ? shellTemplate(projects)
       : recentProjects === undefined
         ? html`
-            <main class="desktop-empty-workspace">
-              <section class="desktop-empty-workspace-panel">
-                <h1 class="page-title">Starting TeXRA</h1>
-                <p role="status">
-                  ${
-                    draining === null
-                      ? 'Opening your projects…'
-                      : draining.remainingTasks === null
-                        ? 'Waiting for the previous TeXRA service to finish its tasks.'
-                        : draining.remainingTasks === 0
-                          ? 'Finishing the service update…'
-                          : `Waiting for the previous TeXRA service to finish its tasks. ${formatResultCount(draining.remainingTasks, 'task')} remaining.`
-                  }
-                </p>
-              </section>
-            </main>
+            <div class="desktop-startup">
+              ${unsafeSVG(TEXRA_MARK_SVG)}
+              <div role="status" aria-atomic="true">
+                ${waSpinner()}
+                <span>${startupStatus}</span>
+              </div>
+            </div>
           `
         : noWorkspacePlaceholder,
     appRoot,
