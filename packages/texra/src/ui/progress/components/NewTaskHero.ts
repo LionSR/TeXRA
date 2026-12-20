@@ -89,7 +89,6 @@ export class NewTaskHero extends LitElement {
     return html`<section class="hero" aria-labelledby="new-task-hero-title">
       <h1 id="new-task-hero-title">What would you like to do?</h1>
       <p>
-        Work with TeXRA on
         ${
           menu
             ? html`<wa-dropdown
@@ -105,7 +104,7 @@ export class NewTaskHero extends LitElement {
                 })}${menu.items}</wa-dropdown
               >`
             : this.projectName
-        }.
+        }
       </p>
     </section>`;
   }
