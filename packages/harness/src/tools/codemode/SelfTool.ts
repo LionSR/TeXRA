@@ -132,6 +132,12 @@ const runSelf = Effect.fn('self.call')(function* (
     return yield* new ToolError(
       "A program's script has no conversation to fork: call self() with `fork: false`.",
     );
+  // A fork's seed holds the conversation's prompt, which names the
+  // conversation's directory; only a fresh child can work in another.
+  if (input.fork && input.working_directory != null)
+    return yield* new ToolError(
+      'A fork continues this conversation in its working directory: call self() with `fork: false` to work in `working_directory`.',
+    );
   const name = config.label;
   const outputSchema = yield* childOutputSchema(input.schema);
   const notify = printSubagentProgress(name, call.emit);
@@ -223,7 +229,7 @@ export const SelfTool = defineTool({
   returns: ChildResultSchema,
   description: `Call \`self(prompt, opts)\` inside a script to delegate one part of your work with your instructions and tools. It waits for the result. The default fork includes history through the triggering message. Pass later findings in \`prompt\`. Set \`fork: false\` for a fresh start, required inside programs or when switching to an incompatible model.
 
-The child uses your model and working directory unless you specify \`model\` or \`working_directory\`. Failures reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` or \`ModelUnavailable\`.`,
+The child uses your model and working directory unless you specify \`model\`, or \`working_directory\` with \`fork: false\`. Failures reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` or \`ModelUnavailable\`.`,
   schema: SelfInputSchema,
   execute: Effect.fn('SelfTool.execute')(function* (input: SelfInput) {
     return yield* inRunSession((call) =>
