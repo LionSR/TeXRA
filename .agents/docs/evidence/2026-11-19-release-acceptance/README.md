@@ -1,7 +1,7 @@
 # Release acceptance R1–R24 on `main`: deterministic evidence, 2026-11-19
 
 The deterministic half of the 1.0 acceptance in
-[the harness 1.0 PRD](../../proposed/architecture/2026-10-28-harness-1-release-prd.md)
+the harness 1.0 PRD (`83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md`)
 ("发布验收"), run whole on `main` @ `e9e6ffad4bfe0b102efcdc75213779382e2d078e`
 (#15020) in a Linux container (Node 22.23.5, 4 cores). The real-model half is
 separate and did not run here; its status is in

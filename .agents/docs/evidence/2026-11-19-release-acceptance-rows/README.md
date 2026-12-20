@@ -1,7 +1,7 @@
 # Release acceptance R1–R24 after the rows were restated: deterministic evidence, 2026-11-19
 
 The second note of the day on the 1.0 acceptance table in
-[the harness 1.0 PRD](../../proposed/architecture/2026-10-28-harness-1-release-prd.md)
+the harness 1.0 PRD (`83e3e1e3:.agents/docs/proposed/architecture/2026-10-28-harness-1-release-prd.md`)
 ("发布验收"). The first,
 [`2026-11-19-release-acceptance/`](../2026-11-19-release-acceptance/README.md),
 ran every deterministic check on `main` and found that 13 of the 24 rows could

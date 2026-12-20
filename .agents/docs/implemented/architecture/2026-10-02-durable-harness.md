@@ -107,8 +107,10 @@ the built-ins plus TeXRA's app plugins. `Session.resume(runId)` returns the same
 Not built: contributing a plugin live inside a `Scope` (`Plugins.contribute`),
 and the run's file system and shell as one replaceable execution environment.
 The
-[general-package design](../../proposed/architecture/2026-10-21-harness-general-package-design.md)
-plans the second as its Execution port.
+general-package design
+(`83e3e1e3:.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md`)
+planned the second as its Execution port, refused until an embedder needs it
+(`PLATFORM-execution-port` in `.agents/docs/refuted-candidates.json`).
 
 ## Conformance
 
