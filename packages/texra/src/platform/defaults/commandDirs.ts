@@ -14,7 +14,6 @@ import {
   writeLogLine,
 } from '@texra-ai/worldline/node';
 import { normalizeFilePath, toErrorMessage } from '@texra-ai/worldline/schemas';
-import { TEX_LIVE_SCRIPTS } from '@texra/shared/constants/latexToolchain';
 
 /**
  * Name a directory {@link commandDirs} had to skip. The directories are
@@ -223,17 +222,6 @@ export function commandDirs(): readonly string[] {
     platform === 'win32'
       ? ['C:/texlive/*/bin/*']
       : ['/usr/local/texlive/*/bin/*'];
-  const texScriptRoots =
-    platform === 'win32'
-      ? ['C:/texlive/*/texmf-dist/scripts']
-      : [
-          '/usr/local/texlive/*/texmf-dist/scripts',
-          '/usr/share/texlive/texmf-dist/scripts',
-          // Additional Debian/Ubuntu paths
-          '/usr/share/texmf/scripts',
-          '/usr/share/texmf-dist/scripts',
-        ];
-
   const homeDir = Result.getOrUndefined(readHomeDirectory());
   if (homeDir !== undefined) {
     const normalized = normalizeFilePath(homeDir);
@@ -241,20 +229,11 @@ export function commandDirs(): readonly string[] {
       `${normalized}/texlive/*/bin/*`,
       `${normalized}/TinyTeX/bin/*`,
     );
-    texScriptRoots.push(
-      `${normalized}/texlive/*/texmf-dist/scripts`,
-      `${normalized}/TinyTeX/texmf-dist/scripts`,
-    );
   }
 
-  // Collect matches from all TeX-related patterns
-  const texPatterns = [
-    ...texBinPatterns,
-    ...[...TEX_LIVE_SCRIPTS].flatMap((tool) =>
-      texScriptRoots.map((root) => `${root}/${tool}`),
-    ),
-  ];
-  for (const pattern of texPatterns) {
+  // A TeX Live script (`latexdiff.pl`, ...) is not found here: the
+  // resolver asks `kpsewhich`, which ships beside it in every distribution.
+  for (const pattern of texBinPatterns) {
     dirs.push(...globDescending(pattern));
   }
 
