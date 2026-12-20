@@ -105,15 +105,3 @@ export const launchBrowser = Effect.fn('launchBrowser')(function* (
     });
   }
 });
-
-/** Open `url`, answering false (logged) when no browser could be launched;
- *  every caller then prints the URL for the person to open. */
-export const tryOpenBrowser = (
-  url: string,
-): Effect.Effect<boolean, never, ChildProcessSpawner> =>
-  launchBrowser(url).pipe(
-    Effect.as(true),
-    Effect.catch((error: HostFailed) =>
-      Effect.logDebug(error.message).pipe(Effect.as(false)),
-    ),
-  );

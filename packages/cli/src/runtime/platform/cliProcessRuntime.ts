@@ -86,9 +86,9 @@ export function makeCliProcessRuntime(
 }
 
 /**
- * What `clone` and `install-github-action` run over: the Node file and
- * process services, the credential store and the diagnostics floor. Neither
- * serves application state or reads a global record, and opening either
+ * What `clone` runs over: the Node file and process services, the
+ * credential store and the diagnostics floor. It serves no application
+ * state and reads no global record, and opening either
  * store would create the global storage directory and its database, which an
  * env-token clone on a read-only storage root must not require. Nothing in
  * such a process listens for a credential change, so the store announces

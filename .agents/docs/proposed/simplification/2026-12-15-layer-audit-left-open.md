@@ -446,9 +446,6 @@ the later sections keep their numbers.
   that `readReplay`
   (`packages/harness/src/controllers/session/sessionViewLayer.ts`) checks:
   same result while the shell subscribes only to the trace's own run.
-- **The GitHub Action template's key names**
-  (`packages/cli/src/commands/installGithubAction.ts`): the action's inputs
-  are defined in its own repository.
 - **`blobAddress`** (`packages/harness/src/utils/core/idHash.ts`) is store
   vocabulary in `utils/` with four readers; moving it changes imports only.
 - **One writer for a model selection string**

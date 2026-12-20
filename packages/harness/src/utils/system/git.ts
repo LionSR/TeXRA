@@ -84,13 +84,6 @@ export function isGitRepository(
   );
 }
 
-/** The top-level directory of the work tree holding `cwd`, or null. */
-export function repositoryRoot(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
-  return gitValue(cwd, 'rev-parse', '--show-toplevel');
-}
-
 /**
  * The absolute git directory and top level of the checkout holding `cwd`, or
  * null when `cwd` is in no work tree or git could not say. A failure other
@@ -123,13 +116,6 @@ export const gitDirAndTopLevel = Effect.fn('git.gitDirAndTopLevel')(function* (
   return null;
 });
 
-/** The URL of the `origin` remote, or null when there is none. */
-export function originUrl(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
-  return gitValue(cwd, 'remote', 'get-url', 'origin');
-}
-
 /** The checked-out branch, or null when HEAD is detached or unreadable. */
 export function currentBranch(
   cwd: string,
@@ -137,33 +123,6 @@ export function currentBranch(
   return Effect.map(
     gitValue(cwd, 'rev-parse', '--abbrev-ref', 'HEAD'),
     (branch) => (branch === 'HEAD' ? null : branch),
-  );
-}
-
-/**
- * The default branch `origin/HEAD` points at (`main` for `origin/main`), or
- * null when the clone has no such ref.
- */
-export function originDefaultBranch(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
-  return Effect.map(
-    gitValue(cwd, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'),
-    (ref) =>
-      ref?.startsWith('origin/') && ref.length > 'origin/'.length
-        ? ref.slice('origin/'.length)
-        : null,
-  );
-}
-
-/** Whether the local branch `branch` exists. */
-export function localBranchExists(
-  cwd: string,
-  branch: string,
-): Effect.Effect<boolean, never, ChildProcessSpawner> {
-  return Effect.map(
-    gitOutput(cwd, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`),
-    (value) => value !== null,
   );
 }
 

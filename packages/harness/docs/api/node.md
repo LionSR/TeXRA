@@ -118,16 +118,6 @@ interface ConfigStore {
 }
 ```
 
-## currentBranch
-
-The checked-out branch, or null when HEAD is detached or unreadable.
-
-```ts
-function currentBranch(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
-```
-
 ## EditorText
 
 A text file as an editor holds it: `text` has every line ending as LF and
@@ -418,18 +408,6 @@ Whether the current platform is Windows (cached at module load).
 const IS_WINDOWS: boolean
 ```
 
-## isGitRepository
-
-Whether `cwd` is inside a git work tree. A bare repository and the inside
-of `.git` are not: nothing there can be checked out or written to.
-`undefined` means "no folder", which is not a repository.
-
-```ts
-function isGitRepository(
-  cwd: string | undefined,
-): Effect.Effect<boolean, never, ChildProcessSpawner>
-```
-
 ## isPathWithin
 
 True if `target` is `base` itself or a descendant of it.
@@ -530,17 +508,6 @@ A walk drops such an entry; any other stat failure is real.
 
 ```ts
 const listedEntryGone: (error: PlatformError) => boolean
-```
-
-## localBranchExists
-
-Whether the local branch `branch` exists.
-
-```ts
-function localBranchExists(
-  cwd: string,
-  branch: string,
-): Effect.Effect<boolean, never, ChildProcessSpawner>
 ```
 
 ## LogEntry
@@ -693,27 +660,6 @@ const openNodeWorkspaceRoots: (
 >
 ```
 
-## originDefaultBranch
-
-The default branch `origin/HEAD` points at (`main` for `origin/main`), or
-null when the clone has no such ref.
-
-```ts
-function originDefaultBranch(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
-```
-
-## originUrl
-
-The URL of the `origin` remote, or null when there is none.
-
-```ts
-function originUrl(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
-```
-
 ## pathExists
 
 `FileSystem.exists` with a path whose parent is not a directory (`ENOTDIR`)
@@ -850,16 +796,6 @@ its contents. The caller sets the log channel.
 
 ```ts
 const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>
-```
-
-## repositoryRoot
-
-The top-level directory of the work tree holding `cwd`, or null.
-
-```ts
-function repositoryRoot(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
 ```
 
 ## resolveGlobalStoragePath

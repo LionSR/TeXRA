@@ -6,7 +6,7 @@ import PrReviewCard from '../.vitepress/components/PrReviewCard.vue';
 
 The **TeXRA Code Review** GitHub Action runs in your repository's GitHub Actions environment using provider API keys stored in your repository secrets. Your code and diffs go directly from GitHub's runner to your model provider; only a GitHub-signed workload identity is exchanged for a short-lived TeXRA GitHub App token.
 
-From your repository checkout, run `texra install-github-action` and set one provider API key secret.
+Setup is three steps: install the TeXRA GitHub App, add one workflow file, and set one provider API key secret.
 
 ## What you'll see on a PR
 
@@ -38,54 +38,84 @@ If you have not used GitHub Actions before, this is how the workflow runs:
 ## What you need
 
 - A GitHub repository you administer, with Actions enabled (default on GitHub).
-- The [TeXRA CLI](./texra-cli.md) installed locally (`npm i -g @texra-ai/cli`),
-  plus [`gh`](https://cli.github.com/) authenticated for opening the workflow
-  PR (`gh auth login`).
 - An API key from at least one model provider. Prefer open-weight options
   when you can (DeepSeek); Anthropic, OpenAI, Google, and xAI
   also work.
 
 ## Setup
 
-### Quick setup (recommended)
+1. Install the [TeXRA GitHub App](https://github.com/apps/texra-ai-bot) on the
+   repository. Reviews then post as `texra-ai-bot[bot]`.
+2. Add `.github/workflows/texra-code-review.yml` with the content below and
+   merge it into your default branch. You can ask TeXRA in that repository
+   to add the file and open the pull request for you.
+3. Set **one** provider API key as a repository secret, under **Settings →
+   Secrets and variables → Actions** or with `gh secret set DEEPSEEK_API_KEY`.
+   Prefer an open-weight option when you can.
 
-From a clone of the repository you want TeXRA to review:
+```yaml
+name: TeXRA Code Review
 
-```bash
-texra install-github-action
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: texra-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Disable without deleting the file: set repo variable TEXRA_REVIEW_ENABLED=false.
+    if: ${{ vars.TEXRA_REVIEW_ENABLED != 'false' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v6
+        with:
+          # The merge ref + full history let the action compute merge-base..head.
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run TeXRA review
+        uses: texra-ai/texra-action/review@v2
+        with:
+          require-write-access: 'true'
+          allow-bots: dependabot[bot]
+          resolve-threads: 'true'
+          # Provide at least one provider key; open-weight defaults first.
+          deepseek-api-key: ${{ secrets.DEEPSEEK_API_KEY }}
+          google-api-key: ${{ secrets.GOOGLE_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          xai-api-key: ${{ secrets.XAI_API_KEY }}
+          # Optional: pin the review model, or the CLI version the action installs.
+          # model: ${{ vars.TEXRA_REVIEW_MODEL }}
+          # texra-version: ""
 ```
 
-That command:
+The secret names must match exactly: `DEEPSEEK_API_KEY`, `GOOGLE_API_KEY`,
+`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `XAI_API_KEY`. The action also
+accepts `MOONSHOT_API_KEY`, `DASHSCOPE_API_KEY`, `MINIMAX_API_KEY`, and
+`GLM_API_KEY`; for those, add the matching `moonshot-api-key`,
+`dashscope-api-key`, `minimax-api-key`, or `glm-api-key` input to the review
+step. TeXRA selects a model from whichever key is set. More example workflows
+are in the
+[`texra-ai/texra-action` examples](https://github.com/texra-ai/texra-action/tree/main/examples).
 
-1. Opens the [TeXRA GitHub App](https://github.com/apps/texra-ai-bot) installer
-   so you can grant access to the repo (reviews then post as `texra-ai-bot[bot]`).
-2. Writes `.github/workflows/texra-code-review.yml` on a branch.
-3. Pushes and opens a pull-request page for you to create (or use `--no-pr` to
-   stop after committing locally).
-
-Next, set **one** provider API key as a repository secret so the model can run.
-Prefer an open-weight option when you can:
-
-```bash
-gh secret set DEEPSEEK_API_KEY
-```
-
-(Or `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or
-`XAI_API_KEY`; names must match exactly. The action
-also accepts `MOONSHOT_API_KEY`, `DASHSCOPE_API_KEY`, `MINIMAX_API_KEY`, and
-`GLM_API_KEY`, but the scaffolded workflow only configures the first five, so
-for those you add the matching `moonshot-api-key`, `dashscope-api-key`,
-`minimax-api-key`, or `glm-api-key` input to the review step yourself.)
-
-Merge the install PR into your default branch. Subsequent pull requests from
-branches in the same repository will trigger a TeXRA review. Open the PR checks
-(or the repository **Actions** tab) and select **TeXRA Code Review** to inspect
-a run.
+Once the workflow is on your default branch, pull requests from branches in
+the same repository trigger a TeXRA review. Open the PR checks (or the
+repository **Actions** tab) and select **TeXRA Code Review** to inspect a run.
 
 ::: tip
 You must be able to install GitHub Apps on the repository and to add Actions
-secrets. If `gh pr create --web` fails with a workflow-scope error, run
-`gh auth refresh -h github.com -s workflow` and retry.
+secrets. If pushing the workflow file with `gh` fails with a workflow-scope
+error, run `gh auth refresh -h github.com -s workflow` and retry.
 :::
 
 ::: warning Fork PRs are not reviewed
@@ -96,26 +126,12 @@ review, push their branch to your repository (or a topic branch you control)
 and reopen the PR from there.
 :::
 
-### Manual setup
-
-Use this when you cannot run the CLI, when the installer fails, or when you want
-to review every YAML line yourself.
-
-1. Install the [TeXRA GitHub App](https://github.com/apps/texra-ai-bot) on the
-   repository.
-2. Add a provider API key under **Settings → Secrets and variables → Actions**
-   (see the secret names in [Quick setup](#quick-setup-recommended)).
-3. Add `.github/workflows/texra-code-review.yml` from the
-   [`texra-ai/texra-action` examples](https://github.com/texra-ai/texra-action/tree/main/examples)
-   (start with `pr-review.yml`), commit it to the default branch, and open a
-   test PR.
-
 The workflow needs `permissions.id-token: write` so the action can exchange a
 GitHub Actions OIDC token for a short-lived App installation token. Leave
 `github-token` unset unless you intentionally override App auth.
 
 ::: tip Pin the action version for reproducible CI
-`@v2` (used in the scaffolded workflow) tracks the latest v2.x release. For
+`@v2` (used in the workflow above) tracks the latest v2.x release. For
 reproducible CI, pin a specific release commit
 (`uses: texra-ai/texra-action/review@<full-commit-sha>`) and update it
 explicitly.
@@ -166,7 +182,7 @@ Variables are plain, non-secret settings:
   `{"deepseek":"deepseek/deepseek-v4-pro","anthropic":"anthropic/claude-opus-5-5"}`. This explicitly opts
   Anthropic reviews into Opus 5.5; the action's built-in default remains `opus48T`.
 
-The scaffolded workflow does not pass either variable yet: the `model` input is
+The workflow above does not pass either variable yet: the `model` input is
 present only as a commented-out line, and there is no `model-defaults` input.
 Pass them under the review step's `with:` block:
 
@@ -224,7 +240,7 @@ checkout step.
 
 By default the workflow installs the latest published `texra` CLI on each run.
 To pin a specific version (for example, for reproducibility), add a
-`texra-version` input to the review step. The scaffolded workflow includes it
+`texra-version` input to the review step. The workflow above includes it
 as a commented-out example; uncomment it and specify a version, or read it from
 a repository variable:
 
@@ -246,7 +262,7 @@ unset it) to resume.
 
 ### Letting TeXRA resolve its own threads
 
-With `resolve-threads: 'true'` on the review step (the scaffolded workflow
+With `resolve-threads: 'true'` on the review step (the workflow above
 sets it), the TeXRA GitHub App can resolve fixed findings and reply to earlier threads
 under the same bot identity. No personal access token is needed.
 
@@ -254,7 +270,7 @@ under the same bot identity. No personal access token is needed.
 
 `require-write-access: 'true'` limits reviews to PRs authored by users with
 write access, so outside accounts cannot spend your API budget. Allow-list
-trusted bots with `allow-bots` (comma-separated). The scaffolded workflow sets
+trusted bots with `allow-bots` (comma-separated). The workflow above sets
 both, allowing `dependabot[bot]`.
 
 ## Troubleshooting
