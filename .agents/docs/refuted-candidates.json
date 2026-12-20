@@ -1691,6 +1691,73 @@
       "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
     },
     {
+      "id": "TEXT-diff-and-grep-lines-on-split-content-lines",
+      "candidate": "unifiedDiff.ts's toLines and grep's line walk (runGrep) rebuilt on splitContentLines",
+      "why": "The three split differently on purpose: a diff keeps a CRLF line's `\\r` so the hunk reproduces the file, grep drops the `\\r`, trims the first line's leading space and drops blank lines from the count, and splitContentLines normalizes CRLF. One helper would carry all three rules as options. The firstLine copies the same audit named have since collapsed into stringUtils.ts's one firstLine.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-19-helpers-written-by-hand-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/unifiedDiff.ts",
+          "symbol": "toLines",
+          "signature": "function toLines(text: string): string[] {…}"
+        },
+        {
+          "file": "packages/harness/src/tools/grep.ts",
+          "symbol": "runGrep",
+          "signature": "const runGrep = Effect.fn('GrepTool.execute')(function* ( call: ToolPathCall, input: GrepInput, ): Effect.fn.Return< ToolResult, Error, FileSystem.FileSystem | ChildProcessSpawner > {…});"
+        },
+        {
+          "file": "packages/harness/src/utils/text/stringUtils.ts",
+          "symbol": "splitContentLines",
+          "signature": "export function splitContentLines(text: string): string[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-hook-and-server-pins-one-resolver",
+      "candidate": "one resolver for the files outside a plugin that its hooks and its MCP servers run (pinHook in pluginHooks.ts, externalFiles in pluginDigest.ts)",
+      "why": "The two pin different things: a static hook's files outside the plugin are pinned by content (hashed), while a server's are recorded by size and modification time so an upgraded runtime asks again without being read on every step. A hook refuses a relative path word as dynamic; a server resolves its command and arguments against the plugin root. A shared resolver would carry both rules behind a mode.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-19-helpers-written-by-hand-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginHooks.ts",
+          "symbol": "pinHook",
+          "signature": "export const pinHook = Effect.fn('pluginHooks.pin')( function* (root: string, hook: ConfiguredHook) {…}, );"
+        },
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "externalFiles",
+          "signature": "const externalFiles = Effect.fn('pluginDigest.externalFiles')( function* (root: string, server: McpServerConfig) {…}, Effect.mapError(…), );"
+        }
+      ]
+    },
+    {
+      "id": "APP-extension-lowercase-from-harness",
+      "candidate": "the app's `path.extname(x).toLowerCase()` (taskFiles.ts, workspaceFileRequest.ts) replaced by the harness's getExtensionLowercase",
+      "why": "getExtensionLowercase is on no public entry of @texra-ai/worldline, and the app may not reach harness internals. Exporting it to replace a one-call native expression at two sites adds a public symbol and deletes nothing.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-19-helpers-written-by-hand-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/core/pathBasics.ts",
+          "symbol": "getExtensionLowercase",
+          "signature": "export function getExtensionLowercase(filePath: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-doctor-config-probe-is-success",
+      "candidate": "the doctor's readable-config probe (checkConfig) as an Effect.isSuccess over fs.access in place of Effect.as(true) and a typed Effect.catch to false",
+      "why": "The catch handler's annotated PlatformError parameter is what makes a second error type in the probe fail to compile; Effect.isSuccess would turn any failure, a defect-worthy one included, into `not readable` with no type to stop it.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-19-helpers-written-by-hand-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/doctor.ts",
+          "symbol": "checkConfig",
+          "signature": "function checkConfig( context: CliContext, ): Effect.Effect<DoctorVerdict, never, FileSystem.FileSystem> {…}"
+        }
+      ]
+    },
+    {
       "id": "TOOL-third-party-gate-as-a-mark",
       "candidate": "the gate on a third party's tool (approval command and deadline) as a mark on the tool that the loop's one guard reads, in place of thirdPartyTool wrapping the tools of the MCP loader and the native loader",
       "why": "thirdPartyTool owns the command text and the deadline in one place, and the two loaders that need it each wrap their tools with it. A mark would only pay for a third loader, and there is none.",
