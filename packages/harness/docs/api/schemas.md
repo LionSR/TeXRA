@@ -247,14 +247,6 @@ One of {@link APPROVAL_POLICIES}.
 type ApprovalPolicy = typeof ApprovalPolicySchema.Type;
 ```
 
-## AssembleTraceResult
-
-What a run's trace export answers (`AssembleTraceResultSchema`).
-
-```ts
-type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
-```
-
 ## Attention
 
 One listing and the new requests and turn endings it can announce.
@@ -434,19 +426,6 @@ Use the China region endpoint instead of the international one. Display name swi
 
 ```ts
 const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }
-```
-
-## DatabaseAggregateClosed
-
-A batch member targets an aggregate that is closed (deleted) or was
-never created; nothing was written. The store's protocol, not the disk,
-so it is never wrapped in `DatabaseWriteFailed`.
-
-```ts
-class DatabaseAggregateClosed extends Schema.TaggedError<DatabaseAggregateClosed>()(
-  'DatabaseAggregateClosed',
-  { aggregateId: RunIdSchema },
-)
 ```
 
 ## decodingDefault
@@ -700,14 +679,6 @@ a word, or to the end of its first line when that comes sooner. All of
 
 ```ts
 function firstSentence(text: string): string
-```
-
-## FollowUpSender
-
-Who sent a run a follow-up message.
-
-```ts
-type FollowUpSender = typeof FollowUpSenderSchema.Type;
 ```
 
 ## formatBytes
@@ -1389,14 +1360,6 @@ Why a model option can or cannot run, as it travels on the wire.
 
 ```ts
 const ModelAvailabilityKindSchema: Literals<readonly ["provider-key", "missing-key", "key-unreadable", "retired", "unserved", "subscription-access", "needs-sign-in", "session-unreadable", "unknown-model"]>
-```
-
-## ModelBackend
-
-Who serves a run's conversation ({@link ModelBackendSchema}).
-
-```ts
-type ModelBackend = typeof ModelBackendSchema.Type;
 ```
 
 ## ModelFailure
@@ -2230,15 +2193,6 @@ Save raw model requests and responses (JSON) and final prompts (XML) for debuggi
 
 ```ts
 const SAVE_MODEL_IO_SETTING: { readonly description: "Save raw model requests and responses (JSON) and final prompts (XML) for debugging."; readonly key: "debug.saveModelIO"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Save model requests and responses"; }
-```
-
-## ScriptDeliverySummary
-
-What a finished script reports: its calls' tally, cost, duration,
-files written and failure.
-
-```ts
-type ScriptDeliverySummary = typeof ScriptDeliverySummarySchema.Type;
 ```
 
 ## SelectedRunSchema
