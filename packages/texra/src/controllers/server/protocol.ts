@@ -63,6 +63,7 @@ import {
   StartRequestSchema,
   NonNegativeIntSchema,
   PositiveIntSchema,
+  StoredMediaSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
@@ -266,6 +267,12 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('session.listRuns', {
     payload: { workspace, query: AgentRunQuerySchema },
     success: Schema.Array(AgentRunListingEntrySchema),
+    error: TaskFailed,
+  }),
+  /** The base64 text of a stored image or other media item. */
+  Rpc.make('session.readMedia', {
+    payload: { workspace, media: StoredMediaSchema },
+    success: Schema.String,
     error: TaskFailed,
   }),
   Rpc.make('records.readMessages', {

@@ -85,8 +85,6 @@ interface ToolPluginSetup {
    */
   readonly actions: readonly ToolInstallAction[];
   readonly configNotes?: string;
-  /** Short auth/billing note shown as a badge (e.g. "Uses ChatGPT subscription"). */
-  readonly authNote?: string;
 }
 
 /** How the settings view's Plugins page and the CLI's `/plugins` show a

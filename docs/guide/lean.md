@@ -36,7 +36,7 @@ If you don't have elan yet, follow the [Lean community install guide](https://le
 
 ## Activating Lean
 
-No manual activation is required. Lean support starts automatically when the assistant runs a Lean tool on a `.lean` file inside a Lake project.
+The **Lean 4 Proof Assistant** switch under **Settings → Plugins** starts on. While it is on, Lean support starts when the assistant runs a Lean tool on a `.lean` file inside a Lake project. Turn the switch off to withhold the Lean tools and programs and stop the language servers.
 
 ::: tip Check that it's working
 Open **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) → **Lean 4 Proof Assistant** (<wa-icon library="texra" name="beaker"></wa-icon>) to confirm your setup is detected. The panel shows whether `lake` was found and lists any active language servers.
@@ -44,8 +44,8 @@ Open **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) 
 
 ## Working on proofs
 
-Whenever `lake` is available on your `PATH`, the assistant has access to the
-Lean tools below. In a single conversation, it can search Mathlib, write and
+While that switch is on and `lake` is available on your `PATH`, the assistant
+has access to the Lean tools below. In a single conversation, it can search Mathlib, write and
 debug proofs, refactor them to Mathlib conventions, and update the
 corresponding LaTeX paper. For larger formalization projects, it can delegate
 subtasks to helper agents ([Multi-agent workflows](./multi-agent-workflows.md)),

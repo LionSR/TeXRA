@@ -13,6 +13,7 @@ import {
   AntigravityQuota,
   findAntigravityBinary,
 } from './antigravity';
+import { antigravityAccountLine } from './cliAccounts';
 import type { TexraPlugin } from '../registry';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
@@ -29,13 +30,16 @@ export const antigravity: TexraPlugin = texraPlugin({
     processLayer: AntigravityQuota.layer,
     availability: {
       check: () =>
-        Effect.map(findAntigravityBinary, (binary) => ({
-          available: binary !== undefined,
-          statusDetail:
-            binary === undefined
-              ? `Antigravity CLI (\`agy\`) not found. Install with: ${INSTALL}`
-              : `Antigravity CLI ready. Binary: ${binary}`,
-        })),
+        Effect.gen(function* () {
+          const binary = yield* findAntigravityBinary;
+          if (binary === undefined)
+            return {
+              available: false,
+              statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${INSTALL}`,
+            };
+          const account = yield* antigravityAccountLine(binary);
+          return { available: true, statusDetail: account };
+        }),
     },
   }),
   icons: ANTIGRAVITY_ICONS,
@@ -59,7 +63,6 @@ export const antigravity: TexraPlugin = texraPlugin({
         { kind: 'url', url: 'https://antigravity.google' },
       ],
       configNotes: 'Requires the `agy` binary on the search path.',
-      authNote: 'Uses your Google sign-in in the Antigravity CLI',
     },
   },
 });

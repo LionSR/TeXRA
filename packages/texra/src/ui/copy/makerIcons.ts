@@ -21,8 +21,9 @@ const MAKER_ICON: Readonly<Record<string, IconName>> = Object.freeze({
   xai: 'brand-xai',
 } satisfies Partial<Record<Provider, IconName>>);
 
-/** The mark of the company behind a model, for a task's row and a plan's
- *  usage meter: by the provider of a registered model, else by the provider
+/** The mark of the company behind a model, for a task's row, a model
+ *  choice and a plan's usage meter: by the provider of a registered model,
+ *  else by the provider
  *  a reference names before its slash (an external agent's own model id).
  *  A provider with no mark of its own (`others`) has none. */
 export const makerIcon = (provider: string): IconName | undefined =>

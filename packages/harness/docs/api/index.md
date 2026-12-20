@@ -782,6 +782,8 @@ Stored runs in one project. Reading or deleting them needs no live subscription.
 interface SessionHistory {
   /** Read the requested records from this session's store. */
   readonly records: RunRecords;
+  /** The base64 text of one stored media item, addressed by its digest. */
+  readonly readMedia: (media: StoredMedia) => Effect.Effect<string, Error>;
   /** Top-level agent runs, newest first, with their title, status and
    *  continuation. Filter by id prefix before applying the limit to all
    *  matches or just those that can continue ({@link AgentRunQuery}).

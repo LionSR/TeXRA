@@ -48,6 +48,7 @@ it.effect(
         return unused();
       },
       deleteRuns: unused,
+      readMedia: unused,
       start: unused,
       resume: unused,
       request: unused,

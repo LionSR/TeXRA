@@ -212,7 +212,6 @@ const ToolDashboardItemSchema = Schema.Struct({
       installActions: Schema.Array(ToolInstallActionSchema),
       configNotes: Schema.optional(Schema.String),
       statusDetail: Schema.optional(Schema.String),
-      authNote: Schema.optional(Schema.String),
     }),
   ),
   /** A built-in plugin is always on; one with a toggle is on or off. */

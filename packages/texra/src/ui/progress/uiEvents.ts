@@ -6,13 +6,15 @@
  * the composer's Send: the surfaces resolve what it sends (a follow-up to
  * the selected stream, or a launch), so the button and the run accelerator
  * share one decision. The fifth, `image`, is a picture a message names by
- * its path asking for its bytes: its `show` receives the picture's state,
+ * its path or content address asking for its bytes: its `show` receives the
+ * picture's state,
  * which changes when the host answers. `SessionSurfaces.listen` installs one
  * listener per event on a root; nothing translates in between, and a harness
  * that assigns fixtures simply ignores them.
  */
 import type { Signal } from '@lit-labs/signals';
 
+import type { StoredMedia } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type {
   SurfaceAction,
@@ -33,9 +35,11 @@ export type ProjectImage =
   | { readonly url: string }
   | { readonly error: string };
 
+export type ProjectImageSource = string | StoredMedia;
+
 interface ProjectImageRequest {
-  /** The picture's path, as the message wrote it. */
-  readonly path: string;
+  /** A project path, or stored media whose digest addresses its bytes. */
+  readonly source: ProjectImageSource;
   readonly show: (image: Signal.State<ProjectImage>) => void;
 }
 

@@ -35,7 +35,7 @@ Both integrations follow the same setup flow from the TeXRA Settings.
 1. Open **TeXRA: Open Settings** (`Ctrl+Shift+P`) → **Plugins** (<wa-icon library="texra" name="cube"></wa-icon>).
 2. Find the **OpenAI Codex CLI** or **Claude Code CLI** row and switch it on (both are off by default). When it shows **Needs setup**, the setup actions expand automatically.
 3. Select <wa-icon library="texra" name="terminal"></wa-icon> **Install in terminal**, then <wa-icon library="texra" name="right-to-bracket"></wa-icon> **Sign in** to OAuth in your browser.
-4. Reopen Settings (or select **Re-check** on the **Plugins** page). The status changes to a green <wa-icon library="texra" name="check"></wa-icon> check (tooltip **Ready**) once TeXRA detects the install.
+4. Reopen Settings (or select **Re-check** on the **Plugins** page). The status changes to a green <wa-icon library="texra" name="check"></wa-icon> check (tooltip **Ready**) once TeXRA detects the install. The line under the row names the signed-in account.
 
 <IntegrationCard />
 <p class="hero-caption">Each integration has its own row: a <strong>Needs setup</strong> row expands to show setup actions, and <strong>Re-check</strong> updates the status to <strong>Ready</strong> with a settings summary.</p>
@@ -135,8 +135,8 @@ TeXRA does not resend the failed instruction automatically.
 TeXRA drives the Antigravity CLI through the Agent Client Protocol
 (`agy acp`). Install the CLI from [antigravity.google](https://antigravity.google),
 run `agy` once to sign in with your Google account, and switch on the
-**Google Antigravity CLI** row under **Settings → Plugins**. TeXRA never sees
-the sign-in: the CLI keeps it.
+**Google Antigravity CLI** row under **Settings → Plugins**. The row names
+the account the CLI reports. The sign-in stays in the CLI.
 
 The assistant may name one of the CLI's own model ids (for example
 `gemini-4-neon-high`); without one, the turn runs on the model the CLI is set

@@ -438,6 +438,16 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   on its tab in the desktop app and VS Code and in the terminal's status
   bar, where it used to read as one more queued message.
 
+- **Codex, Claude Code and Antigravity show the signed-in account.** Under
+  **Settings → Plugins** and **Settings → Models**, an installed CLI's
+  line is the account it is signed in as, and the plan when it reports
+  one. The sign-in stays with the CLI.
+
+- **Lean 4 and Wolfram Language can be turned off.** Each switch under
+  **Settings → Plugins** starts on. Off, agents are not offered that
+  plugin: Lean's tools, programs and language servers stop, and the
+  assistant is no longer told to run Wolfram through `wolframscript`.
+
 - **Desktop Activity shows the plan, subagents and scripts together.**
   Open **Activity** in the top right of a conversation to see the plan,
   follow work started by a script and inspect each result. In VS Code,
@@ -459,8 +469,8 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   **Settings → Plugins**: the `antigravity` tool then runs a turn in the
   Antigravity CLI on your own Google sign-in, shows its commands and file
   edits live in its own tab, and returns a `session_id` a later call
-  continues. TeXRA speaks the Agent Client Protocol to the CLI and never
-  sees the sign-in.
+  continues. TeXRA speaks the Agent Client Protocol to the CLI. The
+  sign-in stays with the CLI.
 
 - **A signed-in subscription pays by default.** A ChatGPT or Grok account
   in use now runs the models its plan serves without a switch to turn it

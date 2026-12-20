@@ -13,6 +13,7 @@ import {
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
+import { codexAccountLine } from './cliAccounts';
 import { CODEX_ICONS, codexCli } from './codex';
 import { CodexRouteEfforts, codexRouteEffortsLayer } from './codexConfig';
 import { findCodexBinaryPath, importCodexClass } from './codexImport';
@@ -44,21 +45,19 @@ export const codex: TexraPlugin = texraPlugin({
     // tool as not installed.
     availability: {
       check: () =>
-        Effect.map(
-          probeSdkBinaryStatus({
+        Effect.gen(function* () {
+          const status = yield* probeSdkBinaryStatus({
             importSdk: importCodexClass,
             findBinary: findCodexBinaryPath,
             importFailedLabel: 'Codex SDK import failed',
             binaryLabel: 'Codex SDK loaded but native binary',
             install: CODEX_INSTALL,
-          }),
-          (status) => ({
-            available: status.ok,
-            statusDetail: status.ok
-              ? `Codex CLI ready. Binary: ${status.binaryPath}`
-              : status.message,
-          }),
-        ),
+          });
+          if (!status.ok)
+            return { available: false, statusDetail: status.message };
+          const account = yield* codexAccountLine();
+          return { available: true, statusDetail: account };
+        }),
     },
   }),
   icons: CODEX_ICONS,
@@ -89,7 +88,6 @@ export const codex: TexraPlugin = texraPlugin({
       },
       configNotes:
         'Requires the native `codex` binary, which @openai/codex-sdk drives.',
-      authNote: 'Uses ChatGPT subscription (included with Plus/Pro)',
     },
   },
 });

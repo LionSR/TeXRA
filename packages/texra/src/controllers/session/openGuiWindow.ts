@@ -447,6 +447,14 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
     // The editor only needs the rooted filesystem. Listing folders and
     // reading or saving files need no synchronous read of the project's .env.
+    if (request.kind === 'readMedia')
+      return session.readMedia(request.media).pipe(
+        Effect.map((base64) => ({
+          kind: 'image' as const,
+          url: `data:${request.media.mimeType};base64,${base64}`,
+        })),
+        Effect.mapError((cause) => hostFailure('readMedia', cause)),
+      );
     if (request.kind === 'workspaceFile')
       return Effect.provide(
         answerWorkspaceFile(request.action, runs.writeFile),
