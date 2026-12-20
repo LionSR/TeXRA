@@ -30,7 +30,7 @@ import {
   type FollowUpBatch,
   FollowUpReader,
 } from '@agent/followUp/FollowUpReader';
-import { logUserMessage } from '@agent/trace/traceLogs';
+import { logFollowUps } from '@agent/trace/traceLogs';
 import {
   ACTIVATED_SKILLS_MAX,
   type MediaAttachmentKind,
@@ -143,21 +143,6 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     };
   });
 
-  const logFollowUps = (
-    followUps: readonly QueuedFollowUp[],
-    kinds: readonly (readonly MediaAttachmentKind[])[],
-  ): void => {
-    for (const [i, { content }] of followUps.entries()) {
-      logUserMessage(logger, followUpDisplay(content), {
-        from: content.from,
-        attachments: kinds[i],
-        ...('delivery' in content
-          ? { scriptDelivery: content.delivery.summary !== undefined }
-          : { media: content.media }),
-      });
-    }
-  };
-
   /** The rows that consume one batch: its `followup.consumed` rows, the one
    *  user message they become, and the instruction and skill activations
    *  they carry, stored in the same batch so the append that names them
@@ -220,7 +205,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         appendRow(runId, [message], { input }),
       ],
       // The user's rows are durable; the transcript shows what was asked.
-      delivered: () => logFollowUps(followUps, built.kinds),
+      delivered: () => logFollowUps(logger, followUps, built.kinds),
     };
   });
 

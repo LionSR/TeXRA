@@ -15,10 +15,14 @@ import {
 } from './availabilityProbes';
 import { codexAccountLine } from './cliAccounts';
 import { CODEX_ICONS, codexCli } from './codex';
-import { CodexRouteEfforts, codexRouteEffortsLayer } from './codexConfig';
+import {
+  CODEX_DEFAULT_MODEL,
+  codexModelOptions,
+  CodexRouteEfforts,
+  codexRouteEffortsLayer,
+} from './codexConfig';
 import { findCodexBinaryPath, importCodexClass } from './codexImport';
 import { CliBinaries, cliBinariesLayer } from './vendorPackages';
-import type { TexraPlugin } from '../registry';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
@@ -33,7 +37,9 @@ const CODEX_INSTALL: InstallCommands = {
   default: 'npm install -g @openai/codex',
 };
 
-export const codex: TexraPlugin = texraPlugin({
+export const codex = texraPlugin({
+  defaultModel: CODEX_DEFAULT_MODEL,
+  listModels: codexModelOptions(),
   ...definePlugin<CliBinaries | CodexRouteEfforts, CodexThreads>({
     ...codexCli.plugin,
     id: 'codex',

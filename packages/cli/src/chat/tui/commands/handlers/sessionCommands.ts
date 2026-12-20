@@ -10,6 +10,10 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import {
+  codingAgent,
+  runCodingAgent,
+} from '@texra/tools/agentCli/externalAgents';
 import { formatCliSessionStatus } from '@cli/chat/tui/sessionStatus';
 import {
   selectedRunId as selectedRunIdSignal,
@@ -78,13 +82,17 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
       activeRunId === undefined
         ? []
         : yield* context.runSession.records.readSkills(activeRunId);
-    const [option] = yield* loadModelOptions(context.stores, [model]);
+    const name = run ? runCodingAgent(run.identity) : meta.externalAgent;
+    const agent = name && codingAgent(name);
+    const [option] = agent
+      ? []
+      : yield* loadModelOptions(context.stores, [model]);
     appendLocalNotice(
       formatCliSessionStatus(view, run, {
         agent: meta.chat.label,
         model,
         modelReasoning: option?.reasoning,
-        modelAccess: option?.usageRoute,
+        modelAccess: agent ? { login: agent.label } : option?.usageRoute,
         activeSkills,
         sessionId: run ? rootRunId.get() : undefined,
         invocation: context.cliContext,

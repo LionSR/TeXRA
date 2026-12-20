@@ -6,6 +6,7 @@
  * `prompt` section, so a plugin that is off adds nothing here.
  */
 import type { ChatLaunch } from '@texra/shared/session/surface';
+import { CodingAgentName } from '@texra/tools/agentCli/externalAgents';
 
 /** The name its runs carry. */
 const ENTRY_AGENT_NAME = 'assistant';
@@ -41,14 +42,9 @@ const ENTRY_TOOLS: readonly string[] = Object.freeze([
   'subagent',
   'program',
   'task',
-  'projects',
-  'project_executions',
-  'coordinate',
   'script',
   'executions',
-  'codex',
-  'claude_code',
-  'antigravity',
+  ...CodingAgentName.literals,
   'ask_user_question',
 ]);
 

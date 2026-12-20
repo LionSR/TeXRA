@@ -18,6 +18,7 @@
  */
 import { type PresentationEventHandlers } from '@texra-ai/worldline/host';
 import { isPathWithin } from '@texra-ai/worldline/node';
+import type { RunId } from '@texra-ai/worldline/schemas';
 
 import {
   Cause,
@@ -86,6 +87,9 @@ interface Window {
   /** The project folder, as the notices name it. */
   readonly project: string;
   readonly capabilities: ReadonlySet<HostCapability>;
+  /** Project management and its confirmation belong to the calling
+   *  conversation, even when another terminal has focus. */
+  readonly controls: (runId: RunId) => boolean;
   focusedAt: number;
   readonly calls: WindowCalls;
   /** One reply of a service window to its client here; a window of this
@@ -110,10 +114,11 @@ export const makeWindowTable = () => {
   const windows = new Map<string, Window>();
 
   /** The window a call of `key`'s project goes to. */
-  const target = (key: string, capability: HostCapability) => {
+  const target = (key: string, capability: HostCapability, runId?: RunId) => {
     let focused: Window | undefined;
     for (const window of windows.values()) {
       if (window.key !== key || !window.capabilities.has(capability)) continue;
+      if (runId !== undefined && !window.controls(runId)) continue;
       if (focused === undefined || window.focusedAt > focused.focusedAt)
         focused = window;
     }
@@ -143,13 +148,17 @@ export const makeWindowTable = () => {
     call: (
       calls: WindowCalls,
     ) => Effect.Effect<A, HostCallFailed | RpcClientError.RpcClientError>,
+    runId?: RunId,
   ): Effect.Effect<A, HostCallFailed> =>
     Effect.suspend(() => {
-      const window = target(key, kind);
+      const window = target(key, kind, runId);
       if (window === undefined)
         return Effect.fail(
           new HostCallFailed({
-            message: 'No TeXRA window is open for this project.',
+            message:
+              runId === undefined
+                ? 'No TeXRA window is open for this project.'
+                : 'No attached TeXRA window controls this Bot chat.',
           }),
         );
       const within = ASKED_WITHIN[kind];
@@ -241,7 +250,12 @@ export const makeWindowTable = () => {
     get coordinate(): EditorCapabilities['coordinate'] {
       if (!offers(key, 'coordinate')) return undefined;
       return (request) =>
-        ask(key, 'coordinate', (calls) => calls.coordinate(request));
+        ask(
+          key,
+          'coordinate',
+          (calls) => calls.coordinate(request),
+          request.runId,
+        );
     },
     get openPdf(): EditorCapabilities['openPdf'] {
       if (!offers(key, 'openPdf')) return undefined;
@@ -314,6 +328,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     session: Session,
     capabilities: readonly HostCapability[],
     calls: WindowCalls,
+    controls: Window['controls'],
     reply?: Window['reply'],
   ) {
     const window: Window = {
@@ -321,6 +336,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       key: session.roots.storage,
       project: projectOf(session),
       capabilities: new Set(capabilities),
+      controls,
       focusedAt: yield* Clock.currentTimeMillis,
       calls,
       ...(reply !== undefined && { reply }),
@@ -338,6 +354,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
   const attach = (
     session: Session,
     capabilities: readonly HostCapability[],
+    controls: Window['controls'],
   ): Stream.Stream<HostAttachFrame> =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -350,7 +367,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
         const calls = yield* RpcClient.make(WindowRpcs).pipe(
           Effect.provideService(RpcClient.Protocol, protocol),
         );
-        const id = yield* list(session, capabilities, calls, receive);
+        const id = yield* list(session, capabilities, calls, controls, receive);
         return Stream.concat(
           Stream.succeed<HostAttachFrame>({ kind: 'attached', attachment: id }),
           Stream.fromQueue(frames),
@@ -383,7 +400,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       const calls = yield* RpcTest.makeClient(WindowRpcs).pipe(
         Effect.provide(windowHandlers(host)),
       );
-      const id = yield* list(session, capabilitiesOf(host), calls);
+      const id = yield* list(session, capabilitiesOf(host), calls, () => true);
       yield* Effect.forkScoped(Stream.runForEach(focused, () => focus(id)));
     }),
   };

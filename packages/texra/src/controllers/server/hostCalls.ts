@@ -19,6 +19,8 @@ import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,
+} from '@texra/tools/CoordinateTool';
+import {
   DiagnosticReadSchema,
   ManualCriticismEntrySchema,
 } from '@texra/tools/editorHost';

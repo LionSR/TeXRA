@@ -10,11 +10,11 @@
 
 import path from 'node:path';
 
-import { type Context, Effect } from 'effect';
+import { type Context, Effect, type Scope } from 'effect';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
-import { coordinateProjects } from '@texra/tools/CoordinateTool';
+import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 import { finishedEditTitle } from '@ui/copy/toolEditPreview';
@@ -31,8 +31,10 @@ import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface DesktopHostRequestsOptions {
   readonly services: Context.Context<
-    Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+    | Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+    | Effect.Services<ReturnType<typeof coordinateProjects<never>>>
   >;
+  readonly scope: Scope.Scope;
   readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
   project: DesktopProject;
@@ -131,10 +133,11 @@ export const createDesktopHostRequests = (
             coordinateProjects(
               project.session,
               {
+                scope: options.scope,
                 sessions: () =>
                   options.projects.state.open.map(({ session }) => session),
                 active: () => options.projects.state.active.roots.workspace,
-                recent: () => options.projects.state.recent,
+                recent: Effect.sync(() => options.projects.state.recent),
                 remembered: options.projects.remembered,
                 open,
                 close: (root, session, safe) =>

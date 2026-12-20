@@ -1,12 +1,19 @@
 import { Effect } from 'effect';
 
-import { modelRefOf } from '@texra-ai/llm';
+import { modelRefOf, selectModel } from '@texra-ai/llm';
+import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
 import { runViewOf, getModelLabel } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { cliAgent } from '@cli/runtime/models/launchDefaults';
+import type {
+  AgentModelOption,
+  ModelOptionData,
+} from '@texra/shared/pickerOptions';
 import {
+  matchesModelChoice,
   modelChoiceAt,
   REASONING_PICK_LABELS,
   reasoningPicks,
@@ -24,6 +31,29 @@ import {
   appendLocalRequestRejection,
 } from '@cli/chat/tui/state/transcript';
 import { selectChatModel, type SlashCommandContext } from './slashContext';
+
+/** The current agent owns its models and effort levels. An effort
+ * picker needs the route's defaults before the current override. */
+export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
+  stores: SettingsStores,
+  current?: string,
+) {
+  const agent = yield* cliAgent(sessionMeta.get().externalAgent);
+  if (agent) {
+    const models: readonly (AgentModelOption | ModelOptionData)[] =
+      yield* agent.listModels;
+    return current === undefined
+      ? models
+      : models.filter((row) => matchesModelChoice(row, current));
+  }
+  if (current === undefined) return yield* loadModelOptions(stores);
+  const selection = selectModel(current);
+  const route = selection
+    ? selection.config.ref +
+      (selection.request.mode ? `+${selection.request.mode}` : '')
+    : current;
+  return yield* loadModelOptions(stores, [route]);
+});
 
 /** The model currently in effect for this chat: the next launch's selection or the held root's model. */
 export function currentChatModel(
@@ -58,7 +88,7 @@ function parseCliReasoningEffort(input: string): ReasoningPick | undefined {
 }
 
 export interface CliModelPick {
-  readonly model: string;
+  readonly model: AgentModelOption;
   readonly effort?: ReasoningPick;
 }
 
@@ -89,20 +119,25 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     readonly pick?: ReasoningPick;
   },
 ) {
-  // Only an explicit fixed level changes the saved preference.
+  // An external agent keeps its own preferences. Its thread lives
+  // between turns even when the session currently holds no run.
+  const agent = sessionMeta.get().externalAgent;
+  const runId = rootRunId.get();
   const level = options.pick;
   const remember =
-    level === undefined || level === 'persistent'
+    agent || level === undefined || level === 'persistent'
       ? Effect.void
       : setReasoningLevel(context.stores.globalState, {
           modelName: modelRefOf(nextModel),
           level,
         });
-  if (context.session.canStartRootRun()) {
-    const selection = yield* selectChatModel(context.stores, {
-      model: nextModel,
-      reason: 'explicit-override',
-    });
+  if (context.session.canStartRootRun() && !(agent && runId)) {
+    const selection = agent
+      ? { model: nextModel }
+      : yield* selectChatModel(context.stores, {
+          model: nextModel,
+          reason: 'explicit-override',
+        });
     yield* remember;
     setCliSessionModelOverride(selection.model);
     appendLocalNotice(options.messages.beforeStart(selection.model));
@@ -114,7 +149,6 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     return;
   }
 
-  const runId = rootRunId.get();
   if (runId === undefined) {
     setTransientNotice(options.messages.noActiveChat);
     return;
@@ -135,7 +169,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   yield* remember;
   // A run no session holds runs on the switched model from its next resume,
   // whose bind may still refuse it.
-  if (runViewOf(listing.get(), runId)?.holder !== 'here') {
+  if (!agent && runViewOf(listing.get(), runId)?.holder !== 'here') {
     appendLocalNotice(options.messages.queued(nextModel));
     return;
   }
@@ -150,7 +184,9 @@ export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
     // typed and is refused by name.
     const typed = model.trim();
     yield* commitChatModelChange(
-      resolveKnownCliModelId(typed) ?? typed,
+      sessionMeta.get().externalAgent
+        ? typed
+        : (resolveKnownCliModelId(typed) ?? typed),
       context,
       {
         messages: MODEL_SWITCH_MESSAGES,
@@ -165,16 +201,15 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
   context: SlashCommandContext,
 ) {
   const current = currentChatModel(context.session);
-  const ref = modelRefOf(pick.model.trim());
   if (pick.effort === undefined) {
     yield* applyCliModelSelection(
-      modelRefOf(current) === ref ? current : pick.model,
+      matchesModelChoice(pick.model, current) ? current : pick.model.value,
       context,
     );
     return;
   }
   const level = pick.effort;
-  const nextModel = modelChoiceAt(ref, level, current);
+  const nextModel = modelChoiceAt(pick.model, level, current);
   yield* commitChatModelChange(nextModel, context, {
     messages: MODEL_SWITCH_MESSAGES,
     pick: level,
@@ -186,11 +221,11 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
 export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
   function* (rawEffort: string, context: SlashCommandContext) {
     const current = currentChatModel(context.session);
-    const [option] = yield* loadModelOptions(context.stores, [current]);
+    const [option] = yield* chatModelOptions(context.stores, current);
     const ref = modelRefOf(current);
     const label = option?.label ?? getModelLabel(ref);
     const efforts = option?.efforts;
-    if (efforts === undefined) {
+    if (!option || efforts === undefined) {
       return yield* new CliUsageError({
         message: `${label} does not offer selectable reasoning effort levels.`,
       });
@@ -203,7 +238,7 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
       });
     }
     const levelLabel = REASONING_PICK_LABELS[level];
-    const nextModel = modelChoiceAt(ref, level, current);
+    const nextModel = modelChoiceAt(option, level, current);
     yield* commitChatModelChange(nextModel, context, {
       messages: {
         busy: 'Finish the active response before changing reasoning effort.',

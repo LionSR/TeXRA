@@ -273,7 +273,7 @@ export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
     return yield* new CliUsageError({
       message: taskNotFoundText(id, invocation),
     });
-  return setup;
+  return { id, ...setup };
 });
 
 /** What a run that continues can take: a finished conversation another

@@ -9,15 +9,14 @@ import { Box, Text, useInput } from 'ink';
 import { Effect } from 'effect';
 import { useState } from 'react';
 
-import { modelRefOf } from '@texra-ai/llm';
-import { loadModelOptions } from '@texra/model/modelOptions';
 import {
   effectiveReasoningPick,
+  matchesModelChoice,
   REASONING_PICK_LABELS,
   reasoningPicks,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
-import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { clampListIndex } from '@ui/wa/listInteraction';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
@@ -28,7 +27,10 @@ import {
   type CliPickerModel,
   type GetModelSwitchDisabledReason,
 } from '@cli/runtime/models/modelAccess';
-import type { CliModelPick } from '../commands/handlers/modelCommands';
+import {
+  chatModelOptions,
+  type CliModelPick,
+} from '../commands/handlers/modelCommands';
 import { CHAT_KEY_RECOVERY } from '../commands/handlers/slashContext';
 import { useSignal } from '../state/useSignal';
 import { useChatProcess } from '../chatProcess';
@@ -103,7 +105,6 @@ function ReasoningPickStrip(props: {
 
 export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
-  const activeModelRef = modelRefOf(props.currentModel);
   const [highlightedModel, setHighlightedModel] = useState<string | undefined>(
     undefined,
   );
@@ -119,11 +120,14 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
       title="/model"
       loadingLabel="Loading models…"
       load={() =>
-        Effect.flatMap(loadModelOptions(roots), (models) =>
+        Effect.flatMap(chatModelOptions(roots), (models) =>
           cliPickerModels(models, props.getModelSwitchDisabledReason),
         )
       }
       list={(models) => {
+        const activeModelRef = models.find(({ row }) =>
+          matchesModelChoice(row, props.currentModel),
+        )?.row.value;
         const enabled = (model: CliPickerModel) => model.disabledReason == null;
         // Match Select's initial highlight: active model when present & enabled,
         // otherwise the first enabled item.
@@ -137,7 +141,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
         const focusedRow = focused?.row;
         const efforts = focusedRow?.efforts;
         const focusedLevels = efforts && reasoningPicks(efforts);
-        const selected = (row: ModelOptionData) =>
+        const selected = (row: AgentModelOption) =>
           draftEfforts[row.value] ??
           (row.value === activeModelRef
             ? effectiveReasoningPick(props.currentModel, row.efforts)
@@ -179,7 +183,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
             description: cliModelItemDescription(
               row,
               disabledReason,
-              draft === undefined || !row.reasoning
+              draft === undefined || ('availability' in row && !row.reasoning)
                 ? undefined
                 : REASONING_PICK_LABELS[draft],
             ),
@@ -189,6 +193,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
 
         return {
           items,
+          activeValue: activeModelRef,
           highlightedValue: focusedRow?.value,
           footer:
             focusedLevels === undefined ? null : (
@@ -217,7 +222,6 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
         };
       }}
       availableRows={props.availableRows}
-      activeValue={activeModelRef}
       onHighlightChange={setHighlightedModel}
       description={
         props.selectable
@@ -227,12 +231,13 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
       emptyClosesOnEnter
       emptyMessage={formatCliNoRunnableModelsMessage(CHAT_KEY_RECOVERY)}
       action={props.selectable ? 'select' : 'close'}
-      onSelect={(value) => {
+      onSelect={(value, { data }) => {
         if (!props.selectable) {
           props.onClose();
           return;
         }
-        props.onSelect({ model: value, effort: drafts.get()[value] });
+        const model = data.find(({ row }) => row.value === value)?.row;
+        if (model) props.onSelect({ model, effort: drafts.get()[value] });
       }}
       onCancel={props.onClose}
     />

@@ -8,7 +8,9 @@ import { Effect } from 'effect';
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { AntigravitySessions } from './agentCliSessionStores';
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   ANTIGRAVITY_ICONS,
+  antigravityModelOptions,
   antigravityCli,
   AntigravityQuota,
   findAntigravityBinary,
@@ -29,6 +31,8 @@ const INSTALL: InstallCommands = {
 };
 
 export const antigravity: TexraPlugin = texraPlugin({
+  defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
+  listModels: antigravityModelOptions(),
   ...definePlugin<AntigravityQuota, AntigravitySessions>({
     ...antigravityCli.plugin,
     id: 'antigravity',

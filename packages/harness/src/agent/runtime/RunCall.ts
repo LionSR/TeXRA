@@ -4,9 +4,12 @@ import { Context, type Deferred, Effect } from 'effect';
 
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
+import type { SessionRoots } from '@platform/rootedFs';
+import type { SessionViewAccess } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { ToolContext, type ToolContextShape } from '@tools/core/ToolTypes';
 
+import type { ProjectTools } from './loop/step';
 import type { InvokeError } from './ModelInvoker';
 import type { SessionServices } from './rootLaunch';
 import type { PluginToolServices } from './ToolServices';
@@ -135,25 +138,27 @@ export class RunCall extends Context.Service<RunCall, RunCallShape>()(
   '@texra-ai/worldline/agent/RunCall',
 ) {}
 
-/**
- * `body` over the current call and its place in its run (`RunCall`), with
- * the session's own services (`SessionServices`): the one place a
- * requirement on either is dropped from a type, so no tool's type
- * (`PluginToolServices`) and no public entry names them. It is sound because
- * the run loop provides a call's place in its run beside its `ToolContext`,
- * and dispatches a run's every call in its session's fiber, which holds the
- * session's services.
- */
+type ToolSession = SessionRoots | SessionViewAccess | ProjectTools;
+
+/** A built-in usable on both native and external turns may also read
+ * the project, its view and the active plugins' services. */
+export const inToolSession = <A, E, R>(
+  body: (call: ToolContextShape) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, Exclude<R, ToolSession> | ToolContext> =>
+  // cast: these session services stay private to built-ins.
+  Effect.flatMap(ToolContext, body) as Effect.Effect<
+    A,
+    E,
+    Exclude<R, ToolSession> | ToolContext
+  >;
+
+/** Only the loop places a call in a response or script. */
 export const inRunSession = <A, E, R>(
   body: (call: RunToolCall) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, Exclude<R, SessionServices | RunCall> | ToolContext> =>
-  // cast: a fiber that serves `ToolContext` is the dispatch's, which serves
-  // `RunCall` and every `SessionServices` tag `R` names.
-  Effect.flatMap(
-    Effect.gen(function* () {
-      return { ...(yield* ToolContext), ...(yield* RunCall) };
-    }),
-    body,
+  // cast: the loop provides RunCall beside ToolContext.
+  inToolSession((call) =>
+    Effect.flatMap(RunCall, (place) => body({ ...call, ...place })),
   ) as Effect.Effect<A, E, Exclude<R, SessionServices | RunCall> | ToolContext>;
 
 /** A built-in's call: the call, where its requests open, the run, and its

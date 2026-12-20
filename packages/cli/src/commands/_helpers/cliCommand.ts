@@ -37,6 +37,7 @@ import {
   CLI_OUTPUT_FORMAT_DEFAULT,
   CLI_OUTPUT_FORMATS,
 } from '@texra/shared/cliOutputFormat';
+import { CodingAgentName } from '@texra/tools/agentCli/externalAgents';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 
 // Local imports - CLI
@@ -92,6 +93,16 @@ export const modelFlag = (description: string) =>
     Flag.withDescription(description),
     Flag.optional,
   );
+
+/** The coding agent that supplies its own model access and tools. */
+export const AGENT_CONFIG = {
+  agent: Flag.Literals('agent', CodingAgentName.literals).pipe(
+    Flag.withDescription(
+      'Use a signed-in coding agent and its own tools. No TeXRA API key required.',
+    ),
+    Flag.optional,
+  ),
+};
 
 /** The `id` argument of a command that names one task: its full id or a
  *  prefix only one task has, as `listCommand` lists them. */

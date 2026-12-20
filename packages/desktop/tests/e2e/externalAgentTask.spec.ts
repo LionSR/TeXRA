@@ -19,23 +19,119 @@ import {
  */
 
 const FAKE_AGY = `#!/usr/bin/env node
+if (process.argv[2] === '--version') {
+  console.log('agy 1.6.1');
+  process.exit(0);
+}
+if (process.argv[2] === 'usage') {
+  const groups = [{ name: 'Sample', buckets: [{ window: 'weekly', remaining_fraction: 0.37 }] }];
+  console.log(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }));
+  process.exit(0);
+}
 if (process.argv[2] === 'models') {
   console.log('sample-high\\tSample (High)\\nsample-low\\tSample (Low)');
   process.exit(0);
 }
 if (process.argv[2] === 'login') process.exit(1);
-let model;
+let model = 'CLI default';
+let server;
+const assert = require('node:assert/strict');
+const { EventEmitter, once } = require('node:events');
+const permissions = new EventEmitter();
+async function reply(prompt) {
+  if (!server) {
+    assert(!prompt.startsWith('Coordinate') && !prompt.includes('<task-result'));
+    return 'agy heard: ' + prompt + ' (' + session + ', ' + model + ')';
+  }
+  assert.equal(server.type, 'http');
+  assert.match(server.url, /^http:\\/\\/127\\.0\\.0\\.1:\\d+\\/mcp$/);
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+  const post = (body) => fetch(server.url, { method: 'POST', headers, body: JSON.stringify(body) });
+  let id = 0;
+  async function rpc(method, params = {}) {
+    const response = await post({ jsonrpc: '2.0', ...(method.startsWith('notifications/') ? {} : { id: ++id }), method, params });
+    assert(response.ok, method + ' returned ' + response.status);
+    if (response.headers.has('mcp-session-id'))
+      headers['mcp-session-id'] = response.headers.get('mcp-session-id');
+    if (!method.startsWith('notifications/')) return (await response.json()).result;
+  }
+  const call = (name, args) => rpc('tools/call', { name, arguments: args });
+  const result = async (name, args) => {
+    const response = await call(name, args);
+    assert(!response.isError, response.content[0].text);
+    return JSON.parse(response.content[0].text);
+  };
+  assert.equal((await post({})).status, 401);
+  headers.authorization = server.headers.find(({ name }) => name === 'Authorization').value;
+  headers.origin = 'https://unrelated.example';
+  assert.equal((await post({})).status, 403);
+  delete headers.origin;
+  const init = await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'test', version: '1' }, capabilities: {} });
+  assert(init.instructions.includes('session') && !init.instructions.includes('project_executions'));
+  headers['mcp-protocol-version'] = init.protocolVersion;
+  await rpc('notifications/initialized');
+  const { tools } = await rpc('tools/list');
+  assert.deepEqual(tools.map(({ name }) => name).sort(),
+    ['ask_user_question', 'coordinate', 'executions', 'program', 'projects', 'resources', 'session']);
+  const toolCall = { name: 'call_mcp_tool', kind: 'execute', rawInput: {
+    ServerName: server.name, ToolName: 'session', Arguments: { action: 'current' }
+  } };
+  const options = ['allow_once', 'reject_once'].map(kind => ({ kind, optionId: kind }));
+  send({ id: 'check', method: 'session/request_permission', params: { toolCall, options } });
+  const [decision] = await once(permissions, 'check');
+  assert.equal(decision.outcome.optionId, 'allow_once');
+  assert((await call('executions', {action: 'kill', task:'123456789abc'})).isError);
+  assert((await call('executions', {action: 'query', sql: 'SELECT 1'})).isError);
+  const current = await result('session', { action: 'current', instruction: null });
+  assert.equal(current.agent, 'antigravity');
+  const { open } = await result('projects', {action: 'list'});
+  const [project] = open;
+  assert(project && project !== current.project);
+  if (prompt.includes('<task-result')) {
+    assert.equal(session, 'resumed s-1');
+    assert(prompt.includes('agent="antigravity"'));
+    const task = prompt.match(/<task-result id="([^"]+)"/)[1];
+    const answer = await result('coordinate', { action: 'result', project, task });
+    if (prompt.includes('agy heard: Run the worker')) {
+      assert(answer.reply.includes('agy heard: Run the worker'));
+      await result('coordinate', { action: 'send', task, project, instruction: 'Continue the worker' });
+      return 'Sent a follow-up';
+    }
+    assert(answer.reply.includes('agy heard: Continue the worker (resumed s-1'));
+    return 'Worker reported to bot on ' + session;
+  }
+  assert.equal(prompt, 'Coordinate here');
+  const { models } = await result('session', { action: 'models' });
+  assert(models.some(model => model.efforts?.variants?.some(variant => variant.value.endsWith('sample-low'))));
+  const status = await result('executions', { action: 'status', task:current.task });
+  assert.equal(status.project, current.project);
+  assert((await call('executions', { action: 'wait', task:current.task })).isError);
+  assert(Array.isArray((await result('program', {action:'list'})).programs));
+  const resources = await result('resources', {});
+  assert(resources.now);
+  const account = resources.agents.find(({ agent }) => agent === 'antigravity');
+  assert.equal(account.quota.windows[0].remainingPercent, 37);
+  const start = (instruction) => result('coordinate', {action: 'start', project, instruction});
+  assert.equal((await start('Decline this task')).status, 'declined');
+  assert.equal((await start('Run the worker')).status, 'started');
+  return 'Worker started with approval';
+}
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 let session = 'new session';
-require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
   const m = JSON.parse(line);
-  if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } });
-  else if (m.method === 'session/new') send({ id: m.id, result: { sessionId: 's-1' } });
-  else if (m.method === 'session/resume') { session = 'resumed ' + m.params.sessionId; send({ id: m.id, result: {} }); }
+  if (m.id === 'check') return permissions.emit(m.id, m.result);
+  if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: {http:true} } } });
+  else if (m.method === 'session/new' || m.method === 'session/resume') {
+    [server] = m.params.mcpServers;
+    if (m.params.sessionId) session = 'resumed ' + m.params.sessionId;
+    send({ id: m.id, result: { sessionId: 's-1' } });
+  }
   else if (m.method === 'session/set_model') { model = m.params.modelId; send({ id: m.id, result: {} }); }
   else if (m.method === 'session/set_mode') send({ id: m.id, result: {} });
   else if (m.method === 'session/prompt') {
-    send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: 'agy heard: ' + m.params.prompt[0].text + ' (' + session + ', ' + model + ')' } } } });
+    const text = await reply(m.params.prompt[0].text).catch((error) => 'Agent check failed: ' + error.message);
+    send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text } } } });
     const finish = () => send({ id: m.id, result: { stopReason: 'end_turn' } });
     // Hold the first turn until the test has inspected the running task.
     const fs = require('node:fs');
@@ -213,4 +309,40 @@ test('starts a task on a coding agent from the form, and a message continues its
       timeout: 30_000,
     },
   );
+  // A normal project and the worker above get no TeXRA server. A new
+  // Bot conversation can direct only an approved task and gets
+  // its result on the original ACP thread.
+  await page.locator('#shellBot').click();
+  await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
+  const bot = page.locator('progress-app:visible');
+  const composer = bot.locator('session-composer.launch-composer');
+  await composer.locator('#composer-agent').click();
+  await composer
+    .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
+    .click();
+  await composer
+    .getByRole('textbox', { name: 'Instruction' })
+    .fill('Coordinate here');
+  await composer.getByRole('button', { name: 'Start task' }).click();
+  const review = page.locator('wa-dialog.desktop-review');
+  await expect(review).toContainText('Decline this task');
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(review).toContainText('Run the worker');
+  await expect(review).toContainText(profile.workspaceRoot);
+  await expect(review).toContainText('antigravity');
+  await review.getByRole('button', { name: 'Start task' }).click();
+  await expect(review).toContainText('Continue the worker', {
+    timeout: 15_000,
+  });
+  await expect(review).toContainText('Run the worker');
+  await review.getByRole('button', { name: 'Send message' }).click();
+  await expect(bot).toContainText('Worker reported to bot on resumed s-1', {
+    timeout: 15_000,
+  });
+  await expect(bot).toContainText('antigravity completed');
+  await expect(bot).not.toContainText('<task-result');
+  await page.screenshot({
+    path: test.info().outputPath('bot-worker-result.png'),
+    animations: 'disabled',
+  });
 });

@@ -29,6 +29,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningPick,
+  matchesModelChoice,
   persistentHint,
   modelChipFacts,
   modelChoiceAt,
@@ -88,12 +89,7 @@ function modelChoices(
     disabled: 'availability' in row && !isModelOptionAvailable(row),
     row,
   }));
-  const ref = modelRefOf(selected);
-  const current = listed.find(
-    ({ value, row }) =>
-      modelRefOf(value) === ref ||
-      row.efforts?.variants?.some((variant) => variant.value === selected),
-  );
+  const current = listed.find(({ row }) => matchesModelChoice(row, selected));
   if (current !== undefined) return { current, choices: listed };
   const own: ModelChoice = {
     value: selected,
@@ -283,18 +279,18 @@ export class ModelPicker extends TexraElement {
   /** The selected model at `level`: this task takes it now, even mid-run,
    *  and the model remembers an effort level for the next one. */
   private setLevel(current: ModelChoice, level: ReasoningPick): void {
-    const ref = modelRefOf(current.value);
-    const variant = current.row?.efforts?.variants?.find(
-      (item) => item.level === level,
-    );
     this.dispatchEvent(
       new CustomEvent<string>('model-pick', {
-        detail: variant?.value ?? modelChoiceAt(ref, level, this.selected),
+        detail: modelChoiceAt(current.row ?? current, level, this.selected),
       }),
     );
     if (this.agent || level === 'persistent') return;
     this.dispatchEvent(
-      SessionUiEvents.host({ kind: 'setReasoningLevel', model: ref, level }),
+      SessionUiEvents.host({
+        kind: 'setReasoningLevel',
+        model: modelRefOf(current.value),
+        level,
+      }),
     );
   }
 

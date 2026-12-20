@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
 import { Argument, CliError, Command, Completions } from 'effect/cli';
 
 // Local imports - app
@@ -23,17 +23,15 @@ import { fishCompletion } from './completion/completionFish';
 import { zshCompletion } from './completion/completionZsh';
 
 import {
-  APPROVAL_POLICY_CONFIG,
   CLI_GLOBAL_FLAG_DESCRIPTORS,
   CLI_GLOBAL_FLAGS,
   readCliGlobalArgs,
   runCliCommandLine,
   selectCliCommand,
-  SKILL_SOURCES_CONFIG,
 } from './_helpers/cliCommand';
 
 import { authCommand } from './auth';
-import { chatCommand, chatOptions } from './chat';
+import { chatCommand, chatConfig, chatOptions } from './chat';
 import { cloneCommand } from './clone';
 import { configCommand } from './config';
 import { doctorCommand } from './doctor';
@@ -51,6 +49,10 @@ import { headlessRunCommand } from './run';
 
 const EXAMPLES = [
   ['texra', 'start an interactive chat session'],
+  [
+    'texra chat --bot --agent codex',
+    'manage TeXRA projects with a signed-in coding agent',
+  ],
   ['texra setup', 'choose ChatGPT or add a key (guided)'],
   ...SUBSCRIPTION_LOGIN_COMMANDS.map(
     ({ command, description }) => [command, description] as const,
@@ -94,7 +96,7 @@ const completionCommand = Command.make(
 ).pipe(Command.withDescription('Print shell completion script'));
 
 /** The root's own flags: what bare `texra` passes to the chat it starts. */
-const ROOT_CONFIG = { ...SKILL_SOURCES_CONFIG, ...APPROVAL_POLICY_CONFIG };
+const ROOT_CONFIG = chatConfig;
 
 /**
  * Bare `texra`: an interactive chat where `texra chat` would run, the root
@@ -107,10 +109,7 @@ const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (
   if (!isInteractiveCli(globalArgs, readCliAmbientState())) {
     return yield* new CliError.ShowHelp({ commandPath: ['texra'], errors: [] });
   }
-  return yield* selectCliCommand(
-    'chat',
-    chatOptions,
-  )({ ...input, model: Option.none() });
+  return yield* selectCliCommand('chat', chatOptions)(input);
 });
 
 const rootCommand = Command.make('texra', ROOT_CONFIG, startChatOrHelp).pipe(
