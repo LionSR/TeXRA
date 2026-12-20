@@ -54,6 +54,10 @@ function changedEntries<T extends { readonly name: string }>(
   return { updated, removed: [...remaining.keys()].join(', ') };
 }
 
+// A section reaches the model as its text alone, so an update names the
+// earlier one by the line it opened with, never by its key.
+const opening = (text: string) => text.trim().split('\n', 1)[0];
+
 /** The instructions for the opening prompt. Once the model has seen a
  *  context, send only changes to it after the cached prefix. */
 export function promptLines(
@@ -61,13 +65,22 @@ export function promptLines(
   told?: PromptSections,
 ): string[] {
   const lines: string[] = [];
-  for (const [name, text] of Object.entries(now.sections))
-    if (told?.sections[name] !== text) lines.push(text);
+  for (const [name, text] of Object.entries(now.sections)) {
+    const earlier = told?.sections[name];
+    if (earlier === text) continue;
+    if (earlier !== undefined)
+      lines.push(
+        `These instructions replace the earlier ones that began "${opening(earlier)}":`,
+      );
+    lines.push(text);
+  }
 
   if (told) {
-    for (const name of Object.keys(told.sections))
+    for (const [name, text] of Object.entries(told.sections))
       if (!Object.hasOwn(now.sections, name))
-        lines.push(`The earlier ${name} instructions no longer apply.`);
+        lines.push(
+          `The earlier instructions that began "${opening(text)}" no longer apply.`,
+        );
     const added = namesOutside(now.tools, told.tools);
     const removed = namesOutside(told.tools, now.tools);
     if (added) lines.push(`These tools are now available: ${added}.`);

@@ -63,6 +63,44 @@ describe('PromptBuilder', () => {
     expect(next.update).not.toContain(kept.name);
   });
 
+  // The model reads a plugin's section as its text alone, so an update must
+  // name the section by what the model read, never by its internal key, and
+  // a changed section must withdraw the text it replaces.
+  it('names a replaced or withdrawn section by its opening line', () => {
+    const told = {
+      sections: {
+        'notes plugin': 'Keep notes in notes.md.\nOne line per note.',
+        'drafts plugin': 'Draft in drafts/.',
+      },
+      tools: [],
+    };
+    const fresh = freshRunState(0);
+    const { system, contextDigest: offeredContext } = systemTextAt(
+      fresh,
+      'Base instructions',
+      told,
+    );
+    assert(system !== undefined);
+    const offeredSystem = sha256(system);
+    const state = {
+      ...fresh,
+      offeredSystem,
+      offeredContext,
+      contents: { [offeredSystem]: system, [offeredContext]: told },
+    };
+    const { update } = systemTextAt(state, 'Base instructions', {
+      ...told,
+      sections: { 'notes plugin': 'Keep notes in log.md.' },
+    });
+    expect(update).toBe(
+      [
+        'These instructions replace the earlier ones that began "Keep notes in notes.md.":',
+        'Keep notes in log.md.',
+        'The earlier instructions that began "Draft in drafts/." no longer apply.',
+      ].join('\n'),
+    );
+  });
+
   it.effect(
     "keeps literal workspace facts and applies the project's instructions last",
     () =>
