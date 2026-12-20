@@ -555,8 +555,8 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** The stage's calls, read as one-line rows from the shared script-stage
-   *  model; calls with a destination open it. */
+  /** The stage's calls stay behind a collapsed disclosure. Once shown, each
+   *  is a one-line row from the shared model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -591,17 +591,41 @@ class StageList extends SignalWatcher(LitElement) {
         return shown.length ? [{ title, calls: shown }] : [];
       });
     }
-    return html`${reveal}<script-stage
-        .summary=${scriptStageSummary(script)}
-        .sections=${sections}
-        .bodies=${bodies}
-        .controls=${this.controls}
-      ></script-stage
-      >${repeat(
+    const expanded = this.disclosures?.get(node.stage.id) === true;
+    const onToggle = (event: Event) =>
+      dispatchDisclosureToggle(this, event, this.run.id, node.stage.id);
+    return html`
+      <wa-details
+        appearance="plain"
+        icon-placement="end"
+        class="banner-details activity-row script-calls"
+        ?open=${expanded}
+        @wa-show=${onToggle}
+        @wa-hide=${onToggle}
+      >
+        <div slot="summary" class="details-summary">
+          <span class="label"
+            >${script.calls.length}
+            ${pluralize(script.calls.length, 'call')}</span
+          >
+        </div>
+        ${
+          expanded
+            ? html`${reveal}<script-stage
+                  .summary=${scriptStageSummary(script)}
+                  .sections=${sections}
+                  .bodies=${bodies}
+                  .controls=${this.controls}
+                ></script-stage>`
+            : nothing
+        }
+      </wa-details>
+      ${repeat(
         node.rows.filter((row) => !isScriptCall(row)),
         (row) => row.id,
         (row) => this.renderLogEntry(row),
-      )}`;
+      )}
+    `;
   }
 
   /** Render a stage: a script stage as a plain container, its script-stage
