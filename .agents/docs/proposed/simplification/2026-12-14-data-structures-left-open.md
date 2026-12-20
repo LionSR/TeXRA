@@ -11,13 +11,7 @@ git history. Every item was checked against `main` at `825b3ab`.
 
 ## Open
 
-1. **The terminal approval surface: closed.** The staged previews are a
-   module-level map dropped by the follower that staged them
-   (`packages/cli/src/chat/tui/state/approvalQueue.ts`), so `/clear` no
-   longer loses a pending tool edit, and `presentedOrder` is gone. The same
-   pattern in the `/tasks` form is item 60 of
-   `2026-12-15-data-shapes-left-open.md`.
-2. **`invalidatesModelOptions` on the two coding-plan rows is read after
+1. **`invalidatesModelOptions` on the two coding-plan rows is read after
    the write that already announces the change.**
    `packages/texra/src/shared/settings/settingSurfaces.ts` sets the flag on
    `KIMI_CODE_PREFER_SETTING` and `GLM_CODING_PLAN_SETTING` (and on the
@@ -33,7 +27,7 @@ git history. Every item was checked against `main` at `825b3ab`.
    repaints after a write, which needs the settings view run; the region
    toggles, which also move endpoints, carry no flag, so the column's
    meaning should be decided first.
-3. **`RunView` states a run's lifecycle in five fields.** `RunViewSchema`
+2. **`RunView` states a run's lifecycle in five fields.** `RunViewSchema`
    (`packages/harness/src/shared/session/sessionView.ts`): `holder`,
    `position`, `outcome`, `output` and `runStartedAt`. Rules no type
    states: `holder: 'here'` implies `outcome === null`, and `outcome` and
