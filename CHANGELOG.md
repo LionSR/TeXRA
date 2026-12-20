@@ -26,6 +26,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **The setup script function `send_to_terminal` is gone.** In VS Code the
+  assistant no longer types a command into an integrated terminal. A
+  command that needs your password or an answer at a prompt (`sudo`, an
+  installer that asks to confirm) is one you run in your own terminal, as
+  in the desktop app and the terminal client; the assistant can check the
+  result afterwards.
+
 - **The setup script function `unset_api_key` is gone.** Remove a key
   under **Settings → Models** or with **Remove API Key**, which already
   did it.

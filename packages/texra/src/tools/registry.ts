@@ -61,7 +61,6 @@ import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
 import { InvokeCommandTool } from './setup/InvokeCommandTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
-import { SendToTerminalTool } from './setup/SendToTerminalTool';
 import {
   SetupHost,
   SetupPlatform,
@@ -236,7 +235,6 @@ const setup = (
       InvokeCommandTool,
       ReadConfigTool,
       UpdateConfigTool,
-      SendToTerminalTool,
     ],
   });
 
@@ -255,8 +253,7 @@ export const texraPlugins = (host: {
   readonly name: SetupHost['Service'];
   /** The host's Comments UI behind `inline_comment`. */
   readonly inlineComments?: InlineCommentProvider;
-  /** The host's setup capabilities (VS Code's commands and terminal);
-   *  none elsewhere. */
+  /** The host's setup capabilities (VS Code's commands); none elsewhere. */
   readonly setup?: SetupPlatformShape;
   /** The host's code editor (VS Code); none elsewhere. */
   readonly editor?: EditorIntegrationShape;

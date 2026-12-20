@@ -88,8 +88,6 @@ whose text is in git history.
 - **The installed-plugin row in `pluginRows.ts`**: a field-by-field copy
   of the plugin listing on purpose; the listing's native entry, hooks and
   ignored files stay off the wire.
-- **`TerminalRunFailed.reason`** (`packages/texra/src/tools/setup/platform.ts`):
-  `SendToTerminalTool` branches on it, so it is a kind, not a message.
 - **`UsageLogService.ts` and `installId.ts`**
   (`packages/texra/src/telemetry/`): the install-id read is a separate
   state concern with its own key schema.
