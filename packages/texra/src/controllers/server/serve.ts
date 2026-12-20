@@ -51,7 +51,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { Sessions } from '@texra-ai/worldline';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -237,8 +237,11 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       });
     }
     // A run at work holds the project through a lease of the project's
-    // own (not one waiting for its next message, which the service's close
-    // stops, resumable). The entry exists inside its own lookup's scope.
+    // own, and so does a run waiting with input still queued: a note it
+    // wrote itself for a later time (`wake`), which only its reader here
+    // delivers when due. A run waiting with nothing queued holds nothing:
+    // the service's close stops it, resumable. The entry exists inside its
+    // own lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
@@ -249,8 +252,18 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       Stream.ensuring(SubscriptionRef.update(active, identity)),
     );
     yield* Effect.forkScoped(
-      session.view.activity.pipe(
-        Stream.map(() => !Iterable.isEmpty(runsAtWork(session))),
+      // Every listing change, not activity alone: cancelling a waiting
+      // run's note changes its queue and nothing about its turn.
+      session.view.listings.pipe(
+        Stream.map((listing) =>
+          session.heldIds().some((id) => {
+            // A launch counts even before the listing shows it.
+            const run = runViewOf(listing, id);
+            return (
+              run?.position !== 'waiting' || run.queuedFollowUps.length > 0
+            );
+          }),
+        ),
         Stream.concat(Stream.succeed(false)),
         Stream.changes,
         Stream.switchMap((busy) => (busy ? held : Stream.empty)),

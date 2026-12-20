@@ -319,6 +319,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **A wake-up fires with no window open.** On macOS and Linux, a
+  conversation that asked to be continued later (the `wake` tool) keeps its
+  project open in the background service until the note is due, so the turn
+  runs at its time after you close the window or leave the terminal. A
+  wake-up that comes due while the service is not running, or on Windows
+  with no window open, is still read late, when you next continue the
+  conversation.
+
 - **Desktop Activity shows the plan, subagents and scripts together.**
   Open **Activity** in the top right of a conversation to see the plan,
   follow work started by a script and inspect each result. In VS Code,
