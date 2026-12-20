@@ -7,8 +7,9 @@
  * Either way `selfTask` frames `prompt` as the one part of the script's work
  * the child does. It is the same agent with
  * the same tools, so nothing is proposed: the user approved the script.
- * It runs on the conversation's model unless the call names one, and its
- * call holds it to the limits every child launch takes (`CHILD_FIELDS`).
+ * It runs on the conversation's model, in the conversation's working
+ * directory, unless the call names another, and its call holds it to the
+ * limits every child launch takes (`CHILD_FIELDS`).
  * The default goal strategy (`builtIn:goal`) is this function in a loop:
  * forked rounds, and a fresh one that judges a round's `done`.
  */
@@ -38,7 +39,10 @@ import {
   withinTime,
 } from '@agent/runtime/delegation/agentChild';
 import { executeSubagentInBand } from '@agent/runtime/delegation/childLaunch';
-import { CHILD_FIELDS } from '@agent/runtime/delegation/inputFields';
+import {
+  CHILD_FIELDS,
+  rejectUnusableWorkingDirectory,
+} from '@agent/runtime/delegation/inputFields';
 import {
   backgroundScriptOf,
   generateRunId,
@@ -137,6 +141,10 @@ const runSelf = Effect.fn('self.call')(function* (
   const model =
     input.model == null ? undefined : yield* childModel(call, input.model);
   if (model !== undefined && typeof model !== 'string') return model;
+  const unusable = yield* rejectUnusableWorkingDirectory(
+    input.working_directory,
+  );
+  if (unusable) return unusable;
   const limited = yield* countLaunch(script, name);
   if (limited !== null) return limited;
   const runId = generateRunId();
@@ -166,6 +174,11 @@ const runSelf = Effect.fn('self.call')(function* (
             // switch keeps the conversation's: the child's bind rejects a
             // model that conversation's format cannot run on.
             ...(model !== undefined && { model }),
+            // A directory the call names is the child's own working copy;
+            // none named, it works where the conversation does.
+            ...(input.working_directory !== undefined && {
+              workingDirectory: input.working_directory,
+            }),
             outputSchema,
             // It runs as its caller, offered the installed plugins' tools as
             // a top-level run is, unless its caller's launch named exactly
@@ -210,7 +223,7 @@ export const SelfTool = defineTool({
   returns: ChildResultSchema,
   description: `Call \`self(prompt, opts)\` inside a script to delegate one part of your work with your instructions and tools. It waits for the result. The default fork includes history through the triggering message. Pass later findings in \`prompt\`. Set \`fork: false\` for a fresh start, required inside programs or when switching to an incompatible model.
 
-The child uses your model unless you specify \`model\`. Failures reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` or \`ModelUnavailable\`.`,
+The child uses your model and working directory unless you specify \`model\` or \`working_directory\`. Failures reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` or \`ModelUnavailable\`.`,
   schema: SelfInputSchema,
   execute: Effect.fn('SelfTool.execute')(function* (input: SelfInput) {
     return yield* inRunSession((call) =>
