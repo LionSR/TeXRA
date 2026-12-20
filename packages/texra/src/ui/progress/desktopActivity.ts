@@ -17,8 +17,8 @@ export interface ActivityResource {
   readonly name: string;
 }
 
-/** One entry per resource, in first-use order. Only successful calls count:
- * a requested write, for example, isn't evidence that a file exists. */
+/** List attachments and web activity before workspace sources, preserving
+ * first use within each group. Only successful calls count as outputs. */
 export function activityResources(run: RunView, transcript?: TranscriptView) {
   const outputs = new Set<string>();
   const inputs = new Set(run.inputFiles.map(normalizeFilePath));
@@ -56,6 +56,19 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
       }
     }
     for (const section of model.sections) {
+      // A patch card records each change on its file, not in result.edits.
+      if (section.kind === 'fileList') {
+        for (const file of section.files) {
+          const path = normalizeFilePath(file.path);
+          if (file.note === 'delete') {
+            outputs.delete(path);
+            inputs.delete(path);
+          } else if (file.note === 'add' || file.note === 'update') {
+            outputs.add(path);
+          }
+        }
+        continue;
+      }
       if (section.kind !== 'file' || section.namespace !== 'workspace')
         continue;
       const path = normalizeFilePath(section.path);

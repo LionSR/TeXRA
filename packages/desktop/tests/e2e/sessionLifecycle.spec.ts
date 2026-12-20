@@ -491,8 +491,7 @@ test('Activity separates outputs from sources and opens the selected file', asyn
     ['edit_file', 'derivation.tex'],
     ['write_file', 'measurements.csv'],
     ['write_file', 'figure.svg'],
-    ['write_file', 'notes.md'],
-    ['write_file', 'plot.py'],
+    ['write_file', 'scratch.md'],
     ['write_file', 'report.pdf'],
     ['write_file', 'appendix.pdf'],
     ['write_file', 'failed.tex'],
@@ -549,6 +548,33 @@ test('Activity separates outputs from sources and opens the selected file', asyn
           ];
         }),
         {
+          type: 'tool.start',
+          aggregateId: WAITING_RUN,
+          logId: 'patch',
+          toolName: 'codex_patch',
+          input: {},
+          card: {
+            title: 'Codex Files',
+            sections: [
+              {
+                kind: 'fileList',
+                label: 'Files:',
+                files: [
+                  { path: 'scratch.md', note: 'delete' },
+                  { path: 'notes.md', note: 'add' },
+                  { path: 'plot.py', note: 'update' },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          type: 'tool.end',
+          aggregateId: WAITING_RUN,
+          logId: 'patch',
+          status: 'completed',
+        },
+        {
           type: 'run.position',
           aggregateId: WAITING_RUN,
           payload: { at: 'waiting', turn: 1 },
@@ -569,6 +595,10 @@ test('Activity separates outputs from sources and opens the selected file', asyn
   ).toBeVisible();
   await expect(sources).toContainText('Spectral theorem');
   await expect(outputs.locator('.file-link')).toHaveCount(6);
+  await expect(outputs).not.toContainText('scratch.md');
+  await expect(
+    outputs.getByRole('button', { name: 'Open notes.md' }),
+  ).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath('activity-summary.png'),
     animations: 'disabled',
@@ -578,6 +608,9 @@ test('Activity separates outputs from sources and opens the selected file', asyn
   await outputs.getByRole('button', { name: 'Show 1 more' }).click();
   await expect(outputs.locator('.file-link')).toHaveCount(7);
   await expect(outputs).not.toContainText('failed.tex');
+  await expect(
+    outputs.getByRole('button', { name: 'Open plot.py' }),
+  ).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath('activity-narrow.png'),
     animations: 'disabled',
