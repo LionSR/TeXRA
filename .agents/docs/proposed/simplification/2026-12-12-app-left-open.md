@@ -74,11 +74,6 @@ whose text is in git history.
 - **The `host.request` switch in `openGuiWindow`** stays a switch: a
   handler map is the same cases as properties, and lifting its multi-step
   cases is single-caller extraction.
-- **`getTeXCount` succeeds with a `Result` of two strings**
-  (`packages/texra/src/latex/texcount.ts`): a tagged failure would carry
-  the same sentence and move the branch to `catchTag` in the one host
-  caller. `TeXCountStat { label }` is the extension's quick-pick item
-  shape.
 - **`DiagnosticsReadFailed.reason`** is printed, never branched on, but it
   is in the diagnostics tool's model-facing text and its producers are in
   `controllers/server/`.

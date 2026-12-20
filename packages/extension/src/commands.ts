@@ -17,7 +17,6 @@ import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
 import {
   handleIndentCurrentTeX,
   handleFixCompilation,
-  handleGetTeXCount,
 } from '@commands/latex/latexCommands';
 import { handleCompileTikzFigures } from '@commands/latex/figCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
@@ -191,7 +190,6 @@ export function registerCommands(
     'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),
     'texra.fixCompilation': () =>
       handleFixCompilation(roots, progressViewProvider.window.runValidated),
-    'texra.getTeXCount': () => handleGetTeXCount(roots),
     'texra.compileTikzFigures': () => handleCompileTikzFigures(roots),
     'texra.cloneOverleafProject': () => cloneOverleafProject(),
     'texra.removeApiKey': () => removeApiKey(roots),

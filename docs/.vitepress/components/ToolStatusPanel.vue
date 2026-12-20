@@ -33,12 +33,6 @@ const groups = [
       {
         icon: 'symbol-keyword',
         name: 'latexindent',
-        backend: 'latexindent · perl',
-        status: 'available',
-      },
-      {
-        icon: 'symbol-numeric',
-        name: 'TeXcount',
         backend: 'not on PATH',
         status: 'not-found',
       },

@@ -26,6 +26,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   still runs a program. The word `chat` is no longer a target, and typing it
   is answered with the list of programs.
 
+- **Count Words in Current LaTeX File is gone.** The VS Code command and
+  the TeXcount row under Settings → LaTeX → Dependencies are removed, and
+  setup no longer asks you to install `texcount`. Ask the assistant for a
+  word count (it runs `texcount` in its shell when it is installed), or use
+  LaTeX Workshop's own word count.
+
 - **The bundled `arxiv` and `github` skills are gone.** The assistant still
   finds papers on the web and in your Zotero library, and can still run
   `gh` in its shell when you ask; it just no longer carries step-by-step

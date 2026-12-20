@@ -7,8 +7,8 @@ testable.
 
 ## Effect-native
 
-The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
-`overleafClone.ts`, `arxivProcessor.ts`) returns `Effect` programs:
+The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
+`arxivProcessor.ts`) returns `Effect` programs:
 
 - **Nothing here runs a fiber.** The caller runs the program at its boundary
   (a tool's `execute()`, a VS Code command, a desktop handler, a CLI command).
@@ -28,14 +28,14 @@ The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
   `latexToolchain.ts` (the one probe over the tools the
   `@texra/shared/constants/latexToolchain` catalog lists, and the tools the
   dependency banner names as missing); `latexLogging.ts` (the shared channel for
-  `texcount.ts` and `formatter/`; `latexdiff` callers name their own with
-  `withLogChannel`).
+  `formatter/` and the TikZ picture compiles; `latexdiff` callers name their
+  own with `withLogChannel`).
 - **Parsing**: `latexParsingUtils.ts` (comment stripping, the packages and
   class a file loads);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
   the editor's inline decorations, over the brace-balanced macro scanner in
   `braceBalancedMacro.ts`).
-- **Output**: `texcount.ts` (word counts); `latexdiff.ts` (`latexdiff`:
+- **Output**: `latexdiff.ts` (`latexdiff`:
   one run of the tool into the file the caller names, for the approval
   preview of a `.tex` edit (`controllers/approval/latexPreview.ts`), its
   `--flatten` fallback and the clean-up of its output, which restores

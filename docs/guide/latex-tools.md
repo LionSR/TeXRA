@@ -6,18 +6,17 @@ import DoctorSliceHero from '../.vitepress/components/DoctorSliceHero.vue';
 
 # LaTeX tools
 
-TeXRA uses dedicated command-line utilities (`latexindent`, `tex-fmt`, `latexdiff`, `texcount`) and built-in extractors to format LaTeX source, count words, and compute diffs instead of performing those operations with a language model.
+TeXRA uses dedicated command-line utilities (`latexindent`, `tex-fmt`, `latexdiff`) and built-in extractors to format LaTeX source and compute diffs instead of performing those operations with a language model.
 
 ## Overview
 
-| Task                                                                          | Underlying tool            |
-| ----------------------------------------------------------------------------- | -------------------------- |
-| <wa-icon library="texra" name="symbol-keyword"></wa-icon> Code formatting     | `latexindent` or `tex-fmt` |
-| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison     | `latexdiff`                |
-| <wa-icon library="texra" name="symbol-numeric"></wa-icon> Document statistics | `texcount`                 |
-| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction       | Built-in                   |
-| <wa-icon library="texra" name="symbol-structure"></wa-icon> TikZ compilation  | Built-in                   |
-| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math      | `wolframscript`            |
+| Task                                                                         | Underlying tool            |
+| ---------------------------------------------------------------------------- | -------------------------- |
+| <wa-icon library="texra" name="symbol-keyword"></wa-icon> Code formatting    | `latexindent` or `tex-fmt` |
+| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison    | `latexdiff`                |
+| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction      | Built-in                   |
+| <wa-icon library="texra" name="symbol-structure"></wa-icon> TikZ compilation | Built-in                   |
+| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math     | `wolframscript`            |
 
 All are configured from **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) or **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>), where each tool shows its status.
 
@@ -54,21 +53,6 @@ Formatting does not run automatically after an agent finishes. The selected form
 ## <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison with `latexdiff`
 
 `latexdiff` produces a compiled PDF comparing two versions of a `.tex` document, with additions underlined in blue and deletions struck through in red. TeXRA displays a `latexdiff` preview for pending `.tex` edits, and the assistant runs `latexdiff` in the shell when you request a comparison against another file or a Git commit. See the [LaTeX Diff guide](./latex-diff.md) for both.
-
-## <wa-icon library="texra" name="symbol-numeric"></wa-icon> Document statistics with `texcount`
-
-`texcount` reports word, heading, and math element counts to give the model information about document length and structure.
-
-A program adds these statistics to its prompt when an agent starts it with `args: { attachTeXCount: true }`. Agents with `bash` can also run `texcount` themselves through the shell, for example `texcount -inc main.tex`.
-
-`attachTeXCount` counts each input file individually. In the VS Code extension, **TeXRA: Count Words in Current TeX File** counts words in the active file with two options:
-
-- **Count main file only**: count only the active file
-- **Follow \input/\include and combine**: follow `\input{}` / `\include{}` directives from the main file and combine the counts
-
-::: warning Requirement
-`texcount` must be on your `PATH`. It is included with most TeX distributions. Check **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>) → **Dependencies**: the **TeXcount** row shows a **Not found** badge when it is missing (`texcount` is not listed on the Plugins page). Install it with your TeX package manager.
-:::
 
 ## <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction
 

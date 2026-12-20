@@ -111,15 +111,6 @@ const DEPENDENCIES: DependencyInfo[] = [
     pathLines: [['latexindent']],
   },
   {
-    key: 'texcount',
-    installedDesc:
-      'Enables word, heading, and figure counting in LaTeX documents.',
-    missingDesc:
-      'Without it, agents cannot count words or structural elements in your .tex files. ' +
-      'Part of most TeX Live distributions.',
-    pathLines: [['texcount']],
-  },
-  {
     key: 'image',
     installedDesc:
       'Ghostscript + GraphicsMagick/ImageMagick detected for PDF-to-PNG conversion.',

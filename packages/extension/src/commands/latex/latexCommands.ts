@@ -1,18 +1,10 @@
 // Third-party imports
 import { Effect, Option } from 'effect';
-import * as vscode from 'vscode';
 
 // Local imports
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { runGuardedLatexCommand } from '@frontend/editor/activeFileGuards';
 import { showLoggedInfoMessage } from '@frontend/ui/errorHandlingUtils';
-import { quickPick } from '@frontend/ui/dialogs';
-import { withVSCodeProgress } from '@frontend/ui/progress';
-import {
-  getTeXCount,
-  parseTeXCountStats,
-  type TexcountMode,
-} from '@texra/latex/texcount';
 import { LATEX_COMMANDS_CHANNEL as CHANNEL } from '@texra/latex/latexLogging';
 import { resolveLatexFormatter } from '@texra/latex/formatter/texFormatter';
 import { entryAgent } from '@texra/agent/entryAgent';
@@ -89,64 +81,6 @@ export function handleIndentCurrentTeX(
       // A run that fails is reported by the guard, with the tool's reason.
       yield* formatter.run(relativePath, roots.workspace);
       yield* showLoggedInfoMessage('Formatted LaTeX file.');
-    }),
-  ).pipe(withLogChannel(CHANNEL));
-}
-
-export function handleGetTeXCount(
-  roots: WorkspaceRoots,
-): Effect.Effect<void, Error, ProcessServices> {
-  return runGuardedLatexCommand(
-    roots,
-    {
-      action: 'count words in LaTeX file',
-      errorMessage: 'Error counting words',
-    },
-    Effect.fnUntraced(function* (relativePath) {
-      yield* Effect.logDebug(`Counting words for: ${relativePath}`);
-
-      const countingMode = yield* quickPick<
-        vscode.QuickPickItem & { value: TexcountMode }
-      >(
-        [
-          { label: 'Count main file only', value: 'separate' as const },
-          {
-            label: 'Follow \\input/\\include and combine',
-            value: 'include' as const,
-          },
-        ],
-        {
-          placeHolder: 'Count options',
-          canPickMany: false,
-        },
-      );
-
-      if (!countingMode) {
-        return;
-      }
-
-      // The notification lives for exactly as long as the body below, which
-      // is a step of this program rather than a nested run.
-      yield* withVSCodeProgress(
-        {
-          title: 'Counting words…',
-        },
-        Effect.fnUntraced(function* (progress) {
-          progress.report({ message: 'Running texcount…' });
-
-          const count = yield* getTeXCount(
-            roots.workspace,
-            relativePath,
-            countingMode.value,
-          );
-          const stats = parseTeXCountStats(count);
-
-          yield* quickPick(stats, {
-            placeHolder: 'Word count results (press Esc to dismiss)',
-            canPickMany: false,
-          });
-        }),
-      );
     }),
   ).pipe(withLogChannel(CHANNEL));
 }

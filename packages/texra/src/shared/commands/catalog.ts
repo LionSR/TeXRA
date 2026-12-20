@@ -70,10 +70,6 @@ export const COMMAND_CATALOG = Object.freeze([
     title: 'Fix LaTeX Compilation Errors',
   }),
   Object.freeze({
-    id: 'texra.getTeXCount',
-    title: 'Count Words in Current LaTeX File',
-  }),
-  Object.freeze({
     id: 'texra.compileTikzFigures',
     title: 'Compile TikZ Figures from Current File',
   }),

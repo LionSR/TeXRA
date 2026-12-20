@@ -105,7 +105,6 @@ const TEX_DISTRIBUTION_INSTALL: InstallRecord = {
 };
 
 const TEX_EXTRA = 'Part of most TeX Live distributions (texlive-extra-utils).';
-const TEX_DIST = 'Part of most TeX Live distributions.';
 
 const LATEXDIFF_INSTALL: InstallRecord = {
   brew: 'latexdiff',
@@ -282,22 +281,6 @@ const LATEX_TOOLS = [
     install: { brew: 'tex-fmt', apt: 'tex-fmt', cargo: 'tex-fmt' },
     health: { row: 'none' },
     probe: 'none',
-  },
-  {
-    name: 'texcount',
-    install: {
-      brew: 'texcount',
-      apt: 'texlive-extra-utils',
-      tex: 'texcount',
-      notes: {
-        darwin: 'Also included with MacTeX and most TeX Live distributions.',
-        linux: TEX_DIST,
-        win32: TEX_DIST,
-      },
-    },
-    health: { row: 'none' },
-    probe: 'required',
-    texLiveScript: true,
   },
   {
     name: 'perl',
@@ -591,11 +574,6 @@ export const LATEX_DEPENDENCIES = Object.freeze({
       Object.freeze(['perl'] as const),
     ] as const),
     installs: Object.freeze(['latexindent', 'perl'] as const),
-  } as const),
-  texcount: Object.freeze({
-    label: 'TeXcount',
-    needs: Object.freeze([Object.freeze(['texcount'] as const)] as const),
-    installs: Object.freeze(['texcount'] as const),
   } as const),
   image: Object.freeze({
     label: 'Image Processing',

@@ -73,13 +73,6 @@
         "enablement": "!virtualWorkspace"
       },
       {
-        "command": "texra.getTeXCount",
-        "title": "Count Words in Current LaTeX File",
-        "category": "TeXRA",
-        "icon": "$(symbol-number)",
-        "enablement": "!virtualWorkspace"
-      },
-      {
         "command": "texra.compileTikzFigures",
         "title": "Compile TikZ Figures from Current File",
         "category": "TeXRA"
@@ -299,10 +292,6 @@
         },
         {
           "command": "texra.fixCompilation",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.getTeXCount",
           "when": "texra.activated"
         },
         {

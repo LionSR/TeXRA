@@ -47,10 +47,6 @@ const PRESENTATION = {
     icon: '$(wrench)',
     enablement: '!virtualWorkspace',
   },
-  'texra.getTeXCount': {
-    icon: '$(symbol-number)',
-    enablement: '!virtualWorkspace',
-  },
   'texra.compileTikzFigures': {},
   'texra.downloadArXivSource': {},
   'texra.execute': { palette: false },
