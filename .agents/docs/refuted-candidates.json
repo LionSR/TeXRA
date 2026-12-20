@@ -3923,6 +3923,33 @@
           "signature": "export class ClaudeBackgroundTaskTracker {…}"
         }
       ]
+    },
+    {
+      "id": "TOOLSCHEMA-actions-as-one-struct",
+      "candidate": "a tool with commands as one Schema.Struct with an action enum and every field optional, checked per action at dispatch, so convertToolSchema refuses a top-level union and its flattening goes",
+      "why": "The union is the rule, not a leak: each command's branch is written for itself and dispatch decodes with it, so a handler gets its command's fields typed (Extract on the discriminator) and a field that exists only for one command says so in its schema. One struct with per-action checks moves every requirement into hand-written dispatch checks and loses that typing across every tool with commands; the flattening is one function the model-facing converter owns, and the guide states its one consequence (never reject other commands' keys in a branch). Found as E6 of the 2026-11-05 root designs, where the audit itself said the owner may refuse it on typing grounds.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-05-root-designs-effect-native.md#order",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/toolSchema.ts",
+          "symbol": "convertToolSchema",
+          "signature": "export function convertToolSchema( def: ToolDefinition, ): JSONSchemaObject | null {…}"
+        }
+      ],
+      "reopenWhen": "a provider rejects the flattened object a union produces, or the typed branches stop being read by their handlers"
+    },
+    {
+      "id": "RUNHISTORY-birth-by-first-row-kind",
+      "candidate": "RunHistory.open with one opening that learns a birth from an activation by the kind of its first row",
+      "why": "A registration and an activation differ in when they commit, not only in their first row: a registration rides the cell's first append, an activation commits at the open after checking the stored state. Merging them needs the opening batch of a new run to commit at the open, which the loop's first append is for; RunOpening is already a two-case union, not three optionals.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-05-root-designs-effect-native.md#r4-a-runs-end-is-one-transaction-storage-failure-fails-the-fiber",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runHistory.ts",
+          "symbol": "RunOpening",
+          "signature": "export type RunOpening<E = never> = | { readonly registration: readonly SessionRowDraft[]; } | { readonly activation: (state: RunState | null) => Effect.Effect<void, E>; };"
+        }
+      ]
     }
   ]
 }
