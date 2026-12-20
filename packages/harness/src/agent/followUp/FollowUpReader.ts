@@ -98,10 +98,18 @@ const inputOf = (
   return {
     batch: (at) => {
       if (compacting || ready.length === 0) return null;
-      const followUps =
-        at === 'turn'
-          ? ready
-          : ready.filter((row) => row.holdUntil === undefined);
+      const followUps: QueuedFollowUp[] = [];
+      for (const row of ready) {
+        const { from } = row.content;
+        // A service matches one reply to each delivery. Give it its own
+        // turn, leaving later messages on the queue for the next read.
+        if (from.kind === 'user' && from.source?.deliveryId !== undefined) {
+          if (at === 'request') continue;
+          if (!followUps.length) followUps.push(row);
+          break;
+        }
+        if (at === 'turn' || row.holdUntil === undefined) followUps.push(row);
+      }
       return followUps.length > 0 ? { kind: 'followUps', followUps } : null;
     },
     pending: compacting || ready.length > 0,

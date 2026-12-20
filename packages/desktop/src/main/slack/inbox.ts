@@ -133,8 +133,13 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
     relay.reply(event, text, buttons).pipe(
       Effect.retry({
         schedule: retry,
-        while: (error) => error.status === undefined || error.status >= 500,
-        times: 4,
+        // Acknowledged messages do not reappear in the inbox. Keep the
+        // watcher until delivery or the relay expires the receipt (410).
+        while: ({ status }) =>
+          status === undefined ||
+          status === 408 ||
+          status === 429 ||
+          status >= 500,
       }),
     );
   // Closing a session ends its stream even when the service is still
@@ -449,7 +454,6 @@ const receive = Effect.fn('slack.receive')(function* (
         kind: 'followUp.send',
         runId: run.id,
         target: selection,
-        holdUntil: 'turn',
         text: instruction,
         media: mediaFiles.map((path) => ({ path })),
         messageSource,

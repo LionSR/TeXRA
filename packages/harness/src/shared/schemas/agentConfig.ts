@@ -9,7 +9,8 @@ import { PositiveIntSchema } from './nonNegativeInt';
 /** Where the user wrote a message. The link opens the original when available. */
 export const MessageSourceSchema = Schema.Struct({
   service: Schema.NonEmptyString,
-  /** A service's stable key for retrying delivery and matching the reply. */
+  /** A stable delivery key. Each addressed follow-up gets its own turn
+   *  so a service can match the reply and safely retry the delivery. */
   deliveryId: Schema.optional(Schema.NonEmptyString),
   place: Schema.NonEmptyString,
   workspace: Schema.NonEmptyString,
