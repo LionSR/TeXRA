@@ -341,6 +341,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **A conversation says when it will continue by itself.** A conversation
+  holding a note it wrote for a later time shows `note due <date and time>`
+  on its tab in the desktop app and VS Code and in the terminal's status
+  bar, where it used to read as one more queued message.
+
 - **Desktop Activity shows the plan, subagents and scripts together.**
   Open **Activity** in the top right of a conversation to see the plan,
   follow work started by a script and inspect each result. In VS Code,

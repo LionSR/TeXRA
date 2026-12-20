@@ -56,9 +56,16 @@ const TranscriptViewSchema = Schema.Struct({
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
 
 /** A run's queued follow-ups as a composer lists them (`followUpDisplay`):
- *  a set keyed by `followUpId`, queued, unconsumed, in order. */
+ *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
+ *  note the run wrote itself for a later time (the `wake` tool): the time,
+ *  in epoch milliseconds, from which the run reads it. Every other entry
+ *  is read at the run's next step. */
 const QueuedFollowUpsSchema = Schema.Array(
-  Schema.Struct({ followUpId: Schema.String, text: Schema.String }),
+  Schema.Struct({
+    followUpId: Schema.String,
+    text: Schema.String,
+    due: Schema.optionalKey(Schema.Int),
+  }),
 );
 
 /** A task summary. A live text fragment leaves it in place. */
