@@ -6,11 +6,12 @@ import {
   Semaphore,
   type ManagedRuntime,
 } from 'effect';
-import { Menu, type BrowserWindow } from 'electron';
+import { Menu, type BrowserWindow, type Event } from 'electron';
 
 import { workspaceEnvironmentLayer } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
+import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
 import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
@@ -85,12 +86,16 @@ export interface DesktopWindows {
   /** The open window, if any. */
   window(): BrowserWindow | null;
   /** Show the window, or reopen it once the closed one has released. */
-  focus(then?: () => void): void;
-  /** Show a run of a project in the open window. */
+  focus(): void;
+  /** Show the window and select the project's run. */
   revealRun(key: string, runId: RunId): void;
-  /** Open the window when none is open, once the closed one has released,
-   *  then run `then`; a reopen asked for while one is opening joins it. */
-  reopen(then?: () => void): void;
+  /** Keep the project host available to a background client until its
+   * scope closes. Quitting the app still closes the window normally. */
+  readonly keepAttached: Effect.Effect<
+    void,
+    never,
+    Scope.Scope | ProcessServices
+  >;
   /** Open the window unless one is open. Opening waits (at launch for the
    *  projects to open, and a project of the background service attaches the
    *  window over IPC), so it is always run as a fiber, never synchronously;
@@ -223,23 +228,46 @@ export function createDesktopWindows(options: {
 
   const current = () => (state._tag === 'open' ? state.window : undefined);
 
+  const focus = (then?: () => void) => {
+    const window = current()?.window;
+    if (!window) return reopen(then);
+    if (!DESKTOP_HEADLESS) {
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    }
+    then?.();
+  };
+
   return {
     window: () => current()?.window ?? null,
-    focus: (then) => {
-      const window = current()?.window;
-      if (!window) {
-        reopen(then);
-        return;
+    focus,
+    revealRun: (key, runId) => focus(() => current()?.reveal(key, runId)),
+    keepAttached: Effect.gen(function* () {
+      // On macOS closing the last window leaves the process running.
+      // Hiding it keeps its project bindings and pending prompts alive.
+      if (process.platform !== 'darwin') return;
+      let host = current();
+      while (!host) {
+        yield* open;
+        host = current();
       }
-      if (!DESKTOP_HEADLESS) {
-        if (window.isMinimized()) window.restore();
-        window.show();
-        window.focus();
-      }
-      then?.();
-    },
-    revealRun: (key, runId) => current()?.reveal(key, runId),
-    reopen,
+      const { window } = host;
+      const hide = (event: Event) => {
+        if (
+          state._tag !== 'open' ||
+          state.continueQuit ||
+          isFatalDesktopShutdownRequested()
+        )
+          return;
+        event.preventDefault();
+        window.hide();
+      };
+      yield* Effect.acquireRelease(
+        Effect.sync(() => void window.on('close', hide)),
+        () => Effect.sync(() => void window.off('close', hide)),
+      );
+    }),
     open,
     continueQuitAfterClose: (resume) => {
       if (state._tag === 'open') state = { ...state, continueQuit: resume };

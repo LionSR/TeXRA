@@ -23,6 +23,7 @@ import {
   Cause,
   Clock,
   Context,
+  Duration,
   Effect,
   Equal,
   Iterable,
@@ -42,6 +43,7 @@ import {
   DiagnosticsReadFailed,
   PdfOpenFailed,
   editorRegistry,
+  type CoordinateRequestSchema,
   type EditorCapabilities,
 } from '@texra/tools/editorHost';
 
@@ -55,6 +57,7 @@ import {
 } from './hostCalls';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
+import { BOT_REVIEW_WINDOW } from '@texra/shared/session/botReview';
 import { capabilitiesOf, windowHandlers, type WindowHost } from './windowHost';
 import type { Session, SessionHost } from '@texra-ai/worldline';
 
@@ -134,17 +137,18 @@ export const makeWindowTable = () => {
       ),
     );
 
-  /** Call the window `key`'s project routes `kind` to and wait for its
-   *  answer, for as long as the kind is waited on. The window going first
-   *  ends its client here, which ends the call. */
-  const ask = <K extends keyof typeof ASKED_WITHIN, A>(
+  /** Detaching the window closes its client and ends outstanding calls. */
+  const ask = <A>(
     key: string,
-    kind: K,
+    request:
+      | Exclude<keyof typeof ASKED_WITHIN, 'coordinate'>
+      | typeof CoordinateRequestSchema.fields.input.Type,
     call: (
       calls: WindowCalls,
     ) => Effect.Effect<A, HostCallFailed | RpcClientError.RpcClientError>,
   ): Effect.Effect<A, HostCallFailed> =>
     Effect.suspend(() => {
+      const kind = typeof request === 'string' ? request : 'coordinate';
       const window = target(key, kind);
       if (window === undefined)
         return Effect.fail(
@@ -152,7 +156,14 @@ export const makeWindowTable = () => {
             message: 'No TeXRA window is open for this project.',
           }),
         );
-      const within = ASKED_WITHIN[kind];
+      // Only a task instruction or a Slack send can wait for a member
+      // in Slack. Leave time to execute it after a last-minute approval.
+      const within =
+        typeof request !== 'string' &&
+        ('instruction' in request ||
+          (request.action === 'slack' && request.request.action === 'send'))
+          ? Duration.sum(ASKED_WITHIN.coordinate, BOT_REVIEW_WINDOW)
+          : ASKED_WITHIN[kind];
       return call(window.calls).pipe(
         Effect.mapError(
           (error) => new HostCallFailed({ message: error.message }),
@@ -162,7 +173,7 @@ export const makeWindowTable = () => {
           orElse: () =>
             Effect.fail(
               new HostCallFailed({
-                message: `The TeXRA window did not respond within ${within}.`,
+                message: `The TeXRA window did not respond within ${Duration.format(within)}.`,
               }),
             ),
         }),
@@ -241,7 +252,7 @@ export const makeWindowTable = () => {
     get coordinate(): EditorCapabilities['coordinate'] {
       if (!offers(key, 'coordinate')) return undefined;
       return (request) =>
-        ask(key, 'coordinate', (calls) => calls.coordinate(request));
+        ask(key, request.input, (calls) => calls.coordinate(request));
     },
     get openPdf(): EditorCapabilities['openPdf'] {
       if (!offers(key, 'openPdf')) return undefined;

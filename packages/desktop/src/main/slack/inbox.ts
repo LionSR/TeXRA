@@ -103,22 +103,28 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   session: Session,
   key: string,
   thread: Thread,
+  event: string,
   relay: SlackRelay,
 ) {
   const values = yield* GlobalValues;
-  const { event, run: selection } = thread;
-  const announced = new Set(thread.announced);
-  const save = (after: number | null) =>
+  const { run: selection } = thread;
+  const pending = thread.replies?.[event];
+  if (!pending) return;
+  const announced = new Set(pending.announced);
+  const save = (cards: readonly string[] | null) =>
     values.modify(THREADS, [key], (current) => {
-      if (current[key]?.event !== event)
+      const latest = current[key];
+      if (!latest?.replies?.[event])
         return Result.succeed([undefined] as const);
+      const replies = { ...latest.replies };
+      if (cards) replies[event] = { after: pending.after, announced: cards };
+      else delete replies[event];
       return Result.succeed([
         undefined,
         {
           [key]: {
-            ...thread,
-            after,
-            announced: after === null ? [] : [...announced],
+            ...latest,
+            replies: Object.keys(replies).length ? replies : undefined,
           },
         },
       ] as const);
@@ -131,16 +137,17 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         times: 4,
       }),
     );
+  // Closing a session ends its stream even when the service is still
+  // working. Only a delivered answer or an expired receipt ends the wait.
+  const finish = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
+    reply(text, buttons).pipe(Effect.andThen(save(null)), Effect.as(false));
   yield* session.view.subscribe([selection.runId]);
   yield* session.view.changes.pipe(
     Stream.runForEachWhile(
       Effect.fnUntraced(function* (view) {
         const run = selectedRun(view, thread);
-        if (!run) {
-          yield* reply(expired);
-          return false;
-        }
-        const turn = slackTurn(view, thread);
+        if (!run) return yield* finish(expired);
+        const turn = slackTurn(view, thread, event);
         if (!turn && !run.outcome) return true;
         const requests =
           !turn || turn.continued ? [] : requestsFor(view.listing, run.id);
@@ -150,7 +157,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           if (!card) continue;
           yield* reply(card.text, card.buttons);
           announced.add(request.requestId);
-          yield* save(thread.after);
+          yield* save([...announced]);
         }
         if (
           requests.length ||
@@ -162,12 +169,11 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           !turn?.continued &&
           (run.outcome === 'cancelled' || run.outcome === 'failed')
         ) {
-          yield* reply(
+          return yield* finish(
             run.outcome === 'cancelled'
               ? 'The task was stopped.'
               : 'The task failed. Open it in TeXRA for details.',
           );
-          return false;
         }
         if (
           !turn?.continued &&
@@ -175,7 +181,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           !(
             run.position === 'waiting' &&
             run.forkPoint !== null &&
-            run.forkPoint !== thread.after
+            run.forkPoint !== pending.after
           )
         )
           return true;
@@ -204,17 +210,18 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
             return `“${task.label.replace(/[\\*_`[\]<>]/gu, '\\$&')}”`;
           },
         );
-        yield* reply(headExcerpt(answer, 35000), [...tasks.values(), ...files]);
-        return false;
+        return yield* finish(headExcerpt(answer, 35000), [
+          ...tasks.values(),
+          ...files,
+        ]);
       }),
     ),
     Effect.catch((error) =>
       error instanceof SlackFailed && error.status === 410
-        ? warning(error.message)
+        ? warning(error.message).pipe(Effect.andThen(save(null)))
         : Effect.fail(error),
     ),
   );
-  yield* save(null);
 });
 
 /** A DM continues the conversation with this member. A channel thread
@@ -223,7 +230,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
 const receive = Effect.fn('slack.receive')(function* (
   projects: DesktopProjectRegistry,
   profile: SlackProfile,
-  reveal: DesktopWindows['revealRun'],
+  windows: DesktopWindows,
 ) {
   const values = yield* GlobalValues;
   const secret = yield* (yield* Secrets).get(slackSecretKey(profile.id));
@@ -234,15 +241,21 @@ const receive = Effect.fn('slack.receive')(function* (
         'The Slack credential is missing. Remove TeXRA from Slack and reconnect in Settings.',
     });
   const relay = slackRelay(secret);
+  yield* windows.keepAttached;
   const watchers = yield* FiberMap.make<string, void, never>();
   const root = projects.botRoot;
-  const watch = (session: Session, key: string, thread: Thread) =>
+  const watch = (
+    session: Session,
+    key: string,
+    thread: Thread,
+    event: string,
+  ) =>
     // Two DMs share a run, but each reply still belongs to its own
     // delivery. Starting the second must not interrupt the first.
     FiberMap.run(
       watchers,
-      thread.event,
-      followTurn(projects, session, key, thread, relay).pipe(
+      event,
+      followTurn(projects, session, key, thread, event, relay).pipe(
         Effect.scoped,
         Effect.catch((error) =>
           warning(
@@ -261,13 +274,10 @@ const receive = Effect.fn('slack.receive')(function* (
   // Pending replies survive a restart. No polling of projects or run history.
   const prefix = `${profile.id}:`;
   for (const { key, value } of yield* slackThreads(values, profile)) {
-    if (value.after === null) continue;
-    yield* open.pipe(
-      Effect.flatMap((session) => watch(session, key, value)),
-      Effect.catch(() =>
-        warning('Could not reopen Bot for an outstanding Slack reply.'),
-      ),
-    );
+    if (!value.replies) continue;
+    const session = yield* open;
+    for (const event of Object.keys(value.replies))
+      yield* watch(session, key, value, event);
   }
   const deliver = Effect.fn('slack.deliver')(function* (
     event: typeof Incoming.Type,
@@ -300,7 +310,7 @@ const receive = Effect.fn('slack.receive')(function* (
     const prior = direct
       ? home?.binding?.value
       : yield* values.get(THREADS, key);
-    if (prior?.event === id) return;
+    if (prior?.event === id || prior?.replies?.[id]) return;
     if (!prior && 'action' in body) return yield* relay.reply(id, expired);
     const view = session.view.current();
     const run = prior ? selectedRun(view, prior) : home?.run;
@@ -313,7 +323,7 @@ const receive = Effect.fn('slack.receive')(function* (
             id,
             'This task is no longer available. Check the project in TeXRA.',
           );
-        return reveal(task.key, task.id);
+        return windows.revealRun(task.key, task.id);
       }
       if ('action' in body && (yield* projects.slack.answer(key, body.action)))
         return;
@@ -321,7 +331,7 @@ const receive = Effect.fn('slack.receive')(function* (
       if (
         requests.length &&
         !files.length &&
-        slackTurn(view, prior)?.continued === false &&
+        slackTurn(view, prior) &&
         (yield* answerRequest(
           session,
           requests,
@@ -465,20 +475,22 @@ const receive = Effect.fn('slack.receive')(function* (
       if (!started) return yield* new SlackFailed({ message: expired });
       selection = { runId, historyId, createdAt: started.createdAt };
     }
-    const next: Thread = {
-      channel,
-      channelName: body.channelName ?? prior?.channelName,
-      event: id,
-      run: selection,
-      after: run?.forkPoint ?? 0,
-      announced: prior?.announced ?? [],
-    };
-    yield* values.modify(THREADS, [key], () =>
-      Result.succeed([undefined, { [key]: next }] as const),
-    );
+    const next = yield* values.modify(THREADS, [key], (current) => {
+      const binding: Thread = {
+        channel,
+        channelName: body.channelName ?? prior?.channelName,
+        event: id,
+        run: selection,
+        replies: {
+          ...current[key]?.replies,
+          [id]: { after: run?.forkPoint ?? 0, announced: [] },
+        },
+      };
+      return Result.succeed([binding, { [key]: binding }] as const);
+    });
     if (!prior || prior.channelName !== next.channelName)
       yield* projects.slack.newThread;
-    yield* watch(session, key, next);
+    yield* watch(session, key, next, id);
   });
 
   // Read once on connect, then immediately after each local delivery.
@@ -518,7 +530,7 @@ const receive = Effect.fn('slack.receive')(function* (
  * Each change of account interrupts the previous subscription. */
 export const followSlack = Effect.fn('desktop.followSlack')(function* (
   projects: DesktopProjectRegistry,
-  reveal: DesktopWindows['revealRun'],
+  windows: DesktopWindows,
   notify: (message: string) => Effect.Effect<void>,
 ) {
   const values = yield* GlobalValues;
@@ -528,13 +540,14 @@ export const followSlack = Effect.fn('desktop.followSlack')(function* (
       Stream.fromEffect(
         Effect.gen(function* () {
           if (!profile) return;
-          yield* receive(projects, profile, reveal).pipe(
-            Effect.catchTag('SlackFailed', (error) =>
-              Effect.gen(function* () {
-                if (error.status !== 401) return yield* error;
-                yield* changeSlack(profile, undefined);
-                yield* notify(error.message);
-              }),
+          yield* receive(projects, profile, windows).pipe(
+            Effect.catchIf(
+              (error) => error instanceof SlackFailed && error.status === 401,
+              (error) =>
+                Effect.gen(function* () {
+                  yield* changeSlack(profile, undefined);
+                  yield* notify(error.message);
+                }),
             ),
           );
         }),

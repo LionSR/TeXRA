@@ -24,6 +24,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { Mailbox, type SlackInput } from '@cloud/slack';
 import {
+  BOT_REVIEW_WINDOW,
   botReviewLabels,
   type BotReview,
 } from '@texra/shared/session/botReview';
@@ -41,11 +42,18 @@ const Thread = Schema.Struct({
   channel: Schema.NonEmptyString,
   channelName: Schema.optional(Schema.NonEmptyString),
   run: SelectedRunSchema,
-  // Keep the address of the last Slack turn, never the message itself.
+  // The latest address stays available after sending the reply.
   event: Schema.NonEmptyString,
-  // The last wait before that turn. Null once the answer has gone out.
-  after: Schema.NullOr(Schema.Int),
-  announced: Schema.Array(Schema.NonEmptyString),
+  // Each delivery has its own reply target, even on a shared DM run.
+  replies: Schema.optional(
+    Schema.Record(
+      Schema.NonEmptyString,
+      Schema.Struct({
+        after: Schema.Int,
+        announced: Schema.Array(Schema.NonEmptyString),
+      }),
+    ),
+  ),
 });
 export type SlackThread = typeof Thread.Type;
 export const THREADS: ValueFamily<SlackThread> = Object.freeze({
@@ -116,23 +124,31 @@ export const botHome = Effect.fn('desktop.botHome')(function* (
 /** Only this delivery may supply a Slack reply or a review. The next
  * message from a person ends that window, even if the run never went idle
  * between them. Messages from the agent's helpers belong to the same turn. */
-export function slackTurn(view: SessionView, thread: SlackThread) {
+export function slackTurn(
+  view: SessionView,
+  thread: SlackThread,
+  event?: string,
+) {
   const rows = transcriptOf(view, thread.run.runId)?.rows;
-  if (!rows || thread.after === null) return;
+  if (!rows || !thread.replies) return;
   const start = rows.findLastIndex(
     (row) =>
       row.kind === 'user' &&
-      row.source?.service === SLACK_SERVICE &&
-      row.source.deliveryId === thread.event,
+      !row.sender &&
+      (event === undefined || row.source?.deliveryId === event),
   );
-  if (start < 0) return;
+  const first = rows[start];
+  if (first?.kind !== 'user' || first.source?.service !== SLACK_SERVICE) return;
+  const id = first.source.deliveryId;
+  if (!id || !thread.replies[id]) return;
   let text: string | undefined;
   for (let i = start + 1; i < rows.length; i++) {
     const row = rows[i];
-    if (row.kind === 'user' && !row.sender) return { text, continued: true };
+    if (row.kind === 'user' && !row.sender)
+      return { event: id, text, continued: true };
     if (row.kind === 'assistant' && !row.streaming) text = row.text.full;
   }
-  return { text, continued: false };
+  return { event: id, text, continued: false };
 }
 
 /** A reused run id must never open or inherit a different Slack conversation. */
@@ -148,8 +164,7 @@ export const findSlackThread = Effect.fn('slack.findThread')(function* (
   );
 });
 
-/** A review belongs to one open Bot call. A click can only answer that
- * call in its own thread, and expires with the call even on window close. */
+/** A review belongs to one open Bot call. Its buttons expire with the call. */
 export function createBotSlack(opened: PubSub.PubSub<void>) {
   const pending = new Map<
     string,
@@ -197,15 +212,11 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
     review: BotReview,
     local: LocalReview,
   ) {
-    const conversation = target?.conversation;
-    if (
-      !target ||
-      !conversation ||
-      slackTurn(target.view, conversation.value)?.continued !== false ||
-      !('instruction' in review)
-    )
+    if (!target?.conversation || !('instruction' in review))
       return yield* local(review);
-    const { key, value } = conversation;
+    const { key, value } = target.conversation;
+    const turn = slackTurn(target.view, value);
+    if (!turn) return yield* local(review);
     const [title, action] = botReviewLabels(review);
     const detail =
       review.kind === 'slack'
@@ -216,7 +227,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
     const text = `${detail}\n\n${review.instruction}`;
     const relay = yield* target.relay;
     if (text.length > 35000) {
-      yield* relay.reply(value.event, 'Open TeXRA to review the full request.');
+      yield* relay.reply(turn.event, 'Open TeXRA to review the full request.');
       return yield* local(review);
     }
     const approval = yield* Deferred.make<boolean>();
@@ -234,10 +245,10 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
           });
       }),
       () =>
-        relay.reply(value.event, text, buttons).pipe(
+        relay.reply(turn.event, text, buttons).pipe(
           Effect.andThen(Deferred.await(approval)),
           Effect.timeoutOrElse({
-            duration: '24 hours',
+            duration: BOT_REVIEW_WINDOW,
             orElse: () => Effect.succeed(false),
           }),
         ),
@@ -308,7 +319,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
     return yield* (yield* target.relay).personal({
       event:
         thread && (needsAddress || !thread.channel.startsWith('D'))
-          ? thread.event
+          ? (slackTurn(view, thread)?.event ?? thread.event)
           : null,
       request,
     });

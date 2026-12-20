@@ -7,7 +7,7 @@ import {
   Scope,
   SubscriptionRef,
 } from 'effect';
-import { app, BrowserWindow, session } from 'electron';
+import { app, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
 import { withProcessServices } from '@texra-ai/worldline/host';
@@ -25,7 +25,7 @@ import {
 } from './desktopProjects.js';
 import { openDesktopWindow } from './desktopWindow.js';
 import { installDesktopBeforeQuitWiring } from './desktopWindowLifecycle.js';
-import { createDesktopWindows, type DesktopWindows } from './desktopWindows.js';
+import { createDesktopWindows } from './desktopWindows.js';
 import { reportFatalStartupError } from './fatalStartupError.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import { initializeElectronPlatform } from './platform/index.js';
@@ -177,9 +177,7 @@ export const startDesktop = (mainDir: string): void => {
           app.on('second-instance', () => windows.focus());
           // Both are heard from here on, while the projects still open: a
           // window closed in that time is reopened as one closed later is.
-          app.on('activate', () => {
-            if (BrowserWindow.getAllWindows().length === 0) windows.reopen();
-          });
+          app.on('activate', () => windows.focus());
           // Ask the renderer to close before draining process services. A dirty
           // editor can veto that close and remain fully operational. Once the
           // window really closes, its handler calls app.quit() again and this
@@ -229,9 +227,7 @@ export const startDesktop = (mainDir: string): void => {
 
           yield* Deferred.succeed(opened, registry);
           yield* Fiber.join(opening);
-          const reveal: DesktopWindows['revealRun'] = (key, runId) =>
-            windows.focus(() => windows.revealRun(key, runId));
-          yield* followSlack(registry, reveal, (message) =>
+          yield* followSlack(registry, windows, (message) =>
             noticeIn(processScope)('warning', message),
           ).pipe(Effect.forkIn(processScope));
           // The one-time telemetry notice, shown once the window exists.
@@ -252,7 +248,7 @@ export const startDesktop = (mainDir: string): void => {
             registry,
             electronAttentionPort({
               window: windows.window,
-              reveal,
+              reveal: windows.revealRun,
             }),
           ).pipe(
             Effect.catchCause((cause) =>

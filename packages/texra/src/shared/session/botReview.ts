@@ -1,4 +1,7 @@
-import { Schema } from 'effect';
+import { Duration, Schema } from 'effect';
+
+/** How long the member can answer a review sent to Slack. */
+export const BOT_REVIEW_WINDOW = Duration.hours(24);
 
 /** The actual destination and text awaiting a person's approval. The reply
  * can only approve or decline this operation, never change its arguments. */
