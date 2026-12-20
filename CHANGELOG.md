@@ -383,6 +383,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **The assistant has another model review work that is costly to get
+  wrong.** Before it delivers a proof, a derivation a paper's claim rests
+  on or a change across many files, it is now told to hand the work to a
+  reviewer that did not write it (a subagent on a different model, or an
+  agent CLI that is on), with what the work must establish and without its
+  own conclusion, and to resolve what the reviewer finds first. One model
+  still does the writing.
+
 - **`texra tasks list` says when a task will continue by itself.** A task
   that holds a note for a later time ends its row with
   `note due <date and time>`, in projects that are not open too; `/tasks`
