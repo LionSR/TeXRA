@@ -288,9 +288,6 @@ Each was verified and is a few lines; take one with other work in its file.
     `packages/cli/src/chat/tui/input/textInputDisplay.ts`: `'soft' | 'hard'
     | 'end'`, of which the readers test `'soft'` alone. A `soft: boolean`
     says the same; no line comes out.
-35. **The `read_error` to `source_error` promotion tests what its producers
-    always set.** `packages/harness/src/skills/loadSkills.ts` tests a
-    severity and a path that its two producers always set.
 36. **The brand icon names are written twice.** The `brand-*` names in
     `ICON_NAMES` (`packages/texra/src/ui/wa/iconNames.ts`) repeat the keys
     of `MAKER_MARKS` (`packages/texra/src/ui/wa/makerMarks.ts`), held in

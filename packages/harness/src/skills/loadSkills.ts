@@ -300,7 +300,6 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
         errors.push(
           ...result.errors.map((error) =>
             source.required === true &&
-            error.severity === 'error' &&
             error.code === 'read_error' &&
             error.path === source.path
               ? { ...error, code: 'source_error' as const }
