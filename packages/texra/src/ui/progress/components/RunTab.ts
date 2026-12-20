@@ -49,7 +49,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 const RUN_DECORATORS = Object.freeze({
   task: Object.freeze({ icon: 'cube', label: 'Document task' }),
-  chat: Object.freeze({ icon: 'screwdriver-wrench', label: 'Chat' }),
+  chat: Object.freeze({ icon: 'comment', label: 'Chat' }),
   process: Object.freeze({ icon: 'terminal', label: 'Command' }),
   script: Object.freeze({ icon: 'code', label: 'Script' }),
 } as const);

@@ -47,7 +47,7 @@ const TOKEN_STAT_ICONS = Object.freeze({
   cacheMissInputTokens: { icon: 'cloud-arrow-up', id: 'usage-cache-miss-icon' },
   cacheWriteTokens: { icon: 'database', id: 'usage-cache-write-icon' },
   outputTokens: { icon: 'arrow-down', id: 'usage-output-icon' },
-  reasoningTokens: { icon: 'comments', id: 'usage-reasoning-icon' },
+  reasoningTokens: { icon: 'lightbulb', id: 'usage-reasoning-icon' },
 } satisfies Record<TokenUsageStat['key'], { icon: IconName; id: string }>);
 
 function renderTokenStat(stat: TokenUsageStat): TemplateResult {
