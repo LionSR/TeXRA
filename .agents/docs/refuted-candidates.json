@@ -2030,6 +2030,45 @@
           "signature": "export const callLanes = Effect.gen(function* () {…});"
         }
       ]
+    },
+    {
+      "id": "APP-capability-unavailable-helper",
+      "candidate": "one \"capability unavailable\" helper for the eight app tools that check their host capability",
+      "why": "It saves about four lines and would flatten the Coordinator's own guidance text into the shared wording.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/ProbeEnvironmentTool.ts",
+          "symbol": "setupCredentialReport",
+          "signature": "export const setupCredentialReport = Effect.fn('setupCredentialReport')(…);"
+        }
+      ]
+    },
+    {
+      "id": "APP-setup-credential-report-file-local",
+      "candidate": "making `setupCredentialReport` file-local in ProbeEnvironmentTool.ts",
+      "why": "It is exported for its suite alone, as a test hook, like `FoundTools`.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/ProbeEnvironmentTool.ts",
+          "symbol": "setupCredentialReport",
+          "signature": "export const setupCredentialReport = Effect.fn('setupCredentialReport')(…);"
+        }
+      ]
+    },
+    {
+      "id": "APP-program-tables-unfrozen",
+      "candidate": "removing `Object.freeze` from the app's program tables",
+      "why": "The tables are exported on their own and are frozen by `definePlugin` only once it runs, so an importer before that would hold a mutable shared table.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-19-app-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/theory/programs.ts",
+          "symbol": "THEORY_PROGRAMS",
+          "signature": "export const THEORY_PROGRAMS = Object.freeze({ annotate: Object.freeze({…}), … });"
+        }
+      ]
     }
   ]
 }
