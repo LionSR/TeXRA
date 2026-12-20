@@ -137,7 +137,11 @@ export class PlanUsageMeters extends TexraElement {
       'unknown' in usage ? undefined : limitingUsageWindow(usage.windows);
     const mark = makerIcon(PLAN_ROUTES[usage.plan].provider);
     const label =
-      usage.plan === 'chatgpt-subscription' ? 'ChatGPT' : planUsageName(usage);
+      usage.plan === 'chatgpt-subscription'
+        ? 'ChatGPT'
+        : usage.plan === 'kimi-code-subscription'
+          ? 'Kimi Code'
+          : planUsageName(usage);
     const name = html`${mark ? waIcon(mark) : nothing}${label}`;
     if (window === undefined) return html`<span class="chip">${name}</span>`;
     const tone = subscriptionQuotaTone(window);

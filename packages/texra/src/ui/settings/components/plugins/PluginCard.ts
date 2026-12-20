@@ -49,7 +49,6 @@ import {
   renderToneLine,
   statusMarkStyles,
 } from '@ui/wa/statusIcons';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { TexraElement } from '@ui/litBase';
 import { catalogDetailStyles } from '../shared/catalogDetailStyles';
 
@@ -130,19 +129,6 @@ export class PluginCard extends TexraElement {
         flex-wrap: wrap;
         gap: var(--wa-space-2xs);
         margin-top: var(--wa-space-2xs);
-      }
-
-      .plugin-auth-note {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--wa-space-2xs);
-        padding: var(--border-thin) var(--wa-space-2xs);
-        font-size: var(--font-size-xs);
-        border-radius: var(--border-radius);
-        font-weight: var(--font-weight-medium);
-        color: var(--color-info);
-        background: color-mix(in srgb, var(--color-info) 12%, transparent);
-        overflow-wrap: anywhere;
       }
 
       .plugin-note {
@@ -402,8 +388,6 @@ export class PluginCard extends TexraElement {
     const { row } = this;
     const problem = pluginRowProblem(row);
     const trust = pluginRowTrust(row);
-    const authNote =
-      row.kind === 'texra' ? row.item.setup?.authNote : undefined;
 
     return html`
       <article class="plugin-card" data-plugin-kind=${row.kind}>
@@ -424,14 +408,6 @@ export class PluginCard extends TexraElement {
                   className: 'plugin-badge',
                 })
               : this.renderReady()
-          }
-          ${
-            authNote
-              ? html`<span class="plugin-auth-note"
-                  >${waIcon(ACTION_ICON.apiKey)}
-                  <bdi dir="auto">${authNote}</bdi></span
-                >`
-              : nothing
           }
         </div>
         ${this.renderSwitch()}

@@ -23,6 +23,7 @@ if (process.argv[2] === 'models') {
   console.log('sample-high\\tSample (High)\\nsample-low\\tSample (Low)');
   process.exit(0);
 }
+if (process.argv[2] === 'login') process.exit(1);
 let model;
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 let session = 'new session';
@@ -79,7 +80,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   await expect(antigravity).toBeVisible();
   await expect(antigravity).toHaveText('Detected');
   await expect(antigravity).toHaveAccessibleDescription(
-    /Antigravity CLI ready\..*Its plugin is off/,
+    /Not signed in\.[\s\S]*Its plugin is off/,
   );
   await cliAgents.scrollIntoViewIfNeeded();
   await page.screenshot({

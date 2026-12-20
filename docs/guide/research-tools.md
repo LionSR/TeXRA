@@ -75,7 +75,7 @@ Configure your project's main `.bib` file path using `texra.bib.defaultPath` in 
 
 ### <wa-icon library="texra" name="symbol-operator"></wa-icon> Verify math with Wolfram
 
-The assistant executes Wolfram Language code via `wolframscript` in the shell (`wolframscript -code '...'` or `wolframscript -file`) to verify symbolic algebra, integrals, or limits. This requires a local [Wolfram Engine](https://www.wolfram.com/engine/); check its status on the **Wolfram Language** row under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>).
+The assistant executes Wolfram Language code via `wolframscript` in the shell (`wolframscript -code '...'` or `wolframscript -file`) to verify symbolic algebra, integrals, or limits. This requires a local [Wolfram Engine](https://www.wolfram.com/engine/). The **Wolfram Language** switch under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) starts on; turn it off and the assistant is no longer told to run `wolframscript`.
 
 ### <wa-icon library="texra" name="beaker"></wa-icon> Formalize proofs in Lean 4
 

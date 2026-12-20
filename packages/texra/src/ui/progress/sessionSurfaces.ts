@@ -44,7 +44,7 @@ import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 
 import { agentAncestors } from './desktopActivity';
 import { editedProposal, proposalApproval } from './proposalEdit';
-import type { ProjectImage } from './uiEvents';
+import type { ProjectImage, ProjectImageSource } from './uiEvents';
 import {
   connectSession,
   type SessionConnection,
@@ -75,8 +75,10 @@ export interface SessionSurface extends Pick<
   readonly readJobResult: (
     job: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
-  /** A picture inside the project, by the path a message names it with. */
-  readonly readImage: (path: string) => Signal.State<ProjectImage>;
+  /** A picture named by a project path or a stored media item. */
+  readonly readImage: (
+    source: ProjectImageSource,
+  ) => Signal.State<ProjectImage>;
 }
 
 export interface SessionSurfaces {
@@ -216,18 +218,26 @@ export function createSessionSurfaces(
       ...session,
       key,
       surface$,
-      readImage(path) {
+      readImage(source) {
         const { cursor } = session.view$.get();
-        const read = images.get(path);
+        const key =
+          typeof source === 'string'
+            ? `path:${source}`
+            : `media:${source.digest}`;
+        const read = images.get(key);
         if (read?.cursor === cursor) return read.image;
         const image = signal<ProjectImage>(read?.image.get() ?? null);
-        images.set(path, { cursor, image });
+        images.set(key, { cursor, image });
         session.run(
           session
-            .hostRequest({
-              kind: 'workspaceFile',
-              action: { kind: 'readImage', path },
-            })
+            .hostRequest(
+              typeof source === 'string'
+                ? {
+                    kind: 'workspaceFile',
+                    action: { kind: 'readImage', path: source },
+                  }
+                : { kind: 'readMedia', media: source },
+            )
             .pipe(
               Effect.match({
                 onFailure: (error) =>
@@ -802,7 +812,7 @@ export function createSessionSurfaces(
       };
       const onImage = (event: HTMLElementEventMap['project-image']) => {
         const entry = entryOf(event);
-        if (entry) event.detail.show(entry.readImage(event.detail.path));
+        if (entry) event.detail.show(entry.readImage(event.detail.source));
       };
       root.addEventListener('project-image', onImage);
       root.addEventListener('runtime-request', onRuntime);

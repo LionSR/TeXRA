@@ -62,7 +62,7 @@ See the [TikZ figures guide](./tikz-figures.md) for workflows and the [installat
 
 Agents run Wolfram Language code through `wolframscript` in the shell (`wolframscript -code '...'` or `wolframscript -file`) to verify calculations or perform symbolic algebra. It is not LaTeX-specific, but it is useful for validating mathematical content in papers and derivations.
 
-The **Wolfram Language** entry is located under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>). It requires a local [Wolfram Engine](https://www.wolfram.com/engine/) installation.
+The **Wolfram Language** switch under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) starts on. It requires a local [Wolfram Engine](https://www.wolfram.com/engine/) installation. Turn the switch off and the assistant is no longer told to run `wolframscript`.
 
 For compile and diff settings, see the [configuration guide](./configuration.md).
 

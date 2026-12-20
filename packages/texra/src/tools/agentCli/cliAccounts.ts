@@ -1,0 +1,232 @@
+/** The account sentence on a CLI plugin's Ready line. Each CLI keeps the
+ *  sign-in. This reads the address it reports, and the plan when that
+ *  report names one. A read that fails becomes a sentence; it does not
+ *  fail the plugin's availability check. */
+
+// Node imports
+import { Buffer } from 'node:buffer';
+import * as path from 'node:path';
+
+// Third-party imports
+import { Effect, FileSystem, Option, Schema } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+
+// Local imports
+import { envVar } from '@texra-ai/llm';
+import {
+  executeOutsideProject,
+  expandHome,
+  homeDirectory,
+  meansAbsent,
+} from '@texra-ai/worldline/node';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
+
+const CHANNEL = 'cliAccounts';
+
+/** How long a status command gets. The card stays Ready either way. */
+const ACCOUNT_TIMEOUT_MS = 8_000;
+
+const NOT_SIGNED_IN = 'Not signed in.';
+const ACCOUNT_UNREAD = 'Signed-in account could not be read.';
+
+/** An address safe to put on the card: no whitespace, one `@`. */
+const accountEmail = (value: string | null | undefined): string | undefined =>
+  value != null && /^[^\s@]+@[^\s@]+$/.test(value) ? value : undefined;
+
+const signedInAs = (email: string, via?: string): string =>
+  via === undefined
+    ? `Signed in as ${email}.`
+    : `Signed in as ${email} (${via}).`;
+
+const warn = (message: string, data?: { readonly end: string }) =>
+  Effect.logWarning(message).pipe(
+    Effect.annotateLogs(data === undefined ? {} : { data }),
+    withLogChannel(CHANNEL),
+  );
+
+// ============================================================================
+// Claude Code: `claude auth status`
+// ============================================================================
+
+/** `claude auth status`. Only the fields the card uses; the rest of the
+ *  report (organization ids, directories) is ignored. */
+const ClaudeAuthStatus = Schema.fromJsonString(
+  Schema.Struct({
+    loggedIn: Schema.optional(Schema.Boolean),
+    email: Schema.optional(Schema.NullOr(Schema.String)),
+    subscriptionType: Schema.optional(Schema.NullOr(Schema.String)),
+    planTier: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+);
+
+/** Plan names the card knows. Anything else is left off rather than shown
+ *  as the CLI spelled it. `max_20x` is the more specific of the two. */
+const claudePlan = (
+  planTier: string | null | undefined,
+  subscriptionType: string | null | undefined,
+): string | undefined => {
+  if (planTier === 'max_20x') return 'Max 20x';
+  switch (subscriptionType) {
+    case 'max':
+      return 'Max';
+    case 'pro':
+      return 'Pro';
+    case 'team':
+      return 'Team';
+    case 'enterprise':
+      return 'Enterprise';
+    default:
+      return undefined;
+  }
+};
+
+/** Who `claude auth status` says is signed in. */
+export const claudeAccountLine = Effect.fn('cliAccounts.claude')(function* (
+  binary: string,
+): Effect.fn.Return<string, never, ChildProcessSpawner> {
+  const result = yield* executeOutsideProject([binary, 'auth', 'status'], {
+    quiet: true,
+    timeout: ACCOUNT_TIMEOUT_MS,
+  });
+  if (!result.success) {
+    yield* warn('Claude account status did not succeed', {
+      end: result.end._tag,
+    });
+    return ACCOUNT_UNREAD;
+  }
+  const status = Schema.decodeUnknownOption(ClaudeAuthStatus)(
+    result.stdout.trim(),
+  );
+  if (Option.isNone(status)) {
+    yield* warn('Claude account status could not be read');
+    return ACCOUNT_UNREAD;
+  }
+  if (status.value.loggedIn === false) return NOT_SIGNED_IN;
+  const email = accountEmail(status.value.email);
+  if (email !== undefined)
+    return signedInAs(
+      email,
+      claudePlan(status.value.planTier, status.value.subscriptionType),
+    );
+  if (status.value.loggedIn === true) return 'Signed in.';
+  return ACCOUNT_UNREAD;
+});
+
+// ============================================================================
+// Codex: the email claim in `auth.json`
+// ============================================================================
+
+/** `~/.codex/auth.json` (or `CODEX_HOME`). The file also holds access and
+ *  refresh tokens and may hold an API key. Those fields are not named
+ *  here, so a decoded value never carries them. `id_token` is kept only
+ *  long enough to read its email claim, and is never logged. */
+const CodexAuthFile = Schema.fromJsonString(
+  Schema.Struct({
+    auth_mode: Schema.optional(Schema.NullOr(Schema.String)),
+    tokens: Schema.optional(
+      Schema.NullOr(
+        Schema.Struct({
+          id_token: Schema.optional(Schema.NullOr(Schema.String)),
+        }),
+      ),
+    ),
+  }),
+);
+
+const JwtEmail = Schema.fromJsonString(
+  Schema.Struct({
+    email: Schema.optional(Schema.String),
+  }),
+);
+
+/** The `email` claim of a JWT, or nothing when the token is not one. */
+const emailFromIdToken = (
+  token: string | null | undefined,
+): string | undefined => {
+  if (token == null || token.length === 0) return undefined;
+  const part = token.split('.')[1];
+  if (part === undefined || part.length === 0) return undefined;
+  const payload = Schema.decodeUnknownOption(JwtEmail)(
+    Buffer.from(part, 'base64url').toString('utf8'),
+  );
+  if (Option.isNone(payload)) return undefined;
+  return accountEmail(payload.value.email);
+};
+
+/** Who the Codex auth file says is signed in. `codex login status` does
+ *  not name the account. */
+export const codexAccountLine = Effect.fn('cliAccounts.codex')(
+  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+    const home = yield* homeDirectory;
+    if (home === undefined) return ACCOUNT_UNREAD;
+    const named = (yield* envVar('CODEX_HOME'))?.trim();
+    const root =
+      named === undefined || named.length === 0
+        ? path.join(home, '.codex')
+        : path.resolve(expandHome(named, home) ?? named);
+    const authPath = path.join(root, 'auth.json');
+    const fs = yield* FileSystem.FileSystem;
+    const read = yield* fs.readFileString(authPath).pipe(
+      Effect.map((text) => ({ kind: 'text' as const, text })),
+      Effect.catchIf(meansAbsent, () =>
+        Effect.succeed({ kind: 'absent' as const, text: undefined }),
+      ),
+      Effect.catch((error) =>
+        warn(
+          `Codex auth file could not be read: ${toErrorMessage(error)}`,
+        ).pipe(Effect.as({ kind: 'unreadable' as const, text: undefined })),
+      ),
+    );
+    if (read.kind === 'absent') return NOT_SIGNED_IN;
+    if (read.kind !== 'text') return ACCOUNT_UNREAD;
+    const file = Schema.decodeUnknownOption(CodexAuthFile)(read.text);
+    if (Option.isNone(file)) {
+      yield* warn('Codex auth file could not be read');
+      return ACCOUNT_UNREAD;
+    }
+    const via = file.value.auth_mode === 'chatgpt' ? 'ChatGPT' : undefined;
+    const email = emailFromIdToken(file.value.tokens?.id_token);
+    if (email !== undefined) return signedInAs(email, via);
+    if (via !== undefined) return 'Signed in (ChatGPT).';
+    return NOT_SIGNED_IN;
+  },
+);
+
+// ============================================================================
+// Antigravity: `agy login --status`
+// ============================================================================
+
+/** `agy login --status` prints one line: `Signed in as <email> (<method>).` */
+const SIGNED_IN_LINE = /^Signed in as (\S+) \(([^)]+)\)\.$/;
+
+/** A method label short enough to show beside the address. */
+const methodLabel = (value: string): string | undefined =>
+  /^[\w .+-]{1,40}$/.test(value) ? value : undefined;
+
+/** Who `agy login --status` says is signed in. A non-zero exit is the
+ *  CLI's own "not signed in". */
+export const antigravityAccountLine = Effect.fn('cliAccounts.antigravity')(
+  function* (
+    binary: string,
+  ): Effect.fn.Return<string, never, ChildProcessSpawner> {
+    const result = yield* executeOutsideProject([binary, 'login', '--status'], {
+      quiet: true,
+      timeout: ACCOUNT_TIMEOUT_MS,
+    });
+    if (result.end._tag !== 'Exited') {
+      yield* warn('Antigravity account status did not finish', {
+        end: result.end._tag,
+      });
+      return ACCOUNT_UNREAD;
+    }
+    if (!result.success) return NOT_SIGNED_IN;
+    const match = SIGNED_IN_LINE.exec(result.stdout.trim());
+    const email = accountEmail(match?.[1]);
+    if (match === null || email === undefined) {
+      yield* warn('Antigravity account status could not be read');
+      return ACCOUNT_UNREAD;
+    }
+    return signedInAs(email, methodLabel(match[2]));
+  },
+);

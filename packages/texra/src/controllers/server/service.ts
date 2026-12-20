@@ -452,6 +452,8 @@ export const serviceHandlers = (
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),
+        'session.readMedia': ({ workspace, media }) =>
+          session(workspace, (held) => held.readMedia(media)),
         'records.readMessages': ({ workspace, run, query }) =>
           session(workspace, (held) => held.records.readMessages(run, query)),
         'session.deleteRuns': ({ workspace, target }) =>
