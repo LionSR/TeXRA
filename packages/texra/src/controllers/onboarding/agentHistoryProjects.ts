@@ -20,6 +20,7 @@ import { ensureError } from '@texra-ai/worldline/schemas';
 
 import { envVar } from '@texra-ai/llm';
 import {
+  canonicalizeWorkspaceRoot,
   expandHome,
   readHomeDirectory,
   isPathWithin,
@@ -463,7 +464,15 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     >();
     for (const use of uses.flat()) {
       if (!path.isAbsolute(use.folder)) continue;
-      const folder = path.resolve(use.folder);
+      const resolved = path.resolve(use.folder);
+      // Open folders are canonical, and a history keeps the folder as its
+      // agent spelled it (through a link, or a `c:` drive), so a found folder
+      // is keyed the same way. One that cannot be resolved keeps its
+      // spelling; the stat below says why it is not offered.
+      const folder = Result.getOrElse(
+        Result.try(() => canonicalizeWorkspaceRoot(resolved)),
+        () => resolved,
+      );
       const seen = byFolder.get(folder);
       if (seen !== undefined) {
         seen.sources.add(use.source);
@@ -474,11 +483,11 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       // The home directory and an agent's own files (a worktree it made for
       // itself among them) are where a session ran, not a project.
       if (
-        folder === home ||
+        resolved === home ||
         open.has(folder) ||
-        folder === path.dirname(folder) ||
-        agentHomes.some((root) => isPathWithin(root, folder)) ||
-        folder.split(path.sep).includes('.claude')
+        resolved === path.dirname(resolved) ||
+        agentHomes.some((root) => isPathWithin(root, resolved)) ||
+        resolved.split(path.sep).includes('.claude')
       )
         continue;
       byFolder.set(folder, {
