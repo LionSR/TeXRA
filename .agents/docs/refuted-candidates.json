@@ -4181,6 +4181,32 @@
           "signature": "export const keyUnreadableSentence = ( provider: string, cause?: string, ): string => …;"
         }
       ]
+    },
+    {
+      "id": "OWN-plan-backend-tie-predicate",
+      "candidate": "a named llm predicate for which subscription plans a backend's binding may use, in place of the inline filter in routeDecision",
+      "why": "The rule (a key plan serves any backend; a session plan only its own provider) has one reader, the plans filter in routeDecision. PLAN_ROUTES already owns both facts it reads (credential, provider); a predicate exported for one caller is a single-caller extraction, and no second site re-derives the tie.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/routeDecision.ts",
+          "symbol": "decideRoute",
+          "signature": "plans: host.plans.filter((plan) => PLAN_ROUTES[plan].credential === 'key' || PLAN_ROUTES[plan].provider === backend)"
+        }
+      ]
+    },
+    {
+      "id": "OWN-picker-sign-in-sentences-from-credential",
+      "candidate": "the model picker's needs-sign-in and session-unreadable sentences taken from the errors the subscription credential raises",
+      "why": "They state different facts at different times: the picker says, before any call, why a listed model cannot be chosen (no session yet, or the stored session could not be read), naming the model and its source; the credential's error is what a bind that already chose the route failed on, with its cause. Sharing one text would either drop the model name from the bind error or put a cause the picker does not have into the picker.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "UNAVAILABLE_REASON_BUILDERS",
+          "signature": "'needs-sign-in': ({ model, source }) => `Sign in to your subscription for ${providerDisplayName(source)} models to use \"${model}\".`"
+        }
+      ]
     }
   ]
 }
