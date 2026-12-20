@@ -376,6 +376,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   with no window open, is still read late, when you next continue the
   conversation.
 
+- **`texra tasks list` says when a task will continue by itself.** A task
+  that holds a note for a later time ends its row with
+  `note due <date and time>`, in projects that are not open too; `/tasks`
+  shows the same beside the status, and the JSON rows gain `noteDue`
+  (epoch milliseconds).
+
 - **The assistant keeps its notes current.** It is now told to write down
   what a later conversation would otherwise have to find out again (a
   decision and its reason, a convention, where something is kept, what was

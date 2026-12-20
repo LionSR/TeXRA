@@ -76,7 +76,7 @@ export const CARD_HISTORY_TYPES = Object.freeze([
   'run.end',
 ] as const satisfies readonly SessionRow['type'][]);
 /** Both the listing and the inbox read just the open deliveries. */
-const PENDING = `follow_up f INDEXED BY follow_up_pending
+export const PENDING = `follow_up f INDEXED BY follow_up_pending
   CROSS JOIN event e ON f.consumed IS NULL AND e."commit" = f.queued ${EVENT_JOINS}`;
 /** The current rows of the listing projection and their run ids. */
 export const LISTED = `listing_entry l

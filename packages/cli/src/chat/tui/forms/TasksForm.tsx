@@ -28,6 +28,7 @@ import {
 } from '@texra/controllers/approval/ToolEditApprovalController';
 import type { ProjectRun } from '@texra-ai/worldline';
 import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
+import { noteDueLabel } from '@ui/copy/queuedMessages';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
 import { PromptInput } from '../input/TextInput';
@@ -84,6 +85,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
             label: `${entry.live ? '* ' : ''}${entry.label}`,
             description: joinFacts([
               runStatusLabel(entry.statusKey),
+              noteDueLabel(entry.noteDue),
               entry.workspace,
             ]),
           }),

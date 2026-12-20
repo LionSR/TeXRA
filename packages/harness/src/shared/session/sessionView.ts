@@ -321,6 +321,9 @@ export const ProjectRunSchema = Schema.Struct({
   launchedAt: RunViewSchema.fields.launchedAt,
   /** This process holds the run, including while it waits for a message. */
   live: Schema.Boolean,
+  /** When the task continues with nobody asking (`earliestNoteDue`), in
+   *  epoch milliseconds; absent when it holds no note for a later time. */
+  noteDue: Schema.optionalKey(Schema.Int),
 });
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;

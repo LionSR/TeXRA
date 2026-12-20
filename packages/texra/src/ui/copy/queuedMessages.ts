@@ -32,14 +32,18 @@ export function queuedMessagesCount(
  * counted down, so the line stays true of a note that came due while no
  * process held the run.
  */
+/** When a run continues with nobody asking, as a list says it beside the
+ *  run; undefined when it holds no note for a later time. */
+export const noteDueLabel = (due: number | undefined): string | undefined =>
+  due === undefined ? undefined : `note due ${formatShortDateTime(due)}`;
+
 export function queuedInputLabel(
   followUps: RunView['queuedFollowUps'],
   style: 'long' | 'narrow' = 'long',
 ): string {
   const messages = followUps.filter(({ due }) => due === undefined).length;
-  const due = earliestNoteDue({ queuedFollowUps: followUps });
   return joinFacts([
     messages > 0 ? queuedMessagesCount(messages, style) : undefined,
-    due === undefined ? undefined : `note due ${formatShortDateTime(due)}`,
+    noteDueLabel(earliestNoteDue({ queuedFollowUps: followUps })),
   ]);
 }
