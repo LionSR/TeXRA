@@ -533,7 +533,18 @@ type DecisionOf<K extends RequestKind> =
           >;
         }
       : never)
-  | RefusalDecision;
+  | DeclineDecision;
+```
+
+## DeclineDecision
+
+The cases that decline a request, whatever the provenance.
+
+```ts
+type DeclineDecision = Extract<
+  RequestDecision,
+  { action: 'reject' | 'deny' }
+>;
 ```
 
 ## DefinedTool
@@ -1509,17 +1520,6 @@ in [1, 2): the window the HTTP retries are tuned to.
 function randomizedExponentialBackoff(base: Duration.Input)
 ```
 
-## RefusalDecision
-
-The cases that decline a request, whatever the provenance.
-
-```ts
-type RefusalDecision = Extract<
-  RequestDecision,
-  { action: 'reject' | 'deny' }
->;
-```
-
 ## reportDiffTimeout
 
 Warn that a diff pass fell back to a whole-file replacement, if it did.
@@ -2073,7 +2073,7 @@ type ToolEditApprovalResult =
       /** The diff from the original to what was applied. */
       readonly hunks: readonly Hunk[];
     }
-  | RefusalDecision;
+  | DeclineDecision;
 ```
 
 ## ToolEditProposal

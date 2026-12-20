@@ -351,7 +351,7 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
  * What the bound model is sent for stored bytes (`base64`, held under
  * `digest`), as {@link mediaRoute} decides: the history's part naming them,
  * a PDF's page images, or why none is sent, which the caller names to the
- * model. An upload is no way around a refusal: a file id only ever stands
+ * model. An upload is no way around a rejection: a file id only ever stands
  * in for bytes the binding already takes.
  */
 export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (

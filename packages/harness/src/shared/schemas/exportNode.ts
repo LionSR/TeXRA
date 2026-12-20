@@ -34,14 +34,10 @@ const MessageSenderSchema = Schema.Union([
     /** A link is valid only while this same run holds the id. */
     createdAt: Schema.optional(CommitOrdinalSchema),
   }),
-  Schema.Struct({
-    kind: Schema.Literal('notification'),
-    source: Schema.String,
-  }),
   Schema.Struct({ kind: Schema.Literal('self') }),
 ]);
 
-/** A message from another run, a host notice or the receiving run's own note. */
+/** A message from another run or the receiving run's own note. */
 export type MessageSender = typeof MessageSenderSchema.Type;
 
 /** One node of a run's conversation as an export reads it. */

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 66
+Exports: 67
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -35,7 +35,8 @@ Exports: 66
 - `isStrictlyWithin` — `function isStrictlyWithin: (base: string, target: string) => boolean`
 - `JsonConfigProvider` — `class JsonConfigProvider { constructor: new ({ workspace, global, local, catalog, }: JsonConfigProviderOptions) => JsonConfigProvider; static: ; instance: catalog: SettingsCatalog; get: <T>(key: string) => T; inspect: <T = unknown>(key: string) => Partial<Record<"globalValue" | "workspaceValue", T>>; update: <T>(key: string, value: T, target?: ConfigTarget) => Effect<void, ConfigWriteFailed, never> }`
 - `JsonConfigProviderOptions` — `interface JsonConfigProviderOptions { workspace: ConfigStore; global: ConfigStore; local: ConfigStore; catalog: SettingsCatalog; }`
-- `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, Error, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; set: (key: string, value: unknown) => Effect<void, Error, never>; snapshot: () => Record<string, unknown> }`
+- `JsonFileFailed` — `class JsonFileFailed extends Schema.TaggedError<JsonFileFailed>()("JsonFileFailed", { message: Schema.String, cause: Schema.Defect() }) { constructor: new (props: { readonly _tag?: "JsonFileFailed" | undefined; readonly cause: unknown; readonly message: string; }, options?: MakeOptions | undefined) => JsonFileFailed; static: ; instance: cause: unknown; message: string }`
+- `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, JsonFileFailed, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; set: (key: string, value: unknown) => Effect<void, JsonFileFailed, never>; snapshot: () => Record<string, unknown> }`
 - `listedEntryGone` — `const listedEntryGone: (error: PlatformError) => boolean`
 - `LogEntry` — `type LogEntry = Omit<ReturnType<typeof Logger.formatStructured.log>, 'level'> & { readonly level: Uppercase<LogLevel.Severity>; }; ≡ LogEntry`
 - `LogSink` — `interface LogSink { write(entry: LogEntry): void; dispose?(): void; }`

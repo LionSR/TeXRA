@@ -155,7 +155,6 @@ function messageSender(
 ): MessageSender | undefined {
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
-  if (from.kind === 'notification') return from;
   const { kind, runId, uid } = from;
   const sender = uid && lookupRun?.(runId, uid);
   if (!sender) return { kind, runId };

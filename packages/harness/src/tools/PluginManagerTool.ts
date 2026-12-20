@@ -30,7 +30,7 @@ import {
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { refusalCopy } from '@tools/approval/refusalCopy';
+import { declineCopy } from '@tools/approval/declineCopy';
 import { ToolError, type PluginTrustRequest } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
@@ -143,7 +143,7 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
       `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${decision.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
     );
   if (decision.action === 'approve') return true;
-  const copy = refusalCopy('Plugin change', decision);
+  const copy = declineCopy('Plugin change', decision);
   return yield* new ToolError(
     [copy.summary, copy.detail, copy.feedback].filter(Boolean).join(': '),
   );

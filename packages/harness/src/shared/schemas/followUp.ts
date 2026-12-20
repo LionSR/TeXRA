@@ -1,10 +1,9 @@
 /**
  * One follow-up: input put on a run's queue and read at its next turn
- * boundary. Every producer — the user's composer, a child's report, a
- * parent's or peer's message, a host notice, the run's own note for a later
- * time — writes this one row, so messaging between runs and subagent
- * reporting are the same row: a message's text, or a child's report as its
- * typed delivery.
+ * boundary. Every producer (the user's composer, a child's report, a
+ * parent's or peer's message, the run's own note for a later time) writes
+ * this one row, so messaging between runs and subagent reporting are the
+ * same row: a message's text, or a child's report as its typed delivery.
  */
 import { Schema, Struct } from 'effect';
 
@@ -33,14 +32,6 @@ export const FollowUpSenderSchema = Schema.Union([
     /** A link requires the sender's identity when the message was sent.
      *  A source known only by name can still be displayed. */
     uid: Schema.optional(Schema.String.check(Schema.isUUID())),
-  }),
-  /** A host notice about the run's world (a watched PR's CI or review). It
-   *  informs the run and never becomes its instruction. */
-  Schema.Struct({
-    kind: Schema.Literal('notification'),
-    /** What sent it, as the sender names itself (`github`); nothing
-     *  branches on it. */
-    source: Schema.String,
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read
@@ -100,7 +91,7 @@ const ChildRunDeliverySchema = Schema.Struct({
 /** A child run's report to its parent ({@link ChildRunDeliverySchema}). */
 export type ChildRunDelivery = typeof ChildRunDeliverySchema.Type;
 
-/** A message: a user's or a run's text, or a host's notice. */
+/** A message: a user's or a run's text, or the run's own note. */
 const FollowUpMessageSchema = Schema.Struct({
   text: Schema.String,
   /** What the transcript and the queued list show instead of `text`. */
@@ -171,7 +162,7 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * the run holds, and `cause` names its plugin, kind and stored version),
  * or `notResumable` (e.g. its input is closed).
  */
-export const ResumeRefusalSchema = Schema.Union([
+export const ResumeRejectionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('missing'),
     record: Schema.Literals(['run', 'configuration']),
@@ -185,11 +176,11 @@ export const ResumeRefusalSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('notResumable') }),
 ]);
-/** One reason a resume is refused ({@link ResumeRefusalSchema}). */
-export type ResumeRefusal = typeof ResumeRefusalSchema.Type;
+/** One reason a resume is rejected ({@link ResumeRejectionSchema}). */
+export type ResumeRejection = typeof ResumeRejectionSchema.Type;
 
-/** The reason a message or resume was refused, shared by hosts and tools. */
-export function describeRefusal(reason: ResumeRefusal): string {
+/** The reason a message or resume was rejected, shared by hosts and tools. */
+export function describeRejection(reason: ResumeRejection): string {
   switch (reason.kind) {
     case 'missing':
       return reason.record === 'run'

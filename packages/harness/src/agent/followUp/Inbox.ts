@@ -11,7 +11,7 @@ import { continuationOf } from '@agent/storage/continuation';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
-  describeRefusal,
+  describeRejection,
   type ChildRunDelivery,
   type CommitOrdinal,
   type FollowUpSender,
@@ -34,7 +34,7 @@ import type {
 } from '@shared/session/sessionLog';
 import { wakeNotes, type WakeNote } from './followUpMessages';
 
-const CLOSED = describeRefusal({ kind: 'missing', record: 'run' });
+const CLOSED = describeRejection({ kind: 'missing', record: 'run' });
 
 /** The most scheduled turns one conversation can have pending. */
 export const MAX_PENDING_WAKES = 20;
@@ -147,7 +147,7 @@ export function runMessages(
         const live = held(runId);
         if (!live) {
           const { failed: reason } = continuationOf(facts);
-          if (reason) return failed(describeRefusal(reason));
+          if (reason) return failed(describeRejection(reason));
         } else if (live.stopping && facts.stop !== null && facts.end === null) {
           // A message arriving during a stop must see the committed end.
           yield* live.drained;
@@ -266,7 +266,7 @@ export const queueMessage = Effect.fnUntraced(function* (
     type: 'followup.queued',
     aggregateId: runId,
     followUpId: deliveryId ?? crypto.randomUUID(),
-    holdUntil: holdUntil ?? (from.kind === 'notification' ? 'turn' : undefined),
+    holdUntil,
   } as const;
   if ('delivery' in item)
     return [{ ...row, content: { delivery: item.delivery, from } }];

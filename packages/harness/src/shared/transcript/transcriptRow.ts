@@ -80,8 +80,7 @@ export interface StreamingTextRow extends TranscriptRowBase {
   readonly cut?: ResponseCut;
 }
 
-/** A message the run took: the person's own, or one a run or a
- *  notification sent it. */
+/** A message the run took from a person or an agent. */
 export interface UserRow extends TranscriptRowBase {
   readonly kind: 'user';
   /** Who sent it; absent on the person's own message. Every host draws a
@@ -91,7 +90,7 @@ export interface UserRow extends TranscriptRowBase {
    * sender information establishes no origin. */
   readonly source?: AgentConfig['messageSource'] | null;
   /** The message as its follow-up shows it (`followUpDisplay`): a delivery
-   *  or notice is its summary, not its envelope. */
+   *  is its summary, not its envelope. */
   readonly text: TranscriptText;
   /** Present on a background script's delivery, whose text is its summary. */
   readonly scriptDelivery?: true;

@@ -46,7 +46,7 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import { runActionRefusal } from '@shared/session/runActions';
+import { runActionRejection } from '@shared/session/runActions';
 import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
 import { registeredAgent, ToolRegistry } from '@tools/toolTable';
@@ -356,7 +356,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
   if (!run) return yield* noLongerOpen(runId);
   const gate = gateOf(req);
   if (gate !== undefined && !run.actions.includes(gate))
-    return yield* new Rejected({ reason: runActionRefusal(run, gate) });
+    return yield* new Rejected({ reason: runActionRejection(run, gate) });
   switch (req.kind) {
     case 'run.delete':
       if (

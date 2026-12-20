@@ -5,7 +5,7 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import type {
   LineChanges,
-  RefusalDecision,
+  DeclineDecision,
   ToolEditContent,
   ToolEditRequest,
 } from '@shared/schemas';
@@ -51,7 +51,7 @@ export type ToolEditApprovalResult =
       /** The diff from the original to what was applied. */
       readonly hunks: readonly Hunk[];
     }
-  | RefusalDecision;
+  | DeclineDecision;
 
 /** What a person reviews of an edit: its content as `request.preview`
  *  shows it, the original `null` when the file did not exist, which

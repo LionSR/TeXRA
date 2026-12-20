@@ -80,8 +80,7 @@ const platforms = [
     <div class="tps-fallback">
       <wa-icon class="tps-fb-ic" library="texra" name="search"></wa-icon>
       <span class="tps-fb-tx">
-        Fallback: scans <code>texmf-dist/scripts</code> and runs
-        <code>kpsewhich</code> to locate Perl helpers such as
+        Fallback: runs <code>kpsewhich</code> to locate Perl helpers such as
         <code>latexdiff.pl</code>.
       </span>
     </div>
