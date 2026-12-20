@@ -1691,6 +1691,52 @@
       "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
     },
     {
+      "id": "TOOL-third-party-gate-as-a-mark",
+      "candidate": "the gate on a third party's tool (approval command and deadline) as a mark on the tool that the loop's one guard reads, in place of thirdPartyTool wrapping the tools of the MCP loader and the native loader",
+      "why": "thirdPartyTool owns the command text and the deadline in one place, and the two loaders that need it each wrap their tools with it. A mark would only pay for a third loader, and there is none.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-20-self-operation-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/thirdPartyTool.ts",
+          "symbol": "thirdPartyTool",
+          "signature": "export const thirdPartyTool = ( what: string, text: (input: unknown) => string, tool: Pick< ITool<Error, PluginToolServices>, 'definition' | 'hostCapability' | 'call' >, ): ITool<Error, PluginToolServices> => ({…});"
+        }
+      ],
+      "reopenWhen": "a third loader of tools a person did not write needs the same gate."
+    },
+    {
+      "id": "DELEGATION-child-timeout-on-the-run",
+      "candidate": "a child's `timeoutMs` recorded on the child's run, as its spend cap is",
+      "why": "It is how long the calling tool waits, on the waiting call's clock (withinTime interrupts the wait, which stops the child); a spend cap is the run's own. On the run it would need a meaning across a resume (a clock that survives a restart, or one that restarts) that no caller has asked for.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-20-self-operation-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/agentChild.ts",
+          "symbol": "withinTime",
+          "signature": "export const withinTime = <E, R>( timeoutMs: number | null | undefined, work: Effect.Effect<ChildRunEnd, E, R>, ): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> => …;"
+        }
+      ]
+    },
+    {
+      "id": "PROGRAMS-own-programs-through-the-pin",
+      "candidate": "an agent's own programs (readOwnPrograms) read by the session's pin (SessionTools.pin) as a per-project source beside the installed plugins, so the step's merge of their modules and program lines goes; or, first, their read cached by inode, size and modification time as the plugin digest caches a file's hash",
+      "why": "The step is the one place that knows both facts the read is guarded by: whether the run's program was launched by a plugin (grants.startsApproved, which loads none) and whether the step offers `script` or `program` at all, which is known only after the pin's entries are resolved. Read in the pin, the files would be read for every step whatever it offers, or the pin would take both facts as flags. The merge it would delete is about twenty lines: the modules spread, the program lines and the OWN_PROGRAMS_LISTED cut. The cache would save the reads of a few small text files per step that offers scripting, and nothing has measured that read in a step's latency.",
+      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-11-20-self-operation-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/memory/ownPrograms.ts",
+          "symbol": "readOwnPrograms",
+          "signature": "export const readOwnPrograms = ( storage: string, name?: string, ): Effect.Effect<PluginPrograms, never, FileSystem.FileSystem> => {…};"
+        },
+        {
+          "file": "packages/harness/src/tools/sessionTools.ts",
+          "symbol": "SessionTools",
+          "signature": "export interface SessionTools { readonly services: ( plugin: Plugin, ) => Effect.Effect<PluginContext, never, Scope.Scope>; readonly pin: <E>( off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins, ) => Effect.Effect<ToolStep, E, Scope.Scope>; readonly table: Effect.Effect<ToolTable>; readonly hold: ProjectServers['hold']; }"
+        }
+      ],
+      "reopenWhen": "a profile shows readOwnPrograms in a step's latency, or the pin learns which tools the step offers before it reads its sources."
+    },
+    {
       "id": "STORE-aside-sql-helpers-into-store-schema",
       "candidate": "run, pragmaValue and STORE_FILE_SUFFIXES moved out of storeAside.ts into their one consumer, storeSchema.ts",
       "why": "No owner changes and no symbol goes: the three move from one module of the store to another, and the SQL helpers sit beside the Sql alias and the SQLite failure readings (isBusy, mapDatabaseFailure) that the other store modules import from storeAside.ts.",
