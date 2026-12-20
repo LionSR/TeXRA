@@ -41,8 +41,8 @@ import {
   changeSlack,
   botHome,
   selectedRun,
-  SLACK,
   SLACK_SERVICE,
+  slackProfiles,
   slackThreads,
   slackTurn,
   slackSecretKey,
@@ -534,8 +534,7 @@ export const followSlack = Effect.fn('desktop.followSlack')(function* (
   notify: (message: string) => Effect.Effect<void>,
 ) {
   const values = yield* GlobalValues;
-  yield* values.changes(SLACK, ['profile']).pipe(
-    Stream.mapEffect(() => values.get(SLACK, 'profile')),
+  yield* slackProfiles(values).pipe(
     Stream.switchMap((profile) =>
       Stream.fromEffect(
         Effect.gen(function* () {

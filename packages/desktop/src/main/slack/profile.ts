@@ -63,6 +63,12 @@ export const THREADS: ValueFamily<SlackThread> = Object.freeze({
 
 export const SLACK_SERVICE = 'Slack';
 
+/** The connected account now and after each change, including removal. */
+export const slackProfiles = (values: CurrentValues) =>
+  values
+    .changes(SLACK, ['profile'])
+    .pipe(Stream.mapEffect(() => values.get(SLACK, 'profile')));
+
 /** Each connected account owns just its own conversation bindings. */
 export const slackThreads = Effect.fn('slack.threads')(function* (
   values: CurrentValues,
@@ -230,6 +236,16 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       yield* relay.reply(turn.event, 'Open TeXRA to review the full request.');
       return yield* local(review);
     }
+    // A disconnected account can no longer reach its review buttons.
+    const disconnected = slackProfiles(target.values).pipe(
+      Stream.filter(
+        (profile) =>
+          profile?.id !== target.account.id ||
+          profile.member !== target.account.member,
+      ),
+      Stream.runHead,
+      Effect.as(false),
+    );
     const approval = yield* Deferred.make<boolean>();
     const buttons = ['Cancel', action].map((label) => ({
       label,
@@ -247,6 +263,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       () =>
         relay.reply(turn.event, text, buttons).pipe(
           Effect.andThen(Deferred.await(approval)),
+          Effect.raceFirst(disconnected),
           Effect.timeoutOrElse({
             duration: BOT_REVIEW_WINDOW,
             orElse: () => Effect.succeed(false),
