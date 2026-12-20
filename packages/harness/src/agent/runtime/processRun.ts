@@ -40,7 +40,6 @@ import { SessionRoots } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { ToolContext, ToolEnv } from '@tools/core/ToolTypes';
 import { registeredAgent } from '@tools/toolTable';
-import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
@@ -310,26 +309,22 @@ export const externalAgentRun = (
     const { agent, config } = entry;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
-    // The agent's plugin, on as the switches stand, held for the run.
-    const pinned = yield* (yield* ProjectTools).pin(
-      readDisabledTools(roots.globalState),
-    );
-    // A conversation stays with the plugin that started it: its start
-    // records the plugin beside the name, and only that plugin resumes it.
     const target =
       entry.kind === 'resume'
         ? externalAgentOf(agent)
         : { plugin: undefined, name: agent };
     const { plugin, name } = target;
-    const registered = registeredAgent(pinned.plugins, target);
-    if (registered === undefined)
+    const registered = yield* registeredAgent(target);
+    if (!registered?.enabled)
       return yield* new LaunchRefused({
         message:
           plugin === undefined
             ? `No plugin that is on runs the agent "${name}". Turn its plugin on in the settings.`
             : `This task runs on the agent "${name}" of the plugin "${plugin}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
       });
-    const services = yield* pinned.services(new Set([registered.owner.id]));
+    // The external agent supplies its own tools. Hold only its plugin's
+    // layers until the turn ends, even if its switch changes meanwhile.
+    const services = yield* (yield* ProjectTools).services(registered.owner);
     const workingDirectory = yield* Effect.fromResult(
       parseWorkingDirectory(config.workingDirectory),
     );

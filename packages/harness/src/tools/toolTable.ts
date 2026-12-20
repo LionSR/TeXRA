@@ -2,10 +2,9 @@
  * The plugin table: the plugin list an entry passes to `processLayer`, with
  * the native plugins this process loaded (`withNatives`), by plugin id, and each
  * tool by name. What a plugin contributes to the tool catalog is read off
- * its value. The `ToolRegistry` service holds one table: the listed
- * plugins' outside a run, and inside one the table its launch or its step
- * read (`@tools/liveTools` owns the current one). This module imports no
- * tool or plugin layer, so a reader of the tag loads none of them.
+ * its value. The `ToolRegistry` service holds the listed plugins until a
+ * launch or step reads its table from `@tools/liveTools`. This module
+ * imports no tool or plugin layer, so a reader of the tag loads none of them.
  */
 // Third-party imports
 import {
@@ -27,6 +26,8 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
 import type { PluginContext } from '@platform/processRuntime';
+import { SessionRoots } from '@platform/rootedFs';
+import { readDisabledTools } from '@shared/state/disabledTools';
 import type {
   ConfigProvider,
   StateReadFailed,
@@ -188,21 +189,27 @@ export interface NativePlugin {
   readonly digest: string;
 }
 
-/** A new task names an agent. An existing task also names the only plugin
- *  that can answer it, even if a different plugin now uses the same name. */
-export function registeredAgent(
-  plugins: Iterable<Plugin>,
-  { plugin, name }: ReturnType<typeof externalAgentOf>,
-) {
-  for (const owner of plugins) {
+/** Only listed plugins can run external agents. Check the same owner and
+ *  switch for a launch, a resume and a model change without opening a
+ *  tool step. An existing task stays with the plugin it started on. */
+export const registeredAgent = Effect.fn('registeredAgent')(function* ({
+  plugin,
+  name,
+}: ReturnType<typeof externalAgentOf>) {
+  const { globalState } = yield* SessionRoots;
+  for (const owner of (yield* ToolRegistry).entries.values()) {
     if (plugin !== undefined && owner.id !== plugin) continue;
     const agents = owner.externalAgents;
     const agent =
       agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
-    if (agent !== undefined) return { owner, agent };
+    if (agent === undefined) continue;
+    const enabled =
+      owner.toggle === undefined ||
+      !(yield* readDisabledTools(globalState)).has(owner.id);
+    return { owner, agent, enabled };
   }
   return undefined;
-}
+});
 
 /** The probe of a switched plugin that names none: it needs nothing. */
 const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
@@ -376,9 +383,8 @@ export const withNatives = (
   return { table, withheld };
 };
 
-/** The plugin table: listed plugins alone where nothing is loaded (the
- *  process's, read outside any run), and inside a run the table its launch
- *  or its step read, which holds the native plugins this process loaded. */
+/** The listed plugin table. A launch or step that loads tools provides
+ *  its own table including the native plugins this process loaded. */
 export class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
   '@texra-ai/worldline/tools/ToolRegistry',
 ) {}

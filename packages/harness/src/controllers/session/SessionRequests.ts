@@ -30,7 +30,6 @@ import {
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import { readDisabledTools } from '@shared/state/disabledTools';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
@@ -223,20 +222,15 @@ const control = Effect.fn('SessionRequests.control')(function* (
     // The menu might still show a choice its owner no longer offers.
     // Check here without starting a plugin or consuming queued messages.
     if (identity.kind === 'agent' && identity.tool !== undefined) {
-      const target = externalAgentOf(identity.tool);
-      const listed = (yield* ToolRegistry).entries;
-      const owner = registeredAgent(listed.values(), target)?.owner;
-      if (!owner)
+      const registered = yield* registeredAgent(externalAgentOf(identity.tool));
+      if (registered === undefined)
         return yield* unavailable(
           `The agent "${identity.tool}" is unavailable. This task's model cannot be changed.`,
         );
-      if (owner.toggle !== undefined) {
-        const { globalState } = yield* SessionRoots;
-        if ((yield* readDisabledTools(globalState)).has(owner.id))
-          return yield* unavailable(
-            `Turn on the plugin "${owner.id}" in Settings to change this task's model.`,
-          );
-      }
+      if (!registered.enabled)
+        return yield* unavailable(
+          `Turn on the plugin "${registered.owner.id}" in Settings to change this task's model.`,
+        );
     }
     const row = configRow(runId, config, { modelId: model, backend: null });
     yield* log

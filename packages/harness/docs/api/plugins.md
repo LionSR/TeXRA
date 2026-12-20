@@ -2203,9 +2203,8 @@ type ToolProbeServices =
 
 ## ToolRegistry
 
-The plugin table: listed plugins alone where nothing is loaded (the
-process's, read outside any run), and inside a run the table its launch
-or its step read, which holds the native plugins this process loaded.
+The listed plugin table. A launch or step that loads tools provides
+its own table including the native plugins this process loaded.
 
 ```ts
 class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(

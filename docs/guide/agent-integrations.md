@@ -24,6 +24,10 @@ Each integration is configured from its row under **Settings → Plugins**. When
 the assistant invokes the tool, the delegated session streams live in a
 separate tab in the Tasks view while TeXRA continues its own work.
 
+When you start a task directly with a coding agent, it uses its own tools.
+Starting or continuing that task does not load TeXRA's installed plugins
+or start their MCP servers.
+
 ## Quick start
 
 Both integrations follow the same setup flow from the TeXRA Settings.
