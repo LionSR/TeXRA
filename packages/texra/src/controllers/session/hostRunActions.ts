@@ -104,7 +104,9 @@ export function createHostRunActions(
       const run = runViewOf(session.view.current().listing, runId);
       return run === undefined || run.actions.includes(action)
         ? Effect.void
-        : Effect.fail(new Rejected({ reason: runActionRejection(run, action) }));
+        : Effect.fail(
+            new Rejected({ reason: runActionRejection(run, action) }),
+          );
     });
   /**
    * Every run this window starts, resumes or forks: a launch that fails

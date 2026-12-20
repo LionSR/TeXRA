@@ -404,10 +404,7 @@ function processLineByLine(content: string): string {
         (skippingPreambleBlock && /^\s*\\/.test(line))
       ) {
         documentStarted = true;
-      } else if (
-        skippingPreambleBlock ||
-        line.includes(LATEXDIFF_HEADER)
-      ) {
+      } else if (skippingPreambleBlock || line.includes(LATEXDIFF_HEADER)) {
         skippingPreambleBlock = true;
         continue;
       }
