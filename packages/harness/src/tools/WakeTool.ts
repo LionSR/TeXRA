@@ -159,6 +159,23 @@ const runWake = Effect.fn('wake.call')(function* (
   input: WakeInput,
 ) {
   const runId = yield* wokenRun(call);
+  if (input.command === 'set') {
+    if (yield* endsAfterCycle(call, runId))
+      return yield* new ToolError(
+        'This run ends after its current turn (a subagent, a one-shot run, or a script one of them started), so no wake can fire in it. Say in your answer what should be checked later instead.',
+      );
+    if ((input.afterSeconds == null) === (input.at == null))
+      return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
+  }
+  // Only setting a wake starts another turn. A hook can still require
+  // a person to approve any command, even when the run has a grant.
+  if (input.command === 'set' || call.hook === 'ask') {
+    const rejected = yield* commandApproval(call.runId, call.hook, {
+      command: `${WAKE_TOOL_NAME} ${JSON.stringify(input)}`,
+      cwd: undefined,
+    });
+    if (rejected !== undefined) return rejected;
+  }
   const inbox = yield* Inbox;
   if (input.command === 'list')
     return yield* answer(runId, { summary: 'Listed wakes' });
@@ -173,21 +190,7 @@ const runWake = Effect.fn('wake.call')(function* (
       summary: 'Cancelled a wake',
     });
   }
-  if (yield* endsAfterCycle(call, runId))
-    return yield* new ToolError(
-      'This run ends after its current turn (a subagent, a one-shot run, or a script one of them started), so no wake can fire in it. Say in your answer what should be checked later instead.',
-    );
   const { note, afterSeconds, at } = input;
-  if ((afterSeconds == null) === (at == null))
-    return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
-  // A wake starts a turn later, when nobody may be watching: a person, or
-  // the grant they gave this run's work, approves arranging one. Listing
-  // and cancelling start nothing, so they ask nobody.
-  const rejected = yield* commandApproval(call.runId, call.hook, {
-    command: `${WAKE_TOOL_NAME} ${JSON.stringify(input)}`,
-    cwd: undefined,
-  });
-  if (rejected !== undefined) return rejected;
   // The host's clock, read once: the due time is recorded with the call's
   // result.
   const now = yield* Clock.currentTimeMillis;
@@ -234,7 +237,7 @@ export const WAKE_TOOL_NAME = 'wake';
 /** The `wake` tool. */
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
-  // Arranging a wake asks, in the body (`runWake`).
+  // The command and any hook request are checked together in runWake.
   requiresApproval: 'inBody',
   returns: WakeReturnsSchema,
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
