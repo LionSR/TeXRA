@@ -153,7 +153,7 @@ export class ModelInvoker extends Context.Service<
      *  Its messages are the history's, media by address; the call resolves
      *  them. */
     readonly call: (
-      request: Omit<TurnRequest, 'messages'> & {
+      request: Omit<TurnRequest, 'messages' | 'cacheKey' | 'continuation'> & {
         readonly messages: readonly HistoryMessage[];
       },
     ) => Effect.Effect<ModelCallResult, CallFailure | DatabaseReadFailed>;
@@ -174,6 +174,10 @@ export const modelInvokerLayer = (): Layer.Layer<
     Effect.gen(function* () {
       const run = yield* AgentRun;
       const { runId, logger } = run;
+      // A child or fork can reuse a common prefix. Share only the routing
+      // key: history, continuations and charges belong to this run.
+      const { parent, provenance } = run.entry.start;
+      const cacheKey = parent?.id ?? provenance?.from.id ?? runId;
       const recordRequest = requestContext(run);
       const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
@@ -377,7 +381,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           );
         // The request an attempt accepts: the applied history with its media
         // resolved (the one read of media bytes), the caller's system and
-        // tools, the run as its cache key, and the last response's
+        // tools, the cache key, and the last response's
         // continuation when its origin matches and the route accepts it.
         // A resume rebuilds the request from the same inputs.
         const previous = prepared.get(cell);
@@ -404,7 +408,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             : {}),
           ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
           ...(chained ? inherited : {}),
-          cacheKey: run.runId,
+          cacheKey,
         });
         prepared.set(cell, {
           editedAt: state.messagesEditedAt,
@@ -567,7 +571,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             Effect.flatMap(ScopedRef.get(run.model), (bound) =>
               callModel({
                 bound,
-                request: { ...request, messages },
+                request: { ...request, messages, cacheKey },
                 settings: roots,
                 attribution,
               }),
