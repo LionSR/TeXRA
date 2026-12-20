@@ -16,7 +16,7 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 
 // Local imports
 import { wakeNotes } from '@agent/followUp/followUpMessages';
-import { Inbox } from '@agent/followUp/Inbox';
+import { Inbox, MAX_PENDING_WAKES } from '@agent/followUp/Inbox';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolError, type RunId, PositiveIntSchema } from '@shared/schemas';
@@ -35,9 +35,6 @@ import {
  *  (by mistake, or as a repeating job) takes at most one such turn a minute
  *  for each wake it holds. */
 const MIN_DELAY_SECONDS = 60;
-/** The wakes one run may hold pending: what bounds the rows it queues and
- *  the turns they start, however it arranges them. */
-const MAX_PENDING = 20;
 
 const WakeInputSchema = Schema.Union([
   Schema.Struct({
@@ -131,7 +128,7 @@ const answer = Effect.fn('wake.answer')(function* (
     pending.length === 0
       ? ['No wake is pending.']
       : [
-          `Pending wakes (${pending.length} of at most ${MAX_PENDING}):`,
+          `Pending wakes (${pending.length} of at most ${MAX_PENDING_WAKES}):`,
           ...pending.map(
             ({ id, due, note }) =>
               `- ${id}, due ${formatLocalTime(due)}: ${note}`,
@@ -204,13 +201,6 @@ const runWake = Effect.fn('wake.call')(function* (
     return yield* new ToolError(
       `A wake is at least ${MIN_DELAY_SECONDS} seconds from now. Now is ${formatLocalTime(now)}, and it was asked for ${formatLocalTime(due)}.`,
     );
-  const held = wakeNotes(
-    (yield* (yield* SessionLog).inbox(runId)).followUps,
-  ).length;
-  if (held >= MAX_PENDING)
-    return yield* new ToolError(
-      `This run already has ${held} wakes pending, the most it may hold. Cancel one first; \`list\` answers them.`,
-    );
   const id = crypto.randomUUID();
   const sent = yield* inbox.submit(runId, {
     text: note,
@@ -243,7 +233,7 @@ export const WakeTool = defineTool({
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 
 Commands:
-- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both), at least ${MIN_DELAY_SECONDS} seconds from now. It returns the wake's \`id\` and \`due\` time. A run can hold at most ${MAX_PENDING} pending wakes.
+- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both), at least ${MIN_DELAY_SECONDS} seconds from now. It returns the wake's \`id\` and \`due\` time. A run can hold at most ${MAX_PENDING_WAKES} pending wakes.
 - \`list\` returns all pending wakes.
 - \`cancel\` requires \`id\` and removes that pending wake.
 

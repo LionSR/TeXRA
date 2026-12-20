@@ -36,6 +36,9 @@ import { wakeNotes, type WakeNote } from './followUpMessages';
 
 const CLOSED = describeRefusal({ kind: 'missing', record: 'run' });
 
+/** The most scheduled turns one conversation can have pending. */
+export const MAX_PENDING_WAKES = 20;
+
 /** One message a producer sends: a text, with what surfaces show instead
  *  (`displayText`) and a user's media (e.g. pasted images) with its blobs
  *  (`attachedMedia`); or a child's delivery to its parent, whose facts its
@@ -239,13 +242,25 @@ export const queueMessage = Effect.fnUntraced(function* (
   if (!input?.start || input.inputClosed || !takesMessages(input.start))
     return yield* new Rejected({ reason: CLOSED });
   if (input.delivered) return [];
-  // A report may wait for an explicit resume. Another task cannot send
-  // new work to a task its user stopped.
-  if (input.pausedAt !== null && from.kind === 'run' && !('delivery' in item))
+  // A child report may wait for an explicit resume. A wake or a message
+  // from another run must not add work after the user stopped this run.
+  if (
+    input.pausedAt !== null &&
+    (from.kind === 'self' || (from.kind === 'run' && !('delivery' in item)))
+  )
     return yield* new Rejected({
       reason:
         "Its user stopped this run, and only the user's own message continues it.",
     });
+  if (from.kind === 'self') {
+    // A background script and its parent share the queue. Either may
+    // have taken the last place while this send waited for its turn.
+    const pending = wakeNotes((yield* log.inbox(runId)).followUps).length;
+    if (pending >= MAX_PENDING_WAKES)
+      return yield* new Rejected({
+        reason: `This run already has ${pending} wakes pending. Cancel one first. Use \`list\` to see them.`,
+      });
+  }
   const { holdUntil, skills } = accepted ?? {};
   const row = {
     type: 'followup.queued',

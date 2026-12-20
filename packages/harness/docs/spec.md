@@ -440,7 +440,14 @@ back, even if the message arrived before the previous end
 (`controllers/session/rowReader.ts#READ_INBOX`,
 `controllers/session/databaseLayer.ts#asking`).
 
-A loop waiting for input wakes when a message is queued for that run.
+A scheduled note is a message the run sends itself. After checking for a
+duplicate, the inbox counts pending notes in the transaction that queues the
+new one. A background script shares its parent's limit of twenty. A user's
+Stop drops pending notes and prevents late sends from putting them back
+before the next activation (`agent/followUp/Inbox.ts#queueMessage`).
+
+A loop waiting for input wakes when a message is queued for that run or
+its earliest scheduled note comes due. Only the run's reader delivers it.
 A caller waiting for the result observes activations and ends of the same
 run. Both subscribe before reading the current commit, so a write between
 the initial read and the wait is visible
