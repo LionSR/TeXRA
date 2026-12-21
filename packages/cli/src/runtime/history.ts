@@ -18,6 +18,7 @@ import {
   serializeFilteredConfig,
   type AgentRunListingEntry,
   takeAgentRuns,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import type {
   ConversationExcerpt,
@@ -96,7 +97,7 @@ function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
     timestamp: new Date(entry.launchedAt).toISOString(),
     agent: entry.agentLabel,
     model: entry.model,
-    outcome: entry.outcome,
+    outcome: outcomeOf(entry),
     statusKey: runStatusKey(entry),
     continuation: entry.continuation,
     title: collapseWhitespace(entry.title),
@@ -187,7 +188,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     const { records } = session;
     const setup = yield* records.readSetup(id);
     if (!setup) return null;
-    const { config, model, launchedAt, parentId, description, outcome } = setup;
+    const { config, model, launchedAt, parentId, description } = setup;
     const { result, report, workspaceFiles, generatedFiles } =
       yield* Effect.all(
         {
@@ -200,7 +201,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       );
     return {
       id,
-      outcome,
+      outcome: outcomeOf(setup),
       continues: config !== null && setup.continues,
       run: {
         launchedAt,

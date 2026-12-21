@@ -20,7 +20,8 @@ export const sweepLeftoverRuns = Effect.gen(function* () {
   // held here, which the closer leaves alone. Each deletion gates on it.
   const listed = yield* (yield* SessionViewAccess).latest;
   for (const run of HashMap.values(listed.runs)) {
-    if (run.identity.kind !== 'process' || run.outcome === null) continue;
+    if (run.identity.kind !== 'process' || run.standing.kind !== 'ended')
+      continue;
     yield* runs
       .remove(run)
       .pipe(Effect.catch((error) => retained({ runId: run.id, error })));

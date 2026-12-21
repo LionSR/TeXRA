@@ -201,9 +201,8 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
     const now = yield* Clock.currentTimeMillis;
     for (const [runId, run] of listing.runs) {
       if (
-        run.holder === 'none' &&
-        run.outcome === null &&
-        run.position === 'waiting' &&
+        run.standing.kind === 'waiting' &&
+        !run.standing.held &&
         run.queuedFollowUps.length > 0 &&
         run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
       ) {

@@ -212,7 +212,9 @@ function callView(
   // What the call took and cost, once it and its child have ended: the
   // child's own live view carries the running figures.
   const ended =
-    status !== 'running' && status !== 'queued' && child?.outcome != null
+    status !== 'running' &&
+    status !== 'queued' &&
+    child?.standing.kind === 'ended'
       ? child
       : undefined;
   const facts = [

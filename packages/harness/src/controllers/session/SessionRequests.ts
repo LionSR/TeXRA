@@ -40,7 +40,7 @@ import {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
-import type { RunView } from '@shared/session/sessionView';
+import { outcomeOf, type RunView } from '@shared/session/sessionView';
 import {
   Approvals,
   runStateAppend,
@@ -281,10 +281,10 @@ const request = Effect.fn('SessionRequests.request')(function* (
                 { name: 'project', value: sender.workspace },
                 {
                   name: DELIVERY_ATTRIBUTE.status,
-                  value: sender.outcome ?? 'waiting',
+                  value: outcomeOf(sender) ?? 'waiting',
                 },
               ],
-              ...(sender.outcome === 'failed'
+              ...(outcomeOf(sender) === 'failed'
                 ? { message: output.response }
                 : { output }),
             },

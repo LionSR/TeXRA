@@ -138,9 +138,9 @@ const isRecordRow = (
 ): row is RowOf<(typeof RECORD_ROW_TYPES)[number]> =>
   RECORD_KINDS.includes(row.type);
 
-/** Where a run stands: its loop position, and its outcome once it ended
- *  (`RunView` carries both). */
-export interface RunStanding {
+/** Where a run's rows leave its loop: its position, and its outcome once
+ *  it ended (`RunView.standing` reads both with the process's holders). */
+export interface LoopStanding {
   readonly position: RunPosition;
   readonly outcome: RunOutcome | null;
 }
@@ -150,11 +150,11 @@ export interface RunStanding {
  * neither: an activation and every loop step but `waiting` put it inside a
  * turn, `waiting` between turns, and `run.end` ends it on its outcome,
  * ready for the next activation. The one statement of the rule: the session
- * view's position and outcome, the transcript boundary and the held chunk
- * text all follow it.
+ * view's standing, the transcript boundary and the held chunk text all
+ * follow it.
  */
 export function standingAfter(row: SessionRow):
-  | (RunStanding & {
+  | (LoopStanding & {
       /** An activation closes any streams and calls left by the previous owner. */
       readonly closesWindow: boolean;
     })
