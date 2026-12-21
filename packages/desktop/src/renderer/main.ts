@@ -257,13 +257,9 @@ let slackThreads: readonly {
 const railProjects = (): RailProject[] =>
   shell.open.flatMap((key) => {
     const session = projectSessions.get(key);
-    const canonicalDisplay = session?.host$.get()?.project;
-    if (!session || !canonicalDisplay) return [];
+    const display = session?.host$.get()?.project;
+    if (!session || !display) return [];
     const surface = session.surface$.get();
-    const { projectName } = surface;
-    const display = projectName
-      ? { ...canonicalDisplay, name: projectName }
-      : canonicalDisplay;
     const { listing: view, historyId } = session.view$.get();
     const origins = display.bot
       ? new Map<RunId, ConversationOrigin>()

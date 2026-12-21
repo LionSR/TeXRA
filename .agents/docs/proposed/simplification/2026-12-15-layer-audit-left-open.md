@@ -355,14 +355,6 @@ renumbered.
     (`packages/harness/src/shared/session/sessionView.ts`) does not count.
     Its status and kind now read the harness's model vocabulary. Decision:
     does "active subtasks" include a held, idle child?
-56. **A saved project name has no writer.** The rename control is gone.
-    The name now lives on the
-    surface record (`projectName`,
-    `packages/texra/src/shared/session/surface.ts`), is read only by the
-    desktop renderer (`packages/desktop/src/renderer/main.ts`), and cannot
-    be changed or cleared. The window title, notifications and dialogs show
-    the folder name. Decision: retire saved names, or apply them on every
-    surface.
 
 ## Checked and left
 
