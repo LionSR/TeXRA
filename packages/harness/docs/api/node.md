@@ -556,6 +556,14 @@ type LogEntry = Omit<
 > & { readonly level: Uppercase<LogLevel.Severity> };
 ```
 
+## logEntrySeverity
+
+The {@link LogLevel.Severity} an entry was logged at, from its level.
+
+```ts
+function logEntrySeverity(level: LogEntry['level']): LogLevel.Severity
+```
+
 ## LogSink
 
 Where a host's log entries go (`setLogSink`): one entry at a time, and

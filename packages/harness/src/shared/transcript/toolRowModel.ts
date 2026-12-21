@@ -13,6 +13,7 @@ import {
   type ToolCallStatus,
 } from '@shared/schemas';
 import {
+  asString,
   BASH_TOOL_DEFAULT_TIMEOUT_MS,
   EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS,
   executionsWaitTimeoutSeconds,
@@ -369,10 +370,8 @@ function prepareInput({ toolName: raw, input, card, status }: ToolCallLog) {
   const mcp = isMcpToolName(toolName);
   const executions = normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME;
   const description =
-    kind === 'bash' &&
-    Predicate.isObject(input) &&
-    typeof input.description === 'string'
-      ? collapseWhitespace(input.description)
+    kind === 'bash' && Predicate.isObject(input)
+      ? collapseWhitespace(asString(input.description) ?? '')
       : '';
   return {
     headerLabel: card?.title ?? displayToolName(toolName),

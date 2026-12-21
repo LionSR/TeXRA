@@ -34,7 +34,11 @@ import { requestsForRun } from '@shared/session/sessionViewUpdate';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-import { toolCallTexts } from '@shared/toolUse';
+import {
+  asNonEmptyString,
+  asStringArray,
+  toolCallTexts,
+} from '@shared/toolUse';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
 import { getBasename } from '@utils/core/pathBasics';
 import {
@@ -48,7 +52,7 @@ import type { ToolRow as AppliedToolRow, TranscriptRow } from './transcriptRow';
 
 /** A child call's plugin agent or program as the card shows it. */
 const nameOf = (input: Readonly<Record<string, unknown>>): string | undefined =>
-  stringOf(input.agentName ?? input.name);
+  asNonEmptyString(input.agentName ?? input.name);
 
 /** The calls that run a child, by the child they start: `subagent()` and
  *  `self()` (this agent again) an agent, `program()` a program. */
@@ -168,17 +172,11 @@ function askingRequest(
 
 /** The model a call names, as its child's row will read once it starts. */
 const modelOf = (input: Record<string, unknown>): string | undefined => {
-  const model = stringOf(input.model);
+  const model = asNonEmptyString(input.model);
   return model === undefined ? undefined : modelSelectionLabel(model);
 };
-const stringOf = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.length > 0 ? value : undefined;
 const namesOf = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.flatMap((entry) =>
-        typeof entry === 'string' ? [getBasename(entry)] : [],
-      )
-    : [];
+  (asStringArray(value) ?? []).map(getBasename);
 
 // The call's own result decides it once it has one (`scriptCallOutcome`,
 // what its run's summary reads too). Before that, the transcript adds what
@@ -235,7 +233,7 @@ function callView(
       : undefined,
   ].filter(Predicate.isNotUndefined);
   const label = agent
-    ? (stringOf(input.label) ?? nameOf(input) ?? toolName)
+    ? (asNonEmptyString(input.label) ?? nameOf(input) ?? toolName)
     : [row.model.headerLabel, row.model.headerPreview]
         .filter((part) => part.length > 0)
         .join(' ');

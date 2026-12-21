@@ -110,6 +110,28 @@ export function lineRangeOf(value: unknown): {
   };
 }
 
+/**
+ * A tool input is untyped (`unknown`, as the model wrote it), so every surface
+ * that reads one of its fields first narrows the value. These are the three
+ * narrowings every transcript and preview module needs, owned here so none
+ * writes its own `typeof` read.
+ */
+
+/** A string field as the model wrote it, or undefined when absent or not a
+ *  string. `''` is a present value. */
+export const asString = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+
+/** A string field with content, or undefined when absent, not a string, or
+ *  empty. */
+export const asNonEmptyString = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length > 0 ? value : undefined;
+
+/** A string-array field, keeping only its string entries, or undefined when
+ *  absent or not an array. */
+export const asStringArray = (value: unknown): readonly string[] | undefined =>
+  Array.isArray(value) ? value.filter(Predicate.isString) : undefined;
+
 /** The `executions` action a call that names none performs. */
 export const EXECUTIONS_DEFAULT_ACTION = 'view';
 
