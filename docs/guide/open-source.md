@@ -2,7 +2,7 @@
 
 TeXRA is open source under the [Apache License 2.0](https://github.com/LionSR/TeXRA/blob/main/LICENSE). The [repository](https://github.com/LionSR/TeXRA) holds the desktop app, the VS Code extension, the terminal app and the libraries they are built on. [NOTICE](https://github.com/LionSR/TeXRA/blob/main/NOTICE) lists the third-party work it includes.
 
-The optional [Slack connection](./desktop.md#slack) and [usage logging](./configuration.md#usage-logging) use servers we run, under the [Terms of Service](../terms.md).
+The optional [Slack connection](./desktop.md#slack) and [usage logging](./configuration.md#usage-logging) use servers we run, under the [Terms of Service](/terms).
 
 ## Repositories
 
