@@ -25,17 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-### Runs, child runs and programs
-
-13. **An installed plugin's agent is found by reading every plugin's agent
-    files.** `pluginAgent`
-    (`packages/harness/src/agent/runtime/delegation/pluginAgents.ts`) reads
-    the agents of all loadable plugins (`pluginAgentsOf`) and then looks one
-    name up, though the name already says the plugin. Reading only that
-    plugin's agents changes the "Available: ..." list in the error a model
-    reads and stops logging other plugins' broken files at a launch, so it
-    is a wording decision.
-
 ### Approvals
 
 14. **A hook's `allow` is denied on a host that cannot prompt.**
