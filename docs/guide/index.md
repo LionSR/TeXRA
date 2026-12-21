@@ -1,8 +1,7 @@
 # TeXRA
 
-One model can now solve a problem in two hours. TeXRA is an open-source workspace
-for recursive collective intelligence: many models work together, check each other,
-and build on what the others found.
+TeXRA is an open-source workspace for recursive collective intelligence. Models start
+other models, check each other, and build on what they find.
 
 <TaskHero />
 

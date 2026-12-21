@@ -19,7 +19,7 @@ An open-source workspace for theory, in VS Code, Cursor, Windsurf, and Antigravi
 
 ---
 
-One model can now solve a problem in two hours. TeXRA is recursive collective intelligence: many models work together, check each other, and build on what the others found.
+Recursive collective intelligence for research. Models start other models, check each other, and build on what they find.
 
 TeXRA gives the model you choose your files, Wolfram and
 Python, a live Lean 4 server, Zotero and LaTeX, and shows each edit as a diff.

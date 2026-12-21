@@ -9,61 +9,44 @@ titleTemplate: false
 <section class="script">
 <div>
 
-## One script instead of a hundred tool calls
+## Research as a program
 
-An agent writes a short program that starts other agents, runs them in parallel and works through what they return. The files they read and the steps they take stay out of its conversation. It reads only the result, so it spends no tokens rereading every step.
+An agent writes a script. The script starts more agents, on any [model](/guide/models), and each can write its own.
 
-Any of these agents can write a script of its own.
+Only the answer comes back. The context stays small, and tokens go to the problem.
 
-[Scripts in TeXRA](/guide/agents#scripts) · [Use the runtime](/worldline)
+[Scripts](/guide/agents#scripts) · [Worldline SDK](/worldline)
 
 </div>
 
 ```js
-// Three models check every lemma. Only the gaps come back.
-const lemmas = ['B.1', 'B.2', 'B.3', 'B.4', 'B.5'];
 const models = [
   'anthropic/claude-opus-5-5',
   'openai/gpt-6.2-sol',
   'google/gemini-4-carbon',
 ];
-const schema = {
-  type: 'object',
-  properties: {
-    complete: { type: 'boolean' },
-    gap: { type: 'string' },
-  },
-  required: ['complete', 'gap'],
-};
 
-const checks = await Promise.all(
-  lemmas.flatMap((lemma) =>
-    models.map(async (model) => {
-      const { structured } = await self(
-        `Check the proof of Lemma ${lemma} in appendixB.tex.`,
-        { fork: false, model, schema },
-      );
-      return { lemma, model, ...structured };
-    }),
+const reviews = await Promise.all(
+  models.map((model) =>
+    self('Find the gap in Lemma B.3.', { model, fork: false }),
   ),
 );
-return checks.filter(({ complete }) => !complete);
+const gaps = reviews.map(({ response }) => response).join('\n\n');
+
+const repair = await self(`Repair the proof:\n${gaps}`);
+return repair.response;
 ```
 
 </section>
 
-<section>
-  <h2>Recursive collective intelligence</h2>
-  <ul class="work-list">
-    <li><strong>Many models</strong><span>Claude, GPT, Gemini, Grok, DeepSeek and others can work on one problem. Each agent can run <a href="/guide/models">on a different model</a>, with an API key or a subscription you already have.</span></li>
-    <li><strong>They check each other</strong><span><a href="/guide/agents#goals">A goal</a> is worked on in rounds. When it is claimed to be met, an agent that did not do the work checks every requirement, and what fails goes back.</span></li>
-    <li><strong>Each task builds on the last</strong><span>Agents keep notes and <a href="/guide/customizing#your-own-programs">write their own programs</a>. Later tasks in the project can read and run them.</span></li>
-    <li><strong>You keep the record</strong><span>Every task is saved. Resume it after a crash, or fork it to try another route.</span></li>
-  </ul>
+<section class="points">
+  <div><h3>Checked</h3><p>When an agent claims <a href="/guide/agents#goals">a goal</a> is met, another one checks every requirement.</p></div>
+  <div><h3>Cumulative</h3><p>Notes and <a href="/guide/customizing#your-own-programs">programs</a> from one task are there for the next.</p></div>
+  <div><h3>On the record</h3><p>Every task is saved. Resume it, inspect it, or fork it.</p></div>
 </section>
 
 <section>
-  <h2>Work produced with TeXRA</h2>
+  <h2>Made with TeXRA</h2>
   <ul class="work-list">
     <li><a href="https://github.com/LionSR/TNLean">TNLean</a><span>Tensor-network theory in Lean 4, with a <a href="https://arxiv.org/abs/2607.07857">paper</a></span></li>
     <li><a href="https://github.com/LionSR/QICLean">QICLean</a><span>Quantum information and channels in Lean 4</span></li>
@@ -106,6 +89,16 @@ return checks.filter(({ complete }) => !complete);
 .VPHome .script p + p {
   margin-top: 1rem;
 }
+.VPHome .points {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+}
+.VPHome .points h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
 .VPHome .work-list {
   margin: 0 0 1.25rem;
   padding: 0;
@@ -123,7 +116,8 @@ return checks.filter(({ complete }) => !complete);
   color: var(--vp-c-text-2);
 }
 @media (max-width: 768px) {
-  .VPHome .script {
+  .VPHome .script,
+  .VPHome .points {
     grid-template-columns: minmax(0, 1fr);
   }
   .VPHome .work-list li {

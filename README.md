@@ -28,7 +28,7 @@ An open-source workspace for theory, on the desktop, in VS Code, and in the term
 
 ---
 
-One model can now solve a problem in two hours. TeXRA is recursive collective intelligence: many models work together, check each other, and build on what the others found.
+Recursive collective intelligence for research. Models start other models, check each other, and build on what they find.
 
 - **Many models.** Claude, GPT, Gemini, Grok, DeepSeek and others can work on one problem. Each agent can run on a different model, with an API key or a subscription you already have.
 - **Agents start agents.** An agent splits its work among others, and they can split it again. Scripts run them in parallel over problems, files or parameters.

@@ -1,60 +1,18 @@
 <script setup>
-import { ref } from 'vue';
 import { withBase } from 'vitepress';
 import { DESKTOP_RELEASE } from '../downloads.js';
 import TaskHero from './TaskHero.vue';
-
-const installOpen = ref(false);
-const copied = ref(false);
-
-const CLI = 'npm install -g @texra-ai/cli@preview';
-
-// Editors all resolve to their respective marketplaces; Cursor, Windsurf and
-// other VS Code forks install TeXRA from Open VSX.
-const editors = [
-  {
-    name: 'VS Code',
-    note: 'Marketplace',
-    href: 'https://marketplace.visualstudio.com/items?itemName=texra-ai.texra',
-  },
-  {
-    name: 'Cursor',
-    note: 'Open VSX',
-    href: 'https://open-vsx.org/extension/texra-ai/texra',
-  },
-  {
-    name: 'Windsurf',
-    note: 'Open VSX',
-    href: 'https://open-vsx.org/extension/texra-ai/texra',
-  },
-  {
-    name: 'Other editors',
-    note: 'Open VSX',
-    href: 'https://open-vsx.org/extension/texra-ai/texra',
-  },
-];
-
-async function copyCli() {
-  try {
-    await navigator.clipboard.writeText(CLI);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 1600);
-  } catch {
-    /* clipboard unavailable or write denied — leave label unchanged */
-  }
-}
 </script>
 
 <template>
   <div class="lh">
     <h1 class="lh-headline">Open a new research direction with many models.</h1>
     <p class="lh-tagline">
-      One model can now solve a problem in two hours. TeXRA is recursive
-      collective intelligence: many models work together, check each other, and
-      build on what the others found.
+      Recursive collective intelligence for research. Models start other models,
+      check each other, and build on what they find.
     </p>
 
-    <div class="lh-actions" @keydown.esc="installOpen = false">
+    <div class="lh-actions">
       <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
         <svg
           width="16"
@@ -74,61 +32,14 @@ async function copyCli() {
         <span>{{ DESKTOP_RELEASE.macDmg.label }}</span>
         <span class="lh-btn-ext">.dmg</span>
       </a>
-      <div class="lh-install">
-        <button
-          type="button"
-          class="lh-btn lh-btn-alt lh-install-trigger"
-          :aria-expanded="installOpen"
-          @click="installOpen = !installOpen"
-        >
-          Add to your editor
-          <span class="lh-caret" :class="{ open: installOpen }">▾</span>
-        </button>
-        <div v-show="installOpen" class="lh-menu" role="menu">
-          <a
-            v-for="e in editors"
-            :key="e.name"
-            class="lh-menu-item"
-            role="menuitem"
-            :href="e.href"
-            target="_blank"
-            rel="noopener"
-            @click="installOpen = false"
-          >
-            <span class="lh-menu-name">{{ e.name }}</span>
-            <span class="lh-menu-note">{{ e.note }}</span>
-          </a>
-        </div>
-      </div>
     </div>
-
-    <p class="lh-download-meta">
-      {{
-        DESKTOP_RELEASE.version === 'latest'
-          ? 'Latest version'
-          : `v${DESKTOP_RELEASE.version}`
-      }}
-      · {{ DESKTOP_RELEASE.macDmg.note }} ·
-      <a :href="withBase('/guide/desktop')">Linux and other downloads</a>
+    <p class="lh-more">
+      or use it in <a :href="withBase('/guide/vscode')">VS Code</a>, the
+      <a :href="withBase('/guide/texra-cli')">terminal</a>, or on
+      <a :href="withBase('/guide/desktop')">Linux</a>
     </p>
 
-    <div class="lh-cli">
-      <div class="lh-cli-pill">
-        <code><span class="lh-cli-dollar">$</span> {{ CLI }}</code>
-        <button type="button" class="lh-copy" @click="copyCli">
-          {{ copied ? 'copied' : 'copy' }}
-        </button>
-      </div>
-    </div>
-
-    <div
-      v-show="installOpen"
-      class="lh-backdrop"
-      @click="installOpen = false"
-    ></div>
-
     <TaskHero />
-    <p class="lh-caption">The desktop app on a sample problem.</p>
   </div>
 </template>
 
@@ -159,7 +70,7 @@ async function copyCli() {
   color: var(--vp-c-text-2);
 }
 
-/* ---- Actions: download + editor dropdown ---- */
+/* ---- Actions: download ---- */
 .lh-actions {
   display: flex;
   gap: 0.75rem;
@@ -198,8 +109,7 @@ async function copyCli() {
 .lh-btn-primary:hover {
   background: var(--vp-c-brand-2);
 }
-.lh-btn:focus-visible,
-.lh-copy:focus-visible {
+.lh-btn:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
   outline-offset: 2px;
 }
@@ -209,147 +119,23 @@ async function copyCli() {
   font-weight: 600;
   opacity: 0.85;
 }
-.lh-download-meta {
-  margin: 0 0 1.25rem;
-  font-size: 0.82rem;
+.lh-more {
+  margin: 0 0 3rem;
+  font-size: 0.9rem;
   color: var(--vp-c-text-2);
 }
-.lh-download-meta a {
+.lh-more a {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.lh-download-meta a:hover {
+.lh-more a:hover {
   color: var(--vp-c-brand-1);
-}
-.lh-caption {
-  margin: 0.85rem 0 0;
-  font-size: 0.82rem;
-  color: var(--vp-c-text-2);
-}
-.lh-btn-alt {
-  background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1) !important;
-  border: 1px solid var(--vp-c-divider);
-}
-.lh-btn-alt:hover {
-  border-color: var(--vp-c-brand-1);
-}
-.lh-install {
-  position: relative;
-}
-.lh-caret {
-  font-size: 0.7rem;
-  transition-property: transform;
-  transition-duration: var(--tx-dur);
-  transition-timing-function: var(--tx-ease);
-}
-.lh-caret.open {
-  transform: rotate(180deg);
-}
-.lh-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 230px;
-  background: var(--vp-c-bg);
-  border: 1px solid var(--vp-c-divider);
-  /* Concentric: 6px items + 6px padding = 12px. */
-  border-radius: 12px;
-  box-shadow: var(--vp-shadow-3);
-  padding: 6px;
-  z-index: 40;
-}
-.lh-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.55rem 0.7rem;
-  border-radius: 6px;
-  text-decoration: none !important;
-  color: var(--vp-c-text-1) !important;
-  transition-property: background-color;
-  transition-duration: var(--tx-dur-fast);
-  transition-timing-function: var(--tx-ease);
-}
-.lh-menu-item:hover {
-  background: var(--vp-c-brand-soft);
-}
-.lh-menu-name {
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-.lh-menu-note {
-  font-size: 0.74rem;
-  color: var(--vp-c-text-3);
-  font-family: var(--vp-font-family-mono);
-}
-.lh-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-}
-
-/* ---- CLI pill ---- */
-.lh-cli {
-  margin-bottom: 3rem;
-}
-.lh-cli-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  background: var(--vp-c-bg-alt);
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 9px;
-  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
-  max-width: 100%;
-}
-.lh-cli-pill code {
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.9rem;
-  color: var(--vp-c-text-1);
-  white-space: nowrap;
-  overflow-x: auto;
-  background: none;
-  padding: 0;
-}
-.lh-cli-dollar {
-  color: var(--vp-c-brand-1);
-  margin-right: 0.35rem;
-  user-select: none;
-}
-.lh-copy {
-  flex-shrink: 0;
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--vp-c-text-2);
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--vp-c-divider);
-  /* Concentric inside the 9px pill with 0.5rem (8px) padding: 9 - 8 -> 1px
-     would vanish, so keep a readable 4px and let the pill own the curve. */
-  border-radius: 4px;
-  padding: 0.3rem 0.7rem;
-  cursor: pointer;
-  transition-property: color, border-color, scale;
-  transition-duration: var(--tx-dur-fast), var(--tx-dur-fast), var(--tx-dur);
-  transition-timing-function: var(--tx-ease);
-}
-.lh-copy:active {
-  scale: var(--tx-press-scale);
-}
-.lh-copy:hover {
-  color: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-1);
 }
 
 @media (max-width: 760px) {
   .lh {
     padding-top: 2.5rem;
-  }
-  .lh-cli-pill code {
-    font-size: 0.75rem;
   }
 }
 </style>

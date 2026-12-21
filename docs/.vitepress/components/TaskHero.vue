@@ -122,13 +122,8 @@ const agents = [
             <span class="th-verb">lean_diagnostics</span> LemmaB3.lean
           </button>
           <p>
-            They are right, and all three found the same gap. The step uses the
-            bound at <i>n</i>&nbsp;−&nbsp;1 and <i>n</i>&nbsp;−&nbsp;2, so one
-            base case is not enough.
-          </p>
-          <p>
-            I added the missing case and checked the lemma in Lean. The bound
-            <i>a</i><sub>n</sub>&nbsp;≤&nbsp;2<sup>n</sup> is unchanged.
+            All three found the same gap: one base case is not enough. I added
+            <i>n</i>&nbsp;=&nbsp;1 and checked the lemma in Lean.
           </p>
         </div>
         <div class="th-composer">
