@@ -101,12 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-31. **`ModelSettings.kimiCodeKey` exists so the option read can seed a key
-    status it already read.**
-    (`packages/harness/src/model/modelSettings.ts`, read by `decideVerdicts`
-    in `packages/harness/src/model/computeModelOptions.ts`.) It sits in the
-    credential half of the settings read, which the sweep leaves to the
-    owner.
 32. **The Anthropic codec narrows the taken image type twice.**
     `takesImageInput` answers, then `Schema.is(ImageMimeTypeSchema)` only
     types the literal for the SDK
