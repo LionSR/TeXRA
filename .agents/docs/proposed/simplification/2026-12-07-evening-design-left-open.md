@@ -101,18 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Settings
 
-39. **`ConfigProvider.inspect` serves one reader, which restates a scope
-    rule.** `inspect` (`packages/harness/src/shared/config/settings.ts`)
-    returns VS Code's inspection shape, `globalValue` and `workspaceValue`.
-    Its one production reader, the "prefer my subscription" write
-    (`packages/harness/src/model/subscriptionAccess.ts`), reads only
-    `workspaceValue` to pick its write target: a project that stores the
-    preference keeps it, everyone else writes the user file. That is a rule
-    for where a write lands, decided outside the config provider. Proposed:
-    the rule becomes the provider's (a write target "wherever the key is
-    stored now, else the row's"), and `inspect` and `ConfigInspection`
-    leave the port and the schemas entry. The write is subscription code,
-    and `ConfigInspection` is exported from `@texra-ai/worldline/schemas`.
 40. **A settings-view placement names a snapshot that is never sent.** A
     row's `surfaces.settingsView`
     (`packages/texra/src/shared/settings/settingSurfaces.ts`) names the
