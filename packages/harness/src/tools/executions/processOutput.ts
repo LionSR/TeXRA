@@ -26,10 +26,10 @@ import { elidedNote } from '@utils/text/appendTail';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 import { describeRunNotice, formatRunStatus } from '../executionFormatters';
 
-/** Lines returned by /executions/{id}/output when no view_range is given. */
+/** Lines returned by /executions/{id}/output when no range is given. */
 const OUTPUT_TAIL_LINES = 200;
 
-/** Hard ceiling on lines a single /output read returns, view_range included. */
+/** Hard ceiling on lines a single /output read returns, range included. */
 const OUTPUT_MAX_LINES = 1_000;
 
 /** Marks a projected line that the command wrote to stderr. */
@@ -146,7 +146,7 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
   }
   out.push('Lines are in arrival order; `err:` marks one written to stderr.');
 
-  // Default to the tail, where a live build's news is; a view_range window
+  // Default to the tail, where a live build's news is; a range window
   // is clamped so a wide request still can't return an unbounded log.
   const first =
     viewRange?.start ?? Math.max(lines.length - OUTPUT_TAIL_LINES, 0) + 1;
@@ -164,9 +164,9 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
 
   let hint = '';
   if (last < requestedLast) {
-    hint = ` (capped at ${OUTPUT_MAX_LINES} lines per read; continue from view_range: [${last + 1}, …])`;
+    hint = ` (capped at ${OUTPUT_MAX_LINES} lines per read; continue from range: [${last + 1}, …])`;
   } else if (!viewRange && first > 1) {
-    hint = ` (the last ${OUTPUT_TAIL_LINES} by default; use view_range to page earlier ones)`;
+    hint = ` (the last ${OUTPUT_TAIL_LINES} by default; use range to page earlier ones)`;
   }
   out.push(
     `Showing lines ${first}-${last} of ${lines.length}${hint}.`,

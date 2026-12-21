@@ -35,7 +35,6 @@ import {
   EVENT_JOINS,
   EVENT_COLUMNS,
   MODEL_ACTIVITY,
-  aggregateColumns,
 } from './rowCodec';
 import { AGGREGATE, PAGE_ROWS, type RowReader } from './rowReader';
 import {
@@ -221,7 +220,7 @@ export function projectionUpkeep(
         yield* exec(
           `INSERT INTO follow_up (aggregate, id, queued, sender)
            VALUES (${AGGREGATE}, ?, ?, ?) ON CONFLICT(aggregate, id) DO NOTHING`,
-          [...aggregateColumns(aggregateId), followUpId, commit, sender],
+          [aggregateId, followUpId, commit, sender],
         );
         continue;
       }
@@ -233,7 +232,7 @@ export function projectionUpkeep(
            SET consumed = excluded.consumed, sender = CASE WHEN ? THEN NULL ELSE sender END
            WHERE consumed IS NULL`,
           [
-            ...aggregateColumns(aggregateId),
+            aggregateId,
             event.followUpId,
             commit,
             event.disposition === 'dropped' ? 1 : 0,
@@ -261,7 +260,7 @@ export function projectionUpkeep(
             `INSERT INTO listing_entry (aggregate, key, "commit")
              VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate, key)
              DO UPDATE SET "commit" = excluded."commit"`,
-            [...aggregateColumns(aggregateId), key, commit],
+            [aggregateId, key, commit],
           );
       }
       if (!usage) continue;
@@ -293,7 +292,7 @@ export function projectionUpkeep(
         [JSON.stringify(cards)],
       );
     for (const [id, { commit, items }] of charges) {
-      const aggregate = aggregateColumns(id);
+      const aggregate = [id];
       const [prior] = yield* exec(
         `SELECT usage FROM run_usage WHERE aggregate = ${AGGREGATE}`,
         aggregate,

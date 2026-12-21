@@ -36,11 +36,8 @@ its kind is its `type` column.
 - **Storage root**: One directory holding one store file.
 - **Session**: The process's handle on one storage root: its store connection,
   its one publisher, its fold and its live runs.
-- **Aggregate**: A keyed sequence of rows. Every aggregate this build writes is
-  a run's, stored as kind `run` and its run id; in memory its key is the run
-  id (`controllers/session/rowCodec.ts#aggregateColumns`). A row under any
-  other kind (a plugin's own aggregate, which an earlier build wrote) is
-  skipped (`controllers/session/rowCodec.ts#skipReason`).
+- **Aggregate**: A keyed sequence of rows. Every aggregate is a run's, keyed
+  by its run id (`controllers/session/storeSchema.ts#PROJECT_TABLES`).
 - **Run**: One `run` aggregate. It exists while its `run.start` row exists and
   no `run.removed` has closed it
   (`controllers/session/databaseLayer.ts#START_SEQUENCE`,

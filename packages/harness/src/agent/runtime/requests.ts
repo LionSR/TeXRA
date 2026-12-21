@@ -71,7 +71,8 @@ const deny = (reason: string): ApprovalDecision => ({
  * The one reading of the policy for a request, from what holds at request
  * time. `yolo` or a grant allows an operation no hook routed to a person;
  * `yolo` answers no question on a person's behalf. What is left
- * needs a prompt, which a hook's `allow` answers.
+ * needs a prompt, which a hook's `allow` answers in a person's place, on
+ * a host that cannot prompt too.
  */
 export function decideApproval(input: {
   readonly policy: ApprovalPolicy;
@@ -86,11 +87,12 @@ export function decideApproval(input: {
       );
     if (ask.hook !== 'ask') return 'allow';
   }
+  if (ask.kind === 'operation' && ask.hook === 'allow') return 'allow';
   if (!canPresent)
     return deny(
       'Interactive approval requires a prompt; this run cannot present one.',
     );
-  return ask.kind === 'operation' && ask.hook === 'allow' ? 'allow' : 'present';
+  return 'present';
 }
 
 /** The policy's answer for `ask` on `runId`, under what the session's host

@@ -35,8 +35,6 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
       instruction: launch.instruction.trim(),
       ...(launch.skills.length > 0 && { skills: launch.skills }),
       workingDirectory: launch.workingDirectory.trim() || undefined,
-      // The form starts chats only; it shows its file lists only while open
-      // on a program's proposal, so a launch carries none of them.
       inputFiles: [],
       contextFiles: [],
       mediaFiles: [...launch.mediaFiles],

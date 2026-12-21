@@ -66,8 +66,9 @@ export const HostSkillSources = Context.Reference<
 interface DisabledSkills {
   readonly names: readonly string[];
   readonly scopes: readonly ActiveSkillSourceScope[];
-  /** The tool plugins switched off, whose bundled skills go with them. */
-  readonly plugins: readonly string[];
+  /** Whether a plugin, by id, is off for this read: switched off, or not
+   *  one a step draws on. Its skills go with it. */
+  readonly plugin: (id: string) => boolean;
 }
 
 /**
@@ -133,7 +134,7 @@ const pluginIdOf = ({ plugin }: SkillSource): string | undefined =>
 /** Whether the source is a plugin's that is switched off. */
 const pluginOff = (source: SkillSource, disabled: DisabledSkills): boolean => {
   const plugin = pluginIdOf(source);
-  return plugin !== undefined && disabled.plugins.includes(plugin);
+  return plugin !== undefined && disabled.plugin(plugin);
 };
 
 /** Whether the source is switched off: its scope, or its plugin. */
@@ -170,9 +171,10 @@ const hostSources = Effect.fn('skills.hostSources')(function* (
   roots: SkillRoots,
   additionalPaths?: readonly string[],
 ) {
+  const off = yield* readDisabledTools(roots.globalState);
   const disabled: DisabledSkills = {
     ...(yield* readSkillSwitches(roots)),
-    plugins: [...(yield* readDisabledTools(roots.globalState))],
+    plugin: (id) => off.has(id),
   };
   const { loadable, withheld } = yield* readInstalledPluginLoad(roots);
   const sources = yield* skillSources(
@@ -355,12 +357,12 @@ export const skillActivationText = Effect.fn('skills.activationText')(
 );
 
 /**
- * The skills one step draws on: discovery's enabled set, whatever a tool
- * plugin's switch says, kept to core sources and the plugins the step
- * pinned (`contributors`). `catalog` is what it lists, the first
- * SKILL_CATALOG_MAX_SKILLS in discovery's order (source precedence, then
- * skill directory), bounded after that filter so a plugin the step does not
- * draw on never pushes a listed skill out; `named` is each skill of
+ * The skills one step draws on: discovery's enabled set over core sources
+ * and the plugins the step pinned (`contributors`), whatever a tool
+ * plugin's switch says; a plugin the step does not draw on is read as
+ * switched off, so its skills neither list nor take a name. `catalog` is
+ * what it lists, the first SKILL_CATALOG_MAX_SKILLS in discovery's order
+ * (source precedence, then skill directory); `named` is each skill of
  * `named` it draws on, past that bound.
  */
 export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
@@ -380,17 +382,18 @@ export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
     readonly named?: readonly string[];
   }) {
     const { plugins, contributors } = run.skills;
-    const disabled = { ...(yield* readSkillSwitches(run.roots)), plugins: [] };
+    const disabled: DisabledSkills = {
+      ...(yield* readSkillSwitches(run.roots)),
+      plugin: (id) => !contributors.has(id),
+    };
     const { active } = yield* skillSources(run.roots, plugins, disabled);
     const result = yield* readActiveSkills(active, disabled);
-    const drawn = result.skills.filter((entry) => {
-      const plugin = pluginIdOf(entry.source);
-      return plugin === undefined || contributors.has(plugin);
-    });
     const named = new Set(run.named);
     return {
-      catalog: drawn.slice(0, SKILL_CATALOG_MAX_SKILLS).map(catalogEntry),
-      named: drawn
+      catalog: result.skills
+        .slice(0, SKILL_CATALOG_MAX_SKILLS)
+        .map(catalogEntry),
+      named: result.skills
         .filter(({ skill }) => named.has(skill.name))
         .map(catalogEntry),
       issues: result.errors,

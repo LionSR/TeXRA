@@ -66,6 +66,7 @@ import {
   continueWakeHolders,
   openLocalSession,
   openProjectRoots,
+  type ProjectOpenError,
 } from '@texra/controllers/session/openProjectSession';
 import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
 import {
@@ -189,7 +190,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     root: string,
   ): Effect.fn.Return<
     ServiceProject,
-    Error,
+    ProjectOpenError,
     | Scope.Scope
     | AppState
     | ChildProcessSpawner
@@ -273,7 +274,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     });
     return { session, commands, owners };
   });
-  const projects: RcMap.RcMap<string, ServiceProject, Error> =
+  const projects: RcMap.RcMap<string, ServiceProject, ProjectOpenError> =
     yield* RcMap.make({
       lookup,
       idleTimeToLive: idleAfter,

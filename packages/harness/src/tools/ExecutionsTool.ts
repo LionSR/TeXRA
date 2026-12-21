@@ -219,10 +219,10 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: CALLING_KINDS,
     actions: {
       view: ({ input, run }) =>
-        input.view_range
+        input.range
           ? Effect.fail(
               new ToolError(
-                'Conversation pagination is message-based. Use offset and limit; view_range applies only to file and background-command output.',
+                'Conversation pagination is message-based. Use offset and limit; range applies only to file and background-command output.',
               ),
             )
           : showConversation(run.id, input.offset, input.limit),
@@ -270,7 +270,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
       'stdout/stderr of a background command, readable WHILE IT RUNS (report/result only exist once it finishes)',
     kinds: ['process'],
     actions: {
-      view: ({ input, run }) => showOutput(run, input.view_range ?? undefined),
+      view: ({ input, run }) => showOutput(run, input.range ?? undefined),
     },
   },
   {
@@ -285,7 +285,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: ALL_KINDS,
     actions: {
       view: ({ input, run, rest }) =>
-        readFile(run.id, rest, input.view_range ?? undefined),
+        readFile(run.id, rest, input.range ?? undefined),
     },
   },
   {
@@ -302,7 +302,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: CALLING_KINDS,
     actions: {
       view: ({ input, run, facts, rest }) =>
-        readWorkspaceFile(run.id, facts, rest, input.view_range ?? undefined),
+        readWorkspaceFile(run.id, facts, rest, input.range ?? undefined),
     },
   },
 ];
@@ -694,7 +694,7 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), files and command output with view_range: [start, end].
+Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), files and command output with range: [start, end].
 
 Actions:
 - "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
@@ -741,6 +741,5 @@ const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
     path: displayPath,
     content: { fs, file: fullPath },
     range: viewRange,
-    maxLines: Infinity,
   }).pipe(Effect.mapError(unreadable));
 });

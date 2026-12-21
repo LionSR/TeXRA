@@ -42,13 +42,14 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { capToolResultText } from '@tools/core/toolResultText';
 import type { McpServerConfig } from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
 import {
+  MAX_TOOL_NAME_LENGTH,
   MCP_NAME_SEPARATOR,
   MCP_TOOL_PREFIX,
+  TOOL_NAME_HASH_LENGTH,
 } from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
@@ -81,10 +82,7 @@ const START_TIMEOUT = Duration.seconds(30);
  *  long an exited server's stderr may take to finish draining. */
 const STOP_TIMEOUT = Duration.seconds(2);
 const STDERR_TAIL_LIMIT = 2048;
-/** Function-name contract every provider accepts. */
-const MAX_TOOL_NAME_LENGTH = 64;
 const INVALID_NAME_CHARS = /[^A-Za-z0-9_-]/g;
-const NAME_HASH_LENGTH = 12;
 
 /** Credential-shaped variables stay out of a server's environment unless its
  *  config entry names them in `env`: the host app's provider keys must never
@@ -108,8 +106,8 @@ function mcpToolName(server: string, tool: string): string {
   const normalized = joined.replaceAll(INVALID_NAME_CHARS, '_');
   if (normalized === joined && normalized.length <= MAX_TOOL_NAME_LENGTH)
     return normalized;
-  const suffix = truncatedHexId(`${server}\0${tool}`, NAME_HASH_LENGTH);
-  return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - NAME_HASH_LENGTH - 1)}_${suffix}`;
+  const suffix = truncatedHexId(`${server}\0${tool}`, TOOL_NAME_HASH_LENGTH);
+  return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}_${suffix}`;
 }
 
 /** The environment every child starts from (`inheritedEnv`), minus
@@ -145,15 +143,14 @@ function clientMessage(error: McpClientError.McpClientError): string {
     : `${reason.message}: ${toErrorMessage(cause)}`;
 }
 
-/** The text a call result carries, within the cap every tool result takes:
- *  a server is another program, so its result is cut before it is stored. */
+/** The text a call result carries. */
 function resultText(result: McpSchema.CallToolResult): string {
   const parts = result.content.map((item) =>
     item.type === 'text' ? item.text : `[${item.type} content omitted]`,
   );
   if (parts.length === 0 && result.structuredContent !== undefined)
     parts.push(JSON.stringify(result.structuredContent));
-  return capToolResultText(parts.join('\n'));
+  return parts.join('\n');
 }
 
 /** One listed tool as a runtime tool over the server's connection. */
