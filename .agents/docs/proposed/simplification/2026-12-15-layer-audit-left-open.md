@@ -275,16 +275,6 @@ renumbered.
     `packages/cli/src/chat/tui/panes/toolRenderers.tsx`); the web card paints
     it above the error and opens the card. The row model can drop the diff
     sections of a failed edit once one behavior is chosen.
-44. **The approval card and its controller both decide "is this a LaTeX
-    file".** `packages/texra/src/ui/progress/components/ToolEditRequestPanel.ts`
-    offers `previewProposed` only for a LaTeX file, and
-    `packages/texra/src/controllers/approval/ToolEditApprovalController.ts`
-    branches on `isLatexFile` again, falling back to `openProposed`. No host
-    sends the action for another file, so that branch and both hosts'
-    `openProposed` are unreachable from a card; desktop approval tests drive
-    it directly to edit the proposed copy on disk. Decision: delete the port
-    and rewrite those tests through the diff view, or give every file an
-    "open proposed copy" action.
 45. **Switching an installed plugin is decided per host.** The settings card
     switches any enabled plugin off
     (`packages/texra/src/ui/settings/components/plugins/PluginCard.ts`). The
