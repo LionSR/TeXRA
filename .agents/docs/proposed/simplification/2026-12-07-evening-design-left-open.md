@@ -25,17 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-### Approvals
-
-14. **A hook's `allow` is denied on a host that cannot prompt.**
-    `decideApproval` (`packages/harness/src/agent/runtime/requests.ts`)
-    returns the no-prompt denial before it reads a hook's `allow`, so under
-    `ask` a `PreToolUse` hook that allowed a call still denies it in a
-    headless run, though the function's comment says a hook's `allow`
-    answers what is left. Either the comment or the order is wrong. Which
-    one is a policy decision, and changing the order changes which calls
-    run headless.
-
 ### Session storage and reads
 
 15. **The aggregate `kind` column only ever holds `run`.** Every aggregate
