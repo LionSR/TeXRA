@@ -677,7 +677,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
       ).length;
       return dropped === 0
         ? Effect.void
-        : Effect.logDebug(
+        : Effect.logWarning(
             `Anthropic left out ${dropped} thinking block(s) written before the history, system text or tools ahead of them changed.`,
           );
     };
