@@ -175,19 +175,25 @@ const GIT_UNSAFE_ENV_KEYS = new Set([
 /**
  * The environment of a non-interactive git subprocess: the current
  * environment without the helper-invoking keys, `GIT_TERMINAL_PROMPT=0` so git
- * never blocks on a tty prompt, and `PATH` extended via {@link withCommandDirs}
- * so a GUI-launched host (whose minimal PATH may omit Homebrew,
- * `/usr/local/bin`, or Windows' `Git\cmd`) still resolves `git`. It strips only
- * because it replaces the child's environment (`extendEnv: false`).
+ * never blocks on a tty prompt, the caller's `env` over them, and `PATH`
+ * extended via {@link withCommandDirs} so a GUI-launched host (whose minimal
+ * PATH may omit Homebrew, `/usr/local/bin`, or Windows' `Git\cmd`) still
+ * resolves `git`, after the merge so the child gets one PATH spelling. It
+ * strips only because it replaces the child's environment (`extendEnv: false`).
  */
-const machineGitEnv: Effect.Effect<NodeJS.ProcessEnv> = Effect.suspend(() => {
-  const env: NodeJS.ProcessEnv = EffectRecord.filter(
-    process.env,
-    (_, key) => !GIT_UNSAFE_ENV_KEYS.has(key.toLowerCase()),
+const machineGitEnv = (
+  extra: Readonly<Record<string, string>> | undefined,
+): Effect.Effect<NodeJS.ProcessEnv> =>
+  Effect.suspend(() =>
+    withCommandDirs({
+      ...EffectRecord.filter(
+        process.env,
+        (_, key) => !GIT_UNSAFE_ENV_KEYS.has(key.toLowerCase()),
+      ),
+      GIT_TERMINAL_PROMPT: '0',
+      ...extra,
+    }),
   );
-  env.GIT_TERMINAL_PROMPT = '0';
-  return withCommandDirs(env);
-});
 
 /** How a {@link machineGit} command ended. */
 interface MachineGitResult {
@@ -215,7 +221,7 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
   const { end, stdout, stderr } = yield* runProcess(
     argvCommand('git', args, {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-      env: { ...(yield* machineGitEnv), ...options.env },
+      env: yield* machineGitEnv(options.env),
       // A merge with `process.env` would bring back the stripped keys.
       extendEnv: false,
     }),

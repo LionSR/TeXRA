@@ -255,8 +255,7 @@ interface GuiWindowPorts {
    *  the window that last gained focus. */
   readonly focus: {
     now(): boolean;
-    /** Emits when the window gains focus, and on subscribing while it has
-     *  it. */
+    /** Emits when the window gains focus. */
     readonly gained: Stream.Stream<void>;
   };
   /** The one process recorder. */
@@ -342,7 +341,14 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       }),
   };
   const present = presenterOn(window);
-  yield* Effect.forkScoped(runs.attachHost(window, ports.focus.gained));
+  // Each subscription (a reconnect starts one) is told the focus the window
+  // has now, never one it had before.
+  const focused = Stream.suspend(() =>
+    ports.focus.now()
+      ? Stream.concat(Stream.succeed(undefined), ports.focus.gained)
+      : ports.focus.gained,
+  );
+  yield* Effect.forkScoped(runs.attachHost(window, focused));
 
   const toolEditApprovals = new ToolEditApprovalController({
     host: ports.toolEdits,

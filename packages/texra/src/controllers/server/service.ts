@@ -7,6 +7,9 @@
  * from the session.
  */
 
+// Node imports
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   Cause,
   Effect,
@@ -535,13 +538,12 @@ export const serviceHandlers = (
             const keys = Object.keys(next);
             // With `ifCurrent`, written only while the stored values are the
             // ones the window read: its read-modify-write, as one step here.
+            // Both sides are decoded JSON: compared by content, not key order.
             return held.roots.workspaceState.modify(keys, (current) =>
               Result.succeed(
                 ifCurrent === null ||
-                  keys.every(
-                    (key) =>
-                      JSON.stringify(current[key]) ===
-                      JSON.stringify(ifCurrent[key]?.value),
+                  keys.every((key) =>
+                    isDeepStrictEqual(current[key], ifCurrent[key]?.value),
                   )
                   ? ([
                       true,
