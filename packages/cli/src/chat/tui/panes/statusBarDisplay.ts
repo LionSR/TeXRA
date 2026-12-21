@@ -138,9 +138,9 @@ interface StatusBarChrome {
   /** The active model and its effective reasoning level (matching the desktop
    *  composer chip), omitted when no model is known yet. */
   readonly modelChip?: { readonly label: string; readonly compact: string };
-  readonly modelAccess: BillingRoute | undefined;
-  /** The prospective subscription route could not be resolved. */
-  readonly subscriptionProbeFailed: boolean;
+  /** How the model is paid for; `probeFailed` when no usage named a route
+   *  and the prospective subscription route could not be resolved. */
+  readonly modelAccess: BillingRoute | 'probeFailed' | undefined;
   /** The usage of the plan serving this model, with the windows still
    *  running (`currentUsageWindows`). */
   readonly subscriptionQuota: PlanUsage | undefined;
@@ -595,7 +595,7 @@ export function buildStatusBarDisplay(
             dim: true,
             slot: 'modelChip',
           },
-      input.subscriptionProbeFailed
+      input.modelAccess === 'probeFailed'
         ? {
             text: 'subscription status unavailable',
             compactText: 'sub unknown',

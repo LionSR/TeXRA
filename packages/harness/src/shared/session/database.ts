@@ -178,7 +178,7 @@ export interface CurrentValues {
  *  in memory), which it keeps: an open asking for the other is refused. */
 export class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()(
   'SessionOptionsConflict',
-  { storage: Schema.String, message: Schema.String },
+  { message: Schema.String },
 ) {}
 
 /** Why a session's root could not be opened: its database or its reads

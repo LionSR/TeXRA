@@ -16,8 +16,9 @@ the search tools named in the turn layout, the stage list's second reading
 of "working", the delivery family decided in three files, the walkthrough's
 wording) and dropped two that no longer held: both painters already read
 `TOOL_NO_OUTPUT` for the "no output" marker, and the desktop's shell state
-module is read by its main process too. The first section was renumbered;
-the later sections keep their numbers.
+module is read by its main process too. The 2026-12-21 pruning dropped
+what had landed or was held by an older note, and the lists were
+renumbered.
 
 ## Open
 
@@ -42,16 +43,10 @@ the later sections keep their numbers.
    `~/.texra/secrets` beside `secretsDirectory`
    (`packages/harness/src/platform/defaults/fileSecrets.ts`), and the
    terminal says where a key is stored in other words. Same path today.
-4. **`annotate` carries its own copy of the brace-balanced macro scan.**
-   `withoutAnnotations`
-   (`packages/texra/src/tools/theory/programs/annotate.js`) repeats
-   `packages/texra/src/latex/braceBalancedMacro.ts`, and the two differ on an
-   unclosed third group. A program's module imports nothing of the app, so
-   the copy stays until programs can take helpers.
-5. **The resources tool multiplies the cache-read price itself.** `pricesOf`
+4. **The resources tool multiplies the cache-read price itself.** `pricesOf`
    (`packages/harness/src/tools/ResourcesTool.ts`) does what llm's turn
    pricing does. Worth changing only if llm exports its listed rates.
-6. **The trace viewer names the page by the run's identity and the tab by
+5. **The trace viewer names the page by the run's identity and the tab by
    its title.** `traceDisplayName` (`packages/trace-viewer/src/traceFrames.ts`)
    reads `runIdentityName`; the run tab paints `run.title`, which a
    `run.description` row replaces
@@ -59,28 +54,28 @@ the later sections keep their numbers.
    title and the shell header differ from the tab for a described run. The
    title rule needs the run's record, so the fix is the page reading the
    mounted shell's session view, not a second reading of the rows.
-7. **The ChatGPT plan's name is decoded in UI copy.** `CHATGPT_PLAN_NAMES`
+6. **The ChatGPT plan's name is decoded in UI copy.** `CHATGPT_PLAN_NAMES`
    (`packages/texra/src/ui/copy/modelAccess.ts`) reads the
    `chatgpt_plan_type` claim that llm takes from the token
    (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`). The vocabulary
    belongs beside the claim. Left because the plan name also feeds the
    settings view's badge wording, which has its own look.
-8. **A child's delivery is worded when the run consumes it.** `logFollowUps`
+7. **A child's delivery is worded when the run consumes it.** `logFollowUps`
    (`packages/harness/src/agent/runtime/FollowUps.ts`) stores
    `followUpDisplay` text (a preview cap, glyphs, "open the subagent
    transcript") in the user row, where the queued view renders the same
    function live. Carrying the typed delivery in the row and wording it in
    the projection is a payload change, so it needs a row-version step.
-9. **Plugin trust review is prose built in the harness.** `reviewLines`
+8. **Plugin trust review is prose built in the harness.** `reviewLines`
    (`packages/harness/src/common/plugins/pluginTrust.ts`) is read by the
    model, the settings view and the terminal. No surface gets the facts
    (servers, programs, hooks, native entry) as data.
-10. **The settings controller words its notices inline.**
-    `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`
-    writes its LaTeX, editor and extension messages as literals where its
-    sibling commands read `ui/copy`. Each has one reader, so moving them
-    adds exports and removes no second wording.
-11. **Two llm predicates have only app readers.** `isCodexModel` and
+9. **The settings controller words its notices inline.**
+   `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`
+   writes its LaTeX, editor and extension messages as literals where its
+   sibling commands read `ui/copy`. Each has one reader, so moving them
+   adds exports and removes no second wording.
+10. **Two llm predicates have only app readers.** `isCodexModel` and
     `isClaudeCodeModel` (`packages/llm/src/models/modelRoute.ts`) are read
     outside llm only by the app's agent-CLI tools
     (`packages/texra/src/tools/agentCli/codexConfig.ts`,
@@ -90,23 +85,23 @@ the later sections keep their numbers.
     reads it. Checked 2026-12-18: the Codex predicate rests on llm's
     private `codexSubscriptionOf`, so moving it means exporting that
     instead, one name for one name.
-12. **A pasted image is named at render time.**
+11. **A pasted image is named at render time.**
     `packages/texra/src/shared/utils/pastedImageName.ts` reads `Date.now()`,
     so the host checks the name again. The composer writes the `[name]` chip
     into the draft as the paste lands, before the host answers; naming on
     the host makes the chip wait for that answer, which is a change to the
     composer and not a move.
-13. **Two image measures.** `isOversizedImage`
+12. **Two image measures.** `isOversizedImage`
     (`packages/harness/src/tools/attachments.ts`) and `getImageDimensions`
     (`packages/harness/src/utils/files/mediaConversion.ts`) both call
     `image-size`; one treats unreadable bytes as not oversized, the other
     fails. A shared reader would need both policies, so it saves nothing
     until one of them changes.
-14. **"Redact with this machine's home" is written twice**
+13. **"Redact with this machine's home" is written twice**
     (`packages/cli/src/runtime/doctor.ts`,
     `packages/desktop/src/main/desktopAppLog.ts`), with the same result. Two
     callers.
-15. **The persistent deadline's expiry is one event with two error kinds
+14. **The persistent deadline's expiry is one event with two error kinds
     (2026-12-17).** The harness raises `invalid-request` when the deadline
     it keeps passes (`packages/harness/src/agent/runtime/ModelInvoker.ts`);
     the codec raises `provider-rejection` for the provider's
@@ -114,34 +109,20 @@ the later sections keep their numbers.
     sentence. Neither retries. One llm builder for both needs one kind
     chosen, and `packages/harness/test/agent/runtime/RetryState.vitest.ts`
     pins the text.
-16. **`firstPartyResponses` tests the provider inside a per-provider table
+15. **`firstPartyResponses` tests the provider inside a per-provider table
     (2026-12-17).** The `openai`, `xai` and `meta` rows of
     `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`)
     share one function that asks `config.provider` four times. A fields
     record per row, as `vendorRoute` takes, was sketched and left: three of
     its five columns are one fact (OpenAI's own endpoint), so the record
     restates the branch as data.
-17. **The run tab reads a model's provider off its string (2026-12-17).**
+16. **The run tab reads a model's provider off its string (2026-12-17).**
     `packages/texra/src/ui/progress/components/RunTab.ts` falls back to
     `run.model.split('/')[0]` for a reference the catalog lacks, such as
     `google/antigravity`. One reader.
 
 ### A decision first: models, plans and sign-in
 
-26. **Only the model list checks the ChatGPT account's catalog.**
-    `computeModelOptions` (`packages/harness/src/model/computeModelOptions.ts`)
-    names `'chatgpt-subscription'` and marks a model the signed-in account
-    does not list as unserved. `decideRoute`
-    (`packages/harness/src/agent/runtime/modelAccess/routeDecision.ts`),
-    which a resume and an in-run model switch bind through, never reads the
-    catalog, so after an account switch a run can bind a ChatGPT route its
-    backend rejects. Every other per-plan rule is a `PLAN_DECISIONS` case
-    (`packages/llm/src/models/modelRoute.ts`). The fix is the account's
-    served Codex ids in the route facts and the test in that case, which
-    deletes the override in the model list. Decision: should an unlisted
-    model fall back to the API key, as llm's order would, or stay unserved,
-    as the list says today? The same decision answers whether other session
-    plans list their served models.
 27. **Which setting switches each plan on has three owners.**
     `PREFER_SUBSCRIPTION_SETTINGS`
     (`packages/harness/src/shared/state/stateSettings.ts`) covers the
@@ -268,19 +249,7 @@ the later sections keep their numbers.
     count that reads the rollup's running runs. Decision: does an idle
     conversation's spend belong in the tooltip while another run works?
     Then a "roots whose tree is live" read beside `descendantRuns`.
-40. **The terminal title derives session activity itself.**
-    `packages/cli/src/chat/tui/terminalTitle.ts` computes approval over
-    `attentionRequests` (this terminal's runs, plugin requests dropped) and
-    running over `rootRunIds` plus a launch in flight, where the desktop
-    title and the extension's pill call `sessionActivity`
-    (`packages/harness/src/shared/session/sessionView.ts`), which reads the
-    whole view. A detached child working in the background leaves the
-    terminal title idle. Using `sessionActivity` needs that function to take
-    a run scope and a pending-launch fact, or the terminal to bind a
-    narrowed view; and a plugin request the terminal cannot show would turn
-    its title to approval. Decision: the scope, and whether a working
-    background agent under a waiting root reads as running in the tab.
-41. **Why an ended run takes no message is said on the web only.**
+40. **Why an ended run takes no message is said on the web only.**
     `renderEndedLine`
     (`packages/texra/src/ui/progress/components/RunConversation.ts`) words it
     in the composer's place; the terminal hides the input and says nothing.
@@ -356,26 +325,7 @@ the later sections keep their numbers.
     whose flags are user-scoped. A person who finished onboarding in the
     desktop or the terminal still gets the launcher revealed once in VS
     Code. Decision: should the reveal read the funnel's state?
-49. **`texra setup` builds its own setup launch.** The terminal swaps in
-    `entryAgent(SETUP_AGENT_NAME)` and waits for a message
-    (`packages/cli/src/chat/tui/runChatTui.tsx`). The GUI's `runSetup`
-    (`packages/texra/src/controllers/session/openGuiWindow.ts`) starts the
-    run on a first instruction with `resolveSetupLaunchModel` and selects a
-    setup run that is already held instead of starting a second. Decision: should the terminal setup start on its
-    own, as the windows do? If so, a host-neutral launch config comes out of `runSetup` for both.
-50. **Showing a file is decided in two hosts.** `prepareFileForDisplay`
-    (`packages/extension/src/frontend/latex/openBuild.ts`) and
-    `buildDisplayProgram` (`packages/desktop/src/main/desktopPreviewHost.ts`)
-    both check the file exists, word "File not found", open anything that is
-    not TeX and build the rest. They differ on a missing file (a notice
-    against a failure) and on where a workspace file builds. One function
-    beside `compileForDisplay`
-    (`packages/texra/src/controllers/approval/latexPreview.ts`) with the
-    host's open, build and show as ports. Decision: does a missing file
-    fail?
-51. Done: the compile fixer's command, its rules and the `helperModel`
-    start option it alone passed are removed.
-52. **Two launcher requests have no desktop binding.** `useCurrentFile` and
+49. **Two launcher requests have no desktop binding.** `useCurrentFile` and
     `addOpenedFiles` are the shared window body's
     (`packages/texra/src/controllers/session/openGuiWindow.ts`), over an
     optional `editor` binding with `currentFile` and `openedFiles`. The
@@ -409,16 +359,14 @@ the later sections keep their numbers.
     return silently. Decision: does a root stop the view cannot bind say
     so?
 55. **Bot counts a run active by the web list's grouping.**
-    `activeRun` (`packages/texra/src/tools/CoordinateTool.ts`) reads
+    `activeRun` (`packages/texra/src/controllers/session/coordinateProjects.ts`) reads
     `runSection` from `packages/texra/src/ui/copy/runStatus.ts`, so a held
     child idle between turns is an active subtask, which `isLive`
     (`packages/harness/src/shared/session/sessionView.ts`) does not count.
     Its status and kind now read the harness's model vocabulary. Decision:
     does "active subtasks" include a held, idle child?
-56. **A saved project name has no writer.** The responsibility audit's
-    project-name item
-    (`.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md`)
-    predates the removal of the rename control. The name now lives on the
+56. **A saved project name has no writer.** The rename control is gone.
+    The name now lives on the
     surface record (`projectName`,
     `packages/texra/src/shared/session/surface.ts`), is read only by the
     desktop renderer (`packages/desktop/src/renderer/main.ts`), and cannot

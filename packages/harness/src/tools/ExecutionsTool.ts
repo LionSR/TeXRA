@@ -633,11 +633,7 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
     return yield* new ToolError(`File not found: ${displayPath}`);
   }
 
-  return yield* readFileContent(storageFs, storagePath, {
-    directoryErrorPath: displayPath,
-    resultPath: displayPath,
-    viewRange,
-  });
+  return yield* readFileContent(storageFs, storagePath, displayPath, viewRange);
 });
 
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
@@ -684,11 +680,8 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
     return yield* readFileContent(
       yield* FileSystem.FileSystem,
       resolved.absolutePath,
-      {
-        directoryErrorPath: `/executions/${runId}/workspace-files/${filePath}`,
-        resultPath: `/executions/${runId}/workspace-files/${resolved.path}`,
-        viewRange,
-      },
+      `/executions/${runId}/workspace-files/${resolved.path}`,
+      viewRange,
     );
   },
 );
@@ -722,40 +715,30 @@ Background results arrive as follow-ups. For an independent task, wait for a sta
  * `readWorkspaceFile`, which differ only in which filesystem resolves the
  * path: the session's rooted storage view for a run-storage path, the process
  * filesystem for an already-absolute workspace path (a workspace file may sit
- * in a worktree, outside every root). `directoryErrorPath` and `resultPath`
- * can differ (a workspace-file read reports the raw requested path on error
- * but the canonical resolved path on success).
+ * in a worktree, outside every root). `displayPath` is the path the model
+ * reads in the result and in an error alike.
  */
 const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
   fs: FileSystem.FileSystem,
   fullPath: string,
-  {
-    directoryErrorPath,
-    resultPath,
-    viewRange,
-  }: {
-    directoryErrorPath: string;
-    resultPath: string;
-    viewRange: LineRange | undefined;
-  },
+  displayPath: string,
+  viewRange: LineRange | undefined,
 ) {
   // A recorded file the user since deleted is an outcome the model reads, not
   // a defect.
   const unreadable = (cause: unknown) =>
-    new ToolError(
-      `Cannot read ${directoryErrorPath}: ${toErrorMessage(cause)}`,
-    );
+    new ToolError(`Cannot read ${displayPath}: ${toErrorMessage(cause)}`);
   const stats = yield* fs.stat(fullPath).pipe(Effect.mapError(unreadable));
   // A symlink to a directory counts, which is what the bitmask probe this
   // replaced answered for: the standard `stat` follows the link.
   if (stats.type === 'Directory') {
     return yield* new ToolError(
-      `Path is a directory: ${directoryErrorPath}. Use without trailing path to list.`,
+      `Path is a directory: ${displayPath}. Use without trailing path to list.`,
     );
   }
 
   return yield* formatFileView({
-    path: resultPath,
+    path: displayPath,
     content: { fs, file: fullPath },
     range: viewRange,
     maxLines: Infinity,

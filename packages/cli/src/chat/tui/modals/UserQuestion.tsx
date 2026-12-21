@@ -34,7 +34,9 @@ import type {
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
 
 interface UserQuestionPromptLine {
-  readonly kind: 'context' | 'question' | 'overflow';
+  /** Drawn dim: the context and the markers of rows cut from it, not the
+   *  question itself. */
+  readonly dim: boolean;
   readonly text: string;
 }
 
@@ -48,17 +50,17 @@ const MIN_PROMPT_ROWS = 2;
 type UserQuestionOption = UserQuestionPrompt['options'][number];
 
 function wrappedUserQuestionPromptLines({
-  kind,
+  dim,
   text,
   width,
 }: {
-  readonly kind: UserQuestionPromptLine['kind'];
+  readonly dim: boolean;
   readonly text: string;
   readonly width: number;
 }): UserQuestionPromptLine[] {
   return wrapAnsiToWidth(text, width)
     .split('\n')
-    .map((wrapped): UserQuestionPromptLine => ({ kind, text: wrapped }));
+    .map((wrapped): UserQuestionPromptLine => ({ dim, text: wrapped }));
 }
 
 function userQuestionInlineClipIndicator({
@@ -73,7 +75,7 @@ function userQuestionInlineClipIndicator({
   const prefix = `${hiddenRowsText(hiddenRows)} - `;
   const clippedPrefix = clipToWidth(prefix, width);
   const remainingWidth = width - stringWidth(clippedPrefix);
-  if (remainingWidth <= 0) return { kind: 'overflow', text: clippedPrefix };
+  if (remainingWidth <= 0) return { dim: true, text: clippedPrefix };
   return {
     ...line,
     text: `${clippedPrefix}${clipToWidth(line.text, remainingWidth)}`,
@@ -190,13 +192,13 @@ function boundedUserQuestionPromptLines({
   if (maxDisplayLines <= 0) return [];
   const contextLines = context
     ? wrappedUserQuestionPromptLines({
-        kind: 'context',
+        dim: true,
         text: context,
         width,
       })
     : [];
   const questionLines = wrappedUserQuestionPromptLines({
-    kind: 'question',
+    dim: false,
     text: question,
     width,
   });
@@ -224,12 +226,7 @@ function boundedUserQuestionPromptLines({
   const hiddenBefore = contextLines.length - visibleContextLines.length;
   return [
     ...(hiddenBefore > 0
-      ? [
-          {
-            kind: 'overflow' as const,
-            text: previousRowsText(hiddenBefore),
-          },
-        ]
+      ? [{ dim: true, text: previousRowsText(hiddenBefore) }]
       : []),
     ...visibleContextLines,
     ...questionLines,
@@ -291,10 +288,7 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
     >
       <Box marginTop={compact ? 0 : SECTION_MARGIN_ROWS} flexDirection="column">
         {promptLines.map((line, lineIndex) => (
-          <Text
-            key={lineIndex}
-            dimColor={line.kind === 'context' || line.kind === 'overflow'}
-          >
+          <Text key={lineIndex} dimColor={line.dim}>
             {line.text || ' '}
           </Text>
         ))}

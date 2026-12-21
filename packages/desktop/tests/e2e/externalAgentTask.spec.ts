@@ -72,7 +72,7 @@ async function reply(prompt) {
   await rpc('notifications/initialized');
   const { tools } = await rpc('tools/list');
   assert.deepEqual(tools.map(({ name }) => name).sort(),
-    ['ask_user_question', 'coordinate', 'executions', 'program', 'projects', 'resources', 'session']);
+    ['ask_user_question', 'coordinate', 'executions', 'program', 'projects', 'resources', 'session', 'slack']);
   const toolCall = { name: 'call_mcp_tool', kind: 'execute', rawInput: {
     ServerName: server.name, ToolName: 'session', Arguments: { action: 'current' }
   } };

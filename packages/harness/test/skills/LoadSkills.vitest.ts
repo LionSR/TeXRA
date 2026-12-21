@@ -86,7 +86,6 @@ describe('discoverSkillSources', () => {
       expect.objectContaining({
         severity: 'warning',
         message: 'Skipping duplicate skill name "shared-skill"',
-        name: 'shared-skill',
       }),
     );
   });

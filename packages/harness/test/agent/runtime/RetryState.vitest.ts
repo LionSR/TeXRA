@@ -386,7 +386,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 stopAfterCycle: true,
                 tools: {
                   probe: {
-                    definition: { name: 'probe' },
+                    definition: { name: 'probe', description: '' },
                     call: () =>
                       Effect.succeed({
                         status: 'executed' as const,

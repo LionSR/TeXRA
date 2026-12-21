@@ -6,8 +6,8 @@ import type { ToolCard } from './toolCard';
 export interface ToolDefinition {
   /** Name of the tool or function */
   readonly name: string;
-  /** Optional description for the model */
-  readonly description?: string;
+  /** What the tool does, as the model reads it */
+  readonly description: string;
   /** Parameter schema (JSON Schema format) */
   readonly parameters?: { readonly [key: string]: unknown };
   /**

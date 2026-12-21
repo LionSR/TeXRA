@@ -122,7 +122,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               session,
               tools: {
                 probe: {
-                  definition: { name: 'probe' },
+                  definition: { name: 'probe', description: '' },
                   call: () =>
                     Effect.succeed({
                       status: 'executed' as const,
@@ -165,7 +165,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             session,
             tools: {
               probe: {
-                definition: { name: 'probe' },
+                definition: { name: 'probe', description: '' },
                 call: () =>
                   Effect.succeed({
                     status: 'executed' as const,
@@ -207,7 +207,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             // threshold (150k) is passed after eight of them, and the tail
             // it leaves (50k) holds two.
             const probe = {
-              definition: { name: 'probe' },
+              definition: { name: 'probe', description: '' },
               call: () =>
                 Effect.succeed({
                   status: 'executed' as const,
@@ -325,7 +325,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 },
                 tools: {
                   probe: {
-                    definition: { name: 'probe' },
+                    definition: { name: 'probe', description: '' },
                     call: () =>
                       Effect.succeed({
                         status: 'executed' as const,
@@ -386,7 +386,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const session = yield* quietSession();
           const runId = yield* startedRun(session);
           const probe = {
-            definition: { name: 'probe' },
+            definition: { name: 'probe', description: '' },
             call: () =>
               Effect.succeed({ status: 'executed' as const, output: 'done' }),
           };

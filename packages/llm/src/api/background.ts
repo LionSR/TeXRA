@@ -48,17 +48,14 @@ const boundOperation = Effect.fn('llm.boundOperation')(function* (
 });
 
 /** What a call has learned about its remote work: the fields a failure is
- *  filled with, and the model the provider last named, which a poll carries
- *  to the next (Google names an alias until the work completes). */
-type Learned = Partial<ModelErrorFields> & { readonly model?: string };
+ *  filled with. */
+type Learned = Partial<ModelErrorFields>;
 
 /** A failure filled with what the call learned. */
 const filled =
   (learned: Ref.Ref<Learned>) =>
-  (error: ModelError): ModelError => {
-    const { model: _model, ...known } = Ref.getUnsafe(learned);
-    return fillModelError(error, known);
-  };
+  (error: ModelError): ModelError =>
+    fillModelError(error, Ref.getUnsafe(learned));
 
 /**
  * The `background` member over one provider's wire. `submit` sends the turn
@@ -83,7 +80,6 @@ export function backgroundLifecycle<
     | {
         readonly poll: (
           operation: RemoteOperation,
-          learned: Ref.Ref<Learned>,
         ) => Effect.Effect<TurnResult | undefined, ModelError>;
       }
     | {
@@ -163,10 +159,9 @@ export function backgroundLifecycle<
                   kind: 'identified',
                   providerResponseId: operation.providerResponseId,
                   requestedOrigin: origin,
-                  returnedModel: null,
                 }),
                 Stream.fromEffect(
-                  Effect.repeat(wire.observe.poll(operation, learned), {
+                  Effect.repeat(wire.observe.poll(operation), {
                     schedule: Schedule.spaced('5 seconds'),
                     until: Predicate.isNotUndefined,
                   }),

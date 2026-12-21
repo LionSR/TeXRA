@@ -375,7 +375,7 @@ function anthropicWire() {
         return yield* fail('Anthropic returned an invalid initial message.');
       started = true;
       usage = message.usage;
-      return [{ kind: 'identity', id: message.id, model: message.model }];
+      return [{ kind: 'identity', id: message.id }];
     }
     if (!started)
       return yield* fail('Anthropic emitted content before message identity.');

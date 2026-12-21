@@ -5,9 +5,9 @@ Status: proposed
 Origin: the Friday terminal sweep (`packages/cli/src/tui`,
 `packages/cli/src/chat/tui`, the headless `texra run` output, the CLI
 flags, help text and exit codes). It decided the open terminal entries of
-`2026-12-15-terminal-left-open.md`, `2026-12-17-ui-left-open.md`,
-`2026-12-12-one-interaction-left-open.md` and
-`2026-12-12-ui-owners-left-open.md`; each entry says how in its own note.
+`2026-12-17-ui-left-open.md`, `2026-12-12-one-interaction-left-open.md`
+and `2026-12-12-ui-owners-left-open.md`; each entry says how in its own
+note.
 It then read the CLI code merged since 2026-12-16 (#15697, #15700, #15702,
 #15703, #15705, #15706) and scanned `packages/cli/src` for glyphs,
 colours and borders outside `tui/ui/`, status colours not read from

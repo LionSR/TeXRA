@@ -108,11 +108,12 @@ export const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
   ) => Effect.scoped(request).pipe(Effect.timeout(timeout)),
 );
 
-/** How {@link retryTransientFetch} retries: its retry count, base backoff,
- *  per-attempt deadline and transient-failure observer. */
+/** Retries after the first attempt of a {@link retryTransientFetch}. */
+const TRANSIENT_FETCH_RETRIES = 2;
+
+/** How {@link retryTransientFetch} retries: its base backoff, per-attempt
+ *  deadline and transient-failure observer. */
 export interface RetryTransientFetchOptions<E> {
-  /** Retries after the first attempt. */
-  readonly retries: number;
   /**
    * Base backoff before the first retry; doubles per retry, then scaled by
    * a uniform factor in [1, 2) — see {@link randomizedExponentialBackoff}.
@@ -152,12 +153,15 @@ export const retryTransientFetch = Effect.fn('timeouts.retryTransientFetch')(
             return;
           }
           const { attempt } = yield* Schedule.CurrentMetadata;
-          yield* options.onFailedAttempt(error, options.retries - attempt);
+          yield* options.onFailedAttempt(
+            error,
+            TRANSIENT_FETCH_RETRIES - attempt,
+          );
         }),
       ),
       Effect.retry({
         schedule: randomizedExponentialBackoff(options.minTimeout),
-        times: options.retries,
+        times: TRANSIENT_FETCH_RETRIES,
         while: isTransientRequestError,
       }),
     ),
