@@ -61,7 +61,7 @@ texra clone 0123456789abcdef01234567 ./project
 
 The CLI requests the Git token without displaying it and saves the token in
 TeXRA's local secret store. Later clones reuse the saved token. In scripts,
-`--no-input` disables the prompt; the command then requires a token saved by an
+`--print` disables the prompt; the command then requires a token saved by an
 earlier interactive invocation. Self-hosted ShareLaTeX project and Git URLs are
 accepted by the same command.
 

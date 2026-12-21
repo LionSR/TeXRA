@@ -25,8 +25,10 @@ import {
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
+import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import {
   isChildRun,
+  type ApprovalPolicy,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -50,7 +52,8 @@ function shortenCwd(cwd: string): string {
 }
 
 /** The header's identity line for the run the scrollback shows: the
- *  session's agent and model, or a child's name, parent and model. A child
+ *  session's model (and coding agent, when one answers) and whether it asks
+ *  before acting, or a child's name, parent and model. A child
  *  agent whose model the session view has not applied yet has none: only an
  *  agent identity carries a model (the view's `run.config` rule), so a
  *  process or workflow child paints at once. */
@@ -58,12 +61,14 @@ function headerIdentityLine(
   child: RunView | undefined,
   parent: RunView | undefined,
   meta: SessionMeta,
+  approvalPolicy: ApprovalPolicy,
 ): string | undefined {
   if (!isChildRun(child)) {
     const model = meta.model ? modelSelectionLabel(meta.model) : '-';
     return joinFacts([
-      `agent: ${meta.chat.label || 'chat'}`,
+      meta.externalAgent !== undefined && `agent: ${meta.chat.label}`,
       `model: ${model}`,
+      `approval: ${approvalPolicyLabel(approvalPolicy)}`,
     ]);
   }
   if (child.identity.kind === 'agent' && child.model === null) return undefined;
@@ -153,7 +158,12 @@ export function StaticConversationTranscript({
     maxRows,
     processFacts,
     source: transcript,
-    identityLine: headerIdentityLine(run, parent, sessionMeta),
+    identityLine: headerIdentityLine(
+      run,
+      parent,
+      sessionMeta,
+      processFacts.approvalPolicy(),
+    ),
     width: normalizedWidth,
   });
   // Ink must see only the new rows. Adjust state before React commits the

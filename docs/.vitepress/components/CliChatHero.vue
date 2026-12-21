@@ -47,7 +47,7 @@ const calls = [
         <span class="cc-meta">v0.41.0</span>
       </div>
       <div class="cc-identity">
-        agent: assistant · model: DeepSeek V4.1 Flash
+        model: DeepSeek V4.1 Flash · approval: Auto-approve
       </div>
       <div class="cc-meta">~/projects/spectral-gaps</div>
     </div>

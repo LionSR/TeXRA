@@ -90,7 +90,11 @@ describe('CLI tool display lines', () => {
       toolUse('read_file', { path: 'main.tex' }),
     ];
     const { items } = advanceScrollback(EMPTY_SCROLLBACK, {
-      processFacts: { cwd: '/project', version: '1' },
+      processFacts: {
+        cwd: '/project',
+        version: '1',
+        approvalPolicy: () => 'ask',
+      },
       identityLine: 'TeXRA',
       width: 80,
       source: {
