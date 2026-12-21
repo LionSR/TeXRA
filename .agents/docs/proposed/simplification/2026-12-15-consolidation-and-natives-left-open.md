@@ -100,14 +100,6 @@ and added the PATH spelling item.
     keeps the caught error in the error channel, where each site promises
     `never`, and it would propagate an inner fiber's interruption that the
     `Effect.void` sites swallow.
-12. **"Emit once on subscribing if the window has focus" is written by each
-    GUI host** (`packages/extension/src/progressView/ProgressViewProvider.ts`,
-    `packages/desktop/src/main/desktopProjectBindings.ts`) against the
-    `focus.gained` contract in
-    `packages/texra/src/controllers/session/openGuiWindow.ts`. Moving it
-    into `openGuiWindow` is one change with the desktop reporting focus
-    twice on subscribe, which the evening design audit holds open; take
-    both together.
 15. **xterm's font size is read two ways.** The desktop terminal pane
     (`packages/desktop/src/renderer/terminalPane.ts`) reads the body's
     computed size, fallback 14; the progress view's terminal output
