@@ -39,7 +39,9 @@ import {
   type RemoteOperation,
 } from './errors.js';
 
-const ToolDefinitionSchema = Schema.Struct({
+/** One tool the model may call: its name, what it does and its JSON Schema
+ *  parameters. */
+export const ToolDefinitionSchema = Schema.Struct({
   name: Schema.NonEmptyString,
   description: Schema.String,
   parameters: JsonObjectSchema,
