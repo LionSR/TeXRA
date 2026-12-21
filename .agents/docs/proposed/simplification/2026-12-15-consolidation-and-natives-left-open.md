@@ -18,15 +18,12 @@ run took item 4 and the harness half of item 18, and added item 19.
 ### Needs a run or a check, no decision
 
 1. **Reading a string field from an untyped tool input is written in each
-   transcript and preview module**: `asString` and `toStringArray` in
-   `packages/harness/src/shared/transcript/toolRowSections.ts`, `stringOf`
-   in `packages/harness/src/shared/transcript/scriptStage.ts`, the inline
-   `typeof` reads in `packages/harness/src/shared/tools/toolInputPreview.ts`
-   and the id filter in
-   `packages/harness/src/shared/tools/executionsDisplay.ts`. The sites
-   differ on whether `''` counts, so one helper needs two forms. A first
-   step that stands alone: the executions input's `path` and `sql` reads
-   move beside `executionsAction`.
+   transcript and preview module.** Landed 2026-12-21: `asString`,
+   `asNonEmptyString` and `asStringArray` in
+   `packages/harness/src/shared/toolUse.ts` are the three narrowings every
+   reader uses (the two `''` rules are two of the three), and
+   `executionsDisplay` owns the executions `path` and `sql` reads
+   (`executionsPath`, `executionsSql`) beside `executionsAction`.
 2. **`TuiApprovalRetry.vitest.ts` captures stderr inside one test**
    (`src/test-kernel/cli/TuiApprovalRetry.vitest.ts`), with its own
    `spyOnStreamWrite` call. `useCapturedStdio`

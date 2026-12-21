@@ -584,11 +584,13 @@ come first.
 ### Logging, errors and small text rules
 
 78. **A log entry's level is mapped to an Effect severity in three
-    tables**: `ENTRY_LEVEL` (`packages/harness/src/logger/logSink.ts`), its
-    inverse `ENTRY_LOG_LEVEL` in
-    `packages/cli/src/runtime/platform/logSinks.ts`, and the row level in
-    `packages/desktop/src/renderer/logsPane.ts`. They agree today; sharing
-    means one more export on a public entry.
+    tables.** Landed 2026-12-21: the inverse of `ENTRY_LEVEL`
+    (`packages/harness/src/logger/logSink.ts`) is derived once there and
+    exposed as `logEntrySeverity` on `/node`; the CLI reads it and drops
+    `ENTRY_LOG_LEVEL`. The desktop's row level
+    (`packages/desktop/src/renderer/logsPane.ts`,
+    `LEVEL_PRESENTATION_KEY`) is a lossy severity-to-presentation grouping,
+    a different fact, and stays.
 79. **llm's `toErrorMessage` is shallow** (`packages/llm/src/errors.ts`):
     an OAuth failure shows `fetch failed` without the cause the harness's
     version (`packages/harness/src/utils/errors/errorMessage.ts`) would
