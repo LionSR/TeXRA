@@ -27,17 +27,6 @@ belonged to another sweep that evening.
    full path lets `config edit` pass `'reject'` and deletes the function.
 ### Runs, child runs and programs
 
-11. **A background child's receipt says a person approved it when nobody
-    was asked.** The receipt reads `Approval: user-approved` whenever the
-    decision's `childApproval` is `inherit`
-    (`packages/harness/src/agent/runtime/delegation/AgentTool.ts`), but
-    `requestDelegationProposal`
-    (`packages/harness/src/agent/runtime/delegation/proposalFlow.ts`)
-    returns `inherit` also for a delegation the policy approves unasked and
-    for one a plugin's program starts. Proposed: the decision says who
-    answered (a person, the policy, a bypass grant), the receipt reads
-    that, and `inherit` keeps meaning only "no grant of its own". It
-    changes what the model reads back from a background `agent` call.
 12. **The awaited wait's time limit is applied by each caller.**
     `withinTime`
     (`packages/harness/src/agent/runtime/delegation/agentChild.ts`) wraps
