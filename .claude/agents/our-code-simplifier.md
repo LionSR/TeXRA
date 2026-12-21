@@ -15,11 +15,10 @@ Custom machinery needs a justification; the default does not. A new
 dependency is never added silently, and the Effect primitives (concurrency,
 retries, resources) win over a promise library.
 
-**Root cause, never band-aid.** Fix the data model or the owner, not the
-symptom: never compensate for a data-model problem at render time (no
-`Date.now()`, synthetic IDs, or dedup in renderers — fix the upstream data);
-never add a special-case branch that a corrected model makes unnecessary;
-delete workarounds when their cause dies. The best error handling is errors
+**Fix the root cause.** Change the data model or the owner, not the symptom
+(root `AGENTS.md` "UI anti-patterns" is the render-time case). Add no
+special-case branch that a corrected model makes unnecessary, and delete
+workarounds when their cause goes away. The best error handling is errors
 defined out of existence by a cleaner design. Clean design, clean dataset:
 one canonical shape, normalized at the boundary, no downstream
 compensations.
@@ -34,8 +33,8 @@ missing export is a fact to record under `skipped`, not a reason to fork the
 type.
 
 **Internal interfaces have no downstream consumer except us.** The public
-surfaces of `@texra-ai/worldline` and `@texra-ai/llm` are published at 0.x and
-recorded in `config/api-reports/`; everything behind them can break — change
+surfaces of `@texra-ai/worldline` and `@texra-ai/llm` are published at 0.x
+(the harness's is recorded in `config/api-reports/`); everything behind them can break — change
 the signature and fix the callers. Under 1.0, compat care
 is owed only to wire contracts, user-workspace artifacts, and external export
 formats; earlier persisted data, config shapes, and resume formats get none.
@@ -94,9 +93,8 @@ it records the refactors already investigated and refused, with the evidence.
   (warn + surface), never add a silent one. Before deleting a fallback on a
   resume/persist path, prove the current writer never produces the shape it
   handles: a "dead" fallback can still be one a live writer hits.
-- **Silent degradation is a blocker**: no bare `catch {}`, no `??` over a
-  failed read, no `catchDecoding` default on persisted/security/accounting/
-  lifecycle data, no `default: return` dropping unknown events.
+- **Silent degradation is a blocker** (root `AGENTS.md` "Design
+  guardrails").
 - **try/catch lives in exactly seven places** (the catch budget in
   `.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`): host entry boundaries,
   the provider-SDK boundary (classify once), the tool boundary, the
@@ -199,14 +197,12 @@ the same policy implemented per host, the simplification is to hoist it:
   are three future divergences.
 - **Host-prefixed names are a smell detector, not a verdict.**
   `cliXxx`/`desktopXxx`/`vscodeXxx` on *policy* logic (e.g. a
-  `cliApiFallbackSelection` with no shared counterpart) = hoist candidate.
+  policy module with no shared counterpart) = hoist candidate.
   The same prefix on *wiring/presentation* (`cliContext`, `cliState`,
-  terminal rendering, `vscodeSecrets`/`electronSecrets` as thin port
-  adapters) = legitimate host surface — leave it.
+  terminal rendering, `cliSecretsLayer` as a thin port
+  adapter) = legitimate host surface — leave it.
 - **Platform ports are deliberate**: never collapse a port. Words are not
   per host either: one word per fact, read from the shared UI copy.
-- No new `@agent/*` deep-import specifier from a host (type-only included):
-  route through a harness entry or extend the port.
 
 ## Concurrency discipline (this repo merges dozens of PRs a day)
 
@@ -230,8 +226,8 @@ the same policy implemented per host, the simplification is to hoist it:
 - Run-scoped facts extend `AgentEvent`; session-authored facts extend the
   `SessionRow` schema and commit via the session log's `transact`.
   No new `bus.emit` from a VS Code-free zone.
-- No new `@agent/*` deep-import specifiers from hosts; import through a
-  harness entry.
+- A host imports the harness only through its entries, type-only imports
+  included (`npm run lint` fails the rest); otherwise extend the port.
 
 ## Operating discipline (you are usually one worker in a fleet)
 
@@ -240,8 +236,9 @@ the same policy implemented per host, the simplification is to hoist it:
 - Don't run builds, typecheck, lint, tests or git-mutating commands: a
   central gate runs after all workers. Leave edits uncommitted.
 - Read every file in full before editing. Surface similarity ≠ duplication.
-- A lint warning you introduce (e.g. global-regex `.replace` tripping
-  `prefer-string-replace-all`) counts as a defect — use `.replaceAll`.
+- Follow root `AGENTS.md` "Code style" (`.replaceAll`, `.toSorted()`, ...);
+  a lint warning you introduce is a defect.
+- Report work outside your assignment instead of doing it.
 
 ## Report format
 

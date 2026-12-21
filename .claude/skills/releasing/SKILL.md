@@ -17,7 +17,7 @@ Stable releases follow the steps below; a preview (`X.Y.Z-preview.N`) follows
 
 ## Steps
 
-1. **Changelog.** Move `[Unreleased]` content into a new
+1. **Changelog.** Move the `## Unreleased` content into a new
    dated `## [X.Y.Z] - YYYY-MM-DD` section, folding in anything that
    accumulated since a prior draft that never shipped. Commit it and push
    to `main`. The release also promises the
@@ -179,11 +179,11 @@ Procedure:
 1. Set the manifests and commit to `main`:
    `node scripts/bump-workspace-version.mjs --version X.Y.Z-preview.N` (or
    `--from vX.Y.Z-preview.(N-1)` to increment the previous one). The
-   changelog keeps its `[Unreleased]` section; previews do not get a dated
+   changelog keeps its `## Unreleased` section; previews do not get a dated
    entry.
 2. Tag both off that commit and push, as for a stable release.
 3. Create both GitHub Releases with `--prerelease`; the notes are the current
-   `[Unreleased]` section:
+   `## Unreleased` section:
 
    ```bash
    gh release create vX.Y.Z-preview.N --prerelease --title vX.Y.Z-preview.N --notes-file <notes>

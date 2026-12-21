@@ -120,7 +120,10 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   byte-identical — never let Ink rendering, ANSI chrome, or spinners leak into
   the piped / non-TTY path.
 
-## Not yet built — adopt when touched
+## Not yet built
+
+Adopt one of these only when the task already changes that mechanism;
+otherwise leave it.
 
 Animations should share one Clock (single timer, idle when unsubscribed,
 offscreen rows unsubscribe via a ref-only check) instead of per-component
