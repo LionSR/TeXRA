@@ -32,6 +32,7 @@ import {
 } from './googleInteractionsWire.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
 import {
+  mediaTypeOf,
   originOf,
   takesAudioType,
   takesImageInput,
@@ -64,16 +65,16 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
   if (part.kind === 'text') {
     return { type: 'text', text: part.text } satisfies Interactions.TextContent;
   }
-  const mimeType = part.mimeType.split(';', 1)[0].trim().toLowerCase();
+  const mimeType = mediaTypeOf(part.mimeType);
   if (part.kind !== 'document' && !mimeType.startsWith(`${part.kind}/`)) {
     return yield* invalidRequest(
       'Google media kind disagrees with its MIME type.',
     );
   }
-  const data = { data: part.base64, mime_type: part.mimeType };
+  const data = { data: part.base64, mime_type: mimeType };
   switch (part.kind) {
     case 'image': {
-      if (!takesImageInput('google-interactions', { ...part, mimeType }))
+      if (!takesImageInput('google-interactions', part))
         return yield* invalidRequest(
           'Google takes PNG, JPEG, WEBP, GIF, HEIC, HEIF, BMP and TIFF images; this image attachment is none of those.',
         );

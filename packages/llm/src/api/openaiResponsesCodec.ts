@@ -32,7 +32,7 @@ import {
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
 import type { FileIdFor } from './uploadCache.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
-import { takesImageInput } from '../protocol.js';
+import { mediaTypeOf, takesImageInput } from '../protocol.js';
 import {
   finishes,
   type InputPart,
@@ -304,7 +304,7 @@ export const responsesContent = Effect.fnUntraced(function* (
         type: 'input_image',
         // The provider's own choice, rather than forcing high-detail cost.
         detail: 'auto',
-        image_url: `data:${part.mimeType.toLowerCase()};base64,${part.base64}`,
+        image_url: `data:${mediaTypeOf(part.mimeType)};base64,${part.base64}`,
       };
     }
     case 'document': {
@@ -314,12 +314,13 @@ export const responsesContent = Effect.fnUntraced(function* (
         );
       const fileId = documents.fileIdFor(part);
       if (fileId !== null) return { type: 'input_file', file_id: fileId };
+      const mediaType = mediaTypeOf(part.mimeType);
       return {
         type: 'input_file',
         // OpenAI reads the type off the name when the bytes are inline, and
         // the canonical document part carries no name of its own.
-        filename: `document.${part.mimeType.split('/').pop() ?? 'bin'}`,
-        file_data: `data:${part.mimeType};base64,${part.base64}`,
+        filename: `document.${mediaType.split('/').pop() ?? 'bin'}`,
+        file_data: `data:${mediaType};base64,${part.base64}`,
       };
     }
     case 'audio':

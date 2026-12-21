@@ -43,10 +43,7 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { capToolResultText } from '@tools/core/toolResultText';
-import {
-  serverOwnPath,
-  type McpServerConfig,
-} from '@common/plugins/mcpServers';
+import type { McpServerConfig } from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
 import {
@@ -57,7 +54,11 @@ import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { inheritedEnv } from '@utils/system/envFlags';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
-import { isPathName, withCommandDirs } from '@utils/system/platformPaths';
+import {
+  isPathName,
+  pathValue,
+  withCommandDirs,
+} from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 import { keepStderrTail } from '@utils/system/execUtils';
 import { truncatedHexId } from '@utils/core/idHash';
@@ -114,7 +115,7 @@ function mcpToolName(server: string, tool: string): string {
 /** The environment every child starts from (`inheritedEnv`), minus
  *  credential-shaped names, plus the entry's, on the PATH its command is
  *  pinned on (`externalFiles`), so the pinned binary runs: the entry's own
- *  (`serverOwnPath`), else the process's, extended either way. A project's
+ *  (`pathValue`), else the process's, extended either way. A project's
  *  `.env` PATH is not that PATH and is ignored. */
 const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
@@ -130,7 +131,7 @@ const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
     if (!isPathName(name)) env[name] = value;
   return yield* withCommandDirs({
     ...env,
-    PATH: serverOwnPath(config) ?? env.PATH,
+    PATH: pathValue(config.env) ?? env.PATH,
   });
 });
 

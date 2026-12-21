@@ -192,12 +192,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             ),
           ),
       };
-      const focusChanged = eventStream(
-        vscode.window.onDidChangeWindowState,
-      ).pipe(
-        Stream.filter((state) => state.focused),
-        Stream.as(undefined),
-      );
       // Only input files affect the project starter.
       const filePattern = `**/*.{${getFilterExtensions('input').join(',')}}`;
       const gui = yield* openGuiWindow({
@@ -237,10 +231,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         ),
         focus: {
           now: () => vscode.window.state.focused,
-          gained: Stream.suspend(() =>
-            vscode.window.state.focused
-              ? Stream.concat(Stream.succeed(undefined), focusChanged)
-              : focusChanged,
+          gained: eventStream(vscode.window.onDidChangeWindowState).pipe(
+            Stream.filter((state) => state.focused),
+            Stream.as(undefined),
           ),
         },
         draftRequests,
