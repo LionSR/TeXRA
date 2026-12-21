@@ -63,7 +63,14 @@ import TaskHero from './TaskHero.vue';
   overflow: hidden;
   padding: 4rem 1.5rem 0;
   text-align: center;
-  background: #0b0810;
+  background: var(--sky);
+
+  --sky: #faf8fc;
+  --new: #b0186a;
+}
+.dark .lh {
+  --sky: #0b0810;
+  --new: #ffc4e0;
 }
 .lh-text {
   position: relative;
@@ -75,7 +82,7 @@ import TaskHero from './TaskHero.vue';
   left: 1.5rem;
   margin: 0;
   font-size: 0.8rem;
-  color: #a99fb5;
+  color: var(--vp-c-text-2);
 }
 .lh-app {
   max-width: 1080px;
@@ -88,7 +95,7 @@ import TaskHero from './TaskHero.vue';
   font-weight: 700;
   text-wrap: balance;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--vp-c-text-1);
   max-width: 13em;
   margin: 0 auto 1.25rem;
   border: none;
@@ -99,7 +106,7 @@ import TaskHero from './TaskHero.vue';
   margin: 0 auto 1.75rem;
   font-size: 1.05rem;
   line-height: 1.6;
-  color: #d5ccdf;
+  color: var(--vp-c-text-2);
 }
 
 /* ---- Actions: download ---- */
@@ -134,12 +141,12 @@ import TaskHero from './TaskHero.vue';
   scale: var(--tx-press-scale);
 }
 .lh-btn-primary {
-  background: #fff;
-  color: #1a1322 !important;
-  border: 1px solid #fff;
+  background: var(--vp-c-brand-1);
+  color: var(--tx-on-brand) !important;
+  border: 1px solid var(--vp-c-brand-1);
 }
 .lh-btn-primary:hover {
-  background: #e9e1f2;
+  background: var(--vp-c-brand-2);
 }
 .lh-btn:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
@@ -154,7 +161,7 @@ import TaskHero from './TaskHero.vue';
 .lh-more {
   margin: 0 0 3rem;
   font-size: 0.9rem;
-  color: #b9afc6;
+  color: var(--vp-c-text-2);
 }
 .lh-more a {
   color: inherit;
@@ -162,7 +169,7 @@ import TaskHero from './TaskHero.vue';
   text-underline-offset: 3px;
 }
 .lh-more a:hover {
-  color: #fff;
+  color: var(--vp-c-brand-1);
 }
 
 @media (max-width: 760px) {

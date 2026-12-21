@@ -2,11 +2,14 @@
 // Ten thousand agents around one hard problem, each a point of light. Groups
 // are made of smaller groups, and those of smaller ones. Signals travel within
 // a group, between groups and to the problem, whose surface lights up. Some
-// agents of every group then gather above it: a new direction.
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+// agents of every group then gather above it: a new direction. The dark page
+// adds their light to the sky; the light page takes their ink from the paper.
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useData } from 'vitepress';
 
 const canvas = ref(null);
 const born = ref({ opacity: 0 });
+const { isDark } = useData();
 let stop = () => {};
 
 const CORAL = [1, 0.5, 0.34];
@@ -37,7 +40,7 @@ const CAMERA = 8.2;
 const DROP = 0.4;
 
 const VIEW = `
-uniform float u_time, u_spin, u_focal, u_aspect, u_px;
+uniform float u_time, u_spin, u_focal, u_aspect, u_px, u_light;
 varying vec4 v_color;
 void project(vec3 p, float size, vec3 color, float alpha) {
   float c = cos(u_spin), s = sin(u_spin);
@@ -62,7 +65,7 @@ void main() {
     float lit = smoothstep(patches - 0.05, patches + 0.05, u_lit);
     float edge = lit * (1.0 - smoothstep(0.0, 0.12, u_lit - patches));
     float beat = 0.75 + 0.25 * sin(u_time * (0.8 + a_seed.y) + a_seed.x * 40.0);
-    vec3 color = mix(vec3(0.34, 0.24, 0.55), vec3(1.0, 0.86, 0.66), lit) + edge * vec3(0.7, 0.5, 0.4);
+    vec3 color = mix(mix(vec3(0.34, 0.24, 0.55), vec3(1.0, 0.86, 0.66), lit) + edge * vec3(0.7, 0.5, 0.4), mix(vec3(0.74, 0.68, 0.86), vec3(0.42, 0.16, 0.5), lit), u_light);
     project(n * (0.98 + 0.03 * a_seed.z), 1.5 + edge * 2.2, color, (0.34 + 0.56 * lit) * beat);
     return;
   }
@@ -82,9 +85,9 @@ vec3 place = a_center + a_offset;
     way.xz = mat2(cos(turn * t), sin(turn * t), -sin(turn * t), cos(turn * t)) * way.xz;
     place = a_next + way * (1.0 - t);
     place.y += 0.5 * sin(3.1416 * t);
-    color = mix(color, vec3(1.0, 0.5, 0.78), 0.65 * t) + 0.5 * sin(3.1416 * t);
+    color = mix(color, vec3(1.0, 0.5, 0.78), 0.65 * t) + 0.5 * sin(3.1416 * t) * (1.0 - u_light);
   }
-  project(place + drift, 1.0 + a_seed.z * a_seed.z * 1.5 + think * 1.3, color + think * 0.3, 0.42 + think * 0.5);
+  project(place + drift, 1.0 + a_seed.z * a_seed.z * 1.5 + think * 1.3, color + think * mix(0.3, -0.25, u_light), 0.42 + think * 0.5);
 }`;
 const SIGNALS = `
 attribute vec3 a_from, a_bend, a_to, a_color;
@@ -97,15 +100,17 @@ void main() {
   vec3 p = mix(mix(a_from, a_bend, t), mix(a_bend, a_to, t), t);
   float fade = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.92, 1.0, t));
   float tail = (1.0 - a_seed.y) * (1.0 - a_seed.y);
-  project(p, moving > 0.0 ? 0.9 + 1.7 * tail : 0.8, mix(a_color, vec3(1.0), moving > 0.0 ? 0.45 * tail : 0.0), u_show * fade * (moving > 0.0 ? 0.9 * tail : 0.2));
+  project(p, moving > 0.0 ? 0.9 + 1.7 * tail : 0.8, mix(a_color, vec3(1.0 - u_light), moving > 0.0 ? 0.45 * tail : 0.0), u_show * fade * (moving > 0.0 ? 0.9 * tail : 0.2));
 }`;
 const GLOW = `
-precision mediump float;
+precision highp float;
 varying vec4 v_color;
+uniform float u_light;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float g = exp(-d * d * 60.0) + 0.3 * exp(-d * d * 16.0) * smoothstep(0.5, 0.3, d);
-  gl_FragColor = vec4(v_color.rgb * v_color.a * g, 1.0);
+  vec3 color = clamp(v_color.rgb, 0.0, 1.0);
+  gl_FragColor = vec4(mix(v_color.rgb, (1.0 - color) * 1.25, u_light) * v_color.a * g, 1.0);
 }`;
 
 // A fixed seed, so every visit draws the same society.
@@ -281,11 +286,11 @@ function start(el) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-        throw new Error(gl.getShaderInfoLog(shader));
       gl.attachShader(p, shader);
     }
     gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(p) || 'A shader failed to compile.');
     return p;
   };
   const scene = buildScene();
@@ -354,10 +359,14 @@ function start(el) {
     const focal = 2.05 * Math.min(1, Math.max(0.52, aspect / 1.5));
     const spin = time * 0.02 - 0.2;
     gl.viewport(0, 0, width, height);
-    gl.clearColor(0.043, 0.03, 0.063, 1);
+    const light = !isDark.value;
+    gl.blendEquation(light ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
+    if (light) gl.clearColor(0.98, 0.972, 0.99, 1);
+    else gl.clearColor(0.043, 0.03, 0.063, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const uniforms = {
       u_time: time,
+      u_light: light ? 1 : 0,
       u_spin: spin,
       u_focal: focal,
       u_aspect: aspect,
@@ -393,7 +402,9 @@ function start(el) {
     () => still && requestAnimationFrame(draw),
   );
   resized.observe(el);
+  const themed = watch(isDark, () => still && requestAnimationFrame(draw));
   return () => {
+    themed();
     visible.disconnect();
     resized.disconnect();
     cancelAnimationFrame(frame);
@@ -424,7 +435,7 @@ onBeforeUnmount(() => stop());
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 65%, #2a1b3a, #0b0810 70%);
+  background: var(--sky);
 }
 canvas {
   display: block;
@@ -436,10 +447,10 @@ canvas {
   padding-left: 4.75rem;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #ffc4e0;
+  color: var(--new);
   text-shadow:
-    0 0 6px #0b0810,
-    0 0 14px #0b0810;
+    0 0 6px var(--sky),
+    0 0 14px var(--sky);
   white-space: nowrap;
   transform: translateY(-50%);
 }
@@ -448,15 +459,19 @@ canvas {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(#0b0810e6, #0b081000 42%),
-    linear-gradient(transparent 82%, #0b0810e0 96%),
-    radial-gradient(ellipse at 50% 60%, transparent 55%, #0b0810b0);
+    linear-gradient(var(--sky), transparent 42%),
+    linear-gradient(transparent 82%, var(--sky) 97%);
 }
 .grain::after {
   position: absolute;
   inset: 0;
   content: '';
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  filter: invert(1);
+  opacity: 0.05;
+}
+.dark .grain::after {
+  filter: none;
   opacity: 0.1;
 }
 </style>
