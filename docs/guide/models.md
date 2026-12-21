@@ -50,10 +50,9 @@ TeXRA does not switch accounts for you when one reaches its limit.
 
 ## Choose a model for a task
 
-No model is best at everything. As of December 2026, we find GPT better at mathematics
-and Gemini better at writing. This changes with new releases, so try two models on your
-own work. You can also ask the assistant to give each part of a task to a different
-one.
+The best model is a team. As of December 2026, we use GPT for mathematics and Gemini for
+writing. Ask the assistant to give each part of a task to the model that does it best,
+and try new models on your own work as they come out.
 
 Pick it in the composer. In a terminal, add `--model`:
 

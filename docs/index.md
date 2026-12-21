@@ -7,24 +7,24 @@ titleTemplate: false
 <LandingHero />
 
 <section>
-  <h2>Recursive collective intelligence</h2>
-  <p>No model is best at everything, and the best one for a job keeps changing. Right now we use GPT for math and Gemini for writing. In TeXRA they work on the same problem. Each takes the part it is good at and can split it further.</p>
+  <h2>The best model is a team</h2>
+  <p>GPT is the best at math. Gemini is the best writer. Next month that may change, and your team changes with it. TeXRA puts them all on your problem, each on the part it does best, and any of them can bring in more.</p>
   <CollectiveFigure />
   <div class="points">
-    <div><h3>New models join the team</h3><p>When a better <a href="/guide/models">model</a> comes out, give it the part it does best. Your notes, programs and results stay.</p></div>
-    <div><h3>Another agent checks</h3><p>When an agent claims <a href="/guide/agents#goals">a goal</a> is met, one that did not do the work checks each requirement. What fails goes back for another round.</p></div>
-    <div><h3>Each task adds to the next</h3><p>Agents keep notes and write <a href="/guide/customizing#your-own-programs">programs</a> that later tasks can use. Every task is saved, so you can resume, inspect or fork it.</p></div>
+    <div><h3>Every release makes you stronger</h3><p>A better <a href="/guide/models">model</a> is a new member of your team, not a reason to start over. Your notes, programs and results stay.</p></div>
+    <div><h3>Nothing is taken on trust</h3><p>When an agent claims <a href="/guide/agents#goals">a goal</a> is met, one that did not do the work checks each requirement. What fails goes back for another round.</p></div>
+    <div><h3>The work compounds</h3><p>Agents write notes and <a href="/guide/customizing#your-own-programs">programs</a> that the next task starts from. Every task is saved, ready to resume, inspect or fork.</p></div>
   </div>
 </section>
 
 <section class="script">
 <div>
 
-## The team is a program
+## The team writes itself
 
-You do not have to design the team. An agent writes it as a script for the problem in front of it: who does what, on which model, and what happens to the results. Each agent it starts can write a script of its own.
+No roles to configure and no workflow to draw. An agent writes the team as a program, made for the problem in front of it. Every agent it starts can do the same.
 
-What they read stays in the script, and only the answer returns to the conversation. Long work does not fill the context, and you do not pay to send every step again.
+A hundred steps can run inside one script, and only the answer comes back. The context stays clear, and your tokens go to the problem.
 
 [How scripts work](/guide/agents#scripts) · [Worldline, the runtime](/worldline)
 
