@@ -190,7 +190,7 @@ function buildExecutionsSections(input: unknown): ToolSection[] {
     if (sql !== undefined) sections.push(textSection('SQL:', sql));
   }
 
-  const viewRange = lineRangeOf(input.view_range);
+  const viewRange = lineRangeOf(input.range);
   if (viewRange.start !== undefined)
     sections.push(
       textSection(

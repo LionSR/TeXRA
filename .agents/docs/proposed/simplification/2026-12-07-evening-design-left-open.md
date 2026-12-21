@@ -99,15 +99,6 @@ belonged to another sweep that evening.
     a rejection a person gave with feedback. Decide whether the latest line
     should be the header preview and the stage's error the row's; then
     there is one reading of each and the second `toolCallTexts` goes.
-24. **A rejected candidate whose reason is gone.**
-    `HARNESS-line-range-one-field-name` in
-    `.agents/docs/refuted-candidates.json` keeps `view_range` because the
-    memory tool mirrored a provider's memory tool. That tool left with
-    file-based memory (#15163), and the entry still cites its file.
-    `view_range` survives only on the executions tool, beside `read_file`'s
-    `range`. The rename is still a model-facing change, so the entry wants
-    a fresh ruling, not a silent edit.
-
 ### Plugins, MCP and skills
 
 26. **An installed plugin's server name can be too long for the tool-name
