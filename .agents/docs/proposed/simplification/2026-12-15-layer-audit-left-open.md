@@ -324,21 +324,6 @@ renumbered.
 
 ### A decision first: coding agents and bound requests (2026-12-17)
 
-53. **A coding agent's launch is built in the terminal and in the windows,
-    and the windows drop its attachments.** `texra run --agent`
-    (`packages/cli/src/commands/run.ts`) writes the media paths into the
-    instruction. `prepareSurfaceLaunch`
-    (`packages/texra/src/controllers/session/surfaceLaunch.ts`) builds the
-    same `{ label, system: '', tools: [] }` config and puts the files in
-    `mediaFiles`, which a fresh external run never reads
-    (`packages/harness/src/agent/runtime/processRun.ts` sends
-    `config.instruction` alone); the composer still offers Attach. A
-    follow-up with attachments is told they are not passed. The two also
-    word an unknown agent differently. One launch function beside
-    `CODING_AGENTS`
-    (`packages/texra/src/tools/agentCli/externalAgents.ts`) for both.
-    Decision: paths in the instruction, the "not passed" note, or no Attach
-    for an agent launch.
 54. **A request's target is bound by hand beside `commandFromView`.** The
     owner (`packages/texra/src/shared/session/surface.ts`) binds a stop or
     a delete to the run the person saw. The terminal's root stop and
