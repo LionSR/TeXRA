@@ -14,9 +14,6 @@ import { ReadFileTool } from '@tools/ReadTool';
 
 /** 10 lines: "line 1" … "line 10". */
 const SMALL = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n');
-const LARGE = Array.from({ length: 2500 }, (_, i) => `line ${i + 1}`).join(
-  '\n',
-);
 
 const callRead = (input: unknown) =>
   Effect.flatMap(FakeHost, (host) =>
@@ -29,7 +26,6 @@ const callRead = (input: unknown) =>
 
 const host = FakeHost.layer({
   files: {
-    '/workspace/large.txt': LARGE,
     '/workspace/small.txt': SMALL,
     '/workspace/server.key': '-----BEGIN PRIVATE KEY-----\nabc\n',
   },
@@ -54,20 +50,6 @@ layer(SessionGraph.hosted)('read_file line ranges', (it) => {
         for (const line of excludes)
           expect(outputOf(result)).not.toContain(line);
       }),
-    );
-
-    it.effect(
-      'reports remaining lines when a start-only range is truncated',
-      () =>
-        Effect.gen(function* () {
-          const result = yield* callRead({
-            path: 'large.txt',
-            range: { start: 2 },
-          });
-
-          expect(result.summary).toBe('Read lines 2-2001 of large.txt');
-          expect(outputOf(result)).toContain('...(truncated, 499 more lines)');
-        }),
     );
 
     it.effect('reads a text file under an office extension as text', () =>

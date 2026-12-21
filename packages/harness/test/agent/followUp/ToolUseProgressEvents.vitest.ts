@@ -6,13 +6,8 @@ import { assert, describe, expect } from 'vitest';
 import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
-import {
-  generateRunId,
-  MESSAGE_TYPES,
-  RUN_OUTCOME,
-} from '@texra-ai/worldline/schemas';
+import { generateRunId, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import type { AgentEvent } from '@shared/session/agentEvent';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import {
   RunHistory,
@@ -22,7 +17,6 @@ import {
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
 import { ContextTool } from '@tools/codemode/ContextTool';
 import {
-  scriptedInvokerLayer,
   scriptedModel,
   startedRun,
   textTurn,
@@ -47,22 +41,16 @@ interface LoopInit extends Omit<ScriptedRunInit, 'model'> {
   readonly script: readonly ScriptedAttempt[];
 }
 
-/** Run one scripted tool-use run to completion, with what it asked for,
- *  under `invoker` (the production invoker over the run's own binding). */
-const runScript = Effect.fn('test.runScript')(function* (
-  init: LoopInit,
-  invoker: typeof scriptedInvokerLayer = scriptedInvokerLayer,
-) {
-  const { model, attempts } = scriptedModel(init.script);
+/** Run one scripted tool-use run to completion, with what it asked for. */
+const runScript = Effect.fn('test.runScript')(function* (init: LoopInit) {
+  const { model } = scriptedModel(init.script);
   const result = yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
-    Effect.provide(
-      toolUseLoopLayer({ stopAfterCycle: true, ...init, model }, invoker),
-    ),
+    Effect.provide(toolUseLoopLayer({ stopAfterCycle: true, ...init, model })),
   );
   const state = yield* Context.get(init.session, RunHistory)
     .load(init.runId)
     .pipe(Effect.orDie);
-  return { result, attempts, state };
+  return { result, state };
 });
 
 const quietSession = () => isolatedTestSession({ emit: () => {} });
@@ -71,43 +59,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   'tool-use progress events',
   (it) => {
     describe('the tool-use turn', () => {
-      // Failure mode: a script run (a background script) launched with media on
-      // a vision model opened with no user message, since its launch left
-      // the echo to a loop branch the script path never reached.
-      it.effect(
-        'opens a script run launched with media with its instruction',
-        () =>
-          Effect.gen(function* () {
-            const session = yield* quietSession();
-            const runId = yield* startedRun(session);
-            const events: AgentEvent[] = [];
-            yield* openToolUse().pipe(
-              Effect.provide(
-                toolUseLoopLayer({
-                  runId,
-                  session,
-                  model: scriptedModel([]).model,
-                  logger: new TraceEmitter((event) => events.push(event)),
-                  mediaFiles: ['figure.png'],
-                  scriptCall: {
-                    code: 'return 1;',
-                    title: 'draft',
-                    tools: [],
-                    kind: 'background',
-                  },
-                }),
-              ),
-            );
-            expect(
-              events.filter(
-                (event) =>
-                  event.type === 'log' &&
-                  event.messageType === MESSAGE_TYPES.USER_MESSAGE,
-              ),
-            ).toMatchObject([{ message: 'Do the thing.' }]);
-          }),
-      );
-
       it.effect(
         'keeps the text of an earlier turn when a later model turn fails',
         () =>

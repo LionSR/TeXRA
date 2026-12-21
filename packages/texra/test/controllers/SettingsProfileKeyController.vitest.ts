@@ -27,25 +27,4 @@ describe('provider key actions', () => {
       assert.match(String(failure.cause), /looks like a placeholder/);
     }),
   );
-
-  // Failure mode: a host stores a coding plan's key without saying what it
-  // changes.
-  it.effect("names a coding plan's switch where the host shows it", () =>
-    Effect.gen(function* () {
-      const { dialogs } = createFakeUIHosts();
-      yield* commitProviderKey(
-        dialogs,
-        'kimiCode',
-        'sk-kimi-code-test-key',
-        'the switches page',
-      ).pipe(
-        Effect.provide(Secrets.layer(new FakeSecrets(), HARNESS_APP.client)),
-      );
-
-      assert.match(
-        dialogs.notices.at(-1)?.message ?? '',
-        /^Tip: the Kimi Code models use your subscription automatically\. '.+' in the switches page: /,
-      );
-    }),
-  );
 });

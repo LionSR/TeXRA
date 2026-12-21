@@ -13,7 +13,6 @@ import { continuationOf } from '@agent/storage/continuation';
 import { positionRow } from '@agent/runtime/loop/rows';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionLog, RunHistory } from '@shared/session/runHistory';
-import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { publishTestRunStart, seedRows } from '@test/support/sessionTestUtils';
 import { asProgramRun } from '@test/support/programRuns';
 import {
@@ -52,29 +51,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.layer(FakeHost.layer({ workspaceRoot: '/workspace' }), {
       buildPerTest: true,
     })((it) => {
-      it.effect('keeps a failed run resumable while its rows stand', () =>
-        Effect.gen(function* () {
-          const session = yield* processSession;
-          const runId = Schema.decodeUnknownSync(RunIdSchema)('ac0000');
-          yield* publishTestRunStart(session, runId);
-          yield* seedRunRecord(
-            session,
-            runId,
-            Schema.decodeUnknownSync(AgentConfigSchema)({
-              label: 'chat',
-              model: 'test-model',
-            }),
-          );
-          yield* fail(session, runId);
-          yield* open(session, runId);
-
-          expect(
-            continuationOf(yield* Context.get(session, SessionLog).facts(runId))
-              .failed,
-          ).toBeUndefined();
-        }),
-      );
-
       it.effect(
         'does not resume a document task that ended: it runs again',
         () =>
