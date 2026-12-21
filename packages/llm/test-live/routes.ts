@@ -90,6 +90,7 @@ export const ROUTES = {
     // Stateless: Kimi takes no `store`, and fixes its own sampling.
     continuation: 'unsupported',
     model: 'moonshot/kimi-k3.1-pro@low',
+    route: { plans: ['kimi-code-subscription'] },
     endpoint: 'https://api.kimi.com/coding/v1',
   },
   kimiResponses: {
