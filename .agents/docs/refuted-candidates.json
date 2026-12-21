@@ -9350,6 +9350,25 @@
         }
       ],
       "reopenWhen": "A quota endpoint follows the user's custom endpoint, so the host is the route's and not the table's."
+    },
+    {
+      "id": "SERVER-cli-session-placement-through-gui-open",
+      "candidate": "the CLI's platform deciding where a project's session lives through `openProjectSession` instead of its own `serviceProjectState` / `serviceSession` / `openLocalSession` choice",
+      "why": "The two placements answer different questions. A GUI window's session is wholly the service's when it reached one and wholly local otherwise, with the window host, the file write and the banner that go with it (`GuiSession`). The CLI's platform keeps both: a headless command's `session` is the local one even when a service is linked, while the chat's `runSession` and the stored `history` are the service's; and it builds its roots over the config provider its startup read already opened, where `openProjectRoots` opens its own. One open for both would either move headless runs to the service or give windows a local session they must not open.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/openProjectSession.ts",
+          "symbol": "openProjectSession",
+          "signature": "export const openProjectSession = Effect.fn('openProjectSession')(function* ( roots: WorkspaceRoots, reached: Result.Result<ServiceLink, Error>, warn: Warn, ): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {…});"
+        },
+        {
+          "file": "packages/cli/src/runtime/platform/initPlatform.ts",
+          "symbol": "openCliPlatform",
+          "signature": "const openCliPlatform = Effect.fn('openCliPlatform')(function* ( context: CliPlatformContext, options: CliPlatformOptions, runtime: () => CliProcessRuntime, scope: Scope.Closeable, ): Effect.fn.Return<CliPlatformServices, Error, ProcessServices | Sessions> {…});"
+        }
+      ],
+      "reopenWhen": "A headless CLI command runs on the service whenever one is linked, as a window's runs do."
     }
   ]
 }

@@ -126,13 +126,6 @@ belonged to another sweep that evening.
     `requestOnService` on that raw client. A `Session` for the task's
     project would make them one path; it needs that project's roots in the
     CLI and changes the terminal UI.
-42. **Where a project's session lives is decided twice.**
-    `packages/texra/src/controllers/session/openProjectSession.ts` says it
-    decides this "once for every host", but the CLI's platform decides it
-    again (`packages/cli/src/runtime/platform/initPlatform.ts`:
-    `serviceProjectState` when linked, `serviceSession` or the local
-    open). The CLI holds an already-opened config provider where
-    `openProjectRoots` opens its own, which is what keeps them apart.
 43. **The project key rides the host snapshot beside the session key.**
     `ProjectDisplaySchema`
     (`packages/texra/src/shared/session/hostSnapshot.ts`) carries `key`,
