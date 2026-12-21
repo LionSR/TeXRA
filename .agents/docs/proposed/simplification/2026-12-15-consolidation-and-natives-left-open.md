@@ -161,18 +161,6 @@ and added the PATH spelling item.
     (`packages/cli/src/runtime/models/enabledModels.ts`) and the signed-in
     accounts (`packages/llm/src/oauth/SubscriptionOAuthCoordinator.ts`).
     Whether those stay in locale order is the remaining decision.
-19. **The PATH value of an environment with two spellings is read three
-    ways.** `toWindowsCommand`
-    (`packages/harness/src/utils/system/windowsCommandLine.ts`) looks a
-    command up on the first spelling it finds; `serverOwnPath`
-    (`packages/harness/src/common/plugins/mcpServers.ts`) and
-    `withExtendedPath` (`packages/harness/src/utils/system/platformPaths.ts`)
-    take the last, "the override the caller meant". They differ only for an
-    environment that holds both `Path` and `PATH`, which `machineGit`
-    (`packages/harness/src/utils/system/git.ts`) can pass on Windows. One
-    reader beside `isPathName` is three lines; which spelling a Windows
-    child itself reads when handed both has to be checked on Windows first.
-
 ## Checked and left
 
 ### Harness and llm
