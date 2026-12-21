@@ -211,10 +211,7 @@ export interface GuiWindowHost {
   /** The window's other projects, where it holds several: open a folder as
    *  one, and show one it has open. The welcome page offers the folders
    *  other agents' history names only on a host with them. */
-  readonly projects?: ProjectOpener & {
-    /** Open the shared setup conversation in the window's Bot project. */
-    readonly runSetup: HostVerb<void>;
-  };
+  readonly projects?: ProjectOpener;
   /** What the window's editor does for its project's runs, here or in the
    *  service. Announcing the files a service task wrote is the same on
    *  every host, so the window's opening adds it. */
@@ -415,9 +412,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       bridge.surfaceAction({ kind: 'selectNew' });
       return;
     }
-    const setup = entryAgent(SETUP_AGENT_NAME);
     const run = yield* runValidated({
-      ...(host.window.coordinate ? Bot.launch(setup) : setup),
+      ...entryAgent(SETUP_AGENT_NAME),
       model,
       inputFiles: [],
       contextFiles: [],
@@ -439,7 +435,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   }).pipe(
     setupLane.withPermitsIfAvailable(1),
     Effect.asVoid,
-    // Use this project's credentials even when another project requested setup.
+    // The editor's setup command runs this outside a request, whose layer
+    // would bring the project's `.env`.
     Effect.provide(env),
     Effect.catch((error) =>
       error instanceof Cancelled
@@ -743,11 +740,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             level: request.level,
           });
           return done;
-        case 'openKeyGuide':
-          yield* host.openExternal(
-            texraGuideUrl('installation', 'setting-up-api-keys'),
-          );
-          return done;
         case 'openInstallGuide':
           // Every dependency the banner lists installs from the one guide
           // page.
@@ -765,7 +757,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* setOnboardingDeclined(roots.globalState, true);
               return done;
             case 'runSetup':
-              yield* host.projects?.runSetup ?? runSetup;
+              yield* runSetup;
               return done;
             case 'skipSetup':
               yield* setFirstRunDone(roots.globalState);

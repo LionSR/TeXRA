@@ -118,7 +118,7 @@ export const HARNESS_APP: TestApp = Object.freeze({
   settings: settingsCatalog({
     namespace: 'texra',
     rows: [],
-    curatedModels: ['openai/gpt-6.1-sol', 'anthropic/claude-sonnet-5-5'],
+    curatedModels: ['openai/gpt-6.1-sol', 'anthropic/claude-sonnet-5-6'],
   }),
   client: Object.freeze({ name: 'Test app', id: 'test-app' }),
   plugins: () => harnessBuiltins,

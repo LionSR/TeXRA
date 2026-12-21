@@ -146,10 +146,7 @@ function close(turn: Assembly, { index, content }: Of<'close'>): Step {
     return fail(turn, 'changed an output item identity');
   slot.part = content === undefined ? part : content;
   slot.closed = true;
-  if (content !== undefined || part?.kind !== 'local-call') return Effect.void;
-  return Effect.asVoid(
-    parseInboundToolArguments(part.argumentsText, turn.options.provider),
-  );
+  return Effect.void;
 }
 
 function finish(turn: Assembly, event: Of<'finish'>): Step {
@@ -236,6 +233,14 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
   if (turn.id === undefined || turn.finish === undefined)
     return yield* fail(turn, 'ended without an identified terminal result');
   const content = yield* finishedContent(turn, turn.finish.snapshot);
+  // Read here, not at the close: a wire that names its stop reason after the
+  // call fails first with why the call was cut.
+  for (const part of content)
+    if (part.kind === 'local-call')
+      yield* parseInboundToolArguments(
+        part.argumentsText,
+        turn.options.provider,
+      );
   const calls = content.some((part) => part.kind === 'local-call');
   const reason = turn.finish.finishReason ?? (calls ? 'tool-calls' : 'stop');
   // A tool-call finish names calls, and a plain stop leaves none.

@@ -93,7 +93,6 @@ const PROFILE: ProviderKeyStatus[] = [
         key: 'texra.example.fastMode',
         label: 'Fast mode',
         description: 'Answer sooner at a higher price per token.',
-        warning: 'Billed at the priority rate.',
         link: { url: 'https://example.com/pricing', label: 'Pricing' },
         value: true,
       },

@@ -28,9 +28,3 @@ colours and borders outside `tui/ui/`, status colours not read from
    Checked 2026-12-19, still open: the title row drops key
    hints at narrow widths, so there the explanation is the only place
    `a` is stated.
-
-## Also open
-
-- **`/help`'s goal-mode sentence**
-  (`packages/cli/src/chat/tui/commands/helpText.ts`) states what the plan
-  card's `PLAN_GOAL_COPY.cliNotice` says, in other words.

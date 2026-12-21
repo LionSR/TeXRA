@@ -27,7 +27,7 @@ interactive session with `texra chat`, or run a single program with
 
 On a fresh install, the TeXRA panel opens on a **Welcome to TeXRA** page. It lists the model providers that are already usable (for example an API key in your environment) and offers two quick ways to connect one (other subscriptions connect from Settings):
 
-1. **Use your own API keys**: Open **Settings → Models → API keys** (gear icon at the top of the panel) and paste a provider key, or add keys to a project `.env` file.
+1. **Use your own API keys**: Open **Settings → Models → API keys** (in the **…** menu at the top of the panel) and paste a provider key, or add keys to a project `.env` file.
 2. **Use ChatGPT subscription**: Sign in under **Settings → Models → Subscriptions**.
 3. **Other provider subscriptions**: Connect Grok (xAI), Kimi Code, or the GLM Coding Plan from the same **Models** page.
 
@@ -54,7 +54,7 @@ Open the TeXRA panel from the TeXRA icon in the Secondary Side Bar, or run **TeX
 ### Choose a model and write the instruction
 
 Use the menu at the bottom of the instruction box to select a model (for example,
-**Sonnet 5.5**, ID `anthropic/claude-sonnet-5-5`). You do not select an agent:
+**Sonnet 5.6**, ID `anthropic/claude-sonnet-5-6`). You do not select an agent:
 a single assistant handles every task and delegates larger tasks to helper
 agents and [programs](./programs.md) as needed.
 

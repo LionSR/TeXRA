@@ -107,6 +107,20 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   gap: var(--wa-space-3xs);
   padding: var(--wa-space-xs) var(--wa-space-s) var(--wa-space-2xs);
 }
+/* One icon column and one text column down the rail: a project's mark, a
+   task's status and these rows' icons share them. */
+.shell-sidebar .btn-ghost.is-row:not(.is-row-content)::part(base) {
+  border-inline: 0;
+  padding-inline: 0 var(--wa-space-xs);
+}
+.shell-sidebar .btn-ghost.is-row:not(.is-row-content)::part(start) {
+  justify-content: center;
+  width: var(--height-control-compact);
+  margin: 0;
+}
+.shell-sidebar .btn-ghost.is-row:not(.is-row-content)::part(label) {
+  padding-inline-start: calc(var(--wa-space-2xs) + var(--wa-space-xs));
+}
 /* Search reads as a field: it opens the palette, where typing happens. */
 .shell-sidebar-search::part(base) {
   justify-content: flex-start;
@@ -114,9 +128,22 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   color: var(--color-text-secondary);
 }
 .shell-waiting {
-  margin-inline-start: var(--wa-space-s);
+  margin-inline-start: auto;
+}
+.shell-waiting::part(base) {
   color: var(--color-warning);
-  font-size: var(--font-size);
+}
+.shell-project-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--wa-space-xs);
+  min-width: 0;
+}
+/* A closed project still says how much of it is at work. */
+.shell-project-running {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 .shell-sidebar-scroll {
   min-height: 0;
@@ -133,7 +160,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   justify-content: space-between;
   min-height: var(--row-height);
   gap: var(--wa-space-xs);
-  padding-inline: var(--wa-space-xs) var(--wa-space-2xs);
+  padding-inline-end: var(--wa-space-2xs);
 }
 .shell-project-item {
   display: grid;

@@ -111,22 +111,24 @@ function isDesktopOnlyCommand(id: string): id is DesktopOnlyCommandId {
 }
 
 /** Every command the palette lists and the shortcuts reach, in palette
- *  order. The native menu places its items by hand. */
+ *  order: each category's commands stand together, since the palette heads
+ *  them by category and the arrow keys follow this order. The native menu
+ *  places its items by hand. */
 const DESKTOP_PALETTE_COMMANDS = [
-  DESKTOP_LOCAL_COMMANDS.SAVE_FILE,
-  DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-  DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT,
   'texra.showMainView',
-  DESKTOP_LOCAL_COMMANDS.SHOW_LOGS,
-  DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
   'texra.showDashboard',
-  DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR,
-  DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL,
   // One row per settings page that has a command, in nav order.
   'texra.showModels',
   'texra.showTools',
   'texra.showMemory',
   'texra.showGitSettings',
+  DESKTOP_LOCAL_COMMANDS.SHOW_LOGS,
+  DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
+  DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
+  DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT,
+  DESKTOP_LOCAL_COMMANDS.SAVE_FILE,
+  DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR,
+  DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL,
   DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS,
 ] as const satisfies readonly (DesktopLocalCommandId | CommandId)[];
 

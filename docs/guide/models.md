@@ -12,14 +12,14 @@ TeXRA connects directly to models from Anthropic, OpenAI, Google, DeepSeek, Moon
 
 <p class="hero-caption">The model picker: one entry per model, identified by its model reference, with a <code>T</code> badge on reasoning-capable models and a hover popover showing context window and per-1M token pricing.</p>
 
-**Model references.** A model is named `provider/id`, where `id` is the provider's own API model ID: `anthropic/claude-opus-5-5`, `openai/gpt-6.1-sol`. Wherever you type a model (`--model` or `.texra/config.json`), you can add:
+**Model references.** A model is named `provider/id`, where `id` is the provider's own API model ID: `anthropic/claude-opus-5-6`, `openai/gpt-6.1-sol`. Wherever you type a model (`--model` or `.texra/config.json`), you can add:
 
-- `@effort` to set the reasoning effort: `@low`, `@medium`, `@high`, `@xhigh`, or `@max` (for example `anthropic/claude-opus-5-5@high`); a few models, such as Muse Spark, also accept `@minimal`
+- `@effort` to set the reasoning effort: `@low`, `@medium`, `@high`, `@xhigh`, or `@max` (for example `anthropic/claude-opus-5-6@high`); a few models, such as Muse Spark, also accept `@minimal`
 - `@none` to turn thinking off, on models that allow it (for example `deepseek/deepseek-v4-pro@none`)
 - `+persistent` for GPT-6.3 Astra with a ChatGPT subscription or an OpenAI API key. Omit `@effort`.
 - `+pro` to run an OpenAI model in pro reasoning mode (for example `openai/gpt-6.1-sol+pro`)
 
-Thinking and non-thinking variants of a model share a single entry. Outside persistent mode, when no `@effort` suffix is given, TeXRA uses the last effort level selected for that model in the model picker, defaulting to **medium**. Effort levels are saved per model, so returning to a model restores its last-used level. If a model does not support the requested level, TeXRA uses the nearest supported level (rounding up on a tie, so `medium` on a model offering only `low`, `high`, and `max` runs at `high`) and records the adjustment in the run log. The CLI's `--model` flag and `texra models show` also accept a bare API ID or label when unambiguous (`claude-opus-5-5`, `Opus 5.5`, or `opus55`), whereas `.texra/config.json` requires the full `provider/id` reference.
+Thinking and non-thinking variants of a model share a single entry. Outside persistent mode, when no `@effort` suffix is given, TeXRA uses the last effort level selected for that model in the model picker, defaulting to **medium**. Effort levels are saved per model, so returning to a model restores its last-used level. If a model does not support the requested level, TeXRA uses the nearest supported level (rounding up on a tie, so `medium` on a model offering only `low`, `high`, and `max` runs at `high`) and records the adjustment in the run log. The CLI's `--model` flag and `texra models show` also accept a bare API ID or label when unambiguous (`claude-opus-5-6`, `Opus 5.6`, or `opus56`), whereas `.texra/config.json` requires the full `provider/id` reference.
 
 ## Anthropic models
 
@@ -27,20 +27,22 @@ Thinking and non-thinking variants of a model share a single entry. Outside pers
 | :---------------------------- | :----------------------------------------------- | :--- | :----- |
 | `anthropic/claude-fable-5-2`  | Newest flagship, 1M context, adaptive thinking   | $$$$ | Slow   |
 | `anthropic/claude-fable-5-1`  | Previous flagship, 1M context, adaptive thinking | $$$$ | Slow   |
-| `anthropic/claude-opus-5-5`   | Long-running agentic work                        | $$$  | Medium |
-| `anthropic/claude-sonnet-5-5` | General-purpose, always-on adaptive thinking     | $$$  | Medium |
+| `anthropic/claude-opus-5-6`   | Long-running agentic work                        | $$$  | Medium |
+| `anthropic/claude-sonnet-5-6` | General-purpose, always-on adaptive thinking     | $$$  | Medium |
+| `anthropic/claude-opus-5-5`   | Previous Opus; works with zero data retention    | $$$  | Medium |
+| `anthropic/claude-sonnet-5-5` | Previous Sonnet                                  | $$$  | Medium |
 | `anthropic/claude-haiku-5-5`  | Fast; `@none` for fastest responses              | $    | Fast   |
 
-Fable 5.2, Fable 5.1, Opus 5.5, and Sonnet 5.5 (and the older Opus 4.6 through Opus 5, Sonnet 4.6, and Sonnet 5) include the full 1M context window at standard pricing, with no opt-in or
+Fable 5.2, Fable 5.1, Opus 5.6, Sonnet 5.6, Opus 5.5, and Sonnet 5.5 (and the older Opus 4.6 through Opus 5, Sonnet 4.6, and Sonnet 5) include the full 1M context window at standard pricing, with no opt-in or
 beta header required. Haiku 5.5 (`anthropic/claude-haiku-5-5`) also has a 1M context window, billed at $0.10 / $0.50 per 1M tokens up to 100K input tokens ($0.50 / $2.50 above 100K), with adaptive thinking on by default and `@none` to turn thinking off. Haiku 4.5, Opus 4.5, and Sonnet 4.5 use a 200K context window.
 
 Claude Fable 5.2 (`anthropic/claude-fable-5-2`, $8 / $40 per 1M tokens) and Fable 5.1 (`anthropic/claude-fable-5-1`, $10 / $50) are Anthropic's most capable models. Thinking is always on (adaptive, with summarized reasoning), so they do not accept `@none`. Both support the full reasoning-effort range up to `@xhigh` and `@max`, and are eligible for context compaction in tool-use mode.
 
-Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) costs $2 / $10 per 1M tokens with a 1M context window. Thinking is always on (adaptive), so it does not accept `@none`. It supersedes Sonnet 5 (`anthropic/claude-sonnet-5`), which is now deprecated.
+Claude Sonnet 5.6 (`anthropic/claude-sonnet-5-6`) costs $2 / $10 per 1M tokens with a 1M context window, the same as Sonnet 5.5. Thinking is always on (adaptive), so neither accepts `@none`.
 
-Claude Opus 5.5 (`anthropic/claude-opus-5-5`) is built for long-running agentic coding and knowledge work at $4 / $20 per 1M tokens, below Opus 5. Like Fable, thinking is always on, and it accepts the full effort range up to `@max`.
+Claude Opus 5.6 (`anthropic/claude-opus-5-6`) is built for long-running agentic coding and knowledge work at $4 / $20 per 1M tokens, the same as Opus 5.5. Like Fable, thinking is always on, and it accepts the full effort range up to `@max`. Anthropic requires 30-day data retention for Opus 5.6: if your organization uses zero data retention, its requests are refused, so choose Opus 5.5 or Sonnet 5.6.
 
-TeXRA's reasoning-effort selector maps to Anthropic's effort levels automatically: select `anthropic/claude-opus-5-5` or `anthropic/claude-fable-5-2` with Extra High (`@xhigh`) or Max (`@max`) for complex agentic coding and long-horizon tasks. Opus 5.5 and Fable read dense charts, diagrams, and screenshots more precisely than earlier models. TeXRA downscales images above `texra.maxImageDimension` (default 2000px) before sending, so raise that setting to send higher-resolution figures.
+TeXRA's reasoning-effort selector maps to Anthropic's effort levels automatically: select `anthropic/claude-opus-5-6` or `anthropic/claude-fable-5-2` with Extra High (`@xhigh`) or Max (`@max`) for complex agentic coding and long-horizon tasks. Opus and Fable read dense charts, diagrams, and screenshots more precisely than earlier models. TeXRA downscales images above `texra.maxImageDimension` (default 2000px) before sending, so raise that setting to send higher-resolution figures.
 
 ## OpenAI models
 
@@ -194,7 +196,7 @@ and Google's own APIs).
 
 TeXRA stores provider API keys in `~/.texra/secrets/` (a directory readable only by your user account and shared across the extension, desktop app, and CLI) and does not write them to settings files.
 
-1.  **Open Settings**: Select the <wa-icon library="texra" name="settings-gear"></wa-icon> gear icon in the TeXRA panel header, or run **TeXRA: Open Settings** from the Command Palette.
+1.  **Open Settings**: Choose **Settings** from the **…** menu in the TeXRA panel header, or run **TeXRA: Open Settings** from the Command Palette.
 2.  **Go to the Models page**: Find Kimi Code and GLM under **Subscriptions → Coding plans**. The **API keys** list shows other providers with their current key status (`Key set`, `Env`, or `Not set`).
 3.  **Set the key**: Find your provider's row and select the <wa-icon library="texra" name="key"></wa-icon> **Set API key** button, then paste your key. If you don't have a key yet, select the <wa-icon library="texra" name="arrow-up-right-from-square"></wa-icon> button that opens the provider's API key page (for example **Open DeepSeek API key page**; its tooltip reads "Get API key from provider").
 

@@ -49,7 +49,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           runId,
           Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'review',
-            model: 'anthropic/claude-sonnet-5-5',
+            model: 'anthropic/claude-sonnet-5-6',
             instruction: 'Solve the problem.',
             workingDirectory: '/workspace',
           }),
@@ -92,7 +92,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         expect(trace.runId).toBe(runId);
         expect(record).toMatchObject({
           label: 'review',
-          model: 'anthropic/claude-sonnet-5-5',
+          model: 'anthropic/claude-sonnet-5-6',
         });
         // The creation row is authored, not copied: an exported file has no
         // producer, no siblings and no writable host.

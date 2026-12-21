@@ -176,7 +176,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
 
 export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
   function* (model: string, context: SlashCommandContext) {
-    // Typed text takes the spellings `--model` takes (`Opus 5.5`), before
+    // Typed text takes the spellings `--model` takes (`Opus 5.6`), before
     // the first run and after it; a name that is none of them goes on as
     // typed and is refused by name.
     const typed = model.trim();

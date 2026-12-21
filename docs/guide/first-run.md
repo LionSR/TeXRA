@@ -48,7 +48,7 @@ EOF
 1. Open the folder containing `draft.tex`.
 2. Select the TeXRA icon in the Secondary Side Bar.
 3. Pick
-   **Sonnet 5.5** (`anthropic/claude-sonnet-5-5`) from the **Model** menu (or any available model).
+   **Sonnet 5.6** (`anthropic/claude-sonnet-5-6`) from the **Model** menu (or any available model).
 4. Type an instruction that names the file:
    > Polish draft.tex: tighten the prose. Preserve all math and citations.
 5. Select **Start task** (the arrow button).

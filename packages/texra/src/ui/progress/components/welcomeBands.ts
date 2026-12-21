@@ -35,7 +35,7 @@ export const welcomeBandStyles = css`
   .band {
     display: grid;
     gap: var(--wa-space-2xs) var(--wa-space-xl);
-    padding-block: var(--wa-space-s);
+    padding-block: var(--wa-space-xs);
     border-bottom: var(--border-thin) solid var(--color-border);
   }
 
@@ -92,7 +92,16 @@ export const welcomeBandStyles = css`
   }
 
   .row-end {
+    display: flex;
     flex: none;
+    align-items: center;
+  }
+
+  /* A button without a fill ends on its label, as the statuses do. */
+  .row-end > .btn-ghost {
+    margin-inline-end: calc(
+      -1 * (var(--control-padding-inline) + var(--border-thin))
+    );
   }
 
   /* A row's buttons when it has several: under its text, in its column. */
@@ -160,7 +169,6 @@ export function renderProjectStarter(starter: {
   return html`${renderRow({
       lead: waIcon('file'),
       name: 'No LaTeX files yet',
-      detail: 'Bring a paper in from Overleaf or arXiv.',
       end:
         dismiss === undefined
           ? undefined

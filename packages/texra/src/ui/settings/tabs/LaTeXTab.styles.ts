@@ -11,7 +11,7 @@ export const latexTabStyles: CSSResult = css`
   }
 
   .dependency-card {
-    padding-block: var(--wa-space-s);
+    padding-block: var(--wa-space-xs);
     border-bottom: var(--border-thin) solid var(--border-hairline);
   }
 
@@ -93,15 +93,9 @@ export const latexTabStyles: CSSResult = css`
     flex-wrap: nowrap;
   }
 
-  .setting-config-key {
+  .setting-config {
     font-family: var(--wa-font-family-mono);
     ${detailTextDeclarations}
-    margin-bottom: var(--wa-space-2xs);
-  }
-
-  .setting-value {
-    font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-link);
+    overflow-wrap: anywhere;
   }
 `;

@@ -58,14 +58,16 @@ export function formatToolUseTemplate(
   }
   const { model } = row;
   const normalizedToolName = normalizeToolName(row.log.toolName.trim());
-  const body = () =>
+  const body = (said: string) =>
     renderToolSections(
       model,
       model.kind === 'bash' ||
         tools.terminalOutput.includes(normalizedToolName),
+      said,
     );
-  // The script stage already supplies the summary and disclosure.
-  if (isScriptCall(row)) return body();
+  // The script stage already supplies the summary and disclosure. Its line
+  // is cut to the width it has, so the body says everything.
+  if (isScriptCall(row)) return body('');
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';
   const look = toolRowLook(model);
@@ -119,15 +121,16 @@ export function formatToolUseTemplate(
       detail: headerPreview || undefined,
       extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
     }),
-    body,
-    // The script's source stays behind its title while its calls run.
-    open: model.kind !== 'script' && (running || model.isEdit),
+    body: () => body(headerPreview),
+    // The script's source stays behind its title while its calls run, and a
+    // failed edit's diff, which changed nothing, behind its error.
+    open:
+      model.kind !== 'script' && (running || (model.isEdit && !showAsError)),
     classes: {
       'tool-use-details': true,
       'activity-row': true,
       'tool-use-error': showAsError,
       'tone-danger': showAsError,
-      'tool-use-user-feedback': model.userInstruction !== undefined,
       'tool-use-in-progress': running,
       [`tone-${TOOL_STATUS.in_progress.tone}`]: running,
       'tool-use-interrupted': stopped,

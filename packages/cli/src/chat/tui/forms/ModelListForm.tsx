@@ -228,7 +228,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
       onHighlightChange={setHighlightedModel}
       description={
         props.selectable
-          ? 'Choose the model for future turns.'
+          ? undefined
           : 'Available models. Finish the active response before switching models.'
       }
       emptyClosesOnEnter

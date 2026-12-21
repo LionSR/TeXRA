@@ -6,8 +6,8 @@ CLI's settings; TeXRA does not contribute product settings to VS Code's Settings
 
 ## Open TeXRA settings
 
-- **VS Code extension:** select the gear (**Settings**) in the TeXRA panel
-  header, or run **TeXRA: Open Settings** from the Command Palette.
+- **VS Code extension:** choose **Settings** from the **…** menu in the TeXRA
+  panel header, or run **TeXRA: Open Settings** from the Command Palette.
 - **Desktop app:** open **Settings**.
 - **CLI:** run `texra config`, or enter `/config` during a chat.
 

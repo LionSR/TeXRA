@@ -135,8 +135,9 @@ export class SubscriptionSection extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           id: headingId,
           title: copy.subscriptionLabel,
-          description: copy.connect.description,
-          icon: 'circle-user',
+          // An account row names the plan once there is one.
+          description:
+            accounts.length > 0 ? undefined : copy.connect.description,
           actions: addAccount,
         })}
         ${
@@ -149,23 +150,15 @@ export class SubscriptionSection extends TexraSignalElement {
         }
         <div class="settings-section">
           <div class="accounts" aria-live="polite">
-            ${
-              accounts.length === 0
-                ? html`<div class="settings-row">
-                    <span class="settings-row-help"
-                      >${ACCOUNT_LIST.none(copy.label)}</span
-                    >
-                  </div>`
-                : accounts.map(
-                    (account) =>
-                      html`<subscription-account-row
-                        .provider=${provider.providerId}
-                        .account=${account}
-                        ?inUse=${account.signedIn && account.key === active}
-                        .usage=${usageByAccount.get(account.key)}
-                      ></subscription-account-row>`,
-                  )
-            }
+            ${accounts.map(
+              (account) =>
+                html`<subscription-account-row
+                  .provider=${provider.providerId}
+                  .account=${account}
+                  ?inUse=${account.signedIn && account.key === active}
+                  .usage=${usageByAccount.get(account.key)}
+                ></subscription-account-row>`,
+            )}
           </div>
           ${
             active === undefined

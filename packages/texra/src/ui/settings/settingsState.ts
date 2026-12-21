@@ -18,7 +18,8 @@
  * Declare writable signals with `trackedSignal()` rather than the bare
  * `signal()`: the registry records each default-value factory at its
  * declaration site, and that single list is what `resetSettingsState()`
- * replays. A signal declared any other way is silently left out of the reset.
+ * replays. A signal declared any other way is left out of the reset, as
+ * `selectedPanel` is on purpose.
  */
 
 import type { SettingRow } from '@texra-ai/worldline/schemas';
@@ -116,11 +117,10 @@ export function applySettingsSnapshot(
 /**
  * Opening panel when the host asks for the settings view without naming a tab:
  * General, where application preferences live. Model setup links target
- * Models explicitly.
+ * Models explicitly. The page on screen is no project's value, so a reset
+ * keeps it: a project switch under an open view leaves the reader in place.
  */
-export const selectedPanel = trackedSignal<SettingsTabPanelName>(
-  () => 'general',
-);
+export const selectedPanel = signal<SettingsTabPanelName>('general');
 
 /**
  * The sub-tab last shown on each page, kept while the view lives so returning

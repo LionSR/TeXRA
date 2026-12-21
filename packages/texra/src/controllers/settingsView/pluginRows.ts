@@ -23,8 +23,8 @@ import {
   ToolCatalog,
 } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
+import type { CliAgent } from '@texra/shared/pickerOptions';
 import type {
-  CliAgent,
   PluginRow,
   ToolCommandKind,
   ToolDashboardItem,
@@ -143,8 +143,9 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
 /**
  * The coding-agent CLIs found on this machine: the plugins that run an
  * external agent a new task can start (`codingAgent`), whose availability
- * probe found their CLI. What the Models page lists under its subscriptions,
- * with the probe's detail and whether the plugin is on.
+ * probe found their CLI. What the Models page lists under its subscriptions
+ * and the welcome page under its models, with the probe's detail and whether
+ * the plugin is on.
  */
 export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
   results: readonly ExternalToolCheckResult[],

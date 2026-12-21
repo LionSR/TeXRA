@@ -40,6 +40,7 @@ import {
   PlanQuotas,
   subscribeAppSignal,
   subscribeModelAccessChanges,
+  ToolAvailability,
   workspaceEnvironmentLayer,
 } from '@texra-ai/worldline/host';
 import {
@@ -80,6 +81,7 @@ import {
   readOnboardingFlags,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
+import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
 import {
@@ -192,6 +194,7 @@ interface Inputs {
    *  them (`ready`, whether a usable credential exists); undefined until a
    *  check answers. */
   readonly setup: HostSnapshot['setup'] | undefined;
+  readonly cliAgents: HostSnapshot['cliAgents'];
   readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
@@ -238,6 +241,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           : null,
       dismissed: new Set(),
       setup: undefined,
+      cliAgents: [],
       foundProjects: options.projects === undefined ? null : { status: 'idle' },
       flags: undefined,
     });
@@ -282,6 +286,19 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           ? Option.some({ ...current, ...patch })
           : Option.none(),
       );
+
+    // The session holds its folder's probe results; the CLIs follow them and
+    // the plugin switches.
+    const { results } = yield* ToolAvailability;
+    yield* Stream.merge(SubscriptionRef.changes(results), catalog.enabled).pipe(
+      Stream.runForEach(() =>
+        SubscriptionRef.get(results).pipe(
+          Effect.flatMap((held) => detectedAgentClis(held.get(root) ?? [])),
+          Effect.flatMap((cliAgents) => write({ cliAgents })),
+        ),
+      ),
+      Effect.forkScoped,
+    );
 
     /**
      * One producer: its read, then its write. Two reads of one producer in
@@ -593,6 +610,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               ...s.flags,
             }),
       setup: s.setup ?? uncheckedSetup,
+      cliAgents: s.cliAgents,
       foundProjects: s.foundProjects,
     });
 

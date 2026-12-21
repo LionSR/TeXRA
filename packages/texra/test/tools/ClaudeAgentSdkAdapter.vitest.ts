@@ -145,7 +145,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             const run = yield* session.start({
               externalAgent: 'claude_code',
               system: '',
-              model: 'anthropic/claude-sonnet-5-5',
+              model: 'anthropic/claude-sonnet-5-6',
               instruction: 'Read the project.',
             });
             expect(yield* run.result).toMatchObject({
@@ -229,7 +229,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             const run = yield* session.start({
               externalAgent: 'claude_code',
               system: '',
-              model: 'anthropic/claude-sonnet-5-5',
+              model: 'anthropic/claude-sonnet-5-6',
               instruction: 'Fix the proof.',
             });
             expect(yield* run.result).toMatchObject({ outcome: 'completed' });
@@ -333,7 +333,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
               const run = yield* session.start({
                 externalAgent: 'claude_code',
                 system: '',
-                model: 'anthropic/claude-sonnet-5-5',
+                model: 'anthropic/claude-sonnet-5-6',
                 instruction: 'Fix the proof.',
               });
               expect(yield* run.result).toMatchObject({ outcome: 'completed' });

@@ -74,6 +74,10 @@ export const messageMetaStyles = css`
   .assistant-message:last-child > .message-meta {
     opacity: var(--opacity-full);
   }
+  /* The first glyph, not its button, starts on the answer's text edge. */
+  .assistant-message > .message-meta {
+    margin-inline-start: calc(-1 * var(--wa-space-2xs));
+  }
   .message-meta > .message-timestamp {
     margin-inline: var(--wa-space-2xs);
   }

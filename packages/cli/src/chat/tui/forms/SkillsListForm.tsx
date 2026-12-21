@@ -70,17 +70,9 @@ export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
           }),
         },
         detail: skillIssueSummaryDetail(result),
-        compactDetail: (
-          <>
-            <Text dimColor wrap="truncate-end">
-              Select a skill to activate.
-            </Text>
-            {skillIssueSummaryDetail(result)}
-          </>
-        ),
+        compactDetail: skillIssueSummaryDetail(result),
       })}
       availableRows={props.availableRows}
-      description="Select a skill to activate it."
       emptyMessage="No skills yet. Add one under .texra/skills in this project or in your home directory, then reopen /skills."
       action="activate"
       onSelect={(skill) => props.onSelect(skill.name)}

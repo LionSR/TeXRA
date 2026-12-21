@@ -107,7 +107,7 @@ const program = Effect.gen(function* () {
     system: 'You review LaTeX abstracts for concision.',
     tools: ['read_file'],
     instruction: 'Check the abstract length.',
-    model: 'anthropic/claude-sonnet-5-5',
+    model: 'anthropic/claude-sonnet-5-6',
   });
   // The events end when the run does; `responseText` keeps the answer's
   // text and drops the model's thinking and tool output.

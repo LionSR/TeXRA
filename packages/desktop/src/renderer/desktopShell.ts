@@ -74,6 +74,8 @@ interface ShellSidebarCallbacks {
   onNewTask(): void;
   onBot(): void;
   onBotHistory(): void;
+  /** Show the next task waiting for the person, in any project. */
+  onNextRequest(): void;
   onOpenCommands(): void;
   onOpenFolder(): void;
   onOpenRecent(root: string): void;
@@ -160,6 +162,7 @@ function projectSection(
   const idBase = `shell-project-${encodeURIComponent(key)}`;
   const collapsed = model.shell.collapsed.includes(key);
   const hasTasks = project.view.order.length > 0;
+  const { running } = project.view.rollup;
   const menuItems: readonly ActionMenuItem[] = [
     {
       icon: ACTION_ICON.add,
@@ -196,7 +199,15 @@ function projectSection(
         kind: 'ghost',
         className: 'shell-project-row is-row is-row-content',
         // prettier-ignore
-        text: html`<span class="shell-project-name truncate">${name}</span>`,
+        text: html`<span class="shell-project-label"
+          ><span class="shell-project-name truncate">${name}</span>${
+            collapsed && running
+              ? html`<span class="shell-project-running"
+                  >${running} running</span
+                >`
+              : nothing
+          }</span
+        >`,
         tooltip: root,
         current: active,
         onClick: () => callbacks.onSelectProject(key),
@@ -239,7 +250,8 @@ export function shellSidebarTemplate(
   const { projects } = model;
   const bot = projects.find(({ display }) => display.bot);
   const folders = projects.filter(({ display }) => !display.bot);
-  const waiting = folders.reduce(
+  // Bot's requests count too, as they do on the dock badge.
+  const waiting = projects.reduce(
     (sum, project) => sum + project.view.requests.length,
     0,
   );
@@ -329,7 +341,18 @@ export function shellSidebarTemplate(
         <section class="shell-sidebar-section" aria-label="Open projects">
           <div class="shell-sidebar-section-heading">
             <span class="overline">Projects</span>
-            ${waiting ? html`<span class="shell-waiting">${waiting} waiting</span>` : nothing}
+            ${
+              waiting
+                ? renderLabeledActionButton({
+                    id: 'shellWaiting',
+                    text: `${waiting} waiting`,
+                    tooltip: 'Show the next task waiting for input',
+                    kind: 'ghost',
+                    className: 'shell-waiting is-compact',
+                    onClick: callbacks.onNextRequest,
+                  })
+                : nothing
+            }
             ${renderIconActionButton({
               id: 'shellProjectAdd',
               icon: ACTION_ICON.add,

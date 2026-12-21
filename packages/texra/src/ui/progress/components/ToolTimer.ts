@@ -34,7 +34,7 @@ export class ToolTimer extends LitElement {
   /** Start timestamp in milliseconds (Date.now() epoch). */
   @property({ attribute: false }) startTime = 0;
 
-  /** Timeout limit in milliseconds. When set, displayed as "elapsed / limit". */
+  /** Timeout limit in milliseconds. When set, displayed as "elapsed of limit". */
   @property({ attribute: false }) timeoutMs = 0;
 
   private readonly _ticker = new TickerController(this, 1000);
@@ -46,10 +46,12 @@ export class ToolTimer extends LitElement {
   override render(): TemplateResult | typeof nothing {
     if (this.startTime <= 0) return nothing;
     const elapsed = formatCompactDuration(this._ticker.now - this.startTime);
-    const limit =
-      this.timeoutMs > 0 ? formatCompactDuration(this.timeoutMs) : null;
+    const text =
+      this.timeoutMs > 0
+        ? `${elapsed} of ${formatCompactDuration(this.timeoutMs)}`
+        : elapsed;
     // prettier-ignore
-    return html`<span class="timer" role="timer" aria-live="off" aria-label=${`Elapsed time: ${elapsed}${limit === null ? '' : ` of ${limit}`}`} dir="ltr">${elapsed}${limit === null ? nothing : ` / ${limit}`}</span>`;
+    return html`<span class="timer" role="timer" aria-live="off" aria-label=${`Elapsed time: ${text}`} dir="ltr">${text}</span>`;
   }
 }
 

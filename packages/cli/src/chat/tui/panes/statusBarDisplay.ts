@@ -522,8 +522,7 @@ export function buildStatusBarDisplay(
       ? undefined
       : formatCompactDuration(now - startedAt);
 
-  // No run yet: the root keeps its status slot.
-  const statusLabel = run ? runStatus(run).word : '-';
+  const statusLabel = run === undefined ? undefined : runStatus(run).word;
   const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
 
   // Everything the displayed run started, directly or below, by kind, and
@@ -545,7 +544,13 @@ export function buildStatusBarDisplay(
       // still alive. Keep that liveness compact so the notice remains the
       // focal text.
       notice === undefined
-        ? { text: `${spinPrefix}${statusLabel}`, dim: true, slot: 'chrome' }
+        ? statusLabel === undefined
+          ? undefined
+          : {
+              text: `${spinPrefix}${statusLabel}`,
+              dim: true,
+              slot: 'chrome',
+            }
         : active
           ? {
               text: `${spinPrefix}${statusLabel}${elapsed === undefined ? '' : ` ${elapsed}`}`,

@@ -79,8 +79,8 @@ export function cliModelItemDescription(
   if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
   const choice = reasoning ?? model.reasoning;
   const status = joinFacts([
-    `api: ${cliModelStatus(model)}`,
-    choice && `reasoning setting: ${choice}`,
+    cliModelStatus(model),
+    choice && `reasoning: ${choice}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
 }

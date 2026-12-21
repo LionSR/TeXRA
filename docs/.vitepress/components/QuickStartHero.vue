@@ -44,7 +44,7 @@ import MockupFrame from './MockupFrame.vue';
               ><wa-icon library="texra" name="robot"></wa-icon
             ></span>
             <div class="select">
-              <span class="s-val">Sonnet 5.5</span>
+              <span class="s-val">Sonnet 5.6</span>
               <wa-icon
                 class="s-caret"
                 library="texra"

@@ -166,7 +166,7 @@ function findListed(
 
 /**
  * The verdict `texra models show` describes: the listed model a CLI
- * spelling names (`grok-4.7`, `Opus 5.5`), else the catalog model it names
+ * spelling names (`grok-4.7`, `Opus 5.6`), else the catalog model it names
  * that the picker does not list, read on its own.
  */
 const readShownVerdict = Effect.fn('readShownVerdict')(function* (

@@ -322,8 +322,7 @@ export class PluginCard extends TexraElement {
     let disabled = false;
     let onChange: (on: boolean) => void;
     if (row.kind === 'texra') {
-      if (row.item.switch === 'always-on')
-        return html`<p class="plugin-line">Always available to agents</p>`;
+      if (row.item.switch === 'always-on') return nothing;
       const { id } = row.item;
       checked = row.item.switch === 'on';
       onChange = (enabled) =>
@@ -397,9 +396,14 @@ export class PluginCard extends TexraElement {
           </h3>
         </div>
         <div class="plugin-summary">
-          <p class="plugin-line">
-            ${joinFacts([pluginRowSummary(row), trust])}
-          </p>
+          ${
+            // The tools a TeXRA plugin adds are listed below.
+            row.kind === 'texra'
+              ? nothing
+              : html`<p class="plugin-line">
+                  ${joinFacts([pluginRowSummary(row), trust])}
+                </p>`
+          }
           ${
             problem
               ? renderStatusBadge({
