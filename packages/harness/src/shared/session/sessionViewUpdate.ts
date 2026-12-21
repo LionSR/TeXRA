@@ -770,8 +770,9 @@ function placeRuns(u: Update): void {
 // ---------------------------------------------------------------------------
 
 const NOT_ACTIVATED: LoopStanding = { position: 'ready', outcome: null };
-const CREATED: RunStanding = { kind: 'created' };
-const INTERRUPTED: RunStanding = { kind: 'interrupted' };
+// Shared by every run view the updater publishes, so frozen.
+const CREATED: RunStanding = Object.freeze({ kind: 'created' });
+const INTERRUPTED: RunStanding = Object.freeze({ kind: 'interrupted' });
 
 /** Where the run stands, from where its rows leave its loop and whether
  *  the process holds it (`asking` while it asks for a decision, absent
