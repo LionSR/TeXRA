@@ -9313,6 +9313,24 @@
         }
       ],
       "reopenWhen": "A protocol's controls check stops covering the tool choice."
+    },
+    {
+      "id": "LLM-one-rule-for-a-missing-total",
+      "candidate": "one rule for a missing usage total across the codecs: Google and Responses deriving it from input and output as Anthropic does, or Anthropic leaving it null",
+      "why": "The codecs already follow one rule: a total the wire states is read, and an unknown count stays null (`TurnUsageSchema`). Anthropic's wire states no total at all, so its total is the sum of the parts that protocol defines; Google's and Responses' state one, and a reply without it is a reply whose total is unknown. Summing there would invent a count, and `turnCost` reads the stated Responses total to tell whether xAI billed reasoning on top of the output, which a derived total would answer wrongly.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "TurnUsageSchema",
+          "signature": "export const TurnUsageSchema = Schema.Struct({ inputTokens: Schema.NullOr(CountSchema), outputTokens: Schema.NullOr(CountSchema), totalTokens: Schema.NullOr(CountSchema), … });"
+        },
+        {
+          "file": "packages/llm/src/models/turnCost.ts",
+          "symbol": "turnCost",
+          "signature": "usage.totalTokens === inputTokens + (usage.outputTokens ?? 0) + usage.reasoningTokens"
+        }
+      ]
     }
   ]
 }

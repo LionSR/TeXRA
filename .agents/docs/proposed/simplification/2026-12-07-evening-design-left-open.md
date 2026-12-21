@@ -101,13 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-35. **A missing total is derived on one protocol only.** Anthropic sums
-    input and output into `totalTokens`
-    (`packages/llm/src/api/anthropicMessages.ts`); Google and Responses
-    keep a missing total as `null`
-    (`packages/llm/src/api/googleInteractions.ts`,
-    `packages/llm/src/api/openaiResponsesCodec.ts`). One rule would change
-    what a Zhipu or Google turn's usage decodes to, so it needs a decision.
 36. **"A plan route bills nothing" is decided twice.** `routeConfig` zeroes
     a plan route's prices and tiers (`zeroCostAccessOverrides`,
     `packages/llm/src/models/modelRoute.ts`), and `turnCost` returns 0 for
