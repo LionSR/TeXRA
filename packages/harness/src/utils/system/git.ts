@@ -65,35 +65,16 @@ function gitOutput(
   );
 }
 
-/** The trimmed stdout of a successful, non-empty `git` read, or null. */
-const gitValue = (cwd: string, ...args: readonly string[]) =>
-  Effect.map(gitOutput(cwd, ...args), (value) => (value === '' ? null : value));
-
 /** The repository name, which can differ from the checkout folder. Only
  * return the last path component. The remote URL may contain credentials. */
 export const gitRepositoryName = (cwd: string) =>
   Effect.map(
-    gitValue(cwd, 'remote', 'get-url', 'origin'),
+    gitOutput(cwd, 'remote', 'get-url', 'origin'),
     (url) =>
       url
         ?.split(/[?#]/u, 1)[0]
         .match(/\/([\p{L}\p{N}_.-]+?)(?:\.git)?\/?$/u)?.[1] ?? null,
   );
-
-/**
- * Whether `cwd` is inside a git work tree. A bare repository and the inside
- * of `.git` are not: nothing there can be checked out or written to.
- * `undefined` means "no folder", which is not a repository.
- */
-export function isGitRepository(
-  cwd: string | undefined,
-): Effect.Effect<boolean, never, ChildProcessSpawner> {
-  if (!cwd) return Effect.succeed(false);
-  return Effect.map(
-    gitValue(cwd, 'rev-parse', '--is-inside-work-tree'),
-    (value) => value === 'true',
-  );
-}
 
 /**
  * The absolute git directory and top level of the checkout holding `cwd`, or
@@ -127,23 +108,28 @@ export const gitDirAndTopLevel = Effect.fn('git.gitDirAndTopLevel')(function* (
   return null;
 });
 
-/** The checked-out branch, or null when HEAD is detached or unreadable. */
-export function currentBranch(
+/**
+ * The checked-out branch (null when HEAD is detached) and whether the work
+ * tree has changes `git status` reports, read by one command. Null when `cwd`
+ * is in no work tree or git could not say.
+ */
+export function workTreeStatus(
   cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
+): Effect.Effect<
+  { readonly branch: string | null; readonly dirty: boolean } | null,
+  never,
+  ChildProcessSpawner
+> {
   return Effect.map(
-    gitValue(cwd, 'rev-parse', '--abbrev-ref', 'HEAD'),
-    (branch) => (branch === 'HEAD' ? null : branch),
-  );
-}
-
-/** Whether the work tree has changes `git status` reports, or null when git
- *  could not say. */
-export function workTreeDirty(
-  cwd: string,
-): Effect.Effect<boolean | null, never, ChildProcessSpawner> {
-  return Effect.map(gitOutput(cwd, 'status', '--porcelain'), (value) =>
-    value === null ? null : value !== '',
+    gitOutput(cwd, 'status', '--porcelain=v2', '--branch'),
+    (output) => {
+      if (output === null) return null;
+      const head = /^# branch\.head (.+)$/m.exec(output)?.[1];
+      return {
+        branch: head === undefined || head === '(detached)' ? null : head,
+        dirty: /^[^#]/m.test(output),
+      };
+    },
   );
 }
 
