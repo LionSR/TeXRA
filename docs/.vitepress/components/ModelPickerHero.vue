@@ -3,7 +3,7 @@
 // current value, an open list of monospace model references, and a tooltip/popover
 // anchored to the hovered row that renders the context-window + cost estimate
 // the prose promises on hover. It is a figure (statically open), so it stays
-// inline-flowed and inherits the --mk-* scope — mirrors DropdownMenu styling.
+// inline-flowed and inherits the --mk-* scope.
 import StatusPill from './StatusPill.vue';
 
 const items = [

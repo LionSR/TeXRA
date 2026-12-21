@@ -2,17 +2,12 @@
 import { ref } from 'vue';
 import { withBase } from 'vitepress';
 import { DESKTOP_RELEASE } from '../downloads.js';
-import MockupFrame from './MockupFrame.vue';
-import MockupSidebar from './MockupSidebar.vue';
-import MockupResult from './MockupResult.vue';
+import TaskHero from './TaskHero.vue';
 
-// Which file the editor pane shows; shared with both mockup children so the
-// sidebar's tool-use rows and the editor tabs stay in sync.
-const view = ref('diff');
 const installOpen = ref(false);
 const copied = ref(false);
 
-const CLI = 'npm install -g @texra-ai/cli';
+const CLI = 'npm install -g @texra-ai/cli@preview';
 
 // Editors all resolve to their respective marketplaces; Cursor, Windsurf and
 // other VS Code forks install TeXRA from Open VSX.
@@ -52,17 +47,14 @@ async function copyCli() {
 
 <template>
   <div class="lh">
-    <p class="lh-eyebrow">Open-source multi-agent AI for theorists</p>
     <h1 class="lh-headline">
-      Derive, verify,<br />
-      and write in one workspace.
+      An AI theorist for<br />
+      the problem you care about.
     </h1>
     <p class="lh-tagline">
-      Describe a task to the assistant: it searches academic databases, runs
-      Wolfram computations, verifies proofs in Lean&nbsp;4, delegates large jobs
-      to helper agents and programs, and returns every edit as a diff for your
-      approval. Open source under Apache&nbsp;2.0 as a desktop app, for
-      VS&nbsp;Code and compatible editors, and in the terminal.
+      TeXRA works through derivations, checks them in Wolfram and Lean&nbsp;4,
+      and edits your paper. Open source, on your desktop, in your editor and in
+      the terminal.
     </p>
 
     <div class="lh-actions" @keydown.esc="installOpen = false">
@@ -111,39 +103,14 @@ async function copyCli() {
           </a>
         </div>
       </div>
-      <a class="lh-btn lh-btn-alt" :href="withBase('/guide/quick-start')"
-        >Quick start</a
-      >
     </div>
 
-    <div class="lh-download-meta">
-      <span class="lh-download-spec">
-        v{{ DESKTOP_RELEASE.version }} · {{ DESKTOP_RELEASE.macDmg.note }} ({{
-          DESKTOP_RELEASE.macDmg.size
-        }})
-      </span>
-      <span class="lh-download-links">
-        <a :href="DESKTOP_RELEASE.linuxAppImage.href">{{
-          DESKTOP_RELEASE.linuxAppImage.label
-        }}</a>
-        <span aria-hidden="true">·</span>
-        <a :href="DESKTOP_RELEASE.linuxDeb.href">{{
-          DESKTOP_RELEASE.linuxDeb.label
-        }}</a>
-        <span aria-hidden="true">·</span>
-        <a :href="DESKTOP_RELEASE.macZip.href">{{
-          DESKTOP_RELEASE.macZip.label
-        }}</a>
-        <span aria-hidden="true">·</span>
-        <a :href="withBase('/guide/desktop')">All downloads</a>
-      </span>
-    </div>
+    <p class="lh-download-meta">
+      v{{ DESKTOP_RELEASE.version }} · {{ DESKTOP_RELEASE.macDmg.note }} ·
+      <a :href="withBase('/guide/desktop')">Linux and other downloads</a>
+    </p>
 
-    <!-- CLI install, kept prominent -->
     <div class="lh-cli">
-      <span class="lh-cli-label"
-        >or install the CLI to run from a terminal</span
-      >
       <div class="lh-cli-pill">
         <code><span class="lh-cli-dollar">$</span> {{ CLI }}</code>
         <button type="button" class="lh-copy" @click="copyCli">
@@ -158,15 +125,8 @@ async function copyCli() {
       @click="installOpen = false"
     ></div>
 
-    <!-- Product slice: a real TeXRA run, not a marketing illustration -->
-    <MockupFrame
-      title="spectral-gap — texra-paper"
-      aria-label="TeXRA running a delegated research task in VS Code"
-    >
-      <!-- Left: TeXRA sidebar (Progress tab). Right: the resulting files. -->
-      <MockupSidebar v-model:view="view" />
-      <MockupResult v-model:view="view" />
-    </MockupFrame>
+    <TaskHero />
+    <p class="lh-caption">The desktop app on a sample problem.</p>
   </div>
 </template>
 
@@ -178,18 +138,11 @@ async function copyCli() {
   text-align: center;
   position: relative;
 }
-.lh-eyebrow {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--vp-c-brand-1);
-  margin: 0 0 1rem;
-}
 .lh-headline {
   font-size: clamp(2.1rem, 5.4vw, 3.6rem);
   line-height: 1.07;
-  font-weight: 800;
+  font-weight: 700;
+  text-wrap: balance;
   letter-spacing: -0.02em;
   color: var(--vp-c-text-1);
   margin: 0 auto 1.25rem;
@@ -203,7 +156,7 @@ async function copyCli() {
   color: var(--vp-c-text-2);
 }
 
-/* ---- Actions: Get started + editor dropdown ---- */
+/* ---- Actions: download + editor dropdown ---- */
 .lh-actions {
   display: flex;
   gap: 0.75rem;
@@ -254,35 +207,22 @@ async function copyCli() {
   opacity: 0.85;
 }
 .lh-download-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  margin-bottom: 1.25rem;
+  margin: 0 0 1.25rem;
   font-size: 0.82rem;
-  color: var(--vp-c-text-3);
-}
-.lh-download-spec {
   color: var(--vp-c-text-2);
 }
-.lh-download-links {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+.lh-download-meta a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.lh-download-links a {
-  color: var(--vp-c-text-2);
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-  transition:
-    color var(--tx-dur-fast) var(--tx-ease),
-    border-color var(--tx-dur-fast) var(--tx-ease);
-}
-.lh-download-links a:hover {
+.lh-download-meta a:hover {
   color: var(--vp-c-brand-1);
-  border-bottom-color: var(--vp-c-brand-1);
+}
+.lh-caption {
+  margin: 0.85rem 0 0;
+  font-size: 0.82rem;
+  color: var(--vp-c-text-2);
 }
 .lh-btn-alt {
   background: var(--vp-c-bg-soft);
@@ -352,12 +292,6 @@ async function copyCli() {
 .lh-cli {
   margin-bottom: 3rem;
 }
-.lh-cli-label {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--vp-c-text-3);
-  margin-bottom: 0.5rem;
-}
 .lh-cli-pill {
   display: inline-flex;
   align-items: center;
@@ -410,6 +344,9 @@ async function copyCli() {
 @media (max-width: 760px) {
   .lh {
     padding-top: 2.5rem;
+  }
+  .lh-cli-pill code {
+    font-size: 0.75rem;
   }
 }
 </style>

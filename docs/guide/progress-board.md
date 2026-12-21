@@ -1,6 +1,5 @@
 <script setup>
 import StatusDotLegend from '../.vitepress/components/StatusDotLegend.vue';
-import ProgressLogHero from '../.vitepress/components/ProgressLogHero.vue';
 import CliHistoryHero from '../.vitepress/components/CliHistoryHero.vue';
 </script>
 
@@ -28,9 +27,9 @@ The Tasks view shares the **TeXRA view** with the New task screen. Select the Te
 - **Manual**: Run **TeXRA: Show Tasks** (`Ctrl+Alt+P` / `Cmd+Option+P`).
 - **Editor tab**: Run **TeXRA: Open Tasks in Editor**, or pick **Open Tasks in Editor** from the panel's **⋯** menu.
 
-<GuideIntroHero />
+<TaskHero />
 
-<p class="hero-caption">The Tasks view: header and live log on the left, output files on the right.</p>
+<p class="hero-caption">A task in the desktop app: the conversation in the middle, its files on the right.</p>
 
 ## Layout overview
 
@@ -119,9 +118,5 @@ This scrollable area displays the detailed, timestamped logs for the selected ag
 - **Log levels**: Each line displays an icon indicating its severity. Debug-level diagnostics go to the TeXRA output log, not the transcript.
 - **Agent thinking**: Model reasoning appears in shaded **Thinking** blocks, showing intermediate reasoning steps.
 - **Errors**: Errors are highlighted with diagnostic messages where available.
-
-<ProgressLogHero />
-
-<p class="hero-caption">The log: each row is color-keyed by severity (green for info/success, yellow for warnings, red for errors), with expandable nested detail and per-task IDs.</p>
 
 The log content is the main source for diagnosing problems and seeing how TeXRA and the models process your requests. See the [troubleshooting guide](./troubleshooting.md) for more on using logs.

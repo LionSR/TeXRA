@@ -1,5 +1,7 @@
 // Default theme
+import { onMounted } from 'vue';
 import DefaultTheme from 'vitepress/theme';
+import { loadLatestDesktopRelease } from '../downloads.js';
 
 // Web Awesome: load the default theme tokens FIRST (it wraps its tokens in
 // `@layer wa-theme`, so any unlayered overrides in our own CSS below always
@@ -8,26 +10,22 @@ import '@awesome.me/webawesome/dist/styles/themes/default.css';
 import './custom.css';
 import './mockup.css';
 
-import LaunchPage from '../components/LaunchPage.vue';
 import LandingHero from '../components/LandingHero.vue';
-import GuideIntroHero from '../components/GuideIntroHero.vue';
+import TaskHero from '../components/TaskHero.vue';
 import QuickStartHero from '../components/QuickStartHero.vue';
-import LatexDiffHero from '../components/LatexDiffHero.vue';
 import FileSelectHero from '../components/FileSelectHero.vue';
 import ApiKeysHero from '../components/ApiKeysHero.vue';
 
 // Frameless mock-UI system: a focused panel primitive + consolidated building
 // blocks, so a page can show ONE component without the full VS Code window.
-// (MockupPanel and MockSwitch are not registered here: every consumer is a
+// (MockupPanel is not registered here: every consumer is a
 // sibling .vue component that imports them locally, none is used directly
 // from markdown, so global registration would be dead weight.)
 import MockCard from '../components/MockCard.vue';
 import TermWindow from '../components/TermWindow.vue';
 import StatusPill from '../components/StatusPill.vue';
-import AgentClasses from '../components/AgentClasses.vue';
 import ToolCallPanel from '../components/ToolCallPanel.vue';
 import FeatureCards from '../components/FeatureCards.vue';
-import DropdownMenu from '../components/DropdownMenu.vue';
 import FlowSteps from '../components/FlowSteps.vue';
 
 let waRegistered = false;
@@ -77,15 +75,17 @@ function syncWaColorScheme() {
 
 export default {
   ...DefaultTheme,
+  // After hydration, so the first client render matches the built page.
+  setup() {
+    onMounted(loadLatestDesktopRelease);
+  },
   enhanceApp({ app }) {
     // Note: `isCustomElement: tag => tag.startsWith('wa-')` is configured
     // at build time in `docs/.vitepress/config.js` under
     // `vite.vue.template.compilerOptions` so SSR also recognises wa-* tags.
-    app.component('LaunchPage', LaunchPage);
     app.component('LandingHero', LandingHero);
-    app.component('GuideIntroHero', GuideIntroHero);
+    app.component('TaskHero', TaskHero);
     app.component('QuickStartHero', QuickStartHero);
-    app.component('LatexDiffHero', LatexDiffHero);
     app.component('FileSelectHero', FileSelectHero);
     app.component('ApiKeysHero', ApiKeysHero);
 
@@ -93,10 +93,8 @@ export default {
     app.component('MockCard', MockCard);
     app.component('TermWindow', TermWindow);
     app.component('StatusPill', StatusPill);
-    app.component('AgentClasses', AgentClasses);
     app.component('ToolCallPanel', ToolCallPanel);
     app.component('FeatureCards', FeatureCards);
-    app.component('DropdownMenu', DropdownMenu);
     app.component('FlowSteps', FlowSteps);
 
     // Side-effects (client only): load WA components + register the texra icon

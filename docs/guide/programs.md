@@ -1,7 +1,3 @@
-<script setup>
-import AgentModeShapes from '../.vitepress/components/AgentModeShapes.vue';
-</script>
-
 # The assistant and programs
 
 TeXRA uses a single assistant for all tasks. To start a task, open the TeXRA
@@ -22,10 +18,6 @@ take one of two approaches:
   [Multi-agent workflows](./multi-agent-workflows.md).
 
 You can also run any program directly by name from the terminal.
-
-<AgentModeShapes />
-
-<p class="hero-caption">In a chat, the assistant iterates over messages and tool calls until the task finishes. A program runs a helper agent and verifies its output programmatically.</p>
 
 ## Starting a program
 

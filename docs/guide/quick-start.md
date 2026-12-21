@@ -85,9 +85,9 @@ change the file list first.
 
 Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>). The Tasks view opens in the TeXRA panel and streams progress live. See the [Tasks view guide](./progress-board.md) for details.
 
-<GuideIntroHero />
+<TaskHero />
 
-<p class="hero-caption">The Tasks view streams progress live (helper agents and tool calls).</p>
+<p class="hero-caption">A running task, shown in the desktop app. The Tasks view in VS Code shows the same conversation and tool calls.</p>
 
 ### Review results
 

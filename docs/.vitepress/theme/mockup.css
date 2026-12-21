@@ -21,7 +21,7 @@
   --mk-text: #1f1f1f;
   --mk-text-dim: #3c3c3c;
   --mk-text-faint: #6c6c6c;
-  --mk-accent: #8250df; /* brand purple */
+  --mk-accent: #6f387a; /* brand purple */
   --mk-syn-keyword: #af00db;
   --mk-syn-var: #001080;
   --mk-syn-comment: #008000;
@@ -263,7 +263,6 @@
 .mockup .tab,
 .mockup .tcard,
 .mockup .dt,
-.mockup .wa-item,
 .mockup .fi-rm,
 .mockup .tc-file,
 .mockup .bt {
@@ -492,9 +491,6 @@
   background: var(--mk-hover-bg);
   color: var(--wa-color-text-normal);
 }
-.mockup .act-on {
-  color: var(--mk-accent);
-}
 
 /* File-selector groups (Input / Context / Media). Shared by FileSelectHero +
    ToolConfigHero — the .board column padding and the ordered file-row list. */
@@ -554,42 +550,6 @@
    position relative to its trigger). The leading check toggles via opacity so
    every row's label stays left-aligned whether or not it is checked.
    ============================================ */
-.mockup .wa-menu {
-  align-self: flex-start;
-  min-width: var(--mk-size-180);
-  background: var(--mk-bg-raised);
-  border: 1px solid var(--mk-border-soft);
-  border-radius: var(--mk-radius-xl);
-  padding: var(--mk-space-4);
-  box-shadow: var(--mk-shadow-md);
-}
-.mockup .wa-item {
-  display: flex;
-  align-items: center;
-  gap: var(--mk-space-8);
-  padding: var(--mk-space-5) var(--mk-space-12) var(--mk-space-5)
-    var(--mk-space-6);
-  border-radius: var(--mk-radius);
-  font-size: var(--mk-fs-80);
-  color: var(--wa-color-text-normal);
-  white-space: nowrap;
-}
-.mockup .wa-item:hover {
-  background: var(--mk-hover-bg);
-}
-.mockup .wa-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--mk-space-16);
-  flex-shrink: 0;
-  font-size: var(--mk-space-11);
-  color: var(--mk-accent);
-  opacity: 0;
-}
-.mockup .wa-item.checked .wa-check {
-  opacity: 1;
-}
 
 /* ============================================
    TERMINAL TITLEBAR (faux macOS window chrome)
@@ -639,8 +599,8 @@
   overflow: hidden;
   font-family: var(--vp-font-family-base);
 }
-/* Root-level cards space themselves off the prose; nested shells (e.g. the
-   halves of RunParityHero) leave spacing to their layout container. */
+/* Root-level cards space themselves off the prose; nested shells
+   leave spacing to their layout container. */
 .mockup.mk-term-card {
   margin: var(--mk-space-12) 0;
 }
@@ -714,17 +674,6 @@
   font-family: 'Latin Modern Roman', Georgia, 'Times New Roman', serif;
   box-shadow: var(--mk-shadow-md);
 }
-.mockup .pg-h {
-  font-size: var(--mk-fs-105);
-  font-weight: 700;
-  margin: var(--mk-space-0-4rem) 0 var(--mk-space-0-55rem);
-  color: #111;
-  border: none;
-  padding: 0;
-}
-.mockup .pg-h:first-child {
-  margin-top: 0;
-}
 .mockup .pg-p {
   font-size: var(--mk-fs-84);
   line-height: 1.65;
@@ -760,13 +709,6 @@
   line-height: 1.75;
   color: var(--wa-color-text-normal);
 }
-.mockup .wl {
-  color: var(--wa-color-text-normal);
-}
-.mockup .wl.out {
-  color: var(--mk-syn-var);
-  margin-top: var(--mk-space-4);
-}
 .mockup .tac {
   color: var(--mk-syn-tac);
 }
@@ -798,12 +740,6 @@
 /* Editor tab file-type icon colors */
 .mockup .t-pdf {
   color: #e0524f;
-}
-.mockup .t-wolf {
-  color: #d9491c;
-}
-.mockup .t-bib {
-  color: #69b06a;
 }
 .mockup .t-tex {
   color: var(--mk-syn-fn);
@@ -868,24 +804,6 @@
   display: flex;
   align-items: center;
   gap: var(--mk-space-8);
-}
-.mockup .seg {
-  display: inline-flex;
-  background: var(--mk-bg-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--mk-radius-lg);
-  padding: var(--mk-space-2);
-  font-size: var(--mk-fs-72);
-}
-.mockup .seg-opt {
-  padding: var(--mk-space-3) var(--mk-space-9);
-  border-radius: var(--mk-radius);
-  color: var(--color-text-secondary);
-}
-.mockup .seg-on {
-  background: var(--mk-border-soft);
-  color: var(--mk-text);
-  font-weight: 600;
 }
 .mockup .hactions {
   margin-left: auto;
@@ -968,8 +886,7 @@
 
 /* ============================================
    PROGRESS-BOARD SIDEBAR
-   Shared by MockupSidebar (landing) and GuideIntroHero (guide). Each component
-   adds only its own extras (background tasks, latexdiff result, BibTeX, etc.).
+   Shared by the task-panel figures; each adds only its own extras.
    ============================================ */
 .mockup .stream-head {
   display: flex;
@@ -1009,11 +926,6 @@
   padding: 1px var(--mk-space-8);
   flex-shrink: 0;
 }
-.mockup .sh-pulse {
-  display: inline-flex;
-  color: var(--mk-accent);
-  font-size: var(--mk-space-11);
-}
 .mockup .sh-tools {
   margin-left: auto;
   display: flex;
@@ -1032,18 +944,6 @@
 }
 .mockup .panel {
   border-bottom: 1px solid var(--color-border);
-}
-.mockup .panel-sum {
-  display: flex;
-  align-items: center;
-  gap: var(--mk-space-6);
-  padding: var(--mk-space-7) var(--mk-space-12);
-  color: var(--wa-color-text-normal);
-  font-weight: 600;
-}
-.mockup .panel-body {
-  padding: var(--mk-space-2) var(--mk-space-12) var(--mk-space-9)
-    var(--mk-space-14);
 }
 
 /* Checklist rows (QaChecklistCard, Tikz/Install troubleshoot cards) */
@@ -1094,36 +994,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--mk-space-7);
-}
-.mockup .umsg-wrap {
-  display: flex;
-  justify-content: flex-end;
-}
-.mockup .umsg {
-  max-width: 88%;
-  background: rgba(86, 110, 150, 0.22);
-  border: 1px solid var(--mk-border-soft);
-  border-radius: var(--mk-radius-lg);
-  padding: var(--mk-space-6) var(--mk-space-9);
-}
-.mockup .umsg-head {
-  display: flex;
-  align-items: center;
-  gap: var(--mk-space-5);
-  margin-bottom: var(--mk-space-3);
-  font-size: var(--mk-fs-64);
-  color: var(--color-text-secondary);
-}
-.mockup .umsg-ic {
-  display: inline-flex;
-  color: var(--color-text-secondary);
-  font-size: var(--mk-space-11);
-}
-.mockup .umsg-body {
-  color: var(--wa-color-text-normal);
-  line-height: 1.5;
-  font-family: var(--vp-font-family-base);
-  font-size: var(--mk-fs-77);
 }
 .mockup .reason {
   color: var(--mk-text-dim);
@@ -1227,13 +1097,6 @@
   border-radius: var(--mk-radius-sm);
   padding: 0 var(--mk-space-5);
 }
-.mockup .tc-model {
-  color: var(--color-text-secondary);
-}
-.mockup .tc-src {
-  color: var(--color-text-secondary);
-  font-style: italic;
-}
 .mockup .tc-file {
   color: var(--color-text-link);
   cursor: pointer;
@@ -1268,9 +1131,6 @@
 
 /* The Progress hero has the tallest sidebar (tasks + log); give it
    room so the expanded delegate card isn't clipped by the frame. */
-.mockup.tall .win-body {
-  min-height: var(--mk-size-520);
-}
 
 /* Stack the sidebar above the editor on narrow screens. */
 @media (max-width: 820px) {

@@ -81,10 +81,7 @@ import StatusPill from './StatusPill.vue';
       <!-- Hand-back to the calling TeXRA agent -->
       <div class="ds-deliver">
         <wa-icon class="ds-deliver-ic" library="texra" name="reply"></wa-icon>
-        <span
-          >Returned to <code>research</code> agent — 1 message · 8.2K
-          tokens</span
-        >
+        <span>Returned to the assistant — 1 message · 8.2K tokens</span>
       </div>
     </div>
   </aside>

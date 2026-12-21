@@ -5,7 +5,7 @@
 // (no MockupFrame / window chrome) — just the focused card stack.
 //
 // Each row reuses the `.tcard` vocabulary from theme/mockup.css (the same cards
-// GuideIntroHero / MockupSidebar render): status dot · tool icon · label · the
+// TaskHero renders): status dot · tool icon · label · the
 // dim tool name · a trailing result/time. One card is expanded into its
 // `.tc-body` key/value rows to show what `lean_inspect` actually returns.
 //

@@ -1,7 +1,6 @@
 # Research tools
 
 <script setup>
-import SearchResultsHero from '../.vitepress/components/SearchResultsHero.vue';
 import CliSearchChatHero from '../.vitepress/components/CliSearchChatHero.vue';
 </script>
 
@@ -22,12 +21,6 @@ Ask the assistant to find papers. It searches the web and your Zotero library:
 Find recent papers on transformer architectures for document understanding.
 Focus on work from 2023-2024 that handles mathematical equations.
 ```
-
-<SearchResultsHero />
-
-<p class="hero-caption">Example search results: each preprint entry displays its title, authors and where it was found.</p>
-
-The same search streams in a terminal, with each lookup shown as a tool call:
 
 <CliSearchChatHero />
 

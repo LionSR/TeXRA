@@ -1,5 +1,4 @@
 <script setup>
-import StagedWorkflowHero from '../.vitepress/components/StagedWorkflowHero.vue';
 import QaChecklistCard from '../.vitepress/components/QaChecklistCard.vue';
 import ModelTierMatrixCard from '../.vitepress/components/ModelTierMatrixCard.vue';
 </script>
@@ -53,17 +52,7 @@ project/
 - **Format before running `latexdiff`**: run `latexindent` or `tex-fmt` before comparing revisions so line-wrapping differences do not obscure prose edits.
 - **Commit before a large change**: tasks edit your files in place, so committing first lets you revert changes with Git.
 
-## Workflow integration
-
-### Staged approach
-
-A typical project consists of five stages, each matched to specific programs or the assistant:
-
-<StagedWorkflowHero />
-
-<p class="hero-caption">The five project stages from research to finalization and the programs or assistant workflows suited to each stage.</p>
-
-### Quality assurance
+## Review the output
 
 Review AI-generated content after every run, using the same checks each time:
 

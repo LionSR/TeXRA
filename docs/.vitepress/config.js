@@ -113,88 +113,8 @@ const baseConfig = {
   title: 'TeXRA',
   base,
   description:
-    'An open-source AI theorist for VS Code, desktop, and the terminal. Derives results, checks derivations in Wolfram, formalizes proofs in Lean 4, and delegates large jobs to helper agents and programs.',
-  head: [
-    ['link', { rel: 'icon', href: `${base}favicon.svg` }],
-    [
-      'script',
-      {},
-      `
-      // Execute when DOM is fully loaded
-      document.addEventListener('DOMContentLoaded', function() {
-        // Try to prevent scroll restoration
-        if ('scrollRestoration' in history) {
-          history.scrollRestoration = 'manual';
-        }
-
-        // Wait a bit to ensure the PDF tabs are ready
-        setTimeout(function() {
-          // PDF tab switcher - more robust implementation
-          function initPdfTabs() {
-            const pdfTabs = document.querySelectorAll('.pdf-tab');
-            const pdfFrame = document.getElementById('pdf-frame');
-            const pdfLink = document.getElementById('pdf-link');
-
-            if (!pdfTabs.length || !pdfFrame || !pdfLink) return;
-
-            pdfTabs.forEach(tab => {
-              // Remove any existing click listeners first
-              tab.replaceWith(tab.cloneNode(true));
-            });
-
-            // Re-select tabs after cloning
-            const newTabs = document.querySelectorAll('.pdf-tab');
-            newTabs.forEach(tab => {
-              tab.addEventListener('click', function(e) {
-                // Prevent any default behavior
-                e.preventDefault();
-                e.stopPropagation();
-
-                // Store current scroll position
-                const scrollPos = window.scrollY || document.documentElement.scrollTop;
-
-                const pdfPath = this.getAttribute('data-pdf');
-                if (!pdfPath) return;
-
-                // Update iframe source
-                pdfFrame.src = pdfPath;
-                // Update "Open in new tab" link
-                pdfLink.href = pdfPath;
-
-                // Update active tab
-                newTabs.forEach(t => t.classList.remove('active'));
-                this.classList.add('active');
-
-                // Restore scroll position
-                setTimeout(() => {
-                  window.scrollTo(0, scrollPos);
-                }, 0);
-
-                return false;
-              });
-            });
-          }
-
-          // Initial setup
-          initPdfTabs();
-
-          // Also initialize after a slight delay to handle any page reflows
-          setTimeout(initPdfTabs, 1000);
-
-          // For single-page applications, re-init on URL changes
-          let lastUrl = location.href;
-          new MutationObserver(() => {
-            const url = location.href;
-            if (url !== lastUrl) {
-              lastUrl = url;
-              setTimeout(initPdfTabs, 500);
-            }
-          }).observe(document, {subtree: true, childList: true});
-        }, 200);
-      });
-      `,
-    ],
-  ],
+    'An open-source AI theorist for the desktop, your editor and the terminal. It works through derivations, checks them in Wolfram and Lean 4, and edits your paper.',
+  head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',
     nav: [
@@ -206,25 +126,18 @@ const baseConfig = {
       {
         text: 'Docs',
         link: '/guide/',
-        activeMatch: '/guide/(?!programs|desktop)',
+        activeMatch: '/guide/(?!desktop)',
       },
-      {
-        text: 'Programs',
-        link: '/guide/programs',
-        activeMatch: '/guide/programs',
-      },
-      { text: 'Launch', link: '/launch' },
       { text: 'Work', link: '/work-using-texra' },
       { text: 'API', link: '/api/', activeMatch: '/api/' },
       { text: 'Changelog', link: '/changelog', activeMatch: '/changelog' },
-      { text: 'GitHub', link: 'https://github.com/LionSR/TeXRA' },
     ],
     sidebar: {
       '/guide/': guideSidebar,
       '/work-using-texra': guideSidebar,
       '/api/': apiSidebar,
     },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/texra-ai' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/LionSR/TeXRA' }],
     search: {
       provider: 'local',
     },
