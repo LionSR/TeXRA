@@ -30,7 +30,7 @@ export const monacoStyles = css`
     background: var(--menu-background);
     color: var(--wa-color-text-normal);
     border: var(--border-thin) solid var(--menu-border);
-    border-radius: var(--border-radius-medium);
+    border-radius: var(--border-radius);
     box-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
     overflow: hidden;
   }
@@ -64,7 +64,8 @@ export const monacoStyles = css`
   .monaco-menu-container {
     font-family: var(--font-family);
     font-size: var(--font-size-sm);
-    border-radius: var(--border-radius-medium);
+    /* The listbox's radius: a floating surface rounds as wa-select's does. */
+    border-radius: var(--border-radius);
   }
 
   .quick-input-widget {
