@@ -51,7 +51,6 @@ export class SubscriptionsTab extends TexraSignalElement {
           title: 'Coding agent CLIs',
           description:
             'The agent menu for new tasks lists agents whose plugins are on. Each agent uses its own sign-in and tools.',
-          icon: 'robot',
         })}
         <div class="settings-section">
           ${agents.map((agent) => {
@@ -81,23 +80,28 @@ export class SubscriptionsTab extends TexraSignalElement {
   override render(): TemplateResult {
     const { subscriptionAuth: auth, subscriptionUsage: usage } =
       hostState.get();
+    // Without an account or a plan there is no usage to refresh.
+    const connected =
+      Boolean(usage?.length) ||
+      SUBSCRIPTION_AUTH_PROVIDERS.some((id) => auth?.[id]?.accounts.length);
     return html`
       <div class="subscriptions-container">
-        ${renderSettingsSectionHeading({
-          title: 'Subscriptions',
-          description:
-            'Sign in with an account or add a coding plan key below.',
-          icon: 'gem',
-          actions: renderLabeledActionButton({
-            icon: ACTION_ICON.refresh,
-            text: 'Refresh usage',
-            kind: 'secondary',
-            onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE,
-              }),
-          }),
-        })}
+        ${
+          connected
+            ? renderSettingsSectionHeading({
+                title: 'Subscriptions',
+                actions: renderLabeledActionButton({
+                  icon: ACTION_ICON.refresh,
+                  text: 'Refresh usage',
+                  kind: 'secondary',
+                  onClick: () =>
+                    postToHost({
+                      command: SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE,
+                    }),
+                }),
+              })
+            : nothing
+        }
         ${SUBSCRIPTION_AUTH_PROVIDERS.map(
           (provider) =>
             html`<subscription-section

@@ -10,16 +10,12 @@ import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 
-// Local imports - utils
-import type { IconName } from '@ui/wa/iconNames';
-
 // Local imports - Web Awesome
 import { waIcon } from './webAwesomeIcons';
 
 interface SettingsSectionHeadingOptions {
   readonly title: string;
   readonly description?: string | TemplateResult;
-  readonly icon: IconName;
   readonly actions?: TemplateResult | typeof nothing;
   readonly id?: string;
 }
@@ -31,7 +27,6 @@ export function renderSettingsSectionHeading(
   return html`
     <header class="settings-section-heading">
       <div class="settings-section-heading-row">
-        ${waIcon(options.icon, { className: 'settings-section-heading-icon' })}
         <h2 id=${options.id ?? nothing} class="settings-section-heading-title">
           ${options.title}
         </h2>

@@ -160,10 +160,6 @@ export const settingsViewStyles: CSSResult[] = [
       grid-template-columns: clamp(136px, 20%, 196px) minmax(0, 1fr);
     }
 
-    :host([data-desktop-view]) {
-      --settings-section-icon-display: none;
-    }
-
     :host([data-desktop-view]) .settings-navigation {
       display: flex;
       flex-direction: column;

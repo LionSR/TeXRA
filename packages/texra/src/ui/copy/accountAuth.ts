@@ -97,8 +97,6 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
 export const ACCOUNT_LIST = Object.freeze({
   inUse: 'In use',
   signInNeeded: 'Sign-in needed',
-  none: (providerDisplayName: string): string =>
-    `No ${providerDisplayName} account signed in yet.`,
   moreLabel: (account: string): string => `More actions for ${account}`,
   usagePage: (providerDisplayName: string): string =>
     `See usage on ${providerDisplayName}`,

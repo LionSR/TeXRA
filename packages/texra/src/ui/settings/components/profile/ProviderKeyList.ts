@@ -239,7 +239,6 @@ export class ProviderKeyList extends TexraSignalElement {
           description: plans
             ? 'Use a Kimi Code key for Kimi. GLM uses the same key for the Coding Plan and pay-as-you-go requests.'
             : 'Add a key from the provider’s developer console. Manage Kimi Code and GLM keys under Subscriptions.',
-          icon: ACTION_ICON.apiKey,
         })}
         ${
           statuses === undefined

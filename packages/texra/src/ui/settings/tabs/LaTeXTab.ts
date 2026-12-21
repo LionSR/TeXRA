@@ -321,12 +321,6 @@ export class LaTeXTab extends TexraSignalElement {
 
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Dependencies',
-          description:
-            'TeXRA checks the local tools used for compilation, diffs, and document analysis.',
-          icon: 'box',
-        })}
         ${this.renderPrerequisiteHint()}
         ${dependencies.map((dep) => this.renderDependencyCard(dep))}
       </div>
@@ -413,7 +407,6 @@ export class LaTeXTab extends TexraSignalElement {
           title: 'Recommended VS Code settings',
           description:
             'Keep generated files out of the VS Code sidebar and reduce noise during agent runs.',
-          icon: 'gear',
           actions: Object.values(recommended).every(Boolean)
             ? nothing
             : renderLabeledActionButton({
@@ -439,7 +432,6 @@ export class LaTeXTab extends TexraSignalElement {
           title: 'Edit previews',
           description:
             'How the latexdiff preview of a LaTeX edit awaiting approval is drawn.',
-          icon: 'bolt',
         })}
         ${renderStateSettingToggleRow(LATEXDIFF_CHANGES_ONLY_SETTING)}
         ${renderStateSettingChoiceRow(LATEXDIFF_MATH_MARKUP_SETTING)}
@@ -454,7 +446,6 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-section">
         ${renderSettingsSectionHeading({
           title: 'Review',
-          icon: 'wand-magic-sparkles',
         })}
         ${renderStateSettingToggleRow(INLINE_CRITICISM_SETTING)}
       </div>

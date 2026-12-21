@@ -8,7 +8,6 @@ import {
   formControlStyles,
   iconSurfaceStyles,
   buttonResetDeclarations,
-  iconBoxDeclarations,
   settingsRowStyles,
   truncateDeclarations,
   visuallyHiddenDeclarations,
@@ -179,6 +178,43 @@ export const dropTargetStyles: CSSResult = css`
   }
 `;
 
+/** The boxed `wa-details` skin, on its own for a root that composes a
+ *  narrower sheet than `commonViewStyles`. */
+export const panelCollapsibleStyles: CSSResult = css`
+  /* The primitive owns one frame. Host borders would sit outside WA's own
+     rounded base and create stray rules above and below the same panel. */
+  .panel-collapsible::part(base) {
+    border: var(--border-thin) solid var(--color-border);
+    border-radius: var(--border-radius);
+    background: var(--wa-color-surface-default);
+  }
+
+  .panel-collapsible::part(header) {
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
+    background-color: var(--color-bg-secondary);
+    color: var(--wa-color-text-normal);
+  }
+
+  /* wa-details exposes the body via the 'content' part. The grid 1fr/0fr
+     trick lets long content scale without a fixed max-height cap. The
+     direct child wrapper carries 'overflow: hidden' and 'min-height: 0'
+     so the grid row can clamp it without truncation jumps. */
+  .panel-collapsible::part(content) {
+    padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+
+  .panel-collapsible:not([open])::part(content) {
+    grid-template-rows: 0fr;
+  }
+
+  .panel-collapsible::part(content) > * {
+    overflow: hidden;
+    min-height: 0;
+  }
+`;
+
 export const commonViewStyles: CSSResult = css`
   ${noticeStyles}
 
@@ -271,38 +307,7 @@ export const commonViewStyles: CSSResult = css`
     background: var(--color-bg-secondary);
   }
 
-  /* The primitive owns one frame. Host borders would sit outside WA's own
-     rounded base and create stray rules above and below the same panel. */
-  .panel-collapsible::part(base) {
-    border: var(--border-thin) solid var(--color-border);
-    border-radius: var(--border-radius);
-    background: var(--wa-color-surface-default);
-  }
-
-  .panel-collapsible::part(header) {
-    padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background-color: var(--color-bg-secondary);
-    color: var(--wa-color-text-normal);
-  }
-
-  /* wa-details exposes the body via the 'content' part. The grid 1fr/0fr
-     trick lets long content scale without a fixed max-height cap. The
-     direct child wrapper carries 'overflow: hidden' and 'min-height: 0'
-     so the grid row can clamp it without truncation jumps. */
-  .panel-collapsible::part(content) {
-    padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
-    display: grid;
-    grid-template-rows: 1fr;
-  }
-
-  .panel-collapsible:not([open])::part(content) {
-    grid-template-rows: 0fr;
-  }
-
-  .panel-collapsible::part(content) > * {
-    overflow: hidden;
-    min-height: 0;
-  }
+  ${panelCollapsibleStyles}
 
   /* Quiet collapsible - a borderless, low-emphasis disclosure for inline
      toggles (e.g. "Show full instructions" or a memory "Contents" preview).
@@ -489,13 +494,6 @@ export const commonViewStyles: CSSResult = css`
     align-items: center;
     gap: var(--wa-space-xs);
     min-width: 0;
-  }
-
-  .settings-section-heading-icon {
-    display: var(--settings-section-icon-display, grid);
-    ${iconBoxDeclarations}
-    color: var(--color-text-secondary);
-    font-size: var(--font-size);
   }
 
   .settings-section-heading-title {

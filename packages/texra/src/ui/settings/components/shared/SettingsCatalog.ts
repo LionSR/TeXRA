@@ -113,18 +113,22 @@ export class SettingsCatalog extends TexraElement {
             this.query = value;
           },
         })}
-        <wa-select
-          label="Source"
-          size="s"
-          .value=${this.group}
-          @change=${(event: Event) => {
-            this.group = readSelectValue(event);
-          }}
-        >
-          <wa-option value="all">All sources</wa-option>
-          ${sources.map((group) => html`<wa-option value=${group}>${group}</wa-option>`)}
-        </wa-select>
-        <div class="catalog-actions"><slot name="actions"></slot></div>
+        ${
+          sources.length > 1
+            ? html`<wa-select
+                label="Source"
+                size="s"
+                .value=${this.group}
+                @change=${(event: Event) => {
+                  this.group = readSelectValue(event);
+                }}
+              >
+                <wa-option value="all">All sources</wa-option>
+                ${sources.map((group) => html`<wa-option value=${group}>${group}</wa-option>`)}
+              </wa-select>`
+            : nothing
+        }
+        <slot name="actions"></slot>
       </div>
       <div class="catalog-panel">
         <div
@@ -193,8 +197,11 @@ export class SettingsCatalog extends TexraElement {
         </div>
       </div>
       <div class="catalog-count" role="status">
-        ${items.length} of ${this.items.length}
-        ${this.label.toLocaleLowerCase()}
+        ${
+          items.length === this.items.length
+            ? nothing
+            : `${items.length} of ${this.items.length} ${this.label.toLocaleLowerCase()}`
+        }
       </div>
     `;
   }

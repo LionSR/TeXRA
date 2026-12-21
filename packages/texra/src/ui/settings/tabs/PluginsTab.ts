@@ -59,18 +59,17 @@ export class PluginsTab extends TexraSignalElement {
 
   private renderToolbar(): TemplateResult {
     return html`
-      <div slot="actions" class="catalog-toolbar-actions">
-        ${renderLabeledActionButton({
-          icon: ACTION_ICON.add,
-          text: PLUGINS_PAGE.add,
-          kind: 'primary',
-          onClick: () =>
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
-              action: 'install',
-            }),
-        })}
-      </div>
+      ${renderLabeledActionButton({
+        slot: 'actions',
+        icon: ACTION_ICON.add,
+        text: PLUGINS_PAGE.add,
+        kind: 'primary',
+        onClick: () =>
+          postToHost({
+            command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
+            action: 'install',
+          }),
+      })}
     `;
   }
 
