@@ -820,7 +820,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **Desktop.** A file list on a stalled network mount no longer freezes the
   editor tree, and the selected session row is readable.
 - **Terminal chat says what it is doing.** The header says whether the chat
-  starts out asking before it runs commands or approving them. A mistyped command such as
+  asks before it runs commands or approves them. A mistyped command such as
   `/exitt` is asked about instead of run as the closest one. A failed model
   request shows its reason under the headline. A machine without Lean no
   longer gets a list of missing Lean tools before the first reply.

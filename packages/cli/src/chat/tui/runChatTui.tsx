@@ -290,6 +290,8 @@ export async function runChat(
   const setApprovalPolicy = (policy: ApprovalPolicy): Effect.Effect<void> => {
     const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
     chatPolicy = policy;
+    // The header names the policy, and is printed once: print it again.
+    restartScrollback();
     const run = runViewOf(listing.get(), rootRunId.get());
     if (run === undefined) return Effect.void;
     const bypass = (enabled: boolean): PolicyChange => ({
