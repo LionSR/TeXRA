@@ -27,10 +27,10 @@ function statusError(status: number): HttpClientError.HttpClientError {
 }
 
 describe('retryTransientFetch transience classification', () => {
-  // A transient failure runs the request a second time; a permanent one ends
+  // A transient failure runs the request again, twice; a permanent one ends
   // the program on its first attempt.
   it.effect.each([
-    [429, 2],
+    [429, 3],
     [404, 1],
   ])('HTTP %i runs the request %i time(s)', ([status, expected]) =>
     Effect.gen(function* () {
@@ -41,7 +41,7 @@ describe('retryTransientFetch transience classification', () => {
             Effect.sync(() => {
               attempts += 1;
             }).pipe(Effect.andThen(Effect.fail(statusError(status)))),
-            { retries: 1, minTimeout: 1, timeout: 1000 },
+            { minTimeout: 1, timeout: 1000 },
           ),
         ),
       );
