@@ -112,10 +112,9 @@ const layers = [
     </ul>
   </div>
   <p class="cps-note">
-    Approval policy: <code>--approval-policy</code>,
-    <code>TEXRA_APPROVAL_POLICY</code> and <code>--no-input</code> only narrow
-    the stored <code>texra.approvalPolicy</code>, which a project file cannot
-    set.
+    Approval policy: <code>--approval-policy</code> and
+    <code>TEXRA_APPROVAL_POLICY</code> only narrow the stored
+    <code>texra.approvalPolicy</code>, which a project file cannot set.
   </p>
 </template>
 

@@ -1,7 +1,7 @@
 <script setup>
 // Terminal card for a `texra chat` in which the assistant delegates — the
 // Helper agents section of guide/texra-cli.md and the multi-agent-workflows
-// guide. The session header reads `agent: assistant · model: …`
+// guide. The session header reads `model: … · approval: …`
 // (packages/cli/src/chat/tui/panes/staticTranscriptRing.ts). Shows the
 // lead-and-delegates shape the TUI actually renders: the assistant at work,
 // then the subagent panel's numbered child rows (status marker colored by
@@ -42,7 +42,9 @@ const children = [
       <span class="mk-term-cmd">texra chat</span>
     </div>
     <!-- Session header -->
-    <div class="cma-identity">agent: assistant · model: DeepSeek V4 Pro</div>
+    <div class="cma-identity">
+      model: DeepSeek V4 Pro · approval: Auto-approve
+    </div>
     <!-- The user's request -->
     <div class="cma-user">
       <span class="cma-chevron">›</span>

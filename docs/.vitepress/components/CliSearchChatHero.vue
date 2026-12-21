@@ -21,7 +21,7 @@
     </div>
 
     <div class="csr-identity">
-      agent: assistant · model: deepseek/deepseek-flash
+      model: DeepSeek V4.1 Flash · approval: Auto-approve
     </div>
 
     <div class="csr-user">
