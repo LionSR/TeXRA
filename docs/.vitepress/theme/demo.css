@@ -1,0 +1,141 @@
+/* The product demos (TaskHero and the homepage cards): one palette, the window
+   they are drawn in, and how a part appears when its step plays. */
+.demo {
+  --d-bg: #fff;
+  --d-soft: #f5f3ef;
+  --d-line: #e6e2da;
+  --d-text: #211e1a;
+  --d-dim: #5a554d;
+  --d-faint: #7d776d;
+  --d-accent: #6f387a;
+  --d-new: #b0186a;
+  --d-ok: #15803d;
+  --d-bad: #b42318;
+
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--d-dim);
+  text-align: left;
+}
+.dark .demo {
+  --d-bg: #17141b;
+  --d-soft: #1f1b25;
+  --d-line: #332d3b;
+  --d-text: #f0ecf4;
+  --d-dim: #bcb4c6;
+  --d-faint: #948c9f;
+  --d-accent: #cfa2dc;
+  --d-new: #ff9fcb;
+  --d-ok: #5fca86;
+  --d-bad: #ff8f80;
+}
+.demo p,
+.demo ul,
+.demo li {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+  list-style: none;
+}
+.demo b {
+  font-weight: 600;
+  color: var(--d-text);
+}
+.demo .win {
+  overflow: hidden;
+  background: var(--d-bg);
+  border: 1px solid var(--d-line);
+  border-radius: 12px;
+  box-shadow:
+    0 2px 6px rgb(30 10 40 / 6%),
+    0 30px 70px -24px rgb(30 10 40 / 35%);
+}
+.dark .demo .win {
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 80%);
+}
+.demo .bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  font-size: 0.76rem;
+  color: var(--d-faint);
+  border-bottom: 1px solid var(--d-line);
+}
+.demo .light {
+  width: 9px;
+  height: 9px;
+  background: var(--d-line);
+  border-radius: 50%;
+}
+.demo .bar b {
+  margin-left: 6px;
+  font-weight: 500;
+}
+.demo .clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A status mark: a turning ring while it runs, then what came of it. */
+.demo .mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.demo .mark.run::before {
+  width: 10px;
+  height: 10px;
+  content: '';
+  border: 1.5px solid var(--d-line);
+  border-top-color: var(--d-accent);
+  border-radius: 50%;
+  animation: demo-turn 0.9s linear infinite;
+}
+.demo .mark.ok {
+  color: var(--d-ok);
+}
+.demo .mark.ok::before {
+  content: '✓';
+}
+.demo .mark.bad {
+  color: var(--d-bad);
+}
+.demo .mark.bad::before {
+  content: '✕';
+}
+@keyframes demo-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* A part keeps its place in the layout before its step. */
+.demo .part {
+  opacity: 0;
+  translate: 0 8px;
+  transition:
+    opacity 0.45s ease,
+    translate 0.45s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.3s ease;
+}
+.demo .part.on {
+  opacity: 1;
+  translate: 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo .part {
+    transition: none;
+  }
+  .demo .mark.run::before {
+    animation: none;
+  }
+}

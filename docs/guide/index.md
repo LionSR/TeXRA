@@ -4,7 +4,7 @@ TeXRA is an open-source workspace for recursive collective intelligence. A socie
 
 <TaskHero />
 
-<p class="hero-caption">The assistant checking a lemma in the desktop app. Select a tool call to see the file it touched.</p>
+<p class="hero-caption">An illustration of a very large task in the desktop app. Point at a group to see what it added to the paper.</p>
 
 ## Get started
 

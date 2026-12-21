@@ -179,15 +179,7 @@ const baseConfig = {
       );
     }
   },
-  vite: {
-    vue: {
-      template: {
-        compilerOptions: {
-          isCustomElement: (tag) => tag.startsWith('wa-'),
-        },
-      },
-    },
-  },
+  vite: {},
 };
 
 export default withMermaid(baseConfig, {

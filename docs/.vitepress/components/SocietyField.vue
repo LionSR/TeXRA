@@ -1,12 +1,22 @@
 <script setup>
-// Ten thousand agents around one hard problem, each a point of light. Groups
+// Ten thousand agents around the Yang–Mills mass gap, each a point of light.
+// The problem is drawn as lattice gauge theory sees it: a ball of space-time
+// sites, lit by instantons, exact solutions of the Yang–Mills equations. Groups
 // are made of smaller groups, and those of smaller ones. Signals travel within
-// a group, between groups and to the problem, whose surface lights up. Some
+// a group, between groups and to the problem. Some
 // agents of every group then gather above it: a new direction. The dark page
 // adds their light to the sky; the light page takes their ink from the paper.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useData } from 'vitepress';
 
+// Where the camera looks: the whole scene, or a closer part of it behind a
+// demo, which is drawn complete and without the label.
+const props = defineProps({
+  zoom: { type: Number, default: 1 },
+  x: { type: Number, default: 0 },
+  y: { type: Number, default: -0.4 },
+  backdrop: Boolean,
+});
 const canvas = ref(null);
 const born = ref({ opacity: 0 });
 const { isDark } = useData();
@@ -29,18 +39,36 @@ const GROUPS = [
   { at: [2.5, -0.1, 1.9], hue: BLUE },
   { at: [-0.2, -0.25, 2.4], hue: VIOLET },
 ];
-const CORE_POINTS = 2800;
+const SITES = 19;
+const HALF = 1;
+// The lattice is turned so that its rows do not line up with the view.
+const TURN = 0.55;
+// Each instanton: its center in space, then in Euclidean time, and its size.
+const PERIOD = 3;
+const INSTANTONS = [
+  [-0.45, 0.35, 0.3, 0.0, 0.5],
+  [0.45, -0.35, 0.4, 0.4, 0.44],
+  [0.3, 0.5, -0.3, 0.9, 0.48],
+  [-0.4, -0.45, -0.1, 1.35, 0.52],
+  [0.55, 0.15, 0.1, 1.8, 0.42],
+  [-0.1, 0.0, 0.5, 2.3, 0.5],
+];
+// The action density of one, up to a constant: rho^4 / (x^2 + rho^2)^4,
+// scaled to 1 at its center.
+const DENSITY = INSTANTONS.map(
+  ([x, y, z, t, rho]) =>
+    `+ density(vec4(a_offset - vec3(${x}, ${y}, ${z}), wrap(u_time * 0.16 - ${t.toFixed(2)})), ${rho * rho})`,
+).join('\n      ');
 const GROUP_POINTS = 1250;
 // The new group: where it forms, and how many each group sends.
-const NEW = [1.7, 1.2, 0.5];
+const NEW = [1.6, 1.35, 0.7];
 const NEW_HUE = [1, 0.5, 0.78];
-const RECRUITS = 150;
+const RECRUITS = 260;
 const TILT = 0.34;
 const CAMERA = 8.2;
-const DROP = 0.4;
 
 const VIEW = `
-uniform float u_time, u_spin, u_focal, u_aspect, u_px, u_light;
+uniform float u_time, u_spin, u_focal, u_aspect, u_px, u_light, u_x, u_y;
 varying vec4 v_color;
 void project(vec3 p, float size, vec3 color, float alpha) {
   float c = cos(u_spin), s = sin(u_spin);
@@ -49,30 +77,39 @@ void project(vec3 p, float size, vec3 color, float alpha) {
   p = vec3(p.x, ct * p.y - st * p.z, st * p.y + ct * p.z);
   float depth = ${CAMERA.toFixed(1)} - p.z;
   float blur = abs(depth - 6.8) * 0.42;
-  gl_Position = vec4(p.x * u_focal / u_aspect, p.y * u_focal - ${DROP} * depth, 0.0, depth);
+  gl_Position = vec4(p.x * u_focal / u_aspect + u_x * depth, p.y * u_focal + u_y * depth, 0.0, depth);
   gl_PointSize = max(1.5, (size + blur) * u_px / depth);
   v_color = vec4(color, alpha * size * size / ((size + blur) * (size + blur)));
 }`;
 const AGENTS = `
 attribute vec3 a_center, a_offset, a_color, a_next;
 attribute vec4 a_seed;
-uniform float u_lit, u_born;
+uniform float u_born;
 ${VIEW}
+float wrap(float t) {
+  return mod(t + ${(PERIOD / 2).toFixed(1)}, ${PERIOD.toFixed(1)}) - ${(PERIOD / 2).toFixed(1)};
+}
+float density(vec4 x, float rho2) {
+  float f = rho2 / (dot(x, x) + rho2);
+  return f * f * f * f;
+}
 void main() {
   if (a_seed.w > 0.5) {
-    vec3 n = a_offset;
-    float patches = 0.5 + 0.22 * sin(n.x * 5.0 + 1.3) + 0.2 * sin(n.y * 6.0 - n.z * 4.0) + 0.12 * a_seed.x;
-    float lit = smoothstep(patches - 0.05, patches + 0.05, u_lit);
-    float edge = lit * (1.0 - smoothstep(0.0, 0.12, u_lit - patches));
-    float beat = 0.75 + 0.25 * sin(u_time * (0.8 + a_seed.y) + a_seed.x * 40.0);
-    vec3 color = mix(mix(vec3(0.34, 0.24, 0.55), vec3(1.0, 0.86, 0.66), lit) + edge * vec3(0.7, 0.5, 0.4), mix(vec3(0.74, 0.68, 0.86), vec3(0.42, 0.16, 0.5), lit), u_light);
-    project(n * (0.98 + 0.03 * a_seed.z), 1.5 + edge * 2.2, color, (0.34 + 0.56 * lit) * beat);
+    float s = min(1.0, 1.25 * (0.0
+      ${DENSITY}));
+    // The square root shows the faint outer part of each one.
+    float glow = smoothstep(0.05, 0.7, sqrt(s));
+    vec3 color = mix(
+      mix(vec3(0.36, 0.28, 0.6), vec3(1.0, 0.84, 0.6), glow),
+      mix(vec3(0.6, 0.52, 0.76), vec3(0.5, 0.1, 0.45), glow),
+      u_light);
+    project(a_offset, 1.6 + 3.2 * glow, color, 0.55 + 0.45 * glow);
     return;
   }
   vec3 drift = 0.02 * sin(u_time * (0.3 + a_seed.yzx * 0.5) + a_seed.xyz * 60.0);
   float think = pow(0.5 + 0.5 * sin(u_time * (0.5 + a_seed.x * 1.6) + a_seed.y * 60.0), 5.0);
   if (a_seed.w < -0.5) {
-    float shown = a_seed.w < -1.5 ? smoothstep(0.35, 1.0, u_born) * 1.5 : 1.0;
+    float shown = a_seed.w < -1.5 ? smoothstep(0.35, 1.0, u_born) * 2.6 : 1.0;
     project(a_center + a_offset, 34.0 + 30.0 * a_seed.z, a_color, 0.018 * shown);
     return;
   }
@@ -133,13 +170,18 @@ function buildScene() {
   const agents = [];
   const signals = [];
 
-  for (let i = 0; i < CORE_POINTS; i++) {
-    const y = 1 - (2 * (i + 0.5)) / CORE_POINTS;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.39996;
-    agents.push(0, 0, 0, Math.cos(a) * r, y, Math.sin(a) * r, 1, 1, 1, 0, 0, 0);
-    agents.push(random(), random(), random(), 1);
-  }
+  const site = (i) => HALF * ((2 * i) / (SITES - 1) - 1);
+  for (let x = 0; x < SITES; x++)
+    for (let y = 0; y < SITES; y++)
+      for (let z = 0; z < SITES; z++) {
+        const [a, b] = [site(x), site(z)];
+        if (Math.hypot(a, b, site(y)) > HALF) continue;
+        agents.push(0, 0, 0);
+        agents.push(a * Math.cos(TURN) + b * Math.sin(TURN), site(y));
+        agents.push(b * Math.cos(TURN) - a * Math.sin(TURN));
+        agents.push(1, 1, 1, 0, 0, 0);
+        agents.push(random(), random(), random(), 1);
+      }
 
   for (let i = 0; i < 5; i++)
     agents.push(
@@ -182,7 +224,7 @@ function buildScene() {
     }
   };
 
-  const newTeams = Array.from({ length: 7 }, () => near(NEW, 0.2));
+  const newTeams = Array.from({ length: 7 }, () => near(NEW, 0.27));
   for (const team of newTeams)
     for (let i = 0; i < 4; i++)
       agents.push(
@@ -354,15 +396,16 @@ function start(el) {
       el.width = width;
       el.height = height;
     }
-    const time = still ? 24 : 14 + (now - began) / 1000;
+    const elapsed = (now - began) / 1000;
+    const time = still ? 24 : 14 + elapsed;
     const aspect = width / height;
-    const focal = 2.05 * Math.min(1, Math.max(0.52, aspect / 1.5));
+    const focal = 2.05 * props.zoom * Math.min(1, Math.max(0.52, aspect / 1.5));
     const spin = time * 0.02 - 0.2;
     gl.viewport(0, 0, width, height);
     const light = !isDark.value;
     gl.blendEquation(light ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
-    if (light) gl.clearColor(0.98, 0.972, 0.99, 1);
-    else gl.clearColor(0.043, 0.03, 0.063, 1);
+    if (light) gl.clearColor(0.984, 0.98, 0.973, 1);
+    else gl.clearColor(0.051, 0.047, 0.063, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const uniforms = {
       u_time: time,
@@ -370,14 +413,18 @@ function start(el) {
       u_spin: spin,
       u_focal: focal,
       u_aspect: aspect,
+      u_x: props.x,
+      u_y: props.y,
       u_px: height * 0.0135 * focal,
     };
-    const progress = still ? 1 : Math.min(1, Math.max(0, (time - 16) / 10));
+    const progress =
+      still || props.backdrop
+        ? 1
+        : Math.min(1, Math.max(0, (elapsed - 2.5) / 7));
     drawSignals({ ...uniforms, u_show: 1 });
     drawNewSignals({ ...uniforms, u_show: Math.max(0, progress * 2 - 1) });
     drawAgents({
       ...uniforms,
-      u_lit: 0.95 - 0.75 * Math.exp(-time / 28),
       u_born: progress,
     });
     // The label follows the new group.
@@ -387,8 +434,8 @@ function start(el) {
     const depth = CAMERA - (Math.sin(TILT) * y + Math.cos(TILT) * rz);
     const ry = Math.cos(TILT) * y - Math.sin(TILT) * rz;
     born.value = {
-      left: `${50 + (50 * rx * focal) / aspect / depth}%`,
-      top: `${50 - 50 * ((ry * focal) / depth - DROP)}%`,
+      left: `clamp(8.5rem, ${50 + (50 * rx * focal) / aspect / depth}%, 100% - 8.5rem)`,
+      top: `${50 - 50 * ((ry * focal) / depth + props.y)}%`,
       opacity: Math.max(0, progress * 3 - 2),
     };
     if (!still) frame = requestAnimationFrame(draw);
@@ -421,12 +468,16 @@ onBeforeUnmount(() => stop());
 <template>
   <div
     class="field"
+    :aria-hidden="backdrop"
     role="img"
-    aria-label="Ten thousand points of light, each an agent, in groups made of smaller groups. Signals pass between them and toward a hard problem at the center, whose surface is lighting up. Some agents of every group gather above it into a new group."
+    aria-label="Ten thousand points of light, each an agent, in groups made of smaller groups. Signals pass between them and toward a lattice at the center, where instantons of the Yang–Mills field light up and fade. Some agents of every group gather above it into a new group."
   >
     <canvas ref="canvas"></canvas>
     <div class="grain"></div>
-    <span class="new" :style="born">A new direction</span>
+    <p v-if="!backdrop" class="new" :style="born">
+      <strong>Stochastic quantization</strong>
+      A new direction, joined by 2,080 agents
+    </p>
   </div>
 </template>
 
@@ -444,15 +495,23 @@ canvas {
 }
 .new {
   position: absolute;
-  padding-left: 4.75rem;
+  width: 17rem;
+  margin: 0;
   font-size: 0.85rem;
-  font-weight: 600;
+  line-height: 1.4;
   color: var(--new);
+  text-align: center;
   text-shadow:
     0 0 6px var(--sky),
     0 0 14px var(--sky);
-  white-space: nowrap;
-  transform: translateY(-50%);
+  transform: translate(-50%, calc(-100% - 7.25rem));
+}
+.new strong {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 /* Film grain, and a darker edge behind the headline. */
 .grain {
@@ -468,7 +527,8 @@ canvas {
   content: '';
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
   filter: invert(1);
-  opacity: 0.05;
+  mask-image: linear-gradient(transparent, #000 30%, #000 60%, transparent 95%);
+  opacity: 0.035;
 }
 .dark .grain::after {
   filter: none;

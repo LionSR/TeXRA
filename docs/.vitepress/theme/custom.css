@@ -5,6 +5,15 @@
   --vp-c-brand-3: #582b61;
   --vp-c-brand-soft: rgba(111, 56, 122, 0.14);
 
+  /* Warm paper and ink. */
+  --vp-c-bg: #fbfaf8;
+  --vp-c-bg-alt: #f5f3ef;
+  --vp-c-bg-soft: #f3f1ec;
+  --vp-c-text-1: #211e1a;
+  --vp-c-text-2: #635e56;
+  --vp-c-divider: #e6e2da;
+  --vp-c-gutter: #ebe7df;
+
   /* Legacy aliases still referenced by index.md section styles. */
   --vp-c-brand: var(--vp-c-brand-1);
   --vp-c-brand-light: var(--vp-c-brand-2);
@@ -18,8 +27,7 @@
   /* High-contrast label color over solid --vp-c-brand-1 surfaces. */
   --tx-on-brand: #ffffff;
 
-  /* Motion tokens for surfaces outside `.mockup` (landing hero, launch page).
-     Values mirror the --mk-* motion set in mockup.css. */
+  /* Motion tokens for surfaces outside `.mockup` (landing hero, launch page).  */
   --tx-ease: cubic-bezier(0.2, 0, 0, 1);
   --tx-dur-fast: 120ms;
   --tx-dur: 180ms;
@@ -32,6 +40,14 @@
   --vp-c-brand-3: #a26bc0;
   --vp-c-brand-soft: rgba(201, 160, 217, 0.16);
 
+  --vp-c-bg: #0d0c10;
+  --vp-c-bg-alt: #121116;
+  --vp-c-bg-soft: #17151b;
+  --vp-c-text-1: #f1eee8;
+  --vp-c-text-2: #aba59b;
+  --vp-c-divider: #2a2730;
+  --vp-c-gutter: #1d1b21;
+
   --vp-c-brand: var(--vp-c-brand-1);
   --vp-c-brand-light: var(--vp-c-brand-2);
   --vp-c-brand-dark: var(--vp-c-brand-3);
@@ -40,51 +56,7 @@
   --tx-on-brand: #16101a;
 }
 
-/* ---- Web Awesome in prose ----
-   wa-* components used in the markdown body (callouts, badges, cards — OUTSIDE
-   the .mockup surfaces) read their own --wa-* tokens. default.css wraps those
-   in `@layer wa-theme`, so these unlayered overrides win without specificity
-   games. Point the brand tokens at the VitePress brand vars so prose WA reads
-   on-brand and flips light/dark (the `.wa-dark` class is synced in theme/index.js;
-   --vp-c-brand-1 itself flips under .dark). */
-:root {
-  --wa-color-brand-fill-loud: var(--vp-c-brand-1);
-  --wa-color-brand-fill-quiet: var(--vp-c-brand-soft);
-  --wa-color-brand-border-loud: var(--vp-c-brand-1);
-  --wa-color-brand-border-quiet: var(--vp-c-brand-soft);
-  --wa-color-brand-on-loud: #ffffff;
-  --wa-color-brand-on-quiet: var(--vp-c-brand-1);
-}
-
-/* Web Awesome custom elements upgrade on the client; hide them until defined so
-   they don't flash as unstyled markup on first paint / navigation. */
-wa-icon:not(:defined),
-wa-switch:not(:defined),
-wa-callout:not(:defined),
-wa-badge:not(:defined),
-wa-tag:not(:defined),
-wa-spinner:not(:defined),
-wa-card:not(:defined) {
-  visibility: hidden;
-}
-
-/* A prose callout sits in the flow like VitePress's own custom blocks. */
-.vp-doc wa-callout {
-  margin: 1rem 0;
-}
-
-/* Product-mockup heroes on guide pages fill the prose column. */
-.vp-doc .win {
-  margin-top: 1.5rem;
-}
-
-/* Frameless mock-UI panels/figures also fill the prose column, like .win. */
-.vp-doc .mk-panel,
-.vp-doc .ac {
-  margin-top: 1.5rem;
-}
-
-/* Caption under the product-mockup heroes on guide pages. */
+/* Caption under the demo on the guide's first page. */
 .vp-doc .hero-caption {
   margin: 0.85rem auto 2rem;
   max-width: 640px;

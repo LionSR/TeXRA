@@ -4,49 +4,43 @@ title: 'TeXRA: open a new research direction with many models'
 titleTemplate: false
 ---
 
+<script setup>
+import FeatureCard from './.vitepress/components/FeatureCard.vue';
+import GoalDemo from './.vitepress/components/GoalDemo.vue';
+import ModelsDemo from './.vitepress/components/ModelsDemo.vue';
+import ScriptDemo from './.vitepress/components/ScriptDemo.vue';
+</script>
+
 <LandingHero />
 
-<section>
-  <h2>The hardest problems need a society</h2>
-  <p>OpenAI says <a href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html">its Navier–Stokes proof</a> took about 10,000 agents and 88 hours. That is where hard research is going, and it should not belong to one lab or one model. GPT is the best at math. Gemini is the best writer. TeXRA puts them all to work together: in groups that form groups of their own, sharing notes, sending each other results and checking each other.</p>
-  <div class="points">
-    <div><h3>Every release makes you stronger</h3><p>A better <a href="/guide/models">model</a> is a new member of your team, not a reason to start over. Your notes, programs and results stay.</p></div>
-    <div><h3>Nothing is taken on trust</h3><p>When an agent claims <a href="/guide/agents#goals">a goal</a> is met, one that did not do the work checks each requirement. What fails goes back for another round.</p></div>
-    <div><h3>The work compounds</h3><p>Agents write notes and <a href="/guide/customizing#your-own-programs">programs</a> that the next task starts from. Every task is saved, ready to resume, inspect or fork.</p></div>
-  </div>
+<section class="lead">
+  <h2>The hardest problems need a society.</h2>
+  <p>OpenAI reports <a href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html">10,000 agents on Navier–Stokes</a>. Build your own, from every model.</p>
 </section>
 
-<section class="script">
-<div>
+<div class="cards">
 
-## The society writes itself
-
-No roles to configure and no workflow to draw. An agent writes the team as a program, made for the problem in front of it. Every agent it starts can do the same, and that is how one becomes a thousand.
-
-A hundred steps can run inside one script, and only the answer comes back. The context stays clear, and your tokens go to the problem.
-
-[How scripts work](/guide/agents#scripts) · [Worldline, the runtime](/worldline)
-
-</div>
+<FeatureCard title="It writes itself." text="An agent writes its team as a program. Every agent it starts can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<ScriptDemo>
 
 ```js
-// Three independent attempts at the proof.
+// GPT is the best at math: three attempts.
 await Promise.all(
   [1, 2, 3].map((n) =>
-    self(`Prove Lemma B.3. Write it to proof${n}.tex.`, {
+    self(`Prove Lemma B.3 in proof${n}.tex.`, {
       model: 'openai/gpt-6.2-sol',
       fork: false,
     }),
   ),
 );
 
-// Another model looks for gaps.
-const review = await self(
-  'Find the gaps in proof1.tex, proof2.tex and proof3.tex.',
-  { model: 'anthropic/claude-opus-5-5', fork: false },
-);
+// Claude looks for gaps.
+const review = await self('Find the gaps in proof1.tex to proof3.tex.', {
+  model: 'anthropic/claude-opus-5-6',
+  fork: false,
+});
 
-// A third writes up what holds.
+// Gemini is the best writer.
 const draft = await self(
   `Write the best proof into appendixB.tex.\n${review.response}`,
   { model: 'google/gemini-4-carbon', fork: false },
@@ -54,7 +48,18 @@ const draft = await self(
 return draft.response;
 ```
 
-</section>
+</ScriptDemo>
+</FeatureCard>
+
+<FeatureCard flip title="Nothing is taken on trust." text="An agent that did not do the work checks every claim." link="/guide/agents#goals" more="How goals work" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<GoalDemo />
+</FeatureCard>
+
+<FeatureCard title="Every release makes it stronger." text="A better model picks up where the last one got stuck." link="/guide/models" more="Models" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<ModelsDemo />
+</FeatureCard>
+
+</div>
 
 <section>
   <h2>Made with TeXRA</h2>
@@ -77,7 +82,7 @@ return draft.response;
   padding: 0;
   border: 0;
   font-size: 1.5rem;
-  font-weight: 650;
+  font-weight: 550;
   line-height: 1.3;
 }
 .VPHome section p {
@@ -86,30 +91,32 @@ return draft.response;
   line-height: 1.65;
   color: var(--vp-c-text-2);
 }
-.VPHome .script {
+.VPHome .lead {
+  padding-top: 6rem;
+  text-align: center;
+}
+.VPHome .lead h2 {
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: -0.02em;
+}
+.VPHome .lead p {
+  margin: 0 auto;
+  font-size: 1.1rem;
+}
+.VPHome .cards {
   display: grid;
-  grid-template-columns: 1fr 1.6fr;
-  gap: 1.5rem;
-}
-.VPHome .script > * {
-  min-width: 0;
-}
-.VPHome .script div[class*='language-'] {
-  margin: 0;
-}
-.VPHome .script p + p {
-  margin-top: 1rem;
-}
-.VPHome .points {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 2rem;
-  margin-top: 2rem;
+  max-width: 1128px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 1.5rem;
 }
-.VPHome .points h3 {
-  margin: 0 0 0.4rem;
-  font-size: 1.05rem;
-  font-weight: 650;
+.VPHome .cards section {
+  max-width: none;
+  margin: 0;
+  padding: 14px;
+}
+.VPHome .cards section p {
+  max-width: none;
 }
 .VPHome .work-list {
   margin: 0 0 1.25rem;
@@ -128,10 +135,6 @@ return draft.response;
   color: var(--vp-c-text-2);
 }
 @media (max-width: 768px) {
-  .VPHome .script,
-  .VPHome .points {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .VPHome .work-list li {
     grid-template-columns: 1fr;
   }

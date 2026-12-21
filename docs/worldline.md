@@ -103,7 +103,7 @@ const program = Effect.gen(function* () {
     system: 'Read closely. Quote the line behind every claim.',
     tools: ['script', 'read_file', 'grep'],
     instruction: 'What does notes.md assume without proof?',
-    model: 'anthropic/claude-sonnet-5-5',
+    model: 'anthropic/claude-sonnet-5-6',
   });
   return yield* run.result;
 }).pipe(
