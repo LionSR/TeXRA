@@ -13,6 +13,7 @@ import {
   Equal,
   Exit,
   type FileSystem,
+  HashMap,
   Layer,
   ScopedRef,
   Stream,
@@ -59,10 +60,12 @@ import type { AcceptedOperation } from '@shared/session/inFlight';
 import { readCause } from './causeReading';
 import {
   SessionLog,
+  SessionViewAccess,
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
 import type { StateReadFailed } from '@shared/config/settings';
+import { rootRunOf, runViewOf } from '@shared/session/sessionView';
 import type { RunState } from '@shared/session/runState';
 import { UsageLog } from '@shared/usageLog';
 
@@ -153,7 +156,7 @@ export class ModelInvoker extends Context.Service<
      *  Its messages are the history's, media by address; the call resolves
      *  them. */
     readonly call: (
-      request: Omit<TurnRequest, 'messages'> & {
+      request: Omit<TurnRequest, 'messages' | 'cacheKey' | 'continuation'> & {
         readonly messages: readonly HistoryMessage[];
       },
     ) => Effect.Effect<ModelCallResult, CallFailure | DatabaseReadFailed>;
@@ -174,6 +177,22 @@ export const modelInvokerLayer = (): Layer.Layer<
     Effect.gen(function* () {
       const run = yield* AgentRun;
       const { runId, logger } = run;
+      // A child or fork can reuse a common prefix. Share only the routing
+      // key: history, continuations and charges belong to this run.
+      const { parent, provenance } = run.entry.start;
+      let cacheKey = parent?.id ?? provenance?.from.id ?? runId;
+      if (parent || provenance) {
+        // The current run need not be registered yet. Each source's root
+        // skips all intermediate children (including background scripts).
+        // Follow forks of roots, stopping at a removed source or a cycle.
+        const listing = (yield* SessionViewAccess).reader.current().listing;
+        for (let left = HashMap.size(listing.runs); left > 0; left--) {
+          const root = rootRunOf(listing, runViewOf(listing, cacheKey));
+          if (!root) break;
+          cacheKey = root.forkedFrom?.id ?? root.id;
+          if (!root.forkedFrom) break;
+        }
+      }
       const recordRequest = requestContext(run);
       const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
@@ -353,7 +372,9 @@ export const modelInvokerLayer = (): Layer.Layer<
         // background one is the provider's to size.
         const { contextWindow } = bound.config;
         const budget =
-          mode === 'background' ? null : outputBudget(state, bound);
+          mode === 'background'
+            ? null
+            : outputBudget(contextTokens(state), bound);
         if (budget?.kind === 'overflow')
           return yield* new ModelError({
             kind: 'context-overflow',
@@ -377,7 +398,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           );
         // The request an attempt accepts: the applied history with its media
         // resolved (the one read of media bytes), the caller's system and
-        // tools, the run as its cache key, and the last response's
+        // tools, the cache key, and the last response's
         // continuation when its origin matches and the route accepts it.
         // A resume rebuilds the request from the same inputs.
         const previous = prepared.get(cell);
@@ -404,7 +425,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             : {}),
           ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
           ...(chained ? inherited : {}),
-          cacheKey: run.runId,
+          cacheKey,
         });
         prepared.set(cell, {
           editedAt: state.messagesEditedAt,
@@ -567,7 +588,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             Effect.flatMap(ScopedRef.get(run.model), (bound) =>
               callModel({
                 bound,
-                request: { ...request, messages },
+                request: { ...request, messages, cacheKey },
                 settings: roots,
                 attribution,
               }),
