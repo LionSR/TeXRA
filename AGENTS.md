@@ -204,7 +204,7 @@ providers in `packages/extension/src/progressView/` and
 `packages/extension/src/settingsView/`.
 
 - Reach process services (`AppState`, `Secrets`, `GlobalValues`,
-  `FileSystem`, `SetupPlatform`, …) from the Effect context the process
+  `FileSystem`, `SetupHost`, …) from the Effect context the process
   runtime serves, and per-workspace ones from the `WorkspaceRoots` the caller
   holds. When agnostic code needs a host-only capability, add a typed port
   served by that runtime, not an import or a field on a `Platform` object.

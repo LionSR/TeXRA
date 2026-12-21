@@ -44,6 +44,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   `tex-fmt` in the shell. **Show criticism as editor diagnostics** moved
   to **Settings → LaTeX → VS Code settings**.
 
+- **The setup script function `invoke_command` is gone.** In VS Code the
+  assistant no longer opens a TeXRA command or a Lean 4 installer for you.
+  The same commands are in the Command Palette, and the settings pages and
+  the welcome page open the same flows.
+
 - **The setup script function `send_to_terminal` is gone.** In VS Code the
   assistant no longer types a command into an integrated terminal. A
   command that needs your password or an answer at a prompt (`sudo`, an

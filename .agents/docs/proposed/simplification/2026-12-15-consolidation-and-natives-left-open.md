@@ -383,9 +383,6 @@ run took item 4 and the harness half of item 18, and added item 19.
 - **`relativeWithin` in `packages/texra/src/tools/OpenPdfTool.ts`**: the
   app would need it on `@texra-ai/worldline/node`; one site does not earn a
   public name.
-- **`offeredMembers(object)` for the `Object.entries(…).flatMap` reads**
-  (`packages/texra/src/tools/editorHost.ts`,
-  `packages/texra/src/tools/registry.ts`): two callers of one expression.
 - **Passing `isFileTableExhausted`
   (`packages/texra/src/tools/lean/direct/leanServerPool.ts`) to
   `Effect.catchIf` without the lambda**: a predicate over `unknown` widens
