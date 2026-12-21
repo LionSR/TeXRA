@@ -260,13 +260,13 @@ export const TEXRA_SETTINGS = Object.freeze({
   },
   /**
    * The row a settings-view control or signal is built for. One with no
-   * settings-view placement is a defect: no snapshot would ever reach it.
+   * settings-view placement is a defect in the render code that names it:
+   * no snapshot would ever reach it, so it throws.
    */
   settingsViewRow: (key: string): SettingsViewRow => {
-    const row = placedByKey.get(key);
-    if (row === undefined || !isSettingsViewRow(row)) {
+    const row = TEXRA_SETTINGS.settingsViewByKey(key);
+    if (row === undefined)
       throw new Error(`No settings-view catalog row for setting "${key}"`);
-    }
     return row;
   },
   /**

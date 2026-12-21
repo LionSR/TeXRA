@@ -11,14 +11,6 @@ whose text is in git history.
 
 ## Open
 
-### No decision needed
-
-1. **`TEXRA_SETTINGS.settingsViewRow` repeats `settingsViewByKey`'s check
-   and throws a plain `Error`**
-   (`packages/texra/src/shared/settings/texraSettings.ts`). Its readers are
-   render code under `packages/texra/src/ui/settings/`, where a missing row
-   is a defect; it goes when a change to those readers can take a
-   `settingsViewByKey` answer.
 2. **A Models row copies its model option field by field.** The item built
    in `packages/texra/src/controllers/settingsView/modelSelection.ts`
    restates the option's label, route label, availability and cost, and
