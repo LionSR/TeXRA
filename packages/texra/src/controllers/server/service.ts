@@ -44,6 +44,7 @@ import {
 import type { SessionViewInput } from '@texra-ai/worldline/transcript';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
+import type { ProjectOpenError } from '@texra/controllers/session/openProjectSession';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
 import {
@@ -91,7 +92,7 @@ export interface ServiceProjects {
    *  caller's scope: a leased session is never released. */
   readonly open: (
     workspace: string,
-  ) => Effect.Effect<ServiceProject, Error, Scope.Scope>;
+  ) => Effect.Effect<ServiceProject, ProjectOpenError, Scope.Scope>;
   /** One entry per project from opening to release. A disconnect
    * releases its conversations in every project it controlled. */
   readonly active: SubscriptionRef.SubscriptionRef<

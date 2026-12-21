@@ -25,12 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-6. **A project open fails with a plain `Error`.** `openProjectRoots`
-   (`packages/texra/src/controllers/session/openProjectSession.ts`) fails
-   with the config store open's `Error`, so the service's project map and
-   its `lookup` (`packages/texra/src/controllers/server/serve.ts`) carry
-   `Error`, and a handler words every open failure from `.message` alone.
-   The fix is a tagged error at the config store open.
 7. **The sign-in provider declares `Error` over failures that have names.**
    `SubscriptionProvider.signIn`
    (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
