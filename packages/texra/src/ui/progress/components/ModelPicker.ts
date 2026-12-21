@@ -232,7 +232,7 @@ export class ModelPicker extends TexraElement {
       .level:hover {
         background: var(--surface-hover);
       }
-      .level[aria-checked='true'] {
+      .level[aria-pressed='true'] {
         background: var(--wa-color-surface-raised);
         color: var(--wa-color-text-normal);
         font-weight: var(--font-weight-medium);
@@ -350,7 +350,9 @@ export class ModelPicker extends TexraElement {
     </button>`;
   }
 
-  /** The selected model's levels, where its route offers a choice. */
+  /** The selected model's levels, where its route offers a choice: up to
+   *  seven, more than a segmented group holds, so each is a toggle button
+   *  in its own tab stop, the one in effect pressed. */
   private renderLevels(
     current: ModelChoice,
     sent: ReasoningPick | undefined,
@@ -358,14 +360,13 @@ export class ModelPicker extends TexraElement {
     const efforts = current.row?.efforts;
     if (efforts === undefined) return nothing;
     return html`<div class="foot">
-      <div class="levels" role="radiogroup" aria-label="Reasoning level">
+      <div class="levels" role="group" aria-label="Reasoning level">
         ${reasoningPicks(efforts).map(
           (pick) =>
             html`<button
               type="button"
-              role="radio"
               class="level"
-              aria-checked=${pick === sent}
+              aria-pressed=${pick === sent}
               title=${
                 pick === 'persistent' ? persistentHint(current.row) : nothing
               }
