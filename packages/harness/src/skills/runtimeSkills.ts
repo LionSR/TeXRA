@@ -30,11 +30,7 @@ import {
   type SourcedSkill,
 } from './loadSkills';
 
-import {
-  interopHomes,
-  skillTiers,
-  type SkillSourceCall,
-} from './skillSources';
+import { interopHomes, skillTiers, type SkillSourceCall } from './skillSources';
 import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,

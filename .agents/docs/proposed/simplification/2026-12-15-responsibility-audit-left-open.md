@@ -39,7 +39,7 @@ come first.
     (`packages/cli/src/runtime/models/enabledModels.ts`,
     `packages/texra/src/controllers/settingsView/modelSelection.ts`), over
     the one catalog, with two sort orders.
-31. **A billing route's name has three writers.** In
+29. **A billing route's name has three writers.** In
     `packages/texra/src/ui/copy/modelAccess.ts`, `PLAN_NAMES` reads a coding
     plan's preference title ("Kimi Code subscription") and `usageRouteBadge`
     its display name ("Kimi Code"), and the badge writes the ChatGPT
@@ -48,7 +48,7 @@ come first.
     label, so `texra models list` prints "chatgpt subscription". One name
     per route means choosing between the two Kimi names, and the
     tab-separated `models list` column is read by scripts.
-32. **Plan and key preference status is worded three ways.**
+30. **Plan and key preference status is worded three ways.**
     `packages/cli/src/runtime/models/modelAccessRoute.ts` ("On · sign in
     required"), `formatModelPreferenceLine` in
     `packages/cli/src/chat/tui/apiStatus.ts` ("preferred · sign in
@@ -56,7 +56,7 @@ come first.
     `packages/texra/src/ui/settings/components/profile/SubscriptionSection.ts`.
     So `/login` and `/login status` word one preference two ways. This is a
     copy decision.
-38. **`texra setup` and the GUI's setup assistant start the same agent
+31. **`texra setup` and the GUI's setup assistant start the same agent
     differently.** The GUI (`packages/texra/src/controllers/session/openGuiWindow.ts`) picks a
     setup model and sends a first instruction; the terminal
     (`packages/cli/src/chat/tui/runChatTui.tsx`) uses the chat default and
@@ -165,14 +165,14 @@ come first.
     `process.platform` for the same accelerator glyphs. The preload can
     pass the main process's answer; that needs a new member on the preload
     bridge and a value for the design harness, which has no preload.
-66. **A file the settings view opens lands in another kind of tab** than
+64. **A file the settings view opens lands in another kind of tab** than
     one the window opens, in the extension:
     `packages/extension/src/settingsView/SettingsViewProvider.ts` opens a
     pinned text editor, while `openFile`
     (`packages/extension/src/progressView/openFile.ts`) runs `vscode.open`.
     On the extension, "open a folder" reveals it in its parent; on the
     desktop it opens the folder. Which one is meant is a product call.
-68. **A fatal error is headlined three ways.** The extension
+65. **A fatal error is headlined three ways.** The extension
     (`packages/extension/src/frontend/system/unhandledRejectionSurface.ts`),
     the desktop (`packages/desktop/src/main/fatalStartupError.ts`) and the
     CLI (`formatCrashReportLine`,
@@ -180,7 +180,7 @@ come first.
     not the headline, and what each does next differs (rethrow to Node,
     quit the app). Only the CLI links the issue tracker. This is a copy
     decision.
-70. **Whether the desktop window is dark is decided three times.** The
+66. **Whether the desktop window is dark is decided three times.** The
     renderer (`packages/desktop/src/renderer/main.ts`) treats a light
     high-contrast theme as light; `themeIsDark`
     (`packages/texra/src/ui/wa/waColorScheme.ts`) and the Monaco theme
@@ -188,7 +188,7 @@ come first.
     dark; main (`packages/desktop/src/main/desktopBrowserWindow.ts`) takes
     the renderer's answer and also computes its own. Not run under forced
     colors.
-71. **No screenshot covers the plan usage card.**
+67. **No screenshot covers the plan usage card.**
     `packages/desktop/tests/e2e/screenshots.spec.ts` shoots the
     subscription section; the usage card itself (`subscription-usage-row`,
     on a coding plan's key row) is in no screenshot.

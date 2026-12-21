@@ -340,7 +340,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
                         run.config.mediaFiles.map((p) =>
                           sourceLocationUnder(
                             roots,
-                            run.cwd === undefined ? p : path.resolve(run.cwd, p),
+                            run.cwd === undefined
+                              ? p
+                              : path.resolve(run.cwd, p),
                           ),
                         ),
                       catch: (cause) =>
