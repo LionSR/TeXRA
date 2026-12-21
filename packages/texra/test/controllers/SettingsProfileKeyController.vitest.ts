@@ -7,7 +7,6 @@ import { describe } from 'vitest';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { createFakeUIHosts } from '@test/support/fakeUiPorts';
 import { FakeSecrets } from '@test/support/FakePlatform';
-import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyActions';
 import { HARNESS_APP } from '@test/support/FakePlatform';
 
@@ -20,7 +19,6 @@ describe('provider key actions', () => {
       const failure = yield* Effect.flip(
         commitProviderKey(
           createFakeUIHosts({ confirmResponses: [true] }).dialogs,
-          makeFakeSettingsStores().stores,
           'openai',
           'sk-xxxxxx',
         ),
@@ -38,7 +36,6 @@ describe('provider key actions', () => {
       const { dialogs } = createFakeUIHosts();
       yield* commitProviderKey(
         dialogs,
-        makeFakeSettingsStores().stores,
         'kimiCode',
         'sk-kimi-code-test-key',
         'the switches page',

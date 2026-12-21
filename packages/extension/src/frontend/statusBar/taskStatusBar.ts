@@ -11,6 +11,7 @@ import {
   formatCount,
   sessionActivity,
   heldRuns,
+  isLive,
   sumUsageStats,
   type RunId,
   type SessionTitleState,
@@ -33,13 +34,15 @@ interface TaskStatus {
   readonly working: number;
   /** The spend of every run tree still in flight: a root counts, with all
    *  its runs, finished children included, while any run in its tree is
-   *  live. A child's spend is on its root's `treeUsage`. */
+   *  live (`isLive`, the reading the working count takes), so a
+   *  conversation idle between turns adds nothing. A child's spend is on
+   *  its root's `treeUsage`. */
   readonly usage: TokenUsageStats;
 }
 
 function taskStatus(view: SessionListing): TaskStatus {
   const liveRoots = new Set<RunId>();
-  for (const run of heldRuns(view)) liveRoots.add(run.rootId);
+  for (const run of heldRuns(view)) if (isLive(run)) liveRoots.add(run.rootId);
   return {
     activity: sessionActivity(view),
     working: view.rollup.running,

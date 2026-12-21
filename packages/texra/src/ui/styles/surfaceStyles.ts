@@ -43,18 +43,15 @@ export const panelContentStyles = css`
 /** One reading measure for transcript-adjacent panels and notices. */
 export const readingColumnStyles = css`
   width: min(
-    var(--conversation-width, 760px),
-    calc(100% - 2 * var(--conversation-gutter, var(--wa-space-m)))
+    var(--conversation-width),
+    calc(100% - 2 * var(--conversation-gutter))
   );
   min-width: 0;
   margin-inline: auto;
   box-sizing: border-box;
 
   @container (max-width: 520px) {
-    width: min(
-      var(--conversation-width, 760px),
-      calc(100% - 2 * var(--wa-space-s))
-    );
+    width: min(var(--conversation-width), calc(100% - 2 * var(--wa-space-s)));
   }
 `;
 

@@ -174,7 +174,7 @@ export class ProjectFinder extends TexraSignalElement {
           >${this.refresh()}
           ${renderLabeledActionButton({
             id: 'openProjects',
-            icon: 'folder-open',
+            icon: ACTION_ICON.openProject,
             text: 'Open',
             label:
               picked.size > 0

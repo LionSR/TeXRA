@@ -17,11 +17,10 @@ import {
   toPosixPath,
 } from '@utils/core/pathCore';
 
-/** A tool path resolved against the call's root: its root-relative and
- *  absolute spellings, the path filesystem calls take, and the POSIX form
- *  a tool shows for it. */
+/** A tool path resolved against the call's root: its absolute spelling, the
+ *  path filesystem calls take, and the POSIX root-relative form a tool shows
+ *  for it. */
 export interface ToolPathResolution {
-  readonly relative: string;
   readonly absolute: string;
   /**
    * The path to pass to filesystem operations.
@@ -57,7 +56,6 @@ function inRoot(
 ): ToolPathResolution {
   const relative = relativePath || '.';
   return {
-    relative,
     absolute,
     fsPath: call.cwd === call.roots.workspace ? relative : absolute,
     display: toPosixPath(relative),
@@ -95,13 +93,14 @@ const resolveExactPath = (
   Effect.try({
     try: (): ToolPathResolution => {
       const root = call.cwd;
-      // `relative` of an outside path is the full absolute path, so it never
+      // An outside path displays as the full absolute path, so it never
       // reads as a workspace one, even when basenames collide. Already
       // forward-slashed; `toPosixPath` would drop the leading `/`.
-      const outside = (absolute: string): ToolPathResolution => {
-        const relative = normalizeFilePath(absolute);
-        return { relative, absolute, fsPath: absolute, display: relative };
-      };
+      const outside = (absolute: string): ToolPathResolution => ({
+        absolute,
+        fsPath: absolute,
+        display: normalizeFilePath(absolute),
+      });
       // With no root an absolute path is an outside one and a relative one
       // throws.
       const resolved = pathToLocationIn(root, input);

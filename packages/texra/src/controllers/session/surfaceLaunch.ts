@@ -59,7 +59,7 @@ export function launchFormOf(
     // Only a run of TeXRA's own agent offers Run again….
     agent: '',
     instruction: config.instruction,
-    skills: [...(config.skills ?? [])],
+    skills: [...config.skills],
     workingDirectory: config.workingDirectory ?? '',
     mediaFiles: [...config.mediaFiles],
     chat: chatOf(config),

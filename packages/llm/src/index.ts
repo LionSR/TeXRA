@@ -29,6 +29,7 @@ export {
   assistantMessageFromResult,
   completedTurn,
   ResolvedTurnSchema,
+  ToolDefinitionSchema,
   TurnResultSchema,
 } from './turn.js';
 export type {
@@ -70,6 +71,7 @@ export {
   ModelError,
   ModelErrorFieldsSchema,
   isAuthFailureStatus,
+  persistentDeadlineExpired,
   BillingRouteSchema,
   PLAN_ROUTES,
   PlanRouteSchema,

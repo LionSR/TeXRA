@@ -18,11 +18,7 @@ export const DISABLED_TOOLS_KEY = Object.freeze({
 /** A record that is not a list of ids fails every use as a failed read,
  *  never "nothing off", which would switch every opt-in plugin on. */
 const unreadable = (invalid: StateValueInvalid) =>
-  new StateReadFailed({
-    key: invalid.key,
-    message: invalid.message,
-    cause: invalid,
-  });
+  new StateReadFailed({ message: invalid.message, cause: invalid });
 
 /** The plugin ids the user switched off in `store`'s record; none while it
  *  is absent. */

@@ -346,7 +346,6 @@ const interactionEnd = (
   {
     kind: 'identity',
     id: interaction.id || null,
-    model: interaction.model ?? null,
   },
   ...usageParts(interaction.usage),
   {
@@ -431,7 +430,6 @@ function googleWire() {
             {
               kind: 'identity',
               id: interaction.id || null,
-              model: interaction.model ?? null,
             },
             ...usageParts(interaction.usage),
           ];
@@ -453,9 +451,7 @@ function googleWire() {
         return interactionEnd(event.interaction);
       }
       case 'interaction.status_update':
-        return [
-          { kind: 'identity', id: event.interaction_id || null, model: null },
-        ];
+        return [{ kind: 'identity', id: event.interaction_id || null }];
       case 'error':
         return yield* new ModelError({
           kind: 'provider-rejection',
@@ -729,13 +725,12 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       const operation = remoteOperation(origin, identity.id);
       yield* Ref.set(learned, { operation });
       const interaction = yield* snapshot(raw, operation);
-      yield* Ref.set(learned, { operation, model: interaction.model });
       return IN_FLIGHT_STATUSES.includes(interaction.status)
         ? undefined
         : yield* completedSnapshot(interaction);
     }),
     observe: {
-      poll: Effect.fnUntraced(function* (operation, learned) {
+      poll: Effect.fnUntraced(function* (operation) {
         const raw = yield* googleRequest((options) =>
           client.interactions.get(
             operation.providerResponseId,
@@ -744,15 +739,9 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
           ),
         );
         const interaction = yield* snapshot(raw, operation);
-        const { model } = yield* Ref.get(learned);
-        // The newest name wins: Google names an alias such as
-        // `gemini-flash-latest` while the work runs and the model it resolved
-        // to (`gemini-3.8-flash`) once it completes.
-        const returned = interaction.model ?? model;
-        yield* Ref.set(learned, { operation, model: returned });
         return IN_FLIGHT_STATUSES.includes(interaction.status)
           ? undefined
-          : yield* completedSnapshot({ ...interaction, model: returned });
+          : yield* completedSnapshot(interaction);
       }),
     },
     cancel: (operation) =>

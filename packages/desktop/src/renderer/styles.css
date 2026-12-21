@@ -60,7 +60,7 @@ wa-dialog.desktop-overlay::part(dialog) {
   border: var(--border-thin) solid var(--menu-border);
   border-radius: var(--wa-border-radius-xl);
   background: var(--wa-color-surface-default);
-  box-shadow: var(--desktop-shadow-lg), var(--surface-edge-highlight);
+  box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
 }
 
 wa-dialog.desktop-overlay::part(body) {
@@ -223,7 +223,7 @@ wa-dialog.desktop-command-palette::part(dialog) {
   border: var(--border-thin) solid var(--menu-border);
   border-radius: var(--border-radius-large);
   background: var(--menu-background);
-  box-shadow: var(--desktop-shadow-lg), var(--surface-edge-highlight);
+  box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
 }
 
 wa-dialog.desktop-command-palette::part(body) {

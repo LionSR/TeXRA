@@ -216,7 +216,6 @@ describe('canonical Anthropic Messages protocol', () => {
         expect(events[0]).toMatchObject({
           kind: 'identified',
           providerResponseId: 'msg_1',
-          returnedModel: 'returned-claude',
         });
         expect(
           events.flatMap((event) =>

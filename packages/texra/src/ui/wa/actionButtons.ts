@@ -329,3 +329,33 @@ export function renderLabeledActionButtonParts(
 ): ActionButtonParts {
   return renderActionButtonParts(options);
 }
+
+/**
+ * A composer chip: the compact ghost trigger of a menu or popover, its
+ * label truncated in a `.chip-label` span (skinned in `buttonStyles`), with
+ * the caret. `title` is the hint and the start of its accessible name.
+ */
+export function renderChipTrigger(options: {
+  readonly id: string;
+  readonly title: string;
+  /** The chip's words, which the accessible name ends with. */
+  readonly label: string;
+  /** What the chip shows, when more than `label` (a template). */
+  readonly text?: TemplateResult;
+  readonly icon?: IconName;
+  readonly slot?: string;
+}): ActionButtonParts {
+  const { id, title, label, text, icon, slot } = options;
+  return renderActionButtonParts({
+    id,
+    slot,
+    kind: 'ghost',
+    className: 'chip-trigger is-compact',
+    icon,
+    // prettier-ignore
+    text: html`<span class="chip-label">${text ?? label}</span>`,
+    label: `${title}: ${label}`,
+    tooltip: title,
+    caret: true,
+  });
+}

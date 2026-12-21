@@ -3,7 +3,6 @@ import { Effect, Equal, Fiber, Stream } from 'effect';
 import {
   isChildRun,
   type RunView,
-  runIdentityName,
   type RunId,
   type SessionView,
   type SessionListing,
@@ -44,14 +43,14 @@ export function activeAgents(view: SessionListing, parent: RunId) {
 }
 
 /**
- * One live child on the `run.children` record, from the session view's own row. The
- * status is where the view says its loop stands (`ready` before the child's
- * `run.activate` is applied), not a launcher's optimistic reading of it.
+ * One held child on the `run.children` record, from the session view's own
+ * row, idle between turns included. The status is where the view says its
+ * loop stands (`ready` before the child's `run.activate` is applied, `waiting`
+ * between turns), not a launcher's optimistic reading of it.
  */
 function childRow(child: RunView) {
   return {
     childRunId: child.id,
-    agentName: runIdentityName(child.identity),
     identity: child.identity,
     status: child.position,
   };
@@ -92,7 +91,7 @@ export const attachCliSessionProgressProjection = Effect.fn(
   // A slow writer only needs the most recent list that it has yet to report.
   type Activity = Pick<SessionView, 'listing' | 'cursor'>;
   let pending: Activity | undefined;
-  // Keep only parents with live children. The last departure produces
+  // Keep only parents with held children. The last departure produces
   // one empty list. A child created before it is held produces none.
   const written = new Map<RunId, ReturnType<typeof childRow>[]>();
   let compared: SessionListing | undefined;

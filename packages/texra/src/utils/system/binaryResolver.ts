@@ -8,7 +8,6 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
   executeOutsideProject,
-  existsAtAbsolute,
   IS_WINDOWS,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
@@ -78,19 +77,18 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
     );
     return null;
   }
-  const candidates = toolCandidates(tool);
+  // The PATH a command runs on, the app's directories after it: what a
+  // child started by this name runs.
   const appDirs = (yield* CommandDirs)();
-  for (const dir of appDirs) {
-    for (const name of candidates) {
-      const candidate = path.join(dir, name);
-      if (existsAtAbsolute(candidate)) return candidate;
-    }
+  for (const name of toolCandidates(tool)) {
+    const found = whichOnExtendedPath(name, appDirs);
+    if (found) return found;
   }
-  // A TeX Live script is found through the TeX database's scripts tree rather
-  // than PATH, so it stays a subprocess; no other name (`lake`, `codex`,
-  // `gs`, a binary the setup assistant asks about) reaches `kpsewhich`. A plain `kpsewhich <name>` searches
-  // TEXINPUTS for a `.tex` file instead: it never finds a script, and a
-  // recursive `//` entry there can walk a large tree for minutes.
+  // A TeX Live script off PATH is found through the TeX database's scripts
+  // tree; no other name (`lake`, `codex`, `gs`, a binary the setup
+  // assistant asks about) reaches `kpsewhich`. A plain `kpsewhich <name>`
+  // searches TEXINPUTS for a `.tex` file instead: it never finds a script,
+  // and a recursive `//` entry there can walk a large tree for minutes.
   const script = path.basename(tool, '.pl');
   if (TEX_LIVE_SCRIPTS.has(script)) {
     const result = yield* executeOutsideProject(
@@ -101,10 +99,6 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
       },
     );
     if (result.success && result.stdout) return result.stdout;
-  }
-  for (const name of candidates) {
-    const found = whichOnExtendedPath(name, appDirs);
-    if (found) return found;
   }
   return null;
 });
@@ -123,8 +117,8 @@ function needsPerlLauncher(toolName: string, resolvedPath: string): boolean {
 }
 
 /**
- * Find `name` on this machine (the TeX directories, the TeX database for
- * TeX Live scripts, then the extended PATH; an unsafe name is rejected) and
+ * Find `name` on this machine (the PATH, then the app's directories, then
+ * the TeX database for a TeX Live script; an unsafe name is rejected) and
  * say how to launch it: a Perl script runs through `perl`. Null when the
  * tool is not there now. A found path is kept for the session
  * (`FoundTools`).

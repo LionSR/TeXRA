@@ -56,7 +56,7 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
      * the run's first message leads with their activation blocks, and its
      * opening records them. A child or a script run takes none.
      */
-    skills: Schema.optional(ActivatedSkillsSchema),
+    skills: decodingDefault(ActivatedSkillsSchema, []),
     /** Working directory override for subagent tool calls (e.g. a git worktree). */
     workingDirectory: Schema.optional(Schema.String),
     /**

@@ -322,7 +322,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 });
               // The skills its user activated lead it, each as its
               // activation block.
-              const skills = run.config.skills ?? [];
+              const skills = run.config.skills;
               const request =
                 skills.length === 0
                   ? userRequest

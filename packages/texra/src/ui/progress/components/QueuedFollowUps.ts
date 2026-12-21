@@ -40,22 +40,6 @@ export class QueuedFollowUps extends TexraElement {
       }
 
       /* Info-style collapsible for queued messages */
-      .queued-collapsible {
-        border: var(--border-thin) solid var(--wa-color-brand-border-quiet);
-        border-radius: var(--border-radius);
-        background-color: var(--wa-color-brand-fill-quiet);
-      }
-
-      .queued-collapsible::part(header) {
-        padding: var(--wa-space-2xs) var(--wa-space-xs);
-        font-weight: var(--font-weight-medium);
-        background-color: transparent;
-      }
-
-      .queued-collapsible::part(content) {
-        padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
-      }
-
       .queued-follow-ups-list {
         display: flex;
         flex-direction: column;
@@ -127,7 +111,7 @@ export class QueuedFollowUps extends TexraElement {
     if (this.followUps.length === 0) return nothing;
     const summary = queuedMessagesTitle(this.followUps.length);
     return html`
-      <wa-details class="queued-collapsible" summary=${summary} open>
+      <wa-details class="panel-collapsible" summary=${summary} open>
         <ol class="queued-follow-ups-list" aria-label="Queued messages">
           ${repeat(
             this.followUps,

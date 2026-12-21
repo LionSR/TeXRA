@@ -61,9 +61,9 @@ const nounOf = (runId: RunId) =>
 /** How a session write the request made fails it: an `Unavailable` that
  *  says what was not written (`unwritten`) and why, a closed run's included. */
 const writeRejection =
-  (runId: RunId, unwritten: string) =>
+  (unwritten: string) =>
   (cause: Error): RequestError =>
-    new Unavailable({ runId, reason: `${unwritten}: ${cause.message}` });
+    new Unavailable({ reason: `${unwritten}: ${cause.message}` });
 
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
@@ -97,9 +97,7 @@ const setPolicy = (
   Approvals.use((approvals) =>
     approvals.change(change.runId, policyEdit(change), except),
   ).pipe(
-    Effect.mapError(
-      writeRejection(change.runId, 'The approval change could not be saved'),
-    ),
+    Effect.mapError(writeRejection('The approval change could not be saved')),
   );
 
 /** The run action a request performs, where the run's `actions` gates it. */
@@ -122,9 +120,7 @@ const gateOf = (
 
 const noLongerOpen = (runId: RunId) =>
   Effect.flatMap(nounOf(runId), (noun) =>
-    Effect.fail(
-      new Unavailable({ runId, reason: `The ${noun} is no longer open.` }),
-    ),
+    Effect.fail(new Unavailable({ reason: `The ${noun} is no longer open.` })),
   );
 
 /** The user's title: the run's `run.description` row. */
@@ -134,7 +130,7 @@ const rename = (
   SessionLog.use((log) =>
     log.transact([descriptionRow(req.runId, req.title, 'user')]),
   ).pipe(
-    Effect.mapError(writeRejection(req.runId, 'The title could not be saved')),
+    Effect.mapError(writeRejection('The title could not be saved')),
     Effect.as(done),
   );
 
@@ -186,7 +182,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
 > {
   const { runId } = req;
   const noun = runNoun(accepted);
-  const unavailable = (reason: string) => new Unavailable({ runId, reason });
+  const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
   const controls = runs.get(runId)?.controls;
   if (req.kind === 'run.compact') {
@@ -308,7 +304,6 @@ const request = Effect.fn('SessionRequests.request')(function* (
               Effect.catchTag('StateReadFailed', (error) =>
                 Effect.fail(
                   new Unavailable({
-                    runId: req.runId,
                     reason: `The activated skills could not be read: ${error.message}`,
                   }),
                 ),
@@ -348,7 +343,6 @@ const request = Effect.fn('SessionRequests.request')(function* (
     );
     if (result.status === 'failed')
       return yield* new Unavailable({
-        runId: req.runId,
         reason: result.message,
       });
     return { kind: 'followUp' as const, ...result };
@@ -356,11 +350,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
   if (req.kind === 'wake.cancel') {
     const dropped = yield* (yield* Inbox)
       .cancelWake(req.runId, req.id)
-      .pipe(
-        Effect.mapError(
-          writeRejection(req.runId, 'The note could not be cancelled'),
-        ),
-      );
+      .pipe(Effect.mapError(writeRejection('The note could not be cancelled')));
     if (dropped === null)
       return yield* new Rejected({
         reason: 'That note is no longer waiting: it was read or cancelled.',
@@ -391,7 +381,6 @@ const request = Effect.fn('SessionRequests.request')(function* (
         Effect.flatMap(nounOf(req.runId), (noun) =>
           Effect.fail(
             new Unavailable({
-              runId: req.runId,
               reason: `The ${noun} could not be stopped: ${toErrorMessage(error)}`,
             }),
           ),
@@ -473,11 +462,10 @@ const notWaiting = (runId: RunId, runs: RunRegistry['Service']) =>
     ? Effect.flatMap(nounOf(runId), (noun) =>
         Effect.fail(
           new Unavailable({
-            runId,
             reason: `The ${noun} is not running, so no request of it waits for an answer; a call that was waiting asks again if it runs again.`,
           }),
         ),
       )
     : Effect.fail(
-        new Unavailable({ runId, reason: 'No pending request under that id.' }),
+        new Unavailable({ reason: 'No pending request under that id.' }),
       );

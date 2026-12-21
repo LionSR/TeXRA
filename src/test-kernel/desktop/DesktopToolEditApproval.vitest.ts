@@ -29,7 +29,10 @@ import {
   sessionHandleOf,
   TestSession,
 } from '@test/support/testKernel';
-import { ToolEditApprovalController } from '@texra/controllers/approval/ToolEditApprovalController';
+import {
+  ToolEditApprovalController,
+  type ToolEditApprovalHost,
+} from '@texra/controllers/approval/ToolEditApprovalController';
 import { requestToolEditApproval } from '@tools/approval/toolEditApproval';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -59,14 +62,19 @@ const review = Effect.gen(function* () {
   });
   const session = yield* sessionHandleOf(localSession);
   const roots = createFakeWorkspaceRoots({ workspaceRoot: '/workspace' });
-  /** One focused desktop window following the session's tool edits. */
-  const openWindow = () =>
+  /**
+   * One focused desktop window following the session's tool edits. An
+   * `editor` window also gets the proposed copy on disk when its diff
+   * opens, as an editor's diff view (the extension's) does: the desktop's
+   * own Review pane is read-only, and the copy is where a user's edits land.
+   */
+  const openWindow = ({ editor }: { readonly editor: boolean }) =>
     Effect.sync(() => {
       const opened: string[] = [];
       const warnings: string[] = [];
       const shown: string[] = [];
       const closed: string[] = [];
-      const host = desktopToolEditApprovalHost({
+      const desktop = desktopToolEditApprovalHost({
         session: roots.storage,
         post: (message) => {
           if (message.command === 'desktop:showDiff')
@@ -74,12 +82,20 @@ const review = Effect.gen(function* () {
           if (message.command === 'desktop:closeDiff')
             closed.push(message.previewId);
         },
-        openPath: (filePath) =>
-          Effect.sync(() => {
-            opened.push(filePath);
-          }),
         openBuildDisplay: () => Effect.succeed(''),
       });
+      const host: ToolEditApprovalHost = editor
+        ? {
+            ...desktop,
+            showDiff: (preview) =>
+              desktop.showDiff(preview).pipe(
+                Effect.andThen(preview.stage),
+                Effect.map(({ proposedPath }) => {
+                  opened.push(proposedPath);
+                }),
+              ),
+          }
+        : desktop;
       const controller = new ToolEditApprovalController({
         host,
         notify: (level, message) =>
@@ -143,7 +159,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const { onRuntime, openWindow, requestEdit, pendingRequestId } =
             yield* review;
-          const window = yield* openWindow();
+          const window = yield* openWindow({ editor: true });
           const result = yield* requestEdit;
           // The focused window shows the proposal before an editor opens it.
           yield* Effect.tryPromise(() =>
@@ -154,13 +170,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           const requestId = pendingRequestId();
 
-          // The user opens the proposed copy and edits it on disk.
-          yield* onRuntime(
-            window.controller.handleAction({
-              requestId,
-              action: 'previewProposed',
-            }),
-          );
+          // The user edits the proposed copy on disk.
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(window.opened).toHaveLength(1)),
           );
@@ -196,19 +206,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const { onRuntime, openWindow, requestEditTo, pendingRequestId } =
             yield* review;
-          const window = yield* openWindow();
+          const window = yield* openWindow({ editor: true });
           const result = yield* requestEditTo('\uFEFFbeta\n');
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(window.shown).toHaveLength(1), 10_000),
           );
           const requestId = pendingRequestId();
 
-          yield* onRuntime(
-            window.controller.handleAction({
-              requestId,
-              action: 'previewProposed',
-            }),
-          );
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(window.opened).toHaveLength(1)),
           );
@@ -241,8 +245,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const { onRuntime, openWindow, requestEdit, pendingRequestId } =
             yield* review;
-          const answering = yield* openWindow();
-          const editing = yield* openWindow();
+          const answering = yield* openWindow({ editor: false });
+          const editing = yield* openWindow({ editor: true });
           const result = yield* requestEdit;
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => {
@@ -252,14 +256,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           const requestId = pendingRequestId();
 
-          // The user edits the proposed copy in one window, on disk as the
-          // editor the desktop opens it in saves it...
-          yield* onRuntime(
-            editing.controller.handleAction({
-              requestId,
-              action: 'previewProposed',
-            }),
-          );
+          // The user edits the proposed copy in one window, on disk as its
+          // editor saves it...
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(editing.opened).toHaveLength(1)),
           );

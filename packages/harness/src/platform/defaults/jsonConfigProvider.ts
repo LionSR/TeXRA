@@ -102,8 +102,6 @@ export class JsonConfigProvider implements ConfigProvider {
       Effect.mapError(
         (cause) =>
           new ConfigWriteFailed({
-            key: storedKey,
-            target,
             message: `The ${target} configuration store refused the write of "${storedKey}": ${toErrorMessage(cause)}`,
             cause,
           }),

@@ -1099,8 +1099,8 @@ type SkillIssueSeverity = 'error' | 'warning';
 
 ## SkillLoadIssue
 
-A problem skill discovery found: its message, and the skill or path
-it concerns when it names one.
+A problem skill discovery found: its message, and the path it concerns
+when it names one.
 
 ```ts
 interface SkillLoadIssue {
@@ -1108,7 +1108,6 @@ interface SkillLoadIssue {
   code?: SkillIssueCode;
   message: string;
   path?: string;
-  name?: string;
 }
 ```
 

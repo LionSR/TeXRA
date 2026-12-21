@@ -159,9 +159,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
         mediaFiles,
         contextFiles,
         instruction: formatToolUseAgentRunInstruction({
-          // An agent CLI is sent no media: it reads the files by path.
-          inputFiles:
-            agent === undefined ? inputFiles : [...inputFiles, ...mediaFiles],
+          inputFiles,
           contextFiles,
           instruction,
         }),

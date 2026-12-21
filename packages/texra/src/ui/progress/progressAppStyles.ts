@@ -72,8 +72,8 @@ export const progressAppStyles = css`
 
   /* Workspace controls live in the host's own title bar. This header
      belongs to the task and aligns with the host's file-tab strip. */
-  :host([placement='embedded']) run-conversation {
-    --conversation-width: 960px;
+  :host([placement='embedded']) {
+    --wa-conversation-width: 960px;
   }
 
   :host([placement='embedded']) .shell-header {

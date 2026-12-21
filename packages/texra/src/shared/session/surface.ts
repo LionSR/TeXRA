@@ -259,8 +259,6 @@ export interface Surface {
   readonly drawerOpen: boolean;
   /** The drawer's filter. Never persisted. */
   readonly search: string;
-  /** The user's name for this project. Empty uses the folder name. */
-  readonly projectName: string;
 }
 
 function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
@@ -300,14 +298,6 @@ export const PersistedSurfaceSchema = Schema.Struct({
   ),
   requestDrafts: entries(Schema.String, RequestDraftSchema),
   drawerOpen: decodingDefault(Schema.Boolean, false),
-  // Keep the project name at its saved key when the desktop layout changes.
-  // A damaged display name must not destroy the user's unsent drafts.
-  workbench: decodingDefault(
-    Schema.NullOr(
-      Schema.Struct({ projectName: Schema.optional(Schema.Unknown) }),
-    ),
-    null,
-  ),
 });
 type PersistedSurface = typeof PersistedSurfaceSchema.Type;
 
@@ -350,11 +340,6 @@ export function loadSurface(
   for (const [id, run] of persisted.runs) {
     if (run.draft) drafts.set(id, { ...EMPTY_DRAFT, text: run.draft });
   }
-  const name = persisted.workbench?.projectName;
-  if (name !== undefined && typeof name !== 'string')
-    console.warn(
-      `[surface] Invalid project name for ${session}, using its folder name.`,
-    );
   return {
     session,
     requestError: null,
@@ -369,7 +354,6 @@ export function loadSurface(
     requestDrafts: new Map(persisted.requestDrafts),
     drawerOpen: persisted.drawerOpen,
     search: '',
-    projectName: typeof name === 'string' ? name : '',
   };
 }
 
@@ -386,9 +370,6 @@ export function persistSurface(surface: Surface): PersistedSurface {
     runs,
     requestDrafts: [...surface.requestDrafts],
     drawerOpen: surface.drawerOpen,
-    workbench: surface.projectName
-      ? { projectName: surface.projectName }
-      : null,
   };
 }
 

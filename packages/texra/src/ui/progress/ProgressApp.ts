@@ -405,7 +405,7 @@ export class ProgressApp extends LitElement {
    *  done the welcome page replaces the whole state (see below). */
   private renderHero(host: HostSnapshot): TemplateResult {
     return html`<new-task-hero
-        .projectName=${this.surface?.projectName || host.project.name}
+        .projectName=${host.project.name}
         .otherProjects=${this.otherProjects}
       ></new-task-hero>
       ${host.banners.gettingStarted ? html`<project-starter></project-starter>` : nothing}`;

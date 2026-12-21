@@ -39,7 +39,9 @@ import {
   type RemoteOperation,
 } from './errors.js';
 
-const ToolDefinitionSchema = Schema.Struct({
+/** One tool the model may call: its name, what it does and its JSON Schema
+ *  parameters. */
+export const ToolDefinitionSchema = Schema.Struct({
   name: Schema.NonEmptyString,
   description: Schema.String,
   parameters: JsonObjectSchema,
@@ -290,7 +292,6 @@ export type ResolvedTurn = typeof ResolvedTurnSchema.Type;
 const IdentitySchema = Schema.Struct({
   providerResponseId: Schema.NonEmptyString,
   requestedOrigin: ModelOriginSchema,
-  returnedModel: Schema.NullOr(Schema.NonEmptyString),
 });
 
 /** A completed provider turn, not a completed agent execution. */

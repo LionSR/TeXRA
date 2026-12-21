@@ -231,7 +231,6 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
           errors.push(
             issue('warning', `Skipping duplicate skill path ${realPath}`, {
               path: skill.path,
-              name,
             }),
           );
           continue;
@@ -241,7 +240,6 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
           errors.push(
             issue('warning', `Skipping duplicate skill name "${name}"`, {
               path: skill.path,
-              name,
             }),
           );
           continue;

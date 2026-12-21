@@ -9,6 +9,7 @@ import {
   sdkModelError,
   type RemoteOperation,
   invalidRequest,
+  persistentDeadlineExpired,
 } from '../errors.js';
 import {
   decodeWireOrFail,
@@ -213,12 +214,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
       response.status === 'incomplete' &&
       incomplete === 'reasoning_deadline_exceeded'
     )
-      return yield* new ModelError({
-        kind: 'provider-rejection',
-        message: 'The 24-hour persistent reasoning deadline expired.',
-        usage,
-        retryable: false,
-      });
+      return yield* persistentDeadlineExpired(usage);
     const rejected = () =>
       new ModelError({
         kind: 'provider-rejection',
@@ -247,7 +243,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
       finishReason =
         incomplete === 'max_output_tokens' ? 'length' : 'content-filter';
     return [
-      { kind: 'identity', id: response.id, model: response.model },
+      { kind: 'identity', id: response.id },
       {
         kind: 'usage',
         usage: usage ?? null,
@@ -392,7 +388,7 @@ function responsesWire() {
         raw,
       );
       if (!TERMINAL_EVENTS.has(type))
-        return [{ kind: 'identity', id: response.id, model: response.model }];
+        return [{ kind: 'identity', id: response.id }];
       return yield* terminalParts(response, type);
     }
     if (

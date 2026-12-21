@@ -37,8 +37,6 @@
 
   /* Inputs, and the composer with them: on warm paper the composer is the
      one bright card, the place the eye should land. */
-  --conversation-width: 800px;
-  --conversation-gutter: 28px;
   --composer-background: var(--desktop-color-input-background);
   --desktop-color-input-background: light-dark(#ffffff, #1c1f24);
   --desktop-color-input-border: light-dark(#cbd3df, #313640);
@@ -66,8 +64,6 @@
   /* Neutral, restrained elevation. No colored glow: raised surfaces should
      feel close to the canvas, not like floating blue glass. */
   --desktop-color-shadow: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 42%));
-  --desktop-shadow-lg: 0 18px 48px
-    light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 56%));
 
   /* Semantic status colors remain chromatic and independent from the neutral
      interaction accent. Dark values restrain chroma to avoid glare on dark
@@ -295,9 +291,6 @@
   /* Buttons — niche tokens consumers still need. */
   --wa-color-button-hover: var(--desktop-color-accent-hover);
 
-  /* Lists — no native WA equivalent yet (#3690). */
-  --wa-color-list-warning-fg: var(--desktop-color-warning);
-
   /* Menus. */
   --wa-color-menu-background: var(--desktop-color-menu-background);
   --wa-color-menu-border: var(--desktop-color-menu-border);
@@ -432,7 +425,6 @@ body.vscode-high-contrast-light {
   --desktop-color-menu-background: Canvas;
   --desktop-color-menu-border: CanvasText;
   --desktop-color-shadow: transparent;
-  --desktop-shadow-lg: 0 0 0 0 transparent;
   /* Error/warning FOREGROUNDS stay CanvasText: Mark is a background keyword
      paired with MarkText, so as text on Canvas its contrast is OS-defined and
      can fail (yellow-on-white ≈1.6:1). Loud fills below re-pin the Mark chip

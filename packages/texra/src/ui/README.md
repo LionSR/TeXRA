@@ -89,8 +89,8 @@ supervise each step. Every surface serves one of these:
 - **One icon per action.** The same action shows the same icon on every
   host, and a button reads it from `ACTION_ICON` (`copy/actionIcons.ts`):
   add, agent activity, an API key, copy, delete what is stored, dismiss or remove from a
-  list, export, fork, a guide, install an editor extension, more, open outside TeXRA (a web page, a
-  folder in the file manager), refresh, rename, reset to a default, retry
+  list, export, fork, a guide, install an editor extension, more, open a folder as a project, open
+  outside TeXRA (a web page, a folder in the file manager), refresh, rename, reset to a default, retry
   or restart, run in a terminal, search, settings, sign in, stop. Going to
   something inside TeXRA never draws the open-outside icon.
   A desktop button that runs a command reads `desktopCommandIcon`, as the

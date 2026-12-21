@@ -70,7 +70,6 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
   );
   if (unreadable !== undefined) {
     return yield* new StateReadFailed({
-      key: unreadable.provider,
       message: `Could not read the ${unreadable.provider} credential, so whether setup has a model is unknown.`,
       cause: undefined,
     });

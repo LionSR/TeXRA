@@ -10,11 +10,9 @@ import {
 import { readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 export const conversationContentStyles: CSSResult = css`
+  /* The log scroller stays full-width; its contents use the conversation's
+     gutter (--conversation-gutter). */
   :host {
-    /* One reading measure across the request dock, transcript and footer.
-       The log scroller stays full-width; its contents use the same gutter. */
-    --conversation-width: 760px;
-    --conversation-gutter: var(--wa-space-m);
     container-type: inline-size;
     ${fillColumnDeclarations}
     flex-basis: 0%;
@@ -24,7 +22,7 @@ export const conversationContentStyles: CSSResult = css`
 
   @container (max-width: 520px) {
     :host {
-      --conversation-gutter: var(--wa-space-s);
+      --wa-conversation-gutter: var(--wa-space-s);
     }
   }
 
