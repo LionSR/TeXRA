@@ -61,9 +61,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       # Vitest starts the files that took longest last run first; without
-      # its results it falls back to the largest files, and the shortest
-      # suites (a few lines each, the slowest by far) would start last and
-      # set the shard's wall-clock. Each run saves its own results; a run
+      # its results it falls back to the largest files. Each run saves its own results; a run
       # restores the newest a shard saved, a PR's from its base branch.
       - name: Restore test durations
         uses: actions/cache@v6

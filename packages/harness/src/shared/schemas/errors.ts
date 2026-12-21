@@ -149,6 +149,9 @@ export interface ProviderError {
 /**
  * An error log row's data: a model call's failure as its verdict, or any
  * other failure's own words (`message`), with the `operation` it happened in.
+ * `decodeLogPayload` reads it
+ * with `onExcessProperty: 'error'`: an imported trace's row with a field
+ * this build lacks must fail loudly rather than lose it silently.
  */
 export const ErrorLogDataSchema = Schema.Struct({
   failure: Schema.optional(ModelFailureSchema),

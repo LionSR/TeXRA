@@ -1,7 +1,4 @@
-/**
- * LaTeX content parsing: comment stripping, and the packages and class a
- * document loads.
- */
+/** LaTeX content parsing: comment stripping. */
 
 import { Effect, FileSystem } from 'effect';
 

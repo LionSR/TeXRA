@@ -69,8 +69,12 @@ export function decodeLogPayload<K extends LogMessageType>(
 ):
   | { readonly payload: { [P in K]: LogPayloadOf<P> }[K] }
   | { readonly issue: string } {
+  // An error row is read strictly; see ErrorLogDataSchema.
   const parsed = Schema.decodeUnknownResult(LOG_PAYLOAD_SCHEMAS[messageType])(
     data,
+    messageType === MESSAGE_TYPES.ERROR
+      ? { onExcessProperty: 'error' }
+      : undefined,
   );
   if (Result.isFailure(parsed)) return { issue: parsed.failure.message };
   const payload: LogPayloadOf<K> = { messageType, data: parsed.success };

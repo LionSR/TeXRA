@@ -14,8 +14,8 @@
  * subscription token is accepted only at its own surface, so the ChatGPT
  * plan goes to the public Responses API its token is issued for and the Grok
  * plan to xAI's API, never to the user's endpoint. A key route
- * takes (Kimi Code) the coding endpoint, then
- * the user's endpoint for the provider, then the provider plugin's default
+ * takes the coding endpoint when Kimi Code pays, else the user's endpoint
+ * for the provider, else the provider plugin's default
  * (`../providers/providerPlugins.ts`): for a regional one, the platform the
  * facts pick, else its international one. A GLM Coding Plan key takes its
  * region's Responses endpoint, the same one an API key does, and gives way
