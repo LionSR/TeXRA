@@ -126,15 +126,14 @@ export function pluginRowName(row: PluginRow): string {
   }
 }
 
-/** Where the row comes from, then what it adds: "TeXRA plugin · 6 tools". */
+/** What the row adds ("6 tools"), after where it comes from when that is
+ *  not TeXRA itself. */
 export function pluginRowSummary(row: PluginRow): string {
   switch (row.kind) {
     case 'texra':
-      return joinFacts([
-        'TeXRA plugin',
-        row.item.tools.length > 0 &&
-          formatResultCount(row.item.tools.length, 'tool'),
-      ]);
+      return row.item.tools.length > 0
+        ? formatResultCount(row.item.tools.length, 'tool')
+        : '';
     case 'installed': {
       const { plugin } = row;
       if ('problem' in plugin) return 'Claude Code or Codex plugin';

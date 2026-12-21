@@ -8,7 +8,7 @@ import {
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
-import { formatApprovalPolicy } from '@ui/copy/approvalPolicy';
+import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import { RUN_GRANT_NOUN, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 import { usageCostLabel } from '@ui/copy/modelAccess';
 import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
@@ -64,7 +64,7 @@ function costStatusLines(
 }
 
 function queuedMessageStatusLines(messages: readonly string[]): string[] {
-  if (messages.length === 0) return ['queued messages: 0'];
+  if (messages.length === 0) return [];
 
   return [
     `queued messages: ${messages.length}`,
@@ -98,7 +98,7 @@ export function formatCliSessionStatus(
     `model: ${modelSelectionLabel(run?.model ?? input.model)}`,
     ...(input.modelReasoning ? [`reasoning: ${input.modelReasoning}`] : []),
     `model access: ${typeof access === 'object' ? access.login : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
-    `approval: ${formatApprovalPolicy(input.approvalPolicy)}`,
+    `approval: ${approvalPolicyLabel(input.approvalPolicy)}`,
     ...(bypassLabels.length > 0
       ? [`auto-approvals: ${bypassLabels.join(', ')}`]
       : []),
