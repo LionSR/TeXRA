@@ -101,12 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-32. **The Anthropic codec narrows the taken image type twice.**
-    `takesImageInput` answers, then `Schema.is(ImageMimeTypeSchema)` only
-    types the literal for the SDK
-    (`packages/llm/src/api/anthropicMessages.ts`). A table typed per
-    protocol would be a generic over the table for one caller, so it waits
-    for a second reader or a simpler typing.
 33. **An image the history holds is not asked about again after a model
     switch** (the media handling in
     `packages/harness/src/agent/runtime/providerMessages.ts`). Replacing a

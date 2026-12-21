@@ -9261,6 +9261,25 @@
         }
       ],
       "reopenWhen": "A launch's candidates carry an effort suffix, or a delegation needs the picker's rows."
+    },
+    {
+      "id": "LLM-anthropic-image-type-narrowed-once",
+      "candidate": "the Anthropic codec narrowing a taken image's MIME type once, with `takesImageInput` typed per protocol instead of the extra `Schema.is(ImageMimeTypeSchema)`",
+      "why": "`takesImageInput` answers for every protocol from one table (`IMAGE_INPUT`), whose `types` are strings because Google's row takes types outside `ImageMimeTypeSchema`. The `Schema.is` beside it only types the literal for the SDK's `media_type`, in one condition. Typing the table per protocol would make it a generic over its rows for that one caller.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicMessages.ts",
+          "symbol": "inputPart",
+          "signature": "const inputPart = Effect.fnUntraced(function* ( part: InputPart, fileIdFor: FileIdFor, ) {…});"
+        },
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "ImageMimeTypeSchema",
+          "signature": "export const ImageMimeTypeSchema = Schema.Literals([ 'image/png', 'image/jpeg', 'image/webp', 'image/gif', ]);"
+        }
+      ],
+      "reopenWhen": "A second codec needs a taken image's type as a literal."
     }
   ]
 }
