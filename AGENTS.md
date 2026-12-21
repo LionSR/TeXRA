@@ -28,17 +28,27 @@ npm run typecheck         # builds do NOT type check, see below
 npm run gate              # the static CI jobs: lint + invariants, docs, typecheck + format
 npm run gate:effect       # Effect diagnostics (the language service): nightly, and on demand
 npm run test:watch        # while editing: reruns what a save reaches
-npm run test:changed      # before a commit: suites reachable from uncommitted edits
-npm run test:pure         # before a push (~5s): the host-free tier
-npm test                  # before opening a PR: the full suite
+npm run test:changed      # suites reachable from uncommitted edits
+npm run test:pure         # the host-free tier (~5s)
+npm test                  # the full suite: once, before opening a PR
 npm run format
 npm run lint
 pre-commit install        # optional hooks (needs `pip install pre-commit`)
 ```
 
-**Builds don't type check.** esbuild and Vite only strip types. Run
-`npm run typecheck` before committing; this is the most common way a change lands
-broken. It runs `tsc` over the root and test configs and each package's own
+**Check a change once.** While working, run the suites for what you changed
+(`test:changed`, or the one file). When the change is finished, run
+`npm run gate` and `npm test` once each, then open the PR; `gate` includes the
+typecheck, lint and format checks, so don't also run those. A docs-only change
+needs `npm run gate:docs` and `npm run format:check` alone. After a fix, rerun
+what failed, not everything. Don't rerun a passing suite, build a baseline to
+compare against, or benchmark unless the task asks. Check further where a
+mistake is expensive: stored formats, credentials, run-history writes, a
+release, or a defect that is hard to reproduce.
+
+**Builds don't type check.** esbuild and Vite only strip types. Typecheck
+a change before it lands, through `gate` or on its own; skipping it is the most
+common way a change lands broken. `npm run typecheck` runs `tsc` over the root and test configs and each package's own
 `typecheck` script at once, the harness's being its full build, which
 regenerates `packages/harness/dist/`, followed by a `tsc` pass over
 `packages/harness/example/` against those built declarations
@@ -509,46 +519,12 @@ skill.
 
 ## Scheduled audits
 
-A session a scheduled routine starts to review, audit or look for refactoring
-ends in a PR, not a report and not a question, even when the routine's prompt
-only asks for findings or suggestions. The prompt says what to look for; this
-section says what to do with it.
-
-- **Size the PR like the work on `main`.** A `refactor:` or `simplify:` PR
-  here typically changes 400 to 650 lines across 20 to 30 files, and a quarter
-  of them change more than 800; a scheduled run that lands 30 to 100 lines has
-  fixed one instance and stopped. A finding is an instance of a design
-  problem. Name the problem (a fact with two owners, a rule decided per host,
-  a hand-written version of what Effect, SQLite or Node provides, a layer that
-  only forwards), fix every instance of it across the packages, and delete
-  what the fix makes unnecessary: callers, options, tests that pin the old
-  shape, comments and docs. Batch related findings under one theme, as #14790
-  (four plugins, one structure each) and #14896 (five findings, one owner per
-  run fact) do. A diff under about 200 changed lines means the run is not
-  finished: widen the theme or take the next finding.
-- **Fix the cause, not the symptom.** Before 1.0 a stored format, a public
-  name or a behavior may change when that is the simpler design. Such a change
-  gets its own commit and a line under "Needs your eye" at the top of the PR
-  body, so it can be dropped.
-- **Continue open work before finding new work.** The dated notes under
-  `.agents/docs/proposed/` list findings and their order; an unimplemented one
-  outranks a new small find. So do the unfinished findings that recent PR
-  bodies list and the audit notes earlier runs left on unmerged `claude/*`
-  branches.
-- Skip what is already done or refused: open PRs, PRs merged in the last two
-  weeks, and `.agents/docs/refuted-candidates.json`. Several audits run the
-  same morning, so list open PRs again before pushing.
-- One commit per finding on the session's branch, in one PR against `main`
-  titled for the theme. This is the one exception to one PR per change.
-- Run `npm run gate` and `npm run test:changed` before pushing, and say in the
-  PR body what ran. Subscribe to the PR, fix CI and answer review until it is
-  ready to merge. The routine's prompt says whether the run merges its own
-  PR; when it is silent, the owner merges.
-- A finding too large for the run, or one that needs a design decision first,
-  becomes a dated note under `.agents/docs/proposed/simplification/` in the
-  same PR, beside whatever first step stands alone. A PR that holds only
-  notes is not the result of a run.
-- When nothing survives verification, say so in two lines and open nothing.
+Only for a session that a scheduled routine started to review, audit or look
+for refactoring: before anything else, read
+[`scheduled-audits.md`](.claude/skills/find-simplification/references/scheduled-audits.md)
+in full and follow it. It sets the size of the PR, what to continue first and
+what to run. Any other session keeps to the change it was asked for and lists
+other findings at the end.
 
 ## Skills
 
