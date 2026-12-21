@@ -61,7 +61,7 @@ const program = Effect.gen(function* () {
     tools: ['read_file'],
     approval: 'ask',
     instruction: 'Read notes.md and suggest a shorter summary in your reply.',
-    model: 'anthropic/claude-sonnet-5-5',
+    model: 'anthropic/claude-sonnet-5-6',
   });
   yield* Stream.runForEach(run.events.pipe(responseText), (text) =>
     Effect.sync(() => process.stdout.write(text)),

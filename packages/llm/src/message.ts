@@ -447,6 +447,8 @@ function plainContent(
  *   local calls of the assistant entry before it by `callOrdinal` (the
  *   pairing `checkPreparedHistory` requires); a result that answers no call
  *   is an invalid request;
+ * - an assistant entry with no content is dropped, and the user entries it
+ *   separated are joined;
  * - what another model of the turn's own protocol wrote (a mid-run model
  *   switch) replays as plain content, without that model's reasoning, item
  *   ids or refusal marking, none of which the new model can take. An
@@ -486,6 +488,10 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
         answered.push({ call, result });
       }
       next = { role: 'tool', answered };
+    } else if (message.role === 'assistant' && message.content.length === 0) {
+      // A reply that ended with no content says nothing to replay.
+      dropped = true;
+      continue;
     } else if (
       message.role === 'assistant' &&
       !sameModelOrigin(message.origin, turn)

@@ -18,10 +18,10 @@ const rows = [
     label: 'Claude Fable 5.2',
     status: 'api key set',
   },
-  { id: 'anthropic/claude-opus-5-5', label: 'Opus 5.5', status: 'api key set' },
+  { id: 'anthropic/claude-opus-5-6', label: 'Opus 5.6', status: 'api key set' },
   {
-    id: 'anthropic/claude-sonnet-5-5',
-    label: 'Sonnet 5.5',
+    id: 'anthropic/claude-sonnet-5-6',
+    label: 'Sonnet 5.6',
     status: 'api key set',
   },
   {

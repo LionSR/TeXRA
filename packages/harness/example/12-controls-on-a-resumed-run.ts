@@ -27,7 +27,7 @@ import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
 /** The model switched to while nobody runs the run, then while it waits. */
 const QUEUED = 'anthropic/claude-haiku-5-5';
-const SWITCHED = 'anthropic/claude-opus-5-5';
+const SWITCHED = 'anthropic/claude-opus-5-6';
 const SUMMARY = 'So far: a three-step outline of the proof.';
 
 const { platform, requests, route } = await makeExampleWorkspace([
@@ -132,7 +132,7 @@ await inSession((session) =>
     const viewed = runViewOf(session.view.current().listing, runId)?.model;
     if (
       models.join() !==
-        'claude-sonnet-5-5,claude-opus-5-5,claude-opus-5-5,claude-opus-5-5' ||
+        'claude-sonnet-5-6,claude-opus-5-6,claude-opus-5-6,claude-opus-5-6' ||
       viewed !== SWITCHED ||
       !compact.includes(SUMMARY) ||
       compact.includes('Outlined the proof in three steps.')

@@ -305,7 +305,6 @@ export const TurnResultSchema = Schema.Struct({
     'length',
     'content-filter',
     'tool-calls',
-    'refusal',
   ]),
   /** Unknown counts remain unknown, including within a partial receipt. */
   usage: Schema.NullOr(TurnUsageSchema),

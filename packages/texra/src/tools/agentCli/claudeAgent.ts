@@ -150,7 +150,7 @@ export const claudeAgentModelOptions = Effect.sync(() =>
 
 /** The model a Claude Code call runs when it names none. */
 export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
-  'anthropic/claude-sonnet-5-5';
+  'anthropic/claude-sonnet-5-6';
 
 /** What one Claude Code session runs: the SDK's model, effort and thinking. */
 interface ClaudeCodeRun {
@@ -222,7 +222,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
   }),
   model: optionalInput(
     Schema.String,
-    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-5' or 'anthropic/claude-opus-5-5@high'). Accepts any non-retired Anthropic model, currently ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
+    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-6' or 'anthropic/claude-opus-5-6@high'). Accepts any non-retired Anthropic model, currently ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
   ),
   effort: optionalInput(
     AgentCliEffortSchema,

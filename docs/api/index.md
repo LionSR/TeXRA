@@ -100,7 +100,7 @@ const program = Effect.gen(function* () {
     tools: ['read_file', 'grep'],
     approval: 'ask',
     instruction: 'Summarize the findings in notes.md.',
-    model: 'anthropic/claude-sonnet-5-5',
+    model: 'anthropic/claude-sonnet-5-6',
   });
 
   yield* Stream.runForEach(run.events.pipe(responseText), (text) =>

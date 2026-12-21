@@ -24,7 +24,7 @@ const rows = [
     note: 'Flagship models',
     models: [
       'anthropic/claude-fable-5-2',
-      'anthropic/claude-opus-5-5',
+      'anthropic/claude-opus-5-6',
       'openai/gpt-6.2-sol',
       'google/gemini-4-neon',
     ],
@@ -34,8 +34,8 @@ const rows = [
     use: 'Code-heavy / LaTeX editing',
     note: 'Strong editing models',
     models: [
-      'anthropic/claude-opus-5-5',
-      'anthropic/claude-sonnet-5-5',
+      'anthropic/claude-opus-5-6',
+      'anthropic/claude-sonnet-5-6',
       'openai/gpt-6.2-sol',
     ],
   },
@@ -45,8 +45,8 @@ const rows = [
     note: 'Thinking models',
     models: [
       'anthropic/claude-fable-5-2',
-      'anthropic/claude-opus-5-5',
-      'anthropic/claude-sonnet-5-5',
+      'anthropic/claude-opus-5-6',
+      'anthropic/claude-sonnet-5-6',
       'deepseek/deepseek-flash',
       'moonshot/kimi-k3.1-pro',
     ],
@@ -58,8 +58,8 @@ const rows = [
     models: [
       'google/gemini-4-neon',
       'anthropic/claude-fable-5-2',
-      'anthropic/claude-sonnet-5-5',
-      'anthropic/claude-opus-5-5',
+      'anthropic/claude-sonnet-5-6',
+      'anthropic/claude-opus-5-6',
     ],
   },
 ];

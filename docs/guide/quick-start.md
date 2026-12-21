@@ -54,7 +54,7 @@ Open the TeXRA panel from the TeXRA icon in the Secondary Side Bar, or run **TeX
 ### Choose a model and write the instruction
 
 Use the menu at the bottom of the instruction box to select a model (for example,
-**Sonnet 5.5**, ID `anthropic/claude-sonnet-5-5`). You do not select an agent:
+**Sonnet 5.6**, ID `anthropic/claude-sonnet-5-6`). You do not select an agent:
 a single assistant handles every task and delegates larger tasks to helper
 agents and [programs](./programs.md) as needed.
 

@@ -107,7 +107,7 @@ overstate the tokens used.
 
 | Setting              | Options                                          | Default      | What it controls                                                                                                               |
 | -------------------- | ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| **Model**            | the current Claude models                        | `Sonnet 5.5` | Which Claude model the delegated agent runs on. Agents may override per call.                                                  |
+| **Model**            | the current Claude models                        | `Sonnet 5.6` | Which Claude model the delegated agent runs on. Agents may override per call.                                                  |
 | **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum` | `Medium`     | Reasoning effort level for Claude Code. If the model does not support the selected level, the nearest supported level is used. |
 
 MCP servers, custom instructions, and hooks come from Claude Code's own configuration.
@@ -173,7 +173,7 @@ effort in the model name, as in these examples.
 
 ```bash
 texra run --agent codex --model openai/gpt-6.2-sol@high --instruction "Check the derivation"
-texra run --agent claude_code --model anthropic/claude-sonnet-5-5@medium --instruction "Tighten the abstract in main.tex"
+texra run --agent claude_code --model anthropic/claude-sonnet-5-6@medium --instruction "Tighten the abstract in main.tex"
 texra run --agent antigravity --model gemini-4-neon-high --instruction "List the open TODOs in this project"
 ```
 
