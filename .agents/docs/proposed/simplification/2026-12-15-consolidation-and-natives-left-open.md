@@ -72,16 +72,6 @@ and added the PATH spelling item.
    and the harness exports its `envVar` on `/node`, which would become a
    re-export. Earlier runs declined it for that cost; it stays open as a
    decision about llm's surface.
-9. **Each codec normalizes an input part's media type its own way**
-   (`packages/llm/src/api/anthropicMessages.ts`,
-   `packages/llm/src/api/googleInteractions.ts`,
-   `packages/llm/src/api/openaiResponsesCodec.ts`,
-   `packages/llm/src/api/openaiResponsesLower.ts` and `takesImageType` in
-   `packages/llm/src/protocol.ts`): lowercased in some, parameters dropped
-   in one, compared exactly for a PDF in another. The harness sends
-   lowercase types without parameters, so nothing is wrong today. One
-   normalizer on the part schema changes what the public schema accepts,
-   which is the decision.
 
 ### Needs a decision: hosts and the app
 

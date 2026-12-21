@@ -20,7 +20,12 @@ import {
 import { assembleTurn } from './assembleTurn.js';
 import { replayPrefix, turnInputs } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
+import {
+  ImageMimeTypeSchema,
+  mediaTypeOf,
+  originOf,
+  takesImageInput,
+} from '../protocol.js';
 import {
   invalidRequest,
   ModelError,
@@ -76,7 +81,7 @@ const inputPart = Effect.fnUntraced(function* (
   if (part.kind === 'image') {
     // The row's types are `ImageMimeTypeSchema`'s, so a taken image's type
     // narrows to the SDK's.
-    const mediaType = part.mimeType.toLowerCase();
+    const mediaType = mediaTypeOf(part.mimeType);
     if (
       takesImageInput('anthropic-messages', part) &&
       Schema.is(ImageMimeTypeSchema)(mediaType)
@@ -86,7 +91,10 @@ const inputPart = Effect.fnUntraced(function* (
         source: { type: 'base64', media_type: mediaType, data: part.base64 },
       } as const;
   }
-  if (part.kind === 'document' && part.mimeType === 'application/pdf') {
+  if (
+    part.kind === 'document' &&
+    mediaTypeOf(part.mimeType) === 'application/pdf'
+  ) {
     // Only this binding's own live upload stands in for the bytes.
     const fileId = fileIdFor(part);
     return fileId !== null

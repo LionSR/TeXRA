@@ -8,7 +8,7 @@ import {
   systemUpdateText,
   type ResponsesReasoningSettingSchema,
 } from '../message.js';
-import { sameModelOrigin, takesAudioType } from '../protocol.js';
+import { mediaTypeOf, sameModelOrigin, takesAudioType } from '../protocol.js';
 import { invalidRequest } from '../errors.js';
 import { PERSISTENT_DEADLINE } from '../models/reasoningChoice.js';
 import {
@@ -234,7 +234,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
           return yield* invalidRequest(
             'This Responses route cannot accept audio.',
           );
-        const mime = part.mimeType.toLowerCase();
+        const mime = mediaTypeOf(part.mimeType);
         if (!takesAudioType('openai-responses', mime))
           return yield* invalidRequest(
             'Use WAV, MP3, M4A, WebM or Ogg for Responses audio.',
