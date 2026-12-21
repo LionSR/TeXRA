@@ -1,6 +1,6 @@
 # Work produced with TeXRA
 
-A non-exhaustive list of public projects and papers that used TeXRA. To add yours, open an issue or a pull request on the [TeXRA repository](https://github.com/LionSR/TeXRA).
+A non-exhaustive list of public projects and papers that used TeXRA. To add yours, open an issue or a pull request on the [TeXRA repository](https://github.com/LionSR/TeXRA). For open problems and other AI-assisted research, see [Delphi.science](https://delphi.science).
 
 ## Projects
 
@@ -10,6 +10,8 @@ A non-exhaustive list of public projects and papers that used TeXRA. To add your
 - [**QICLean**](https://github.com/LionSR/QICLean): Lean 4 formalization of
   quantum information and channels, including states, entanglement, channel
   representations, and entropy.
+- [**gaussianx**](https://github.com/LionSR/gaussianx): JAX library for quantum
+  many-body physics with Gaussian and non-Gaussian variational states.
 - [**MIPStarRE**](https://github.com/LionSR/MIPStarRE): Lean formalization of
   mathematics around MIP<sup>*</sup> = RE.
 

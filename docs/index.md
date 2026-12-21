@@ -49,10 +49,10 @@ return repair.response;
   <h2>Made with TeXRA</h2>
   <ul class="work-list">
     <li><a href="https://github.com/LionSR/TNLean">TNLean</a><span>Tensor-network theory in Lean 4, with a <a href="https://arxiv.org/abs/2607.07857">paper</a></span></li>
-    <li><a href="https://github.com/LionSR/QICLean">QICLean</a><span>Quantum information and channels in Lean 4</span></li>
+    <li><a href="https://sirui-lu.com/gaussianx/">gaussianx</a><span>Quantum many-body physics with Gaussian and non-Gaussian states, in JAX</span></li>
     <li><a href="https://arxiv.org/abs/2510.20728">Co-Designing Quantum Codes</a><span>Transversal diagonal gates, found with multi-agent systems</span></li>
   </ul>
-  <p><a href="/work-using-texra">See all papers and projects</a></p>
+  <p><a href="/work-using-texra">All papers and projects</a> · Find open problems and share results on <a href="https://delphi.science">Delphi.science</a></p>
 </section>
 
 <style>
