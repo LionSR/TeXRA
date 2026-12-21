@@ -570,9 +570,15 @@ or submits a request. Selecting a context the run already holds writes no blob
 `agent/runtime/run/recordedRequest.ts#requestContext`). Background work the
 provider accepted MUST commit its `accepted` row, with the context digest
 (`request`) and origin, before it is observed
-(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). Failed submissions
-leave no attempt rows. A resume observes an accepted operation or sends
-the turn anew. A compaction summary or helper call records no row
+(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). A valid receipt
+naming a queued or running job is enough to commit acceptance. Interim
+output and token counts can change before retrieval. The binding validates
+the terminal result when it arrives. A provider rejection can also carry
+an ID, so an ID alone cannot establish acceptance.
+
+Failed submissions leave no attempt rows. A resume observes an accepted
+operation or sends the turn anew. A compaction summary or helper call records
+no row
 (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`). A summary's
 usage rides the `context.edit` that lands it. A summary can replace history
 only on a normal stop with nonempty text, no refusal parts and no tool calls
@@ -667,7 +673,9 @@ turn anew instead of observing work that is gone
 (`agent/runtime/run/backgroundTurn.ts#observeBackground`,
 `agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`). A `retired` row that
 names another operation changes nothing
-(`shared/session/turnRowHandlers.ts#retired`).
+(`shared/session/turnRowHandlers.ts#retired`). Cancellation requires the
+provider to report `cancelled` for the same operation. The cancellation
+receipt needs only its identity and status.
 
 ## 5. The fold
 
@@ -775,6 +783,9 @@ What follows a failure is decided once, in the loop
 - A failed observation of an accepted operation always stops. Both the
   first retrieval and one after a restart retire the matching invocation
   and attempt. Neither can trigger a resend or overflow compaction.
+- For an immediate background reply, the binding applies the provider's
+  retry policy to a decoded rejection. If the provider reports completion
+  and the result cannot be read, the binding marks the failure non-retryable.
 - A `continuation-gone` failure of an attempt that sent a continuation answers
   `unchain`, once per turn: the next attempt sends the full transcript.
 - A retryable failure answers `retry` while the turn's earlier failures,

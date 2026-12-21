@@ -4,6 +4,7 @@ import OpenAI from 'openai';
 
 // Local imports - canonical model contract
 import {
+  fillModelError,
   ModelError,
   sdkHttpFailure,
   sdkModelError,
@@ -23,6 +24,8 @@ import {
   EventSchema,
   ItemEventSchema,
   ResponseEventSchema,
+  ResponseOutputSchema,
+  ResponseReceiptSchema,
   type OutputItem,
   type ResponseValue,
 } from './openaiResponsesWire.js';
@@ -200,62 +203,84 @@ const TRANSIENT_FAILURE_CODES: ReadonlySet<string> = new Set([
   'vector_store_timeout',
 ] satisfies OpenAI.Responses.ResponseError['code'][]);
 
+function responseFailure(response: ResponseValue): ModelError {
+  return new ModelError({
+    kind: 'provider-rejection',
+    message:
+      response.error?.message ??
+      `The model response ended with status ${response.status}.`,
+    retryable:
+      response.error == null ||
+      TRANSIENT_FAILURE_CODES.has(response.error.code),
+    cause: response.error,
+    usage: response.usage ? responsesUsage(response.usage) : undefined,
+  });
+}
+
 /**
  * A terminal snapshot as parts: its identity, usage and finish, with its
  * items for whatever no item event delivered.
  */
-export const terminalParts = Effect.fn('llm.responses.terminalParts')(
-  function* (response: ResponseValue, type: string) {
-    if (response.status !== type.slice('response.'.length))
-      return yield* fail('The terminal event and response status disagree.');
-    const usage = response.usage ? responsesUsage(response.usage) : undefined;
-    const incomplete = response.incomplete_details?.reason;
-    if (
-      response.status === 'incomplete' &&
-      incomplete === 'reasoning_deadline_exceeded'
-    )
-      return yield* persistentDeadlineExpired(usage);
-    const rejected = () =>
-      new ModelError({
-        kind: 'provider-rejection',
-        message:
-          response.error?.message ??
-          `The model response ended with status ${response.status}.`,
-        retryable:
-          response.error == null ||
-          TRANSIENT_FAILURE_CODES.has(response.error.code),
-        cause: response.error,
-        usage,
-      });
-    if (
-      response.status !== 'completed' &&
-      (response.status !== 'incomplete' || incomplete == null)
-    )
-      return yield* rejected();
-    const snapshot = yield* Effect.forEach(response.output, normalizeItem);
-    const calls = snapshot.some((item) => item.kind === 'local-call');
-    // An incomplete response cannot leave a dispatchable call.
-    if (response.status === 'incomplete' && calls) return yield* rejected();
-    // A completed response states no reason, and its snapshot may list
-    // only part of what streamed: the final content decides.
-    let finishReason: TurnResult['finishReason'] | null = null;
-    if (response.status === 'incomplete')
-      finishReason =
-        incomplete === 'max_output_tokens' ? 'length' : 'content-filter';
-    return [
-      { kind: 'identity', id: response.id },
-      {
-        kind: 'usage',
-        usage: usage ?? null,
-      },
-      {
-        kind: 'finish',
-        finishReason,
-        snapshot,
-      },
-    ] satisfies PartEvent[];
-  },
-);
+const terminalParts = Effect.fn('llm.responses.terminalParts')(function* (
+  response: ResponseValue,
+  type: string,
+) {
+  if (response.status !== type.slice('response.'.length))
+    return yield* fail('The terminal event and response status disagree.');
+  const usage = response.usage ? responsesUsage(response.usage) : undefined;
+  // Only a failed response supplies a rejection. Treat a conflicting
+  // snapshot as malformed before its error can trigger a resend or its
+  // output can dispatch tools.
+  if (response.status !== 'failed' && response.error != null)
+    return yield* new ModelError({
+      kind: 'provider-rejection',
+      message: `The ${type} event also reported a failure.`,
+      cause: { type, error: response.error },
+      retryable: false,
+      usage,
+    });
+  const incomplete = response.incomplete_details?.reason;
+  if (
+    response.status === 'incomplete' &&
+    incomplete === 'reasoning_deadline_exceeded'
+  )
+    return yield* persistentDeadlineExpired(usage);
+  if (
+    response.status !== 'completed' &&
+    (response.status !== 'incomplete' || incomplete == null)
+  )
+    return yield* responseFailure(response);
+  const snapshot = yield* decodeWireOrFail(
+    ResponseOutputSchema,
+    'The response output is malformed or unsupported.',
+    response.output,
+  ).pipe(
+    Effect.flatMap((items) => Effect.forEach(items, normalizeItem)),
+    Effect.mapError((error) => fillModelError(error, { usage })),
+  );
+  const calls = snapshot.some((item) => item.kind === 'local-call');
+  // An incomplete response cannot leave a dispatchable call.
+  if (response.status === 'incomplete' && calls)
+    return yield* responseFailure(response);
+  // A completed response states no reason, and its snapshot may list
+  // only part of what streamed: the final content decides.
+  let finishReason: TurnResult['finishReason'] | null = null;
+  if (response.status === 'incomplete')
+    finishReason =
+      incomplete === 'max_output_tokens' ? 'length' : 'content-filter';
+  return [
+    { kind: 'identity', id: response.id },
+    {
+      kind: 'usage',
+      usage: usage ?? null,
+    },
+    {
+      kind: 'finish',
+      finishReason,
+      snapshot,
+    },
+  ] satisfies PartEvent[];
+});
 
 /**
  * One canonical input part as Responses content. Inline bytes travel as a
@@ -332,14 +357,42 @@ const RUNNING_SNAPSHOT_EVENTS = new Set<string>([
   'response.queued',
   'response.in_progress',
 ] satisfies StreamEventType[]);
-/** Whether an event carries the snapshot of a response still running: the
- *  stream's opening ones, and a background submission's acceptance. */
-export const isRunningSnapshotEvent = (type: string): boolean =>
-  RUNNING_SNAPSHOT_EVENTS.has(type);
-const SNAPSHOT_EVENTS = new Set<string>([
-  ...RUNNING_SNAPSHOT_EVENTS,
-  ...TERMINAL_EVENTS,
-]);
+const isSnapshot = Schema.is(ResponseEventSchema);
+
+/** A running snapshot can recur on retrieval. Its interim output and
+ * counts have no bearing on the identity of the work being observed. */
+export const responseReceipt = Effect.fn('llm.responses.receipt')(function* (
+  raw: unknown,
+) {
+  const {
+    type,
+    response: { id, status },
+  } = yield* decodeWireOrFail(
+    ResponseReceiptSchema,
+    'The response has no valid identity or status.',
+    raw,
+  );
+  if (
+    RUNNING_SNAPSHOT_EVENTS.has(type) &&
+    (status === 'queued' || status === 'in_progress')
+  )
+    return { id, running: true };
+  if (TERMINAL_EVENTS.has(type) && type === `response.${status}`) {
+    // Only a decoded rejection may authorize a retry. Malformed results
+    // go through the terminal decoder, which reports the precise error.
+    const failure =
+      status === 'failed' && isSnapshot(raw)
+        ? responseFailure(raw.response)
+        : undefined;
+    return { id, running: false, failure };
+  }
+  return yield* new ModelError({
+    kind: 'provider-rejection',
+    message: `Unexpected response event ${type} with status ${status}.`,
+    retryable: false,
+  });
+});
+
 const DELTA_CHANNELS = new Map<string, Append['channel']>([
   ['response.output_text.delta', 'text'],
   ['response.refusal.delta', 'refusal'],
@@ -371,7 +424,7 @@ const hasEventHeader = Schema.is(EventSchema);
  * The one Responses event decoder, for HTTP and WebSocket streams and for
  * observation: each event, in strictly rising sequence order, as parts.
  */
-function responsesWire() {
+function responsesWire(observedResponseId: string | undefined) {
   let sequence = -1;
   let lastSummary: string | undefined;
   return Effect.fnUntraced(function* (
@@ -381,14 +434,25 @@ function responsesWire() {
       return yield* fail('The model emitted invalid or out-of-order events.');
     sequence = raw.sequence_number;
     const { type } = raw;
-    if (SNAPSHOT_EVENTS.has(type)) {
+    if (RUNNING_SNAPSHOT_EVENTS.has(type)) {
+      const { id } = yield* responseReceipt(raw);
+      return [{ kind: 'identity', id }];
+    }
+    if (TERMINAL_EVENTS.has(type)) {
       const { response } = yield* decodeWireOrFail(
         ResponseEventSchema,
         'The response snapshot is malformed or unsupported.',
         raw,
       );
-      if (!TERMINAL_EVENTS.has(type))
-        return [{ kind: 'identity', id: response.id }];
+      // Rejections carry usage and can fail before the assembler sees
+      // the identity. Never report another operation's bill on this one.
+      if (
+        observedResponseId !== undefined &&
+        response.id !== observedResponseId
+      )
+        return yield* fail(
+          'The retrieved response belongs to another operation.',
+        );
       return yield* terminalParts(response, type);
     }
     if (
@@ -446,7 +510,7 @@ export const responseEvents = (
   Stream.suspend(() =>
     assembleTurn(
       chunks.pipe(
-        Stream.mapEffect(responsesWire()),
+        Stream.mapEffect(responsesWire(options.observedResponseId)),
         // The terminal snapshot finishes the response; HTTP EOF is not a condition.
         Stream.takeUntil(finishes),
       ),

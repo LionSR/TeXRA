@@ -132,8 +132,10 @@ const ResponsesUsageSchema = Schema.Struct({
   cost_in_usd_ticks: Schema.optional(Schema.NullOr(CountSchema)),
 });
 
-/** A response snapshot: identity, status, output items and usage. */
-export const ResponseSchema = Schema.Struct({
+/** Validate output after the terminal status and usage. Even a response
+ * whose content cannot be dispatched can report a charge. */
+export const ResponseOutputSchema = Schema.Array(OutputItemSchema);
+const ResponseSchema = Schema.Struct({
   id: Schema.NonEmptyString,
   object: Schema.Literal('response'),
   model: Schema.NonEmptyString,
@@ -145,7 +147,7 @@ export const ResponseSchema = Schema.Struct({
     'cancelled',
     'incomplete',
   ] as const satisfies readonly OpenAI.Responses.ResponseStatus[]),
-  output: Schema.Array(OutputItemSchema),
+  output: Schema.Unknown,
   usage: Schema.optional(Schema.NullOr(ResponsesUsageSchema)),
   error: Schema.optional(
     Schema.NullOr(
@@ -178,6 +180,12 @@ export const EventSchema = Schema.Struct({
 export const ResponseEventSchema = EventSchema.mapFields(
   Struct.assign({
     response: ResponseSchema,
+  }),
+);
+/** A running response, also replayed at the start of a retrieval. */
+export const ResponseReceiptSchema = EventSchema.mapFields(
+  Struct.assign({
+    response: ResponseSchema.mapFields(Struct.pick(['id', 'object', 'status'])),
   }),
 );
 /** One output item after the event header. */

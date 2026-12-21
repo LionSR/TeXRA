@@ -121,9 +121,12 @@ Generated API docs: [`docs/api/index.md`](./docs/api/index.md) · [`docs/api/nod
   `SubscriptionOAuthError` (`fatal`, `expired`, `transient`, `config`;
   `needsReauth`) and `LoopbackTransportUnavailableError` (falls back to device
   code).
-- **Optional `Model` capabilities:** `uploadFile` (ephemeral provider file IDs
-  deleted on `Scope` close) and `background` (`submit`, `observe`, `cancel`;
-  `observe` never creates a replacement generation).
+- **Optional `Model` capabilities** include `uploadFile` (ephemeral provider
+  file IDs deleted on `Scope` close) and `background`. A `submit` returns a
+  completed turn or the receipt of a queued or running job. Save that
+  receipt before calling `observe`, which retrieves the same job. A
+  rejection can also name an operation. Follow its `retryable` verdict.
+  `cancel` succeeds only when the provider confirms that job was cancelled.
 - **Explicit non-goals (fail loudly):** Provider-hosted tools, assistant media
   output, Responses service-tier billing accounting, native provider compaction,
   streaming reconnection for background jobs, and unacknowledged remote
