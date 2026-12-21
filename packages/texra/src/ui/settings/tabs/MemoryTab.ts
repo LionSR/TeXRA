@@ -44,12 +44,12 @@ export class MemoryTab extends TexraSignalElement {
       .memory-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--wa-space-2xs);
+        gap: var(--wa-space-xs);
       }
 
       .memory-note {
         margin: 0;
-        color: var(--wa-color-text-quiet);
+        color: var(--color-text-secondary);
       }
     `,
   ];

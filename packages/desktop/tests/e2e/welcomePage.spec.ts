@@ -157,10 +157,14 @@ test('the welcome page opens folders found in agent history', async ({
     .run(work, Date.now());
   index.close();
   // Orca lists its projects itself: this one, and one on another machine.
-  const appData =
-    process.platform === 'darwin'
-      ? join(profile.home, 'Library', 'Application Support')
-      : join(profile.home, '.config');
+  const appData = join(
+    profile.home,
+    ...(process.platform === 'win32'
+      ? ['AppData', 'Roaming']
+      : process.platform === 'darwin'
+        ? ['Library', 'Application Support']
+        : ['.config']),
+  );
   const orcaProfile = join(appData, 'orca', 'profiles', 'local-default');
   mkdirSync(orcaProfile, { recursive: true });
   const orca = new DatabaseSync(join(orcaProfile, 'profile-state.db'));

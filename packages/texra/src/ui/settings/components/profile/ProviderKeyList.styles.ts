@@ -14,7 +14,19 @@ export const providerKeyListStyles: CSSResult = css`
   }
   .coding-plan {
     padding-block: var(--wa-space-xs);
+  }
+  .coding-plan + .coding-plan {
     border-block-start: var(--border-thin) solid var(--color-border);
+  }
+  /* A plan's settings always show, so they are rows of the plan and not
+     the inside of an opened disclosure. */
+  .coding-plan .settings-disclosure-summary:hover {
+    background: transparent;
+  }
+  .coding-plan .settings-disclosure-content {
+    padding: var(--wa-space-2xs) 0 0;
+    border: 0;
+    background: transparent;
   }
   .provider-actions {
     white-space: nowrap;

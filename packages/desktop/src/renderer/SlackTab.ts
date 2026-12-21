@@ -34,7 +34,9 @@ export class SlackTab extends TexraSignalElement {
       }
       .sign-in-link {
         display: flex;
-        align-items: center;
+        /* The input's label stands above it: the button lines up with the
+           field. */
+        align-items: flex-end;
         gap: var(--wa-space-xs);
         margin-block: var(--wa-space-2xs) var(--wa-space-m);
       }

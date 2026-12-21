@@ -36,7 +36,6 @@
   --dv-drag-over-border: var(--border-thin) solid var(--wa-color-focus);
   --dv-icon-hover-background-color: var(--surface-hover);
   --dv-tabs-container-scrollbar-color: var(--color-border);
-  --dv-scrollbar-background-color: var(--color-border);
   --dv-border-radius: var(--control-radius);
   --dv-tab-margin: 0;
   --dv-tab-border-radius: 0;
@@ -54,6 +53,13 @@
 .shell-dock .dv-tabs-and-actions-container {
   border-bottom: var(--border-thin) solid var(--color-border);
   box-sizing: border-box;
+}
+/* The strip's own menu lists the tabs that do not fit. */
+.shell-dock .dv-tabs-container {
+  scrollbar-width: none;
+}
+.shell-dock .dv-scrollable > .dv-scrollbar {
+  display: none;
 }
 .shell-dock .dv-tab {
   max-width: min(260px, 100%);
@@ -109,9 +115,6 @@
   overflow: hidden;
   box-sizing: border-box;
   background: var(--wa-color-surface-default);
-}
-.shell-dock-editor {
-  grid-template-rows: minmax(0, 1fr) auto;
 }
 .shell-dock-agent > progress-app {
   width: 100%;

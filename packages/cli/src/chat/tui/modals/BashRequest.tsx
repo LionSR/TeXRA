@@ -3,6 +3,7 @@ import { Text } from 'ink';
 import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
+import { useChatProcess } from '../chatProcess';
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
 import type { RequestPayload } from '@texra-ai/worldline/schemas';
@@ -10,8 +11,13 @@ import type { RequestPayload } from '@texra-ai/worldline/schemas';
 export function BashRequest(
   props: RequestCardProps<Extract<RequestPayload, { kind: 'bash' }>['data']>,
 ): React.JSX.Element {
-  const cwd = props.payload.cwd?.trim();
-  const cwdLine = cwd ? `${WORKING_DIRECTORY_LABEL}: ${cwd}` : undefined;
+  const { roots } = useChatProcess();
+  // The project's own folder goes without saying.
+  const { cwd } = props.payload;
+  const cwdLine =
+    cwd && cwd !== roots.workspace
+      ? `${WORKING_DIRECTORY_LABEL}: ${cwd}`
+      : undefined;
 
   return (
     <ConfirmCard

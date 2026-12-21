@@ -21,7 +21,8 @@ import {
 } from '../render/scrollBounds';
 import { useScrollableOffset } from '../state/useScrollableOffset';
 
-/** The blank row above and below a spacious body that does not scroll. */
+/** The blank row above a spacious body that does not scroll; the card's
+ *  footer has its own below. */
 const SPACIOUS_MARGIN_ROWS = 1;
 
 interface ScrollableModalTextProps {
@@ -32,9 +33,9 @@ interface ScrollableModalTextProps {
   readonly footerHints?: readonly KeyHint[];
   /** Qualifies single-row overflow markers (e.g. `prompt row`), in the singular. */
   readonly hiddenNoun?: string;
-  /** Rows the text may take, its margins and scroll-hint row included. */
+  /** Rows the text may take, its blank row and scroll-hint row included. */
   readonly rows: number;
-  /** Suppress the spacious blank margins (e.g. a metadata row sits above). */
+  /** Suppress the spacious blank row (e.g. a metadata row sits above). */
   readonly marginWhenSpacious?: boolean;
   /** What counts as "new content" for the purpose of restoring the initial
    *  scroll position. Defaults to the text itself, which is right for a modal
@@ -91,15 +92,14 @@ export function ScrollableModalText(
     continuationPrefix,
     trimWrappedLeadingWhitespace,
   ]);
-  // A spacious body draws its blank margins only while it does not scroll and
-  // its hint row only while it does, so it keeps room for the larger of the
-  // two; a compact one keeps room for the hint row.
+  // A spacious body draws its blank row only while it does not scroll and its
+  // hint row only while it does; a compact one keeps room for the hint row.
   const hintRows = showScrollHints === false ? 0 : 1;
   const maxRows = scrolledBodyLines({
     compactRows: hintRows,
     rows,
     spaciousRows: Math.max(
-      marginWhenSpacious === false ? 0 : 2 * SPACIOUS_MARGIN_ROWS,
+      marginWhenSpacious === false ? 0 : SPACIOUS_MARGIN_ROWS,
       hintRows,
     ),
   });
@@ -131,7 +131,7 @@ export function ScrollableModalText(
   return (
     <>
       <Box
-        marginY={
+        marginTop={
           scrollable || compactLayout || marginWhenSpacious === false
             ? 0
             : SPACIOUS_MARGIN_ROWS

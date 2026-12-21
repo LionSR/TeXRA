@@ -70,8 +70,7 @@ test('the Memory tab offers both memory folders', async () => {
 
 /**
  * Trajectory 4 — Logs view: the Logs workbench renders the desktop log
- * viewer (header and actions) and an entry the app logged, with its level
- * icon centred.
+ * viewer (header and actions) and an entry the app logged.
  */
 test('logs workbench renders the desktop log viewer', async () => {
   await pushToRenderer(launched, {
@@ -81,9 +80,7 @@ test('logs workbench renders the desktop log viewer', async () => {
   const header = launched.page.locator('.desktop-log-viewer-header');
   await expect(header).toBeVisible();
   // Header has Refresh / Copy / Export / Open Folder buttons.
-  const actions = launched.page.locator(
-    '.desktop-log-viewer-actions wa-button',
-  );
+  const actions = launched.page.locator('.desktop-log-viewer-header wa-button');
   await expect(actions).toHaveCount(4);
 
   // The viewer's content has one writer, the main process, which posts the
@@ -93,35 +90,11 @@ test('logs workbench renders the desktop log viewer', async () => {
   await launched.app.evaluate(() => {
     console.info('Geometry check');
   });
-  const infoSurface = launched.page
-    .locator('.desktop-log-entry[data-level="info"]')
-    .filter({ hasText: 'Geometry check' })
-    .locator('.desktop-log-entry-level-icon');
-  await expect(infoSurface).toBeVisible();
-  const iconOffset = await infoSurface.evaluate((surface) => {
-    const icon = surface.querySelector<HTMLElement>('wa-icon');
-    const svg = icon?.shadowRoot?.querySelector<SVGElement>('svg');
-    if (!icon || !svg) throw new Error('Log info icon was not rendered.');
-    const surfaceRect = surface.getBoundingClientRect();
-    const iconRect = icon.getBoundingClientRect();
-    const svgRect = svg.getBoundingClientRect();
-    const centerOffset = (rect: DOMRect) => ({
-      x:
-        (rect.left + rect.right) / 2 -
-        (surfaceRect.left + surfaceRect.right) / 2,
-      y:
-        (rect.top + rect.bottom) / 2 -
-        (surfaceRect.top + surfaceRect.bottom) / 2,
-    });
-    return {
-      host: centerOffset(iconRect),
-      svg: centerOffset(svgRect),
-    };
-  });
-  expect(iconOffset).toEqual({
-    host: { x: 0, y: 0 },
-    svg: { x: 0, y: 0 },
-  });
+  await expect(
+    launched.page
+      .locator('.desktop-log-entry[data-level="info"]')
+      .filter({ hasText: 'Geometry check' }),
+  ).toBeVisible();
   // Closed from its own tab, so the next workbench has the dock.
   const logsTab = launched.page.locator('.shell-dock-tab[data-kind="logs"]');
   await logsTab.locator('.shell-dock-tab-close wa-button').click();

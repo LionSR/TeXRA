@@ -281,21 +281,6 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   align-content: start;
   padding: var(--wa-space-xs);
 }
-.shell-editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-xs);
-  padding: 0 var(--wa-space-s);
-  border-top: var(--border-thin) solid var(--color-border);
-  background: var(--wa-color-surface-lowered);
-  min-width: 0;
-}
-.shell-editor-path {
-  flex: 1;
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-}
 .shell-workbench-pdf {
   display: grid;
   /* The notice row collapses to nothing while the PDF has no failure. */
@@ -308,7 +293,11 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 /* The footer keeps the last row while a failed PDF's frame is hidden. */
 .shell-workbench-pdf > footer {
+  display: flex;
+  justify-content: flex-end;
   grid-row: 3;
+  padding-inline: var(--wa-space-xs);
+  border-top: var(--border-thin) solid var(--color-border);
 }
 .shell-workbench-pdf-frame {
   display: block;

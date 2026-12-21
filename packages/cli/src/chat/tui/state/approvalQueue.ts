@@ -181,9 +181,26 @@ export function presentedPayload(
   absurd(payload);
 }
 
+/** Whether a request's card shows over the selected run: one of its own or
+ *  a descendant's. Other projects have no selectable stream here, so their
+ *  cards show over any. */
+function showsHere(request: Pick<ChatRequest, 'runId' | 'project'>): boolean {
+  if (request.project) return true;
+  const id = selectedRunId.get();
+  const view = listing.get();
+  return (
+    request.runId === id || inRunTree(view, runViewOf(view, request.runId), id)
+  );
+}
+
+/** A request that can show here leads: one waiting on a run the user is not
+ *  looking at must not hold back this run's card. */
 const firstUndecided = computed(() => {
   const done = decided.get();
-  return attentionRequests.get().find(({ requestId }) => !done.has(requestId));
+  const waiting = attentionRequests
+    .get()
+    .filter(({ requestId }) => !done.has(requestId));
+  return waiting.find(showsHere) ?? waiting[0];
 });
 
 const currentGrant = computed(() => {
@@ -200,11 +217,11 @@ const currentGrant = computed(() => {
   );
 });
 
-/** The entry the modal shows: the first pending request, in the view's
- *  order under the promoted stream's lead, that this surface has not
- *  decided. A tool edit shows once its preview is staged, and a request
- *  asked after it waits behind it, so a card that becomes showable never
- *  replaces the one the user is answering. */
+/** The entry the modal shows: the first request this surface has not
+ *  decided, one that can show here before the rest (`firstUndecided`). A tool
+ *  edit shows once its preview is staged, and a request asked after it waits
+ *  behind it, so a card that becomes showable never replaces the one the user
+ *  is answering. */
 export const currentApproval = computed<PendingApproval | undefined>(() => {
   const request = firstUndecided.get();
   if (!request) return undefined;
@@ -220,17 +237,10 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
   };
 });
 
-/** A descendant's request appears over the selected run. Other projects
- * have no selectable stream here, so their cards include the destination. */
+/** The entry whose card is on screen (`showsHere`). */
 export const foregroundApproval = computed(() => {
   const request = currentApproval.get();
-  if (!request || request.project) return request;
-  const id = selectedRunId.get();
-  if (request.runId === id) return request;
-  const view = listing.get();
-  return inRunTree(view, runViewOf(view, request.runId), id)
-    ? request
-    : undefined;
+  return request && showsHere(request) ? request : undefined;
 });
 
 /**

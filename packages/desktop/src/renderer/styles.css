@@ -100,7 +100,7 @@ wa-dialog.desktop-review {
   overflow-wrap: anywhere;
 }
 wa-dialog.desktop-review::part(body) {
-  padding-inline: var(--spacing);
+  padding: var(--wa-space-xs) var(--spacing) var(--wa-space-m);
 }
 .desktop-review dl {
   display: grid;
@@ -132,7 +132,6 @@ wa-dialog.desktop-review::part(body) {
   user-select: text;
   padding: var(--wa-space-m);
   background: var(--wa-color-surface-lowered);
-  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--control-radius);
 }
 
@@ -447,70 +446,23 @@ span.desktop-command-palette-meta {
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: var(--wa-space-s);
-  box-sizing: border-box;
-  gap: var(--wa-space-s);
-  overflow: hidden;
 }
 
 .desktop-log-viewer-header {
-  display: grid;
-  grid-template-columns: minmax(10rem, 1fr) auto;
-  gap: var(--wa-space-s);
-  align-items: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--wa-space-2xs);
   min-width: 0;
-  padding-bottom: var(--wa-space-s);
+  min-height: var(--height-control);
+  padding: 0 var(--wa-space-s);
   border-bottom: var(--border-thin) solid var(--color-border);
 }
 
-.desktop-log-viewer-header > div:first-child {
+.desktop-log-path {
+  flex: 1;
   min-width: 0;
-}
-
-.desktop-log-viewer-header h2 {
-  margin: 0 0 var(--wa-space-2xs);
-  color: var(--wa-color-text-normal);
-  font-size: var(--font-size-heading);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-heading);
-}
-
-.desktop-log-viewer-header p {
-  margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size);
-  line-height: var(--line-height-normal);
-}
-
-.desktop-log-viewer-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-  min-width: 0;
-  max-width: 100%;
-  padding-bottom: var(--wa-space-2xs);
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  gap: var(--wa-space-xs);
-}
-
-.desktop-log-viewer-actions wa-button {
-  flex: 0 0 auto;
-}
-
-/* Web Awesome icons embedded in light-DOM labels use one square glyph box.
-   This removes baseline-dependent offsets between toolbar, tree, and callout
-   text while leaving icon-only button geometry to the shared control skin. */
-.desktop-log-viewer-actions wa-icon,
-.desktop-editor-tree-refresh wa-icon {
-  display: block;
-  flex: 0 0 auto;
-  width: 1em;
-  height: 1em;
-  font-size: var(--font-size-icon);
-  line-height: var(--line-height-tight);
+  font-size: var(--font-size-caption);
 }
 
 .desktop-log-viewer-list {
@@ -520,9 +472,6 @@ span.desktop-command-palette-meta {
   min-height: 0;
   padding: var(--wa-space-2xs);
   overflow: auto;
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--panel-radius);
-  background: var(--wa-form-control-background-color);
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
@@ -534,13 +483,12 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry::part(base) {
   border: 0;
-  border-radius: var(--control-radius);
   background: transparent;
 }
 
 .desktop-log-entry::part(header) {
-  min-height: var(--height-control);
-  padding: var(--wa-space-2xs) var(--wa-space-xs);
+  min-height: var(--height-control-compact);
+  padding: 0 var(--wa-space-xs);
   border-radius: var(--control-radius);
 }
 
@@ -549,8 +497,7 @@ span.desktop-command-palette-meta {
 }
 
 .desktop-log-entry::part(content) {
-  padding: 0 var(--wa-space-s) var(--wa-space-s)
-    calc(var(--wa-space-s) + var(--height-control-compact));
+  padding: var(--wa-space-2xs) var(--wa-space-xs) var(--wa-space-xs);
 }
 
 .desktop-log-entry::part(icon) {
@@ -559,71 +506,32 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry-summary {
   display: grid;
-  grid-template-columns: var(--height-control-compact) auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
   gap: var(--wa-space-xs);
   min-width: 0;
   width: 100%;
+  font-size: var(--font-size);
 }
 
 .desktop-log-entry-level-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--height-control-compact);
-  height: var(--height-control-compact);
-  border-radius: var(--border-radius);
-  background: var(--control-fill);
   color: var(--color-text-secondary);
-}
-
-.desktop-log-entry-level-icon wa-icon {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: block;
-  flex: 0 0 auto;
-  width: var(--font-size-icon);
-  min-width: var(--font-size-icon);
-  height: var(--font-size-icon);
-  min-height: var(--font-size-icon);
-  margin: 0;
   font-size: var(--font-size-icon);
-  line-height: var(--line-height-tight);
-  transform: translate(-50%, -50%);
 }
 
 .desktop-log-entry[data-level='error'] .desktop-log-entry-level-icon {
-  background: var(--wa-color-danger-fill-quiet);
   color: var(--color-error);
 }
 
 .desktop-log-entry[data-level='warn'] .desktop-log-entry-level-icon {
-  background: var(--wa-color-warning-fill-quiet);
   color: var(--color-warning);
-}
-
-.desktop-log-entry[data-level='info'] .desktop-log-entry-level-icon {
-  color: var(--wa-color-icon-info);
-}
-
-.desktop-log-entry-level {
-  color: var(--wa-color-text-normal);
-  font-size: var(--font-size);
-  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-log-entry-time {
   color: var(--color-text-secondary);
-  font-family: var(--wa-font-family-mono);
   font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.desktop-log-entry-preview {
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size);
 }
 
 .desktop-log-entry-content {
@@ -645,17 +553,9 @@ span.desktop-command-palette-meta {
   min-height: 8rem;
 }
 
-@container (max-width: 720px) {
-  .desktop-log-viewer-header {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .desktop-log-viewer-actions {
-    justify-content: flex-start;
-  }
-
+@container (max-width: 480px) {
   .desktop-log-entry-summary {
-    grid-template-columns: var(--height-control-compact) auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .desktop-log-entry-time {
@@ -672,7 +572,7 @@ span.desktop-command-palette-meta {
    nothing occupied, which squeezed Monaco into a narrow strip and left the rest
    of the pane blank. */
 .desktop-editor-notice wa-callout {
-  margin: var(--wa-space-2xs);
+  margin: var(--wa-space-xs);
 }
 
 .desktop-editor-notice wa-callout::part(message) {
@@ -698,27 +598,26 @@ span.desktop-command-palette-meta {
 }
 
 .desktop-editor-tree {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--wa-color-surface-lowered);
 }
 
+/* Refresh stands over the first row's empty end, not on a row of its own. */
 .desktop-editor-tree-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  padding: 0 var(--wa-space-2xs);
-  box-sizing: border-box;
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-end: 0;
 }
 
-/* The header stays put and the list scrolls under it: the tree fills its
+/* Refresh stays put and the list scrolls under it: the tree fills its
    dock pane, which cannot scroll a child it sizes. */
 .desktop-editor-tree-list {
-  --indent-size: 14px;
+  --indent-size: var(--wa-space-s);
   --indent-guide-width: 1px;
   --indent-guide-color: var(--color-border);
   display: block;
@@ -745,7 +644,7 @@ span.desktop-command-palette-meta {
 }
 
 .desktop-editor-tree-row::part(item) {
-  min-height: 28px;
+  min-height: var(--height-control-compact);
   padding: 0 var(--wa-space-2xs);
   border-radius: var(--control-radius);
   /* wa-tree-item paints a brand left-edge on its selected row; the alpha fill
@@ -760,26 +659,16 @@ span.desktop-command-palette-meta {
   flex: 0 1 auto;
   gap: var(--wa-space-2xs);
   min-width: 0;
-  padding: var(--wa-space-2xs) var(--wa-space-xs);
-  border-radius: var(--control-radius);
 }
 
 .desktop-editor-tree-row::part(item):hover {
-  background: transparent;
+  background: var(--surface-hover);
   color: var(--wa-color-text-normal);
 }
 
 .desktop-editor-tree-row[selected]::part(item) {
-  background: transparent;
-  color: var(--wa-color-text-normal);
-}
-
-.desktop-editor-tree-row:hover::part(label) {
-  background: var(--surface-hover);
-}
-
-.desktop-editor-tree-row[selected]::part(label) {
   background: var(--surface-selected);
+  color: var(--wa-color-text-normal);
 }
 
 .desktop-editor-tree-icon {

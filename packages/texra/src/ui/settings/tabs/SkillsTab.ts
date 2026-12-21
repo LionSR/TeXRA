@@ -144,7 +144,13 @@ export class SkillsTab extends TexraSignalElement {
       <div class="catalog-detail-header">
         <h3 class="catalog-detail-name" id="skill-detail-name">${item.name}</h3>
       </div>
-      <p class="catalog-detail-description">${item.description}</p>
+      <p class="catalog-detail-description">
+        ${item.description
+          .split(/`([^`]+)`/)
+          .map((part, index) =>
+            index % 2 ? html`<code>${part}</code>` : part,
+          )}
+      </p>
       ${renderSettingsToggleRow({
         label: PLUGINS_PAGE.availableToAgents,
         checked: item.enabled,
