@@ -43,17 +43,6 @@ belonged to another sweep that evening.
     `packages/harness/src/utils/system/appNamespace.ts`), which leaves
     today's store unread beside the new one. It needs the owner's call on
     whether those stores may be left behind before 1.0 freezes the format.
-17. **`Session.view.read`'s run argument has no production reader of the
-    transcript it adds.** Its callers read listing facts or a status notice
-    (`packages/harness/src/tools/ExecutionsTool.ts`); the request gate
-    reads `actions`
-    (`packages/harness/src/controllers/session/SessionRequests.ts`). What
-    the argument still decides is whether a damaged history row is met, a
-    side effect of the read. A cold read that is the listing alone, with
-    the damaged runs found by a scan, would retire the argument. Scanning
-    for rows
-    that do not decode means decoding every row, so it needs a design
-    first.
 18. **"The store was moved aside" is said by each host, with an option for
     it.** `LocalSession.storeMovedAside` is read and worded in four places:
     the GUI windows
