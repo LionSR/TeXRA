@@ -90,8 +90,8 @@ export const scopedClient = Effect.map(
 /**
  * The process client for one attempt under `withRequestTimeout`, where
  * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
- * its requests, which go through the work's proxy policy ({@link proxyAgent},
- * a project's `.env` proxy over the process's), as `web_fetch`'s do.
+ * its requests, which go through the work's proxy policy (a project's `.env`
+ * proxy over the process's), as `web_fetch`'s do.
  */
 export const scopedOkClient = Effect.gen(function* () {
   const agent = yield* proxyAgent('service', {});
