@@ -8214,6 +8214,973 @@
           "signature": "const skillListLanes = new Map<string, PerKeyLane>();"
         }
       ]
+    },
+    {
+      "id": "OWN-lean-uri-through-shared-decoder",
+      "candidate": "Lean's file-URI decoder (`fileUriToPath`) moved onto the browser-safe `filePathOfFileUrl`",
+      "why": "Lean's server runs in Node and compares the decoded path with native paths; Node's own `fileURLToPath` already answers in native form, with backslashes and drive letters as the comparison needs. The shared decoder exists for browser code that cannot import `node:url`, answers forward slashes and a `//host` UNC spelling, so the move would add a normalization step to replace a builtin.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/leanServer.ts",
+          "symbol": "fileUriToPath",
+          "signature": "function fileUriToPath(uri: string): Effect.Effect<string | null> {…}"
+        },
+        {
+          "file": "packages/harness/src/utils/core/pathBasics.ts",
+          "symbol": "filePathOfFileUrl",
+          "signature": "export function filePathOfFileUrl(url: string): string | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-executions-read-through-run-entry",
+      "candidate": "`executions`' run-file read validated by `runEntryUnder` in place of its own `assertNoParentTraversal`",
+      "why": "`runEntryUnder` rejects a symlinked entry, and the executions listing (`listRunGeneratedFiles`) lists the workspace-mirror links a run's storage holds; reading through the owner would refuse files the same tool just listed. The two checks answer different questions: a run-storage location with provenance, and a read of what the listing shows.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/pathResolution.ts",
+          "symbol": "assertNoParentTraversal",
+          "signature": "export const assertNoParentTraversal = ( targetPath: string, ): Effect.Effect<void, ToolError> => getPathSegments(targetPath).includes('..')"
+        },
+        {
+          "file": "packages/harness/src/common/storage/storageLayout.ts",
+          "symbol": "runEntryUnder",
+          "signature": "export const runEntryUnder = Effect.fn('runStorage.runEntry')(function* ( storageRoot: string, runId: RunId, relativePath: string, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-workspace-membership-one-answer",
+      "candidate": "one answer to \"is this path inside the workspace\" for `relativeToRoot` (typed or resolved spelling) and `resolveToolPath` (resolved spelling)",
+      "why": "No boundary rests on the difference: a tool call reaches any file the process can read, inside the root or not (`resolveToolPath` resolves an outside path to itself), so a symlink to `/etc` that the task's files or the drop planner call inside gives no access the tools would refuse. Only the display spelling differs.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "A tool or a launch refuses a path because it is outside the workspace.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/nodeWorkspace.ts",
+          "symbol": "relativeToRoot",
+          "signature": "export function relativeToRoot( root: string, filePath: string, ): string | undefined {…}"
+        },
+        {
+          "file": "packages/harness/src/tools/pathResolution.ts",
+          "symbol": "resolveToolPath",
+          "signature": "export const resolveToolPath = Effect.fn('resolveToolPath')(function* ( call: ToolPathCall, targetPath?: string, ): Effect.fn.Return<ToolPathResolution, ToolError> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-dangling-link-one-locator",
+      "candidate": "one locator for a file that may not exist (`canonicalizePath` follows a dangling link, the write lane's `realPathOf` climbs to its parent) and an `entryExists` that reads a dangling link as absent",
+      "why": "Writing through a dangling link is legitimate (it creates the target), so neither answer is wrong; the only cost is that two writes through one dangling link take two lanes, which no report has shown. The edit and attach paths that ask with `lstat` then fail the read as not found, which names the file; a stat that follows the link would give the same answer one step earlier.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "Two writes through one dangling link are seen to interleave.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/files/canonicalPath.ts",
+          "symbol": "canonicalizePath",
+          "signature": "export function canonicalizePath(p: string): string {…}"
+        },
+        {
+          "file": "packages/harness/src/utils/files/fileWriteLane.ts",
+          "symbol": "realPathOf",
+          "signature": "function realPathOf( fs: FileSystem.FileSystem, file: string, ): Effect.Effect<string> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-hook-file-path-physical",
+      "candidate": "a PreToolUse hook's `file_path` resolved by `resolveToolPath` (the physical path) in place of `path.resolve` over the run's working directory",
+      "why": "Hooks are written for Claude Code's contract, which hands the lexical path; a hook that matches on a project path would stop matching once a symlink resolves it elsewhere, and `resolveToolPath` fails with no root where the hook still gets a path.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/hooks.ts",
+          "symbol": "cwdOf",
+          "signature": "const cwdOf = (run: AgentRunShape) => run.cwd ?? '';"
+        }
+      ]
+    },
+    {
+      "id": "OWN-workspace-one-identity-key",
+      "candidate": "one workspace identity key derived from `storageIdentity` for sessions, desktop projects and the storage directory",
+      "why": "The split was never reproduced (`~/Paper` and `~/paper` opened as two sessions over one store), and the change rewrites the desktop's project records and every session key for a case only a case-insensitive volume can produce.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "Two sessions over one store are reproduced on a case-insensitive volume.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/nodeWorkspace.ts",
+          "symbol": "canonicalizeWorkspaceRoot",
+          "signature": "export function canonicalizeWorkspaceRoot(workspaceRoot: string): string {…}"
+        },
+        {
+          "file": "packages/harness/src/platform/defaults/workspaceStorage.ts",
+          "symbol": "storageIdentity",
+          "signature": "function storageIdentity(workspaceRoot: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-case-folding-one-rule",
+      "candidate": "one rule for whether the filesystem ignores case, shared by the preview cleanup and the extension's unhandled-rejection filter",
+      "why": "They decide different facts: the cleanup folds a backup's name where the filesystem may (Windows and macOS); the extension compares a stack trace's text with its install path, which differ in case only on Windows, where VS Code and Node spell the drive differently. Neither is a filesystem question for the other.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/housekeeping/artifactFiles.ts",
+          "symbol": "auxFilesOf",
+          "signature": "export const auxFilesOf = Effect.fn('housekeeping.auxFilesOf')(function* ( sources: readonly string[], buildFolder: string | undefined, ) {…}"
+        },
+        {
+          "file": "packages/extension/src/frontend/system/unhandledRejectionSurface.ts",
+          "symbol": "installUnhandledRejectionSurface",
+          "signature": "export const installUnhandledRejectionSurface = Effect.fn( 'installUnhandledRejectionSurface', )(function* (extensionPath: string) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-grep-paths-as-tool-display",
+      "candidate": "`grep` printing each file in `ToolPathResolution.display`'s spelling instead of ripgrep's",
+      "why": "Rewriting the prefix needs ripgrep's `--null` or `--json` output, which changes the line the tool counts and pages over (`countedUnit`), its offsets and its totals; the spelling difference (`./sub/a.txt` beside `sub/a.txt`) reads the same file.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/grep.ts",
+          "symbol": "runGrep",
+          "signature": "const runGrep = Effect.fn('GrepTool.execute')(function* ( call: ToolPathCall, input: GrepInput, ): Effect.fn.Return< ToolResult, Error, FileSystem.FileSystem | ChildProcessSpawner > {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-elision-marker-in-logs",
+      "candidate": "the log sink's annotation cap spelled with `elidedNote`'s `[... N characters elided ...]`",
+      "why": "The logger is the foundation layer and cannot import the text helpers; moving the note below the logger or the cap above it moves a layer for one marker that only a person reading a log sees. The subagent follow-up preview cuts by lines because it is a status line, a different unit for a different reader.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/logSink.ts",
+          "symbol": "MAX_ANNOTATION_LENGTH",
+          "signature": "const MAX_ANNOTATION_LENGTH = 2_000;"
+        }
+      ]
+    },
+    {
+      "id": "OWN-grep-and-glob-one-file-set",
+      "candidate": "`glob` and `grep` covering one set of files (dot-entries and nested ignore files)",
+      "why": "Either direction regresses a case: `grep --hidden --no-ignore` would search `.git` and every nested ignored tree, and a `glob` that skips dot-entries could no longer list `.github/workflows`. Each tool keeps the defaults its users expect (ripgrep's for search, the harness's ignore files for listing).",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/gitignore.ts",
+          "symbol": "getGitignoreMatcher",
+          "signature": "export const getGitignoreMatcher = Effect.fn('getGitignoreMatcher')(function* ( workspaceRoot: string | undefined, target: string, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-escaping-for-stated-paths",
+      "candidate": "one escaping rule for a path stated to the model (strict in the workspace lines, `escapeText` in skill and delivery blocks, raw in the catalog line and memory attribute)",
+      "why": "Each block escapes for the markup it sits in: the workspace lines and the XML-delimited blocks escape what would break their delimiters, and a plain catalog line has none to break. A tool takes the path literally and the model reads `&amp;` as `&` in markup; no misread call has been reported.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "A model passes an escaped path to a tool.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/prompt/workspaceInfo.ts",
+          "symbol": "buildWorkspaceInfoBlock",
+          "signature": "export const buildWorkspaceInfoBlock = Effect.fn(function* ( wsPath: string | undefined, cwd: string | undefined, offered: readonly string[], ) {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/memory/memoryLayout.ts",
+          "symbol": "memorySection",
+          "signature": "export const memorySection = Effect.fn('memory.section')(function* ({ user, project, }: ReturnType<typeof memoryFolders>): Effect.fn.Return< string, never, FileSystem.FileSystem > {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-kind-for-program-runs",
+      "candidate": "one kind for a program's run in the `executions` listing (`task`) and the history query's `runs.kind` (`agent`)",
+      "why": "They are two facts: the listing shows a display category, and the query's `kind` is the run's stored identity kind, a documented column whose meaning changes only with a new name (`HISTORY_TABLES`). Neither is a second decider of the other.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/historyQuery/views.ts",
+          "symbol": "HISTORY_TABLES",
+          "signature": "export const HISTORY_TABLES = Object.freeze({ runs: Object.freeze([ 'id', 'parent_id', 'parent_call_position', 'kind', 'name', 'model', 'description', 'started_at', 'status', 'outcome', 'cost', 'input_tokens',"
+        },
+        {
+          "file": "packages/harness/src/tools/ExecutionsTool.ts",
+          "symbol": "CALLING_KINDS",
+          "signature": "const CALLING_KINDS: readonly RunDisplayCategory[] = Object.freeze([ 'agent', 'task', 'script', ]);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-update-config-through-state-setting-write",
+      "candidate": "`update_config` writing through `applyStateSettingUpdate`",
+      "why": "The owner's extras are no-ops for the four rows the tool may write (none re-routes models, none is a plan switch or the approval policy), and it takes no `target`, which the tool's input needs. The `texra.` literal types the model-facing input schema at module load, where no catalog is held.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/setup/ConfigTools.ts",
+          "symbol": "UpdatableKey",
+          "signature": "type UpdatableKey = `texra.${…}"
+        },
+        {
+          "file": "packages/texra/src/controllers/settingsView/stateSettingWrite.ts",
+          "symbol": "applyStateSettingUpdate",
+          "signature": "export function applyStateSettingUpdate( entry: WritableRow, value: StateSettingValue, roots: SettingsStores & { readonly workspace: string | undefined }, ): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-tool-call-count",
+      "candidate": "one count of a run's tool calls for `RunState.toolCalls` and `RunView.toolCalls`",
+      "why": "They count different things for different readers: the run's facts count results that ran (the awaiting card's progress phrase), the view counts finished transcript rows (the terminal's subagent list). A call cut short or skipped is honestly in one and not the other.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runFacts.ts",
+          "symbol": "RunFacts",
+          "signature": "export type RunFacts = {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-child-duration-clock",
+      "candidate": "one clock for a child run's duration (the script card's first launch to last row, the delivery's last activation)",
+      "why": "The card shows how long the child has existed in the transcript; the delivery tells the parent how long the activation it is answering took. A resumed child reading 1h on one and seconds on the other states both facts correctly.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/deliveryEnvelope.ts",
+          "symbol": "formatDelivery",
+          "signature": "export function formatDelivery(delivery: ChildRunDelivery): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-estimate-scaled-everywhere",
+      "candidate": "the character estimate scaled by the provider's last count in `contextTokens` and the `context` tool, as `rangeOf` does",
+      "why": "It needs the last counted ratio kept on the run state, a state design change for a figure that is an estimate between counts in every reader; the next provider count replaces it.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/contextTokens.ts",
+          "symbol": "contextTokens",
+          "signature": "export function contextTokens(state: RunState): number {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-child-name-function",
+      "candidate": "one name function for a delegated child under the script card, the tool card and the in-flight preview",
+      "why": "The display sites show different things on purpose: a program's and a plugin agent's run is named after what it runs, a plain child's after its `label`, and the card titles follow the input the call was given. A shared function would need the run kind and the input together and return one of the existing answers.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_FIELDS",
+          "signature": "export const CHILD_FIELDS = Object.freeze({ working_directory: workingDirectoryField, model: optionalInput( Schema.String, 'Model reference with an optional `@effort` suffix (`@low` … `@max`, `@none`). Defaults to your current model when available.', ), label: optionalInput( Schema.String, 'Short…"
+        }
+      ]
+    },
+    {
+      "id": "OWN-ended-one-shot-not-continuable",
+      "candidate": "`continuesFromRows` reading `takesFollowUps`, so an ended one-shot run is `finished` in the listing as `texra resume` and the follow-up gate treat it",
+      "why": "`continuesFromRows` is also the resume gate (`continuationOf`), so the change also stops an ended one-shot run from resuming for a report its children queue, which `inputResumes` would then log as a rejection for every such report. The listing's `continues` for that run is what a resume of it does today.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "A report queued to an ended one-shot run is shown to run a cycle nobody reads.",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runActions.ts",
+          "symbol": "continuesFromRows",
+          "signature": "export const continuesFromRows = ( run: Pick<RunView, 'identity' | 'program' | 'takesFollowUps'> & { readonly ended: boolean; }, ): boolean => isLoopDriven(run.identity)"
+        }
+      ]
+    },
+    {
+      "id": "OWN-minimax-thinking-temperature",
+      "candidate": "MiniMax's thinking request reading `controls.temperature` as every other Responses row does",
+      "why": "The row sends the temperature MiniMax documents for its reasoning models; changing it needs the provider's answer on what it does with another value, which no test can give.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "MiniMax documents its thinking mode taking the caller's temperature.",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/responsesConfiguration.ts",
+          "symbol": "RESPONSES_ROUTES",
+          "signature": "const RESPONSES_ROUTES: {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-pipe-drain-wait",
+      "candidate": "one bounded wait for an exited child's pipes for hooks, commands and git",
+      "why": "The answers differ on purpose: a hook is bounded (`drainGrace`) so a hook that leaves a process holding its output cannot hold the turn, while a command and git wait for their output, so a command that exits 0 with output still coming is not read as failed or cut.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginHooks.ts",
+          "symbol": "STDIO_GRACE",
+          "signature": "const STDIO_GRACE = '250 millis';"
+        },
+        {
+          "file": "packages/harness/src/utils/system/execUtils.ts",
+          "symbol": "ExecuteCommandBaseOptions",
+          "signature": "export interface ExecuteCommandBaseOptions {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-credential-name-pattern",
+      "candidate": "one credential-looking name pattern for the MCP spawn's environment filter and log redaction",
+      "why": "The spawn withholds any name with `KEY` or `CREDENTIAL` because a variable it drops costs nothing; the same pattern over log JSON property names would redact every `cacheKey`, `rowKey` and `toolKey` a log line carries. Each pattern fits what it filters.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/mcp/mcpServer.ts",
+          "symbol": "SENSITIVE_ENV_NAME",
+          "signature": "const SENSITIVE_ENV_NAME = /KEY|PASSWORD|SECRET|TOKEN|CREDENTIAL/i;"
+        },
+        {
+          "file": "packages/harness/src/logger/redaction.ts",
+          "symbol": "SECRET_FIELD_NAME_PATTERN",
+          "signature": "const SECRET_FIELD_NAME_PATTERN = /API[_-]?KEY|TOKEN|SECRET|PASSWORD/i;"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-pin-for-outside-files",
+      "candidate": "one pin for a file outside a plugin (content for a hook, path, size and mtime for an MCP server's command and arguments)",
+      "why": "The MCP rule is documented and deliberate (`externalFiles`): a server's command is usually a runtime binary, hashed it would be read at every step and an upgraded runtime would still ask again; a hook's script is the plugin's own code and small. Either rule applied to the other costs reads or weakens the pin.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "externalFiles",
+          "signature": "const externalFiles = Effect.fn('pluginDigest.externalFiles')( function* (root: string, server: McpServerConfig) {…}"
+        },
+        {
+          "file": "packages/harness/src/common/plugins/pluginHooks.ts",
+          "symbol": "pinHook",
+          "signature": "export const pinHook = Effect.fn('pluginHooks.pin')( function* (root: string, hook: ConfiguredHook) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-headless-flag-through-env-flag",
+      "candidate": "`TEXRA_DESKTOP_HEADLESS` read with `envFlag`'s value rule (`true`, `yes`) instead of `=== '1'`",
+      "why": "Its one writer is the e2e launcher (`packages/desktop/tests/e2e/electronApp.ts`), which sets `1`; it is read synchronously at module load, and the value rule is a file-local function of the harness, so the change exports a synchronous rule on a public entry for a test switch no person types.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopPresentation.ts",
+          "symbol": "DESKTOP_HEADLESS",
+          "signature": "export const DESKTOP_HEADLESS = process.env.TEXRA_DESKTOP_HEADLESS === '1';"
+        },
+        {
+          "file": "packages/harness/src/utils/system/envFlags.ts",
+          "symbol": "isEnvFlagValueOn",
+          "signature": "function isEnvFlagValueOn(value: string | undefined): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-desktop-project-watcher",
+      "candidate": "the desktop binding a filesystem watcher of the whole project to `filesChanged`, as the extension binds its VS Code watcher",
+      "why": "An Effect `FileSystem.watch` of a project holds one inotify watch per directory on Linux, `.git` and dependency folders included, and no watcher backend with exclusions is a dependency; the launcher's list catches up when the project is reopened, and TeXRA's own writes already arrive through `workspaceFilesWritten`.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "A watcher with directory exclusions is already a dependency.",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjectBindings.ts",
+          "symbol": "openProjectBindings",
+          "signature": "export const openProjectBindings = Effect.fn('desktop.openProjectBindings')( function* ( options: ProjectBindingsOptions, ): Effect.fn.Return<ProjectBindings, never, Scope.Scope> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-one-log-level-table",
+      "candidate": "one shared table mapping a log entry's level to an Effect severity (the sink's `ENTRY_LEVEL`, the CLI's inverse, the desktop renderer's rows)",
+      "why": "Each table is typed total against the other's keys (`satisfies { [S in LogLevel.Severity]: Uppercase<S> }`, `satisfies { [L in LogEntry['level']]: LogLevel.Severity }`), so a divergence is a compile error already; sharing adds a public export for six constant rows.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/logSink.ts",
+          "symbol": "ENTRY_LEVEL",
+          "signature": "const ENTRY_LEVEL = {…}"
+        },
+        {
+          "file": "packages/cli/src/runtime/platform/logSinks.ts",
+          "symbol": "ENTRY_LOG_LEVEL",
+          "signature": "const ENTRY_LOG_LEVEL = Object.freeze({ FATAL: 'Fatal', ERROR: 'Error', WARN: 'Warn', INFO: 'Info', DEBUG: 'Debug', TRACE: 'Trace', }) satisfies {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-shared-crlf-normalizer",
+      "candidate": "a shared export for the inline `replaceAll('\\r\\n', '\\n')` at about seven sites",
+      "why": "Each site is one call of a builtin; the display rule that also takes a lone CR (`normalizeLineEndings`) answers a different question, and an export for one `replaceAll` is a pass-through.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/utils/lineEndings.ts",
+          "symbol": "normalizeLineEndings",
+          "signature": "export function normalizeLineEndings(text: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-format-error-cap",
+      "candidate": "`formatError`'s 500-character cap deleted, or applied at every hand-written `${prefix}: ${toErrorMessage(e)}`",
+      "why": "The cap is a notice-length rule and its callers are notices (settings alerts, the desktop's dialog, the extension's toast); the hand-written sites are log lines and model-facing text, whose length their own owners bound (the log sink's annotation cap, the tool result limits).",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/errors/errorMessage.ts",
+          "symbol": "formatError",
+          "signature": "export function formatError(prefix: string, err: unknown): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-rename-harness-controllers",
+      "candidate": "renaming the harness's `controllers/` (alias `@controllers/*`) so it no longer shares a name with the app's `packages/texra/src/controllers`",
+      "why": "The aliases are already distinct (`@controllers/*` against `@texra/controllers/*`), and only the harness and the repo-root suites may import the harness alias, which lint enforces; a rename moves seventeen importing files for a name.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/projectRuns.ts",
+          "symbol": "projectRuns",
+          "signature": "export const projectRuns = Effect.fn('projectRuns')(function* ( storageRoot: string, query: ProjectRunQuery, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-browser-entries-one-list",
+      "candidate": "one declaration of which SDK entries are browser-safe, read by the lint ban, the artifact check and `CORE`",
+      "why": "The three lists check different things (an import a browser bundle may make, that the published entry bundles for the browser, which files the core syntax bans hold), and a check that reads the declaration it verifies proves only that it agrees with itself. A new browser entry is an SDK-surface change reviewed with its API report.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/scripts/validate-artifacts.mjs",
+          "symbol": "BROWSER_ENTRIES",
+          "signature": "const BROWSER_ENTRIES = {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-extension-webview-list-once",
+      "candidate": "the extension's webview list declared once for the Vite config, the three build scripts and the three VSIX verifiers",
+      "why": "The verifiers assert what the shipped package must contain independently of the build that produced it; deriving them from the Vite config would make a missing entry pass. The two build scripts and the Vite config are the build sites, and a webview entry missing from them fails the VSIX verifiers loudly.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "scripts/verify-vsix-contents.mjs",
+          "symbol": "extension/dist/progressView/bundle.js",
+          "signature": "'extension/dist/progressView/bundle.js',"
+        }
+      ]
+    },
+    {
+      "id": "OWN-anthropic-missing-cache-count",
+      "candidate": "a turn's cost left unknown when Anthropic omits a cache count, as its usage is",
+      "why": "A cost is a sum the spend cap, the rollups and the badges add; a nullable cost widens every consumer for a field the API documents on every response. Usage keeps the unknown for anyone who needs it.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "reopenWhen": "Anthropic responses are seen without the cache fields.",
+      "symbols": [
+        {
+          "file": "packages/llm/src/models/turnCost.ts",
+          "symbol": "anthropicCost",
+          "signature": "function anthropicCost( model: ModelConfig, usage: TurnUsage, provider: Extract<TurnUsage['providerUsage'], { kind: 'anthropic' }>, rates: TurnRates, ): number {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-cli-project-open-through-open-project-roots",
+      "candidate": "the CLI's own project open (`initPlatform.ts`) replaced by `openProjectRoots`",
+      "why": "Its config stores are open before the runtime exists, and it needs both a service session and a local one lazily; what it restates is one conditional, which goes when a project stops having both.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/initPlatform.ts",
+          "symbol": "cliPlatform",
+          "signature": "export const cliPlatform = CliPlatform.use((open) => open);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-no-api-key-route-unserved",
+      "candidate": "llm's `no-api-key` route folded into `unserved`",
+      "why": "No catalog model reaches it, but `isUnservedModel` would then disagree with the route, and the catalog test (`src/test-kernel/model/ComputeModelOptions.vitest.ts`) reads the kind to catch exactly that entry.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/models/modelRoute.ts",
+          "symbol": "isUnservedModel",
+          "signature": "export function isUnservedModel( config: Pick<ModelConfig, 'retired' | 'openRouterOnly' | 'capabilities'>, ): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-config-show-one-reader",
+      "candidate": "`texra config show` and `/config` sharing one reader of the settings rows",
+      "why": "Four lines in each, with a different key spelling for each reader.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/config.ts",
+          "symbol": "configShow",
+          "signature": "const configShow = {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-path-to-location-separator-check",
+      "candidate": "`pathToLocationIn`'s separator check replaced by `escapesRoot`",
+      "why": "It agrees with `escapesRoot` on every input, and has one caller.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/storage/fileLocation.ts",
+          "symbol": "pathToLocationIn",
+          "signature": "export function pathToLocationIn( workspaceRoot: string | undefined, target: string, ): Exclude<FileLocation, { kind: 'runStorage' }> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-relaunch-missing-configuration",
+      "candidate": "the app's rejection of a resume with no saved configuration (`readRelaunchSetup`) as a second copy of the harness's decision",
+      "why": "The harness's decision does not reject a run for a missing configuration alone, so the app's check is not a copy of it.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/runActionPolicy.ts",
+          "symbol": "readRelaunchSetup",
+          "signature": "export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* ( session: Session, runId: RunId, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-trust-review-skill-count-from-loader",
+      "candidate": "the trust review's skill count asking the skill loader, which drops invalid `SKILL.md` files",
+      "why": "The loader is above the manifest's layer, so the count cannot ask it without moving the validity rule down.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginManifest.ts",
+          "symbol": "PLUGIN_MANIFEST_FILES",
+          "signature": "export const PLUGIN_MANIFEST_FILES = Object.freeze([ path.join('.claude-plugin', 'plugin.json'), path.join('.codex-plugin', 'plugin.json'), ] as const);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-sign-in-copy-link-one-answer",
+      "candidate": "one answer for the sign-in presenters' failed \"copy link\"",
+      "why": "The desktop opens the browser first, so its different answer follows from the host.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
+          "symbol": "desktopSignInPresenters",
+          "signature": "export function desktopSignInPresenters( window: BrowserWindow, openExternal: (url: string) => Effect.Effect<void, Error>, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-device-code-text-one-form",
+      "candidate": "the terminal's device-code sign-in text from `SIGN_IN_PROMPT.deviceCodeSteps`",
+      "why": "Both windowed hosts read `SIGN_IN_PROMPT.deviceCodeSteps`; the terminal prints the complete URL because it has no button to carry it.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/copy/accountAuth.ts",
+          "symbol": "SIGN_IN_PROMPT",
+          "signature": "export const SIGN_IN_PROMPT = Object.freeze({ inProgress: (providerDisplayName: string): string => `Signing in with ${providerDisplayName}…`, code…"
+        }
+      ]
+    },
+    {
+      "id": "OWN-history-query-turn-text",
+      "candidate": "the history query calling `turnText` for a turn's text",
+      "why": "The query reads a looser decoded row type than `TurnResult`, so calling the owner needs a wider parameter for one caller.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runFacts.ts",
+          "symbol": "turnText",
+          "signature": "export const turnText = (turn: TurnParts): string => turn.content .flatMap((part) => part.kind === 'message' ? part.content.map((piece) => piece.text) : [], )"
+        }
+      ]
+    },
+    {
+      "id": "OWN-mcp-server-name-leading-underscore",
+      "candidate": "`ServerNameSchema` refusing a user's MCP server named with a leading `_`",
+      "why": "`mcp___db__tool` splits at the right `__`, so a leading `_` stays allowed; only a plugin's composed name was wrong, and that is fixed.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/mcpServers.ts",
+          "symbol": "ServerNameSchema",
+          "signature": "export const ServerNameSchema = Schema.String.check( Schema.isPattern(/^[A-Za-z0-9_-]{1,32}$/), )"
+        }
+      ]
+    },
+    {
+      "id": "OWN-run-agents-line-from-rollup",
+      "candidate": "`texra run`'s \"N agents\" line counted from the run rollup",
+      "why": "It counts only live agent children, since it names the first one: a different fact from the rollup.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/headless/runProgressRenderer.ts",
+          "symbol": "nameOnlySubagents",
+          "signature": "nameOnlySubagents: string,"
+        }
+      ]
+    },
+    {
+      "id": "OWN-lean-lake-through-argv-command",
+      "candidate": "Lean's `lake` spawn through the harness's Windows shim lookup (`argvCommand`)",
+      "why": "elan installs `lake.exe`, which Node finds without the shim lookup, so `argvCommand` stays internal to the harness.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/windowsCommandLine.ts",
+          "symbol": "argvCommand",
+          "signature": "export function argvCommand( argv0: string, args: readonly string[], options: Omit<ChildProcess.CommandOptions, 'env'> & { readonly env?: Record<string, string | undefined>; }, ): ChildProcess.StandardCommand {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-start-stop-timeouts-one-pair",
+      "candidate": "one `START_TIMEOUT` / `STOP_TIMEOUT` pair for the MCP server and the background service client",
+      "why": "Same names, different processes and budgets.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/mcp/mcpServer.ts",
+          "symbol": "START_TIMEOUT",
+          "signature": "const START_TIMEOUT = Duration.seconds(30);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-node-storage-root-without-home",
+      "candidate": "`defaultNodeStorageRoot` answering something other than a throw without a home directory",
+      "why": "The process has no global store without a home, so the throw is the right failure.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/platform/defaults/nodeStorage.ts",
+          "symbol": "defaultNodeStorageRoot",
+          "signature": "export function defaultNodeStorageRoot(): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-background-check-line-builder",
+      "candidate": "one builder for the line that says how to check on a background run (`subagent`, `task`, `bash`, a background script)",
+      "why": "The four sentences name different things to read; what they share is the path.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_TIMING",
+          "signature": "export const CHILD_TIMING = 'One-shot runs ignore `background` and always wait. Otherwise, direct calls run in the background. In scripts, set `background: true` to get `{…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-binary-resolver-segment-traversal",
+      "candidate": "a parent-traversal test by segment in `binaryResolver.ts`",
+      "why": "Its callers pass tool names from the app's own tables.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/utils/system/binaryResolver.ts",
+          "symbol": "toolCandidates",
+          "signature": "function toolCandidates(tool: string): string[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-shared-import-meta-url-shim",
+      "candidate": "a shared `import.meta.url` shim for `scripts/code-sandbox-worker.mjs` and `packages/extension/esbuild.config.mjs`",
+      "why": "The extension's banner carries two other statements, so the shared part is one line.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/esbuild.config.mjs",
+          "symbol": "banner",
+          "signature": "banner: {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-effect-plugin-on-example-tsconfig",
+      "candidate": "the Effect language-service plugin on `packages/harness/tsconfig.example.json`",
+      "why": "The example compiles under the settings a consumer of the packed package has.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/tsconfig.example.json",
+          "symbol": "compilerOptions",
+          "signature": "\"compilerOptions\": {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-launch-notice-second-owner",
+      "candidate": "a second owner for `launchNotice` outside the extension",
+      "why": "Only the extension has a view that can fail to reveal, so the toast stays there and reads the app's label.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/src/progressView/ProgressViewProvider.ts",
+          "symbol": "launchNotice",
+          "signature": "function launchNotice(config: AgentConfig): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-pro-mode-chip-from-label",
+      "candidate": "the Pro mode chip derived from `modelSelectionLabel`",
+      "why": "Three `=== 'pro'` tests, each one line, and the chips show the effective effort where the label shows the named one.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/model/modelLabel.ts",
+          "symbol": "modelSelectionLabel",
+          "signature": "export function modelSelectionLabel(model: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-mcp-revision-key-sha256-schema",
+      "candidate": "`Sha256Schema` for the MCP revision key",
+      "why": "The pattern is the same, but the schema is documented as a content address and the key is random bytes.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/mcpServers.ts",
+          "symbol": "revisionKey",
+          "signature": "export const revisionKey = Effect.fn('mcpServers.revisionKey')(function* ( globalState: SettingsStores['globalState'], ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-project-runs-by-commit-ordinal",
+      "candidate": "`projectRuns` ordered by a commit ordinal instead of `launchedAt`",
+      "why": "It merges several projects' runs, and a commit ordinal orders only within one session.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/projectRuns.ts",
+          "symbol": "projectRuns",
+          "signature": "export const projectRuns = Effect.fn('projectRuns')(function* ( storageRoot: string, query: ProjectRunQuery, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-model-routing-changed-one-stream",
+      "candidate": "one stream for \"model routing changed\" in the terminal and the host snapshot",
+      "why": "One subscribes before it forks its followers and the other is a cold stream; the shared predicate is already `routedApiKeyProvider`.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "routedApiKeyProvider",
+          "signature": "routedApiKeyProvider,"
+        }
+      ]
+    },
+    {
+      "id": "OWN-desktop-log-line-from-writer-type",
+      "candidate": "the renderer's `DesktopLogLineSchema` replaced by the log writer's type, and the console-level table merged into the severity tables",
+      "why": "The schema decodes a file read back, where a line from another writer is expected; the writer's type is not a decoder. The console-level table (`desktopAppLog.ts`) maps console methods, a different fact from the severity tables.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/logsPane.ts",
+          "symbol": "DesktopLogLineSchema",
+          "signature": "const DesktopLogLineSchema = Schema.Struct({ level: Schema.String, timestamp: Schema.String, message: Schema.Unknown, cause: Schema.optional(Schema.String), annotations: decodingDefault( Schema.Record(Schema.String, Schema.Unknown), {}, ), spans: decodingDefault(Schema.Record(Schema.String, Schem…"
+        }
+      ]
+    },
+    {
+      "id": "OWN-startup-resume-model-as-history",
+      "candidate": "ranking a startup resume's model as `history`",
+      "why": "Tried and reverted: the resume runs the stored run on its recorded model, so the announced fallback never reached the invocation. The explicit rejection at startup is the honest answer.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/chatSessionController.ts",
+          "symbol": "modelSource",
+          "signature": "modelSource: 'history',"
+        }
+      ]
+    },
+    {
+      "id": "OWN-models-list-all-without-unserved",
+      "candidate": "`texra models list --all` leaving out unserved models",
+      "why": "It is an access listing that says why each model cannot run, not the list a person enables from.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/models.ts",
+          "symbol": "listModels",
+          "signature": "const listModels = Effect.fn('listModels')(function* ( context: CliContext, includeUnavailable: boolean, name: string | undefined, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-relative-plugin-source-one-base",
+      "candidate": "one base directory for a relative plugin source across `texra plugin install`, `/plugins add` and the settings page",
+      "why": "The two terminal paths agree, since the CLI's workspace root is its working directory; the settings page's home-directory fallback is a GUI fact.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/plugin.ts",
+          "symbol": "formatPluginList",
+          "signature": "function formatPluginList(plugins: readonly PluginListing[]): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-same-identity-one-function",
+      "candidate": "one `sameIdentity` for the harness and llm",
+      "why": "Only the name is shared: one compares an offered tool, the other a provider part.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/offeredTools.ts",
+          "symbol": "sameIdentity",
+          "signature": "export const sameIdentity = ( a: Omit<OfferedTool, 'shown' | 'sent'>, b: Omit<OfferedTool, 'shown' | 'sent'>, ): boolean => a.name === b.name && a.digest === b.digest && a.plugin === b.plugin && a.revision === b.revision;"
+        },
+        {
+          "file": "packages/llm/src/api/parts.ts",
+          "symbol": "sameIdentity",
+          "signature": "export const sameIdentity = (left: Part, right: Part): boolean => left.kind === right.kind && responseItemId(left) === responseItemId(right) && (left.kind !== 'local-call' || (right.kind === 'local-call' && left.providerCallId === right.providerCallId && left.name === right.name));"
+        }
+      ]
+    },
+    {
+      "id": "OWN-format-conversation-one-function",
+      "candidate": "one `formatConversation` for the CLI and the harness",
+      "why": "The node rendering is already shared (`formatConversationMessage`); each caller composes its own output.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/conversationFormat.ts",
+          "symbol": "formatConversationMessage",
+          "signature": "export function formatConversationMessage(node: ExportNode): {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-overleaf-clone-one-command",
+      "candidate": "the extension's Overleaf clone command folded into the app's clone program",
+      "why": "The command prompts and presents over the app's one clone program (`cloneOverleafProject`).",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/overleafClone.ts",
+          "symbol": "cloneOverleafProject",
+          "signature": "export const cloneOverleafProject = Effect.fn('overleaf.cloneProject')( function* ( remote: OverleafRemote, workspaceRoot: string, ports: OverleafCloneWorkflowPorts, ): Effect.fn.Return<OverleafCloneOutcome, Error, CloneServices> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-cli-one-presentation-map",
+      "candidate": "one CLI presentation map for `cliPresentationHost.ts` and the TUI's `presentInTranscript`",
+      "why": "Every sentence already comes from one function, and what differs is the sink, so a shared map would only forward.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/state/subscribeApprovals.ts",
+          "symbol": "presentInTranscript",
+          "signature": "export const presentInTranscript: PresentationEventHandlers = Object.freeze({ requestShowError: (payload) => appendLocalErrorTranscript(shownFailureText(payload)), requestShowInstruction: ({ key, message }) => appendLocalNotice( `${message}${formatInstructionActionHint(instructionActions(key))}`,…"
+        }
+      ]
+    },
+    {
+      "id": "OWN-mcp-server-env-through-inherited-env",
+      "candidate": "the MCP server's secret filter folded into `inheritedEnv`",
+      "why": "It passes a project `.env` approval policy that `inheritedEnv` withholds from every other child, which matters only when the server is itself a harness process; the three child environments otherwise stay as recorded.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/mcp/mcpServer.ts",
+          "symbol": "serverEnv",
+          "signature": "const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {…}"
+        }
+      ]
+    },
+    {
+      "id": "DECL-one-attention-follower",
+      "candidate": "one attention follower for both GUI hosts (`ProgressViewProvider.ts`, `desktopAttention.ts`)",
+      "why": "The two loops share only the pairing of each view with the one before it over `attentionOf`. The desktop follows many projects, dismisses per project and sums one badge; the extension reveals the first arrival and chimes a completed task. A shared helper needs a port as wide as the two bodies, and which finished run a host announces is a product decision.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-11-20-declarations-without-an-owner-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopAttention.ts",
+          "symbol": "followDesktopAttention",
+          "signature": "export const followDesktopAttention = Effect.fnUntraced(function* ( projects: DesktopProjectRegistry, port: DesktopAttentionPort, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "DECL-desktop-when-alive-helper",
+      "candidate": "a `whenAlive` helper for the desktop's `!window.isDestroyed()` guards",
+      "why": "Each guard does something different, so a helper would cover only some of them.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-11-20-declarations-without-an-owner-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindow.ts",
+          "symbol": "isDestroyed",
+          "signature": "if (window.isDestroyed()) return {…}"
+        }
+      ]
+    },
+    {
+      "id": "DECL-file-flag-beside-model-flag",
+      "candidate": "moving `fileFlag` beside `modelFlag`",
+      "why": "It is used in one file (`packages/cli/src/commands/run.ts`), so moving it is an extraction for one caller.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-11-20-declarations-without-an-owner-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/run.ts",
+          "symbol": "fileFlag",
+          "signature": "const fileFlag = (name: string, description: string) => Flag.String(name).pipe( Flag.withMetavar('file'), Flag.withDescription(description), );"
+        }
+      ]
+    },
+    {
+      "id": "DECL-optional-input-without-description",
+      "candidate": "`optionalInput` for an optional tool-input field with no description",
+      "why": "The helper is for the described case, and where the description sits changes the JSON Schema the model sees, so a field annotated on its inner schema keeps its raw form.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-11-20-declarations-without-an-owner-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/inputSchema.ts",
+          "symbol": "optionalInput",
+          "signature": "export function optionalInput<S extends Schema.Top>( schema: S, description: string, ): Schema.optional<Schema.NullOr<S>> {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-executions-file-read-attachments",
+      "candidate": "the `executions` file read returning a PDF or an image a run generated as an attachment, as `read_file` does",
+      "why": "`read_file` already returns those files as attachments when the model reads them by their storage path, and the executions route is the run-history view of a child's files, read as text by line range. A second attachment path would restate `read_file`'s attachment rule inside the history tool.",
+      "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/ExecutionsTool.ts",
+          "symbol": "readFile",
+          "signature": "const readFile = Effect.fn('ExecutionsTool.readFile')(function* ( runId: RunId, filePath: string, viewRange?: LineRange, ) {…}"
+        }
+      ]
     }
   ]
 }

@@ -190,7 +190,7 @@ describe('latexdiff shadow output', () => {
           onError: () => Effect.void,
         },
         'showLatexdiff',
-        () => Effect.void,
+        () => Effect.forkChild(Effect.succeed('')),
       ).pipe(Effect.provide(tool.layer));
 
       const diffArgs = tool.calls

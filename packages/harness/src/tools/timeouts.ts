@@ -20,8 +20,12 @@
  */
 
 import { Cause, Effect, Schedule, Scope, type Duration } from 'effect';
-import { HttpClient, HttpClientError } from 'effect/http';
+import { FetchHttpClient, HttpClient, HttpClientError } from 'effect/http';
 
+import {
+  proxyAgent,
+  undiciFetchThrough,
+} from '@platform/defaults/longRunningModelTransport';
 import { ToolError } from '@shared/schemas';
 import { randomizedExponentialBackoff } from '@utils/core/backoffSchedule';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -86,12 +90,19 @@ export const scopedClient = Effect.map(
 /**
  * The process client for one attempt under `withRequestTimeout`, where
  * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
- * its requests.
+ * its requests, which go through the work's proxy policy (a project's `.env`
+ * proxy over the process's), as `web_fetch`'s do.
  */
-export const scopedOkClient = Effect.map(
-  scopedClient,
-  HttpClient.filterStatusOk,
-);
+export const scopedOkClient = Effect.gen(function* () {
+  const agent = yield* proxyAgent('service', {});
+  const fetchThroughAgent: typeof fetch = (input, init) =>
+    undiciFetchThrough(agent, input, init);
+  return HttpClient.filterStatusOk(yield* scopedClient).pipe(
+    HttpClient.transform((response) =>
+      Effect.provideService(response, FetchHttpClient.Fetch, fetchThroughAgent),
+    ),
+  );
+});
 
 /**
  * One request under a deadline of `timeout` that spans the whole of

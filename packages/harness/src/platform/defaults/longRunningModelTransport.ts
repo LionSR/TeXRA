@@ -56,7 +56,7 @@ const HttpAgents = Context.Reference<Map<string, Dispatcher>>(
  * `process.env`. `options` are the use's own, the same for every policy.
  */
 export const proxyAgent = (
-  use: 'model' | 'web',
+  use: 'model' | 'web' | 'service',
   options: Omit<EnvHttpProxyAgent.Options, keyof ProxyPolicy>,
 ): Effect.Effect<Dispatcher> =>
   Effect.gen(function* () {

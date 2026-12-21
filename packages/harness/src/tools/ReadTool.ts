@@ -38,7 +38,7 @@ const ReadInputSchema = Schema.Struct({
 
 type ReadInput = typeof ReadInputSchema.Type;
 
-type AttachmentKind = 'pdf' | 'image' | 'document';
+type AttachmentKind = 'pdf' | 'image' | 'audio';
 
 const ATTACHMENT_COPY: Record<
   AttachmentKind,
@@ -61,11 +61,11 @@ const ATTACHMENT_COPY: Record<
     coreOutput:
       'Returned the image as a file attachment. Vision-capable models can analyze the visual content directly.',
   },
-  document: {
-    label: 'Document',
-    plural: 'office documents',
+  audio: {
+    label: 'Audio',
+    plural: 'audio files',
     coreOutput:
-      'Returned the document as a file attachment. Models with file input support can extract and analyze the document content.',
+      'Returned the audio as a file attachment. Models with audio input can listen to it directly.',
   },
 };
 
@@ -81,15 +81,20 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   const displayPath = resolved.display;
 
   const fs = yield* FileSystem.FileSystem;
-  const attachmentKind = getAttachmentConfig(resolved.absolute);
-  // An office extension names a container format, but `.key` is also a PEM
-  // or GPG key: a file whose first bytes open no office container is read
-  // as the text it is.
+  // No model takes an office document as an attachment (the stored media
+  // routes deliver PDFs, images and audio), so it is refused here rather
+  // than attached and dropped. An office extension names a container
+  // format, but `.key` is also a PEM or GPG key: a file whose first bytes
+  // open no office container is read as the text it is.
   if (
-    attachmentKind &&
-    (attachmentKind !== 'document' ||
-      (yield* startsAsOfficeContainer(fs, resolved.absolute)))
+    isOfficeDocument(resolved.absolute) &&
+    (yield* startsAsOfficeContainer(fs, resolved.absolute))
   )
+    return yield* new ToolError(
+      `${displayPath} is an office document, which read_file cannot give a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
+    );
+  const attachmentKind = getAttachmentConfig(resolved.absolute);
+  if (attachmentKind)
     return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
   if (!hasExtension(resolved.absolute, '.eml'))
@@ -145,10 +150,8 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
     return 'image';
   }
 
-  // Office documents are binary formats that cannot be read as text.
-  // Return them as attachments so models with file input support can process them.
-  if (isOfficeDocument(filePath)) {
-    return 'document';
+  if (mimeType?.startsWith('audio/')) {
+    return 'audio';
   }
 
   return null;
@@ -164,8 +167,8 @@ const OFFICE_SIGNATURES = [
 ] as const;
 
 /** Whether the file's first bytes are an office container's. Only the
- *  signature's bytes are read. A file that cannot be opened counts as one,
- *  so the attachment read reports why it is missing or unreadable. */
+ *  signature's bytes are read. A file that cannot be opened counts as
+ *  none, so the text read reports why it is missing or unreadable. */
 const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
   Effect.scoped(
     Effect.flatMap(fs.open(path), (file) => file.readAlloc(8)),
@@ -179,7 +182,7 @@ const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
           ),
       }),
     ),
-    Effect.catch(() => Effect.succeed(true)),
+    Effect.catch(() => Effect.succeed(false)),
   );
 
 const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
@@ -215,7 +218,7 @@ export const ReadFileTool = defineTool({
   name: 'read_file',
   lane: 'parallel',
   description:
-    'Read a text file, optionally with an inclusive line range. PDFs, images, and office documents are returned as attachments without line ranges. Supported formats depend on the model and access route.',
+    'Read a text file, optionally with an inclusive line range. PDFs, images, and audio are returned as attachments without line ranges. Supported formats depend on the model and access route.',
   schema: ReadInputSchema,
   execute: read,
 });

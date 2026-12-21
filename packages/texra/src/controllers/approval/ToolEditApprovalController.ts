@@ -20,7 +20,7 @@
  * user never changed just goes. A window that goes while the request still
  * waits takes its edits with it.
  */
-import { Cause, Effect, Fiber, Ref, Scope, Semaphore } from 'effect';
+import { Cause, Effect, Ref, Scope, Semaphore } from 'effect';
 
 import {
   type OutcomeOf,
@@ -31,6 +31,7 @@ import { followPendingRequests } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   toErrorMessage,
+  type FileLocation,
   type PendingRequest,
   type RunId,
   type ToolEditContent,
@@ -454,12 +455,12 @@ export class ToolEditApprovalController {
   /** The display program the LaTeX previews get for one entry: the host's
    *  build runs to its end, in the request's scope, so its close waits for
    *  it rather than delete the files it reads. */
-  private buildDisplayFor(entry: StagedPreview): BuildDisplayFn {
-    return (location) =>
+  private buildDisplayFor(entry: StagedPreview) {
+    return (location: FileLocation) =>
       Effect.forkIn(
         Effect.uninterruptible(this.options.host.openBuildDisplay(location)),
         entry.scope,
-      ).pipe(Effect.flatMap(Fiber.join));
+      );
   }
 
   private report(failure: unknown): Effect.Effect<void> {

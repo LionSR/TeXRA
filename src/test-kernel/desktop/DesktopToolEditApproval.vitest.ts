@@ -82,7 +82,7 @@ const review = Effect.gen(function* () {
           if (message.command === 'desktop:closeDiff')
             closed.push(message.previewId);
         },
-        openBuildDisplay: () => Effect.void,
+        openBuildDisplay: () => Effect.succeed(''),
       });
       const host: ToolEditApprovalHost = editor
         ? {

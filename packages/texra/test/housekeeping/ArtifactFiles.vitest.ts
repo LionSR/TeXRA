@@ -9,9 +9,7 @@ import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { withTempDirEffect } from '@test/support/tempDirs';
 
 describe('auxFilesOf', () => {
-  // A folder whose name only contains "build" is not the build folder: its
-  // own `build/` holds the artifacts.
-  it.live('searches the build directory of a folder named like one', () =>
+  it.live('searches the folder the build wrote into', () =>
     withTempDirEffect('texra-artifact-files-', (workspace) =>
       Effect.gen(function* () {
         yield* Effect.promise(async () => {
@@ -24,9 +22,10 @@ describe('auxFilesOf', () => {
           );
         });
 
-        const found = yield* auxFilesOf([
-          path.join(workspace, 'rebuild', 'paper.tex'),
-        ]).pipe(Effect.provide(nodePlatformLayer));
+        const found = yield* auxFilesOf(
+          [path.join(workspace, 'rebuild', 'paper.tex')],
+          path.join(workspace, 'rebuild', 'build'),
+        ).pipe(Effect.provide(nodePlatformLayer));
 
         expect([...found]).toEqual([
           path.join(workspace, 'rebuild', 'build', 'paper.aux'),
