@@ -2,7 +2,7 @@
  *  availability check, its icons and its card. */
 
 // Third-party imports
-import { Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
@@ -15,12 +15,7 @@ import {
 } from './availabilityProbes';
 import { codexAccountLine } from './cliAccounts';
 import { CODEX_ICONS, codexCli } from './codex';
-import {
-  CODEX_DEFAULT_MODEL,
-  codexModelOptions,
-  CodexRouteEfforts,
-  codexRouteEffortsLayer,
-} from './codexConfig';
+import { CODEX_DEFAULT_MODEL, codexModelOptions } from './codexConfig';
 import { findCodexBinaryPath, importCodexClass } from './codexImport';
 import { CliBinaries, cliBinariesLayer } from './vendorPackages';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
@@ -39,13 +34,12 @@ const CODEX_INSTALL: InstallCommands = {
 
 export const codex = texraPlugin({
   defaultModel: CODEX_DEFAULT_MODEL,
-  listModels: codexModelOptions(),
-  ...definePlugin<CliBinaries | CodexRouteEfforts, CodexThreads>({
+  listModels: codexModelOptions,
+  ...definePlugin<CliBinaries, CodexThreads>({
     ...codexCli.plugin,
     id: 'codex',
-    // The binary found and the levels each binary serves, kept while the
-    // plugin is on.
-    processLayer: Layer.merge(cliBinariesLayer, codexRouteEffortsLayer),
+    // The binary found, kept while the plugin is on.
+    processLayer: cliBinariesLayer,
     // A binary lookup that errors (EACCES, EMFILE) stays on the error
     // channel, so the dashboard reports the check as failed rather than the
     // tool as not installed.

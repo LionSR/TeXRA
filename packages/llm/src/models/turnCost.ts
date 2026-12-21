@@ -70,8 +70,7 @@ function anthropicCost(
 /**
  * OpenAI counts cache reads and writes inside the input, and bills a write
  * at the catalog's 30-minute or 12-hour write rate in place of the input
- * rate. A model with no write rate (GPT-5.5 and earlier) bills its writes as
- * ordinary input.
+ * rate.
  */
 function openaiCost(
   model: ModelConfig,

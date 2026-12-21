@@ -75,7 +75,6 @@ const AVAILABILITY_LABEL = Object.freeze({
   'needs-sign-in': 'Sign in required',
   'session-unreadable': 'Session unreadable',
   'key-unreadable': 'API key unreadable',
-  retired: 'Retired',
   unserved: 'Unavailable',
   'unknown-model': 'Unknown model',
 } satisfies Record<

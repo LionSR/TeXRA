@@ -9,7 +9,6 @@ import { Effect, Schema } from 'effect';
 
 import {
   hint,
-  kimiCodeServing,
   modelConfig,
   type ModelConfig,
   providerDisplayName,
@@ -151,7 +150,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
         };
   // The row's identity stays the base model; the badge names the route.
   const routeLabel =
-    kimiCodeServing(config) === 'with-plan'
+    config.kimiSubscription === true
       ? `Via ${providerDisplayName(source)}`
       : undefined;
   // The row ships the verdict (its kind, why it cannot run, and the

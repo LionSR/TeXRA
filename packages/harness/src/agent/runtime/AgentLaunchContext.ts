@@ -42,7 +42,7 @@ export const validateLaunch = Effect.fn('validateLaunch')(function* (
 
   // One wording, so a surface that shows only text says what the notice
   // says.
-  const message = `${unknownModelSentence(config.model)} Review the documentation for supported models.`;
+  const message = unknownModelSentence(config.model);
   return yield* new LaunchRefused({
     message,
     notice: {

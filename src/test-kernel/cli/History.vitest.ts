@@ -35,7 +35,7 @@ import {
 
 const config = Schema.decodeUnknownSync(AgentConfigSchema)(
   asProgramRun({
-    model: 'deepseek/deepseek-v4-flash',
+    model: 'deepseek/deepseek-flash',
     instruction: 'Polish the introduction.',
     inputFiles: ['chapters/intro.tex'],
   }),

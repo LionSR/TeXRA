@@ -451,9 +451,9 @@ describe('native OpenAI Responses protocol', () => {
   );
 
   // A changed tool list invalidates earlier reasoning. A misplaced update
-  // changes the turn it governs, and older models reject updates altogether.
+  // changes the turn it governs, and GPT-5.6 rejects updates altogether.
   it.effect(
-    'keeps the original reasoning and tools across Astra switches and sends o3 only its current effort',
+    'keeps the original reasoning and tools across Astra switches and sends GPT-5.6 only its current effort',
     () =>
       Effect.gen(function* () {
         const fetch = vi
@@ -545,8 +545,8 @@ describe('native OpenAI Responses protocol', () => {
         expect(body(4).tools).toEqual([{ type: 'clock' }]);
 
         messages.length = 0;
-        yield* send('openai/o3-2025-04-16@high');
-        yield* send('openai/o3-2025-04-16@low');
+        yield* send('openai/gpt-5.6-terra@high');
+        yield* send('openai/gpt-5.6-terra@low');
         expect(body(6).reasoning.effort).toBe('low');
         expect(body(6).tools).toBeUndefined();
         expect(body(6).input).toEqual([next, MESSAGE, next]);

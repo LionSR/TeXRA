@@ -40,7 +40,6 @@ import {
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import {
   isClaudeCodeModel,
-  type ModelConfig,
   type ModelRef,
   ReasoningEffort,
 } from '@texra-ai/llm';
@@ -132,7 +131,7 @@ const CLAUDE_AGENT_NAME = 'claude_code';
 const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
   cli: 'Claude Code',
   eligible: isClaudeCodeModel,
-  requirement: 'a non-retired Anthropic model',
+  requirement: 'an Anthropic model',
 };
 
 /** The current models the `claude_code` tool's `model` input lists. */
@@ -143,7 +142,7 @@ const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
 export const claudeAgentModelOptions = Effect.sync(() =>
   agentCliModelOptions(
     CLAUDE_AGENT_MODELS,
-    (_, level) =>
+    (level) =>
       Schema.is(AgentCliEffortSchema)(level) || level === ReasoningEffort.NONE,
   ),
 );
@@ -159,29 +158,18 @@ interface ClaudeCodeRun {
   /** The API model ID the SDK takes. */
   readonly model: string;
   readonly effort: EffortLevel | undefined;
-  readonly thinking: ThinkingConfig | undefined;
+  readonly thinking: ThinkingConfig;
   /** Why the effort differs from the one asked for, for the run's log. */
   readonly note: string | undefined;
-}
-
-/** Thinking off says so; a budget-sized model keeps Claude Code's default; otherwise adaptive. */
-function claudeCodeThinking(
-  thinking: boolean,
-  config: Pick<ModelConfig, 'reasoning'>,
-): ThinkingConfig | undefined {
-  if (!thinking) return { type: 'disabled' };
-  if (config.reasoning?.budget === true) return undefined;
-  return { type: 'adaptive' };
 }
 
 /**
  * The run a Claude Code call asks for: its model string
  * (`anthropic/<id>[@effort]`, else the default) and its own effort, through
  * the reasoning policy; a snapped effort's note goes to the log. Adaptive
- * thinking is sent when the model thinks on this request and sizes thinking
- * adaptively; a budget-sized model (e.g. Haiku 4.5) rejects `adaptive`, so
- * it keeps Claude Code's own default. A request with thinking off (`@none`)
- * says so. Fails with a `ToolError` for a model Claude Code cannot run.
+ * thinking is sent when the model thinks on this request, and a request with
+ * thinking off (`@none`) says so. Fails with a `ToolError` for a model Claude
+ * Code cannot run.
  */
 const readClaudeCodeRun = Effect.fn('claudeAgent.readClaudeCodeRun')(
   function* (input: {
@@ -205,7 +193,9 @@ const readClaudeCodeRun = Effect.fn('claudeAgent.readClaudeCodeRun')(
       ref: config.ref,
       model: config.id,
       effort: resolved.effort,
-      thinking: claudeCodeThinking(resolved.choice.thinking, config),
+      thinking: resolved.choice.thinking
+        ? { type: 'adaptive' }
+        : { type: 'disabled' },
       note,
     };
   },
@@ -222,7 +212,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
   }),
   model: optionalInput(
     Schema.String,
-    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-6' or 'anthropic/claude-opus-5-6@high'). Accepts any non-retired Anthropic model, currently ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
+    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-6' or 'anthropic/claude-opus-5-6@high'). Accepts these Anthropic models: ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
   ),
   effort: optionalInput(
     AgentCliEffortSchema,
@@ -959,7 +949,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
       allowedTools: mcp.tools.map((tool) => `mcp__${mcp.name}__${tool}`),
     }),
     ...(claudeRun.effort ? { effort: claudeRun.effort } : {}),
-    ...(claudeRun.thinking ? { thinking: claudeRun.thinking } : {}),
+    thinking: claudeRun.thinking,
     ...(workingDirectory ? { cwd: workingDirectory } : {}),
     ...(additionalDirectories?.length ? { additionalDirectories } : {}),
     ...(input.session_id ? { resume: input.session_id } : {}),

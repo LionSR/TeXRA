@@ -139,13 +139,11 @@ const ModelSelectionItemSchema = Schema.Struct({
 });
 export type ModelSelectionItem = typeof ModelSelectionItemSchema.Type;
 
-/** One source's rows, in `API_KEY_PROVIDER_IDS` order, deprecated models
- *  apart. */
+/** One source's rows, in `API_KEY_PROVIDER_IDS` order. */
 const ModelSelectionGroupSchema = Schema.Struct({
   provider: Schema.String,
   label: Schema.String,
-  current: Schema.Array(ModelSelectionItemSchema),
-  deprecated: Schema.Array(ModelSelectionItemSchema),
+  models: Schema.Array(ModelSelectionItemSchema),
 });
 export type ModelSelectionGroup = typeof ModelSelectionGroupSchema.Type;
 

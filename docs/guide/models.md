@@ -33,8 +33,8 @@ Thinking and non-thinking variants of a model share a single entry. Outside pers
 | `anthropic/claude-sonnet-5-5` | Previous Sonnet                                  | $$$  | Medium |
 | `anthropic/claude-haiku-5-5`  | Fast; `@none` for fastest responses              | $    | Fast   |
 
-Fable 5.2, Fable 5.1, Opus 5.6, Sonnet 5.6, Opus 5.5, and Sonnet 5.5 (and the older Opus 4.6 through Opus 5, Sonnet 4.6, and Sonnet 5) include the full 1M context window at standard pricing, with no opt-in or
-beta header required. Haiku 5.5 (`anthropic/claude-haiku-5-5`) also has a 1M context window, billed at $0.10 / $0.50 per 1M tokens up to 100K input tokens ($0.50 / $2.50 above 100K), with adaptive thinking on by default and `@none` to turn thinking off. Haiku 4.5, Opus 4.5, and Sonnet 4.5 use a 200K context window.
+Fable 5.2, Fable 5.1, Opus 5.6, Sonnet 5.6, Opus 5.5, and Sonnet 5.5 include the full 1M context window at standard pricing, with no opt-in or
+beta header required. Haiku 5.5 (`anthropic/claude-haiku-5-5`) also has a 1M context window, billed at $0.10 / $0.50 per 1M tokens up to 100K input tokens ($0.50 / $2.50 above 100K), with adaptive thinking on by default and `@none` to turn thinking off.
 
 Claude Fable 5.2 (`anthropic/claude-fable-5-2`, $8 / $40 per 1M tokens) and Fable 5.1 (`anthropic/claude-fable-5-1`, $10 / $50) are Anthropic's most capable models. Thinking is always on (adaptive, with summarized reasoning), so they do not accept `@none`. Both support the full reasoning-effort range up to `@xhigh` and `@max`, and are eligible for context compaction in tool-use mode.
 
@@ -46,15 +46,14 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 
 ## OpenAI models
 
-| Model                  | Use Case                           | Cost | Speed |
-| :--------------------- | :--------------------------------- | :--- | :---- |
-| `openai/gpt-6.3-astra` | Persistent reasoning and audio     | $$$$ | Fast  |
-| `openai/gpt-6.2-astra` | Complex tasks, 1M context          | $$$$ | Fast  |
-| `openai/gpt-6-astra`   | Flagship (API & Codex), 1M context | $$$$ | Fast  |
-| `openai/gpt-6.2-sol`   | Agentic coding (default & Codex)   | $$$  | Fast  |
-| `openai/gpt-6.1-sol`   | Previous Sol, 1M context           | $$$  | Fast  |
-| `openai/gpt-6.1-terra` | Lower-cost reasoning               | $$   | Fast  |
-| `openai/gpt-6-luna`    | Budget reasoning                   | $    | Fast  |
+| Model                  | Use Case                         | Cost | Speed |
+| :--------------------- | :------------------------------- | :--- | :---- |
+| `openai/gpt-6.3-astra` | Persistent reasoning and audio   | $$$$ | Fast  |
+| `openai/gpt-6.2-astra` | Complex tasks, 1M context        | $$$$ | Fast  |
+| `openai/gpt-6.2-sol`   | Agentic coding (default & Codex) | $$$  | Fast  |
+| `openai/gpt-6.1-sol`   | Previous Sol, 1M context         | $$$  | Fast  |
+| `openai/gpt-6.1-terra` | Lower-cost reasoning             | $$   | Fast  |
+| `openai/gpt-6-luna`    | Budget reasoning                 | $    | Fast  |
 
 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) (`openai/gpt-6.3-astra`) costs $8 per million input tokens and $40 per million output tokens at standard short-context rates. Choose `@low` through `@max` for fixed effort.
 
@@ -71,7 +70,7 @@ In both cases local limits, approval rules and network timeouts still apply.
 
 On the standard GPT-6 models at OpenAI's default API endpoint, TeXRA sends changes of effort as [configuration updates](https://developers.openai.com/api/docs/guides/reasoning#change-reasoning-mid-conversation). This keeps the original request setting and tool list stable when switching into or out of persistent mode on Astra. Pro mode, ChatGPT subscriptions and custom endpoints use the current setting on each request.
 
-GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's flagship models for complex end-to-end tasks; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
+GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) is the previous flagship, with reasoning effort up to `@max`. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
 
 GPT-6.2 Sol (`openai/gpt-6.2-sol`, $2 / $10), GPT-6.1 Sol (`openai/gpt-6.1-sol`, $2 / $10), GPT-6.1 Terra (`openai/gpt-6.1-terra`, $1 / $5), and GPT-6 Luna (`openai/gpt-6-luna`, $0.10 / $0.50) provide faster, lower-cost tiers with reasoning effort up to `@max` and the same 272K long-context threshold. `openai/gpt-6.2-sol` is the default model in VS Code and the desktop app (the CLI defaults to `deepseek/deepseek-v4-pro`) and the default for the [Codex integration](./agent-integrations.md#openai-codex).
 
@@ -111,7 +110,7 @@ DeepSeek offers `low`, `high`, and `max` effort, so the medium default runs at `
 | `moonshot/kimi-k3.1-pro-highspeed` | K3.1 Pro at higher throughput, 1M context ($4 / $20) | $$$  | Fast   |
 | `moonshot/kimi-k3`                 | K3 flagship, 1M context ($3 / $15)                   | $$$  | Medium |
 
-Kimi Code plan keys (`KIMI_CODE_API_KEY`) can also use K3.1 Pro, K3.1 Pro Highspeed, `moonshot/kimi-for-coding`, and `moonshot/kimi-for-coding-highspeed`, subject to plan availability. [Kimi Code models](https://www.kimi.com/code/docs/en/kimi-code/models.html)
+Kimi Code plan keys (`KIMI_CODE_API_KEY`) can also run K3.1 Pro, K3.1 Pro Highspeed and K3, subject to plan availability. TeXRA does not offer the K2 models, `kimi-for-coding` included. [Kimi Code models](https://www.kimi.com/code/docs/en/kimi-code/models.html)
 
 ## DashScope Qwen models
 
@@ -122,9 +121,8 @@ Kimi Code plan keys (`KIMI_CODE_API_KEY`) can also use K3.1 Pro, K3.1 Pro Highsp
 | `dashscope/qwen3.8-max`   | Qwen 3.8 Max, vision, 1M context       | $$   | Medium |
 | `dashscope/qwen3.7-plus`  | Balanced Qwen 3.7, vision, 1M context  | $    | Medium |
 | `dashscope/qwen3.8-flash` | Fast Qwen 3.8, vision, 1M context      | $    | Fast   |
-| `dashscope/qwen-plus`     | Hybrid thinking, 1M context            | $    | Medium |
 
-TeXRA does not send a reasoning-effort parameter to Qwen models: each model uses its default reasoning behavior, and any `@effort` suffix other than `@none` is rejected.
+Qwen4 offers `low`, `high`, and `xhigh` effort, and Qwen 3.8 offers `low`, `medium`, and `xhigh`; a level a model lacks becomes the nearest one it has. Qwen 3.7 Plus has no levels. `@none` turns thinking off.
 Qwen4 35B A3B pricing depends on the DashScope region. [Qwen4 35B A3B specifications and prices](https://help.aliyun.com/en/model-studio/qwen4-35b-a3b)
 
 ## MiniMax models
@@ -143,11 +141,10 @@ MiniMax uses interleaved thinking (chain-of-thought steps interspersed within re
 
 ## GLM (Zhipu AI / Z.AI) models
 
-| Model             | Use Case                                                 | Cost | Speed  |
-| :---------------- | :------------------------------------------------------- | :--- | :----- |
-| `glm/glm-5.4`     | Flagship with vision, 1M context, reasoning-effort tiers | $$   | Medium |
-| `glm/glm-5.3`     | Text reasoning, 1M context                               | $$   | Medium |
-| `glm/glm-5-turbo` | Fast inference, agent-optimized, 200K context            | $$   | Medium |
+| Model         | Use Case                                                 | Cost | Speed  |
+| :------------ | :------------------------------------------------------- | :--- | :----- |
+| `glm/glm-5.4` | Flagship with vision, 1M context, reasoning-effort tiers | $$   | Medium |
+| `glm/glm-5.3` | Text reasoning, 1M context                               | $$   | Medium |
 
 GLM models support thinking mode (reasoning is shown inline). TeXRA uses the
 regional Responses API endpoint at `/api/v1`.
@@ -220,7 +217,7 @@ TeXRA shows the quota and reset times reported by ChatGPT replies. When no reply
 
 Under **Models → Subscriptions → Coding plans**, enter a Kimi Code or GLM key. When you have a Kimi Code key, TeXRA prefers it for models also available through Moonshot. Turn off **Use Kimi Code** to prefer Moonshot. For GLM, select your region and enable plan tracking only if the key is covered by a subscription. See [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 
-Under **Models → Models**, each provider’s list starts with the most recently released models. Models without a known release date appear last. Deprecated models have a separate list.
+Under **Models → Models**, each provider’s list starts with the most recently released models. Models without a known release date appear last.
 
 For ChatGPT subscriptions TeXRA uses each model's default input window. Adjust **Agents → Advanced → Compaction threshold** to control when TeXRA summarizes earlier messages. The default is 75% of the context limit. If your configuration sets `texra.chatgptCodex.contextWindowK`, that value still overrides the input window in thousands of tokens. Remove the entry to use the model default. The provider enforces the actual limit for your account.
 

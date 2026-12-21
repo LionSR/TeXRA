@@ -38,12 +38,8 @@ const PINNED: readonly (readonly [string, string])[] = [
 ];
 
 describe('pinned model ids', () => {
-  it.each(PINNED)('%s: %s is live and directly reachable', (_, model) => {
-    const config = modelConfig(model);
-    expect(config, `unknown model "${model}"`).toBeDefined();
-    expect(config?.retired ?? false).toBe(false);
-    expect(config?.deprecated ?? false).toBe(false);
-    expect(config?.openRouterOnly ?? false).toBe(false);
+  it.each(PINNED)('%s: %s is in the catalog', (_, model) => {
+    expect(modelConfig(model), `unknown model "${model}"`).toBeDefined();
   });
 
   // The pinned OpenAI model is checked before looking up another model from

@@ -15,7 +15,7 @@ import {
   ReasoningEffort,
   ReasoningEffortSchema,
   type ReasoningRequest,
-  reasoningOnRoute,
+  wireReasoning,
 } from '@texra-ai/llm';
 import {
   Settings,
@@ -147,10 +147,7 @@ export function routeReasoningOf(input: {
   readonly route: ModelRoute;
 }): RouteReasoning | undefined {
   const { config, request, saved, route } = input;
-  const { acceptedEfforts: efforts, wireEffort } = reasoningOnRoute(
-    config,
-    route,
-  );
+  const { acceptedEfforts: efforts, wireEffort } = wireReasoning(config);
   // One decision as what it sends: the wire's own effort for it.
   const sentOf = (
     decided: Result.Result<ReasoningChoice, ReasoningChoiceError>,

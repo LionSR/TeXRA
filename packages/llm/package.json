@@ -60,7 +60,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.24.0",
     "@google/genai": "3.12.0",
-    "llm-zoo": "4.11.0",
+    "llm-zoo": "4.12.0",
     "ws": "8.23.3"
   },
   "peerDependencies": {
@@ -73,7 +73,7 @@
     "@typescript/native": "catalog:",
     "effect": "catalog:",
     "esbuild": "catalog:",
-    "openai": "7.79.0",
+    "openai": "7.80.0",
     "vitest": "^5.1.2"
   }
 }

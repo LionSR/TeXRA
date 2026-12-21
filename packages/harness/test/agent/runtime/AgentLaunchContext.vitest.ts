@@ -46,7 +46,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const session = yield* isolatedTestSession();
             const config = Schema.decodeUnknownSync(AgentConfigSchema)({
               label: 'chat',
-              model: 'openai/gpt-5.5-2026-04-23',
+              model: 'openai/gpt-6.2-sol',
             });
             yield* registerRun(EXECUTION_ID, config, {
               identity: { kind: 'agent', agent: 'chat' },
@@ -96,7 +96,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const session = yield* isolatedTestSession();
             const config = Schema.decodeUnknownSync(AgentConfigSchema)({
               label: 'chat',
-              model: 'openai/gpt-5.5-2026-04-23',
+              model: 'openai/gpt-6.2-sol',
             });
             yield* registerRun(EXECUTION_ID, config, {
               identity: { kind: 'agent', agent: 'chat' },

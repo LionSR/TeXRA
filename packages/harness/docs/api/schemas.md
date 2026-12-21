@@ -1330,7 +1330,7 @@ read at: the table crosses into every host that decides whether a model can
 run, and `readonly` is compile-time only.
 
 ```ts
-const MODEL_AVAILABILITY_STATUS: { readonly 'key-unreadable': { readonly available: false; }; readonly 'missing-key': { readonly available: false; }; readonly 'needs-sign-in': { readonly available: false; }; readonly 'provider-key': { readonly available: true; }; readonly 'session-unreadable': { readonly available: false; }; readonly 'subscription-access': { readonly available: true; }; readonly 'unknown-model': { readonly available: false; }; readonly retired: { readonly available: false; }; readonly unserved: { readonly available: false; }; }
+const MODEL_AVAILABILITY_STATUS: { readonly 'key-unreadable': { readonly available: false; }; readonly 'missing-key': { readonly available: false; }; readonly 'needs-sign-in': { readonly available: false; }; readonly 'provider-key': { readonly available: true; }; readonly 'session-unreadable': { readonly available: false; }; readonly 'subscription-access': { readonly available: true; }; readonly 'unknown-model': { readonly available: false; }; readonly unserved: { readonly available: false; }; }
 ```
 
 ## MODEL_COMPACTION_THRESHOLD_SETTING
@@ -1366,7 +1366,7 @@ type ModelAvailabilityKind = typeof ModelAvailabilityKindSchema.Type;
 Why a model option can or cannot run, as it travels on the wire.
 
 ```ts
-const ModelAvailabilityKindSchema: Literals<readonly ["provider-key", "missing-key", "key-unreadable", "retired", "unserved", "subscription-access", "needs-sign-in", "session-unreadable", "unknown-model"]>
+const ModelAvailabilityKindSchema: Literals<readonly ["provider-key", "missing-key", "key-unreadable", "unserved", "subscription-access", "needs-sign-in", "session-unreadable", "unknown-model"]>
 ```
 
 ## ModelFailure

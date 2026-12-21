@@ -1,7 +1,7 @@
 import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
-import { MODELS } from '@texra-ai/llm';
+import { MODEL_CONFIGS } from '@texra-ai/llm';
 
 import { modelOptionsFor, type ModelVerdict } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
@@ -111,7 +111,7 @@ const listModels = Effect.fn('listModels')(function* (
   }
   const models = yield* loadModelOptions(
     services.roots,
-    includeUnavailable ? MODELS : undefined,
+    includeUnavailable ? Object.keys(MODEL_CONFIGS) : undefined,
   );
 
   const listedModels = includeUnavailable
@@ -260,7 +260,6 @@ const listEnabledModels = Effect.fn('listEnabledModels')(function* () {
     label: row.label,
     provider: row.provider,
     enabled: row.enabled,
-    deprecated: row.deprecated,
   }));
   yield* emitPagedCliResult({
     json: { enabled, catalog },

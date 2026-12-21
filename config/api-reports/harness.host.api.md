@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 80
+Exports: 79
 
 - `appSignalStream` — `function appSignalStream: <K extends AppSignal>(signal: K) => Stream<AppSignalPayloads[K], never, AppSignals>`
 - `AvailabilityResults` — `type AvailabilityResults = ReadonlyMap<string | undefined, readonly ExternalToolCheckResult[]>; ≡ AvailabilityResults`
@@ -10,7 +10,6 @@ Exports: 80
 - `ConfiguredHook` — `interface ConfiguredHook { readonly id: string; readonly event: HookEvent; readonly matcher: string | undefined; readonly command: string; readonly args: readonly string[] | undefined; readonly timeoutSeconds: number; }`
 - `decideRunModel` — `function decideRunModel: (candidates: readonly RunModelCandidate[], isRunnable?: (model: string) => boolean) => null | { readonly _tag: "Chosen"; readonly model: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Fallback"; readonly from: string; readonly model: string; readonly notice: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Unavailable"; readonly model: string; readonly reason: RunModelDecisionReason; }`
 - `deleteStorageInventory` — `const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "asides" | "orphans">) => Effect<({ message: string; outcome: "failed"; path: string; } | { outcome: "deleted"; path: string; } | { outcome: "kept"; path: string; })[], DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>`
-- `enableableModels` — `function enableableModels: () => readonly ModelConfig[]`
 - `ExternalToolCheckResult` — `interface ExternalToolCheckResult { readonly id: string; readonly status: ToolDependencyStatus; readonly statusLabel?: string; readonly statusDetail?: string; }`
 - `followPendingRequests` — `const followPendingRequests: <R>(view: Pick<LiveSessionView, "requests">, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>`
 - `formatConversationMessage` — `function formatConversationMessage: (node: ExportNode) => { content: string; role: "assistant" | "user"; }`

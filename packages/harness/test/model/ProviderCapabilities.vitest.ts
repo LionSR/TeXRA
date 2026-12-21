@@ -34,19 +34,18 @@ const chatgptConfig = (host: HostRecord, config: ModelConfig) =>
     ),
   );
 
-const gpt55Config: ModelConfig = {
-  ref: 'openai/gpt-5.5-2026-04-23',
-  label: 'GPT-5.5',
-  id: 'gpt-5.5-2026-04-23',
-  shortName: 'gpt-5.5',
+const solConfig: ModelConfig = {
+  ref: 'openai/gpt-6.2-sol',
+  label: 'GPT-6.2 Sol',
+  id: 'gpt-6.2-sol',
+  shortName: 'gpt-6.2-sol',
   provider: ModelProvider.OPENAI,
   maxOutputTokens: 128_000,
   inputPrice: 5,
   outputPrice: 30,
   contextWindow: 1_050_000,
-  // Codex eligibility comes from the registry's codexSubscription entry
-  // (see `codexSubscriptionOf` in models/modelRoute.ts), not from
-  // tier/naming heuristics.
+  // The ChatGPT plan's window comes from the registry's codexSubscription
+  // entry (see `PLAN_DECISIONS` in models/modelRoute.ts).
   capabilities: DEFAULT_MODEL_CAPABILITIES,
   reasoning: { efforts: [ReasoningEffort.XHIGH] },
   openRouterOnly: false,
@@ -70,7 +69,7 @@ describe('provider capabilities', () => {
           FakeHost,
         );
 
-        expect(yield* chatgptConfig(host, gpt55Config)).toMatchObject({
+        expect(yield* chatgptConfig(host, solConfig)).toMatchObject({
           contextWindow: 400_000,
         });
       }),
@@ -78,7 +77,7 @@ describe('provider capabilities', () => {
 
   it('prices every plan route at zero, the GLM coding plan included', () => {
     const glm: ModelConfig = {
-      ...gpt55Config,
+      ...solConfig,
       ref: 'glm/glm-5',
       id: 'glm-5',
       provider: ModelProvider.GLM,
