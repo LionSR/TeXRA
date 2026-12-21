@@ -128,6 +128,13 @@ export const RuntimeCommandSchema = Schema.Union([
      *  with if this message wakes it. Never stored. */
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
+  /** Drop the note `id` the run wrote itself for a later time (the `wake`
+   *  tool), unread: a person's cancel of the turn it would start. */
+  Schema.Struct({
+    kind: Schema.Literal('wake.cancel'),
+    ...runScoped,
+    id: Schema.NonEmptyString,
+  }),
   /**
    * The one answer to a pending request, naming the request it answers:
    * the decision goes to the call that waits on it in the process that runs

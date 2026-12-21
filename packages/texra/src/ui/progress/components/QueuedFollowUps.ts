@@ -1,9 +1,13 @@
 // Third-party imports
 import {
   truncateWithEllipsis,
+  type RunId,
   type RunView,
 } from '@texra-ai/worldline/schemas';
-import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
+import {
+  CANCEL_NOTE_LABEL,
+  queuedMessagesTitle,
+} from '@ui/copy/queuedMessages';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { customElement, property } from 'lit/decorators.js';
@@ -15,6 +19,8 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 // Local imports - shared styles
 import { TexraElement } from '@ui/litBase';
+import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Web Awesome native components
@@ -90,6 +96,9 @@ export class QueuedFollowUps extends TexraElement {
     `,
   ];
 
+  /** The run whose queue this lists. */
+  @property({ attribute: false }) runId!: RunId;
+
   /** The run's queued follow-ups, in order, each under its own id. */
   @property({ attribute: false }) followUps: RunView['queuedFollowUps'] = [];
 
@@ -123,17 +132,40 @@ export class QueuedFollowUps extends TexraElement {
           ${repeat(
             this.followUps,
             ({ followUpId }) => followUpId,
-            ({ followUpId, text }) => {
+            ({ followUpId, text, due }) => {
               const { display, full } = this.truncateMessage(text);
               const itemId = `queued-follow-up-${followUpId}`;
+              // A note the run wrote itself starts a turn nobody asked for
+              // at that moment, so the person can drop it here.
+              const note = due !== undefined;
               return html`
                 <li
                   id=${itemId}
                   class="queued-follow-up-item"
                   tabindex=${full ? '0' : nothing}
                 >
-                  ${waIcon('comment', { className: 'queued-follow-up-icon' })}
+                  ${waIcon(note ? 'clock' : 'comment', {
+                    className: 'queued-follow-up-icon',
+                  })}
                   <bdi class="queued-follow-up-text">${display}</bdi>
+                  ${
+                    note
+                      ? renderIconActionButton({
+                          id: `cancel-${itemId}`,
+                          icon: 'xmark',
+                          label: CANCEL_NOTE_LABEL,
+                          kind: 'ghost',
+                          onClick: () =>
+                            this.dispatchEvent(
+                              SessionUiEvents.runtime({
+                                kind: 'wake.cancel',
+                                runId: this.runId,
+                                id: followUpId,
+                              }),
+                            ),
+                        })
+                      : nothing
+                  }
                 </li>
                 ${
                   full

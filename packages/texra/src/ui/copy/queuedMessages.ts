@@ -13,6 +13,11 @@ export function queuedMessagesTitle(count: number): string {
   return `${pluralize(count, 'Queued message', 'Queued messages')} (${count})`;
 }
 
+/** What the control beside a note the run wrote itself for a later time
+ *  says it does: the note is dropped unread, so the run does not continue
+ *  for it. */
+export const CANCEL_NOTE_LABEL = 'Cancel this wake-up';
+
 /** How many messages wait for the run, in every host: `2 queued messages`,
  *  or `queued 2` where a status bar has a chip's room. */
 export function queuedMessagesCount(

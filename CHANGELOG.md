@@ -424,6 +424,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
 
+- **You can cancel a wake-up the assistant arranged.** In the queued list
+  above the message box, a note the assistant wrote itself for a later
+  time now has a clock icon and a **Cancel this wake-up** button; the note
+  is dropped unread, so the conversation does not continue for it. The
+  terminal client lists the note without the button: ask the assistant to
+  cancel it there.
+
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
   turn later. Listing the pending ones and cancelling one that is no

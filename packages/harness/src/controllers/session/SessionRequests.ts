@@ -353,6 +353,20 @@ const request = Effect.fn('SessionRequests.request')(function* (
       });
     return { kind: 'followUp' as const, ...result };
   }
+  if (req.kind === 'wake.cancel') {
+    const dropped = yield* (yield* Inbox)
+      .cancelWake(req.runId, req.id)
+      .pipe(
+        Effect.mapError(
+          writeRejection(req.runId, 'The note could not be cancelled'),
+        ),
+      );
+    if (dropped === null)
+      return yield* new Rejected({
+        reason: 'That note is no longer waiting: it was read or cancelled.',
+      });
+    return done;
+  }
   const runs = yield* RunRegistry;
   const view = yield* SessionViewAccess;
   if (req.kind === 'run.stop') {
