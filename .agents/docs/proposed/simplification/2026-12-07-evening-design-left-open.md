@@ -190,9 +190,8 @@ belonged to another sweep that evening.
     (`packages/harness/src/controllers/session/SessionRequests.ts`). What
     the argument still decides is whether a damaged history row is met, a
     side effect of the read. A cold read that is the listing alone, with
-    the damaged runs found by a scan, would retire the argument and the
-    `session.view` RPC's `runIds`
-    (`packages/texra/src/controllers/server/service.ts`). Scanning for rows
+    the damaged runs found by a scan, would retire the argument. Scanning
+    for rows
     that do not decode means decoding every row, so it needs a design
     first.
 18. **"The store was moved aside" is said by each host, with an option for
@@ -244,21 +243,10 @@ belonged to another sweep that evening.
     terminal sanitizes per paint or keys a bounded cache by row id. A
     public `./transcript` change across about forty reads; it needs the
     terminal's paint cost measured first.
-22. **A resumed call's card reads final while it runs.** A `tool.start`
-    that reopens a card the run's end cut keeps the card's `finalSeqNo`
-    (`packages/harness/src/shared/session/transcriptUpdate.ts`), so
-    `isFinalRow`
-    (`packages/harness/src/shared/transcript/transcriptRow.ts`) answers
-    true for an in-progress card and the view's final-rows prefix covers
-    it. An append-only scrollback has already printed it as cut and never
-    shows the resumed call. Proposed: the reopen drops `finalSeqNo`, and
-    the card finishes again on its result. That changes what the terminal
-    prints on a resume, so check the scrollback's flush
-    (`packages/cli/src/chat/tui/state/transcript.ts`) first.
-23. **The run's latest line and a script call's error are read off the
+22. **The run's latest line and a script call's error are read off the
     call's log, beside the row model's own reading.** The latest line calls
     `toolCallTexts(row.log).headerSummary`
-    (`packages/harness/src/shared/session/sessionViewUpdate.ts`) on every
+    (`packages/harness/src/shared/session/transcriptReads.ts`) on every
     update for each tool row it walks, and the script stage takes
     `toolCallTexts(row.log).errorText`
     (`packages/harness/src/shared/transcript/scriptStage.ts`), where the
@@ -269,7 +257,7 @@ belonged to another sweep that evening.
     a rejection a person gave with feedback. Decide whether the latest line
     should be the header preview and the stage's error the row's; then
     there is one reading of each and the second `toolCallTexts` goes.
-24. **`formatFileView`'s `maxLines` is an option for one caller.**
+23. **`formatFileView`'s `maxLines` is an option for one caller.**
     `packages/harness/src/tools/formatting.ts` caps a view at
     `READ_FILE_MAX_LINES`; `read_file` takes the default, and the
     executions tool's file reads pass `Infinity`
@@ -279,7 +267,7 @@ belonged to another sweep that evening.
     the executions reads (a long file then ends with a truncation line and
     pages with `view_range`). Needs the owner's word on whether that read
     should be bounded.
-25. **A rejected candidate whose reason is gone.**
+24. **A rejected candidate whose reason is gone.**
     `HARNESS-line-range-one-field-name` in
     `.agents/docs/refuted-candidates.json` keeps `view_range` because the
     memory tool mirrored a provider's memory tool. That tool left with
@@ -290,28 +278,25 @@ belonged to another sweep that evening.
 
 ### Plugins, MCP and skills
 
-26. **An installed plugin's server name can break the tool-name grammar.**
-    `mcpServersOf`
+26. **An installed plugin's server name can be too long for the tool-name
+    grammar.** `mcpServersOf`
     (`packages/harness/src/common/plugins/pluginManifest.ts`) names each
-    server `plugin_<plugin>_<server>` and validates only the two parts
-    against `ServerNameSchema`
+    server `plugin_<plugin>_<server>` and now skips a joined name that
+    contains `__`, but validates only the two parts' length against
+    `ServerNameSchema`
     (`packages/harness/src/common/plugins/mcpServers.ts`, at most 32
-    characters each). The joined name is checked against nothing, and the
-    one parser, `mcpServerOfToolName`
-    (`packages/harness/src/shared/tools/toolDisplayName.ts`), misreads two
-    of its shapes. A server named `_x` gives `plugin_p__x`, so its tool
-    `mcp__plugin_p__x__echo` parses as server `plugin_p`. The joined name
-    can reach 72 characters, and `mcpToolName`
-    (`packages/harness/src/tools/mcp/mcpServer.ts`) cuts a name past 64 to
-    51 characters plus a hash, which for a long server part drops the `__`
-    after it, so the tool parses as no MCP tool at all. Either way a plugin
-    agent's `mcp__<server>__*` and an exact declaration miss the tool
+    characters each). The joined name can reach 72 characters, and
+    `mcpToolName` (`packages/harness/src/tools/mcp/mcpServer.ts`) cuts a
+    name past 64 to 51 characters plus a hash, which for a long server part
+    drops the `__` after it, so the tool parses as no MCP tool at all
+    (`mcpServerOfToolName`,
+    `packages/harness/src/shared/tools/toolDisplayName.ts`). A plugin
+    agent's `mcp__<server>__*` and an exact declaration then miss the tool
     (`expandDeclared`,
     `packages/harness/src/agent/runtime/agentToolResolution.ts`), and the
-    transcript labels it by its raw name. Proposed: check the joined name
-    where it is built and reject, at install and with its reason, a server
-    whose joined name contains `__` or leaves no room for a tool name.
-    Needs a decision: it rejects plugins that load today.
+    transcript labels it by its raw name. Proposed: reject, at install and
+    with its reason, a server whose joined name leaves no room for a tool
+    name. Needs a decision: it rejects plugins that load today.
 27. **A native tool's output is not capped before it is stored.** An MCP
     tool's result text goes through `capToolResultText`
     (`packages/harness/src/tools/core/toolResultText.ts`) before it becomes
@@ -491,8 +476,8 @@ belonged to another sweep that evening.
     the roots it is derived from
     (`packages/desktop/src/main/desktopProjects.ts`). Dropping `key` from
     the wire is a webview message change and touches the renderer. Take it
-    together with the decision on where a renamed project's name lives,
-    which the responsibility audit left open.
+    together with the decision on where a saved project name lives, which
+    the layer audit left open.
 44. **A launch request carries file lists it drops.** `host.request`'s
     `launch` sends the whole `LaunchSurfaceSchema`
     (`packages/texra/src/shared/session/hostRequest.ts`), and the launch

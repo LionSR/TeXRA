@@ -389,7 +389,6 @@ export class SessionRunRegistry {
         if (error instanceof RunLive) return new RunActive({ runId });
         const noun = runNoun(run);
         return new Unavailable({
-          runId,
           reason:
             error instanceof RunChanged
               ? `The ${noun} started again since its deletion was asked for; nothing was removed.`
@@ -806,7 +805,6 @@ export class SessionRunRegistry {
         : undefined;
     const changed = () =>
       new Unavailable({
-        runId,
         reason: 'The selected task changed before it could be stopped.',
       });
     const under = cascade ? this.stopUnder(runId, reason) : Effect.void;

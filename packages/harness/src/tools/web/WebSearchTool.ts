@@ -13,7 +13,6 @@ import { executed } from '@tools/core/result';
 import { ToolError } from '@shared/schemas';
 
 const DDG_TIMEOUT = Duration.seconds(15);
-const DDG_RETRIES = 2;
 
 const WebSearchInputSchema = Schema.Struct({
   query: Schema.String.annotate({
@@ -110,7 +109,6 @@ const searchDuckDuckGo = Effect.fn('WebSearchTool.searchDuckDuckGo')(
         return parsed.success;
       }),
       {
-        retries: DDG_RETRIES,
         minTimeout: 500,
         timeout: DDG_TIMEOUT,
       },

@@ -167,8 +167,7 @@ export const serviceProjectState = (
     );
   const read = (keys: readonly string[]) =>
     call(
-      (message, cause) =>
-        new StateReadFailed({ key: keys.join(', '), message, cause }),
+      (message, cause) => new StateReadFailed({ message, cause }),
       (client) =>
         Effect.map(client['state.get']({ workspace, keys }), (stored) =>
           Object.fromEntries(keys.map((key) => [key, stored[key]?.value])),
@@ -185,7 +184,6 @@ export const serviceProjectState = (
         ? Effect.succeed([key, { value: parsed.success }] as const)
         : Effect.fail(
             new StateWriteFailed({
-              key,
               message: `State key ${key} was given a value that is not JSON`,
               cause: parsed.failure,
             }),
@@ -198,12 +196,7 @@ export const serviceProjectState = (
     const nextStored = yield* stored(next);
     const currentStored = ifCurrent === null ? null : yield* stored(ifCurrent);
     return yield* call(
-      (message, cause) =>
-        new StateWriteFailed({
-          key: Object.keys(next).join(', '),
-          message,
-          cause,
-        }),
+      (message, cause) => new StateWriteFailed({ message, cause }),
       (client) =>
         client['state.set']({
           workspace,
@@ -221,11 +214,7 @@ export const serviceProjectState = (
         const current = yield* read(keys).pipe(
           Effect.mapError(
             (error) =>
-              new StateWriteFailed({
-                key: named,
-                message: error.message,
-                cause: error,
-              }),
+              new StateWriteFailed({ message: error.message, cause: error }),
           ),
         );
         // cast: `read` answers one entry for each of `keys`.
@@ -249,7 +238,6 @@ export const serviceProjectState = (
             onNone: () =>
               Effect.fail(
                 new StateWriteFailed({
-                  key: named,
                   message: `"${named}" kept changing in the TeXRA service while this window wrote it; try again.`,
                   cause: undefined,
                 }),
@@ -577,8 +565,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     tools === undefined || tools.length === 0
       ? undefined
       : new ToolsRefused({
-          tools: tools.map((tool) => tool.definition.name),
-          message: "The TeXRA service cannot run a window's own tools.",
+          message: `The TeXRA service cannot run a window's own tools: ${tools.map((tool) => tool.definition.name).join(', ')}`,
         });
   return {
     ...serviceHistory(link, workspace),

@@ -155,8 +155,8 @@ Every `--output-format ndjson` line is one JSON object whose first key is
   - **Live children (`event: "run.children"`):** The only synthetic progress
     event (with no underlying session row) reports a parent run's active child
     runs as `{ runId, children }`, where each entry contains `childRunId`,
-    `identity`, `agentName`, and `status` (`running`, `waiting`, or `ready`
-    before first activation). Completed child runs are removed from this list
+    `identity`, and `status` (`running`, `waiting`, or `ready` before first
+    activation). Completed child runs are removed from this list
     and emit their outcome in a `run.end` event.
 - `kind: "agent-result"` and `kind: "result"` contain the run result described
   above under `result`, along with `runId`.

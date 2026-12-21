@@ -158,7 +158,6 @@ export function createHostRunActions(
       const setup = yield* readRelaunchSetup(session, runId);
       if (setup === null)
         return yield* new Unavailable({
-          runId,
           reason: describeRejection({ kind: 'missing', record: 'run' }),
         });
       return setup.config;

@@ -41,7 +41,6 @@ export interface AssemblyOptions {
 interface Assembly {
   readonly options: AssemblyOptions;
   id: string | null | undefined;
-  model: string | undefined;
   announced: boolean;
   usage: TurnResult['usage'];
   finish: Extract<PartEvent, { kind: 'finish' }> | undefined;
@@ -60,31 +59,21 @@ const fail = (turn: Assembly, what: string) =>
   );
 
 /**
- * The id and model each fill once and never change. An empty
- * id or model is observed, so it cannot follow a real one, but identifies
- * nothing; only `null` means the event did not report the field.
+ * The id fills once and never changes. An empty id is observed, so it
+ * cannot follow a real one, but identifies nothing; only `null` means the
+ * event did not report it.
  */
 function identify(turn: Assembly, event: Of<'identity'>): Step {
-  const pairs = [
-    [turn.id, event.id],
-    [turn.model, event.model],
-  ];
-  if (
-    pairs.some(
-      ([known, seen]) => known != null && seen != null && known !== seen,
-    )
-  )
+  if (turn.id != null && event.id != null && turn.id !== event.id)
     return fail(turn, 'changed the response identity');
   turn.id ||=
     event.id || (turn.options.allowMissingResponseId ? null : undefined);
-  turn.model ||= event.model || undefined;
   if (turn.announced || turn.id == null) return Effect.void;
   turn.announced = true;
   return Effect.succeed({
     kind: 'identified',
     providerResponseId: turn.id,
     requestedOrigin: turn.options.origin,
-    returnedModel: turn.model ?? null,
   });
 }
 
@@ -258,7 +247,6 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
   const result = Schema.decodeUnknownResult(TurnResultSchema)({
     providerResponseId: turn.id,
     requestedOrigin: turn.options.origin,
-    returnedModel: turn.model ?? null,
     content,
     finishReason: reason,
     usage: turn.usage,
@@ -281,7 +269,6 @@ export const assembleTurn = (
     const turn: Assembly = {
       options,
       id: options.observedResponseId,
-      model: undefined,
       announced: false,
       usage: null,
       finish: undefined,

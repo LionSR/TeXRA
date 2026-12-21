@@ -231,8 +231,8 @@ export function declarationOf(
     ? definition.name
     : JSON.stringify(definition.name);
   const description = full
-    ? (definition.description ?? '')
-    : firstSentence(definition.description ?? '');
+    ? definition.description
+    : firstSentence(definition.description);
   return [
     ...docComment(description, indent),
     `${indent}${name}(args: ${args}): Promise<${output}>;`,
@@ -270,7 +270,7 @@ export function globalDeclarationOf(
     ),
   );
   return [
-    ...docComment(firstSentence(definition.description ?? ''), ''),
+    ...docComment(firstSentence(definition.description), ''),
     `declare function ${definition.name}(${positional}${firstOptional ? '?' : ''}: ${first}, opts${optional ? '?' : ''}: ${args}): Promise<${output}>;`,
   ].join('\n');
 }

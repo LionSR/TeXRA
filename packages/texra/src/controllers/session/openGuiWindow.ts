@@ -416,6 +416,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       inputFiles: [],
       contextFiles: [],
       mediaFiles: [],
+      skills: [],
       instruction:
         'Help me set up TeXRA. Probe the environment and check model access. Ask before installing missing dependencies or changing settings. Verify each change, then help me start a first task in my chosen project.',
     }).pipe(
@@ -474,7 +475,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
         if (!end)
           return yield* new Unavailable({
-            runId: run.runId,
             reason: 'This result is no longer available.',
           });
         return {
@@ -694,7 +694,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'exportTranscript':
           if (!runViewOf(session.view.current().listing, request.runId))
             return yield* new Unavailable({
-              runId: request.runId,
               reason: 'The run is no longer open.',
             });
           yield* exportRunTranscript(request.runId, {

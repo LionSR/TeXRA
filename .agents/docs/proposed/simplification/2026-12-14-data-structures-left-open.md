@@ -11,23 +11,7 @@ git history. Every item was checked against `main` at `825b3ab`.
 
 ## Open
 
-1. **`invalidatesModelOptions` on the two coding-plan rows is read after
-   the write that already announces the change.**
-   `packages/texra/src/shared/settings/settingSurfaces.ts` sets the flag on
-   `KIMI_CODE_PREFER_SETTING` and `GLM_CODING_PLAN_SETTING` (and on the
-   ChatGPT context window). `applyStateSettingUpdate`
-   (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`)
-   sends both coding-plan rows to `setCodingPlanPreference`, which announces
-   `modelAccessChanged` itself, so the flag's announcement there never runs
-   for them; only the settings view's `credentialsChanged` repaint
-   (`packages/texra/src/controllers/settingsView/settingsViewBody.ts`) reads
-   it, and that is derivable from the coding-plan catalog (the `preference`
-   rows of `CODING_PLAN_SUBSCRIPTIONS`). Deciding whether the repaint
-   belongs to the row or to the plan changes what the settings view
-   repaints after a write, which needs the settings view run; the region
-   toggles, which also move endpoints, carry no flag, so the column's
-   meaning should be decided first.
-2. **`RunView` states a run's lifecycle in five fields.** `RunViewSchema`
+1. **`RunView` states a run's lifecycle in five fields.** `RunViewSchema`
    (`packages/harness/src/shared/session/sessionView.ts`): `holder`,
    `position`, `outcome`, `output` and `runStartedAt`. Rules no type
    states: `holder: 'here'` implies `outcome === null`, and `outcome` and
