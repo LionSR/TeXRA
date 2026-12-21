@@ -230,11 +230,6 @@ renumbered.
     `holder === 'here'` too. A child idle between turns is in the record and
     off the line. The record is read by machines, so which reading it
     carries is a wire decision.
-39. **The extension pill's spend counts a tree for `holder === 'here'`**
-    (`packages/extension/src/frontend/statusBar/taskStatusBar.ts`) beside a
-    count that reads the rollup's running runs. Decision: does an idle
-    conversation's spend belong in the tooltip while another run works?
-    Then a "roots whose tree is live" read beside `descendantRuns`.
 40. **Why an ended run takes no message is said on the web only.**
     `renderEndedLine`
     (`packages/texra/src/ui/progress/components/RunConversation.ts`) words it
