@@ -1,4 +1,3 @@
-import { formatResultCount } from '@texra-ai/worldline/schemas';
 import { Schema } from 'effect';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import {
@@ -26,14 +25,11 @@ export function configCategoryLabel(category: CliConfigGroup): string {
 export function buildConfigCategoryItems(
   entries: readonly TexraSettingRow[],
 ): Array<SelectItem<string>> {
-  const counts = new Map<CliConfigGroup, number>();
-  for (const { surfaces } of entries) {
-    const group = surfaces.cliConfig;
-    if (group !== undefined) counts.set(group, (counts.get(group) ?? 0) + 1);
-  }
-  return Array.from(counts, ([category, count]) => ({
+  const groups = new Set(
+    entries.flatMap(({ surfaces }) => surfaces.cliConfig ?? []),
+  );
+  return Array.from(groups, (category) => ({
     value: category,
     label: configCategoryLabel(category),
-    description: formatResultCount(count, 'setting'),
   }));
 }

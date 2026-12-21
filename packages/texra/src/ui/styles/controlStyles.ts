@@ -807,7 +807,7 @@ export const settingsRowStyles: CSSResult = css`
     align-items: center;
     gap: var(--wa-space-2xs);
     font-size: var(--font-size);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-normal);
     color: var(--wa-color-text-normal);
   }
 
@@ -843,6 +843,11 @@ export const settingsRowStyles: CSSResult = css`
     flex-basis: 52%;
   }
 
+  /* The switch's label is hidden, so the gap before it would keep the
+     switch off the edge the other controls end on. */
+  .settings-row.is-toggle wa-switch::part(base) {
+    gap: 0;
+  }
   .settings-row.is-toggle wa-switch::part(label) {
     margin-inline-start: 0;
   }

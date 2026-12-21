@@ -135,7 +135,9 @@ export class SubscriptionSection extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           id: headingId,
           title: copy.subscriptionLabel,
-          description: copy.connect.description,
+          // An account row names the plan once there is one.
+          description:
+            accounts.length > 0 ? undefined : copy.connect.description,
           actions: addAccount,
         })}
         ${

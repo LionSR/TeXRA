@@ -20,7 +20,7 @@ export const placeholderStyles: CSSResult = css`
     gap: var(--wa-space-xs);
     box-sizing: border-box;
     min-width: 0;
-    padding: var(--wa-space-l);
+    padding: var(--wa-space-m);
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
     text-align: center;
@@ -44,7 +44,7 @@ export const placeholderStyles: CSSResult = css`
 
   .empty-state.is-compact {
     gap: var(--wa-space-2xs);
-    padding: var(--wa-space-m);
+    padding: var(--wa-space-s);
   }
 
   .empty-state.is-compact .empty-state-icon {

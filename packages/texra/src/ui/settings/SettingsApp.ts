@@ -54,8 +54,8 @@ export class SettingsApp extends TexraSignalElement {
   constructor() {
     super();
     // State lives at module scope in `settingsState.ts` and is shared across
-    // remounts in the same JS context (tests, hot reload), so every signal
-    // starts fresh on construction.
+    // remounts in the same JS context (tests, hot reload), so what the host
+    // sent starts fresh on construction; the page on screen is kept.
     resetSettingsState();
   }
 
@@ -311,10 +311,7 @@ export class SettingsApp extends TexraSignalElement {
           aria-label=${activeEntry.label}
         >
           <header class="settings-page-header tab-content-container">
-            <div class="settings-page-header-copy">
-              <h1>${activeEntry.label}</h1>
-              <p>${activeEntry.description}</p>
-            </div>
+            <h1>${activeEntry.label}</h1>
           </header>
           ${this.renderSectionNavigation(activeEntry, activeSection)}
           <div id="settings-panel-content">

@@ -77,12 +77,10 @@ export class PluginsTab extends TexraSignalElement {
     return rows.map((row) => ({
       key: pluginRowKey(row),
       name: pluginRowName(row),
-      description:
-        row.kind === 'texra' ? row.item.description : pluginRowSummary(row),
       group: { texra: 'TeXRA', installed: 'Installed', mcp: 'MCP servers' }[
         row.kind
       ],
-      searchText: `${pluginRowSummary(row)} ${pluginRowProblem(row) ?? ''}`,
+      searchText: `${row.kind === 'texra' ? row.item.description : pluginRowSummary(row)} ${pluginRowProblem(row) ?? ''}`,
       control: html`<span class="catalog-row-status"
         >${pluginRowState(row)}</span
       >`,

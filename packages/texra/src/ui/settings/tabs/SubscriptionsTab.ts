@@ -50,7 +50,7 @@ export class SubscriptionsTab extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           title: 'Coding agent CLIs',
           description:
-            'The agent menu for new tasks lists agents whose plugins are on. Each agent uses its own sign-in and tools.',
+            'Each uses its own sign-in and tools. Turn them on in Plugins.',
         })}
         <div class="settings-section">
           ${agents.map((agent) => {
@@ -62,9 +62,7 @@ export class SubscriptionsTab extends TexraSignalElement {
               helpId: detailId,
               help: html`<span class="cli-agent-detail"
                 >${agent.detail}${
-                  agent.enabled
-                    ? nothing
-                    : html`<br />Its plugin is off. Enable it in Plugins.`
+                  agent.enabled ? nothing : ' Its plugin is off.'
                 }</span
               >`,
               control: html`<output id=${id} aria-describedby=${detailId}>

@@ -84,22 +84,12 @@ export const settingsCatalogStyles: CSSResult = css`
     color: inherit;
     text-align: start;
   }
-  .catalog-row-text {
-    display: grid;
-    gap: var(--wa-space-3xs);
-    min-width: 0;
-    flex: 1;
-  }
-  .catalog-row-name,
-  .catalog-row-description {
-    ${truncateDeclarations}
-  }
   .catalog-row-name {
+    flex: 1;
+    min-width: 0;
+    ${truncateDeclarations}
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
-  }
-  .catalog-row-description {
-    ${captionDeclarations}
   }
   .catalog-row-toggle {
     justify-self: center;

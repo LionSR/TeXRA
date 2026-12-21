@@ -286,7 +286,7 @@ export function renderSettingsNumberRow(
 
 interface SettingsChoiceRowOptions<T extends string> {
   readonly label: string;
-  /** What the setting decides; the chosen option's description follows it. */
+  /** What the setting decides, for a chosen option that says nothing itself. */
   readonly description?: string;
   readonly value: T;
   readonly choices: readonly {
@@ -311,9 +311,7 @@ export function renderSettingsChoiceRow<T extends string>(
   const chosen = options.choices.find(
     (choice) => choice.value === options.value,
   );
-  const help = [options.description, chosen?.description]
-    .filter(Boolean)
-    .join(' ');
+  const help = chosen?.description ?? options.description;
   return renderSettingsRow({
     label: options.label,
     help,

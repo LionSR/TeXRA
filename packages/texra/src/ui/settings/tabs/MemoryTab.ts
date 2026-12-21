@@ -59,10 +59,8 @@ export class MemoryTab extends TexraSignalElement {
       <div class="memory-view-container tab-content-container">
         ${renderStateSettingToggleRow(MEMORY_ENABLED_SETTING)}
         <p class="memory-note">
-          Agents keep Markdown notes in two folders: one for you, in every
-          project, and one for this project. Each folder's MEMORY.md is the
-          index an agent sees at the start of every request. Open a folder to
-          read, edit or delete notes.
+          Notes are Markdown files. An agent starts from each folder's
+          MEMORY.md.
         </p>
         <div class="memory-actions" role="group" aria-label="Memory folders">
           ${openFolderButton('user', 'Open your memory folder')}

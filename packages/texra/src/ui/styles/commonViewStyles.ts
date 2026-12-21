@@ -479,14 +479,18 @@ export const commonViewStyles: CSSResult = css`
   }
 
   .tab-content-container > section + section {
-    margin-block-start: var(--wa-space-l);
+    margin-block-start: var(--wa-space-m);
   }
 
   .settings-section-heading {
     display: grid;
     gap: var(--wa-space-3xs);
-    margin: 0 0 var(--wa-space-xs);
-    padding-bottom: var(--wa-space-2xs);
+    margin: 0 0 var(--wa-space-2xs);
+  }
+
+  /* Headings with no rows between them are sections of prose. */
+  .settings-section-heading + .settings-section-heading {
+    margin-block-start: var(--wa-space-m);
   }
 
   .settings-section-heading-row {
@@ -500,7 +504,7 @@ export const commonViewStyles: CSSResult = css`
     margin: 0;
     color: var(--wa-color-text-normal);
     font-size: var(--font-size);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-heading);
   }
 

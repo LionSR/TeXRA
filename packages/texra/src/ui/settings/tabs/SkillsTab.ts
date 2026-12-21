@@ -23,7 +23,6 @@ import {
 } from '@ui/copy/skills';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
-import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
 import { hostState, settingSignal } from '../settingsState';
@@ -116,9 +115,8 @@ export class SkillsTab extends TexraSignalElement {
     return {
       key: item.path,
       name: item.name,
-      description: item.description,
       group: SKILL_SOURCE_LABEL[item.scope],
-      searchText: item.path,
+      searchText: `${item.description} ${item.path}`,
       control: renderIconActionButton({
         id: `skill-enabled-${encodeURIComponent(item.path)}`,
         className: 'catalog-row-toggle',
@@ -145,7 +143,6 @@ export class SkillsTab extends TexraSignalElement {
     return html`<section slot="detail" aria-labelledby="skill-detail-name">
       <div class="catalog-detail-header">
         <h3 class="catalog-detail-name" id="skill-detail-name">${item.name}</h3>
-        ${renderStatusBadge({ label: SKILL_SOURCE_LABEL[item.scope] })}
       </div>
       <p class="catalog-detail-description">${item.description}</p>
       ${renderSettingsToggleRow({

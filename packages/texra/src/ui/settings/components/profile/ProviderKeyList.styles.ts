@@ -13,15 +13,11 @@ export const providerKeyListStyles: CSSResult = css`
     flex: 1;
   }
   .coding-plan {
-    padding-block: var(--wa-space-s);
+    padding-block: var(--wa-space-xs);
     border-block-start: var(--border-thin) solid var(--color-border);
   }
   .provider-actions {
     white-space: nowrap;
-  }
-
-  .provider-setting-warning {
-    display: block;
   }
 
   .provider-row-hint {
