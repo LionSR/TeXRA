@@ -78,7 +78,7 @@ const review = Effect.gen(function* () {
           Effect.sync(() => {
             opened.push(filePath);
           }),
-        openBuildDisplay: () => Effect.void,
+        openBuildDisplay: () => Effect.succeed(''),
       });
       const controller = new ToolEditApprovalController({
         host,

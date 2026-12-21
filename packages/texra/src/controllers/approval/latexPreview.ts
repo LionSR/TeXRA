@@ -41,11 +41,12 @@ const CHANNEL = 'latexPreview';
 /**
  * The host's build-and-show display, as the program it is: `previewLatex`
  * below yields it, and the approval controller forks it so a build
- * outlives the preview whose completion race interrupts it.
+ * outlives the preview whose completion race interrupts it. It answers the
+ * folder the build writes into, whose files the preview's cleanup removes.
  */
 export type BuildDisplayFn = (
   location: FileLocation,
-) => Effect.Effect<void, Error, PreviewServices>;
+) => Effect.Effect<string, Error, PreviewServices>;
 
 /**
  * A TeX file a host could not compile to show it. The message is the whole
@@ -224,8 +225,9 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
 
     // A failed or interrupted write can still leave partial files behind.
     // Wait until all writes end, then register one cleanup for this preview.
+    let buildFolder: string | undefined;
     const cleanup = Effect.gen(function* () {
-      const aux = yield* auxFilesOf(paths).pipe(
+      const aux = yield* auxFilesOf(paths, buildFolder).pipe(
         Effect.catch((error) =>
           logFailure(
             CHANNEL,
@@ -241,7 +243,9 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     const display = yield* prepare.pipe(
       Effect.onExit(() => Scope.addFinalizer(entry.files, cleanup)),
     );
-    yield* openBuildDisplay(pathToLocationIn(workspaceRoot, display));
+    buildFolder = yield* openBuildDisplay(
+      pathToLocationIn(workspaceRoot, display),
+    );
   },
   (operation, entry, action) =>
     operation.pipe(
