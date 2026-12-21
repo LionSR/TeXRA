@@ -105,7 +105,7 @@ export class WelcomePage extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-2xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         font-weight: var(--font-weight-medium);
       }
 

@@ -125,7 +125,7 @@ export class RunHeader extends TexraElement {
       }
       .forked-from {
         ${truncateDeclarations}
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
       }
 
       .status-label {
@@ -149,7 +149,7 @@ export class RunHeader extends TexraElement {
       .status-working {
         display: inline-flex;
         flex-shrink: 0;
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
         color: var(--tone-color);
       }
 
@@ -172,7 +172,7 @@ export class RunHeader extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
       }
       .ancestor-label {
         ${truncateDeclarations}

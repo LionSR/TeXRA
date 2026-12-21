@@ -84,7 +84,7 @@ wa-dialog.desktop-overlay::part(body) {
 .desktop-overlay-title {
   margin: 0;
   color: var(--wa-color-text-normal);
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-heading);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
 }
@@ -95,7 +95,7 @@ wa-dialog.desktop-review {
   --spacing: var(--wa-space-l);
 }
 .desktop-review::part(title) {
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-heading);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
@@ -179,10 +179,6 @@ wa-dialog.desktop-settings-overlay::part(body) {
   border-bottom: var(--border-thin) solid var(--color-border);
 }
 
-.desktop-settings-overlay .desktop-overlay-title {
-  font-size: var(--font-size-lg);
-}
-
 .desktop-settings-content {
   flex: 1;
   min-height: 0;
@@ -250,7 +246,7 @@ wa-dialog.desktop-command-palette::part(body) {
   height: 1em;
   place-items: center;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-icon);
+  font-size: var(--font-size-heading);
 }
 
 wa-input.desktop-command-palette-input {
@@ -264,7 +260,7 @@ kbd.desktop-command-palette-meta {
   box-shadow: inset 0 -1px 0 var(--border-hairline);
   color: var(--color-text-secondary);
   font-family: var(--wa-font-family-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
 }
@@ -342,7 +338,7 @@ kbd.desktop-command-palette-meta {
   height: var(--control-size-s);
   place-items: center;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-icon-sm);
+  font-size: var(--font-size-icon);
 }
 
 .desktop-command-palette-main {
@@ -374,7 +370,7 @@ kbd.desktop-command-palette-meta {
 
 span.desktop-command-palette-meta {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   max-width: min(18rem, 42vw);
 }
 
@@ -474,7 +470,7 @@ span.desktop-command-palette-meta {
 .desktop-log-viewer-header h2 {
   margin: 0 0 var(--wa-space-2xs);
   color: var(--wa-color-text-normal);
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-heading);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
 }
@@ -482,7 +478,7 @@ span.desktop-command-palette-meta {
 .desktop-log-viewer-header p {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   line-height: var(--line-height-normal);
 }
 
@@ -513,7 +509,7 @@ span.desktop-command-palette-meta {
   flex: 0 0 auto;
   width: 1em;
   height: 1em;
-  font-size: var(--font-size-icon-sm);
+  font-size: var(--font-size-icon);
   line-height: var(--line-height-tight);
 }
 
@@ -587,12 +583,12 @@ span.desktop-command-palette-meta {
   left: 50%;
   display: block;
   flex: 0 0 auto;
-  width: var(--font-size-icon-sm);
-  min-width: var(--font-size-icon-sm);
-  height: var(--font-size-icon-sm);
-  min-height: var(--font-size-icon-sm);
+  width: var(--font-size-icon);
+  min-width: var(--font-size-icon);
+  height: var(--font-size-icon);
+  min-height: var(--font-size-icon);
   margin: 0;
-  font-size: var(--font-size-icon-sm);
+  font-size: var(--font-size-icon);
   line-height: var(--line-height-tight);
   transform: translate(-50%, -50%);
 }
@@ -613,21 +609,21 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry-level {
   color: var(--wa-color-text-normal);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   font-weight: var(--font-weight-semibold);
 }
 
 .desktop-log-entry-time {
   color: var(--color-text-secondary);
   font-family: var(--wa-font-family-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
 .desktop-log-entry-preview {
   min-width: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
 }
 
 .desktop-log-entry-content {
@@ -638,7 +634,7 @@ span.desktop-command-palette-meta {
   background: var(--color-bg-secondary);
   color: var(--color-text-secondary);
   font-family: var(--wa-font-family-mono);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   line-height: var(--line-height-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -745,7 +741,7 @@ span.desktop-command-palette-meta {
   width: 100%;
   color: var(--color-text-secondary);
   font-family: var(--font-family);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
 }
 
 .desktop-editor-tree-row::part(item) {
@@ -792,7 +788,7 @@ span.desktop-command-palette-meta {
   height: 1em;
   flex: 0 0 1em;
   place-items: center;
-  font-size: var(--font-size-icon-sm);
+  font-size: var(--font-size-icon);
   line-height: var(--line-height-tight);
   color: var(--color-text-secondary);
 }
@@ -816,7 +812,7 @@ span.desktop-command-palette-meta {
 .desktop-editor-tree-status {
   color: var(--color-text-secondary);
   font-family: var(--font-family);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
 }
 
 .desktop-editor-tree-status::part(item) {

@@ -48,7 +48,7 @@ export class SkillsTab extends TexraSignalElement {
       }
       .skill-issues {
         display: block;
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         margin-block: var(--wa-space-xs);
       }
       .skill-issues ul {

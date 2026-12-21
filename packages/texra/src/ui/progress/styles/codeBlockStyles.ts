@@ -153,7 +153,7 @@ export const codeBlockStyles = css`
   }
 
   .hljs-strong {
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-semibold);
   }
 
   .hljs-symbol,

@@ -34,7 +34,7 @@ export const visuallyHiddenStyles: CSSResult = css`
  * DOM uses {@link overlineStyles}.
  */
 export const overlineDeclarations: CSSResult = css`
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-caps);
   text-transform: uppercase;
@@ -47,7 +47,7 @@ export const overlineDeclarations: CSSResult = css`
  * sits; interpolate it into the rule that places the text.
  */
 export const captionDeclarations: CSSResult = css`
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 `;
 
@@ -57,7 +57,7 @@ export const captionDeclarations: CSSResult = css`
  * places the text.
  */
 export const detailTextDeclarations: CSSResult = css`
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   color: var(--color-text-secondary);
 `;
 
@@ -82,7 +82,7 @@ export const fillColumnDeclarations: CSSResult = css`
  * heading; the desktop's light DOM uses {@link pageTitleStyles}.
  */
 export const pageTitleDeclarations: CSSResult = css`
-  font-size: var(--font-size-h1);
+  font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-tight);
   line-height: var(--line-height-heading);
@@ -136,7 +136,7 @@ const busyIconButtonStyles: CSSResult = css`
     position: absolute;
     inset: 0;
     margin: auto;
-    font-size: var(--font-size-icon);
+    font-size: var(--font-size-heading);
     pointer-events: none;
   }
 `;
@@ -172,7 +172,7 @@ export const dropTargetStyles: CSSResult = css`
       transparent
     );
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-semibold);
     pointer-events: none;
   }
@@ -395,6 +395,22 @@ export const commonViewStyles: CSSResult = css`
 
   wa-switch:is([checked], :state(checked))::part(thumb) {
     background-color: var(--wa-color-brand-on-loud);
+  }
+
+  /* A choice between two or three: one quiet track, the chosen part raised
+     out of it. */
+  wa-radio[appearance='button'] {
+    border-color: var(--control-outline);
+    background: var(--control-fill);
+  }
+
+  wa-radio[appearance='button']:hover {
+    background: var(--control-fill-hover);
+  }
+
+  wa-radio[appearance='button']:state(checked) {
+    border-color: var(--wa-form-control-border-color);
+    background: var(--wa-form-control-background-color);
   }
 
   wa-radio:not([appearance='button']) {

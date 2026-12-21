@@ -30,18 +30,20 @@ export const compactFormControlStyles: CSSResult = css`
     font-family: var(--font-family);
     font-size: var(--font-size);
     --wa-form-control-height: var(--height-control);
+    /* Web Awesome insets a field's leading or trailing icon by this. */
+    --wa-form-control-padding-inline: var(--control-padding-inline);
   }
 
   :is(wa-input, wa-select, wa-textarea)::part(label) {
     margin-block-end: var(--wa-space-2xs);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
     line-height: var(--line-height-normal);
   }
 
   :is(wa-input, wa-select, wa-textarea)::part(hint) {
     margin-block-start: var(--wa-space-2xs);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     line-height: var(--line-height-normal);
   }
 
@@ -84,14 +86,6 @@ export const compactFormControlStyles: CSSResult = css`
     font-size: var(--font-size);
     height: 100%;
     min-width: 0;
-  }
-
-  wa-input::part(start) {
-    padding-inline-start: var(--control-padding-inline);
-  }
-
-  wa-input::part(end) {
-    padding-inline-end: var(--control-padding-inline);
   }
 
   /* Web Awesome draws focus as an outline offset outside the border, which

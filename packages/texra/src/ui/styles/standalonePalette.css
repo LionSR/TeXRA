@@ -114,24 +114,14 @@
      defined anywhere else in this bridge — confirmed gaps against the actual
      --wa-* surface those components consume. */
   --wa-font-family-code: var(--wa-font-family-mono);
-  /* Compact chrome stays separate from the conversation's reading size. */
-  --wa-font-size-m: var(--desktop-font-size, 13px);
-  --wa-type-small: var(--wa-font-size-m);
-  --wa-type-caption: calc(var(--wa-font-size-m) * 12 / 13);
-  --wa-type-large: calc(var(--wa-font-size-m) * 15 / 13);
-  --wa-type-title: calc(var(--wa-font-size-m) * 20 / 13);
-  --wa-type-heading: calc(var(--wa-font-size-m) * 16 / 13);
-  --wa-type-section: calc(var(--wa-font-size-m) * 14 / 13);
-  --wa-type-reading: calc(var(--wa-font-size-m) * 14 / 13);
-  --wa-icon-size: 14px;
-  --wa-font-size-s: var(--wa-type-small);
-  --wa-font-size-xs: var(--wa-type-caption);
-  --wa-surface-selected: var(--desktop-color-accent-subtle);
+  /* The one size a host sets; litStyles.ts derives the scale from it. */
+  --wa-font-size-m: 13px;
   --wa-font-weight-normal: var(--desktop-font-weight, 400);
   --wa-font-weight-semibold: 600;
   --wa-font-weight-action: 500;
   --wa-button-transform-active: none;
-  --wa-editor-font-size: var(--desktop-font-size, 14px);
+  /* Code sits one step under the prose around it: mono runs wide. */
+  --wa-editor-font-size: 13px;
 
   /* Surface / text. */
   --wa-color-text-normal: var(--desktop-color-foreground);
@@ -250,16 +240,15 @@
   --wa-color-neutral-on-loud: var(--desktop-color-foreground);
 
   /* Compact controls, softly rounded cards, and larger overlay corners. */
-  --wa-border-radius-s: 4px;
-  --wa-border-radius-m: 6px;
-  --wa-border-radius-l: 8px;
-  --wa-border-radius-xl: 10px;
+  --wa-border-radius-s: 6px;
+  --wa-border-radius-m: 8px;
+  --wa-border-radius-l: 10px;
+  --wa-border-radius-xl: 14px;
   --wa-tooltip-arrow-size: 0px;
   --wa-tooltip-background-color: var(--desktop-color-menu-background);
   --wa-tooltip-content-color: var(--desktop-color-foreground);
   --wa-tooltip-border-color: var(--desktop-color-widget-border);
-  --wa-tooltip-border-radius: 5px;
-  --wa-tooltip-font-size: var(--wa-type-caption);
+  --wa-tooltip-border-radius: var(--wa-border-radius-s);
   --wa-tooltip-line-height: 1.5;
 
   /* One desktop density: 30px fields and actions, 24px toolbar controls. */

@@ -80,7 +80,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__option {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
     color: var(--wa-color-text-normal);
   }
@@ -102,7 +102,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__answer-requirement {
-    min-height: calc(var(--font-size-xs) * var(--line-height-normal));
+    min-height: calc(var(--font-size-caption) * var(--line-height-normal));
     margin: 0;
     ${captionDeclarations}
     line-height: var(--line-height-normal);

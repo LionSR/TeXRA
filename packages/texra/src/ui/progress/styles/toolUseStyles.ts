@@ -49,7 +49,7 @@ export const toolUseStyles = css`
   /* Single-line facts the model carries beside the output block. */
   .tool-exit-code {
     color: var(--color-error);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .tool-no-output {
@@ -106,7 +106,7 @@ export const toolUseStyles = css`
   }
 
   .tool-interrupted {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     margin-inline-start: var(--wa-space-xs);
   }
 
@@ -177,7 +177,7 @@ export const toolUseStyles = css`
   /* The chevron follows the line and shows once the row is pointed at,
      focused or open. */
   wa-details.activity-row::part(icon) {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     opacity: var(--opacity-hover-reveal);
   }
 
@@ -187,19 +187,19 @@ export const toolUseStyles = css`
 
   wa-details.activity-row::part(content) {
     padding: var(--wa-space-3xs) 0 var(--wa-space-xs)
-      calc(var(--font-size-icon-sm) + var(--wa-space-xs));
+      calc(var(--font-size-icon) + var(--wa-space-xs));
   }
 
   /* A spinner takes its icon's column, so running lines stay aligned. */
   .activity-row > .details-summary > .icon {
-    flex: 0 0 var(--font-size-icon-sm);
-    width: var(--font-size-icon-sm);
+    flex: 0 0 var(--font-size-icon);
+    width: var(--font-size-icon);
   }
 
   /* A glyph's box is wider than that column; the text beside it still
      starts where the opened content does. */
   .activity-row > .details-summary > wa-icon {
-    margin-inline-end: calc(var(--font-size-icon-sm) - 1.25em);
+    margin-inline-end: calc(var(--font-size-icon) - 1.25em);
   }
 
   /* A finished turn's work: the line between a message and its answer,
@@ -222,7 +222,7 @@ export const toolUseStyles = css`
 
   .tool-run-failed {
     color: var(--tone-color);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .summary-detail {

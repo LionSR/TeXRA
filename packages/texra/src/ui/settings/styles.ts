@@ -78,9 +78,9 @@ export const settingsViewStyles: CSSResult[] = [
       background: transparent;
     }
 
-    /* Neutral: the accent marks the page, one level up. */
+    /* Neutral, like the page buttons one level up. */
     .settings-section-button[data-active='true']::part(base) {
-      background: var(--surface-active);
+      background: var(--surface-selected);
       color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-medium);
     }
@@ -200,14 +200,14 @@ export const settingsViewStyles: CSSResult[] = [
     }
 
     :host([data-desktop-view]) .settings-tab-icon {
-      width: var(--font-size-icon-sm);
-      height: var(--font-size-icon-sm);
+      width: var(--font-size-icon);
+      height: var(--font-size-icon);
     }
 
     :host([data-desktop-view])
       .settings-page-button[data-active='true']::part(base) {
       background: var(--surface-selected);
-      color: var(--wa-color-brand-on-quiet);
+      color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-semibold);
     }
 

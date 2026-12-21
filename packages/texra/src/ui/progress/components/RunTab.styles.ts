@@ -66,7 +66,7 @@ export const runTabStyles = css`
     text-align: start;
     font-family: var(--font-family);
     box-sizing: border-box;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
     min-width: 0;
     overflow-x: hidden;
@@ -108,7 +108,7 @@ export const runTabStyles = css`
     max-width: var(--run-tab-status-width, 50%);
     overflow: hidden;
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     line-height: var(--line-height-tight);
     white-space: nowrap;
     justify-content: center;
@@ -228,7 +228,7 @@ export const runTabStyles = css`
     width: 100%;
     min-width: 0;
     ${truncateDeclarations}
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     color: var(--tone-color);
   }
 
@@ -286,7 +286,7 @@ export const runTabStyles = css`
   }
 
   .tab-expand .icon-glyph {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .worktree {

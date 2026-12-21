@@ -100,11 +100,11 @@ export const iconBoxDeclarations: CSSResult = css`
 `;
 
 /** The small-icon square beside a label: an icon that neither grows nor
- *  shrinks and takes `--font-size-icon-sm` each way. */
+ *  shrinks and takes `--font-size-icon` each way. */
 export const smallIconBoxDeclarations: CSSResult = css`
-  flex: 0 0 var(--font-size-icon-sm);
-  width: var(--font-size-icon-sm);
-  height: var(--font-size-icon-sm);
+  flex: 0 0 var(--font-size-icon);
+  width: var(--font-size-icon);
+  height: var(--font-size-icon);
 `;
 
 /**
@@ -146,7 +146,7 @@ export const visuallyHiddenDeclarations: CSSResult = css`
  * Four button skins plus two modifiers.
  *
  *   .btn-primary    the one accent fill; at most one per view
- *   .btn-secondary  neutral fill with a quiet border
+ *   .btn-secondary  neutral fill
  *   .btn-ghost      transparent until hovered — the workhorse
  *   .action-icon-button  square, icon-only, sized by --control-size
  *   .is-link        on .btn-ghost: reads as a text link
@@ -236,8 +236,10 @@ export const buttonStyles: CSSResult = css`
   .btn-primary::part(base),
   .btn-secondary::part(base) {
     min-height: var(--height-button);
-    padding-inline: var(--control-padding-inline);
-    border: var(--border-thin) solid transparent;
+    /* A filled button needs air around its label that a ghost, whose fill
+       shows only on hover, does not. */
+    padding-inline: calc(var(--control-padding-inline) * 1.5);
+    border: var(--border-thin) solid var(--control-outline);
     border-radius: var(--border-radius-medium);
     font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
@@ -279,13 +281,11 @@ export const buttonStyles: CSSResult = css`
   }
 
   .btn-secondary::part(base) {
-    border-color: var(--wa-form-control-border-color);
     background: var(--control-fill);
     color: var(--wa-color-text-normal);
   }
 
   .btn-secondary::part(base):hover {
-    border-color: var(--wa-form-control-border-color);
     background: var(--control-fill-hover);
   }
 
@@ -324,7 +324,7 @@ export const buttonStyles: CSSResult = css`
 
   .btn-ghost::part(base):active,
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base):active {
-    background: var(--surface-active);
+    background: var(--surface-selected);
   }
 
   /* A select button inside a row whose container owns hover/selection.
@@ -370,16 +370,15 @@ export const buttonStyles: CSSResult = css`
 
   .btn-ghost wa-icon,
   .action-button wa-icon {
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
   }
 
   /* Dense toolbars opt in together; a ghost action is not automatically
-     shorter than the outlined button beside it. */
+     shorter than the filled button beside it. */
   .btn-ghost.is-compact::part(base),
   .action-button.is-compact::part(base) {
     height: var(--height-control-compact);
     min-height: var(--height-control-compact);
-    font-size: var(--font-size-sm);
   }
 
   .action-icon-button {
@@ -439,7 +438,7 @@ export const buttonStyles: CSSResult = css`
   /* Pressed and toggled-on are the shared overlays, like every state. */
   button.action-icon-button:active,
   .action-icon-button::part(base):active {
-    background: var(--surface-active);
+    background: var(--surface-selected);
   }
 
   .btn-ghost[aria-pressed='true']::part(base),
@@ -450,7 +449,7 @@ export const buttonStyles: CSSResult = css`
 
   .action-icon-button .icon-glyph,
   .action-icon-button wa-icon {
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
   }
 
   /* The three size steps. A caller picks one via the size option on
@@ -526,6 +525,19 @@ export const buttonStyles: CSSResult = css`
     outline-offset: var(--focus-ring-offset);
   }
 
+  /* A status or label chip: its tint is its shape, with no outline, so it
+     never reads as a button. */
+  wa-tag {
+    height: auto;
+    padding: var(--wa-space-3xs) var(--wa-space-xs);
+    border-color: var(--control-outline);
+    border-radius: var(--wa-border-radius-pill);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-normal);
+    white-space: nowrap;
+  }
+
   /* A copy button's confirmation, wherever it sits. */
   .copy-success > button,
   .copy-success::part(base) {
@@ -583,12 +595,11 @@ export const buttonStyles: CSSResult = css`
   .chip-trigger::part(base) {
     gap: var(--wa-space-2xs);
     padding-inline: var(--wa-space-xs);
-    font-size: var(--font-size-sm);
     border-radius: var(--field-radius);
   }
   .chip-trigger wa-icon {
     flex: none;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
   .chip-trigger::part(caret) {
     flex: none;
@@ -616,7 +627,6 @@ export const iconSurfaceStyles: CSSResult = css`
     flex: 0 0 auto;
     width: var(--icon-surface-size);
     height: var(--icon-surface-size);
-    border: var(--border-thin) solid var(--border-hairline);
     border-radius: var(--row-radius);
     background: var(--control-fill);
     color: var(--color-text-secondary);
@@ -627,7 +637,7 @@ export const iconSurfaceStyles: CSSResult = css`
     min-width: 1em;
     height: 1em;
     min-height: 1em;
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
   }
 
   .icon-surface.is-size-m {
@@ -639,7 +649,7 @@ export const iconSurfaceStyles: CSSResult = css`
   }
 
   .icon-surface.is-size-l wa-icon {
-    font-size: var(--font-size-icon);
+    font-size: var(--font-size-heading);
   }
 `;
 
@@ -698,7 +708,7 @@ export const formControlStyles: CSSResult = css`
     min-height: var(--wa-height-option, 32px);
     padding: var(--wa-space-3xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }
 
@@ -710,13 +720,13 @@ export const formControlStyles: CSSResult = css`
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     border-radius: var(--row-radius);
     font-family: var(--font-family);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }
 
   wa-dropdown-item > [slot='icon'] {
     ${smallIconBoxDeclarations}
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
   }
 
   /* Web Awesome draws checkmarks into a reserved leading gutter. Preserve
@@ -758,7 +768,7 @@ export const formControlStyles: CSSResult = css`
 
   .input-plain::part(input) {
     padding: 0;
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 `;
 
@@ -816,7 +826,7 @@ export const settingsRowStyles: CSSResult = css`
   }
 
   .settings-row-help {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--color-text-secondary);
     line-height: var(--line-height-normal);
   }
@@ -888,6 +898,6 @@ export const settingsRowStyles: CSSResult = css`
 
   .setting-unit {
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 `;

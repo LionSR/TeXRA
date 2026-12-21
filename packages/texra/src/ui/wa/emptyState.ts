@@ -22,12 +22,12 @@ export const placeholderStyles: CSSResult = css`
     min-width: 0;
     padding: var(--wa-space-m);
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     text-align: center;
   }
 
   .empty-state-icon {
-    font-size: var(--font-size-h1);
+    font-size: var(--font-size-title);
   }
 
   .empty-state-title {
@@ -48,7 +48,7 @@ export const placeholderStyles: CSSResult = css`
   }
 
   .empty-state.is-compact .empty-state-icon {
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 
   .empty-state.is-compact .empty-state-title {
@@ -61,7 +61,7 @@ export const placeholderStyles: CSSResult = css`
     margin: 0;
     padding: var(--wa-space-xs) var(--wa-space-s);
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     text-align: center;
   }
 

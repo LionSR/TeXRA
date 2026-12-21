@@ -29,7 +29,7 @@ const pluginTrustRequestPanelStyles: CSSResult = css`
   .plugin-trust__review {
     margin: var(--wa-space-2xs) 0 0;
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     ${preservedTextDeclarations}
   }
 `;

@@ -47,14 +47,14 @@ export const markdownStyles: CSSResult = css`
   }
 
   .markdown-content h1 {
-    font-size: var(--font-size-h1);
+    font-size: var(--font-size-title);
     font-weight: var(--font-weight-semibold);
     border-bottom: var(--border-thin) solid var(--color-border);
     padding-bottom: var(--wa-space-2xs);
   }
 
   .markdown-content h2 {
-    font-size: var(--font-size-h2);
+    font-size: var(--font-size-heading);
     font-weight: var(--font-weight-semibold);
     margin-top: var(--wa-space-s);
     margin-bottom: var(--wa-space-2xs);
@@ -63,7 +63,7 @@ export const markdownStyles: CSSResult = css`
   }
 
   .markdown-content h3 {
-    font-size: var(--font-size-h3);
+    font-size: var(--font-size-reading);
     font-weight: var(--font-weight-semibold);
   }
 

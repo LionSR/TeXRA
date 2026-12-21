@@ -7,7 +7,7 @@ export const lineChangeStatsStyles = css`
     gap: var(--wa-space-2xs);
     flex-shrink: 0;
     white-space: nowrap;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-variant-numeric: tabular-nums;
   }
 
@@ -60,7 +60,7 @@ export const noticeStyles = css`
   wa-callout {
     ${panelFrameStyles}
     padding: var(--panel-padding-block) var(--panel-padding-inline);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }
 
@@ -74,14 +74,10 @@ export const noticeStyles = css`
     align-self: start;
     display: grid;
     place-items: center;
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
     padding: 0;
     margin-block-start: calc(
-      (
-          var(--font-size-sm) * var(--line-height-normal) -
-            var(--font-size-icon-sm)
-        ) /
-        2
+      (var(--font-size) * var(--line-height-normal) - var(--font-size-icon)) / 2
     );
     margin-inline-end: var(--wa-space-xs);
   }

@@ -44,7 +44,7 @@ export const requestCardStyles: CSSResult = css`
 
   .request-card__ask code {
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-variant-ligatures: none;
   }
 

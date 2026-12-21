@@ -64,7 +64,7 @@ export class QueuedFollowUps extends TexraElement {
 
       .queued-follow-up-icon {
         flex-shrink: 0;
-        font-size: var(--font-size-icon-sm);
+        font-size: var(--font-size-icon);
         line-height: var(--line-height-normal);
         margin-top: var(--border-thin);
         color: var(--wa-color-brand-border-quiet);

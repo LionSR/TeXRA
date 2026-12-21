@@ -73,17 +73,17 @@ export const activitySectionStyles = css`
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     color: var(--color-text-secondary);
     font-weight: var(--font-weight-medium);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
   .activity-section::part(content) {
     padding: var(--wa-space-3xs) 0 0;
   }
   .activity-section::part(icon) {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
   .summary-row {
     display: grid;
-    grid-template-columns: var(--font-size-icon-sm) minmax(0, 1fr) auto;
+    grid-template-columns: var(--font-size-icon) minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--wa-space-3xs) var(--wa-space-s);
     box-sizing: border-box;
@@ -92,13 +92,13 @@ export const activitySectionStyles = css`
     padding: var(--wa-space-3xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
   .summary-row:is(button, [role='button']):hover {
     background: var(--surface-hover);
   }
   .summary-meta {
     color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 `;

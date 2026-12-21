@@ -16,7 +16,7 @@ export const popoverPanelStyles: CSSResult = css`
 
   .popover-panel {
     width: min(var(--popover-panel-width), calc(100vw - 2 * var(--wa-space-m)));
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .popover-panel-head {

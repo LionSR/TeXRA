@@ -23,7 +23,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-icon {
     flex-shrink: 0;
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 
   .dependency-info {
@@ -49,7 +49,7 @@ export const latexTabStyles: CSSResult = css`
     padding: var(--wa-space-xs);
     background: var(--color-bg-secondary);
     border-radius: var(--border-radius);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     line-height: var(--line-height-normal);
     ${preservedTextDeclarations}
@@ -76,7 +76,7 @@ export const latexTabStyles: CSSResult = css`
     background: var(--color-bg-secondary);
     border-radius: var(--border-radius);
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     direction: ltr;
     overflow-wrap: anywhere;

@@ -50,25 +50,25 @@ export const designTokens: CSSResult = css`
     --background-color: var(--color-bg-secondary);
 
     /* Typography */
-    --font-size: var(--wa-font-size-m);
     --font-family: var(--wa-font-family-body);
     --font-weight-normal: var(--wa-font-weight-normal);
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
-    --font-weight-bold: 700;
-    --font-size-lg: var(--wa-type-large, calc(var(--font-size) * 1.2));
-    --font-size-sm: var(--wa-type-small, calc(var(--font-size) * 0.9));
-    --font-size-xs: var(--wa-type-caption, calc(var(--font-size) * 0.8));
-    --font-size-icon: var(--font-size-lg);
-    --font-size-icon-sm: var(--wa-icon-size, var(--font-size));
-    --font-size-reading: var(--wa-type-reading, var(--font-size));
 
-    /* Heading scale shared with standalonePalette.css. Use these tokens
-       instead of hardcoded heading sizes so extension and desktop hosts
-       render headings at the same visual scale. */
-    --font-size-h1: var(--wa-type-title, 1.5em);
-    --font-size-h2: var(--wa-type-heading, 1.25em);
-    --font-size-h3: var(--wa-type-section, 1em);
+    /* The type scale: five sizes named by what the text is for, the same on
+       every host. They are whole pixels at the 13px default and follow the
+       host's own size (VS Code's font setting). Weight and color tell apart
+       two texts of one size; there is no size between two steps. */
+    --font-size-caption: calc(var(--font-size) * 12 / 13);
+    --font-size: var(--wa-font-size-m);
+    --font-size-reading: calc(var(--font-size) * 14 / 13);
+    --font-size-heading: calc(var(--font-size) * 16 / 13);
+    --font-size-title: calc(var(--font-size) * 20 / 13);
+    /* An icon beside text of any of the first three sizes. */
+    --font-size-icon: var(--font-size-reading);
+    /* Web Awesome's own parts read these two. */
+    --wa-font-size-s: var(--font-size);
+    --wa-font-size-xs: var(--font-size-caption);
     --line-height-tight: 1;
     --line-height-heading: 1.25;
     --line-height-normal: 1.5;
@@ -103,24 +103,20 @@ export const designTokens: CSSResult = css`
     --layer-sticky: 1;
     --layer-pinned: 2;
 
-    /* State overlays. Hover and active are the text color at a low alpha on a
-       background-color-only transition: never a new hue, a border or
-       movement. Mixing from the ink keeps the overlay in the neutral family
-       of whatever theme it is on, and translucency makes one token correct
-       on every surface step. Selected is the host's accent tint. */
+    /* State overlays. Hover and selected (a pressed control wears it too)
+       are the text color at a low alpha on a background-color-only
+       transition: never a new hue, a border or movement. Mixing from the ink
+       keeps the overlay in the neutral family of whatever theme it is on, and
+       translucency makes one token correct on every surface step. */
     --surface-hover: color-mix(
       in srgb,
       var(--wa-color-text-normal) 6%,
       transparent
     );
-    --surface-active: color-mix(
+    --surface-selected: color-mix(
       in srgb,
       var(--wa-color-text-normal) 10%,
       transparent
-    );
-    --surface-selected: var(
-      --wa-surface-selected,
-      color-mix(in srgb, var(--wa-color-text-normal) 13%, transparent)
     );
 
     /* Floating surfaces: a menu, popover, listbox, tooltip or dialog. Each
@@ -173,9 +169,12 @@ export const designTokens: CSSResult = css`
       --wa-field-focus-halo,
       0 0 0 1px var(--wa-color-focus)
     );
+    /* Transparent, except where a VS Code theme outlines its buttons (high
+       contrast), whose fills are too faint to give a control its shape. */
+    --control-outline: var(--wa-color-brand-border-loud);
     --control-fill: color-mix(
       in srgb,
-      var(--wa-color-text-normal) 5%,
+      var(--wa-color-text-normal) 7%,
       transparent
     );
     --control-fill-hover: color-mix(
@@ -285,7 +284,7 @@ export const designTokens: CSSResult = css`
   wa-tooltip,
   wa-tooltip::part(body) {
     color: var(--wa-tooltip-content-color);
-    font-size: var(--wa-tooltip-font-size);
+    font-size: var(--font-size-caption);
     font-weight: var(--font-weight-normal);
     line-height: var(--line-height-normal);
   }

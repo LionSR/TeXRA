@@ -154,7 +154,7 @@ const multiFilesStyles = css`
   }
 
   .file-folder wa-icon {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     margin-inline-end: var(--wa-space-3xs);
   }
 

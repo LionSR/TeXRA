@@ -105,7 +105,7 @@ export class SessionComposer extends TexraElement {
         min-width: 0;
       }
       .routing wa-icon {
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
         flex-shrink: 0;
       }
       .routing .routing-target {

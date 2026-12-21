@@ -59,7 +59,7 @@ const scriptStageStyles = css`
     display: block;
     min-width: 0;
     container-type: inline-size;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
   }
 
@@ -112,7 +112,7 @@ const scriptStageStyles = css`
   .row-icon {
     display: inline-flex;
     flex: 0 0 auto;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     color: var(--tone-color);
   }
 
@@ -153,7 +153,7 @@ const scriptStageStyles = css`
     flex: 0 1 auto;
     min-width: min(8em, 25%);
     max-width: 35%;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     font-variant-numeric: tabular-nums;
   }
 
@@ -169,13 +169,13 @@ const scriptStageStyles = css`
       flex: 1 0 100%;
       max-width: none;
       box-sizing: border-box;
-      padding-left: calc(var(--font-size-xs) + var(--wa-space-xs));
+      padding-left: calc(var(--font-size-caption) + var(--wa-space-xs));
     }
   }
 
   .row-rejected {
     flex: 0 1 auto;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .row-actions {

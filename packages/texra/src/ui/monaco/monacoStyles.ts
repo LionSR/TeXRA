@@ -50,7 +50,7 @@ export const monacoStyles = css`
 
   .monaco-editor .margin-view-overlays .line-numbers {
     font-family: var(--font-family);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     font-variant-numeric: tabular-nums;
   }
 
@@ -63,7 +63,7 @@ export const monacoStyles = css`
   .monaco-hover,
   .monaco-menu-container {
     font-family: var(--font-family);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     /* The listbox's radius: a floating surface rounds as wa-select's does.
        The editor's hover keeps the tooltip radius, set below. */
     border-radius: var(--border-radius);
@@ -123,7 +123,7 @@ export const monacoStyles = css`
 
   .quick-input-widget .monaco-keybinding-key {
     font-family: var(--font-family);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     border-radius: var(--border-radius);
     box-shadow: none;
   }

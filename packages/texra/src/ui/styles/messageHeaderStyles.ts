@@ -20,7 +20,7 @@ export const messageHeaderStyles = css`
     align-items: center;
     gap: var(--wa-space-xs);
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
     color: var(--wa-color-text-normal);
   }
@@ -32,7 +32,7 @@ export const messageHeaderStyles = css`
     margin-inline-end: auto;
     text-align: start;
     line-height: var(--line-height-tight);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     font-variant-numeric: tabular-nums;
     color: var(--color-text-secondary);
     white-space: nowrap;
@@ -48,7 +48,7 @@ export const messageHeaderStyles = css`
     min-height: var(--control-size-s);
     padding: 0 var(--wa-space-xs);
     border-radius: var(--field-radius);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     font-weight: var(--font-weight-normal);
     color: var(--color-text-secondary);
   }

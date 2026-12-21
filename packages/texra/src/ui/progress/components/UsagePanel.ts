@@ -100,7 +100,7 @@ export class UsagePanel extends LitElement {
       }
 
       :is(.run-summary, .context-state) wa-icon {
-        font-size: var(--font-size-icon-sm);
+        font-size: var(--font-size-icon);
         display: block;
         ${smallIconBoxDeclarations}
       }

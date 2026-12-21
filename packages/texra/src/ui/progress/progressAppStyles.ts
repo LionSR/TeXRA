@@ -97,7 +97,6 @@ export const progressAppStyles = css`
     justify-content: safe center;
     --hero-align: start;
     --hero-text-align: start;
-    --hero-heading-size: 28px;
     --hero-padding-inline: 0;
     box-sizing: border-box;
     padding: var(--wa-space-l) var(--wa-space-l) var(--wa-space-4xl);
@@ -251,7 +250,7 @@ export const progressAppStyles = css`
     align-items: center;
     gap: var(--wa-space-2xs);
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .context-files {

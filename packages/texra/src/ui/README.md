@@ -43,7 +43,7 @@ supervise each step. Every surface serves one of these:
    component never reads a palette token.
 3. **Semantic tokens:** `styles/litStyles.ts`. These are the names
    components use: `--height-button`, `--height-control-compact`,
-   `--field-radius`, `--field-focus-halo`, `--row-height`, the type ramp. A
+   `--field-radius`, `--field-focus-halo`, `--row-height`, the type scale. A
    step that differs per host reads a `--wa-*` indirection.
    A floating surface (menu, popover, listbox, tooltip, dialog, Monaco's
    widgets) is `--menu-background` inside `--menu-border`, under a
@@ -178,6 +178,23 @@ supervise each step. Every surface serves one of these:
   `renderSettingsChoiceRow` (`wa/settingsSection.ts`). A dropdown is for long
   or dynamic lists.
 
+## Type scale
+
+Five sizes, defined once in `styles/litStyles.ts` and the same on every host.
+A host sets only the base (`--wa-font-size-m`); the rest are fractions of it.
+
+| Token                 | At 13px | For                                        |
+| --------------------- | ------- | ------------------------------------------ |
+| `--font-size-caption` | 12      | captions, counts, times, tags, tooltips    |
+| `--font-size`         | 13      | labels, controls, rows, help text          |
+| `--font-size-reading` | 14      | conversation text, the composer, subheads  |
+| `--font-size-heading` | 16      | section headings, the palette's search box |
+| `--font-size-title`   | 20      | the one title of a page                    |
+
+Two texts of one size are told apart by weight or by color, not by a sixth
+size. `--font-size-icon` is the one size of an icon beside text. Code follows
+the editor's size (`--wa-editor-font-size`).
+
 ## Rules
 
 - **No per-component skin.** A control that needs a new look gets a skin or
@@ -190,7 +207,7 @@ supervise each step. Every surface serves one of these:
   control do not: a cost, a limit, a consequence, where data goes. One line.
 - **Color says state.** The chrome is neutral: surfaces, borders and text
   come from the neutral steps. Color is for the one accent (what is
-  selected, focused or the view's primary action), a status's tone, and the
+  focused, or the view's primary action), a status's tone, and the
   red text of an action that loses work. A new surface gets no color of its
   own.
 - **Backing out is quiet.** Cancel, Close and Dismiss are `.btn-ghost` or
@@ -230,12 +247,9 @@ supervise each step. Every surface serves one of these:
 
 - Use opaque surfaces: paper for content, a quiet neutral for navigation,
   and a raised surface for inputs. Shadows belong to overlays.
-- At the default text size, captions are 12px, labels and controls 13px,
-  conversation text 14px, section headings 16px, and page titles 20px. These
-  scale with the user's font preference through the `--wa-type-*` bridge.
 - Fields and labeled actions are 30px tall. Compact toolbar actions opt
-  into `.is-compact` at 24px. Controls use 4–6px radii, cards 8px, and
-  overlays 10px. Keep panel seams square; soften bounded controls and content.
+  into `.is-compact` at 24px. Buttons, fields and rows use 8px radii, menu rows
+  and chips inside them 6px, panels 10px and the composer 14px. Keep panel seams square; soften bounded controls and content.
 - The toolbar opens Agent, Files and Terminal. Each is a dockable tab, alongside
   editors, previews, review and logs. The left rail owns project and task history.
   Files opens a document in an adjacent group, preserving the explorer under the
@@ -250,7 +264,7 @@ supervise each step. Every surface serves one of these:
   Icon-only actions include a hidden text label inside the button so their
   inner native control is named, independently of the custom-element host.
 - Hover changes the surface color without moving the control. Selection
-  uses the quiet accent fill and a weight, underline, or state indicator.
+  uses the neutral `--surface-selected` fill and a weight, underline, or state indicator.
 - Settings use a vertical category rail on desktop, with Up/Down and
   Home/End navigation. The extension keeps its horizontal tabs.
 - Define all three Web Awesome variant levels (`quiet`, `normal`, `loud`).
