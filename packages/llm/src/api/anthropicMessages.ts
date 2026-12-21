@@ -174,26 +174,16 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   encoded?: MessageCreateParamsStreaming,
 ) {
   const controls = turn.controls;
-  if (
-    controls.thinking.mode === 'enabled' &&
-    controls.thinking.budgetTokens >= controls.maxOutputTokens
-  ) {
-    return yield* invalidRequest(
-      'Anthropic manual thinking requires a budget below the output limit.',
-    );
-  }
   const prefix = replayPrefix(turn, previous, encoded);
   const messages: MessageParam[] = prefix?.value.messages.slice() ?? [];
   const history = yield* replayableHistory(turn.messages, turn, prefix?.length);
   const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
   for (const [index, message] of history.entries()) {
     if (message.role === 'system') {
-      // Native where the model takes it and the API accepts it: after a user
-      // turn, and last or before an assistant turn.
+      // Native where the API accepts it: after a user turn, and last or before an assistant turn.
       const next = history[index + 1];
       messages.push(
-        config.supportsSystemMessages &&
-          messages.at(-1)?.role === 'user' &&
+        messages.at(-1)?.role === 'user' &&
           (next === undefined || next.role === 'assistant')
           ? { role: 'system', content: message.text }
           : {
@@ -237,13 +227,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   const wireThinking: MessageCreateParamsStreaming['thinking'] =
     thinking.mode === 'disabled'
       ? { type: 'disabled' }
-      : thinking.mode === 'adaptive'
-        ? { type: 'adaptive', display: thinking.display }
-        : {
-            type: 'enabled',
-            display: thinking.display,
-            budget_tokens: thinking.budgetTokens,
-          };
+      : { type: 'adaptive', display: thinking.display };
   const body: MessageCreateParamsStreaming = {
     model: turn.requestedModel,
     max_tokens: controls.maxOutputTokens,
@@ -254,9 +238,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       ? {}
       : { output_config: { effort: controls.effort } }),
     thinking: wireThinking,
-    ...(controls.cache === 'disabled'
-      ? {}
-      : { cache_control: { type: 'ephemeral', ttl: controls.cache } }),
+    cache_control: { type: 'ephemeral', ttl: controls.cache },
     ...(tools.length === 0
       ? {}
       : {
@@ -298,7 +280,7 @@ type StartedMessage = Extract<
 const dropStaleThinking = (
   thinking: MessageCreateParamsStreaming['thinking'],
 ): BetaThinkingConfigParam | undefined =>
-  thinking?.type === 'adaptive' || thinking?.type === 'enabled'
+  thinking?.type === 'adaptive'
     ? {
         ...thinking,
         block_binding: { prefix_mismatch_behavior: 'drop_block' },
@@ -458,7 +440,7 @@ function anthropicWire(
         return yield* new ModelError({
           kind: 'provider-rejection',
           message:
-            'An Anthropic safety classifier stopped this response, so none of it was used.',
+            'An Anthropic safety classifier stopped this response, so none of it was used. Another model may answer the same request.',
           retryable: false,
           usage: canonicalUsage(usage),
         });
@@ -617,23 +599,11 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     const { prepareTurn, wire } = turnInputs(
       origin,
       false,
-      (input) => {
-        // A manual thinking budget at or above a smaller requested limit (a
-        // summary sized to the context left) is left off that request
-        // rather than refused.
-        const maxOutputTokens =
-          input.maxOutputTokens ?? config.defaults.maxOutputTokens;
-        const { thinking } = config.defaults;
-        const fits =
-          thinking.mode !== 'enabled' ||
-          thinking.budgetTokens < maxOutputTokens;
-        return {
-          maxOutputTokens,
-          thinking: fits ? thinking : ({ mode: 'disabled' } as const),
-          effort: config.defaults.effort,
-          cache: config.defaults.cache,
-        };
-      },
+      (input) => ({
+        ...config.defaults,
+        maxOutputTokens:
+          input.maxOutputTokens ?? config.defaults.maxOutputTokens,
+      }),
       uploads,
       (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
         invocationBody(turn, config, fileIdFor, previous, encoded),

@@ -100,17 +100,6 @@ item's outcome, in listing order.
 const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "asides" | "orphans">) => Effect<({ message: string; outcome: "failed"; path: string; } | { outcome: "deleted"; path: string; } | { outcome: "kept"; path: string; })[], DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>
 ```
 
-## enableableModels
-
-The registry models a person can switch on, which is every one a run can be
-served on ({@link setModelEnabled} refuses the rest): the rows the Models
-tab, `texra models enabled` and `/models` list. A surface names a row's
-provider with `resolveModelSource`.
-
-```ts
-function enableableModels(): readonly ModelConfig[]
-```
-
 ## ExternalToolCheckResult
 
 Result of running a single external tool check.
@@ -1056,8 +1045,8 @@ function sessionFsLayer(
 Enable or disable one model — the only writer of
 `MODEL_SELECTION_KEY`.
 
-Two invariants: at least one model stays enabled, and an unserved model is
-never enabled. Either violation fails with `StateWriteFailed`.
+Two invariants: at least one model stays enabled, and a model the
+catalog lacks is never enabled. Either violation fails with `StateWriteFailed`.
 
 ```ts
 function setModelEnabled(input: {

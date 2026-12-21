@@ -1330,7 +1330,7 @@ read at: the table crosses into every host that decides whether a model can
 run, and `readonly` is compile-time only.
 
 ```ts
-const MODEL_AVAILABILITY_STATUS: { readonly 'key-unreadable': { readonly available: false; }; readonly 'missing-key': { readonly available: false; }; readonly 'needs-sign-in': { readonly available: false; }; readonly 'provider-key': { readonly available: true; }; readonly 'session-unreadable': { readonly available: false; }; readonly 'subscription-access': { readonly available: true; }; readonly 'unknown-model': { readonly available: false; }; readonly retired: { readonly available: false; }; readonly unserved: { readonly available: false; }; }
+const MODEL_AVAILABILITY_STATUS: { readonly 'key-unreadable': { readonly available: false; }; readonly 'missing-key': { readonly available: false; }; readonly 'needs-sign-in': { readonly available: false; }; readonly 'provider-key': { readonly available: true; }; readonly 'session-unreadable': { readonly available: false; }; readonly 'subscription-access': { readonly available: true; }; readonly 'unknown-model': { readonly available: false; }; readonly unserved: { readonly available: false; }; }
 ```
 
 ## MODEL_COMPACTION_THRESHOLD_SETTING
@@ -1366,7 +1366,7 @@ type ModelAvailabilityKind = typeof ModelAvailabilityKindSchema.Type;
 Why a model option can or cannot run, as it travels on the wire.
 
 ```ts
-const ModelAvailabilityKindSchema: Literals<readonly ["provider-key", "missing-key", "key-unreadable", "retired", "unserved", "subscription-access", "needs-sign-in", "session-unreadable", "unknown-model"]>
+const ModelAvailabilityKindSchema: Literals<readonly ["provider-key", "missing-key", "key-unreadable", "unserved", "subscription-access", "needs-sign-in", "session-unreadable", "unknown-model"]>
 ```
 
 ## ModelFailure
@@ -1749,16 +1749,11 @@ type ReadonlyDeep<T> = T extends
 A parsed trace with each plugin fact checked as the store checks it,
 against the harness's built-in fact kind (the goal's plan). A fact at
 another version than its kind's, or whose value the kind's schema
-rejects, throws, naming it, as does one of a kind its plugin retired:
-the goal's, or one of `appRetired`, the app's plugins' retired kinds
-(`Plugin.retiredFactKinds`). Any other fact is kept as written, marked
+rejects, throws, naming it. Any other fact is kept as written, marked
 `unavailable`, as the store reads a fact no loaded plugin registers.
 
 ```ts
-function readTraceFacts(
-  document: TraceDocument,
-  appRetired: readonly { readonly plugin: string; readonly kind: string }[],
-): TraceDocument
+function readTraceFacts(document: TraceDocument): TraceDocument
 ```
 
 ## REASONING_LEVEL_LABELS

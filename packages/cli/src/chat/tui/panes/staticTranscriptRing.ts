@@ -2,6 +2,7 @@
 // one such tail for the conversation on screen.
 
 import type { Signal } from '@lit-labs/signals';
+import type { ApprovalPolicy } from '@texra-ai/worldline/schemas';
 
 import {
   keepsTranscriptRows,
@@ -23,6 +24,8 @@ import {
 export interface ChatProcessFacts {
   readonly cwd: string;
   readonly version: string;
+  /** The policy the chat launches with, read as it stands now. */
+  readonly approvalPolicy: () => ApprovalPolicy;
 }
 
 type StaticTranscriptItem =

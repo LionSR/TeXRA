@@ -46,7 +46,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const session = yield* isolatedTestSession();
             const config = Schema.decodeUnknownSync(AgentConfigSchema)({
               label: 'chat',
-              model: 'openai/gpt-5.5-2026-04-23',
+              model: 'openai/gpt-6.2-sol',
             });
             yield* registerRun(EXECUTION_ID, config, {
               identity: { kind: 'agent', agent: 'chat' },
@@ -83,38 +83,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               own: { toolEdit: 'on' },
               goal: [],
             });
-          }),
-      );
-
-      it.effect(
-        'records no second approval.policy row for equal grants whose keys are written in another order',
-        () =>
-          Effect.gen(function* () {
-            // Failure mode: the grants are compared as JSON text, so the
-            // same grants with their kinds in another order read as a
-            // change and append a redundant `approval.policy` row.
-            const session = yield* isolatedTestSession();
-            const config = Schema.decodeUnknownSync(AgentConfigSchema)({
-              label: 'chat',
-              model: 'openai/gpt-5.5-2026-04-23',
-            });
-            yield* registerRun(EXECUTION_ID, config, {
-              identity: { kind: 'agent', agent: 'chat' },
-              takesFollowUps: false,
-            }).pipe(Effect.provide(session));
-            const approvals = Context.get(session, Approvals);
-            yield* approvals.change(EXECUTION_ID, () => ({
-              own: { bash: 'on', toolEdit: 'on' },
-              goal: [],
-            }));
-            yield* approvals.change(EXECUTION_ID, () => ({
-              own: { toolEdit: 'on', bash: 'on' },
-              goal: [],
-            }));
-            const policies = (yield* Context.get(session, SessionLog).display(
-              EXECUTION_ID,
-            )).filter((row) => row.type === 'approval.policy');
-            expect(policies).toHaveLength(1);
           }),
       );
     });

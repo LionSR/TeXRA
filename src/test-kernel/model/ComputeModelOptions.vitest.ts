@@ -5,7 +5,6 @@ import { Context, Effect, Layer } from 'effect';
 import {
   apiKeySecretName,
   decideModelRoute,
-  isUnservedModel,
   MODEL_CONFIGS,
   OWN_KEY_ROUTE_FACTS,
 } from '@texra-ai/llm';
@@ -15,12 +14,10 @@ import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import { CURATED_MODELS } from '@texra/model/curatedModels';
 import { FakeHost } from '@test/support/testKernel';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
 import { MODEL_SELECTION_KEY } from '@model/computeModelOptions';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
-const GPT55 = 'openai/gpt-5.5-2026-04-23';
-const KIMI_CODING = 'moonshot/kimi-for-coding';
+const GPT_SOL = 'openai/gpt-6.2-sol';
 
 const OPENAI_KEY_SECRETS = { [apiKeySecretName('openai')]: 'sk-openai' };
 
@@ -55,21 +52,20 @@ function installAccessPlatform(options: {
   return Layer.build(
     FakeHost.layer({
       config: options.config,
-      globalState: { [MODEL_SELECTION_KEY.key]: onlyEnabled([GPT55]) },
+      globalState: { [MODEL_SELECTION_KEY.key]: onlyEnabled([GPT_SOL]) },
       secrets: options.secrets ?? OPENAI_KEY_SECRETS,
     }),
   ).pipe(Effect.map((context) => Context.get(context, FakeHost)));
 }
 
 describe('model catalogue direct-route key ownership', () => {
-  it('assigns every servable direct route to an API-key provider', () => {
+  it('assigns every direct route to an API-key provider', () => {
     for (const [modelId, config] of Object.entries(MODEL_CONFIGS)) {
-      if (isUnservedModel(config)) continue;
       const route = decideModelRoute(config, OWN_KEY_ROUTE_FACTS);
 
       expect(
         route.kind,
-        `${modelId} (${config.provider}) is servable but has no direct API-key owner`,
+        `${modelId} (${config.provider}) has no direct API-key owner`,
       ).not.toBe('no-api-key');
     }
   });
@@ -127,23 +123,6 @@ describe('model availability', () => {
         'anthropic/claude-sonnet-5-6',
       ]);
       expect(model.availability).toBe('provider-key');
-    }),
-  );
-
-  it.effect('does not treat a Moonshot key as a Kimi Code credential', () =>
-    Effect.gen(function* () {
-      const host = yield* installAccessPlatform({
-        secrets: { [apiKeySecretName('moonshot')]: 'sk-moonshot' },
-      });
-
-      const [model] = modelOptionsFrom(
-        yield* readHostModelOptions(host, [KIMI_CODING]),
-      );
-
-      expect(model).toMatchObject({
-        provider: 'kimiCode',
-        availability: 'missing-key',
-      });
     }),
   );
 });

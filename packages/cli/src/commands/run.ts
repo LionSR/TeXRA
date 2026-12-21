@@ -65,7 +65,9 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   // plain usage error cheap.
   if (!instruction && init.inputFiles.length === 0) {
     return yield* failUsage(
-      'Provide --instruction or --instruction-file, or a program name with --input.',
+      init.program === undefined
+        ? 'Provide --instruction or --instruction-file, or a program name with --input.'
+        : `"${init.program}" was read as a program name, and a program needs --input. To ask the assistant instead, pass the text as --instruction "...".`,
     );
   }
 
@@ -211,7 +213,7 @@ const fileFlag = (name: string, description: string) =>
 
 export const headlessRunCommand = cliCommand('run', {
   description:
-    "Run one instruction, or a program, headlessly. Nobody is asked: every command, edit, tool call, plan and helper agent is approved, as under Auto-approve, even when your approval policy is Ask (`TEXRA_APPROVAL_POLICY` does not apply, and there is no `--approval-policy`). A question for you is declined, and trusting a plugin's native code is refused.",
+    "Run one instruction, or a program, headlessly. Every command and edit is approved without asking, whatever your approval policy. A question for you is declined, and trusting a plugin's native code is refused.",
   config: {
     ...SKILL_SOURCES_CONFIG,
     program: Argument.String('program').pipe(

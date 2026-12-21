@@ -38,9 +38,9 @@
  * step withholds their programs and prompt sections with their tools: this
  * module is the one reader of the probe's results for a run.
  *
- * Disabled plugins and capabilities the host does not serve are withheld
- * silently. Missing dependencies of declared tools are returned as warnings
- * for the step to report when the offer changes.
+ * Disabled and unavailable plugins and capabilities the host does not serve
+ * are withheld silently: a launch declares every tool it could use, and the
+ * plugin list says which plugins are not available and why.
  */
 
 import { Context, Effect, Iterable, Result, SubscriptionRef } from 'effect';
@@ -145,10 +145,8 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     (yield* SubscriptionRef.get((yield* ToolAvailability).results)).get(
       roots.workspace,
     ) ?? [];
-  const probedOff = new Map(
-    probed.flatMap((result) =>
-      result.status === 'not-found' ? [[result.id, result] as const] : [],
-    ),
+  const probedOff = new Set(
+    probed.flatMap(({ id, status }) => (status === 'not-found' ? [id] : [])),
   );
   // A step can declare many tools of one server. Index the enabled names
   // once, in catalog order. An installed plugin can own several servers,
@@ -226,15 +224,8 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       return;
     }
     const { tool, plugin } = entry;
-    // A missing dependency takes precedence over an approval warning.
-    const missing = probedOff.get(plugin);
-    if (missing !== undefined) {
-      if (declared)
-        warnings.push(
-          `Tool "${name}" is not offered: its plugin ${missing.id} is not available in this workspace${missing.statusDetail ? ` (${missing.statusDetail})` : ''}.`,
-        );
-      return;
-    }
+    // Before the approval check: a plugin that is not here needs no approval.
+    if (probedOff.has(plugin)) return;
     if (
       tool.hostCapability !== undefined &&
       !input.hostCapabilities.has(tool.hostCapability)
@@ -305,6 +296,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     withheldForApproval,
     // What else a step takes from a plugin (its programs, its prompt
     // section) is withheld with its tools.
-    unavailable: new Set(probedOff.keys()),
+    unavailable: probedOff,
   };
 });

@@ -112,7 +112,7 @@ export const scopedOkClient = Effect.gen(function* () {
  * and otherwise with the request's own failure. Defects and interruption are
  * not converted into request failures.
  */
-export const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
+const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
   <T, E, R>(
     timeout: Duration.Input,
     request: Effect.Effect<T, E, R | Scope.Scope>,

@@ -1,4 +1,4 @@
-/** Checkbox list of models grouped by provider, with deprecated toggles and helper-model picker. */
+/** Checkbox list of models grouped by provider, with the helper-model picker. */
 
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
@@ -8,7 +8,6 @@ import {
   DETAIL_SEPARATOR,
   MODEL_AVAILABILITY_STATUS,
   HELPER_MODEL_SETTING,
-  formatResultCount,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { hostState, settingSignal } from '@ui/settings/settingsState';
@@ -62,21 +61,10 @@ export class ModelSelectionList extends TexraSignalElement {
   ];
 
   @state() private expandedProvider: string | null = null;
-  @state() private expandedDeprecated: Set<string> = new Set();
 
   private toggleProvider(provider: string): void {
     this.expandedProvider =
       this.expandedProvider === provider ? null : provider;
-  }
-
-  private toggleDeprecated(provider: string): void {
-    const next = new Set(this.expandedDeprecated);
-    if (next.has(provider)) {
-      next.delete(provider);
-    } else {
-      next.add(provider);
-    }
-    this.expandedDeprecated = next;
   }
 
   private handleHelperModelChange(e: Event): void {
@@ -153,8 +141,8 @@ export class ModelSelectionList extends TexraSignalElement {
 
   private renderProviderGroup(group: ModelSelectionGroup): TemplateResult {
     const isExpanded = this.expandedProvider === group.provider;
-    const enabledCount = group.current.filter((m) => m.enabled).length;
-    const totalCount = group.current.length;
+    const enabledCount = group.models.filter((m) => m.enabled).length;
+    const totalCount = group.models.length;
     // Absent until the profile page arrives; the group then shows no key icon.
     const keyStatus = hostState
       .get()
@@ -190,39 +178,13 @@ export class ModelSelectionList extends TexraSignalElement {
             ? html`
                 <div class="provider-group-content settings-disclosure-content">
                   <ul class="model-list">
-                    ${group.current.map(this.renderRow)}
+                    ${group.models.map(this.renderRow)}
                   </ul>
-                  ${
-                    group.deprecated.length > 0
-                      ? this.renderDeprecatedToggle(group)
-                      : nothing
-                  }
                 </div>
               `
             : nothing
         }
       </section>
-    `;
-  }
-
-  private renderDeprecatedToggle(group: ModelSelectionGroup): TemplateResult {
-    const isOpen = this.expandedDeprecated.has(group.provider);
-
-    return html`
-      <div class="deprecated-toggle settings-disclosure-summary">
-        ${renderDisclosureToggle({
-          expanded: isOpen,
-          onToggle: () => this.toggleDeprecated(group.provider),
-          content: html`${formatResultCount(group.deprecated.length, 'deprecated model')}`,
-        })}
-      </div>
-      ${
-        isOpen
-          ? html`<ul class="model-list deprecated-models">
-              ${group.deprecated.map(this.renderRow)}
-            </ul>`
-          : nothing
-      }
     `;
   }
 

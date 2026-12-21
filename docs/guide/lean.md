@@ -56,7 +56,7 @@ If the check fails, the answer says the work is not finished and includes the me
 | `lean_diagnostics` | Checks a file and reports errors and warnings                           |
 | `lean_inspect`     | Shows the goal, expected type, or documentation at a position           |
 | `lean_loogle`      | Searches Mathlib through [Loogle](https://loogle.lean-lang.org/)        |
-| `lean_file`        | Reloads a file after an edit; it does not report errors                 |
+| `lean_file`        | Reloads a file after one it imports has changed                         |
 | `lean_project`     | Builds, cleans, fetches the Mathlib cache, restarts or stops the server |
 
 ## Troubleshooting
@@ -65,6 +65,6 @@ If the check fails, the answer says the work is not finished and includes the me
 - **"No Lean project found":** neither the file's folder nor any folder above it has a `lakefile.lean` or `lakefile.toml`.
 - **"No Lean project session active":** `lean_project` needs a running server. Ask the assistant to check a file first.
 - **"Lean has not finished elaborating":** the result is partial. Ask again; if it stays slow, fetch the Mathlib cache and run `lake build`.
-- **Errors look out of date:** ask the assistant to reload the file and check it again.
+- **Errors look out of date:** if a file it imports has changed, ask the assistant to reload it and check again.
 
 **Next:** read [how agents built a 227,000-line Lean library](https://arxiv.org/abs/2607.07857).

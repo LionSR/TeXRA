@@ -104,8 +104,7 @@ import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 /**
  * The recovery tail every run/resume program below shares. A typed failure
  * from a host call and a throw from the imperative body alike reach
- * `recover` with the original value, which is exactly what the `try`/`catch`
- * around these bodies did before they became programs. Interruption is not
+ * `recover` with the original value. Interruption is not
  * taken in: a fiber the runtime is tearing down is not a run failure to
  * report, and the caller's own result still sees it.
  */

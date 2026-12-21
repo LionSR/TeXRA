@@ -47,28 +47,12 @@ import type { StoreConnection } from './storeConnection';
 
 const PROJECTORS = {
   listing: {
-    // v3: a `run.position` is listed by where it stands (`listingKeyOf`).
-    // v4: a row a catch-up cannot read is skipped, never listed.
-    // v5: requests are not rows, so a request an earlier build left open
-    // is listed no more.
-    // v6: a process run's exit is on its `run.end`, so an earlier build's
-    // `process.exit` row is listed no more.
-    // v7: index pending messages and report recipients by delivery id.
-    // v8: private reports need only the event index, like tool offers.
-    // v9: compact display bodies for launches and ends, including child replies.
-    // v10: index the latest plugin fact even if this process skips its value.
-    // v11: identify a sender by the run that submitted its message.
     version: 11,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
   },
   usage: {
-    // v2: the rows carry `TurnUsage`'s count names and no `elapsedTime`.
-    // v3: a model label's `run.description` is priced too.
-    // v4: a display read takes a model call's usage off its priced row.
-    // v5: index model activity and its charges by commit.
-    // v6: index a process turn's own charge for activation results too.
     version: 6,
     inputs: PRICED_ROW_TYPES,
   },
@@ -77,12 +61,6 @@ const PROJECTORS = {
     inputs: ['script.call', 'model.message'],
   },
   conversation: {
-    // v2: every numbered message has a role, including those omitted from previews.
-    // v3: a new activation closes calls left by an interrupted owner.
-    // v4: keep names and identifiers as JSON strings.
-    // v5: the cumulative message count before each block of commits.
-    // v6: a missing text link excludes its own row in every page.
-    // v7: distinguish provider reasoning from other messages omitted in previews.
     version: 7,
     inputs: CONVERSATION_TYPES,
   },
@@ -116,12 +94,11 @@ const inputVersions = Record.map(PROJECTORS, ({ inputs }) =>
 );
 
 /** One projection's checkpoint: its projector's version and the commit it
- *  read through. A name this build does not know (a later build's, or one
- *  an earlier build kept) is ignored. */
+ *  read through. A name this build does not know is ignored. */
 const ProjectionStateSchema = Schema.Struct({
   name: Schema.String,
   version: Schema.Int,
-  inputs: Schema.NullOr(Schema.String),
+  inputs: Schema.String,
   through: NonNegativeIntSchema,
 });
 
@@ -144,7 +121,7 @@ export function projectionUpkeep(
   const states = Effect.map(
     exec(
       `SELECT name, version, through_commit AS through, versions AS inputs
-       FROM projection_state LEFT JOIN projection_inputs USING (name)`,
+       FROM projection_state JOIN projection_inputs USING (name)`,
     ),
     (rows) =>
       new Map(

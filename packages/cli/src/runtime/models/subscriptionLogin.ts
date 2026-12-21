@@ -61,8 +61,7 @@ export function loginStartMessage(
 /**
  * The transport a sign-in runs on. A request that names one keeps it; `auto`
  * becomes a device code when the browser callback is likely unreachable:
- * remote shells, non-text output, non-TTY/headless/dumb terminals, or
- * `--no-input`.
+ * remote shells, non-text output, or non-TTY/headless/dumb terminals.
  */
 function resolveLoginTransport(
   context: CliContext,

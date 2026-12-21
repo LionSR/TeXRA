@@ -159,7 +159,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               workspaceRoot,
               '--output-format',
               'json',
-              '--no-input',
+              '--print',
             ]),
           );
 
@@ -187,7 +187,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         });
 
         const result = yield* Effect.promise(() =>
-          runCli(['clone', PROJECT_ID, '--cwd', workspaceRoot, '--no-input']),
+          runCli(['clone', PROJECT_ID, '--cwd', workspaceRoot, '--print']),
         );
 
         expect(result.exitCode).toBe(CliExitCode.AgentError);

@@ -30,7 +30,7 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   region, and never reprint root `<Static>` items unless the repaint starts from
   a known origin — dedupe by the entry's own stable id, not a stream-scoped key.
   The chat's one `Scrollback` record (`panes/staticTranscriptRing.ts`) prints
-  the session view's `settledRows` prefix in its own order and moves to a new
+  the session view's finished rows in its own order and moves to a new
   `origin` for anything that is not an append; `ChatScrollback.restart` is the one
   way to ask for a reprint (`/clear`, a terminal resume). Focused child streams are separate
   viewports that temporarily select the child as the `<Static>` scrollback
@@ -118,19 +118,9 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
 - **Headless output stays byte-identical.** The TUI runs only on an interactive TTY.
   `texra run`, `--print/-p`, and `--output-format json|ndjson` must stay
   byte-identical — never let Ink rendering, ANSI chrome, or spinners leak into
-  the piped / non-TTY path.
-
-## Not yet built — adopt when touched
-
-Animations should share one Clock (single timer, idle when unsubscribed,
-offscreen rows unsubscribe via a ref-only check) instead of per-component
-intervals; raw mode should be reference-counted (enable on 0→1, disable on 0,
-snapshot/restore across Ctrl-Z) instead of toggled directly; the resize
-clear+reprint should wrap in DEC 2026 sync-output (BSU/ESU, gated on a
-DECRQM 2026 probe added to `state/terminalCapabilities.ts`) if a blank flash
-is ever observed; prefer a
-`/dev/tty` fallback over refusing the TUI when stdin is piped but a real
-terminal is present, and handle EPIPE globally.
+  the piped / non-TTY path. The `json` result is read by the
+  `texra-ai/texra-action` repository: renaming a field there breaks CI reviews without an
+  error, so change both.
 
 ## CLI design (clig.dev)
 

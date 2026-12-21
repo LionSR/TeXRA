@@ -78,8 +78,6 @@ interface InstallRecord {
   readonly scoop?: string;
   /** The TeX package on Windows, through MiKTeX Console or `tlmgr`. */
   readonly tex?: string;
-  /** A Cargo crate, on every platform. */
-  readonly cargo?: string;
   /** A download page, per platform. */
   readonly url?: Partial<Record<OsPlatform, string>>;
   readonly notes?: Partial<Record<OsPlatform, string>>;
@@ -635,9 +633,6 @@ export function installAdvice(
         `${name} with MiKTeX: open MiKTeX Console → Packages → search "${record.tex}" → Install\n` +
           `With TeX Live: tlmgr install ${record.tex}`,
       );
-    }
-    if (record.cargo) {
-      sections.push(`Or ${name} via Cargo:\n  cargo install ${record.cargo}`);
     }
     const url = record.url?.[platform];
     if (url) sections.push(`Or download ${name}:\n  ${url}`);

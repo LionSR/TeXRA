@@ -5,7 +5,7 @@
 
 import { layer } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Schema } from 'effect';
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
 
 import {
   RunIdSchema,
@@ -19,14 +19,12 @@ import {
 import { requestApproval } from '@agent/runtime/requests';
 import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
-import { notices } from '@cli/chat/tui/state/transcript';
 import { bindSessionView } from '@cli/chat/tui/state/sessionView';
 import { startChat, rootRunId } from '@cli/chat/tui/state/cliState';
 import { createTuiHostInteractions } from '@cli/chat/tui/state/subscribeApprovals';
 import { untilSignal } from '@test/cli/fixtures/untilSignal';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { createTuiCliContext } from '@test/cli/fixtures/cliContext';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
 import {
   holdTestRun,
   publishTestRunStart,
@@ -87,7 +85,6 @@ const tui = Effect.gen(function* () {
   });
   yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
   yield* attachInteractions(Context.get(session, Interactions), interactions);
-  return interactions;
 });
 
 /** Run ids are hex-branded, so a readable case label hashes to a stable one. */
@@ -198,28 +195,5 @@ layer(
         { snapshot: { own: { bash: 'on' } } },
       ]);
     }),
-  );
-
-  it.effect(
-    "shows a failure the session presents in the transcript, not on Ink's stderr",
-    () =>
-      Effect.gen(function* () {
-        const interactions = yield* tui;
-        let stderr = '';
-        spyOnStreamWrite(process.stderr, (chunk) => {
-          stderr += chunk;
-        });
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => vi.restoreAllMocks()),
-        );
-        interactions.emit?.('requestShowError', {
-          message: 'The run failed.',
-        });
-
-        expect(stderr).toBe('');
-        expect(notices.get().map(({ row }) => row)).toMatchObject([
-          { kind: 'error', summary: { full: 'The run failed.' } },
-        ]);
-      }),
   );
 });

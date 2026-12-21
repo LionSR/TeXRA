@@ -27,8 +27,8 @@ import type { TurnProtocolSchema } from '../protocol.js';
 
 /**
  * OpenAI's own endpoint. Named because a route that lands on it is the one
- * the Responses WebSocket transport is known to serve: a per-model or
- * dashboard endpoint may not speak it at all.
+ * the Responses WebSocket transport is known to serve: a
+ * user's own endpoint may not speak it at all.
  */
 export const OPENAI_DEFAULT_ENDPOINT = 'https://api.openai.com/v1';
 
@@ -133,8 +133,6 @@ const MANIFEST = [
     kind: 'backend',
     turnProtocol: 'openai-responses',
     keyPatterns: SK_KEYS,
-    // Kimi Code models never reach this: their coding baseUrl wins as the
-    // per-model override.
     baseUrl: {
       china: 'https://api.moonshot.cn/v1',
       international: 'https://api.moonshot.ai/v1',

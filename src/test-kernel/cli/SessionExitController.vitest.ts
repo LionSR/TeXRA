@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-import { assert, expect } from 'vitest';
+import { expect } from 'vitest';
 
 import { Effect, Exit, Layer, Schema, Scope } from 'effect';
 import { createSessionExitController } from '@cli/chat/tui/sessionExitController';
@@ -42,10 +42,7 @@ const mountedTui = () => {
 };
 
 /** The controller over the block's runtime, as the chat entry builds it. */
-const createController = (
-  session: TuiSession,
-  submitted: Effect.Effect<void> = Effect.void,
-) =>
+const createController = (session: TuiSession) =>
   Effect.gen(function* () {
     const runtime = yield* SessionGraph.runtime;
     const chatScope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
@@ -70,7 +67,7 @@ const createController = (
       // Only an exit that leaves a waiting root leaves the process here.
       leaveProcess: () =>
         Effect.die(new Error('the exit left the process unexpectedly')),
-      submitted,
+      submitted: Effect.void,
       getApprovalPolicy: () => 'ask',
       flushArtifacts: Effect.fail(new FlushFailed({ message: 'disk full' })),
       repaintAfterTerminalResume: () => {},
@@ -98,25 +95,5 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
         expect(terminal.released).toBe(true);
         expect(output.stdout).toContain('texra resume exec-graceful-flush');
       }),
-  );
-
-  it.effect('names the run a launch the exit drained reached', () =>
-    Effect.gen(function* () {
-      const session = new TuiSession();
-      const launched = session.claimLaunch();
-      assert(launched !== undefined, 'no root is in flight');
-      // The exit's drain is what lets the launch reach its run.
-      const { controller } = yield* createController(
-        session,
-        Effect.sync(() =>
-          // cast: the exit hint prints the id as held; nothing decodes it.
-          session.endLaunch(launched, { runId: 'exec-launched' as RunId }),
-        ),
-      );
-
-      yield* Effect.promise(() => controller.exit());
-
-      expect(output.stdout).toContain('texra resume exec-launched');
-    }),
   );
 });

@@ -1,7 +1,7 @@
 import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
-import { MODELS } from '@texra-ai/llm';
+import { MODEL_CONFIGS } from '@texra-ai/llm';
 
 import { modelOptionsFor, type ModelVerdict } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
@@ -61,9 +61,8 @@ function reportModelPlatformFailure(cause: unknown): number {
  * Output projection for JSON/NDJSON: the model id is addressable under the
  * same key (`.id`) as every other CLI resource (`agents`, `history`).
  *
- * The record is the whole of `ModelOptionData`, so it follows that schema: at
- * 1.0 the fanned-out `availabilityLabel`, `requiresKey` and `disabled` keys are
- * gone and `availability` (the machine-readable kind) is what a consumer reads;
+ * The record is the whole of `ModelOptionData`, so it follows that schema:
+ * `availability` (the machine-readable kind) is what a consumer reads;
  * the human label for a kind is `modelAvailabilityLabel`.
  */
 function cliModelRecord<M extends AgentModelOption>(
@@ -111,7 +110,7 @@ const listModels = Effect.fn('listModels')(function* (
   }
   const models = yield* loadModelOptions(
     services.roots,
-    includeUnavailable ? MODELS : undefined,
+    includeUnavailable ? Object.keys(MODEL_CONFIGS) : undefined,
   );
 
   const listedModels = includeUnavailable
@@ -260,7 +259,6 @@ const listEnabledModels = Effect.fn('listEnabledModels')(function* () {
     label: row.label,
     provider: row.provider,
     enabled: row.enabled,
-    deprecated: row.deprecated,
   }));
   yield* emitPagedCliResult({
     json: { enabled, catalog },

@@ -50,7 +50,7 @@ const publishRun = (
       aggregateId,
       config: Schema.decodeUnknownSync(AgentConfigSchema)({
         label: agent,
-        model: 'deepseek/deepseek-v4-flash',
+        model: 'deepseek/deepseek-flash',
         inputFiles: ['paper.tex'],
         contextFiles: [],
         mediaFiles: [],

@@ -95,7 +95,7 @@ return judge.response;
 <div class="sheet pad"><ContextFigure /></div>
 </FeatureCard>
 
-<FeatureCard flip title="Built on Effect." text="Run agents side by side, set a deadline and handle each failure by name. The compiler checks all of it." link="https://effect.website" more="What Effect is" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<FeatureCard flip title="Built on Effect." text="Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed." link="https://effect.website" more="What Effect is" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
 <div class="sheet">
 
 ```ts
@@ -104,8 +104,10 @@ const answers = Effect.forEach(questions, ask, {
   concurrency: 8,
 }).pipe(
   Effect.timeout('1 hour'),
-  // The model is unknown, or has no key.
-  Effect.catchTag('LaunchRefused', (error) => Effect.logError(error.message)),
+  Effect.catchTag('LaunchRefused', (error) =>
+    // The model is unknown, or has no key.
+    Effect.logError(error.message),
+  ),
 );
 ```
 

@@ -118,7 +118,7 @@ Other commands: `texra clone <project>` copies an Overleaf project ([Writing](./
 
 ## Scripting
 
-Results go to stdout, and progress goes to stderr. Add `--quiet` to hide progress. Outside a chat, add `--no-input` so that a command never waits for you.
+Results go to stdout, and progress goes to stderr. Add `--quiet` to hide progress.
 
 `--output-format` selects the format:
 

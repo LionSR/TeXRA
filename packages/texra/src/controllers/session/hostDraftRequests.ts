@@ -185,7 +185,7 @@ export class HostDraftRequests {
     // local to the take, out of the state shared by windows.
     const credential = yield* ownKeyCredential(
       roots,
-      MODEL_CONFIGS['openai/gpt-4o-2024-11-20'],
+      MODEL_CONFIGS['openai/gpt-6.2-sol'],
     ).pipe(
       Effect.mapError((error) =>
         error.missingApiKey
