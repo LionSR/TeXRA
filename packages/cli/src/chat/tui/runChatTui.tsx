@@ -356,13 +356,14 @@ export async function runChat(
       ).pipe(Effect.ensuring(Effect.sync(() => serviceOutage.set(null)))),
     );
   // A write to the project's approval policy in this process (`/config`, a
-  // settings view) is said in the transcript.
+  // settings view) is said in the transcript, under a header that names it.
   chat.fork(
     Stream.runForEach(appSignalStream('approvalPolicyChanged'), () =>
       Settings.get(services.roots, APPROVAL_POLICY_SETTING).pipe(
-        Effect.map((policy) =>
-          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy)),
-        ),
+        Effect.map((policy) => {
+          restartScrollback();
+          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy));
+        }),
         // The value is written: a failed read only leaves the line unsaid.
         Effect.ignore({
           log: 'Warn',
