@@ -116,12 +116,6 @@ and added the PATH spelling item.
     shows an editor that is already visible in its own column, where the
     copy opens in the active one, and its failure reads differently; both
     want a yes first.
-14. **`defaultNodeStorageRoot`**
-    (`packages/texra/src/platform/defaults/nodeStorage.ts`) calls
-    `os.homedir()` bare, the last caller outside `readHomeDirectory`
-    (`packages/harness/src/utils/system/platformPaths.ts`), and
-    `os.homedir()` can throw. What the storage root is where no home
-    resolves is a product decision.
 15. **xterm's font size is read two ways.** The desktop terminal pane
     (`packages/desktop/src/renderer/terminalPane.ts`) reads the body's
     computed size, fallback 14; the progress view's terminal output
