@@ -416,6 +416,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       inputFiles: [],
       contextFiles: [],
       mediaFiles: [],
+      skills: [],
       instruction:
         'Help me set up TeXRA. Probe the environment and check model access. Ask before installing missing dependencies or changing settings. Verify each change, then help me start a first task in my chosen project.',
     }).pipe(

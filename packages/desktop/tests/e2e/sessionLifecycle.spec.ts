@@ -136,6 +136,7 @@ async function writeCanonicalRunFixtures(
               inputFiles: [],
               contextFiles: [],
               mediaFiles: [],
+              skills: [],
             },
           },
           {
@@ -216,6 +217,7 @@ async function writeCanonicalRunFixtures(
               inputFiles: [],
               contextFiles: [],
               mediaFiles: [],
+              skills: [],
             },
           },
         ]);
