@@ -34,8 +34,9 @@ return await Promise.all(
 );
 ```
 
-Results stay in the script, and only what it returns or logs enters the model's
-context. Each agent can run on a different model and write scripts of its own.
+<ContextFigure />
+
+Each agent can run on a different model and write scripts of its own.
 
 ## It can study its own work
 
@@ -51,13 +52,17 @@ return await tools.executions({
 
 It can also shorten its own context, and save a script as a program for later runs.
 
+## Resume it or branch it
+
+<RunFigure />
+
+[The durable protocol](/api/durable-protocol) says exactly what is kept.
+
 ## You own the rest
 
 - **Plugins.** Files, shell, web, memory and goals are plugins. Swap them, or
   [write your own](/api/plugins-and-codemode).
 - **Models.** Use any model that [`@texra-ai/llm`](/api/model-layer) reaches.
-- **Durable runs.** Steps are saved as they happen. [Resume after a crash](/api/durable-protocol),
-  or fork any finished turn.
 - **Live views.** A browser can [read the session](/api/views-and-transcripts) as it
   runs.
 

@@ -6,6 +6,12 @@ titleTemplate: false
 
 <LandingHero />
 
+<section>
+  <h2>Recursive collective intelligence</h2>
+  <p>Agents split a problem, split it again, and <a href="/guide/agents#goals">check what comes back</a>.</p>
+  <CollectiveFigure />
+</section>
+
 <section class="script">
 <div>
 
@@ -37,12 +43,6 @@ const repair = await self(`Repair the proof:\n${gaps}`);
 return repair.response;
 ```
 
-</section>
-
-<section class="points">
-  <div><h3>Checked</h3><p>When an agent claims <a href="/guide/agents#goals">a goal</a> is met, another one checks every requirement.</p></div>
-  <div><h3>Cumulative</h3><p>Notes and <a href="/guide/customizing#your-own-programs">programs</a> from one task are there for the next.</p></div>
-  <div><h3>On the record</h3><p>Every task is saved. Resume it, inspect it, or fork it.</p></div>
 </section>
 
 <section>
@@ -89,16 +89,6 @@ return repair.response;
 .VPHome .script p + p {
   margin-top: 1rem;
 }
-.VPHome .points {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
-}
-.VPHome .points h3 {
-  margin: 0 0 0.4rem;
-  font-size: 1.05rem;
-  font-weight: 650;
-}
 .VPHome .work-list {
   margin: 0 0 1.25rem;
   padding: 0;
@@ -116,8 +106,7 @@ return repair.response;
   color: var(--vp-c-text-2);
 }
 @media (max-width: 768px) {
-  .VPHome .script,
-  .VPHome .points {
+  .VPHome .script {
     grid-template-columns: minmax(0, 1fr);
   }
   .VPHome .work-list li {

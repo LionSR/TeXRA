@@ -9,8 +9,12 @@ import { loadLatestDesktopRelease } from '../downloads.js';
 import '@awesome.me/webawesome/dist/styles/themes/default.css';
 import './custom.css';
 import './mockup.css';
+import './figures.css';
 
+import CollectiveFigure from '../components/CollectiveFigure.vue';
+import ContextFigure from '../components/ContextFigure.vue';
 import LandingHero from '../components/LandingHero.vue';
+import RunFigure from '../components/RunFigure.vue';
 import TaskHero from '../components/TaskHero.vue';
 
 let waRegistered = false;
@@ -53,7 +57,10 @@ export default {
     // Note: `isCustomElement: tag => tag.startsWith('wa-')` is configured
     // at build time in `docs/.vitepress/config.js` under
     // `vite.vue.template.compilerOptions` so SSR also recognises wa-* tags.
+    app.component('CollectiveFigure', CollectiveFigure);
+    app.component('ContextFigure', ContextFigure);
     app.component('LandingHero', LandingHero);
+    app.component('RunFigure', RunFigure);
     app.component('TaskHero', TaskHero);
 
     // Side-effects (client only): load WA components + register the texra icon
