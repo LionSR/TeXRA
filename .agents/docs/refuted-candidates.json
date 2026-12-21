@@ -5819,6 +5819,786 @@
           "signature": "'needs-sign-in': ({ model, source }) => `Sign in to your subscription for ${providerDisplayName(source)} models to use \"${model}\".`"
         }
       ]
+    },
+    {
+      "id": "LAYER-extension-secrets-folder-from-secrets-directory",
+      "candidate": "the extension's API-key quick pick naming the secrets folder through secretsDirectory instead of its own `~/.texra/secrets`",
+      "why": "The text is the quick pick's prompt copy, not a path anything opens: every host's storage root is `~/.texra` (defaultNodeStorageRoot joins the home with `.texra` at each call, with no override), so the two name the same folder. Reading secretsDirectory would print the absolute home path in the prompt for no change in where a key is stored.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/extension/src/commands/api/apiKeyCommands.ts",
+          "symbol": "setApiKey",
+          "signature": "'Keys stay on this machine, in an owner-only folder (~/.texra/secrets).'"
+        },
+        {
+          "file": "packages/harness/src/platform/defaults/fileSecrets.ts",
+          "symbol": "secretsDirectory",
+          "signature": "export function secretsDirectory(storageRoot: string): string {…}"
+        }
+      ],
+      "reopenWhen": "the storage root becomes configurable per host."
+    },
+    {
+      "id": "LAYER-resources-cache-read-price-from-llm",
+      "candidate": "the resources tool reading a cached-input rate from llm instead of multiplying `inputPrice * cacheDiscountFactor` itself (pricesOf)",
+      "why": "llm already exports the rates (`requestRates`, llm-zoo's, through `@texra-ai/llm`); the cache-read rate is one product of two of its fields, which turnCost computes inline the same way. An llm export of listed rates for this one reader adds a public symbol to save one multiplication.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/ResourcesTool.ts",
+          "symbol": "pricesOf",
+          "signature": "const pricesOf = ({ inputPrice, outputPrice, cacheDiscountFactor, }: ReturnType<typeof requestRates>) => …;"
+        }
+      ],
+      "reopenWhen": "a second reader outside llm needs listed per-class rates."
+    },
+    {
+      "id": "LAYER-child-delivery-worded-in-projection",
+      "candidate": "carrying a child's typed delivery in the consumed user row and wording it in the transcript projection, in place of logFollowUps storing followUpDisplay text",
+      "why": "One function (followUpDisplay) words both the queued view and the consumed row, so the two cannot drift. The typed delivery already lives in the follow-up row the inbox wrote; copying it into the user row would store the child's whole response a second time, and an older build reading a row with the facts and no text would show an empty message, which needs a log-row version step.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/trace/traceLogs.ts",
+          "symbol": "logFollowUps",
+          "signature": "export const logFollowUps = ( logger: AgentTrace, followUps: readonly QueuedFollowUp[], kinds: readonly (readonly MediaAttachmentKind[])[] = [], ): void => …;"
+        },
+        {
+          "file": "packages/harness/src/shared/subagentFollowup.ts",
+          "symbol": "followUpDisplay",
+          "signature": "export function followUpDisplay(content: FollowUpContent): string {…}"
+        }
+      ],
+      "reopenWhen": "a surface needs a consumed delivery's facts beyond its summary (a link to the child run, its usage)."
+    },
+    {
+      "id": "LAYER-plugin-trust-review-as-data",
+      "candidate": "a plugin trust request carrying the plugin's facts (servers, programs, hooks, native entry) as data for each surface to word, in place of reviewLines' prose",
+      "why": "The model (plugin_manager), the settings view and the terminal all show the same lines and none branches on a fact, so one harness wording is one owner. Facts as data would need a formatter every surface calls, the same text one layer up, and three renderers kept in step instead of one.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginTrust.ts",
+          "symbol": "reviewLines",
+          "signature": "const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* ( record: InstalledPlugin, plugin: ResolvedPlugin, runs: PluginRuns, ) {…});"
+        }
+      ],
+      "reopenWhen": "a surface must show or act on one of the facts differently from the others."
+    },
+    {
+      "id": "LAYER-settings-controller-notices-to-copy",
+      "candidate": "moving the settings controller's inline LaTeX, editor and extension notices into ui/copy",
+      "why": "Each notice has one reader, the controller that raises it; moving them adds exports and removes no second wording.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/settingsToolCommands.ts",
+          "symbol": "settingsToolCommands",
+          "signature": "export function settingsToolCommands(ports: { readonly roots: PluginPageRoots; readonly bindings: SettingsHostBindings; readonly present: Pick< SettingsPresentation, 'changed' | 'notice' | 'reported' >; }) {…}"
+        }
+      ],
+      "reopenWhen": "a second surface words one of these notices."
+    },
+    {
+      "id": "LAYER-agent-cli-model-predicates-to-app",
+      "candidate": "moving isCodexModel and isClaudeCodeModel from llm into the app's agent-CLI tools, their only readers outside llm",
+      "why": "The Codex predicate rests on llm's private codexSubscriptionOf, so the move exports that instead: one public name for one public name.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/models/modelRoute.ts",
+          "symbol": "isCodexModel",
+          "signature": "export function isCodexModel(config: ModelConfig): boolean {…}"
+        },
+        {
+          "file": "packages/llm/src/models/modelRoute.ts",
+          "symbol": "isClaudeCodeModel",
+          "signature": "export function isClaudeCodeModel(config: ModelConfig): boolean {…}"
+        }
+      ],
+      "reopenWhen": "codexSubscriptionOf gains a reader of its own outside llm."
+    },
+    {
+      "id": "LAYER-one-image-dimension-reader",
+      "candidate": "one shared image-size reader for isOversizedImage (attachments) and getImageDimensions (media conversion)",
+      "why": "Both call image-size, with opposite policies on unreadable bytes: the attachment check treats them as not oversized, the conversion fails. A shared reader would take both policies as a parameter and save nothing.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/attachments.ts",
+          "symbol": "isOversizedImage",
+          "signature": "function isOversizedImage(bytes: Uint8Array, limit: number): boolean {…}"
+        },
+        {
+          "file": "packages/harness/src/utils/files/mediaConversion.ts",
+          "symbol": "getImageDimensions",
+          "signature": "const getImageDimensions = (bytes: Uint8Array) => …;"
+        }
+      ],
+      "reopenWhen": "the two policies on unreadable bytes become one."
+    },
+    {
+      "id": "LAYER-home-redaction-wrapper",
+      "candidate": "a shared 'redact with this machine's home' wrapper over redactDiagnostics for the doctor report and the desktop log",
+      "why": "Two callers, and they differ: the desktop normalizes the home path first and the doctor does not. redactDiagnostics takes the paths because it runs in browser bundles and cannot read the home itself; a Node-side wrapper would be an export for two sites.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/redaction.ts",
+          "symbol": "redactDiagnostics",
+          "signature": "export function redactDiagnostics( text: string, paths: { readonly home: string | undefined; readonly workspace: string | undefined; }, ): string {…}"
+        }
+      ],
+      "reopenWhen": "a third host redacts diagnostics with the home directory."
+    },
+    {
+      "id": "LAYER-first-party-responses-fields-record",
+      "candidate": "a fields record per row for the openai, xai and meta rows of RESPONSES_ROUTES, as vendorRoute takes, in place of firstPartyResponses asking config.provider",
+      "why": "Three of the record's five columns would be one fact (OpenAI's own endpoint), so the record restates the branch as data; the function keeps one reading of each fact.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/responsesConfiguration.ts",
+          "symbol": "firstPartyResponses",
+          "signature": "function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {…}"
+        }
+      ],
+      "reopenWhen": "a fourth provider binds the first-party route."
+    },
+    {
+      "id": "LAYER-image-processor-version-from-harness",
+      "candidate": "the app's dependency banner reading the harness's IMAGE_TOOL_COMMANDS for GraphicsMagick's version arguments, instead of its gm row stating them",
+      "why": "The harness cannot read the app's toolchain table, and the app's row also carries the install hints and labels, so the table would still name the tool; the shared fact is two words of arguments. Asking the harness which processor it found would change what the banner probes (a project's environment) for no second reader.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/files/mediaConversion.ts",
+          "symbol": "IMAGE_TOOL_COMMANDS",
+          "signature": "const IMAGE_TOOL_COMMANDS = {…}"
+        }
+      ],
+      "reopenWhen": "the harness exports its image processor detection for another reason."
+    },
+    {
+      "id": "OPTIONS-tool-use-turns-in-the-foreground",
+      "candidate": "sending a tool-use turn in the foreground on a background-capable route, by carrying `background` on the protocol model only when the bind asked for it",
+      "why": "backgroundCapable is the one answer to whether a turn runs in the background, and the write points rest on it: an accepted background operation's row lets a resume observe the operation after a restart instead of sending the billed turn again, which a tool-use turn needs as much as a text one. The bind's `background` option only gives up the WebSocket, as its comment says.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/turn.ts",
+          "symbol": "backgroundCapable",
+          "signature": "export function backgroundCapable(configuration: ModelConfiguration): boolean {…}"
+        }
+      ],
+      "reopenWhen": "a route bills or limits background work differently from a streamed turn."
+    },
+    {
+      "id": "CLI-run-children-record-live-only",
+      "candidate": "the headless run.children record and projectRuns' `live` field reading isLive instead of the runs this process holds",
+      "why": "They answer different questions on purpose: the record lists each held child with its position (a machine reader sees `waiting` for one idle between turns), and projectRuns' `live` keeps every held run past the listing's limit; the status line counts working children with isLive. Dropping idle held children from the record would hide a child that still takes messages.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/headless/sessionProgressSubscription.ts",
+          "symbol": "childRow",
+          "signature": "function childRow(child: RunView) {…}"
+        },
+        {
+          "file": "packages/harness/src/controllers/session/projectRuns.ts",
+          "symbol": "projectRuns",
+          "signature": "const live = run.holder === 'here';"
+        }
+      ],
+      "reopenWhen": "a machine reader of the record needs only working children."
+    },
+    {
+      "id": "SURFACE-request-targets-through-command-from-view",
+      "candidate": "the terminal's root stop and follow-up and the web follow-up binding their run target through commandFromView",
+      "why": "Each builds `target` from the run it reads in the same synchronous step, so the binding cannot miss; commandFromView exists for a stop or delete built from a selection the person made earlier, whose run may be gone by the time it is sent. A root stop with no held root is Ctrl-C with nothing running, and a follow-up to a gone run is a Send the composer already disables.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/session/surface.ts",
+          "symbol": "commandFromView",
+          "signature": "export function commandFromView( view: SessionView, command: SurfaceCommand, ): RuntimeCommand | Rejected {…}"
+        }
+      ],
+      "reopenWhen": "one of these requests is built from a selection read earlier than its send."
+    },
+    {
+      "id": "INFLIGHT-desktop-pty-scoped-fibers",
+      "candidate": "a scoped fiber per desktop terminal in place of the handle's child, disposed and heldInput fields and the session map",
+      "why": "disposeAll and the renderer's requests reach the host from Electron's synchronous callbacks, so a fiber per terminal needs a runtime bridged into those callbacks, the pattern the rewrite would remove. The handle is one closure's state with one owner, its states documented, and no suite drives the node-pty paths to check a rewrite.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopPtyHost.ts",
+          "symbol": "createDesktopPtyHost",
+          "signature": "export function createDesktopPtyHost( options: DesktopPtyHostOptions, ): DesktopPtyHost {…}"
+        }
+      ],
+      "reopenWhen": "an end-to-end suite drives the desktop terminal, or its callers become Effects."
+    },
+    {
+      "id": "INFLIGHT-skill-list-compare-and-set",
+      "candidate": "a compare-and-set in the harness's Settings so a skill switch's read-modify-write holds across processes, not only within one (setSkillEnabled's lane)",
+      "why": "The config port writes a key with no version to compare, so the change is a new port method with an implementation per store, for a race that needs two processes to switch a skill in the same read-write window. Within a process the lane already serializes the switches a surface issues at once.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/stateSettingWrite.ts",
+          "symbol": "setSkillEnabled",
+          "signature": "export function setSkillEnabled( row: SkillListRow, item: string, enabled: boolean, roots: SettingsStores & { readonly workspace: string | undefined }, ): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {…}"
+        }
+      ],
+      "reopenWhen": "a setting written from several processes at once shows a lost update in use."
+    },
+    {
+      "id": "LAYER-cli-fallback-notice-from-harness",
+      "candidate": "the terminal's model-fallback notice taken from the harness's wording (runModelDecision) instead of the sentence selectCliRunnableModel builds from chooseLaunchModel's rows",
+      "why": "Only the terminal has a notice to word, and its sentence adds its own status words and recovery.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/models/modelAccess.ts",
+          "symbol": "selectCliRunnableModel",
+          "signature": "export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')( function* ( candidates: readonly RunModelCandidate[], options: CliRunnableModelOptions, ) {…});"
+        },
+        {
+          "file": "packages/harness/src/model/runModelDecision.ts",
+          "symbol": "decideRunModel",
+          "signature": "export function decideRunModel( candidates: readonly RunModelCandidate[], isRunnable: (model: string) => boolean = () => true, ): RunModelDecision | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-picker-expensive-badge-from-route-cost",
+      "candidate": "the model picker's expensive badge read from the route's cost ($0 on a plan) instead of the published price",
+      "why": "The tooltip describes the model as published, and the fast-first order uses price as a stand-in for speed.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/model/modelPicker.ts",
+          "symbol": "EXPENSIVE_MODEL_HINT",
+          "signature": "export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-trace-frame-checks-readReplay-subscriptions",
+      "candidate": "the trace viewer's existence check (traceFrame) checking the subscriptions readReplay checks",
+      "why": "Same result while the shell subscribes only to the trace's own run.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/trace-viewer/src/traceFrames.ts",
+          "symbol": "traceFrame",
+          "signature": "export function traceFrame( trace: TraceDocument, subscribe: SessionSubscription, cut: number | null = null, ): readonly SessionViewInput[] {…}"
+        }
+      ],
+      "reopenWhen": "the trace viewer shell subscribes to runs other than the trace's own."
+    },
+    {
+      "id": "LAYER-one-model-selection-writer",
+      "candidate": "one writer of a model selection string for the effort form and the picker rows",
+      "why": "llm-zoo's formatter takes a model reference and the picker's rows carry a plain string, so each site would need a cast or a second lookup. Tried and reverted.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/forms/EffortListForm.tsx",
+          "symbol": "EffortListForm",
+          "signature": "export function EffortListForm(props: EffortListFormProps): React.JSX.Element {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-task-attach-off-chat-layout",
+      "candidate": "texra tasks attach printing without importing the chat's transcript layout from chat/tui/panes",
+      "why": "Printing the chat's rows is the point of the command.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/headless/taskAttach.ts",
+          "symbol": "attachTask",
+          "signature": "export const attachTask = Effect.fn('attachTask')(function* ( client: ServiceClient, task: ProjectRun, output: TaskAttachOutput, ): Effect.fn.Return<RunOutcome | null, ServiceUnavailable> {…});"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-history-query-shared-text-read",
+      "candidate": "HistoryQuery joining a stored response's text through the shared turn-result text read",
+      "why": "It reads the stored turn, whose type is wider than the turn result the shared text read takes.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/historyQuery/HistoryQuery.ts",
+          "symbol": "HistoryQuery",
+          "signature": "export class HistoryQuery extends Context.Service< HistoryQuery, { readonly query: ( sql: string, params: readonly HistoryCell[], ) => Effect.Effect< HistoryPage, HistoryQueryRefused | HistoryQueryFailed | DatabaseReadFailed >; } >()('@texra-ai/world …"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-login-shell-from-SHELL-first",
+      "candidate": "the login-shell environment read taking SHELL before the passwd entry's shell",
+      "why": "The service and a Dock-started window must read the same environment however each was started.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/platform/defaults/loginShellEnvironment.ts",
+          "symbol": "loginShellEnvironment",
+          "signature": "function loginShellEnvironment(): Effect.Effect< Readonly<Record<string, string>>, LoginShellUnread, ChildProcessSpawner > {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-quota-window-past-reset-one-rule",
+      "candidate": "the terminal's status bar dropping a quota window past its reset, as the web meters do",
+      "why": "The web meters tick and drop it; the status bar reads the snapshot again on a timer and holds no clock. Each surface's own.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/PlanUsageMeters.ts",
+          "symbol": "PlanUsageMeters",
+          "signature": "export class PlanUsageMeters extends TexraElement {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-sweep-stale-files-to-harness",
+      "candidate": "moving sweepStaleFiles out of the app",
+      "why": "It has only app readers.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/utils/files/pastedImageUtils.ts",
+          "symbol": "sweepStaleFiles",
+          "signature": "export const sweepStaleFiles = Effect.fn('sweepStaleFiles')(function* ( fs: FileSystem.FileSystem, directory: string, ) {…});"
+        }
+      ],
+      "reopenWhen": "a harness module needs the sweep."
+    },
+    {
+      "id": "LAYER-cli-skill-list-scope-words",
+      "candidate": "formatCliSkillList printing a source scope's display words instead of the raw scope",
+      "why": "It is a tab-separated machine listing and prints the raw scope on purpose.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/skills.ts",
+          "symbol": "formatCliSkillList",
+          "signature": "export function formatCliSkillList( skills: readonly SkillDisplayItem[], ): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-artifact-files-case-rule-shared",
+      "candidate": "a shared case-folding rule for artifact file names in place of artifactFiles lowering case on Windows and macOS itself",
+      "why": "It is the only reader of that rule.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/housekeeping/artifactFiles.ts",
+          "symbol": "auxFilesOf",
+          "signature": "export const auxFilesOf = Effect.fn('housekeeping.auxFilesOf')(function* ( sources: readonly string[], ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-child-budget-parallelism-injected",
+      "candidate": "reading the machine's parallelism outside childRunBudget and passing it in",
+      "why": "It is read at the one place the budget is sized.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/childRunBudget.ts",
+          "symbol": "ChildRunBudget",
+          "signature": "Num.clamp(os.availableParallelism(), {"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-desktop-terminal-env-strips-keys",
+      "candidate": "stripping the user's provider keys from the desktop terminal's environment",
+      "why": "It is the person's own shell.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopPtyHost.ts",
+          "symbol": "ptyEnvironment",
+          "signature": "function ptyEnvironment(): Effect.Effect<Record<string, string>> {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-hook-path-fallback",
+      "candidate": "dropping a plugin hook's `/usr/bin:/bin` PATH fallback where PATH is unset",
+      "why": "It is the hook's minimal environment by design, and the pin check rejects that case.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginHooks.ts",
+          "symbol": "runHookEnvironment",
+          "signature": "PATH: process.env.PATH ?? '/usr/bin:/bin',"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-run-end-usage-required",
+      "candidate": "making RunEnd.usage required, with the sum taken from the rows",
+      "why": "A process run would then report zero tokens where it reports none.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/runRecords.ts",
+          "symbol": "RunEndSchema",
+          "signature": "usage: Schema.optional(TokenUsageStatsSchema),"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-cli-clipboard-and-cwd-moves",
+      "candidate": "moving copyToClipboard (a node:child_process spawn) and shortenCwd (a home read on a render path) out of the TUI's components",
+      "why": "Each has one caller, so a move alone deletes nothing.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/commands/slashForms.tsx",
+          "symbol": "copyToClipboard",
+          "signature": "function copyToClipboard(text: string): void {…}"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/panes/StaticConversationTranscript.tsx",
+          "symbol": "shortenCwd",
+          "signature": "function shortenCwd(cwd: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-model-switch-on-rule-per-host",
+      "candidate": "one rule for switching on a model that cannot run yet, where the web settings page refuses it and the terminal allows it",
+      "why": "A product rule per host.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts",
+          "symbol": "ModelSelectionList",
+          "signature": "export class ModelSelectionList extends TexraSignalElement {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-default-run-label-decoding-default",
+      "candidate": "one owner of the default run label `'agent'` (sessionPrograms and AgentTool) as a decoding default on the config",
+      "why": "A decoding default would also change what a whitespace-only label stores.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/sessionPrograms.ts",
+          "symbol": "sessionPrograms",
+          "signature": "label: input.label ?? 'agent',"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/AgentTool.ts",
+          "symbol": "AgentTool",
+          "signature": "name: launch.label?.trim() || 'agent',"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-workspace-info-bash-constant",
+      "candidate": "a constant for the `bash` tool name in buildWorkspaceInfoBlock's `offered.includes('bash')`",
+      "why": "A constant for one reader adds an export and removes nothing.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/prompt/workspaceInfo.ts",
+          "symbol": "buildWorkspaceInfoBlock",
+          "signature": "} else if (wsPath && offered.includes('bash')) {"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-settings-appearance-from-snapshot",
+      "candidate": "the settings page showing its appearance section from the snapshot, as the vscode section is, instead of a desktop attribute",
+      "why": "The host test stays either way.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/SettingsApp.ts",
+          "symbol": "SettingsApp",
+          "signature": "(section !== 'appearance' || desktop),"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-latex-tab-path-lines-from-toolchain",
+      "candidate": "the LaTeX tab's pathLines read from the toolchain's needs",
+      "why": "It is not a copy: a toolchain need is one group (any supported compiler), and the tab shows one line per tool. Its installAdvice call is a pure read of one table, beside the controller's allowlist of install commands.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/tabs/LaTeXTab.ts",
+          "symbol": "DependencyInfo",
+          "signature": "readonly pathLines?: readonly (readonly ProbedLatexTool[])[];"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-key-status-icon-out-of-kit",
+      "candidate": "moving renderKeyStatusIcon, which names the provider-key status, out of the UI kit",
+      "why": "It serves two settings components; moving it needs a new module for ten lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/statusIcons.ts",
+          "symbol": "renderKeyStatusIcon",
+          "signature": "export function renderKeyStatusIcon( status: ProviderKeyStatus['status'], ): TemplateResult {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-task-files-to-cli",
+      "candidate": "moving taskFiles, read only by the terminal, into the CLI",
+      "why": "It needs glob in the CLI's dependencies.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/taskFiles.ts",
+          "symbol": "resolveTaskFiles",
+          "signature": "export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* ( sources: readonly TaskFileSource[], root: string, task: TaskKind, ): Effect.fn.Return< TaskFiles, TaskFilesFailure, Scope.Scope | FileSystem.FileSystem > {…});"
+        }
+      ],
+      "reopenWhen": "the CLI depends on glob for another reason."
+    },
+    {
+      "id": "LAYER-editor-host-into-hosts",
+      "candidate": "moving tools/editorHost.ts, the plugins' declared editor port, into hosts/",
+      "why": "In hosts/ it would make that directory import tools/.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/editorHost.ts",
+          "symbol": "DiagnosticsReadFailed",
+          "signature": "export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()( 'DiagnosticsReadFailed', { message: Schema.String, cause: Schema.optional(Schema.Defect()), }, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-desktop-rail-seen-set-from-attention",
+      "candidate": "the desktop rail's seen-set replaced by the view's attention read",
+      "why": "It tracks requests that are off screen, which the view's attention read does not know.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/projectRail.ts",
+          "symbol": "createProjectRail",
+          "signature": "export function createProjectRail(deps: { shell(): Shell; sessions: ReturnType<typeof createSessionSurfaces>; workbenches: ReadonlyMap<string, ReturnType<typeof createProjectWorkbench>>; }) {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-one-leftover-run-sweep",
+      "candidate": "one sweep for sweepLeftoverRuns and endLeftoverChildren",
+      "why": "They do different jobs at different times: one deletes ended shells at session open, the other finishes a resuming parent's children.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/sweepLeftoverRuns.ts",
+          "symbol": "sweepLeftoverRuns",
+          "signature": "export const sweepLeftoverRuns = Effect.gen(function* () {"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/leftoverChildren.ts",
+          "symbol": "endLeftoverChildren",
+          "signature": "export const endLeftoverChildren = Effect.fn('endLeftoverChildren')("
+        }
+      ]
+    },
+    {
+      "id": "LAYER-root-waiting-from-view-reads",
+      "candidate": "rootWaiting and canStopRootRun read from the view's live, working or idle reads",
+      "why": "They match none of them: Ctrl-C's rule counts a `ready` root and not one waiting on its own request.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/state/sessionRunState.ts",
+          "symbol": "rootWaiting",
+          "signature": "const rootWaiting = (): boolean => {"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/state/sessionRunState.ts",
+          "symbol": "canStopRootRun",
+          "signature": "export const canStopRootRun = computed((): boolean => {"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-file-dialog-titles-from-launcher-copy",
+      "candidate": "the launcher file dialog's titles read from the launcher's button copy",
+      "why": "They are not the button labels, and reading them from the copy table needs a lookup that can miss.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/launcherFilePicker.ts",
+          "symbol": "TITLE_BY_FILE_TYPE",
+          "signature": "const TITLE_BY_FILE_TYPE: Record<DocumentFileType, string> = {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-run-state-updaters-out-of-shared",
+      "candidate": "moving the run-state updaters (turnRowHandlers and its siblings) out of shared/session, as only agent/, tools/ and controllers/ read them",
+      "why": "packages/harness/AGENTS.md places the row model there on purpose.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/turnRowHandlers.ts",
+          "symbol": "pendingResponseOf",
+          "signature": "function pendingResponseOf( p: Extract<ModelMessagePayload, { kind: 'response' | 'handed-down' }>, ): PendingResponse {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-llm-hash-domains-unprefixed",
+      "candidate": "renaming llm's texra-prefixed hash domains",
+      "why": "They are persisted names; renaming them is a format change.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "GOOGLE_PREFIX_DOMAIN",
+          "signature": "const GOOGLE_PREFIX_DOMAIN = 'texra-google-interactions-prefix-v1';"
+        },
+        {
+          "file": "packages/llm/src/api/openaiResponsesLower.ts",
+          "symbol": "RESPONSES_PREFIX_DOMAIN",
+          "signature": "const RESPONSES_PREFIX_DOMAIN = 'texra-openai-responses-prefix-v1';"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-history-delete-active-line-shared",
+      "candidate": "texra history delete wording its 'is active' line from the shared sentence",
+      "why": "The shared sentence names the run's label, which would come from a session view a window of the service may not hold for that run.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/history.ts",
+          "symbol": "historyDeleteCommand",
+          "signature": "const historyDeleteCommand = cliCommand('delete', { description: 'Delete stored tasks', config: { id: TASK_ID_ARG.pipe(Argument.optional), all: boolFlag('all', 'Delete all stored tasks (requires --yes to confirm)'), yes: boolFlag( 'yes', 'Confirm des …"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-tool-schema-provider-rules-to-llm",
+      "candidate": "lowering the JSON Schema provider rules of convertToolSchema into llm",
+      "why": "The harness records the converted schema as the run's tool definition; lowering it in llm would make the recorded schema differ from what the model saw.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/toolSchema.ts",
+          "symbol": "convertToolSchema",
+          "signature": "export function convertToolSchema( def: ToolDefinition, ): JSONSchemaObject | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-replay-trace-local-shortcut",
+      "candidate": "a local-session shortcut for Run.events beside replayTrace, which turns view inputs back into stream events",
+      "why": "replayTrace is the one implementation of Run.events for a local session and for a window of the background service, which has only view inputs; its text map is the reader's own position in each stream. A local-only shortcut would be a second path.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/runTrace.ts",
+          "symbol": "replayTrace",
+          "signature": "export function replayTrace<E>( inputs: Stream.Stream< { readonly rows: readonly DisplayRow[]; readonly chunks: readonly TextChunk[]; }, E >, activation: CommitOrdinal, ): Stream.Stream<AgentEvent, E> {…}"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-script-calls-in-fork-order",
+      "candidate": "placing a script's calls in fork order instead of by their seq with a map of Deferreds (openScript)",
+      "why": "The calls are forked in report order, but each runs steps of its own before it takes its place; ordering by the number the guest gave is the explicit rule, and dropping the map trades it for a scheduling order.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/scriptCalls.ts",
+          "symbol": "openScript",
+          "signature": "export const openScript = Effect.fn('toolUse.scriptDoor')(function* ( script: CallAttempt<DispatchFacts>, source: ScriptSource, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-opening-event-buffer",
+      "candidate": "replacing the opening's event buffer in executeAgent (held) with an Effect primitive",
+      "why": "Two states, one function, one writer.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/executeAgent.ts",
+          "symbol": "held",
+          "signature": "let held: AgentEvent[] | null = [];"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-trace-emitter-flags",
+      "candidate": "replacing TraceEmitter's two booleans with a state value",
+      "why": "They are two booleans in one stream handle's closure.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/trace/TraceEmitter.ts",
+          "symbol": "TraceEmitter",
+          "signature": "export class TraceEmitter implements AgentTrace {…}"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-tool-availability-pubsub",
+      "candidate": "replacing tool availability's one-slot PubSub",
+      "why": "It is written with PubSub.publish on a sliding PubSub, which keeps the newest answer.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/toolAvailability.ts",
+          "symbol": "answers",
+          "signature": "PubSub.sliding<{"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-desktop-held-until-wired",
+      "candidate": "replacing heldUntilWired in the desktop window with an Effect value",
+      "why": "It is written only from Electron's synchronous callbacks, for one startup phase.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindow.ts",
+          "symbol": "heldUntilWired",
+          "signature": "let heldUntilWired: (() => void)[] | undefined = [];"
+        }
+      ]
+    },
+    {
+      "id": "INFLIGHT-per-key-lane-maps",
+      "candidate": "replacing the withPerKeyLane maps in desktopProjects and stateSettingWrite",
+      "why": "withPerKeyLane is the repo's documented serializer for one at a time per key, and each map is the lane's own (a lane leaves it with its last writer).",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-in-flight-state-left-open.md#read-and-found-sound",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjects.ts",
+          "symbol": "lanes",
+          "signature": ").pipe(withPerKeyLane(lanes, root));"
+        },
+        {
+          "file": "packages/texra/src/controllers/settingsView/stateSettingWrite.ts",
+          "symbol": "skillListLanes",
+          "signature": "const skillListLanes = new Map<string, PerKeyLane>();"
+        }
+      ]
     }
   ]
 }
