@@ -573,7 +573,8 @@ provider accepted MUST commit its `accepted` row, with the context digest
 leave no attempt rows. A resume observes an accepted operation or sends
 the turn anew. A compaction summary or helper call records no row
 (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`). A summary's
-usage rides the `context.edit` that lands it
+usage rides the `context.edit` that lands it. A summary can replace history
+only on a normal stop with nonempty text, no refusal parts and no tool calls
 (`agent/runtime/run/compaction.ts#'compaction.compact'`).
 
 **W2.** A completed provider turn of a loop invocation (one invocation's answer;
