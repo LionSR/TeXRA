@@ -194,6 +194,12 @@ Two texts of one size are told apart by weight or by color, not by a sixth
 size. `--font-size-icon` is the one size of an icon beside text. Code follows
 the editor's size (`--wa-editor-font-size`).
 
+Every conversation, launcher and request card shares one column,
+`--conversation-width`. Running text inside it stops at 40em, about 75
+characters; code, tables and diffs may use the whole column. Blocks of text
+stand `--wa-space-s` apart, and a heading `--wa-space-l` from the text above
+it (`styles/markdownStyles.ts`).
+
 ## Surfaces, corners, heights
 
 One token per role, in `styles/litStyles.ts`. A host gives the values, never a
