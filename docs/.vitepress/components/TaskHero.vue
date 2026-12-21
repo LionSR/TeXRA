@@ -106,7 +106,7 @@ const projects = [
             @click="view = 'lean'"
           >
             <wa-icon library="texra" name="wrench"></wa-icon>
-            <span class="th-verb">lean_file</span> LemmaB3.lean
+            <span class="th-verb">lean_diagnostics</span> LemmaB3.lean
           </button>
           <p>
             Yes. The step uses the bound at <i>n</i>&nbsp;−&nbsp;1 and
@@ -179,7 +179,7 @@ const projects = [
           :class="{ kw: i % 2 === 1 }"
           >{{ part }}</span></pre>
           <div class="term-note">
-            <span class="term-ok">No errors, no sorry</span>
+            <span class="term-ok">✓ No diagnostics</span>
           </div>
         </div>
       </div>
