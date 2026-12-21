@@ -24,13 +24,6 @@ renumbered.
 
 ### No decision needed
 
-1. **OpenAI's temperature rule sits in llm's generic prelude.** `sampled`
-   (`packages/llm/src/api/configuration.ts`) is the one provider branch
-   there; every other provider's temperature rule is a row of
-   `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`).
-   Moving it changes what a request carries on each OpenAI route, so it
-   needs a live run with a key. Take it with the MiniMax temperature finding
-   of the responsibility audit.
 2. **The image limits of two protocols are not established.** `IMAGE_LIMITS`
    (`packages/llm/src/protocol.ts`) has a row per protocol. Only the
    Anthropic row is sourced (8000 px, and 2000 px in a many-image request).
