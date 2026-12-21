@@ -7,6 +7,8 @@ import * as path from 'node:path';
 import which from 'which';
 import { Context, Effect, Predicate, Result, Schema } from 'effect';
 
+import { envVar } from '@texra-ai/llm';
+
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
 import { ensureError } from '@utils/errors/errorMessage';
@@ -121,6 +123,23 @@ export function expandHome(
     return input;
   return home === undefined ? undefined : path.join(home, input.slice(1));
 }
+
+/**
+ * Another agent tool's home folder: where its variable names it
+ * (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …), a leading `~` read as `home` as
+ * the agents read it, else `folder` under `home`.
+ */
+export const agentHome = (
+  variable: string,
+  folder: string,
+  home: string,
+): Effect.Effect<string> =>
+  Effect.map(envVar(variable), (set) => {
+    const named = set?.trim();
+    return named
+      ? path.resolve(expandHome(named, home) ?? named)
+      : path.join(home, folder);
+  });
 
 /**
  * Extend PATH with the `appDirs` (`CommandDirs`) that are missing, checked

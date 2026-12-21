@@ -18,10 +18,9 @@ import {
 import { systemError, type PlatformError } from 'effect/PlatformError';
 import { ensureError } from '@texra-ai/worldline/schemas';
 
-import { envVar } from '@texra-ai/llm';
 import {
+  agentHome,
   canonicalizeWorkspaceRoot,
-  expandHome,
   readHomeDirectory,
   isPathWithin,
   listedEntryGone,
@@ -142,23 +141,13 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* Effect.fromResult(readHomeDirectory());
-    /** An agent's home: where its variable says, a leading `~` read as the
-     *  home directory as the agents read it, else its folder under home. */
-    const agentHome = (variable: string, fallback: string) =>
-      envVar(variable).pipe(
-        Effect.map((set) => {
-          const named = set?.trim();
-          if (!named) return path.join(home, fallback);
-          return path.resolve(expandHome(named, home) ?? named);
-        }),
-      );
-    const claudeHome = yield* agentHome('CLAUDE_CONFIG_DIR', '.claude');
-    const codexHome = yield* agentHome('CODEX_HOME', '.codex');
+    const claudeHome = yield* agentHome('CLAUDE_CONFIG_DIR', '.claude', home);
+    const codexHome = yield* agentHome('CODEX_HOME', '.codex', home);
 
-    const kimiHome = yield* agentHome('KIMI_CODE_HOME', '.kimi-code');
-    const grokHome = yield* agentHome('GROK_HOME', '.grok');
+    const kimiHome = yield* agentHome('KIMI_CODE_HOME', '.kimi-code', home);
+    const grokHome = yield* agentHome('GROK_HOME', '.grok', home);
     const opencodeHome = path.join(
-      yield* agentHome('XDG_DATA_HOME', '.local/share'),
+      yield* agentHome('XDG_DATA_HOME', '.local/share', home),
       'opencode',
     );
     const gravityHomes = [
