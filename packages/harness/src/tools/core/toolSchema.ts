@@ -386,7 +386,7 @@ export const inputSchema = (
  * the output passes every provider's schema validator.
  */
 export function convertToolSchema(
-  def: ToolDefinition,
+  def: Pick<ToolDefinition, 'schema' | 'parameters'>,
 ): JSONSchemaObject | null {
   const schema: JSONSchemaObject | undefined = inputSchema(def);
   if (!schema) return null;

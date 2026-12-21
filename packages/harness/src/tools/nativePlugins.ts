@@ -196,7 +196,10 @@ const NativeShape = Schema.Struct({
   tools: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        definition: Schema.Struct({ name: Schema.String }),
+        definition: Schema.Struct({
+          name: Schema.String,
+          description: Schema.String,
+        }),
         call: FunctionValue,
       }),
     ),
