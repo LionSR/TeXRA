@@ -6,6 +6,7 @@
 // a group, between groups and to the problem. Some
 // agents of every group then gather above it: a new direction. The dark page
 // adds their light to the sky; the light page takes their ink from the paper.
+// A drag turns the scene.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useData } from 'vitepress';
 
@@ -63,17 +64,17 @@ const GROUP_POINTS = 1250;
 // The new group: where it forms, and how many each group sends.
 const NEW = [1.6, 1.35, 0.7];
 const NEW_HUE = [1, 0.5, 0.78];
-const RECRUITS = 260;
+const RECRUITS = 13;
 const TILT = 0.34;
 const CAMERA = 8.2;
 
 const VIEW = `
-uniform float u_time, u_spin, u_focal, u_aspect, u_px, u_light, u_x, u_y;
+uniform float u_time, u_spin, u_focal, u_aspect, u_px, u_light, u_x, u_y, u_tilt;
 varying vec4 v_color;
 void project(vec3 p, float size, vec3 color, float alpha) {
   float c = cos(u_spin), s = sin(u_spin);
   p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
-  float ct = cos(${TILT}), st = sin(${TILT});
+  float ct = cos(u_tilt), st = sin(u_tilt);
   p = vec3(p.x, ct * p.y - st * p.z, st * p.y + ct * p.z);
   float depth = ${CAMERA.toFixed(1)} - p.z;
   float blur = abs(depth - 6.8) * 0.42;
@@ -115,8 +116,10 @@ void main() {
   }
 vec3 place = a_center + a_offset;
   vec3 color = a_color;
+  float joined = 0.0;
   if (dot(a_next, a_next) > 0.0) {
     float t = smoothstep(0.0, 1.0, clamp(u_born * 1.7 - a_seed.x * 0.7, 0.0, 1.0));
+    joined = t;
     float turn = (1.0 - t) * 2.2;
     vec3 way = place - a_next;
     way.xz = mat2(cos(turn * t), sin(turn * t), -sin(turn * t), cos(turn * t)) * way.xz;
@@ -124,7 +127,7 @@ vec3 place = a_center + a_offset;
     place.y += 0.5 * sin(3.1416 * t);
     color = mix(color, vec3(1.0, 0.5, 0.78), 0.65 * t) + 0.5 * sin(3.1416 * t) * (1.0 - u_light);
   }
-  project(place + drift, 1.0 + a_seed.z * a_seed.z * 1.5 + think * 1.3, color + think * mix(0.3, -0.25, u_light), 0.42 + think * 0.5);
+  project(place + drift, 1.0 + 3.2 * joined + a_seed.z * a_seed.z * 1.5 + think * 1.3, color + think * mix(0.3, -0.25, u_light), 0.42 + 0.4 * joined + think * 0.5);
 }`;
 const SIGNALS = `
 attribute vec3 a_from, a_bend, a_to, a_color;
@@ -387,6 +390,34 @@ function start(el) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const began = performance.now();
   let frame = 0;
+  // How far the reader has turned the scene, and how fast it still turns.
+  const turned = { spin: 0, tilt: 0, spinning: 0, tilting: 0 };
+  let held = null;
+  const grab = (event) => {
+    held = { x: event.clientX, y: event.clientY };
+    el.setPointerCapture(event.pointerId);
+  };
+  const drag = (event) => {
+    if (!held) return;
+    turned.spinning = (event.clientX - held.x) * 0.005;
+    turned.tilting = (event.clientY - held.y) * 0.004;
+    held = { x: event.clientX, y: event.clientY };
+    turn();
+    if (still) requestAnimationFrame(draw);
+  };
+  const turn = () => {
+    turned.spin += turned.spinning;
+    turned.tilt = Math.min(1.1, Math.max(-0.9, turned.tilt + turned.tilting));
+  };
+  const release = () => {
+    held = null;
+  };
+  if (!props.backdrop) {
+    el.addEventListener('pointerdown', grab);
+    el.addEventListener('pointermove', drag);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+  }
   const draw = (now) => {
     const ratio = Math.min(devicePixelRatio || 1, 2);
     const { clientWidth, clientHeight } = el;
@@ -400,7 +431,17 @@ function start(el) {
     const time = still ? 24 : 14 + elapsed;
     const aspect = width / height;
     const focal = 2.05 * props.zoom * Math.min(1, Math.max(0.52, aspect / 1.5));
-    const spin = time * 0.02 - 0.2;
+    if (held) {
+      // A hand that rests before letting go leaves the scene at rest.
+      turned.spinning *= 0.8;
+      turned.tilting *= 0.8;
+    } else if (!still) {
+      turned.spinning *= 0.95;
+      turned.tilting *= 0.95;
+      turn();
+    }
+    const spin = time * 0.02 - 0.2 + turned.spin;
+    const tilt = TILT + turned.tilt;
     gl.viewport(0, 0, width, height);
     const light = !isDark.value;
     gl.blendEquation(light ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
@@ -411,6 +452,7 @@ function start(el) {
       u_time: time,
       u_light: light ? 1 : 0,
       u_spin: spin,
+      u_tilt: tilt,
       u_focal: focal,
       u_aspect: aspect,
       u_x: props.x,
@@ -431,8 +473,8 @@ function start(el) {
     const [x, y, z] = NEW;
     const rx = Math.cos(spin) * x + Math.sin(spin) * z;
     const rz = Math.cos(spin) * z - Math.sin(spin) * x;
-    const depth = CAMERA - (Math.sin(TILT) * y + Math.cos(TILT) * rz);
-    const ry = Math.cos(TILT) * y - Math.sin(TILT) * rz;
+    const depth = CAMERA - (Math.sin(tilt) * y + Math.cos(tilt) * rz);
+    const ry = Math.cos(tilt) * y - Math.sin(tilt) * rz;
     born.value = {
       left: `clamp(8.5rem, ${50 + (50 * rx * focal) / aspect / depth}%, 100% - 8.5rem)`,
       top: `${50 - 50 * ((ry * focal) / depth + props.y)}%`,
@@ -468,6 +510,7 @@ onBeforeUnmount(() => stop());
 <template>
   <div
     class="field"
+    :class="{ backdrop }"
     :aria-hidden="backdrop"
     role="img"
     aria-label="Ten thousand points of light, each an agent, in groups made of smaller groups. Signals pass between them and toward a lattice at the center, where instantons of the Yang–Mills field light up and fade. Some agents of every group gather above it into a new group."
@@ -476,7 +519,7 @@ onBeforeUnmount(() => stop());
     <div class="grain"></div>
     <p v-if="!backdrop" class="new" :style="born">
       <strong>A new direction opens</strong>
-      2,080 agents join it
+      104 agents join it
     </p>
   </div>
 </template>
@@ -492,6 +535,18 @@ canvas {
   display: block;
   width: 100%;
   height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+canvas:active {
+  cursor: grabbing;
+}
+.backdrop canvas {
+  cursor: auto;
+}
+.new,
+.grain {
+  pointer-events: none;
 }
 .new {
   position: absolute;

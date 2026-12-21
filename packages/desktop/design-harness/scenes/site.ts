@@ -212,7 +212,12 @@ function appFrame(
   story: Story,
   shown: number,
   model: [string, string],
-  size: { width: number; height: number; rail?: readonly RailProject[] },
+  size: {
+    width: number;
+    height: number;
+    rail?: readonly RailProject[];
+    activity?: boolean;
+  },
 ): TemplateResult {
   const view = story.view();
   const surface: Surface = applySurfaceAction(emptySurface(PROJECT.key), {
@@ -268,7 +273,7 @@ function appFrame(
       .snapshots=${signal(view)}
       .surface=${surface}
       .host=${host(...model)}
-      .activityOpen=${true}
+      .activityOpen=${size.activity ?? true}
       placement="embedded"
       @surface-action=${(event: CustomEvent<SurfaceAction>) => {
         const app = event.currentTarget as HTMLElement & { surface: Surface };
@@ -439,70 +444,72 @@ function tidy(): TemplateResult {
       ].join('\n'),
     )
     .end(1);
-  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], { ...CARD, activity: false });
 }
 
+/** The welcome page as models are connected and coding agents turned on. */
 function agents(): TemplateResult {
-  const story = new Story()
-    .next(22)
-    .start(1, 'Test the conjecture', GPT)
-    .ask(
-      1,
-      'Test the conjecture numerically. Use Codex for the simulation, Claude Code to review it, and Antigravity for the plots.',
-    )
-    .next(21)
-    .tool(
-      1,
-      'codex',
-      {
-        prompt:
-          'Write the simulation in simulate.py and run it for sizes 8 to 64.',
-      },
-      'Launched Codex',
-    )
-    .start(2, 'codex', 'openai/gpt-6.2-sol', {
-      parent: 1,
-      agent: 'codex',
-      task: 'Codex: write the simulation',
-    })
-    .next(12)
-    .tool(
-      1,
-      'claude_code',
-      {
-        prompt:
-          'Review simulate.py. Look for errors that would fake the result.',
-      },
-      'Launched Claude Code',
-    )
-    .start(3, 'claude_code', OPUS, {
-      parent: 1,
-      agent: 'claude_code',
-      task: 'Claude Code: review it',
-    })
-    .start(4, 'Kimi: estimate it by hand', KIMI, { parent: 1 })
-    .end(2)
-    .next(5)
-    .tool(
-      1,
-      'antigravity',
-      { prompt: 'Plot the results with error bars in figures/scaling.pdf.' },
-      'Launched Antigravity',
-    )
-    .start(5, 'antigravity', GEMINI, {
-      parent: 1,
-      agent: 'antigravity',
-      task: 'Antigravity: plot the results',
-    })
-    .end(3, 4)
-    .next(1)
-    .end(5)
-    .say(
-      1,
-      'The conjecture survives up to size 64. Claude Code found one bug in Codex’s random numbers, and the plot is from the corrected run. The estimate by hand agrees.',
-    )
-    .end(1);
-  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+  const view = emptyView();
+  const model = (provider: string, label: string) => ({
+    provider,
+    label,
+    availability: 'provider-key' as const,
+  });
+  const on = (n: number) => n < step;
+  return html`<div
+    class="h-desktop"
+    id="frame"
+    style="width:780px;height:600px;border:0;grid-template-columns:minmax(0,1fr)"
+  >
+    <progress-app
+      style="min-width:0;min-height:0;height:100%"
+      .view=${view}
+      .snapshots=${signal(view)}
+      .surface=${applySurfaceAction(emptySurface(PROJECT.key), { kind: 'selectNew' })}
+      .host=${
+        {
+          ...emptyHostSnapshot(PROJECT),
+          onboarding: 'setup',
+          cliAgents: [
+            {
+              id: 'codex',
+              name: 'OpenAI Codex CLI',
+              detail: '',
+              enabled: on(1),
+            },
+            {
+              id: 'claude-code',
+              name: 'Claude Code CLI',
+              detail: '',
+              enabled: on(2),
+            },
+            {
+              id: 'antigravity',
+              name: 'Google Antigravity CLI',
+              detail: '',
+              enabled: on(3),
+            },
+          ],
+          setup: {
+            ready: true,
+            models: [
+              {
+                provider: 'openai',
+                label: 'OpenAI',
+                availability: 'subscription-access',
+                usageRoute: 'chatgpt-subscription',
+              },
+              model('anthropic', 'Anthropic'),
+              model('google', 'Google'),
+              model('deepseek', 'DeepSeek'),
+              model('moonshot', 'Moonshot'),
+            ],
+          },
+        } satisfies HostSnapshot
+      }
+      placement="embedded"
+    ></progress-app>
+  </div>`;
 }
 
 export const siteScenes: Record<string, () => TemplateResult> = {

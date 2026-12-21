@@ -12,7 +12,7 @@ const SCENES = {
   society: { beats: 5, open: [/Show \d+ more/] },
   script: { beats: 4, open: ['Worked for', 'Three proofs, one judge'] },
   tidy: { beats: 5 },
-  agents: { beats: 5, open: ['Worked for', 'Used 3 tools'] },
+  agents: { beats: 4 },
 };
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL });
 

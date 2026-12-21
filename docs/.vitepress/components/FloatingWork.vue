@@ -25,24 +25,40 @@ const dots = CODES.flatMap((count, column) =>
   })),
 );
 
-// Blocking in a tensor network, Fig. 2 of arXiv:2607.07857, repeated: each
-// row's tensors merge in pairs into the row below.
-const rows = [8, 4, 2, 1].map((count, level) =>
-  Array.from({ length: count }, (_, n) => ({
-    x: 20 + ((n + 0.5) * 280) / count,
-    y: 34 + level * 40,
-    r: 6 + level * 2,
-  })),
+// The two-dimensional area law: the entropy of a region of the lattice is at
+// most a constant times the number of edges its boundary cuts.
+const REGION = [
+  '............',
+  '....####....',
+  '...######...',
+  '..########..',
+  '..#######...',
+  '....#####...',
+  '............',
+];
+const inside = (x, y) => REGION[y]?.[x] === '#';
+const lattice = REGION.flatMap((row, y) =>
+  Array.from(row, (_, x) => ({ x, y, in: inside(x, y) })),
+);
+const edges = lattice.flatMap(({ x, y }) =>
+  [
+    [x + 1, y],
+    [x, y + 1],
+  ]
+    .filter(([a, b]) => a < REGION[0].length && b < REGION.length)
+    .map(([a, b]) => ({
+      d: `M${20 + x * 16} ${42 + y * 16}L${20 + a * 16} ${42 + b * 16}`,
+      cut: inside(x, y) !== inside(a, b),
+    })),
 );
 
-// From TNLean/MPS/FundamentalTheorem, its implicit sizes left out.
+// The end of uniformAreaLaw_elementary, TNLean/PEPS/AreaLaw.
 const THEOREM = [
-  'theorem IsGaugeRelated.sameMPV₂Pos',
-  "    {A : MPSTensor d D₁} {A' : MPSTensor d D₂}",
-  "    (h : IsGaugeRelated A A') :",
-  "    SameMPV₂Pos A A' :=",
-  '  sameMPV₂Pos_iff_forall_trace_evalWord_eq.2',
-  '    fun w _ => h.trace_evalWord_eq w',
+  'theorem uniformAreaLaw_elementary …',
+  '',
+  '  ManyBody.regionEntropy Ω A ≤',
+  '    uniformAreaLawConstantElementary q R J Δ *',
+  '      (edgeBoundary (planeDomainGraph Λ) A).card',
 ];
 
 // Where each sheet hangs on a wide screen: left and top in percent, width in
@@ -56,9 +72,9 @@ const SHEETS = [
     at: [3, 5, 218, -5, 0.8],
   },
   {
-    kind: 'blocking',
-    title: 'TNLean: tensor-network theory in 227,000 lines of Lean',
-    href: 'https://sirui-lu.com/TNLean/',
+    kind: 'area',
+    title: 'The 2D area law from OpenAI’s manuscript, formalized in TNLean',
+    href: 'https://sirui-lu.com/TNLean/openai-area-law-peps-proof/',
     at: [23, 1, 250, 3, 0.35],
   },
   {
@@ -83,16 +99,15 @@ const SHEETS = [
   },
   {
     kind: 'lean',
-    title: 'A theorem from TNLean',
+    title: 'The area law in Lean: entropy bounded by the edges cut',
     href: 'https://github.com/LionSR/TNLean',
     at: [5, 62, 372, 3, 1],
   },
   {
-    kind: 'page',
-    name: 'protocol',
-    title: 'Agentic Publication Protocol',
-    href: 'https://arxiv.org/abs/2606.27386',
-    at: [39, 72, 178, 4, 0.3],
+    kind: 'gauge',
+    title: 'The fundamental theorem of matrix product states, proved in TNLean',
+    href: 'https://sirui-lu.com/TNLean/',
+    at: [36, 74, 262, 3, 0.4],
   },
   {
     kind: 'revival',
@@ -149,30 +164,35 @@ function follow(event) {
           ><span v-for="(line, i) in THEOREM" :key="i">{{ line }}</span></code
         >
         <svg v-else viewBox="0 0 320 180" aria-hidden="true">
-          <template v-if="kind === 'blocking'">
-            <g v-for="(row, level) in rows" :key="level">
-              <path
-                class="wire"
-                :d="`M${level ? 20 : 8} ${row[0].y}H${level ? 300 : 312}`"
-              />
-              <template v-if="level < 3">
-                <path
-                  v-for="(tensor, n) in row"
-                  :key="n"
-                  class="merge"
-                  :d="`M${tensor.x} ${tensor.y}L${rows[level + 1][n >> 1].x} ${rows[level + 1][n >> 1].y}`"
-                />
-              </template>
-              <rect
-                v-for="(tensor, n) in row"
-                :key="n"
-                :x="tensor.x - tensor.r"
-                :y="tensor.y - tensor.r"
-                :width="2 * tensor.r"
-                :height="2 * tensor.r"
-                rx="3"
-              />
-            </g>
+          <template v-if="kind === 'area'">
+            <path
+              v-for="edge in edges"
+              :key="edge.d"
+              :class="edge.cut ? 'cut' : 'edge'"
+              :d="edge.d"
+            />
+            <circle
+              v-for="site in lattice"
+              :key="`${site.x} ${site.y}`"
+              :class="{ out: !site.in }"
+              :cx="20 + site.x * 16"
+              :cy="42 + site.y * 16"
+              r="3"
+            />
+            <text x="262" y="96"><tspan>S(A) ≤ C |∂A|</tspan></text>
+          </template>
+          <template v-else-if="kind === 'gauge'">
+            <path class="wire" d="M22 104H94M52 104V62" />
+            <circle cx="52" cy="104" r="5.5" />
+            <text x="52" y="132">B</text>
+            <text x="116" y="110">=</text>
+            <path class="wire" d="M138 104H304M221 104V62" />
+            <rect class="gauge" x="152" y="90" width="34" height="28" rx="4" />
+            <text x="169" y="110">X</text>
+            <circle cx="221" cy="104" r="5.5" />
+            <text x="221" y="132">A</text>
+            <rect class="gauge" x="250" y="90" width="42" height="28" rx="4" />
+            <text x="271" y="110">X⁻¹</text>
           </template>
           <template v-else-if="kind === 'revival'">
             <path class="axis" d="M10 90H310" />
@@ -303,6 +323,7 @@ function follow(event) {
 }
 .sheet code span {
   display: block;
+  min-height: 0.6em;
 }
 .sheet code span:first-child {
   color: var(--ink);
@@ -320,13 +341,33 @@ function follow(event) {
   stroke: var(--ink);
   stroke-width: 1.5;
 }
-.sheet .merge {
+.sheet .edge {
   stroke: var(--vp-c-text-3);
-  stroke-width: 0.8;
+  stroke-width: 0.7;
+  opacity: 0.6;
 }
-.sheet rect,
+.sheet .cut {
+  stroke: var(--warm);
+  stroke-width: 2.4;
+}
+.sheet text {
+  font:
+    italic 17px Georgia,
+    'Times New Roman',
+    serif;
+  text-anchor: middle;
+  fill: var(--vp-c-text-1);
+}
 .sheet circle {
   fill: var(--ink);
+}
+.sheet .out {
+  fill: var(--vp-c-text-3);
+}
+.sheet .gauge {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 1.5;
 }
 .sheet .axis {
   stroke: var(--vp-c-divider);

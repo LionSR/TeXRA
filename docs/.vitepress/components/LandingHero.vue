@@ -81,6 +81,10 @@ import AppShot from './AppShot.vue';
 }
 .lh-text {
   position: relative;
+  pointer-events: none;
+}
+.lh-text a {
+  pointer-events: auto;
 }
 .lh-app {
   position: relative;

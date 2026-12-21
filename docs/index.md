@@ -26,7 +26,7 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
 <FeatureCard flip title="Use every agent you have." text="Codex, Claude Code and Antigravity, in one team with every model." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
 <template #aside><MakerLogos /></template>
-<AppShot name="agents" :beats="5" alt="The app on one task where Codex writes a simulation, Claude Code reviews it, Kimi estimates the result and Antigravity plots it." />
+<AppShot name="agents" :beats="4" :height="600" alt="The app's welcome page with models from five providers connected and Codex, Claude Code and Antigravity turned on." />
 </FeatureCard>
 
 <FeatureCard title="Less slop. More theory." text="Agents refactor and tidy up: merge, shorten, delete. Lean checks that every result still holds." link="https://arxiv.org/abs/2607.07857" more="How agents did this for TNLean" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
