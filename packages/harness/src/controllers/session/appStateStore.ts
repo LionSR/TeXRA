@@ -67,7 +67,6 @@ function appStateStoreFromDatabase(
       : JSON.stringify([repoRoot, catalog.storedKey(key)]);
   const refused = (key: string, cause: unknown) =>
     new StateWriteFailed({
-      key,
       message: `The settings store at ${storage} refused the write of "${key}": ${toErrorMessage(cause)}`,
       cause,
     });
@@ -110,7 +109,6 @@ function appStateStoreFromDatabase(
         Effect.mapError(
           (cause) =>
             new StateReadFailed({
-              key,
               message: `The settings store at ${storage} could not read "${key}": ${toErrorMessage(cause)}`,
               cause,
             }),
