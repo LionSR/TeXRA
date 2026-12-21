@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Cause, Effect, Schema } from 'effect';
 import { McpClient, McpProtocol } from 'effect/ai';
 import { FetchHttpClient } from 'effect/http';
 
@@ -118,13 +118,15 @@ export async function callSlack(
     Effect.scoped,
     Effect.provide(FetchHttpClient.layer),
     Effect.catch((error) => {
-      const reason = error.reason;
+      const reason = Cause.isTimeoutError(error) ? undefined : error.reason;
       const label =
-        reason._tag === 'HttpError'
-          ? 'HTTP ' + reason.status
-          : reason._tag === 'UnsupportedError'
-            ? reason.description
-            : reason._tag;
+        reason === undefined
+          ? error._tag
+          : reason._tag === 'HttpError'
+            ? 'HTTP ' + reason.status
+            : reason._tag === 'UnsupportedError'
+              ? reason.description
+              : reason._tag;
       console.error('Slack MCP failed', call.name, label);
       return Effect.succeed({
         error: true,
