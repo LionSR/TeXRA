@@ -436,12 +436,7 @@ rejection it cannot type.
 ```ts
 class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
   'ConfigWriteFailed',
-  {
-    key: Schema.String,
-    target: ConfigTargetSchema,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 )
 ```
 
@@ -1605,13 +1600,11 @@ const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, R | Sco
 
 ## RetryTransientFetchOptions
 
-How {@link retryTransientFetch} retries: its retry count, base backoff,
-per-attempt deadline and transient-failure observer.
+How {@link retryTransientFetch} retries: its base backoff, per-attempt
+deadline and transient-failure observer.
 
 ```ts
 interface RetryTransientFetchOptions<E> {
-  /** Retries after the first attempt. */
-  readonly retries: number;
   /**
    * Base backoff before the first retry; doubles per retry, then scaled by
    * a uniform factor in [1, 2) — see {@link randomizedExponentialBackoff}.
@@ -1792,11 +1785,7 @@ An authoritative state read failed; absence is a successful read.
 ```ts
 class StateReadFailed extends Schema.TaggedError<StateReadFailed>()(
   'StateReadFailed',
-  {
-    key: Schema.String,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 )
 ```
 
@@ -1856,7 +1845,7 @@ A present stored value its key's schema does not decode.
 ```ts
 class StateValueInvalid extends Schema.TaggedError<StateValueInvalid>()(
   'StateValueInvalid',
-  { key: Schema.String, message: Schema.String, cause: Schema.Defect() },
+  { message: Schema.String, cause: Schema.Defect() },
 )
 ```
 
@@ -1867,11 +1856,7 @@ A host or database refused an application-state write.
 ```ts
 class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   'StateWriteFailed',
-  {
-    key: Schema.String,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 )
 ```
 
@@ -2170,13 +2155,12 @@ interface ToolPathCall {
 
 ## ToolPathResolution
 
-A tool path resolved against the call's root: its root-relative and
-absolute spellings, the path filesystem calls take, and the POSIX form
-a tool shows for it.
+A tool path resolved against the call's root: its absolute spelling, the
+path filesystem calls take, and the POSIX root-relative form a tool shows
+for it.
 
 ```ts
 interface ToolPathResolution {
-  readonly relative: string;
   readonly absolute: string;
   /**
    * The path to pass to filesystem operations.

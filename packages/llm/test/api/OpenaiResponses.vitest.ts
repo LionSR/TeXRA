@@ -340,7 +340,6 @@ describe('native OpenAI Responses protocol', () => {
         expect(collected[0]).toMatchObject({
           kind: 'identified',
           providerResponseId: 'resp_1',
-          returnedModel: 'returned-model',
         });
         expect(collected.slice(1, -1)).toEqual([
           { kind: 'delta', part: 'reasoning', text: 'plan' },

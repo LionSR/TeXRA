@@ -112,7 +112,6 @@ const TokenCount = Schema.NullOr(NonNegativeIntSchema);
 export const StoredTurnSchema = Schema.Struct({
   providerResponseId: Schema.NullOr(Schema.NonEmptyString),
   requestedOrigin: StoredOriginSchema,
-  returnedModel: Schema.NullOr(Schema.NonEmptyString),
   content: StoredContentSchema,
   finishReason: Schema.Literals([
     'stop',

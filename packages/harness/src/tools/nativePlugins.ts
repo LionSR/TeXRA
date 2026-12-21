@@ -88,6 +88,8 @@ import { installedPluginId } from '@common/plugins/pluginTrust';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { ToolResult } from '@shared/schemas';
 import { findStorageWriteError } from '@shared/session/runHistory';
+import { toolEntry } from '@tools/catalogEntries';
+import { declarationOf } from '@tools/codemode/declarations';
 import { failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
@@ -196,7 +198,10 @@ const NativeShape = Schema.Struct({
   tools: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        definition: Schema.Struct({ name: Schema.String }),
+        definition: Schema.Struct({
+          name: Schema.String,
+          description: Schema.String,
+        }),
         call: FunctionValue,
       }),
     ),
@@ -316,6 +321,29 @@ const hostRun = (
 
 /** `value` as the plugin `source`'s native entry may return it, or why
  *  not. */
+/**
+ * Why a native tool's definition cannot be offered, or `undefined`. A step
+ * converts its input schema and renders its return type, and either
+ * conversion throwing would fail every launch once the plugin's layers had
+ * started, so the import runs both first.
+ */
+const unreadableDefinition = (
+  plugin: string,
+  tool: NonNullable<Plugin['tools']>[number],
+): string | undefined => {
+  const { definition } = tool;
+  // As the command guard reads it: a null `parameters` is none.
+  if (!definition.schema && !definition.parameters)
+    return 'declares neither a schema nor parameters';
+  try {
+    toolEntry(plugin, tool, '');
+    declarationOf(definition, true);
+    return undefined;
+  } catch (cause) {
+    return `has a schema that cannot be shown: ${ensureError(cause).message}`;
+  }
+};
+
 const checked = (
   value: unknown,
   source: LoadablePlugin,
@@ -359,6 +387,13 @@ const checked = (
             ]),
       ].join('; '),
     );
+  for (const tool of plugin.tools ?? []) {
+    const unreadable = unreadableDefinition(name, tool);
+    if (unreadable !== undefined)
+      return Result.fail(
+        `its tool ${JSON.stringify(tool.definition.name)} ${unreadable}`,
+      );
+  }
   return Result.succeed({
     ...plugin,
     id: installedPluginId(name),

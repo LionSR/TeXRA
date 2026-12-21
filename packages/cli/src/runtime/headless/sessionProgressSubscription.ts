@@ -3,7 +3,6 @@ import { Effect, Equal, Fiber, Stream } from 'effect';
 import {
   isChildRun,
   type RunView,
-  runIdentityName,
   type RunId,
   type SessionView,
   type SessionListing,
@@ -51,7 +50,6 @@ export function activeAgents(view: SessionListing, parent: RunId) {
 function childRow(child: RunView) {
   return {
     childRunId: child.id,
-    agentName: runIdentityName(child.identity),
     identity: child.identity,
     status: child.position,
   };

@@ -59,7 +59,6 @@ export function toolUseTurn(runId: RunId) {
   const TURN = {
     providerResponseId: 'resp-1',
     requestedOrigin: ORIGIN,
-    returnedModel: null,
     content: [
       { kind: 'message', content: [{ kind: 'text', text: 'running ls' }] },
       {

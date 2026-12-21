@@ -5819,6 +5819,1216 @@
           "signature": "'needs-sign-in': ({ model, source }) => `Sign in to your subscription for ${providerDisplayName(source)} models to use \"${model}\".`"
         }
       ]
+    },
+    {
+      "id": "DATA-anchor-covered-counts",
+      "candidate": "deleting ResponsesAnchorSchema.coveredItems and the Google anchor's coveredSteps, since the prefix fingerprint already fixes the history they count",
+      "why": "The Google prefix lowering does not go with the count: invocationInput still lowers the covered prefix to learn whether it ends in user input (`endsInInput`), which decides how many steps the next request sends, so the deletion saves the comparison and not the lowering. The count is also an independent check against a lowering change that forgets the fingerprint's domain version, and removing it changes a stored run-history row and the llm entry for a few lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/message.ts",
+          "symbol": "ResponsesAnchorSchema.coveredItems",
+          "signature": "coveredItems: CountSchema"
+        },
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "invocationInput",
+          "signature": "previous?.length !== continuation.anchor.coveredSteps || turn.messages .slice(continuation.coveredMessages) .some((message) => message.role === 'assistant')"
+        }
+      ],
+      "reopenWhen": "the Google request no longer needs to know whether its covered prefix ends in user input"
+    },
+    {
+      "id": "DATA-tool-attachment-content-union",
+      "candidate": "ToolFileAttachment's optional bytes and digest as one content union",
+      "why": "Both fields have producers: buildBytesAttachment and buildFileAttachment (tools/attachments.ts) set bytes, the script tool sets digest, and an oversized image sets neither and says why in its description. A union of three cases (bytes, stored, withheld) on the plugin surface replaces two optional fields and one reader's two tests with as many lines, and every plugin that attaches bytes would spell the case.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/toolResult.ts",
+          "symbol": "ToolFileAttachmentFieldsSchema",
+          "signature": "const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields( Struct.assign({ bytes: Schema.optional(Schema.instanceOf(Uint8Array)), digest: Schema.optional(Sha256Schema), }), );"
+        },
+        {
+          "file": "packages/harness/src/tools/attachments.ts",
+          "symbol": "buildBytesAttachment",
+          "signature": "export function buildBytesAttachment( { path, mimeType, bytes, description }: BuildBytesAttachmentOptions, protocol: typeof TurnProtocolSchema.Type, ): ToolFileAttachment {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-dashboard-setup-actions-rename",
+      "candidate": "renaming the dashboard card's wire setup.installActions to actions so pluginRows spreads the card's setup",
+      "why": "The producer does not pass the card's actions through: it filters out the extension install action on a host with no editor, so a spread still names the field, and the rename saves about one line while editing the settings page's four readers of the wire field.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/settingsView/settingsViewMessages.ts",
+          "symbol": "ToolDashboardItemSchema.setup.installActions",
+          "signature": "installActions: Schema.Array(ToolInstallActionSchema)"
+        },
+        {
+          "file": "packages/texra/src/controllers/settingsView/pluginRows.ts",
+          "symbol": "buildPluginRows",
+          "signature": "installActions: actions.filter( (action) => action.kind !== 'extension' || editor !== undefined, )"
+        }
+      ]
+    },
+    {
+      "id": "DATA-pdf-tab-title-from-url",
+      "candidate": "desktop:showPdf deriving the tab title from its file: URL in the renderer instead of sending title",
+      "why": "The derivation needs the basename of a decoded file: URL to equal path.basename of the original path for UNC and percent-encoded names, which nobody has run on Windows, and an E2E spec asserts the tab text; the saving is about ten lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/shared/desktopPdfMessages.ts",
+          "symbol": "desktop:showPdf payload title",
+          "signature": "title: Schema.String"
+        }
+      ],
+      "reopenWhen": "the PDF tab title is checked on Windows against UNC and percent-encoded paths"
+    },
+    {
+      "id": "DATA-agent-cli-saved-reasoning",
+      "candidate": "agent CLI children (Claude Code, Codex) starting at the user's saved reasoning level",
+      "why": "The saved level is the person's choice for the chat's own model on its own route; an agent CLI child runs another model through another CLI, whose efforts the route reports. The call's own effort or the model string chooses, and no defect shows the child at the wrong level, so passing the saved level adds a read and a rule for no observed gain.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/agentCliModel.ts",
+          "symbol": "agentCliReasoning",
+          "signature": "export function agentCliReasoning( selection: SelectedModel, effort: AgentCliEffort | undefined, routeEfforts?: ChooseReasoningOptions['routeEfforts'], ): Effect.Effect<AgentCliModel, ToolError> {…}"
+        }
+      ],
+      "reopenWhen": "a person reports an agent CLI child running at a level other than the one they chose for it"
+    },
+    {
+      "id": "DATA-desktop-registry-takes-project",
+      "candidate": "DesktopProjectRegistry.activate and close taking the DesktopProject instead of its workspace root",
+      "why": "activate also takes undefined (the fallback project), and the host request's close passes the root the window named, holding no project. The lookup by root inside the selection lane is also the check that the project is still open after the caller waited; passing the project needs an includes test in its place, for about eight lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjects.ts",
+          "symbol": "DesktopProjectRegistry.activate",
+          "signature": "activate(root: string | undefined): Effect.Effect<void, Error>;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-palette-shortcut-entry",
+      "candidate": "one paletteEntry(id) for both the palette entries and desktopCommandPaletteShortcut",
+      "why": "The palette command is not a DesktopCommandId and has no icon, so a shared entry builder needs an optional icon and a widened id for about six lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/desktopShortcutRegistry.ts",
+          "symbol": "desktopCommandPaletteShortcut",
+          "signature": "export function desktopCommandPaletteShortcut(platform: OsPlatform): { readonly id: typeof DESKTOP_COMMAND_PALETTE_ID; readonly label: string; readonly accelerator: string; } {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-desktop-command-actions-keyed",
+      "candidate": "an actions object keyed by DesktopCommandId in place of DESKTOP_COMMAND_HANDLERS and DesktopCommandActions",
+      "why": "The method names say what an action does where an id says which command asked, the settings-tab commands share one method with an argument (so the keyed object needs an intersection type), and DesktopCommandActions is the parameter type of the palette, the shortcut registry and the dispatcher.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/shared/desktopCommandSurface.ts",
+          "symbol": "DesktopCommandActions",
+          "signature": "export interface DesktopCommandActions { showLauncher(): void; showLogs(): void; showSettings(tab?: SettingsTarget): void; runInMain(id: DesktopMainCommandId): void; saveFile(): void; switchProject(): void; showTerminal(): void; showFiles(): void; }"
+        },
+        {
+          "file": "packages/desktop/src/shared/desktopCommandSurface.ts",
+          "symbol": "DESKTOP_COMMAND_HANDLERS",
+          "signature": "const DESKTOP_COMMAND_HANDLERS = { 'texra.showMainView': (a) => a.showLauncher(), [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: (a) => a.showLogs(), [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: (a) => a.showTerminal(), [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: (a) => a.showFiles(), 'texra.showDashboard': (a) => a.showSettings(), [DESKTOP_LOCAL_COMMANDS.SAVE_FILE]: (a) => a.saveFile(), [DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT]: (a) => a.switchProject(), } as const satisfies Record< Exclude<DesktopCommandId, SettingsTabCommandId | DesktopMainCommandId>, (actions: DesktopCommandActions) => void >;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-assembly-provider-label-table",
+      "candidate": "AssemblyOptions.provider taken from a label table keyed by origin.protocol",
+      "why": "Each codec states its label once and passes it to its decoders; a table keyed by protocol moves the same three strings for an equal line count, and the Responses protocol serves several vendors under one generic label, so the protocol does not name the provider.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/assembleTurn.ts",
+          "symbol": "AssemblyOptions.provider",
+          "signature": "readonly provider: string;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-agent-cli-usage-helper",
+      "candidate": "one helper in agentCliShared.ts building a turn's token usage for the three agent CLIs",
+      "why": "The usage rules differ by provider (cache reads inside or beside the input, cache writes reported or not), so the helper takes most of them as arguments: about fifteen lines of helper for no fewer rules.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/codex.ts",
+          "symbol": "decodeCodexUsage",
+          "signature": "const decodeCodexUsage = Schema.decodeUnknownResult( Schema.Struct({ input_tokens: NonNegativeIntSchema, output_tokens: NonNegativeIntSchema, cached_input_tokens: Schema.optional(NonNegativeIntSchema), cache_write_input_tokens: Schema.optional(NonNegativeIntSchema), reasoning_output_tokens: Schema.optional(NonNegativeIntSchema), }), );"
+        }
+      ]
+    },
+    {
+      "id": "DATA-turn-parts-pick",
+      "candidate": "TurnParts replaced by a Pick over the union of llm's turn and the stored turn",
+      "why": "turnText and turnReasoning also read the content the row codec rebuilds (rowCodec.ts) and a helper call's turn, so the structural type is what lets one function read several shapes; a union of two packages' content arrays ties the helper to both part lists and needs array methods over a union.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runFacts.ts",
+          "symbol": "TurnParts",
+          "signature": "interface TurnParts { readonly content: readonly ( | { readonly kind: 'message'; readonly content: readonly { readonly text: string }[]; } | { readonly kind: 'reasoning'; readonly summary: readonly { readonly text: string }[]; readonly content?: readonly { readonly text: string }[]; } | { readonly kind: 'local-call' } )[]; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-update-check-stale-mark",
+      "candidate": "UpdateCheckFetchResult.refreshed replaced by a stale mark set only by the CLI's Homebrew path",
+      "why": "The mark says the same fact from the other side at an equal line count.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/utils/system/updateCheck.ts",
+          "symbol": "UpdateCheckFetchResult.refreshed",
+          "signature": "refreshed: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-cli-runtime-host-inferred",
+      "candidate": "inferring CliRuntimeHost from its one implementation",
+      "why": "It is the function's return type, and inferring it loses the members' comments, which are the record of what the headless host presents.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/headless/cliPresentationHost.ts",
+          "symbol": "CliRuntimeHost",
+          "signature": "interface CliRuntimeHost { emit<K extends RuntimePresentationEvent>( event: K, payload: RuntimePresentationEventPayloads[K], ): void; attachRunProgressRenderer( session: Session, runId: RunId, ): Effect.Effect<void, never, Scope.Scope>; close(): Effect.Effect<void>; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-follow-up-hold-until-boolean",
+      "candidate": "a queued follow-up's holdUntil?: 'turn' as a boolean",
+      "why": "The field is on the stored queue row and the request beside it; a boolean says the same with no line removed and changes a stored shape.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/followUp.ts",
+          "symbol": "holdUntil",
+          "signature": "holdUntil: Schema.optional(Schema.Literal('turn'))"
+        }
+      ]
+    },
+    {
+      "id": "DATA-view-parts-held-whole",
+      "candidate": "ProgressViewProvider holding its ViewParts whole instead of copying them onto private fields",
+      "why": "About ten lines, and a style choice with no fact stated twice.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/extension/src/progressView/ProgressViewProvider.ts",
+          "symbol": "ViewParts",
+          "signature": "interface ViewParts { readonly window: GuiWindow; readonly runSession: Session; readonly scope: Scope.Scope; readonly contentProvider: BundledViewContentProvider; readonly runtime: ProcessRuntime; readonly fork: ScopedFork<ProcessServices>; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-chatgpt-usage-header-record",
+      "candidate": "chatgptReplyUsage reading its four headers directly instead of through a fields record",
+      "why": "numberField and timestampField read a loose record by key for every quota source in the file, so the record is how this source reaches the shared field readers; reading the headers directly needs a second set of readers.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/providers/planUsage.ts",
+          "symbol": "chatgptReplyUsage",
+          "signature": "function chatgptReplyUsage( headers: Headers, receivedAt: number, ): PlanUsage | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-logs-pane-snapshot-state",
+      "candidate": "LogViewerState.status replaced by snapshot: { entries; meta } | undefined",
+      "why": "'loading' occurs only in the initial literal; the optional snapshot says so for about the same line count.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/logsPane.ts",
+          "symbol": "LogViewerState",
+          "signature": "interface LogViewerState { entries: readonly DesktopLogEntry[]; status: 'loading' | 'ready'; meta: string; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-launches-initial-children-pair",
+      "candidate": "Launches.initialChildren (a WeakMap that only ever holds the listing it was built from) as a pair of fields",
+      "why": "A pair of fields says the same and removes no line.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/scriptStage.ts",
+          "symbol": "Launches.initialChildren",
+          "signature": "readonly initialChildren: WeakMap<SessionListing['runs'], readonly RunView[]>;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-exec-result-success-derived",
+      "candidate": "deleting ExecResult.success, derivable from end",
+      "why": "It is read at about forty sites, each of which would spell end._tag === 'Exited' && end.code === 0.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/system/execUtils.ts",
+          "symbol": "ExecResult.success",
+          "signature": "readonly success: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-run-ending-report-required",
+      "candidate": "RunEnding.report required instead of null or absent",
+      "why": "Making it required adds report: null at five sites to delete one `?`.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/storage/runLifecycle.ts",
+          "symbol": "RunEnding.report",
+          "signature": "readonly report?: ChildRunDelivery | null;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-spend-cap-null-coalesce",
+      "candidate": "removing the maxCostUsd ?? null coalesce of a spend cap's registration",
+      "why": "The coalesce is the registration's default for every launch that names no cap; removing it makes each of them, and the suites' fixtures, name null.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/storage/runLifecycle.ts",
+          "symbol": "maxCostUsd",
+          "signature": "maxCostUsd: options.maxCostUsd ?? null"
+        }
+      ]
+    },
+    {
+      "id": "DATA-run-rows-grants-with-start",
+      "candidate": "RunRows.grants grouped with start",
+      "why": "Nothing read produces grants before a start, but the session view's own RunRows has no guard, so the grouping is unproven.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runRowsShape.ts",
+          "symbol": "RunRows.grants",
+          "signature": "readonly grants: ApprovalGrants | null;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-diagnostic-error-fields",
+      "candidate": "deleting RunHistoryRefused.runId, RunHistoryInconsistent.commit and .reason, HostPresentationFailed.event and JsonRpcRequestError.method, which no code reads",
+      "why": "Each is diagnostic and absent from its message, the suites assert the reason values, and the errors are on the plugin surface.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runState.ts",
+          "symbol": "RunHistoryInconsistent",
+          "signature": "export class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()( 'RunHistoryInconsistent', { detail: Schema.String, mismatchedDelivery: Schema.optional(Schema.Literal(true)), commit: Schema.NullOr(CommitOrdinalSchema), }, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-provenance-from-uid",
+      "candidate": "deleting run.start.provenance.from.uid, which no one reads",
+      "why": "It is the source run's incarnation, the coordinate RunParent.uid keeps for the same reason.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/sessionEvent.ts",
+          "symbol": "RunParent.uid",
+          "signature": "uid: Schema.String.check(Schema.isUUID())"
+        }
+      ]
+    },
+    {
+      "id": "DATA-run-start-identity-agent",
+      "candidate": "deleting run.start.identity.agent, which restates run.config's label",
+      "why": "The identity is the run's durable authority, read before any config.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/runIdentity.ts",
+          "symbol": "RunIdentitySchema agent case",
+          "signature": "agent: Schema.NonEmptyString"
+        }
+      ]
+    },
+    {
+      "id": "DATA-script-call-payload-call-id",
+      "candidate": "deriving ScriptCallPayload.callId from the script call id and sequence",
+      "why": "The dispatch reads its two call records by one shape; without the field every reader branches.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/sessionEvent.ts",
+          "symbol": "ScriptCallPayload.callId",
+          "signature": "callId: Schema.NonEmptyString"
+        }
+      ]
+    },
+    {
+      "id": "DATA-tool-row-model-is-edit",
+      "candidate": "deriving ToolRowModel.isEdit from the sections and requiring ToolRowModelContext.interrupted",
+      "why": "isEdit is there so that no renderer decides it; requiring interrupted changes four lines to save none.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowModel.ts",
+          "symbol": "ToolRowModel.isEdit",
+          "signature": "readonly isEdit: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-web-search-payload-query",
+      "candidate": "dropping the readers' checks of WebSearchPayloadSchema.query, which its one producer always sets",
+      "why": "It can be empty, so the readers' checks stay.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/toolCard.ts",
+          "symbol": "WebSearchPayloadSchema.query",
+          "signature": "query: Schema.optional(Schema.String)"
+        }
+      ]
+    },
+    {
+      "id": "DATA-runtime-emit-options-inlined",
+      "candidate": "inlining AgentRuntimeEmitOptions, a one-field bag with one producer",
+      "why": "It and Notices.emit are public.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runtimePresentationEvents.ts",
+          "symbol": "AgentRuntimeEmitOptions",
+          "signature": "export interface AgentRuntimeEmitOptions { readonly fallbackMessage?: string; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-script-cpu-budget-option",
+      "candidate": "deleting ScriptRequest.cpuBudgetMs, which no source caller sets",
+      "why": "A suite sets 200 ms to reach the budget error without a 30-second loop.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/codeSandbox/codeSandbox.ts",
+          "symbol": "ScriptRequest.cpuBudgetMs",
+          "signature": "readonly cpuBudgetMs?: number;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-runtime-unions-same-count",
+      "candidate": "injectTools and injectInstalled as one union, DelegationProposalDecision as a union, RunControls flattened",
+      "why": "Each comes out at the same line count.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runs.ts",
+          "symbol": "RunControls",
+          "signature": "export interface RunControls { modelSwitchDisabledReason( model: string, ): Effect.Effect<string | undefined, RouteUnavailable>; switchModel(model: string): void; compact(): void; }"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/run/AgentRun.ts",
+          "symbol": "injectInstalled",
+          "signature": "injectInstalled: injects && (root || config.toolScope === 'topLevel')"
+        }
+      ]
+    },
+    {
+      "id": "DATA-append-row-source-response",
+      "candidate": "appendRow's sourceResponse?: string | null without null",
+      "why": "No caller passes null, but the parameter defaults to the null the row stores.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/rows.ts",
+          "symbol": "appendRow",
+          "signature": "readonly sourceResponse?: string | null;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-run-view-flags-read",
+      "candidate": "deleting RunView.thinkingActive and compactingActive, ToolEnv.workingDirectory beside cwd, RunProcessOptions.maxChars and drainGrace",
+      "why": "Each is read or differs from its default.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionView.ts",
+          "symbol": "RunView.thinkingActive",
+          "signature": "thinkingActive: Schema.Boolean"
+        }
+      ]
+    },
+    {
+      "id": "DATA-skill-source-label-default",
+      "candidate": "SkillSource.label defaulting to scope",
+      "why": "It equals scope at most producers; a default adds a ?? at three readers.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/skills/loadSkills.ts",
+          "symbol": "SkillSource.label",
+          "signature": "readonly label: string;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-subscription-session-status-union",
+      "candidate": "SubscriptionSessionStatus as a signed-in union",
+      "why": "It would reach the app's wire schema and about fifteen .signedIn readers.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/oauth/subscriptionCoordinator.ts",
+          "symbol": "SubscriptionSessionStatus",
+          "signature": "export interface SubscriptionSessionStatus { readonly accounts: readonly SubscriptionAccountStatus[]; readonly active?: SubscriptionAccountStatus | undefined; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-default-arguments-suites",
+      "candidate": "dropping traceFrame's cut = null and runResumeCommand's fork = false defaults",
+      "why": "One production caller each always passes the argument, but the suites call both without it.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/trace-viewer/src/traceFrames.ts",
+          "symbol": "traceFrame",
+          "signature": "cut: number | null = null"
+        },
+        {
+          "file": "packages/cli/src/commands/resumeRun.ts",
+          "symbol": "runResumeCommand",
+          "signature": "fork = false"
+        }
+      ]
+    },
+    {
+      "id": "DATA-model-selection-item-whole",
+      "candidate": "carrying a ModelOptionData whole in place of ModelSelectionItem",
+      "why": "It sends the picker's unread fields to the settings view for no fewer lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/settingsView/settingsViewMessages.ts",
+          "symbol": "ModelSelectionItem",
+          "signature": "const ModelSelectionItemSchema = Schema.Struct({ name: Schema.String, label: Schema.String, enabled: Schema.Boolean, locked: Schema.Boolean, contextWindow: Schema.optional(Schema.String), cost: Schema.optional(Schema.String), isExpensive: Schema.Boolean, availability, usageRoute, routeLabel, });"
+        }
+      ]
+    },
+    {
+      "id": "DATA-plugin-rows-listing-whole",
+      "candidate": "buildPluginRows passing the plugin listing whole",
+      "why": "The settings view's outbound message is not encoded on send, so the listing whole would post its path, trust record and hooks to the webview.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/pluginRows.ts",
+          "symbol": "buildPluginRows",
+          "signature": "export const buildPluginRows = Effect.fn('buildPluginRows')(function* ( inputs: PluginEnv & Pick<WorkspaceRoots, 'storageRoot'>, results: readonly ExternalToolCheckResult[], ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "DATA-plugin-action-message-union",
+      "candidate": "PluginActionMessage as a union of two kinds",
+      "why": "Every member of the settings view's inbound union is a struct with one command literal, which the desktop reads to list the commands (desktopSettingsIpc.ts).",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/settingsView/pluginMessages.ts",
+          "symbol": "PluginActionMessage",
+          "signature": "export const PluginActionMessageSchema = Schema.Union([ Schema.Struct({ command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION), action: Schema.Literals(['install', 'openMcpConfig']), }), Schema.Struct({ command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION), action: Schema.Literals(['enable', 'disable', 'update', 'remove']), name: SkillNameSchema, }), ]);"
+        }
+      ]
+    },
+    {
+      "id": "DATA-models-tab-surface-copy",
+      "candidate": "moving ModelsTabSurface.label and .description to the one row's own title",
+      "why": "It changes what /config shows for that row.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/settings/settingSurfaces.ts",
+          "symbol": "ModelsTabSurface",
+          "signature": "interface ModelsTabSurface { readonly provider: string; readonly label?: string; readonly description?: string; readonly warning?: string; readonly link?: { readonly url: string; readonly label: string }; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-host-command-tool-edit-grant",
+      "candidate": "toolEdit.grant on HostCommand as a union of an approval and its grant",
+      "why": "It means something only for an approval, but its handler takes the three fields whole; a union adds lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/session/hostRequest.ts",
+          "symbol": "HostCommand toolEdit.grant",
+          "signature": "grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS))"
+        }
+      ]
+    },
+    {
+      "id": "DATA-lean-server-info-message",
+      "candidate": "renaming LeanServerInfo.errorMessage to message, or spreading the server's end",
+      "why": "The rename removes no line, and the spread would carry the end's cause into the listing.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/leanServerInfo.ts",
+          "symbol": "LeanServerInfo.errorMessage",
+          "signature": "| { readonly status: 'error'; readonly errorMessage: string }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-from-lsp-severity-derived",
+      "candidate": "FROM_LSP_SEVERITY spelled from its key",
+      "why": "The typed result needs a cast or a decodeTo, so no line comes out.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/leanServer.ts",
+          "symbol": "FROM_LSP_SEVERITY",
+          "signature": "const FROM_LSP_SEVERITY = { 1: 0, 2: 1, 3: 2, 4: 3 } as const;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-latex-dependencies-installs",
+      "candidate": "deriving LATEX_DEPENDENCIES.installs from its needs group",
+      "why": "It is not the first or last tool of each needs group, so it is a column of its own.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/constants/latexToolchain.ts",
+          "symbol": "LATEX_DEPENDENCIES",
+          "signature": "export const LATEX_DEPENDENCIES = Object.freeze({ compiler: Object.freeze({ label: 'TeX Distribution', needs: Object.freeze([SUPPORTED_LATEX_COMPILERS] as const), installs: Object.freeze(['pdflatex'] as const), } as const), latexdiff: Object.freeze({ label: 'latexdiff', needs: Object.freeze([Object.freeze(['latexdiff'] as const)] as const), installs: Object.freeze(['latexdiff'] as const), } as const), image: Object.freeze({ label: 'Image Processing', needs: Object.freeze([ Object.freeze(['gs'] as const), IMAGE_LATEX_TOOLS, ] as const), installs: Object.freeze(['gs', 'gm'] as const), } as const), } as const satisfies Readonly< Record< string, { readonly label: string; readonly needs: readonly (readonly ProbedLatexTool[])[]; readonly installs: readonly LatexToolName[]; } > >);"
+        }
+      ]
+    },
+    {
+      "id": "DATA-find-command-path-option",
+      "candidate": "dropping findCommand's { path } option, which one caller sets",
+      "why": "Dropping it stops a configured .pl path from launching through perl.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/utils/system/binaryResolver.ts",
+          "symbol": "findCommand",
+          "signature": "export const findCommand = Effect.fn('findCommand')(function* ( name: string, ): Effect.fn.Return<FoundCommand | null, never, ChildProcessSpawner> {…});"
+        }
+      ]
+    },
+    {
+      "id": "DATA-agent-cli-provider-table",
+      "candidate": "AgentCliProvider rows as shared columns",
+      "why": "Its rows differ in every column.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/agentCliShared.ts",
+          "symbol": "AgentCliProvider",
+          "signature": "interface AgentCliProvider<I, S, R> { readonly name: string; readonly description: string; readonly schema: Schema.Codec<I, unknown>; readonly cwd?: 'unknown'; readonly card?: (input: I) => ToolCard; readonly label: string; readonly threadLabel: string; readonly idField: keyof I & string; readonly store: Context.Key<S, ClaimThread>; resumeId(input: I): string | undefined; input(turn: {…}): I; prepare( input: I, place: ToolEnv, access: AgentCliAccess, ): Effect.Effect<AgentCliLaunch, ToolError, R>; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-branched-failure-kinds",
+      "candidate": "deleting ServiceUnavailable.failure.kind as a kind nothing branches on",
+      "why": "Every case is branched on or worded by.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "ServiceUnavailable",
+          "signature": "export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()( 'ServiceUnavailable', { reason: Schema.String, failure: ServiceFailureSchema.pipe( Schema.withConstructorDefault(Effect.succeed({ kind: 'failed' })), ), }, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-input-field-secret-required",
+      "candidate": "InputField.secret required",
+      "why": "Requiring it adds a false at one producer for two coalesces.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/hosts/uiHosts.ts",
+          "symbol": "InputField.secret",
+          "signature": "readonly secret?: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-service-hello-protocol-shapes",
+      "candidate": "dropping service.hello's protocol payload and PROTOCOL.shapes",
+      "why": "They are unread by the handler and read only by a suite, but the shape is the pinned stability contract of service.hello and service.stop.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/protocol.ts",
+          "symbol": "PROTOCOL",
+          "signature": "export const PROTOCOL: {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-texra-plugins-typed-service",
+      "candidate": "a typed service for the app's plugins in place of the casts of a registry entry to TexraPlugin",
+      "why": "It adds about as many lines as the casts cost.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/settingsView/pluginRows.ts",
+          "symbol": "cardOf",
+          "signature": "const cardOf = (plugin: Plugin | undefined): PluginCard | undefined => (plugin as TexraPlugin | undefined)?.dashboard;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-model-access-outcome-literal",
+      "candidate": "ModelAccessPreferenceOutcome's 'enabled' | 'disabled' replaced by the caller's argument",
+      "why": "The CLI switches on the literal.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/modelAccess/modelAccessPreference.ts",
+          "symbol": "ModelAccessPreferenceOutcome",
+          "signature": "type ModelAccessPreferenceOutcome = | 'enabled' | 'disabled' | 'needs-sign-in' | 'needs-key';"
+        }
+      ]
+    },
+    {
+      "id": "DATA-model-choice-row",
+      "candidate": "ModelChoice carrying its row instead of copying value and label",
+      "why": "disabled is computed and the unlisted model has no row.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/ModelPicker.ts",
+          "symbol": "ModelChoice",
+          "signature": "interface ModelChoice { readonly value: string; readonly label: string; readonly disabled: boolean; readonly row?: AgentModelOption & Partial<ModelOptionData>; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-latex-tab-settings-loaded",
+      "candidate": "LaTeXTab.settings and .loaded as one optional value",
+      "why": "Eleven readers would each need the narrowed value.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/tabs/LaTeXTab.ts",
+          "symbol": "LaTeXTab.loaded",
+          "signature": "private get loaded(): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-heading-tags-from-key",
+      "candidate": "HEADING_TAGS spelled from its keys",
+      "why": "A tag built from a string needs lit's unsafeStatic, and the table of literal tags is what avoids it.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/emptyState.ts",
+          "symbol": "HEADING_TAGS",
+          "signature": "const HEADING_TAGS = { h1: literal`h1`, h2: literal`h2`, h3: literal`h3`, } as const satisfies Record<EmptyStateHeadingTag, ReturnType<typeof literal>>;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-wa-icon-title-option",
+      "candidate": "dropping WaIconOptions.title",
+      "why": "Two callers set it.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/webAwesomeIcons.ts",
+          "symbol": "WaIconOptions",
+          "signature": "options: Pick<WaIconOptions, 'id' | 'className' | 'title'> = {}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-list-form-margin-boolean",
+      "candidate": "ListFormProps.selectMarginTop as a boolean",
+      "why": "It is 1 at its six producers and absent elsewhere; a boolean changes two readers and removes no line.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/forms/_shared/ListForm.tsx",
+          "symbol": "ListFormProps.selectMarginTop",
+          "signature": "readonly selectMarginTop?: number;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-cli-input-overlay-field",
+      "candidate": "slashPaletteOpen and reverseSearchOpen as one inputOverlay field",
+      "why": "The palette's effect would have to leave a reverse search alone on cleanup, which adds an ordering rule.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/state/cliState.ts",
+          "symbol": "slashPaletteOpen",
+          "signature": "readonly slashPaletteOpen: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-chat-context-records-merged",
+      "candidate": "the chat's three context records as one",
+      "why": "They share seven members, but one record would make three suites build all of it.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/commands/handlers/slashContext.ts",
+          "symbol": "SlashCommandContext",
+          "signature": "export interface SlashCommandContext { readonly commands: BuiltinSlashCommands; readonly cliContext: CliContext; readonly session: TuiSession; readonly runSession: Session; readonly stores: SettingsStores; readonly chat: ScopeRunner; readonly requestInputExit: () => void; readonly getApprovalPolicy: () => ApprovalPolicy; readonly setApprovalPolicy: (policy: ApprovalPolicy) => Effect.Effect<void>; readonly resetSession: () => boolean; readonly resumeRun: ( id: RunId, ) => Effect.Effect<void, Error, ProcessServices>; readonly resumeTask: ( id: RunId, ) => Effect.Effect<void, RequestRejection, ProcessServices>; readonly activateSkill: (name: string) => void; readonly getModelSwitchDisabledReason: GetModelSwitchDisabledReason; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-slash-persist-echo-flag",
+      "candidate": "SlashFormProps.onPersist with echoOnPersist as one nullable",
+      "why": "The flag picks between an echo on persist and an echo on failure, so one nullable does not say it.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/commands/slashRegistry.ts",
+          "symbol": "echoOnPersist",
+          "signature": "readonly echoOnPersist: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-attached-task-actions-inlined",
+      "candidate": "inlining AttachedTaskActions, a one-member interface with one producer",
+      "why": "It is the structural parameter readToolEditPreview takes.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/state/attachedTask.ts",
+          "symbol": "AttachedTaskActions",
+          "signature": "export interface AttachedTaskActions { readonly request: <R extends RuntimeCommand>( request: R, ) => Effect.Effect<OutcomeOf<R['kind']>, Error>; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-clipboard-read-sentences",
+      "candidate": "moving ClipboardRead's sentences into each platform reader",
+      "why": "The readers say what they found and attachClipboardImage words it once; the move spreads the wording.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/input/clipboardImage.ts",
+          "symbol": "ClipboardRead",
+          "signature": "type ClipboardRead = Buffer | 'none' | 'unsupported' | 'too-large';"
+        }
+      ]
+    },
+    {
+      "id": "DATA-confirm-card-grant-required",
+      "candidate": "ConfirmCardHintOptions.grant required",
+      "why": "Making it required passes a grant to the plan card; whether one can be offered there was not established.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/modals/ConfirmCardState.ts",
+          "symbol": "ConfirmCardHintOptions.grant",
+          "signature": "readonly grant?: ApprovalBypassKind | null;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-cli-global-args-required",
+      "candidate": "CliGlobalArgs fields required",
+      "why": "Its one production producer sets every field, but seven fixtures pass one or two; required fields add a fixture helper for six removed === true.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/cliContext.ts",
+          "symbol": "CliGlobalArgs",
+          "signature": "export interface CliGlobalArgs { readonly print?: boolean; readonly quiet?: boolean; readonly verbose?: boolean; readonly cwd?: string; readonly outputFormat?: CliOutputFormat; readonly approvalPolicy?: ApprovalPolicy; readonly noColor?: boolean; readonly noInput?: boolean; readonly skillSourcePaths?: readonly string[]; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-cli-json-output-fields",
+      "candidate": "dropping derivable or unread fields of a command's --output-format json output (CliHistoryEntry.inputBasename, CliHistoryConversation.messageCount)",
+      "why": "Each is a field of a command's JSON output.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/history.ts",
+          "symbol": "CliHistoryEntry",
+          "signature": "export interface CliHistoryEntry { readonly id: RunId; readonly timestamp: string; readonly agent: string; readonly model: string; readonly outcome: RunOutcome | null; readonly statusKey: RunStatusKey; readonly continuation: AgentRunListingEntry['continuation']; readonly title: string; readonly inputBasename: string; readonly kind: 'task' | 'chat'; readonly description?: string; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-desktop-project-key",
+      "candidate": "deleting DesktopProject.key, which repeats roots.storage",
+      "why": "About eighteen readers and no logic removed.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjects.ts",
+          "symbol": "DesktopProject.key",
+          "signature": "readonly key: string;"
+        }
+      ]
+    },
+    {
+      "id": "DATA-window-lifecycle-wiring-inlined",
+      "candidate": "inlining DesktopWindowLifecycleWiring, a five-member port with one producer",
+      "why": "It saves about ten lines and loses the module that names what the window's lifecycle listens to.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindowLifecycle.ts",
+          "symbol": "DesktopWindowLifecycleWiring",
+          "signature": "interface DesktopWindowLifecycleWiring { webContents: EventSource; onDocumentReloaded(): void; confirmDiscard(): boolean; isFatalShutdownRequested(): boolean; clearContinueQuitAfterWindowClose(): void; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-window-hooks-function",
+      "candidate": "passing a function in place of DesktopWindowHooks",
+      "why": "It saves about five lines and loses the name of what the process lends a window.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindows.ts",
+          "symbol": "DesktopWindowHooks",
+          "signature": "export interface DesktopWindowHooks { cancelPendingQuit(): void; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-main-commands-from-table",
+      "candidate": "DESKTOP_MAIN_COMMANDS derived from the keys of the table that implements them",
+      "why": "Routes built from Object.keys lose the id type, so the cast costs what the list does.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/shared/desktopCommandSurface.ts",
+          "symbol": "DESKTOP_MAIN_COMMANDS",
+          "signature": "export const DESKTOP_MAIN_COMMANDS = Object.freeze([ DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER, DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER, DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS, ] as const satisfies readonly DesktopLocalCommandId[]);"
+        }
+      ]
+    },
+    {
+      "id": "DATA-palette-entry-rest-spread",
+      "candidate": "CommandPaletteEntry built by a rest spread",
+      "why": "It saves three lines and hides which fields the palette reads.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/desktopCommandPalette.ts",
+          "symbol": "CommandPaletteEntry",
+          "signature": "interface CommandPaletteEntry { readonly id: string; readonly label: string; readonly icon: IconName; readonly shortcut?: string; readonly detail?: string; readonly category: string; run(): void; }"
+        }
+      ]
+    },
+    {
+      "id": "DATA-sidebar-state-per-window",
+      "candidate": "DesktopShellState.sidebarCollapsed and sidebarWidth stored per window instead of per project",
+      "why": "A behavior and stored-state change with no line to delete.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/shared/desktopShellState.ts",
+          "symbol": "DesktopShellState.sidebarCollapsed",
+          "signature": "sidebarCollapsed: decodingDefaultType(Schema.Boolean, false)"
+        }
+      ]
+    },
+    {
+      "id": "DATA-editor-file-notice-split",
+      "candidate": "createEditorFileNotice().report split by whether a path is given",
+      "why": "path is absent exactly for 'load', but two functions add as many lines as the two guards they remove.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/editorFileNotice.ts",
+          "symbol": "createEditorFileNotice",
+          "signature": "export function createEditorFileNotice( path: string, options: { onError(error: unknown): void; retrySave(): void; }, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "DATA-desktop-log-snapshot-fields",
+      "candidate": "readDesktopLogSnapshot's workspaceRoot required and DesktopLogLine.fiberId dropped",
+      "why": "Four lines for the first, and the second is part of a documented output.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopAppLog.ts",
+          "symbol": "readDesktopLogSnapshot",
+          "signature": "export function readDesktopLogSnapshot( projectFolder: string | undefined, ): DesktopLogSnapshot {…}"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-window-capabilities-offered-members",
+      "candidate": "capabilitiesOf (windowHost.ts) routed through offeredMembers (editorHost.ts)",
+      "why": "capabilitiesOf answers typed HostCapability values over HostCapabilitySchema.literals with the notices-to-emit member rename; offeredMembers answers the string keys of any record. Routing one through the other keeps the special case and loses the literal type, so the two are one rule over different records, not one owner.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/windowHost.ts",
+          "symbol": "capabilitiesOf",
+          "signature": "export const capabilitiesOf = (host: WindowHost): HostCapability[] => HostCapabilitySchema.literals.filter( (kind) => host[kind === 'notices' ? 'emit' : kind] !== undefined, );"
+        },
+        {
+          "file": "packages/texra/src/tools/editorHost.ts",
+          "symbol": "offeredMembers",
+          "signature": "const offeredMembers = <R extends object>(record: R): string[] => Object.entries(record).flatMap(([member, value]) => value === undefined ? [] : [member], );"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-untyped-input-string-readers",
+      "candidate": "one owner for the untyped-input string readers (asString, toStringArray, stringOf, namesOf, the inline reads in toolInputPreview)",
+      "why": "They keep two policies ('' kept or dropped); naming both needs two exports and a new file against three or four deleted file-local functions, no fewer elements, and hosts read the projected row model, not the raw input.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowSections.ts",
+          "symbol": "asString",
+          "signature": "function asString(value: unknown): string | undefined {…}"
+        },
+        {
+          "file": "packages/harness/src/shared/transcript/scriptStage.ts",
+          "symbol": "stringOf",
+          "signature": "stringOf(input.agentName ?? input.name);"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-status-kind-switch",
+      "candidate": "statusKindForApproval as a lookup instead of an exhaustive switch",
+      "why": "The exhaustive switch is a compile gate: a new request kind must be classified or the build fails.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/panes/statusBarDisplay.ts",
+          "symbol": "statusKindForApproval",
+          "signature": "function statusKindForApproval( kind: RequestKind, ): Exclude<ApprovalQueueStatusKind, 'request'> {…}"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-crlf-helper",
+      "candidate": "a named helper for the inline .replaceAll('\\r\\n', '\\n') at about eight sites",
+      "why": "The helper would only forward a one-line primitive, one site is a webview controller that may not import a harness utility, and it is distinct from normalizeLineEndings, which also collapses a lone CR.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/utils/lineEndings.ts",
+          "symbol": "normalizeLineEndings",
+          "signature": "export function normalizeLineEndings(text: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-llm-sha256-shared",
+      "candidate": "one shared sha256 call for uploadCache.ts, anthropicThreads.ts and continuation.ts",
+      "why": "The three sites differ in their input serializer, so sharing the hash call must not share the serializer, and they sit below the harness layer.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/continuation.ts",
+          "symbol": "fingerprint",
+          "signature": ": createHash('sha256').update(…)"
+        },
+        {
+          "file": "packages/llm/src/api/anthropicThreads.ts",
+          "symbol": "thread key",
+          "signature": ": createHash('sha256').update(fixed);"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-safe-parse-json-adoption",
+      "candidate": "converting the remaining hand-written JSON parses to safeParseJson",
+      "why": "Each has its own handling after it (a typed plugin error, an error-code inspection, a deliberate throw), so the conversions are not behavior-preserving.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/parsing/safeParseJson.ts",
+          "symbol": "safeParseJson",
+          "signature": "export function safeParseJson(text: string): Result.Result<unknown, Error> {…}"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-percentage-format-helper",
+      "candidate": "one percentage formatting helper",
+      "why": "The precision differs per site on purpose.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/projectTranscriptRow.ts",
+          "symbol": "utilizationBefore",
+          "signature": "value: `${data.utilizationBefore.toFixed(1)}%`"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-orphaned-run-helper",
+      "candidate": "a helper for \"make an orphaned run top-level\" at its two sites in sessionViewUpdate.ts",
+      "why": "The shared core is two lines and the parent clear differs, so a helper needs a flag.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionViewUpdate.ts",
+          "symbol": "orphans",
+          "signature": "const orphans: RunId[] = [];"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-google-invalid-request-table",
+      "candidate": "a table of googleInteractions.ts's repeated invalid-request ModelError messages",
+      "why": "Each message is a distinct fact of its site; a table column would be a special case written as data.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/errors.ts",
+          "symbol": "invalidRequest",
+          "signature": "export const invalidRequest = (message: string, cause?: unknown): ModelError => new ModelError({ kind: 'invalid-request', message, cause });"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-build-script-catch",
+      "candidate": "removing the catch {} in packages/cli/scripts/build-bundle.mjs",
+      "why": "It is inside a generated-script string literal, not shipped runtime code.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/scripts/build-bundle.mjs",
+          "symbol": "generated launcher",
+          "signature": "'try {', \"  module.enableCompileCache?.(join(homedir(), '.texra', 'compile-cache'));\", '} catch {}',"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-catch-decoding-external",
+      "candidate": "replacing the catchDecoding sites in the CLI update check, the JWT decode and the ChatGPT and xAI providers",
+      "why": "All are over external, network or subprocess replies, none over persisted data.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/oauth/jwtDecode.ts",
+          "symbol": "JWT decode",
+          "signature": "Schema.catchDecoding(() => Effect.succeed(Option.some(undefined)))"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-history-query-reason-message",
+      "candidate": "HistoryQueryRefused.reason as a message instead of a kind",
+      "why": "queryAction.ts branches on it: a real kind.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/historyQuery/childSource.ts",
+          "symbol": "HistoryQueryRefused",
+          "signature": "export class HistoryQueryRefused extends Schema.TaggedError<HistoryQueryRefused>()( 'HistoryQueryRefused', { reason: Schema.Literals([ 'not-a-read', 'rejected', 'timeout', 'result-too-large', ]), message: Schema.String, }, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-log-channel-per-statement",
+      "candidate": "one outer withLogChannel aspect where a channel is named per statement",
+      "why": "Those logs run on a forked fiber, in a detached callback or in a scope finalizer, outside the enclosing function's annotation (leanServer.ts, jsonRpc.ts, serve.ts, parts of UsageLogService.ts); compileForDisplay calls compileLatex2Pdf, which logs on its caller's channel, so an outer aspect would move those lines.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/jsonRpc.ts",
+          "symbol": "withLogChannel",
+          "signature": "yield* Effect.logDebug(`Ignoring message without method or numeric id`).pipe(withLogChannel(CHANNEL));"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-environment-api-keys-default",
+      "candidate": "one owner for apiKeys ?? environmentApiKeys() at the three service-boundary sites",
+      "why": "About five lines, each with a different payload shape.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "apiKeys default",
+          "signature": "? { ...request, apiKeys: request.apiKeys ?? environmentApiKeys() }"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-tone-class-helper",
+      "candidate": "a toneClass(tone) owner for the tone-${tone} class name at about fifteen render sites",
+      "why": "The helper would only forward, and each site already reads its tone from a copy owner.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/waVariant.ts",
+          "symbol": "WaVariant",
+          "signature": "export type WaVariant = 'brand' | 'neutral' | 'success' | 'warning' | 'danger';"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-parallel-union-switches",
+      "candidate": "merging the parallel switches over one union (the transcript-row union across the terminal renderer, the run archive and the row model; the request-kind switches across the modal, the status bar, the queue and the headless adapter)",
+      "why": "Same union, different work per site, each exhaustive: not copy-paste.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/panes/statusBarDisplay.ts",
+          "symbol": "statusKindForApproval",
+          "signature": "function statusKindForApproval( kind: RequestKind, ): Exclude<ApprovalQueueStatusKind, 'request'> {…}"
+        }
+      ]
+    },
+    {
+      "id": "ADHOC-decision-gated-neighbours",
+      "candidate": "sharing llm's PositiveIntSchema and CountSchema with the harness, folding continuationOf and takesFollowUps, and changing formatError's 500-character cap with safeTerminalText",
+      "why": "Sharing the schemas widens the separately published llm entry, the second is a persisted run.start field, and the third reaches every caller; they do not combine into one change.",
+      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "PositiveIntSchema",
+          "signature": "export const PositiveIntSchema = Schema.Int.check(Schema.isGreaterThan(0));"
+        },
+        {
+          "file": "packages/harness/src/utils/errors/errorMessage.ts",
+          "symbol": "formatError",
+          "signature": "export function formatError(prefix: string, err: unknown): string {…}"
+        }
+      ]
     }
   ]
 }

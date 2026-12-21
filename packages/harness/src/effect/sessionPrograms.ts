@@ -80,7 +80,6 @@ function acceptTools(
     Context.get(session, Interactions).approvalPromptsUnavailable
     ? Effect.fail(
         new ToolsRefused({
-          tools: needApproval,
           message: `A session no host can answer cannot run approval-requiring tools: ${needApproval.join(', ')}`,
         }),
       )
