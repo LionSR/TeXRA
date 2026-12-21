@@ -178,8 +178,9 @@ export class BackgroundTasksPanel extends TexraElement {
         ${captionDeclarations}
       }
 
+      /* The kit's selected row (.is-row[aria-current]). */
       :host([side]) .task-row[aria-current='true'] {
-        background: var(--wa-color-brand-fill-quiet);
+        background: var(--surface-selected);
       }
 
       :host([side]) .task-name {
