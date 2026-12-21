@@ -70,7 +70,7 @@ Exports: 80
 - `setReasoningLevel` — `const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffort; modelName: string; }) => Effect<void, StateWriteFailed, never>`
 - `SkillIssueCode` — `type SkillIssueCode = 'source_error' | 'read_error'; ≡ SkillIssueCode`
 - `SkillIssueSeverity` — `type SkillIssueSeverity = 'error' | 'warning'; ≡ SkillIssueSeverity`
-- `SkillLoadIssue` — `interface SkillLoadIssue { severity: SkillIssueSeverity; code?: SkillIssueCode; message: string; path?: string; name?: string; }`
+- `SkillLoadIssue` — `interface SkillLoadIssue { severity: SkillIssueSeverity; code?: SkillIssueCode; message: string; path?: string; }`
 - `SkillRoots` — `type SkillRoots = SettingsStores & { readonly workspace: string | undefined; readonly storageRoot: string; }; ≡ SkillRoots`
 - `Skills` — `const Skills: Readonly<{ readonly display: (roots: SkillRoots) => Effect<{ issues: { readonly message: string; readonly path?: string | undefined; }[]; skills: SkillDisplayItem[]; }, StateReadFailed, FileSystem>; readonly enabled: (roots: SkillRoots, additionalPaths?: readonly string[] | undefined) => Effect<{ issues: SkillLoadIssue[]; skills: SkillDisplayItem[]; }, StateReadFailed, FileSystem>; }>`
 - `StorageInventory` — `interface StorageInventory { readonly orphans: readonly { readonly directory: string; readonly bytes: number; readonly why: string; }[]; readonly asides: readonly { readonly path: string; readonly bytes: number; }[]; readonly skipped: readonly { readonly path: string; readonly message: string; }[]; }`

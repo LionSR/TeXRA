@@ -218,7 +218,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   children: [
                     {
                       childRunId,
-                      agentName: 'review',
                       identity: { kind: 'agent', agent: 'review' },
                       status: 'ready',
                     },

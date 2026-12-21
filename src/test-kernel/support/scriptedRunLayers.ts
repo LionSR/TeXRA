@@ -114,7 +114,6 @@ export function scriptedModel(
                     kind: 'identified',
                     providerResponseId: attempt.providerResponseId,
                     requestedOrigin: attempt.requestedOrigin,
-                    returnedModel: null,
                   },
                   completed,
                 ]
@@ -135,7 +134,6 @@ const httpTurn = (
 ): TurnResult => ({
   providerResponseId,
   requestedOrigin: TEST_ORIGIN,
-  returnedModel: null,
   content,
   finishReason,
   usage: null,

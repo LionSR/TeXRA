@@ -59,12 +59,7 @@ export type ConfigInspection<T = unknown> = Partial<
  */
 export class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
   'ConfigWriteFailed',
-  {
-    key: Schema.String,
-    target: ConfigTargetSchema,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 ) {}
 
 /**
@@ -118,27 +113,19 @@ export interface ConfigProvider {
 /** An authoritative state read failed; absence is a successful read. */
 export class StateReadFailed extends Schema.TaggedError<StateReadFailed>()(
   'StateReadFailed',
-  {
-    key: Schema.String,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 ) {}
 
 /** A host or database refused an application-state write. */
 export class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   'StateWriteFailed',
-  {
-    key: Schema.String,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 /** A present stored value its key's schema does not decode. */
 export class StateValueInvalid extends Schema.TaggedError<StateValueInvalid>()(
   'StateValueInvalid',
-  { key: Schema.String, message: Schema.String, cause: Schema.Defect() },
+  { message: Schema.String, cause: Schema.Defect() },
 ) {}
 
 /**
@@ -188,7 +175,6 @@ function decodeStored<A>(
     Schema.decodeUnknownResult(key.schema)(raw),
     (cause) =>
       new StateValueInvalid({
-        key: key.key,
         message: `The stored value of "${key.key}" is unreadable: ${cause.message}`,
         cause,
       }),

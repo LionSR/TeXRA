@@ -44,10 +44,7 @@ describe('resolveSetupLaunchModel', () => {
           ),
         );
 
-        expect(error).toMatchObject({
-          _tag: 'StateReadFailed',
-          key: 'anthropic',
-        });
+        expect(error).toMatchObject({ _tag: 'StateReadFailed' });
       }).pipe(withEnv({})),
   );
 });

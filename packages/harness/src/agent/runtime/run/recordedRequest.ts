@@ -19,9 +19,9 @@
 import { Effect, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
 import {
-  JsonObjectSchema,
   ResolvedTurnSchema,
   sameModelOrigin,
+  ToolDefinitionSchema,
   type ModelOrigin,
   type ResolvedTurn,
   type TurnRequest,
@@ -72,12 +72,6 @@ export const chainedContinuation = (state: RunState, origin: ModelOrigin) =>
   sameModelOrigin(state.continuation.origin, origin)
     ? { continuation: state.continuation }
     : {};
-
-const DeclarationSchema = Schema.Struct({
-  name: Schema.NonEmptyString,
-  description: Schema.String,
-  parameters: JsonObjectSchema,
-});
 
 /** One batch of context references. A step already knows the addresses
  *  of the declarations it offers. New content is serialized once to
@@ -213,7 +207,7 @@ function recordedTurn(
         : { system: stored(state, recorded.system, Schema.String) }),
       messages: state.messages,
       tools: recorded.tools.map((digest) =>
-        Schema.decodeUnknownSync(DeclarationSchema)(blob(state, digest)),
+        Schema.decodeUnknownSync(ToolDefinitionSchema)(blob(state, digest)),
       ),
       controls: recorded.controls,
       ...(unchained ? {} : chainedContinuation(state, origin)),

@@ -26,7 +26,6 @@ import { formatBytes } from '@utils/text/stringUtils';
 import type { LookupFunction } from 'node:net';
 
 const WEB_FETCH_TIMEOUT = Duration.seconds(30);
-const WEB_FETCH_RETRIES = 2;
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 
@@ -248,7 +247,6 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
       };
     }),
     {
-      retries: WEB_FETCH_RETRIES,
       minTimeout: 500,
       timeout: WEB_FETCH_TIMEOUT,
     },

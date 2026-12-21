@@ -29,6 +29,7 @@ export {
   assistantMessageFromResult,
   completedTurn,
   ResolvedTurnSchema,
+  ToolDefinitionSchema,
   TurnResultSchema,
 } from './turn.js';
 export type {

@@ -837,7 +837,7 @@ in memory), which it keeps: an open asking for the other is refused.
 ```ts
 class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()(
   'SessionOptionsConflict',
-  { storage: Schema.String, message: Schema.String },
+  { message: Schema.String },
 )
 ```
 
@@ -937,10 +937,7 @@ approval, on a session with no approval handler attached.
 ```ts
 class ToolsRefused extends Schema.TaggedError<ToolsRefused>()(
   'ToolsRefused',
-  {
-    tools: Schema.Array(Schema.String),
-    message: Schema.String,
-  },
+  { message: Schema.String },
 )
 ```
 

@@ -77,7 +77,7 @@ export function searchTools(
     const words = tokenize(
       [
         definition.name,
-        definition.description ?? '',
+        definition.description,
         plugin,
         parameterText(definition),
       ].join(' '),
@@ -112,7 +112,7 @@ export function searchTools(
     .slice(0, limit)
     .map(({ definition }) => ({
       name: definition.name,
-      line: firstSentence(definition.description ?? ''),
+      line: firstSentence(definition.description),
     }));
 }
 

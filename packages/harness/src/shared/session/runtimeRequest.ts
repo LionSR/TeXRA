@@ -257,7 +257,7 @@ export class RunActive extends Schema.TaggedError<RunActive>()('RunActive', {
  *  caller that only formats errors still shows why. */
 export class Unavailable extends Schema.TaggedError<Unavailable>()(
   'Unavailable',
-  { runId: RunIdSchema, reason: Schema.String },
+  { reason: Schema.String },
 ) {
   override get message(): string {
     return this.reason;

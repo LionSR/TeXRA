@@ -99,7 +99,7 @@ import {
  *  run, which renders no prompt, activates none. */
 export const activatedSkills = (
   config: Pick<AgentConfig, 'script' | 'skills'>,
-): readonly string[] => (runsScript(config) ? [] : (config.skills ?? []));
+): readonly string[] => (runsScript(config) ? [] : config.skills);
 
 /** The project's side of the tool catalog ({@link SessionTools}): its
  *  plugin layers and MCP servers, built in the session's scope and closed

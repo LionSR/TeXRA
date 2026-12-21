@@ -119,10 +119,7 @@ export function normalizeStructuredOutputSchema(
   const schema = SchemaRepresentation.fromJsonSchemaDocument(
     JsonSchema.fromSchemaDraft2020_12(input),
   ) as Schema.Codec<unknown, unknown>;
-  const jsonSchema = convertToolSchema({
-    name: STRUCTURED_OUTPUT_TOOL_NAME,
-    schema,
-  });
+  const jsonSchema = convertToolSchema({ schema });
   if (jsonSchema?.type !== 'object') {
     const got =
       typeof jsonSchema?.type === 'string'

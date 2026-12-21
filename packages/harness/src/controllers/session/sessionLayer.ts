@@ -179,7 +179,6 @@ export const openSession = (open: SessionHandleInit) =>
     );
     if (held.persistent !== (open.persistent === true))
       return yield* new SessionOptionsConflict({
-        storage: key.storage,
         message: `The session of ${key.storage} is already open over the other store; close it before opening it differently.`,
       });
     return held.context;

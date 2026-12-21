@@ -40,10 +40,7 @@ export class PluginsRefused extends Schema.TaggedError<PluginsRefused>()(
  */
 export class ToolsRefused extends Schema.TaggedError<ToolsRefused>()(
   'ToolsRefused',
-  {
-    tools: Schema.Array(Schema.String),
-    message: Schema.String,
-  },
+  { message: Schema.String },
 ) {}
 
 /** A run that failed on its own: an activation with no readable end.

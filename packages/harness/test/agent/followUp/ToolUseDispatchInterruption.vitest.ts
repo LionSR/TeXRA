@@ -59,7 +59,7 @@ function blockingTool(name: string) {
     Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
   );
 
-  const tool: ITool = { call, definition: { name } };
+  const tool: ITool = { call, definition: { name, description: '' } };
   return { call, started: Deferred.await(started), tool };
 }
 
@@ -80,7 +80,7 @@ function executedTool(name: string) {
   const call = vi.fn(() =>
     Effect.succeed({ status: 'executed' as const, output: `${name} done` }),
   );
-  const tool: ITool = { call, definition: { name } };
+  const tool: ITool = { call, definition: { name, description: '' } };
   return { call, tool };
 }
 
@@ -205,7 +205,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   output: 'submitted',
                   endTurn: true,
                 }),
-              definition: { name: 'finish' },
+              definition: { name: 'finish', description: '' },
             },
           };
           const committed = join(roots.storage, 'committed.db');

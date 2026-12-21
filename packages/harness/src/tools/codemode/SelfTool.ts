@@ -163,7 +163,7 @@ const runSelf = Effect.fn('self.call')(function* (
       // The child's first message is its task or its seed, never its
       // parent's launch, so it renders none of the skills that launch
       // activated; forked, it holds the activations its seed copies.
-      const { skills: _skills, ...record } = forked?.record ?? {
+      const record = forked?.record ?? {
         ...launch,
         model: (yield* ScopedRef.get(run.model)).modelId,
         instruction: task,
@@ -176,6 +176,7 @@ const runSelf = Effect.fn('self.call')(function* (
           runId,
           {
             ...record,
+            skills: [],
             // A fork on a named model keeps its seed's binding, as a model
             // switch keeps the conversation's: the child's bind rejects a
             // model that conversation's format cannot run on.

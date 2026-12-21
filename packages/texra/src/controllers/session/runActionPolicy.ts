@@ -40,7 +40,6 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
     Effect.mapError(
       (cause) =>
         new Unavailable({
-          runId,
           reason: `Its saved setup could not be read: ${toErrorMessage(cause)}`,
         }),
     ),
@@ -70,10 +69,10 @@ export const resumeRun = (
         Effect.fail(
           reason.kind === 'missing' && reason.record === 'configuration'
             ? new Rejected({ reason: message })
-            : new Unavailable({ runId, reason: message }),
+            : new Unavailable({ reason: message }),
         ),
       ToolsRefused: (rejection) =>
-        Effect.fail(new Unavailable({ runId, reason: rejection.message })),
+        Effect.fail(new Unavailable({ reason: rejection.message })),
     }),
   );
 
@@ -90,6 +89,6 @@ export const forkRun = (
       Effect.mapError((error): RequestRejection =>
         isRequestRejection(error)
           ? error
-          : new Unavailable({ runId, reason: 'The task could not be forked.' }),
+          : new Unavailable({ reason: 'The task could not be forked.' }),
       ),
     );
