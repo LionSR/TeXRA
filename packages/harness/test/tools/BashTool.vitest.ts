@@ -63,7 +63,7 @@ async function parkRunWaiting(
   );
   await vi.waitFor(() => {
     assert.equal(
-      Context.get(session, SessionViewAccess).run(runId)?.position,
+      Context.get(session, SessionViewAccess).run(runId)?.standing.kind,
       'waiting',
     );
   });

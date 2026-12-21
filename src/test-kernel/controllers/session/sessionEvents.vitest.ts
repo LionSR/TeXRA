@@ -48,6 +48,7 @@ import {
 import { afterAll, assert, beforeAll, describe, expect, vi } from 'vitest';
 
 import {
+  outcomeOf,
   runViewOf,
   type RunId,
   RunIdSchema,
@@ -221,10 +222,11 @@ describe('session events and view', () => {
               ? Result.failVoid
               : Result.succeed({
                   cursor: level.cursor,
-                  status: run.outcome ?? run.position,
+                  status: outcomeOf(run) ?? run.standing.kind,
                 });
           }),
-          Stream.takeUntil(({ status }) => status === 'running'),
+          // Nobody holds the run, so leaving the wait reads as interrupted.
+          Stream.takeUntil(({ status }) => status === 'interrupted'),
           Stream.runCollect,
         ),
       );
@@ -234,7 +236,7 @@ describe('session events and view', () => {
       yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
       expect(shown[0]).toMatchObject({ status: 'waiting' });
-      expect(shown.at(-1)).toMatchObject({ status: 'running' });
+      expect(shown.at(-1)).toMatchObject({ status: 'interrupted' });
       const cursors = shown.map(({ cursor }) => cursor);
       expect(cursors).toEqual(cursors.toSorted((a, b) => a - b));
     }).pipe(Effect.provide(graph([runStartRow, waiting]))),
@@ -247,7 +249,11 @@ describe('session events and view', () => {
       const { reader: view } = yield* SessionViewAccess;
       yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       const run = runViewOf(view.current().listing, RUN);
-      expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
+      // Unheld and past its wait: interrupted, its fork point kept.
+      expect(run).toMatchObject({
+        standing: { kind: 'interrupted' },
+        forkPoint: 2,
+      });
     }).pipe(
       Effect.provide(
         graph([

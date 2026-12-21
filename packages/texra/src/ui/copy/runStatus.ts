@@ -6,6 +6,7 @@
  */
 import { Struct } from 'effect';
 import {
+  isHeld,
   isInterrupted,
   runStatusKey,
   type RunStatusKey,
@@ -76,9 +77,7 @@ type RunSection = keyof typeof RUN_SECTIONS;
 export function runSection(run: RunView): RunSection {
   if (isInterrupted(run)) return 'interrupted';
   if (run.approval === 'own') return 'waiting';
-  return run.holder === 'here' && run.position !== 'ready'
-    ? 'running'
-    : 'recent';
+  return isHeld(run) && run.standing.kind !== 'created' ? 'running' : 'recent';
 }
 
 /** A count of runs in one section, as a rollup reads it: `2 waiting for input`. */
@@ -194,7 +193,7 @@ export function runAttentionLine(
  *  process died before the run's end closed the stage), else running. */
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
+  run: Pick<RunView, 'standing'>,
 ): StatusWord {
   return RUN_STATUS[
     stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running')
@@ -207,7 +206,7 @@ export function stageStatus(
  * outranks a result its end lost.
  */
 export function runNoticeText(
-  run: Pick<RunView, 'statusNotice' | 'holder' | 'outcome' | 'position'>,
+  run: Pick<RunView, 'statusNotice' | 'standing'>,
 ): string | null {
   if (isInterrupted(run))
     return 'The process running this task stopped before it finished. Resume it to continue.';

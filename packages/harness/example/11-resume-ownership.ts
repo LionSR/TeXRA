@@ -88,7 +88,7 @@ const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
   shown(
     session,
     runId,
-    (run) => run.position === 'waiting' && (run.turn ?? 0) >= turn,
+    (run) => run.standing.kind === 'waiting' && (run.turn ?? 0) >= turn,
   );
 
 // 1. A run left waiting by a session that closed.
@@ -113,9 +113,9 @@ await inSession((session) =>
   Effect.gen(function* () {
     const stored = yield* shown(session, runId);
     check(
-      stored?.outcome == null,
+      stored?.standing.kind !== 'ended',
       'the closed session ended the run',
-      stored?.outcome,
+      stored?.standing,
     );
     const [, first, second] = yield* Effect.all(
       [
@@ -149,9 +149,9 @@ await inSession((session) =>
     yield* Fiber.interrupt(reader);
     const after = runViewOf(session.view.current().listing, runId);
     check(
-      session.held(runId) !== undefined && after?.outcome == null,
+      session.held(runId) !== undefined && after?.standing.kind !== 'ended',
       'a reader that left ended the run',
-      after?.outcome,
+      after?.standing,
     );
     console.log('[11] a reader of run.result left; the run runs on');
   }),
@@ -206,9 +206,9 @@ await inSession((session) =>
   Effect.gen(function* () {
     const stored = yield* shown(session, runId);
     check(
-      session.heldIds().length === 0 && stored?.outcome == null,
+      session.heldIds().length === 0 && stored?.standing.kind !== 'ended',
       'the run after its session closed',
-      { held: session.heldIds(), outcome: stored?.outcome },
+      { held: session.heldIds(), standing: stored?.standing },
     );
     const resumed = yield* session.resume(runId, { interactive: true });
     yield* session.request({ kind: 'run.stop', runId, reason: 'user' });

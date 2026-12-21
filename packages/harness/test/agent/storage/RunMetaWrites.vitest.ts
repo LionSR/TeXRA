@@ -57,7 +57,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               ),
             ).toMatchObject({
               description: 'A described session',
-              outcome: 'completed',
+              standing: { kind: 'ended', outcome: 'completed' },
             });
           }),
       );

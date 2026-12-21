@@ -34,6 +34,7 @@ import {
   type PendingRequest,
   type RunId,
   type RunView,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 
 const SUBAGENT_SUMMARY_MAX_COLUMNS = 100;
@@ -99,11 +100,10 @@ function SessionRow({
   const { word: statusLabel, tone } = runStatus(run);
   // The turn's clock, while the view says one runs; a child between turns
   // or waiting on a person shows none.
-  const nowMs = useLiveNowMs(run.runStartedAt !== null, run.runStartedAt);
+  const startedAt = turnStartedAt(run);
+  const nowMs = useLiveNowMs(startedAt !== null, startedAt);
   const elapsed =
-    run.runStartedAt === null
-      ? undefined
-      : formatCompactDuration(nowMs - run.runStartedAt);
+    startedAt === null ? undefined : formatCompactDuration(nowMs - startedAt);
   const positionLabel = formatLoopPositionLabel(run.turn);
   const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn

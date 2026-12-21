@@ -24,6 +24,7 @@ import {
 } from '@shared/schemas';
 import type { SessionEventsShape } from './sessionEvents';
 import {
+  outcomeOf,
   runViewOf,
   type Attention,
   type PendingRequest,
@@ -105,7 +106,8 @@ function* turnEnds(
       ? Iterable.map(turns.ids, (id) => runViewOf(listing, id))
       : HashMap.values(listing.runs);
   for (const run of runs)
-    if (run && (run.position === 'waiting' || run.outcome !== null)) yield run;
+    if (run?.standing.kind === 'waiting' || run?.standing.kind === 'ended')
+      yield run;
 }
 
 function attention([prior, next]: readonly [
@@ -133,15 +135,16 @@ function attention([prior, next]: readonly [
       before.createdAt === run.createdAt;
     if (
       sameActivation &&
-      before.position === 'waiting' &&
+      before.standing.kind === 'waiting' &&
       before.forkPoint === run.forkPoint
     )
       continue;
+    const outcome = outcomeOf(run);
     if (
-      run.position === 'waiting' ||
-      (run.outcome !== null &&
-        (!sameActivation || run.outcome !== before.outcome) &&
-        run.outcome !== RUN_OUTCOME.CANCELLED)
+      run.standing.kind === 'waiting' ||
+      (outcome !== null &&
+        (!sameActivation || outcome !== outcomeOf(before)) &&
+        outcome !== RUN_OUTCOME.CANCELLED)
     )
       finished.push(run);
   }

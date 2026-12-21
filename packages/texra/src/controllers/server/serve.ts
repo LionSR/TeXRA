@@ -259,7 +259,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
             // A launch counts even before the listing shows it.
             const run = runViewOf(listing, id);
             return (
-              run?.position !== 'waiting' || run.queuedFollowUps.length > 0
+              run?.standing.kind !== 'waiting' || run.queuedFollowUps.length > 0
             );
           }),
         ),

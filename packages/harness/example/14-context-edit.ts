@@ -74,7 +74,7 @@ const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
   Stream.runHead(
     Stream.filter(session.view.listingsFor([runId]), (view) => {
       const run = runViewOf(view, runId);
-      return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
+      return run?.standing.kind === 'waiting' && (run.turn ?? 0) >= turn;
     }),
   ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
 
