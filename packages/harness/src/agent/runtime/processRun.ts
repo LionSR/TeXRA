@@ -477,6 +477,7 @@ const externalTools = Effect.fn('externalTools')(function* (
   logger: AgentTrace,
 ) {
   if (declared.length === 0)
+    // @effect-diagnostics-next-line returnEffectInGen:off -- `ExternalTurn['tools']` is an effect each turn runs
     return Effect.succeed({ definitions: [], instructions: '' });
   const { roots } = env;
   const table = yield* ToolRegistry;
@@ -573,5 +574,6 @@ const externalTools = Effect.fn('externalTools')(function* (
     );
     return { definitions, instructions: Object.values(sections).join('\n') };
   });
+  // @effect-diagnostics-next-line returnEffectInGen:off -- each turn runs this effect for its offered tools
   return tools;
 });
