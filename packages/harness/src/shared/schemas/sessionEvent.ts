@@ -9,7 +9,7 @@
  * the trace (`AgentEvent`) shapes field for field where the session view reads
  * them, so a publisher translates by naming fields.
  *
- * One run owns one aggregate, `('run', runId)`:
+ * One run owns one aggregate, its `runId`:
  * display rows and the run's private records land on the same aggregate, and
  * whether a row reaches a renderer is a property of its type
  * (`isDisplayRow`), not of a second aggregate.
@@ -450,7 +450,7 @@ export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
   ),
 );
 
-/** A run's private records and the profile-state rows never enter display transport. */
+/** A run's private records never enter display transport. */
 export function isDisplayRow(event: SessionRow): event is DisplayRow {
   return event.type === 'response' || DISPLAY_ROW_TYPES.includes(event.type);
 }

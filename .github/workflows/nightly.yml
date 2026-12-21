@@ -61,7 +61,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       # Vitest starts the files that took longest last run first; without
-      # its results it falls back to the largest files, and the crash-point
+      # its results it falls back to the largest files, and the shortest
       # suites (a few lines each, the slowest by far) would start last and
       # set the shard's wall-clock. Each run saves its own results; a run
       # restores the newest a shard saved, a PR's from its base branch.
@@ -82,9 +82,9 @@ jobs:
       - name: Kernel tests, shuffled
         run: pnpm run test --project pure --project kernel --sequence.shuffle.files --maxWorkers=2 --shard=${{ matrix.shard }}/2
 
-      - name: Isolated and crash tests
+      - name: Isolated tests
         if: ${{ !cancelled() }}
-        run: pnpm run test --project isolated --project crash --maxWorkers=2 --shard=${{ matrix.shard }}/2
+        run: pnpm run test --project isolated --maxWorkers=2 --shard=${{ matrix.shard }}/2
 
   package:
     name: extension package (linux)

@@ -231,8 +231,6 @@ const REFUSED_FIELDS = {
     'it registers external agents, which a native entry cannot declare in provides',
   factKinds:
     'it declares row kinds, which a store reads when it opens and which outlive the plugin',
-  retiredFactKinds:
-    'it declares retired row kinds, which a store reads when it opens',
   toggle:
     'it declares a switch; a native plugin is switched by enabling or disabling its installed plugin',
   availability:

@@ -192,7 +192,7 @@ today:
 <summary><strong>Store layout (`&lt;namespace&gt;.project-v1.db`), `executions/`, and deletion rules</strong></summary>
 
 Under its storage root, a session owns `<namespace>.project-v1.db` (default
-`harness.project-v1.db`; older `<namespace>.db` files stay untouched) and
+`harness.project-v1.db`) and
 per-run directories `executions/<runId>/`. Project files are never touched;
 corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
 (`deleteStorageInventory` / `texra doctor --prune-storage`).

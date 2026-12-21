@@ -1,7 +1,7 @@
 import { Result, Schema } from 'effect';
 
 import { factName, RunIdSchema } from './identifiers';
-import { GOAL_PLAN_KIND, GOAL_RETIRED_FACT_KINDS } from './plan';
+import { GOAL_PLAN_KIND } from './plan';
 import { unavailableFactReason } from './rowVersions';
 import { RunRecordFieldsSchema } from './runRecords';
 import { DisplayRowSchema } from './sessionEvent';
@@ -46,18 +46,10 @@ export type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
  * A parsed trace with each plugin fact checked as the store checks it,
  * against the harness's built-in fact kind (the goal's plan). A fact at
  * another version than its kind's, or whose value the kind's schema
- * rejects, throws, naming it, as does one of a kind its plugin retired:
- * the goal's, or one of `appRetired`, the app's plugins' retired kinds
- * (`Plugin.retiredFactKinds`). Any other fact is kept as written, marked
+ * rejects, throws, naming it. Any other fact is kept as written, marked
  * `unavailable`, as the store reads a fact no loaded plugin registers.
  */
-export function readTraceFacts(
-  document: TraceDocument,
-  appRetired: readonly { readonly plugin: string; readonly kind: string }[],
-): TraceDocument {
-  const retired = new Set(
-    [...GOAL_RETIRED_FACT_KINDS, ...appRetired].map(factName),
-  );
+export function readTraceFacts(document: TraceDocument): TraceDocument {
   const events = document.events.map((event) => {
     if (event.type !== 'plugin.fact') return event;
     // The exporting build's reason is not this build's.
@@ -65,10 +57,6 @@ export function readTraceFacts(
     const name = factName(fact);
     const factKind =
       name === factName(GOAL_PLAN_KIND) ? GOAL_PLAN_KIND : undefined;
-    if (retired.has(name))
-      throw new Error(
-        `the plugin fact ${name} was written by an earlier build; this build no longer reads it.`,
-      );
     if (factKind === undefined)
       return { ...fact, unavailable: unavailableFactReason(fact) };
     if (fact.version !== factKind.version)

@@ -11,7 +11,6 @@ import {
   FileSystem,
   Layer,
   Number as Num,
-  Option,
   RcMap,
 } from 'effect';
 
@@ -222,18 +221,8 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
             message: `no longer listed in the inventory of ${storageRoot}; left in place`,
           };
         if (store) {
-          // Removing an orphan removes its entire directory. An older host may
-          // still hold its project database under the fixed pre-v1 filename,
-          // independent of the current global store's naming convention.
-          const open = yield* Effect.findFirst(
-            [storeFileName(namespace, 'project'), `${namespace}.db`],
-            Effect.fnUntraced(function* (file) {
-              return (
-                (yield* probeStore(fs, path.join(target, file))) === 'open'
-              );
-            }),
-          );
-          if (Option.isSome(open))
+          const file = path.join(target, storeFileName(namespace, 'project'));
+          if ((yield* probeStore(fs, file)) === 'open')
             return { path: target, outcome: 'kept' as const };
         }
         yield* fs.remove(target, { recursive: store, force: !store });
