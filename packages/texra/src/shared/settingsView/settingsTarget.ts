@@ -9,8 +9,6 @@ import { Schema } from 'effect';
  * The settings pages in nav order — single source of truth for tab names,
  * spelled the one way they travel: the panel name on the wire (`SET_TAB.tab`)
  * and in every `data-panel` selector.
- * Retired internal panels are removed together with their producers and
- * command surfaces so no stale IPC target remains.
  */
 export const SETTINGS_TAB_ORDER = Object.freeze([
   'general',

@@ -13,13 +13,13 @@
  * package binds a model to a stated deployment, never an SDK default. A
  * subscription token is accepted only at its own surface, so the ChatGPT
  * plan goes to the public Responses API its token is issued for and the Grok
- * plan to xAI's API, never to a per-model or dashboard endpoint. A key route
- * takes the per-model base URL, then (Kimi Code) the coding endpoint, then
- * the user's endpoint for the provider, then the provider plugin's default
+ * plan to xAI's API, never to the user's endpoint. A key route
+ * takes the coding endpoint when Kimi Code pays, else the user's endpoint
+ * for the provider, else the provider plugin's default
  * (`../providers/providerPlugins.ts`): for a regional one, the platform the
  * facts pick, else its international one. A GLM Coding Plan key takes its
  * region's Responses endpoint, the same one an API key does, and gives way
- * to a per-model or user endpoint, which the plan's key is not issued for.
+ * to a user endpoint, which the plan's key is not issued for.
  *
  * The Moonshot models llm-zoo flags `kimiSubscription` take the Kimi Code
  * endpoint with "Kimi Code subscription" on and a Kimi Code key stored; their
@@ -179,12 +179,10 @@ function pluginEndpoint(
     : baseUrl.international;
 }
 
-/** The endpoint a provider key takes for `config`: the per-model base URL,
- *  the user's endpoint for its provider, else the plugin's default. */
+/** The endpoint a provider key takes for `config`: the user's endpoint for
+ *  its provider, else the plugin's default. */
 const keyEndpoint = (config: ModelConfig, facts: RouteFacts) =>
-  config.baseUrl ??
-  facts.endpoints[config.provider] ??
-  pluginEndpoint(config.provider, facts);
+  facts.endpoints[config.provider] ?? pluginEndpoint(config.provider, facts);
 
 /**
  * The route each plan gives `config` under `facts`, or `undefined` when the
@@ -228,13 +226,12 @@ const PLAN_DECISIONS = Object.freeze({
           plan: 'kimi-code-subscription',
         }
       : undefined,
-  // A per-model or user endpoint outranks the plan's path; the plan's key
+  // A user endpoint outranks the plan's path; the plan's key
   // takes the endpoint an API key does.
   'glm-coding-plan-subscription': (config, facts) => {
     if (
       config.provider !== ModelProvider.GLM ||
       !facts.plans.includes('glm-coding-plan-subscription') ||
-      config.baseUrl ||
       facts.endpoints[ModelProvider.GLM]
     )
       return undefined;

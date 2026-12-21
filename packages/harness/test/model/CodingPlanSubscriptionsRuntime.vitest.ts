@@ -1,7 +1,7 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
-import { afterEach, expect } from 'vitest';
+import { expect } from 'vitest';
 
 // Local imports
 import {
@@ -56,47 +56,30 @@ layer(
   }),
   { buildPerTest: true },
 )('coding-plan subscription runtime', (it) => {
-  afterEach(() => {
-    delete MODEL_CONFIGS['glm/glm-5.3'].baseUrl;
-  });
-
   it.effect.each([
     {
       name: 'Coding Plan',
       providerEndpoint: '',
-      modelBaseUrl: undefined,
       baseUrl: 'https://open.bigmodel.cn/api/v1',
       usageRoute: 'glm-coding-plan-subscription',
     },
     {
       name: 'provider custom endpoint',
       providerEndpoint: 'http://proxy.test/api/coding/paas/v4/',
-      modelBaseUrl: undefined,
       baseUrl: 'http://proxy.test/api/coding/paas/v4',
-      usageRoute: undefined,
-    },
-    {
-      name: 'model custom endpoint',
-      providerEndpoint: 'provider.test/v4',
-      modelBaseUrl: 'https://model.test/v4',
-      baseUrl: 'https://model.test/v4',
       usageRoute: undefined,
     },
   ])(
     'keeps the bound endpoint and subscription usage aligned for $name',
-    ({ providerEndpoint, modelBaseUrl, baseUrl, usageRoute }) =>
+    ({ providerEndpoint, baseUrl, usageRoute }) =>
       Effect.gen(function* () {
         const { roots } = yield* FakeHost;
         yield* roots.globalState.update(
           'endpoint.glm.openai-responses',
           providerEndpoint,
         );
-        if (modelBaseUrl) MODEL_CONFIGS['glm/glm-5.3'].baseUrl = modelBaseUrl;
 
-        const endpoint = yield* boundEndpoint({
-          ...GLM53,
-          baseUrl: modelBaseUrl,
-        });
+        const endpoint = yield* boundEndpoint(GLM53);
 
         expect(endpoint).toEqual({
           baseUrl,

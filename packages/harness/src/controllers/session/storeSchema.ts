@@ -5,14 +5,12 @@
  * the event tables and its own current values; the global store
  * ({@link GLOBAL_SCHEMA}) holds current values and the input history alone.
  *
- * The physical stamp identifies incompatible DDL and the project store's
- * v1 baseline. Within that baseline, row kinds carry their own versions
- * (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
+ * The physical stamp identifies incompatible DDL. Row kinds carry their own
+ * versions (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
  * not read. An unstamped file gets the schema. A file stamped with another
  * schema fails the open unchanged: an earlier one has no step to this one
  * (there is no migration), a later one is a newer build's. A file SQLite
- * reports damaged is renamed aside and a fresh store opened. A file an
- * earlier build made may hold a `stored_kind` table, which nothing reads.
+ * reports damaged is renamed aside and a fresh store opened.
  * The activation index selects two row kinds by name. Only the codec
  * interprets their versions and payloads.
  */
@@ -32,7 +30,7 @@ import {
 const CHANNEL = 'sessionDatabase';
 
 /** A store's file name under its storage root: a project's names the row
- *  format it holds, the global store keeps its original name. */
+ *  format it holds, the global store's names none. */
 export const storeFileName = (
   namespace: string,
   kind: 'project' | 'global',
@@ -244,11 +242,6 @@ const PROJECT_ADDITIVE = [
     ON conversation_part(aggregate, role) WHERE role IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS conversation_open
     ON conversation_part(aggregate) WHERE status = 'in_progress'`,
-  // The superseded single count has triggers on conversation_part.
-  // Stop maintaining it when this projection is rebuilt.
-  `DROP TRIGGER IF EXISTS conversation_append`,
-  `DROP TRIGGER IF EXISTS conversation_visibility`,
-  `DROP TABLE IF EXISTS conversation_block`,
   // The full export and display pages number different messages. At
   // each boundary, count both in one scan of the preceding block.
   `CREATE TABLE IF NOT EXISTS conversation_counts (
@@ -342,8 +335,6 @@ const PROJECT_ADDITIVE = [
 /** A project's store: its runs' events, their projections, and the
  *  project's own current values. */
 export const PROJECT_SCHEMA: StoreSchema = Object.freeze({
-  // Refuse an earlier project file restored under the v1 filename: its rows
-  // use development versions, some with the same numbers as the baseline.
   version: 109,
   tables: Object.freeze(PROJECT_TABLES),
   additive: Object.freeze(PROJECT_ADDITIVE),

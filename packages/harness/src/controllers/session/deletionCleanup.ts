@@ -35,9 +35,8 @@ class CleanupRejected extends Schema.TaggedError<CleanupRejected>()(
  * instead of collected, so the same deletion marker retries once the root is
  * sane.
  *
- * This is resolve-then-check, not the handle-confined deletion the retired
- * native addon performed: a root replaced in the window *between* the resolve
- * and the removal is no longer detected.
+ * This is resolve-then-check: a root replaced in the window *between* the
+ * resolve and the removal is not detected.
  */
 const removeRunDirectories: (
   fs: FileSystem.FileSystem,

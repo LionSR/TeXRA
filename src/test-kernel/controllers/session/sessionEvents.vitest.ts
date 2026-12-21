@@ -519,36 +519,6 @@ describe('the session event table and its one publisher', () => {
       ),
     );
 
-  it.effect('starts a fresh project history beside a development store', () =>
-    Effect.gen(function* () {
-      const storage = workspace();
-      const previous = join(storage, 'texra.db');
-      const old = new DatabaseSync(previous);
-      try {
-        old.exec(
-          'CREATE TABLE marker (id INTEGER); INSERT INTO marker VALUES (1); PRAGMA user_version = 106',
-        );
-      } finally {
-        old.close();
-      }
-      const bytes = readFileSync(previous);
-      yield* Effect.gen(function* () {
-        const db = yield* Database;
-        expect(yield* db.currentCommit).toBe(0);
-        yield* db.appendAll([runStartRow]);
-      }).pipe(Effect.provide(substrate(storage)));
-      expect(readFileSync(previous)).toEqual(bytes);
-      const fresh = reader(storage);
-      try {
-        expect(fresh.prepare('SELECT count(*) AS n FROM event').get()?.n).toBe(
-          1,
-        );
-      } finally {
-        fresh.close();
-      }
-    }),
-  );
-
   it.effect('moves a truncated store aside and opens a fresh one', () =>
     // A store cut short (a copy that stopped part way) is kept beside the
     // fresh store, unchanged: cut inside its header SQLite reports it not a

@@ -91,7 +91,7 @@ settings namespace: `<namespace>.project-v1.db` for projects and `<namespace>.db
 session runs the same schema in memory
 (`controllers/session/storeSchema.ts#IN_MEMORY_STORE`).
 
-A project store MUST carry schema version 108 in SQLite's `user_version`
+A project store MUST carry schema version 109 in SQLite's `user_version`
 (`controllers/session/storeSchema.ts#PROJECT_SCHEMA`), and the global
 storage root's store, which holds current values and the input history and
 no event table, version 107 (`#GLOBAL_SCHEMA`). A process gives the
@@ -310,9 +310,7 @@ only if the plugin reads it. Later rows have no effect on that choice.
 
 A stored row this build cannot read is skipped, never refused
 (`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
-version (lower or higher), a payload or blob that does not decode, a row under
-another aggregate kind, or a plugin fact of a kind its plugin retired
-(`tools/plugins.ts#retiredFactKinds`). The reader logs one warning per kind
+version (lower or higher), or a payload or blob that does not decode. The reader logs one warning per kind
 and reason and returns the rest. A skipped `run.start` reads as a
 bare one of `unknown` identity, so its run still lists
 (`controllers/session/rowReader.ts#bareStart`). A run therefore lists, reads

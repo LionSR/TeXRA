@@ -46,7 +46,7 @@ interface MetadataSegment {
  *
  * This is the single enumeration of the proposal card's content: both the
  * rendered JSX and the row-budget count (agentProposalMetadataRows) derive
- * from it, so a content change can no longer update one and silently
+ * from it, so a content change cannot update one and silently
  * mis-budget the other.
  */
 interface MetadataLine {

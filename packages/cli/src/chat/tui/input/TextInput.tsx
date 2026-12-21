@@ -228,7 +228,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
 
       if (isTextInputNewlineInput(input, key)) {
         // Ctrl-J (universal) or Shift+Enter (Kitty-protocol terminals) →
-        // literal newline. Kills the legacy `/multi` ceremony.
+        // literal newline.
         applyEdit(insertText(latest.value, latest.cursor, '\n'));
         return;
       }

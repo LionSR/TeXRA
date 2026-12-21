@@ -72,11 +72,9 @@ it('reads a fact of an absent plugin as written, saying why', () => {
   });
 });
 
-// Failure modes: a kind a newer build added to a listed plugin is skipped
-// (it should read unavailable), or a kind the plugin retired reads
-// unavailable (its run then waits for a plugin that is loaded) where it
-// should be skipped.
-it('reads a kind its plugin lacks as unavailable, and skips one it retired', () => {
+// Failure mode: a kind a newer build added to a listed plugin is skipped
+// (it should read unavailable).
+it('reads a kind its plugin lacks as unavailable', () => {
   const factKinds: FactKinds = {
     [factName({ plugin: 'example', kind: 'total' })]: {
       plugin: 'example',
@@ -84,16 +82,11 @@ it('reads a kind its plugin lacks as unavailable, and skips one it retired', () 
       version: 1,
       schema: Schema.Int,
     },
-    [factName({ plugin: 'example', kind: 'count' })]: 'retired',
   };
   expect(Result.getOrThrow(read(factKinds, 1, 7, 'added'))).toMatchObject({
     kind: 'added',
     unavailable: expect.stringContaining('Plugin "example" is unavailable'),
   });
-  const retired = read(factKinds, 1, 7);
-  expect(Result.isFailure(retired) && retired.failure.reason).toBe(
-    'its plugin retired the kind',
-  );
 });
 
 // Failure modes: a `run.config` bound to a backend this build does not serve

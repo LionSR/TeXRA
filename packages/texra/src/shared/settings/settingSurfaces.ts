@@ -187,7 +187,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [GIT_AUTHOR_NAME_SETTING.key]: shown('git-author', 'git'),
   [GIT_AUTHOR_EMAIL_SETTING.key]: shown('git-author', 'git'),
 
-  // --- Memory and code mode --------------------------------------------------
+  // --- Memory ----------------------------------------------------------------
   // Memory has no `/config` row.
   [MEMORY_ENABLED_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({ settingsView: 'memory' }),

@@ -773,8 +773,8 @@
     },
     {
       "id": "STORE-fact-version-one-reader",
-      "candidate": "One shared reader of a plugin fact's version for decodeRow (the store's row codec) and readTraceFacts (the trace import), which each write the retired, unknown, newer and earlier branches",
-      "why": "The two readers agree on the four cases and on nothing they do with them. The store skips a retired fact, one at another version or one that does not decode, each with its own reason (SkippedRow), and reads the rest of the run; an unknown kind reads as unavailable. The trace import has no run to read around: it throws one message for a retired kind, another for another version and a third for a shape that does not decode. A shared classifier returns a four-literal standing that each caller switches over again, so both keep four branches and the classifier and its union are added: tried twice (an earlier attempt, and again on 2026-11-19), the diff came out no shorter, and routing the trace import through the store's outcome changed its wording. Until a third reader appears, or the two outcomes converge, the eight short branches are the smaller design.",
+      "candidate": "One shared reader of a plugin fact's version for decodeRow (the store's row codec) and readTraceFacts (the trace import), which each write the unknown, newer and earlier branches",
+      "why": "The two readers agree on the cases and on nothing they do with them. The store skips a fact at another version or one that does not decode, each with its own reason (SkippedRow), and reads the rest of the run; an unknown kind reads as unavailable. The trace import has no run to read around: it throws one message for another version and another for a shape that does not decode. A shared classifier returns a standing that each caller switches over again, so both keep their branches and the classifier and its union are added: tried twice (an earlier attempt, and again on 2026-11-19), the diff came out no shorter, and routing the trace import through the store's outcome changed its wording. Until a third reader appears, or the two outcomes converge, the short branches are the smaller design.",
       "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#2-storage-one-classifier-for-a-run-that-cannot-be-read",
       "symbols": [
         {
@@ -785,7 +785,7 @@
         {
           "file": "packages/harness/src/shared/schemas/traceDocument.ts",
           "symbol": "readTraceFacts",
-          "signature": "export function readTraceFacts( document: TraceDocument, appRetired: readonly { readonly plugin: string; readonly kind: string }[], ): TraceDocument {…}"
+          "signature": "export function readTraceFacts(document: TraceDocument): TraceDocument {…}"
         }
       ]
     },
@@ -10823,19 +10823,6 @@
           "file": "packages/harness/src/shared/schemas/sessionEvent.ts",
           "symbol": "listingKeyOf",
           "signature": "export function listingKeyOf(event: SessionRow): string | null {…}"
-        }
-      ]
-    },
-    {
-      "id": "STORE-the-trace-viewer-passes-the-theory-plugin-s-retired-kinds",
-      "candidate": "The trace viewer passes the theory plugin's retired kinds",
-      "why": "(`THEORY_RETIRED_FACT_KINDS`), since it loads no plugin table; a second app plugin that retires a kind adds its list there.",
-      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
-      "symbols": [
-        {
-          "file": "packages/texra/src/tools/theory/programs.ts",
-          "symbol": "THEORY_RETIRED_FACT_KINDS",
-          "signature": "export const THEORY_RETIRED_FACT_KINDS = Object.freeze([ Object.freeze({ plugin: 'theory', kind: 'output' }), Object.freeze({ plugin: 'theory', kind: 'accepted' }), ]);"
         }
       ]
     },

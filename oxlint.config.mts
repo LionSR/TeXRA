@@ -225,13 +225,12 @@ const CORE = [
 
 /**
  * Code a script's realm evaluates, written as files and shipped as their
- * text: the realm's two setup scripts and the plugins' script modules. It
+ * text: the realm's setup script and the plugins' script modules. It
  * runs in QuickJS, not in a host: a promise is the only way it waits, and
  * the only globals are the language's and the ones the bridge defines.
  */
 const REALM = [
   'packages/harness/src/agent/codeSandbox/bridge.js',
-  'packages/harness/src/agent/codeSandbox/determinism.js',
   'packages/harness/src/tools/plan/goal.js',
   'packages/texra/src/tools/theory/programs',
   'packages/texra/src/tools/lean/programs',
@@ -273,7 +272,6 @@ const CLI_WRITERS = [
   'packages/cli/src/bin/texra.ts',
   'packages/cli/src/bin/texraServe.ts',
   'packages/cli/src/runtime/platform/logSinks.ts',
-  'packages/cli/src/init/runInitWizard.tsx',
   'packages/cli/src/config/runConfigTui.tsx',
   'packages/cli/src/chat/tui/runChatTui.tsx',
 ];
