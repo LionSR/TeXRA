@@ -4,8 +4,9 @@
  * `anthropic/claude-opus-5-6@high`), which names the model by its provider's
  * own API ID and says how to run it.
  */
-import { lookup, parseModelRef, type ModelConfig } from 'llm-zoo';
+import { parseModelRef, type ModelConfig } from 'llm-zoo';
 
+import { MODEL_CONFIGS } from './catalog.js';
 import type { ReasoningRequest } from './reasoningChoice.js';
 
 /** A stored model string resolved against the catalog. */
@@ -17,11 +18,12 @@ export interface SelectedModel {
   readonly request: ReasoningRequest;
 }
 
-/** The model and reasoning request a stored model string names, or `undefined` when it names no registered model. */
+/** The model and reasoning request a stored model string names, or `undefined` when it names no model TeXRA runs. */
 export function selectModel(id: string): SelectedModel | undefined {
   const selection = parseModelRef(id);
-  const config = selection && lookup(selection.ref);
-  if (!selection || !config) return undefined;
+  if (!selection || !Object.hasOwn(MODEL_CONFIGS, selection.ref))
+    return undefined;
+  const config = MODEL_CONFIGS[selection.ref];
   const { ref: _ref, ...request } = selection;
   return { id, config, request };
 }

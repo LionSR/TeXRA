@@ -44,7 +44,7 @@ export const ROUTES = {
     apiKeyEnv: 'DASHSCOPE_API_KEY',
     // DashScope stores responses by default and chains on their ids.
     continuation: 'supported',
-    model: 'dashscope/qwen3-max',
+    model: 'dashscope/qwen3.8-max@low',
     endpoint: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
   },
   deepseekResponses: {
@@ -80,7 +80,7 @@ export const ROUTES = {
     // A stored interaction leaves an anchor over the steps it already holds;
     // the next turn sends only what follows them.
     continuation: 'supported',
-    model: 'google/gemini-flash-latest@low',
+    model: 'google/gemini-3.8-flash@low',
     endpoint: 'https://generativelanguage.googleapis.com',
   },
   // A Kimi Code membership key: its own endpoint and quota, Kimi's wire.
@@ -89,7 +89,8 @@ export const ROUTES = {
     apiKeyEnv: 'KIMI_CODE_API_KEY',
     // Stateless: Kimi takes no `store`, and fixes its own sampling.
     continuation: 'unsupported',
-    model: 'moonshot/kimi-for-coding@low',
+    model: 'moonshot/kimi-k3.1-pro@low',
+    route: { plans: ['kimi-code-subscription'] },
     endpoint: 'https://api.kimi.com/coding/v1',
   },
   kimiResponses: {
@@ -114,7 +115,7 @@ export const ROUTES = {
     // Stored responses plus response chaining: the codec returns an anchor
     // the next turn sends in place of the prefix it covers.
     continuation: 'supported',
-    model: 'openai/gpt-4.1-mini-2025-04-14',
+    model: 'openai/gpt-6-luna',
     endpoint: 'https://api.openai.com/v1',
   },
   xaiResponses: {
@@ -124,7 +125,7 @@ export const ROUTES = {
     // carries no instructions, since xAI refuses them beside
     // `previous_response_id`.
     continuation: 'supported',
-    model: 'xai/grok-4.3@low',
+    model: 'xai/grok-4.7@low',
     endpoint: 'https://api.x.ai/v1',
   },
   // Z.AI, Zhipu's international host, serves the same Responses API as

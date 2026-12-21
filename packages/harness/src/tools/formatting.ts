@@ -48,7 +48,7 @@ export const LineRangeSchema = Schema.Union([
 export type LineRange = typeof LineRangeSchema.Type;
 
 /** Maximum lines returned in a single file view before truncation. */
-const READ_FILE_MAX_LINES = 2000;
+export const READ_FILE_MAX_LINES = 2000;
 
 interface FileViewOptions {
   path: string;

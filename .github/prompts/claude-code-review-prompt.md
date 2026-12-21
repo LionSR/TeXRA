@@ -13,7 +13,7 @@ the document as the product: check claims against the current tree and avoid
 irrelevant TypeScript findings.
 
 Prioritize correctness, security, platform decoupling, type safety, Effect Schema
-schema correctness, run-loop and event-channel invariants, webview lifecycle
+correctness, run-loop and event-channel invariants, webview lifecycle
 issues, configuration and storage correctness, and CI/toolchain hygiene. Do not run
 `npm test`, and do not ask the author to add speculative abstractions. Do not
 ask the author to add tests beyond the bar in `AGENTS.md` "Testing discipline":

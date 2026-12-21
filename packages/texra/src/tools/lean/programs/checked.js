@@ -67,7 +67,6 @@ export const checked = async (
 export const statedAxioms = async (inputFiles) => {
   const stated = {};
   for (const file of inputFiles.filter((name) => name.endsWith('.lean'))) {
-    await tools.lean_file({ file });
     stated[file] = (
       await tools.lean_diagnostics({ file, command: 'count' })
     ).axioms;
@@ -76,7 +75,7 @@ export const statedAxioms = async (inputFiles) => {
 };
 
 /** Lean's verdict on file as it is on disk now: reopened, so Lean reads
- *  the child's edits, then asked again while Lean is still elaborating. */
+ *  the imports the child edited too, then asked again while Lean is still elaborating. */
 const diagnose = async (file) => {
   await tools.lean_file({ file });
   for (let poll = 1; ; poll += 1) {

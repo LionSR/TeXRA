@@ -260,6 +260,23 @@ describe('direct Lean pool', () => {
       }),
   );
 
+  // Failure mode: Lean keeps answering for the text it was first sent.
+  fakeLakeIt('reopens a file whose contents changed on disk', () =>
+    Effect.gen(function* () {
+      const { pool } = yield* openPool;
+      const { run } = yield* openRun;
+      const read = settle(
+        pool.fetchDiagnosticsForFile(filePath).pipe(Scope.provide(run)),
+      );
+      yield* read;
+      yield* read;
+      expect(yield* logged('diagnostics')).toBe(1);
+      writeFileSync(filePath, 'axiom edited : False\n');
+      expect((yield* read).axioms).toHaveLength(1);
+      expect(yield* logged('diagnostics')).toBe(2);
+    }),
+  );
+
   fakeLakeIt('stops a shared server after its last run and lease end', () =>
     Effect.gen(function* () {
       const { pool } = yield* openPool;

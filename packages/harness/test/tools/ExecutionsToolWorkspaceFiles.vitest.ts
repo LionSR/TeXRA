@@ -104,7 +104,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runId,
                 Schema.decodeUnknownSync(AgentConfigSchema)({
                   label: 'chat',
-                  model: 'deepseek/deepseek-v4-flash',
+                  model: 'deepseek/deepseek-flash',
                   workingDirectory: workspace,
                 }),
               );

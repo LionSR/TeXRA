@@ -14,9 +14,13 @@ import {
   buildBytesAttachment,
   buildFileAttachment,
 } from '@tools/attachments';
-import { formatFileView, LineRangeSchema } from '@tools/formatting';
+import {
+  formatFileView,
+  LineRangeSchema,
+  READ_FILE_MAX_LINES,
+} from '@tools/formatting';
 import { parseEml } from '@tools/emlParser';
-import { formatBytes } from '@utils/text/stringUtils';
+import { formatBytes, formatCount } from '@utils/text/stringUtils';
 import { hasExtension } from '@utils/core/pathBasics';
 import {
   getMimeType,
@@ -217,8 +221,7 @@ const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
 export const ReadFileTool = defineTool({
   name: 'read_file',
   lane: 'parallel',
-  description:
-    'Read a text file, optionally with an inclusive line range. PDFs, images, and audio are returned as attachments without line ranges. Supported formats depend on the model and access route.',
+  description: `Read a text file, optionally with an inclusive line range. Each line starts with its number and a tab, and one call returns at most ${formatCount(READ_FILE_MAX_LINES)} lines. PDFs, images, and audio are returned as attachments without line ranges. Supported formats depend on the model and access route.`,
   schema: ReadInputSchema,
   execute: read,
 });

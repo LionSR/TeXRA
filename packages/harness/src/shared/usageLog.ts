@@ -33,9 +33,7 @@ export const UsageRecordSchema = Schema.Struct({
   inputTokens: Count,
   outputTokens: Count,
   /** What the call costs at the catalog's list prices, in USD, whatever
-   *  the route billed: a plan's call is covered by its subscription. A
-   *  model the catalog lists only for a plan (Kimi Code's
-   *  `kimi-for-coding*`) has no list price, so its calls report 0. */
+   *  the route billed: a plan's call is covered by its subscription. */
   listCost: NonNegativeFiniteSchema,
   responseTimeMs: Schema.optional(Count),
   cachedInputTokens: Schema.optional(Count),

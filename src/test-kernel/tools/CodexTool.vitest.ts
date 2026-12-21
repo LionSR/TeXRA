@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Cache, Context, Effect, Layer, Schema } from 'effect';
+import { Cache, Context, Effect, Schema } from 'effect';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { assert, expect } from 'vitest';
 
@@ -18,7 +18,6 @@ import { RunIdSchema } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { CodexThreads } from '@texra/tools/agentCli/agentCliSessionStores';
 import { codexCli } from '@texra/tools/agentCli/codex';
-import { codexRouteEffortsLayer } from '@texra/tools/agentCli/codexConfig';
 import {
   CliBinaries,
   type findCliBinary,
@@ -43,7 +42,6 @@ const runScriptedCodex = Effect.fn(function* (events: string) {
   writeFileSync(
     binary,
     `#!/bin/sh
-if [ "$1" = debug ]; then echo '{"models":[]}'; exit 0; fi
 [ "$1" = exec ] || exit 2
 cat >/dev/null
 cat <<'EOF'
@@ -66,12 +64,7 @@ EOF
   }).pipe(
     Effect.provideService(CliBinaries, binaries),
     Effect.provideService(CodexThreads, () => Effect.undefined),
-    Effect.provide(
-      Layer.merge(
-        codexRouteEffortsLayer,
-        nativeToolTestLayer({ run: { session, runId: parent } }),
-      ),
-    ),
+    Effect.provide(nativeToolTestLayer({ run: { session, runId: parent } })),
   );
   const id = Schema.decodeUnknownSync(RunIdSchema)(
     /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1],
@@ -115,10 +108,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
           Effect.provideService(CliBinaries, binaries),
           Effect.provideService(CodexThreads, () => Effect.undefined),
         );
-        const services = Layer.merge(
-          codexRouteEffortsLayer,
-          nativeToolTestLayer(),
-        );
+        const services = nativeToolTestLayer();
         const windows = [
           {
             name: 'primary',

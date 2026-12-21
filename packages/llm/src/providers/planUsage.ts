@@ -521,11 +521,6 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
 
   add('weekly_limit', data?.usage);
 
-  // Older responses named the two quota records directly and reported USD
-  // usage rather than limit/remaining counts.
-  add('five_hour', data?.quota_5_hour);
-  add('seven_day', data?.quota_7_day);
-
   return {
     planName: stringField(data, 'plan', 'plan_name', 'account_status'),
     windows: [...windows.values()],

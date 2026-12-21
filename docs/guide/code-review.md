@@ -158,11 +158,9 @@ The built-in defaults:
 | GLM       | `glm51`        |
 
 ::: warning Defaults the current CLI does not accept
-Of these short names the current CLI runs only `gpt55`, `qwenplus`, and
-`minimaxM27`. It reports `deepseekproT`, `opus48T`, `gemini31p`, and `kimi26T`
-as `Model not found`, and `grok4` and `glm51` name retired models that cannot
-be selected. With a DeepSeek, Anthropic, Google, xAI, Moonshot, or GLM key, the
-review fails until the action's defaults are updated. Set `TEXRA_REVIEW_MODEL` to a current model such as `deepseek/deepseek-v4-pro`,
+The current CLI knows none of these short names and reports `Model not found`,
+so a review fails until the action's defaults are updated. Set
+`TEXRA_REVIEW_MODEL` to a current model such as `deepseek/deepseek-v4-pro`,
 or set `TEXRA_REVIEW_MODEL_DEFAULTS` to a map such as
 `{"xai":"xai/grok-4.7"}`, and pass the variable in the workflow file as
 described below. `texra models list --all` prints every model id and whether it

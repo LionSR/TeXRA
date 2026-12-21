@@ -182,7 +182,7 @@ it records the refactors already investigated and refused, with the evidence.
 - **Stale comments & commented-out code**: comments that restate the code,
   reference dead symbols, or TODOs whose issue is long closed.
 - **Dead dependencies**: package.json deps with zero imports — verify by
-  grep (knip has blind spots: test-entry-only imports, the Deno
+  grep (places an import search misses: test-entry-only imports, the Deno
   `supabase/functions/**` tree, required-peer exceptions like the MCP SDK —
   record those, don't delete them).
 

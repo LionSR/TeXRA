@@ -42,7 +42,7 @@ leaves a consequential contract or reproduced defect unprotected.
 
 ## Test tiers
 
-`vitest.config.mjs` runs suites in four projects, and a suite's cost is
+`vitest.config.mjs` runs suites in three projects, and a suite's cost is
 decided by what it reaches, not by how many tests it has. Every project runs
 the home-isolation setup files, so no suite sees the developer's home:
 

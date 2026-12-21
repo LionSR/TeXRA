@@ -521,15 +521,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   in to it again, and **Remove** forgets it; both are in the row's **⋯**
   menu. TeXRA never switches accounts by itself. Under each ChatGPT
   account, Settings shows the usage windows its replies reported since
-  <<<<<<< HEAD
   TeXRA started, with a link to ChatGPT's usage page. Before an account's
   first reply, TeXRA asks the Codex CLI for its limits when Codex is
   installed and signed in to the same account. Sign in again once
-  \=======
-  TeXRA started, with a link to ChatGPT's usage page. Sign in again once
-
-> > > > > > > origin/main
-> > > > > > > after updating: sessions stored by earlier previews are not read.
+  after updating: sessions stored by earlier previews are not read.
 
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a
@@ -654,9 +649,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   provider you set up, and Sonnet 5.6 runs Claude Code subagents. Anthropic
   requires 30-day data retention for Opus 5.6: if your organization uses zero
   data retention, turn on Opus 5.5 in **Settings → Models** instead.
+- **Older models are gone.** TeXRA lists only the models their vendors still
+  recommend. A chat, setting or script that names a removed one asks you to
+  choose another; `texra models list --all` prints the current ids.
 - **Models.** Claude Sonnet 5.5, Claude Haiku 5.5 and GPT-6.1 Sol (the
-  default for new chats) are added; models their vendors shut
-  down show as retired. **OpenAI fast mode** sends requests on the fast tier
+  default for new chats) are added. **OpenAI fast mode** sends requests on the fast tier
   at its prices. The Codex subagent's model is a setting (default GPT-6.1
   Sol). Long Claude conversations on Anthropic's own API send only the new
   messages after the first request, which shortens the wait for the first
@@ -702,6 +699,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   type and suggests a mistyped flag or subcommand.
 
 ### Bug Fixes
+
+- **Lean diagnostics follow your edits.** After a `.lean` file changed, Lean
+  could keep reporting on the text it first opened. Every check now reads
+  the file as it is on disk. Refresh a file by hand only when one it
+  imports has changed.
 
 - **Long Claude conversations continue after compaction.** The newest Claude
   models refuse earlier thinking once the conversation before it changes, as

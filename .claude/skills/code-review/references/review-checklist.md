@@ -9,7 +9,7 @@ For a diff under `packages/cli/`, also load the **texra-cli** skill: the TUI has
 The full zone list lives in `AGENTS.md` → "Separation of concerns: VS Code coupling". Run these greps on the diff:
 
 - **`grep -nE "from ['\"]vscode['\"]"`** in every VS Code-free zone (root `AGENTS.md`). Any hit is a finding.
-- **New `from '@agent/*'` imports in `packages/harness/src/shared/`** → finding. `packages/harness/src/shared/` is for wire contracts and UI-shared message types; host-neutral orchestration belongs under `packages/harness/src/controllers/`.
+- **New `from '@agent/*'` imports in `packages/harness/src/shared/`** → finding. `packages/harness/src/shared/` is for wire contracts and UI-shared message types; host-neutral app orchestration belongs under `packages/texra/src/controllers/`.
 - **Direct `vscode.workspace.getConfiguration` / `workspace.fs` / `secrets`** in agnostic code → finding. There is no ambient platform object: configuration is the `ConfigProvider` on the `WorkspaceRoots` the caller holds, files are Effect's own `FileSystem` through the rooted `WorkspaceFs`/`StorageFs` views (`@platform/rootedFs`), and secrets are the `Secrets` service. There is no `platform()` locator to reach for. Note: `Settings` (`packages/harness/src/shared/config/settings.ts`) is host-neutral (VS Code-free) and is called directly from agnostic code too, not only VS Code-allowed code.
 - **`instanceof vscode.FileSystemError`** → `meansAbsent(err)` from `@utils/files/fsEntryExists` (`@texra-ai/worldline/node` outside the harness).
 - **`vscode.FileType.File` / `.Directory`** → the Effect `FileSystem`'s `stat(...).type === 'File'` / `'Directory'`.
@@ -59,7 +59,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 
 ## 6. Error handling and logging
 
-- **Ad-hoc `vscode.window.showErrorMessage`** → `showLoggedErrorMessage` / `showLoggedMessageWithDocs` from `packages/extension/src/frontend/ui/errorHandlingUtils.ts`.
+- **Ad-hoc `vscode.window.showErrorMessage`** → `showLoggedErrorMessage` / `showLoggedMessage` from `packages/extension/src/frontend/ui/errorHandlingUtils.ts`.
 - **Swallowed errors** (`catch {}` / `catch (_) {}`) without a comment explaining why.
 - **Hand-rolled `instanceof Error` narrowing** → `toErrorMessage` / `ensureError` (`@utils/errors/errorMessage`).
 
@@ -122,12 +122,12 @@ PRs pitched as reductions often grow production code. Apply these whenever a PR 
 
 ## 14. Fewer-elements rulings
 
-These rules (R1, R5-R8) are owned here. On conflict, #6951's single-ownership section wins. Correctness and security fixes are exempt from sequencing, never from these checks.
+These rules (R1, R5-R8) are owned here. Correctness and security fixes are exempt from sequencing, never from these checks.
 
 - **No dual-system resting state (R1).** A code-to-code shim/projection/dual-write/alias merges only if the PR that deletes it is already open and cited in the PR body. Persisted-data read shims get no exception under 1.0 (§11).
 - **Churn-class ban (R5).** Reject reflow/reformat of files the PR does not functionally touch (check: files in the diff with only whitespace/formatting hunks). Reject styles/file splits without net element accounting. Single-caller extractions remain banned (§13).
 - **Net-element accounting (R6).** A `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR body must report constructs added vs deleted (files from diffstat; exported symbols via `^[+-]export` over the diff; class/interface/enum declarations likewise) alongside net LoC. Positive element delta without a stated, staged reason is a merge blocker.
-- **Test budget (R7).** New test file only when the product module has no existing suite (one suite per module, path-mirrored under `src/test-kernel/`; or one suite per named cross-module scenario, stated in the PR body); otherwise extend. ≥4 structurally identical cases use `test.each`.
+- **Test budget (R7).** New test file only when the product module has no existing suite (one suite per module, in its package's `test/`, or path-mirrored under `src/test-kernel/` when it composes several packages; or one suite per named cross-module scenario, stated in the PR body); otherwise extend. ≥4 structurally identical cases use `test.each`.
 - **Consumer-grep before emitter deletion (R8).** A PR deleting or re-routing an emit path states the grepped subscriber count for every affected key in its body. Missing count on a deletion PR is a merge blocker: a missed live `bus.on` consumer breaks `main` silently.
 - **Template enforcement.** Reject any `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR whose body is missing the `## Net elements (R6)` or `## Consumer counts (R8)` sections from `.github/PULL_REQUEST_TEMPLATE.md` — letter-level compliance, not just spirit.
 
@@ -135,7 +135,7 @@ These rules (R1, R5-R8) are owned here. On conflict, #6951's single-ownership se
 
 Masking catch sites concentrate in silent decoding defaults on persisted data, per-call-site "best-effort" re-derivation, and defaulted reads feeding destructive rewrites. On persisted data this section **overrides** §2's `catchDecoding` idiom. End-state companion: "Catch budget" in [`.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`](../../../../.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md). Apply whenever a diff adds `catch`, `.catch(`, a `catchDecoding`, a `resolve*`/`derive*`/`infer*`/`ensure*`/`fallback*` function, or a `??`/`||`/try-else chain over data sources.
 
-**Taxonomy.** Every new catch/fallback/resolver must classify, stated in the PR or self-evident at the site. Legitimate: **L1** boundary guard (host command/entry handler, run-lifecycle/listener fan-out, process exit); **L2** cleanup (`finally`, dispose-on-error, saga compensation); **L3** documented best-effort side write (comment required, never run-critical); **L4** provider/IO boundary with a single classifier (`normalizeProviderError`, `classifyAgentError`); **L5** decide-once precedence owner (`decideRunModel`, `deriveResumability`). Masking (flag): **M1** catch-and-continue in core logic; **M2** silent swallow; **M3** silent decoding default on persisted/parsed data; **M4** fallback chain with no decided owner; **M5** re-derive resolver; **M6** defensive wrapper around code that cannot throw.
+**Taxonomy.** Every new catch/fallback/resolver must classify, stated in the PR or self-evident at the site. Legitimate: **L1** boundary guard (host command/entry handler, run-lifecycle/listener fan-out, process exit); **L2** cleanup (`finally`, dispose-on-error, saga compensation); **L3** documented best-effort side write (comment required, never run-critical); **L4** provider/IO boundary with a single classifier (`normalizeProviderError`, `classifyAgentError`); **L5** decide-once precedence owner (`decideRunModel`). Masking (flag): **M1** catch-and-continue in core logic; **M2** silent swallow; **M3** silent decoding default on persisted/parsed data; **M4** fallback chain with no decided owner; **M5** re-derive resolver; **M6** defensive wrapper around code that cannot throw.
 
 - **`catch {}` / `.catch(() => {})` without a best-effort comment is a blocker.** Grep the diff for `catch {`, `catch (_`, `.catch(() =>`. The comment must say why failure is safe to ignore and why it cannot hide a programming error.
 - **New `catchDecoding` default on persisted or user-authored data is a blocker**. A malformed present value must fail: propagate the parse failure and surface it with its cause. Defaults are only for genuinely absent data or explicitly non-authoritative view state.

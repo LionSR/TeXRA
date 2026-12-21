@@ -18,7 +18,6 @@ import {
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { unservedModelSentence } from '@model/computeModelOptions';
 import { type ModelSettings } from '@model/modelSettings';
 import { servingBackend } from '@model/reasoningLevel';
 import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
@@ -26,10 +25,10 @@ import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
 /** Whether a stored backend name is one this build serves. */
 const isModelBackend = Schema.is(ModelBackendSchema);
 
-/** What one route decision found: llm's route (the unserved one fails in
- *  the decision) and the backend it serves the model from. */
+/** What one route decision found: llm's route and the backend it serves the
+ *  model from. */
 export interface RouteDecision {
-  readonly route: Exclude<ModelRoute, { kind: 'unserved' }>;
+  readonly route: ModelRoute;
   readonly backend: ModelBackend;
 }
 
@@ -75,9 +74,6 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
           ),
     mode,
   });
-  if (decided.kind === 'unserved') {
-    return yield* unavailable(unservedModelSentence(config, decided.reason));
-  }
   const served = servingBackend(config);
   if (served === undefined) {
     return yield* unavailable(`Unsupported model provider: ${config.provider}`);
