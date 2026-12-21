@@ -47,10 +47,11 @@ async function copyCli() {
 
 <template>
   <div class="lh">
-    <h1 class="lh-headline">Open a new research direction with any model.</h1>
+    <h1 class="lh-headline">Open a new research direction with many models.</h1>
     <p class="lh-tagline">
-      A strong model can now solve a problem if you give it two hours. TeXRA is
-      for working through a whole direction, with less slop.
+      One model can now solve a problem in two hours. TeXRA is recursive
+      collective intelligence: many models work together, check each other, and
+      build on what the others found.
     </p>
 
     <div class="lh-actions" @keydown.esc="installOpen = false">

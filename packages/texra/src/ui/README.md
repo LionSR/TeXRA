@@ -5,7 +5,7 @@ holds its rules; the values live in code.
 
 ## What the UI has to say
 
-TeXRA is a workspace for opening new research directions with any model, and the model is trusted to
+TeXRA is a workspace for opening new research directions with many models, and they are trusted to
 do the work. The interface is for the person: to follow what is happening and to step in, not to
 supervise each step. Every surface serves one of these:
 

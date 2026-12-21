@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "sync-legal": "cp ../TERMS_OF_SERVICE.md terms.md",
-    "sync-changelog": "cp ../CHANGELOG.md changelog.md",
+    "sync-changelog": "cp ../CHANGELOG.md changelog.md && cp ../CHANGELOG-0.x.md changelog-0.x.md",
     "sync-api": "rm -rf api/harness api/llm && cp -r ../packages/harness/docs/api api/harness && cp -r ../packages/llm/docs/api api/llm",
     "sync-content": "npm run sync-legal && npm run sync-changelog && npm run sync-api",
     "check:content": "node scripts/check-root-docs.mjs",
@@ -14,7 +14,7 @@
   },
   "author": "TeXRA Team",
   "license": "Apache-2.0",
-  "description": "Documentation for TeXRA: open a new research direction with any model",
+  "description": "Documentation for TeXRA: open a new research direction with many models",
   "devDependencies": {
     "@awesome.me/webawesome": "^3.11.0",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",

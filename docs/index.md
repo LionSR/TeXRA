@@ -1,19 +1,61 @@
 ---
 layout: home
-title: 'TeXRA: open a new research direction with any model'
+title: 'TeXRA: open a new research direction with many models'
 titleTemplate: false
 ---
 
 <LandingHero />
 
+<section class="script">
+<div>
+
+## One script instead of a hundred tool calls
+
+An agent writes a short program that starts other agents, runs them in parallel and works through what they return. The files they read and the steps they take stay out of its conversation. It reads only the result, so it spends no tokens rereading every step.
+
+Any of these agents can write a script of its own.
+
+[Scripts in TeXRA](/guide/agents#scripts) · [Use the runtime](/worldline)
+
+</div>
+
+```js
+// Three models check every lemma. Only the gaps come back.
+const lemmas = ['B.1', 'B.2', 'B.3', 'B.4', 'B.5'];
+const models = [
+  'anthropic/claude-opus-5-5',
+  'openai/gpt-6.2-sol',
+  'google/gemini-4-carbon',
+];
+const schema = {
+  type: 'object',
+  properties: { complete: { type: 'boolean' }, gap: { type: 'string' } },
+  required: ['complete', 'gap'],
+};
+
+const checks = await Promise.all(
+  lemmas.flatMap((lemma) =>
+    models.map(async (model) => {
+      const { structured } = await self(
+        `Check the proof of Lemma ${lemma} in appendixB.tex.`,
+        { fork: false, model, schema },
+      );
+      return { lemma, model, ...structured };
+    }),
+  ),
+);
+return checks.filter(({ complete }) => !complete);
+```
+
+</section>
+
 <section>
-  <h2>From one problem to a direction</h2>
+  <h2>Recursive collective intelligence</h2>
   <ul class="work-list">
-    <li><strong>Work toward a goal</strong><span>Approve a plan, and the assistant <a href="/guide/agents#goals">works in rounds</a> until the goal is met, it needs you, or it reaches your <a href="/guide/agents#spending-limits">spending limit</a>.</span></li>
-    <li><strong>Check each claim</strong><span>When it says the goal is met, a second agent that did not do the work checks every requirement. What fails goes back for another round.</span></li>
-    <li><strong>Cover every case</strong><span>Scripts run agents in parallel over a list of problems, files or parameters, and collect the results as data.</span></li>
-    <li><strong>Keep the record</strong><span>Every task is saved. Resume it after a crash, or fork it to try another route.</span></li>
-    <li><strong>Any model</strong><span>Use an API key or a subscription you already have, and <a href="/guide/models">choose a model for each task</a>.</span></li>
+    <li><strong>Many models</strong><span>Claude, GPT, Gemini, Grok, DeepSeek and others can work on one problem. Each agent can run <a href="/guide/models">on a different model</a>, with an API key or a subscription you already have.</span></li>
+    <li><strong>They check each other</strong><span><a href="/guide/agents#goals">A goal</a> is worked on in rounds. When it is claimed to be met, an agent that did not do the work checks every requirement, and what fails goes back.</span></li>
+    <li><strong>Each task builds on the last</strong><span>Agents keep notes and <a href="/guide/customizing#your-own-programs">write their own programs</a>. Later tasks in the project can read and run them.</span></li>
+    <li><strong>You keep the record</strong><span>Every task is saved. Resume it after a crash, or fork it to try another route.</span></li>
   </ul>
 </section>
 
@@ -25,11 +67,6 @@ titleTemplate: false
     <li><a href="https://arxiv.org/abs/2510.20728">Co-Designing Quantum Codes</a><span>Transversal diagonal gates, found with multi-agent systems</span></li>
   </ul>
   <p><a href="/work-using-texra">See all papers and projects</a></p>
-</section>
-
-<section>
-  <h2>Build on the same runtime</h2>
-  <p><a href="/worldline">Worldline</a> is the library under TeXRA. Write long agent work as a program, record each step, and resume or fork it later.</p>
 </section>
 
 <style>
@@ -52,6 +89,20 @@ titleTemplate: false
   line-height: 1.65;
   color: var(--vp-c-text-2);
 }
+.VPHome .script {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 1.5rem;
+}
+.VPHome .script > * {
+  min-width: 0;
+}
+.VPHome .script div[class*='language-'] {
+  margin: 0;
+}
+.VPHome .script p + p {
+  margin-top: 1rem;
+}
 .VPHome .work-list {
   margin: 0 0 1.25rem;
   padding: 0;
@@ -69,6 +120,9 @@ titleTemplate: false
   color: var(--vp-c-text-2);
 }
 @media (max-width: 768px) {
+  .VPHome .script {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .VPHome .work-list li {
     grid-template-columns: 1fr;
   }

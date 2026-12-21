@@ -1,7 +1,7 @@
 {
   "name": "@texra-ai/cli",
   "version": "1.0.0-preview.12",
-  "description": "TeXRA CLI: open a new research direction with any model, in the terminal.",
+  "description": "TeXRA CLI: open a new research direction with many models, in the terminal.",
   "license": "Apache-2.0",
   "author": "TeXRA.ai",
   "homepage": "https://texra.ai",

@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "Open a new research direction with any model: an open-source workspace for theory, LaTeX, and Lean 4.",
+  "description": "Open a new research direction with many models: an open-source workspace for theory, LaTeX, and Lean 4.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {

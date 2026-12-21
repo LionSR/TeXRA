@@ -1,15 +1,15 @@
 ---
 title: Worldline
-description: The agent runtime under TeXRA, as a TypeScript library. Write long agent work as a program, record each step, and resume or fork it, with any model.
+description: The agent runtime under TeXRA, as a TypeScript library. Write long agent work as a program, record each step, and resume or fork it, with many models.
 ---
 
 # Worldline
 
 Worldline is the agent runtime under TeXRA, published as a TypeScript library.
 
-One prompt can now keep a model working for hours. Worldline is for building on
-that: write the work as a program, record each step, and resume or fork it later.
-It works with any model `@texra-ai/llm` can reach.
+Give an agent a script instead of a list of tools, and it can run a whole research
+program: start agents on many models, compare what they find, and build on it. Those
+agents can do the same.
 
 ```bash
 npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effect/sql-sqlite-node
@@ -19,11 +19,18 @@ npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effe
 [API reference](/api/harness/) ·
 [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example)
 
-## Work as a program
+## One script, not a hundred tool calls
 
-An agent can write JavaScript that starts other agents, runs them in parallel and
-reads their results as data. This script tries each problem in a fresh agent, then
-has another agent, which did not do the work, check the result:
+An agent usually calls one tool, reads the whole result, and calls the next. Every
+result stays in the conversation and is sent again with each request.
+
+Give a Worldline agent `script`, and that is the only tool the model is sent. It writes JavaScript that calls
+the other tools and agents, with loops, conditions and `Promise.all`. What they read
+and return stays in the script. Only what the script returns or logs goes back to the
+model, so you do not pay for every intermediate result again on each request.
+
+This script tries each problem in a fresh agent, then has another agent, which did
+not do the work, check the result:
 
 ```js
 const { judge } = await import('builtIn:goal');
@@ -43,24 +50,42 @@ return await Promise.all(
 ```
 
 Each claim names one requirement, a check that someone else can run again, and what
-it showed. A claim the judge could not check is
-marked `unverified`, and the problem does not count as solved.
+it showed. A claim the judge could not check is marked `unverified`, and
+the problem does not count as solved. To mix models, give `self` a `model`, such as `google/gemini-4-neon`.
 
-## Resume and fork
+## Agents that can study their own work
 
-Model answers, tool results, approvals and child agents are committed to a SQLite
-file as they happen.
+Every run, tool call and model call is a row in SQLite, and an agent can query it
+from a script. This one asks which models finished their work, and at what cost:
 
-- **Resume.** After a crash, a run continues from its last committed step. Finished
-  tool calls and child agents are not run again.
-- **Fork.** Branch a run at a finished turn and try another approach. The original
-  stays as it was.
-- **Inspect.** Every call is a row you can read later, including the scripts that
-  agents wrote.
+```js
+return await tools.executions({
+  path: '/executions',
+  action: 'query',
+  sql: `SELECT model, outcome, COUNT(*) AS runs, SUM(cost) AS cost
+        FROM runs GROUP BY model, outcome`,
+});
+```
 
-If a crash interrupts a script or a command, Worldline reports its outcome as
-unknown instead of guessing. [The durable protocol](/api/durable-protocol) says
-exactly what is kept.
+- **They edit their own context.** An agent can replace old messages with a short
+  note. The full record stays in the database.
+- **They keep what works.** An agent can save a script as a program, and later runs
+  in the project can start it by name.
+
+## Made of plugins
+
+Files, the shell, the web, memory, goals and scripts are all plugins. Use the ones
+you want, replace the ones you don't, or [write your own](/api/plugins-and-codemode)
+with one typed function. Any model that [`@texra-ai/llm`](/api/model-layer) reaches
+will run them. The TeXRA desktop app, VS Code extension and terminal are built this
+way.
+
+## Every step is kept
+
+Each step is saved before the next one uses it. After a crash, a run continues without
+repeating finished work, and you can fork any finished turn to try another route.
+[The durable protocol](/api/durable-protocol) says exactly what is kept, and what is
+reported as unknown.
 
 ## Put it in your app
 
@@ -104,9 +129,7 @@ const end = await Effect.runPromise(program);
 console.log(end.outcome);
 ```
 
-Set the provider's key in the environment, here `ANTHROPIC_API_KEY`. You choose the
-system text, the tools and the plugins, and can
-[add your own](/api/plugins-and-codemode). Commands and edits run without asking
+Set the provider's key in the environment, here `ANTHROPIC_API_KEY`. Commands and edits run without asking
 unless you set `approval: 'ask'` and attach a handler. A browser interface can
 [read the same session](/api/views-and-transcripts) live.
 

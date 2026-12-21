@@ -32,6 +32,12 @@ const projects = [
   { initials: 'TN', name: 'tensor-notes', waiting: true },
   { initials: 'SC', name: 'spin-chain' },
 ];
+
+const agents = [
+  { name: 'Claude', found: 'The case n = 1 is missing' },
+  { name: 'GPT', found: 'One base case is not enough' },
+  { name: 'Gemini', found: 'Gap confirmed, the bound holds' },
+];
 </script>
 
 <template>
@@ -87,9 +93,16 @@ const projects = [
         </header>
         <div class="th-log">
           <p class="th-user">
-            The referee says the induction in Lemma B.3 is incomplete. Are they
-            right?
+            The referee says the induction in Lemma B.3 is incomplete. Have
+            three models check it independently.
           </p>
+          <ul class="th-agents">
+            <li v-for="a in agents" :key="a.name">
+              <span class="term-ok">✓</span>
+              <b>{{ a.name }}</b>
+              <span class="th-clip">{{ a.found }}</span>
+            </li>
+          </ul>
           <button
             type="button"
             class="th-tool"
@@ -109,8 +122,9 @@ const projects = [
             <span class="th-verb">lean_diagnostics</span> LemmaB3.lean
           </button>
           <p>
-            Yes. The step uses the bound at <i>n</i>&nbsp;−&nbsp;1 and
-            <i>n</i>&nbsp;−&nbsp;2, so one base case is not enough.
+            They are right, and all three found the same gap. The step uses the
+            bound at <i>n</i>&nbsp;−&nbsp;1 and <i>n</i>&nbsp;−&nbsp;2, so one
+            base case is not enough.
           </p>
           <p>
             I added the missing case and checked the lemma in Lean. The bound
@@ -319,6 +333,23 @@ const projects = [
   color: var(--mk-text);
   background: var(--mk-bg-soft);
   border-radius: var(--mk-radius-2xl);
+}
+.th-agents {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.th-agents li {
+  display: grid;
+  grid-template-columns: auto 3.75rem minmax(0, 1fr);
+  gap: var(--mk-space-8);
+  margin: 0;
+  padding: var(--mk-space-2) 0;
+}
+.th-agents b {
+  font-weight: 600;
+  color: var(--mk-text);
 }
 .th-tool {
   display: inline-flex;

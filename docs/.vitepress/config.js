@@ -107,7 +107,7 @@ const baseConfig = {
   title: 'TeXRA',
   base,
   description:
-    'Open a new research direction with any model: an open-source workspace for theory, on the desktop, in your editor and in the terminal.',
+    'Open a new research direction with many models: an open-source workspace for theory, on the desktop, in your editor and in the terminal.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',

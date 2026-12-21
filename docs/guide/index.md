@@ -1,9 +1,8 @@
 # TeXRA
 
-A strong model can now solve a problem if you give it two hours. TeXRA is an
-open-source workspace for working through a whole direction, with less slop: set a goal,
-let agents work in parallel, check what they claim, and keep the record. It works
-with any model.
+One model can now solve a problem in two hours. TeXRA is an open-source workspace
+for recursive collective intelligence: many models work together, check each other,
+and build on what the others found.
 
 <TaskHero />
 

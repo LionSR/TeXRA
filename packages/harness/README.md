@@ -2,7 +2,7 @@
 
 # Worldline
 
-One prompt can now keep a model working for hours. Worldline is for building on that: write the work as a program, record each step in SQLite, and resume or fork it later, with any model.
+Worldline is an agent runtime for recursive collective intelligence. An agent writes one script instead of making a hundred tool calls: it starts agents on many models, compares what they find, and reads only the result. Every step is a SQLite row that agents can query and you can fork.
 
 [![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=%40texra-ai%2Fworldline&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
 [![Effect](https://img.shields.io/badge/Effect-%5E4.2.1-270939?style=flat)](https://effect.website)

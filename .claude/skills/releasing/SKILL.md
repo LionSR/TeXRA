@@ -45,7 +45,8 @@ Stable releases follow the steps below; a preview (`X.Y.Z-preview.N`) follows
 
 3. **GitHub Releases.** Create two, body = the changelog section for that
    version (extract with e.g.
-   `awk '/^## \[X.Y.Z\]/{f=1} /^## \[PREV\]/{f=0} f' CHANGELOG.md`):
+   `awk '/^## \[X.Y.Z\]/{f=1} /^## \[PREV\]/{f=0} f' CHANGELOG.md`; versions before 1.0 are
+   in `CHANGELOG-0.x.md`):
 
    - `gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes>` — triggers
      `publish-extension`: builds the VSIX (`pnpm --filter texra build:fast`)

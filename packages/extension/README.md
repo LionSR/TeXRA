@@ -4,7 +4,7 @@
 
 # TeXRA
 
-**Open a new research direction with any model.**<br />
+**Open a new research direction with many models.**<br />
 An open-source workspace for theory, in VS Code, Cursor, Windsurf, and Antigravity.
 
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-latest-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -19,7 +19,7 @@ An open-source workspace for theory, in VS Code, Cursor, Windsurf, and Antigravi
 
 ---
 
-A strong model can now solve a problem if you give it two hours. TeXRA is for working through a whole direction, with less slop.
+One model can now solve a problem in two hours. TeXRA is recursive collective intelligence: many models work together, check each other, and build on what the others found.
 
 TeXRA gives the model you choose your files, Wolfram and
 Python, a live Lean 4 server, Zotero and LaTeX, and shows each edit as a diff.

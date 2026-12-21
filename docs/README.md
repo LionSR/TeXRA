@@ -6,9 +6,9 @@ directory, but they have different publication boundaries.
 ## Public website source
 
 - `index.md`, `providers.md`, and `work-using-texra.md` are
-  public root pages, as are `changelog.md` and `terms.md`, which the
+  public root pages, as are `changelog.md`, `changelog-0.x.md` and `terms.md`, which the
   `sync-content` script generates into the docs root at build time from the
-  repo-root `CHANGELOG.md` and `TERMS_OF_SERVICE.md`.
+  repo-root `CHANGELOG.md`, `CHANGELOG-0.x.md` and `TERMS_OF_SERVICE.md`.
 - `guide/` contains public user guides, except pages explicitly excluded in
   `.vitepress/publicDocs.js`.
 - `api/` contains the SDK guide pages (`index.md`, `durable-protocol.md`,

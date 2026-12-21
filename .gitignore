@@ -21,6 +21,7 @@ docs/.vitepress/dist/
 docs/.vitepress/.temp/core
 # Generated at build time by `sync-content` (mirrors of root CHANGELOG.md / TERMS_OF_SERVICE.md)
 docs/changelog.md
+docs/changelog-0.x.md
 docs/terms.md
 docs/api/harness/
 docs/api/llm/

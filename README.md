@@ -8,7 +8,7 @@
 
 # TeXRA
 
-**Open a new research direction with any model.**<br />
+**Open a new research direction with many models.**<br />
 An open-source workspace for theory, on the desktop, in VS Code, and in the terminal.
 
 [![Desktop](https://img.shields.io/badge/Desktop-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true)
@@ -28,18 +28,13 @@ An open-source workspace for theory, on the desktop, in VS Code, and in the term
 
 ---
 
-A strong model can now solve a problem if you give it two hours. TeXRA is for working through a whole direction, with less slop.
+One model can now solve a problem in two hours. TeXRA is recursive collective intelligence: many models work together, check each other, and build on what the others found.
 
-- **Work toward a goal.** The assistant plans, then works in rounds until the goal
-  is met, it needs you, or it reaches your spending limit.
-- **Check each claim.** When it says the goal is met, a second agent that did
-  not do the work checks every requirement. What fails goes back for another round.
-- **Cover every case.** Scripts run agents in parallel over a list of problems,
-  files or parameters, and collect the results as data.
-- **Keep the record.** Every task is saved. Resume it after a crash, or fork it to
-  try another route.
-- **Any model.** Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax and
-  Muse, with an API key or a subscription you already have.
+- **Many models.** Claude, GPT, Gemini, Grok, DeepSeek and others can work on one problem. Each agent can run on a different model, with an API key or a subscription you already have.
+- **Agents start agents.** An agent splits its work among others, and they can split it again. Scripts run them in parallel over problems, files or parameters.
+- **They check each other.** A goal is worked on in rounds. When it is claimed to be met, an agent that did not do the work checks every requirement, and what fails goes back.
+- **Each task builds on the last.** Agents keep notes and write their own programs. Later tasks in the project can read and run them.
+- **You keep the record.** Every task is saved. Resume it after a crash, or fork it to try another route.
 
 It works in your own files, with Wolfram, Python, a live Lean 4 server, Zotero and
 LaTeX. There is no TeXRA account, and model requests go straight from your machine
