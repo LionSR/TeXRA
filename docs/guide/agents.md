@@ -63,6 +63,22 @@ A script can run in the background while the assistant continues. If a script
 stops partway, ask the assistant to run it again. Helpers that finished are
 reused when their prompt, options and files have not changed.
 
+## Large teams
+
+For a hard problem or a whole direction, ask for groups. The assistant starts a lead for
+each group, and each lead starts its own members:
+
+> Work on this conjecture with six groups: literature, two different proof strategies,
+> numerics, Lean, and one that tries to refute everything. Give each a lead that starts
+> as many agents as it needs. Keep what is established in one shared file, and have the
+> refuting group check a result before it goes in.
+
+- **They can talk.** Any agent can send a message to another one in the project. It is
+  read after the current turn. Agents with the file tools can also share files.
+- **They can use different models**, so each group gets the one that suits its work.
+- **Set a spending cap first.** A large team can use a lot of tokens in a short time. See
+  [Spending limits](#spending-limits).
+
 ## Goals
 
 A goal keeps the assistant working in rounds until a condition you can check is
@@ -128,8 +144,9 @@ For the Lean programs, see [Lean](./lean.md). To write your own, see
   the plan, or set `texra.goal.maxCostUsd` in your own
   [configuration file](./configuration.md). `0` means no limit. The budget is
   checked between rounds, so the last round can exceed it.
-- **Agents at once** (**Settings → Agents → Advanced**, or `/config`) limits how
-  many agents a task runs in parallel. `0`, the default, uses your CPU count.
+- **Agents at once** (**Settings → Agents → Advanced**, or `/config`) limits how many
+  helpers each agent runs in parallel, up to 100. Helpers that start helpers have their
+  own limit, so a whole task can run more. `0`, the default, uses your CPU count.
 - A script can start at most 1000 helpers, and stops after 60 minutes unless
   the assistant sets another limit.
 

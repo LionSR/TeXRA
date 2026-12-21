@@ -7,9 +7,8 @@ titleTemplate: false
 <LandingHero />
 
 <section>
-  <h2>The best model is a team</h2>
-  <p>GPT is the best at math. Gemini is the best writer. Next month that may change, and your team changes with it. TeXRA puts them all on your problem, each on the part it does best, and any of them can bring in more.</p>
-  <CollectiveFigure />
+  <h2>The hardest problems need a society</h2>
+  <p>OpenAI says <a href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html">its Navier–Stokes proof</a> took about 10,000 agents and 88 hours. That is where hard research is going, and it should not belong to one lab or one model. GPT is the best at math. Gemini is the best writer. TeXRA puts them all to work together: in groups that form groups of their own, sharing notes, sending each other results and checking each other.</p>
   <div class="points">
     <div><h3>Every release makes you stronger</h3><p>A better <a href="/guide/models">model</a> is a new member of your team, not a reason to start over. Your notes, programs and results stay.</p></div>
     <div><h3>Nothing is taken on trust</h3><p>When an agent claims <a href="/guide/agents#goals">a goal</a> is met, one that did not do the work checks each requirement. What fails goes back for another round.</p></div>
@@ -20,9 +19,9 @@ titleTemplate: false
 <section class="script">
 <div>
 
-## The team writes itself
+## The society writes itself
 
-No roles to configure and no workflow to draw. An agent writes the team as a program, made for the problem in front of it. Every agent it starts can do the same.
+No roles to configure and no workflow to draw. An agent writes the team as a program, made for the problem in front of it. Every agent it starts can do the same, and that is how one becomes a thousand.
 
 A hundred steps can run inside one script, and only the answer comes back. The context stays clear, and your tokens go to the problem.
 
@@ -105,6 +104,7 @@ return draft.response;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 2rem;
+  margin-top: 2rem;
 }
 .VPHome .points h3 {
   margin: 0 0 0.4rem;

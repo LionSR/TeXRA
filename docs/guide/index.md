@@ -1,6 +1,6 @@
 # TeXRA
 
-TeXRA is an open-source workspace for recursive collective intelligence. The best models work as one team, and every agent can build a team of its own.
+TeXRA is an open-source workspace for recursive collective intelligence. A society of models works together on a problem too hard for any one of them, or on a whole new direction.
 
 <TaskHero />
 

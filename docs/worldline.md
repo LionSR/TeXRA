@@ -1,15 +1,19 @@
 ---
 title: Worldline
-description: The TypeScript runtime for agents that build their own teams. Built for recursive collective intelligence, with many models.
+description: The TypeScript runtime for societies of agents. Built for recursive collective intelligence, with many models.
 ---
 
 # Worldline
 
-The TypeScript runtime for agents that build their own teams. It runs TeXRA.
+The TypeScript runtime for societies of agents. It runs TeXRA.
 
 Worldline gives an agent a programming language, not a list of tools. It writes the team
 it needs as a script, picks the best model for each part, and every agent it starts can
-do the same. Every step is saved as it happens.
+do the same. Agents message each other, share files and notes, and check each other. Every
+step is saved as it happens.
+
+We have run 1,010 agents in one task, up to 200 at once, in an offline test with a
+simulated model.
 
 ```bash
 npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effect/sql-sqlite-node

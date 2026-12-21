@@ -1,55 +1,86 @@
 <script setup>
 import { withBase } from 'vitepress';
 import { DESKTOP_RELEASE } from '../downloads.js';
+import SocietyField from './SocietyField.vue';
 import TaskHero from './TaskHero.vue';
 </script>
 
 <template>
   <div class="lh">
-    <h1 class="lh-headline">Open a new research direction with many models.</h1>
-    <p class="lh-tagline">
-      Recursive collective intelligence for research. The best models work as
-      one team, and every agent can build a team of its own.
-    </p>
+    <SocietyField />
+    <div class="lh-text">
+      <h1 class="lh-headline">
+        Open a new research direction with many models.
+      </h1>
+      <p class="lh-tagline">
+        Recursive collective intelligence for research. A society of models
+        works together on a problem too hard for any one of them, or on a whole
+        new direction.
+      </p>
 
-    <div class="lh-actions">
-      <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-        <span>{{ DESKTOP_RELEASE.macDmg.label }}</span>
-        <span class="lh-btn-ext">.dmg</span>
-      </a>
+      <div class="lh-actions">
+        <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>{{ DESKTOP_RELEASE.macDmg.label }}</span>
+          <span class="lh-btn-ext">.dmg</span>
+        </a>
+      </div>
+      <p class="lh-more">
+        or use it in <a :href="withBase('/guide/vscode')">VS Code</a>, the
+        <a :href="withBase('/guide/texra-cli')">terminal</a>, or on
+        <a :href="withBase('/guide/desktop')">Linux</a>
+      </p>
     </div>
-    <p class="lh-more">
-      or use it in <a :href="withBase('/guide/vscode')">VS Code</a>, the
-      <a :href="withBase('/guide/texra-cli')">terminal</a>, or on
-      <a :href="withBase('/guide/desktop')">Linux</a>
+    <p class="lh-caption">
+      An illustration: ten thousand agents around the Yang–Mills mass gap, one
+      light each.
     </p>
-
-    <TaskHero />
   </div>
+  <div class="lh-app"><TaskHero /></div>
 </template>
 
 <style scoped>
 .lh {
+  position: relative;
+  width: 100vw;
+  height: min(60rem, 118vh);
+  margin-left: calc(50% - 50vw);
+  min-height: 46rem;
+  overflow: hidden;
+  padding: 4rem 1.5rem 0;
+  text-align: center;
+  background: #0b0810;
+}
+.lh-text {
+  position: relative;
+}
+.lh-caption {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.25rem;
+  left: 1.5rem;
+  margin: 0;
+  font-size: 0.8rem;
+  color: #a99fb5;
+}
+.lh-app {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 3.5rem 1.5rem 0;
-  text-align: center;
-  position: relative;
+  padding: 4rem 1.5rem 0;
 }
 .lh-headline {
   font-size: clamp(2.1rem, 5.4vw, 3.6rem);
@@ -57,7 +88,8 @@ import TaskHero from './TaskHero.vue';
   font-weight: 700;
   text-wrap: balance;
   letter-spacing: -0.02em;
-  color: var(--vp-c-text-1);
+  color: #fff;
+  max-width: 13em;
   margin: 0 auto 1.25rem;
   border: none;
 }
@@ -67,7 +99,7 @@ import TaskHero from './TaskHero.vue';
   margin: 0 auto 1.75rem;
   font-size: 1.05rem;
   line-height: 1.6;
-  color: var(--vp-c-text-2);
+  color: #d5ccdf;
 }
 
 /* ---- Actions: download ---- */
@@ -102,12 +134,12 @@ import TaskHero from './TaskHero.vue';
   scale: var(--tx-press-scale);
 }
 .lh-btn-primary {
-  background: var(--vp-c-brand-1);
-  color: var(--tx-on-brand) !important;
-  border: 1px solid var(--vp-c-brand-1);
+  background: #fff;
+  color: #1a1322 !important;
+  border: 1px solid #fff;
 }
 .lh-btn-primary:hover {
-  background: var(--vp-c-brand-2);
+  background: #e9e1f2;
 }
 .lh-btn:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
@@ -122,7 +154,7 @@ import TaskHero from './TaskHero.vue';
 .lh-more {
   margin: 0 0 3rem;
   font-size: 0.9rem;
-  color: var(--vp-c-text-2);
+  color: #b9afc6;
 }
 .lh-more a {
   color: inherit;
@@ -130,7 +162,7 @@ import TaskHero from './TaskHero.vue';
   text-underline-offset: 3px;
 }
 .lh-more a:hover {
-  color: var(--vp-c-brand-1);
+  color: #fff;
 }
 
 @media (max-width: 760px) {
