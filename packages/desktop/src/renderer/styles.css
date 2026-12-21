@@ -58,7 +58,7 @@ wa-dialog.desktop-overlay {
 
 wa-dialog.desktop-overlay::part(dialog) {
   border: var(--border-thin) solid var(--menu-border);
-  border-radius: var(--wa-border-radius-xl);
+  border-radius: var(--panel-radius);
   background: var(--wa-color-surface-default);
   box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
 }
@@ -75,7 +75,7 @@ wa-dialog.desktop-overlay::part(body) {
    unrelated offsets. Their control skin comes from the shared button sheet. */
 .desktop-overlay-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--control-size-s);
+  grid-template-columns: minmax(0, 1fr) var(--height-control-compact);
   align-items: center;
   column-gap: var(--wa-space-xs);
   margin-bottom: var(--wa-space-s);
@@ -128,12 +128,12 @@ wa-dialog.desktop-review::part(body) {
   overscroll-behavior: contain;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: var(--line-height-relaxed, 1.6);
+  line-height: var(--line-height-reading);
   user-select: text;
   padding: var(--wa-space-m);
   background: var(--wa-color-surface-lowered);
   border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--wa-border-radius-m);
+  border-radius: var(--control-radius);
 }
 
 .desktop-prompt-form {
@@ -217,7 +217,7 @@ wa-dialog.desktop-command-palette::part(dialog) {
   margin-block-start: 10vh;
   overflow: hidden;
   border: var(--border-thin) solid var(--menu-border);
-  border-radius: var(--border-radius-large);
+  border-radius: var(--panel-radius);
   background: var(--menu-background);
   box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
 }
@@ -237,7 +237,7 @@ wa-dialog.desktop-command-palette::part(body) {
   gap: var(--wa-space-xs);
   min-height: 58px;
   padding: var(--wa-space-2xs) var(--wa-space-s);
-  border-bottom: var(--border-thin) solid var(--border-hairline);
+  border-bottom: var(--border-thin) solid var(--color-border);
 }
 
 .desktop-command-palette-search-icon {
@@ -254,10 +254,10 @@ wa-input.desktop-command-palette-input {
 }
 
 kbd.desktop-command-palette-meta {
-  border: var(--border-thin) solid var(--border-hairline-strong);
+  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--border-radius);
-  background: var(--wa-color-surface-raised);
-  box-shadow: inset 0 -1px 0 var(--border-hairline);
+  background: var(--control-fill);
+  box-shadow: inset 0 -1px 0 var(--color-border);
   color: var(--color-text-secondary);
   font-family: var(--wa-font-family-mono);
   font-size: var(--font-size-caption);
@@ -296,7 +296,7 @@ kbd.desktop-command-palette-meta {
   min-height: 40px;
   padding: var(--wa-space-2xs);
   border: 0;
-  border-radius: var(--row-radius);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--wa-color-text-normal);
   font: inherit;
@@ -334,8 +334,8 @@ kbd.desktop-command-palette-meta {
 
 .desktop-command-palette-item-icon {
   display: grid;
-  width: var(--control-size-s);
-  height: var(--control-size-s);
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
   place-items: center;
   color: var(--color-text-secondary);
   font-size: var(--font-size-icon);
@@ -343,7 +343,7 @@ kbd.desktop-command-palette-meta {
 
 .desktop-command-palette-main {
   display: grid;
-  grid-template-columns: var(--control-size-s) minmax(0, 1fr);
+  grid-template-columns: var(--height-control-compact) minmax(0, 1fr);
   align-items: center;
   gap: var(--wa-space-xs);
   width: 100%;
@@ -521,7 +521,7 @@ span.desktop-command-palette-meta {
   padding: var(--wa-space-2xs);
   overflow: auto;
   border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--border-radius-large);
+  border-radius: var(--panel-radius);
   background: var(--wa-form-control-background-color);
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -534,14 +534,14 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry::part(base) {
   border: 0;
-  border-radius: var(--row-radius);
+  border-radius: var(--control-radius);
   background: transparent;
 }
 
 .desktop-log-entry::part(header) {
-  min-height: var(--row-height);
-  padding: var(--row-padding);
-  border-radius: var(--row-radius);
+  min-height: var(--height-control);
+  padding: var(--wa-space-2xs) var(--wa-space-xs);
+  border-radius: var(--control-radius);
 }
 
 .desktop-log-entry::part(header):hover {
@@ -550,7 +550,7 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry::part(content) {
   padding: 0 var(--wa-space-s) var(--wa-space-s)
-    calc(var(--wa-space-s) + var(--control-size-s));
+    calc(var(--wa-space-s) + var(--height-control-compact));
 }
 
 .desktop-log-entry::part(icon) {
@@ -559,7 +559,7 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry-summary {
   display: grid;
-  grid-template-columns: var(--control-size-s) auto auto minmax(0, 1fr);
+  grid-template-columns: var(--height-control-compact) auto auto minmax(0, 1fr);
   align-items: center;
   gap: var(--wa-space-xs);
   min-width: 0;
@@ -570,8 +570,8 @@ span.desktop-command-palette-meta {
   position: relative;
   display: grid;
   place-items: center;
-  width: var(--control-size-s);
-  height: var(--control-size-s);
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
   border-radius: var(--border-radius);
   background: var(--control-fill);
   color: var(--color-text-secondary);
@@ -630,8 +630,8 @@ span.desktop-command-palette-meta {
   margin: 0;
   padding: var(--wa-space-s);
   overflow: auto;
-  border-radius: var(--border-radius-medium);
-  background: var(--color-bg-secondary);
+  border-radius: var(--control-radius);
+  background: var(--wa-color-surface-lowered);
   color: var(--color-text-secondary);
   font-family: var(--wa-font-family-mono);
   font-size: var(--font-size);
@@ -655,7 +655,7 @@ span.desktop-command-palette-meta {
   }
 
   .desktop-log-entry-summary {
-    grid-template-columns: var(--control-size-s) auto minmax(0, 1fr);
+    grid-template-columns: var(--height-control-compact) auto minmax(0, 1fr);
   }
 
   .desktop-log-entry-time {
@@ -703,7 +703,7 @@ span.desktop-command-palette-meta {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--color-bg-secondary);
+  background: var(--wa-color-surface-lowered);
 }
 
 .desktop-editor-tree-header {
@@ -720,7 +720,7 @@ span.desktop-command-palette-meta {
 .desktop-editor-tree-list {
   --indent-size: 14px;
   --indent-guide-width: 1px;
-  --indent-guide-color: var(--border-hairline);
+  --indent-guide-color: var(--color-border);
   display: block;
   flex: 1 1 auto;
   min-height: 0;
@@ -747,7 +747,7 @@ span.desktop-command-palette-meta {
 .desktop-editor-tree-row::part(item) {
   min-height: 28px;
   padding: 0 var(--wa-space-2xs);
-  border-radius: var(--row-radius);
+  border-radius: var(--control-radius);
   /* wa-tree-item paints a brand left-edge on its selected row; the alpha fill
      below is the whole selected affordance, so the edge is suppressed. */
   border-inline-start-color: transparent;
@@ -761,7 +761,7 @@ span.desktop-command-palette-meta {
   gap: var(--wa-space-2xs);
   min-width: 0;
   padding: var(--wa-space-2xs) var(--wa-space-xs);
-  border-radius: var(--row-radius);
+  border-radius: var(--control-radius);
 }
 
 .desktop-editor-tree-row::part(item):hover {
@@ -817,7 +817,7 @@ span.desktop-command-palette-meta {
 
 .desktop-editor-tree-status::part(item) {
   min-height: var(--height-control-compact);
-  padding: var(--row-padding);
+  padding: var(--wa-space-2xs) var(--wa-space-xs);
 }
 
 .desktop-editor-tree-status.tone-danger {
@@ -836,8 +836,8 @@ span.desktop-command-palette-meta {
    kit's .status-indicator, coloured by its tone. */
 .unsaved-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: var(--status-dot-size);
+  height: var(--status-dot-size);
   border-radius: 50%;
   background: currentColor;
 }

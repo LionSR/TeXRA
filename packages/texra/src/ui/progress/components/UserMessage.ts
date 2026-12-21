@@ -89,7 +89,7 @@ export class UserMessage extends LitElement {
         padding: var(--panel-padding-block) var(--panel-padding-inline);
         border: var(--border-thin) solid transparent;
         border-radius: var(--panel-radius);
-        background: var(--wa-color-surface-raised);
+        background: var(--control-fill);
       }
 
       .message-source {
@@ -136,7 +136,7 @@ export class UserMessage extends LitElement {
         height: 3lh;
         max-width: min(240px, 100%);
         object-fit: cover;
-        border-radius: var(--wa-border-radius-m);
+        border-radius: var(--control-radius);
         cursor: pointer;
       }
 

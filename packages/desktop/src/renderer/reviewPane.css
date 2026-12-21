@@ -18,7 +18,7 @@
   gap: var(--wa-space-s);
   padding: var(--wa-space-2xs) var(--wa-space-s);
   border-bottom: var(--border-thin) solid var(--color-border);
-  background: var(--wa-color-surface-raised);
+  background: var(--wa-color-surface-lowered);
 }
 
 .desktop-review-summary {
@@ -65,7 +65,7 @@
   min-height: 0;
   padding: var(--wa-space-xs);
   border-inline-start: var(--border-thin) solid var(--color-border);
-  background: var(--wa-color-surface-raised);
+  background: var(--wa-color-surface-lowered);
 }
 
 /* The rows, indent and scrolling are the Files tree's

@@ -12,7 +12,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-card {
     padding-block: var(--wa-space-xs);
-    border-bottom: var(--border-thin) solid var(--border-hairline);
+    border-bottom: var(--border-thin) solid var(--color-border);
   }
 
   .dependency-row {
@@ -47,7 +47,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-guide {
     padding: var(--wa-space-xs);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
     border-radius: var(--border-radius);
     font-size: var(--font-size);
     color: var(--wa-color-text-normal);
@@ -73,7 +73,7 @@ export const latexTabStyles: CSSResult = css`
     flex: 1;
     min-width: 0;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
     border-radius: var(--border-radius);
     font-family: var(--wa-font-family-mono);
     font-size: var(--font-size);

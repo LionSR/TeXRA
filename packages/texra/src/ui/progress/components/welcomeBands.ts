@@ -43,7 +43,7 @@ export const welcomeBandStyles = css`
     margin: 0;
     ${detailTextDeclarations}
     font-weight: var(--font-weight-normal);
-    line-height: var(--row-height);
+    line-height: var(--height-control);
   }
 
   .band-rows {
@@ -62,7 +62,7 @@ export const welcomeBandStyles = css`
     display: flex;
     align-items: center;
     gap: var(--wa-space-s);
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     padding-block: var(--wa-space-3xs);
   }
 

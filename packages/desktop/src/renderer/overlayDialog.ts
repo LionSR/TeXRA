@@ -53,7 +53,6 @@ export function createOverlayDialog(
       id: `${prefix}-close`,
       icon: ACTION_ICON.dismiss,
       label: options.closeLabel,
-      size: 's',
       className: `${prefix}-close focus-ring-inset`,
       onClick: () => {
         dialog.open = false;

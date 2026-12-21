@@ -11,7 +11,7 @@ export const popoverPanelStyles: CSSResult = css`
     padding: 0;
     background: var(--menu-background);
     border-color: var(--menu-border);
-    box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
+    box-shadow: var(--floating-shadow);
   }
 
   .popover-panel {

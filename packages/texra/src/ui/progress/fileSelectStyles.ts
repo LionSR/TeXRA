@@ -107,7 +107,7 @@ const multiFilesStyles = css`
   }
 
   .multiple-files-list {
-    background-color: var(--background-color);
+    background-color: var(--wa-color-surface-lowered);
     border: var(--border-thin) solid var(--color-border);
     border-radius: var(--border-radius);
     padding: var(--wa-space-2xs);

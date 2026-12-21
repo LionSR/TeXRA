@@ -384,7 +384,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
   render(
     html`
       <section class="desktop-empty-workspace-panel">
-        <div class="shell-empty-icon icon-surface is-size-l">
+        <div class="shell-empty-icon icon-surface">
           ${waIcon(desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER))}
         </div>
         <h1 class="page-title">What would you like to do?</h1>
@@ -470,7 +470,6 @@ function shellWorkspaceToolbarTemplate(
         id: 'shellSidebarToggle',
         icon: 'table-columns',
         label,
-        size: 's',
         onClick: () =>
           currentWorkbench().updateState(toggleSidebar(shellState())),
       }),

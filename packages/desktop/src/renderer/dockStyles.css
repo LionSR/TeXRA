@@ -34,13 +34,13 @@
     transparent
   );
   --dv-drag-over-border: var(--border-thin) solid var(--wa-color-focus);
-  --dv-icon-hover-background-color: var(--wa-color-neutral-fill-quiet);
+  --dv-icon-hover-background-color: var(--surface-hover);
   --dv-tabs-container-scrollbar-color: var(--color-border);
   --dv-scrollbar-background-color: var(--color-border);
-  --dv-border-radius: var(--field-radius);
+  --dv-border-radius: var(--control-radius);
   --dv-tab-margin: 0;
   --dv-tab-border-radius: 0;
-  --dv-floating-box-shadow: var(--wa-shadow-m);
+  --dv-floating-box-shadow: var(--floating-shadow);
   --dv-tab-close-icon-size: var(--font-size-icon);
   --dv-overlay-z-index: 100;
   width: 100%;
@@ -81,7 +81,7 @@
 .shell-dock-tab-close {
   display: flex;
   align-items: center;
-  flex: 0 0 var(--control-size-s);
+  flex: 0 0 var(--height-control-compact);
   margin-inline-start: auto;
 }
 .shell-dock-actions {

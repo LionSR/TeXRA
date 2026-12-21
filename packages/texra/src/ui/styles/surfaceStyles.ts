@@ -12,11 +12,11 @@ export const lineChangeStatsStyles = css`
   }
 
   .file-stats > .added {
-    color: var(--color-added);
+    color: var(--color-diff-added);
   }
 
   .file-stats > .removed {
-    color: var(--color-removed);
+    color: var(--color-diff-removed);
   }
 `;
 
@@ -24,15 +24,15 @@ export const lineChangeStatsStyles = css`
 export const panelFrameStyles = css`
   box-sizing: border-box;
   min-width: 0;
-  border: var(--border-thin) solid var(--wa-color-surface-border);
+  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--panel-radius);
-  background: var(--panel-background);
+  background: var(--wa-color-surface-lowered);
   color: var(--wa-color-text-normal);
 `;
 
 export const panelHeaderStyles = css`
   box-sizing: border-box;
-  min-height: var(--row-height);
+  min-height: var(--height-control);
   padding: var(--panel-padding-block) var(--panel-padding-inline);
 `;
 

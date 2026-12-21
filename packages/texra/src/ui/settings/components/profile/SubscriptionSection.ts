@@ -67,7 +67,7 @@ export class SubscriptionSection extends TexraSignalElement {
         padding-inline: var(--wa-space-s);
       }
       subscription-account-row + subscription-account-row {
-        border-top: var(--border-thin) solid var(--border-hairline);
+        border-top: var(--border-thin) solid var(--color-border);
       }
 
       /* Quiet limitation note under a keyless (subscription-backed) source. */

@@ -87,7 +87,7 @@ export const activitySectionStyles = css`
     align-items: center;
     gap: var(--wa-space-3xs) var(--wa-space-s);
     box-sizing: border-box;
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     width: 100%;
     padding: var(--wa-space-3xs) var(--wa-space-xs);
     border-radius: var(--border-radius);

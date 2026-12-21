@@ -26,18 +26,15 @@
   /* Surface ladder. Opaque neutral steps keep nested panels legible without
      translucent blue layers compounding into unrelated colors. */
   --desktop-color-sidebar: light-dark(#f0f2f6, #111317);
-  --desktop-color-sidebar-header: light-dark(#e8ecf2, #1f2329);
 
   /* Seams are intentionally quiet: enough contrast to explain containment,
      but never strong enough to make every region look like a card. */
   --desktop-color-border: light-dark(#dfe4ec, #252930);
-  --desktop-color-widget-border: light-dark(#cbd3df, #313640);
   --desktop-edge-highlight: inset 0 1px 0
     light-dark(transparent, rgb(255 255 255 / 6%));
 
   /* Inputs, and the composer with them: on the tinted canvas the composer is the
      one bright card, the place the eye should land. */
-  --composer-background: var(--desktop-color-input-background);
   --desktop-color-input-background: light-dark(#ffffff, #1c1f24);
   --desktop-color-input-border: light-dark(#cbd3df, #313640);
   --desktop-color-input-foreground: light-dark(#202632, #e8ebef);
@@ -53,8 +50,6 @@
   --desktop-color-accent-subtle: light-dark(#dce7ff, #202d49);
   --desktop-color-focus: var(--desktop-color-accent-ink);
 
-  --desktop-color-button-secondary: light-dark(#e9edf3, #20242a);
-  --desktop-color-button-secondary-hover: light-dark(#dee5ef, #282d35);
   --desktop-color-menu-background: light-dark(#ffffff, #22262d);
   --desktop-color-menu-border: light-dark(#dfe4ec, #323843);
 
@@ -116,7 +111,7 @@
   --wa-font-family-code: var(--wa-font-family-mono);
   /* The one size a host sets; litStyles.ts derives the scale from it. */
   --wa-font-size-m: 13px;
-  --wa-font-weight-normal: var(--desktop-font-weight, 400);
+  --wa-font-weight-normal: 400;
   --wa-font-weight-semibold: 600;
   --wa-font-weight-action: 500;
   --wa-button-transform-active: none;
@@ -131,9 +126,8 @@
   --wa-color-text-preformat: var(--desktop-color-input-foreground);
   --wa-color-surface-default: var(--desktop-color-background);
   /* Mirror the extension bridge in common.css: `surface-lowered` is the
-     sidebar surface (consumers like .desktop-nav and .desktop-explorer rely
-     on this), `surface-raised` is the slightly darker elevated/hover band. */
-  --wa-color-surface-raised: var(--desktop-color-sidebar-header);
+     sidebar surface, `surface-raised` the fill of what floats. */
+  --wa-color-surface-raised: var(--desktop-color-menu-background);
   --wa-color-surface-lowered: var(--desktop-color-sidebar);
   --wa-color-surface-border: var(--desktop-color-border);
   --wa-color-surface-shadow: var(--desktop-color-shadow);
@@ -159,7 +153,6 @@
   --wa-form-control-label-font-weight: 500;
   --wa-form-control-label-line-height: 1.5;
   --wa-form-control-hint-line-height: 1.5;
-  --wa-form-control-height: 30px;
   --wa-form-control-padding-inline: 8px;
   --wa-form-control-padding-block: 4px;
   --wa-form-control-toggle-size: 16px;
@@ -175,9 +168,6 @@
     transparent
   );
   --wa-color-brand-on-quiet: light-dark(#2f4f9e, #a0c1ff);
-  --wa-color-brand-fill-normal: var(--desktop-color-accent-subtle);
-  --wa-color-brand-border-normal: var(--wa-color-brand-border-quiet);
-  --wa-color-brand-on-normal: var(--wa-color-brand-on-quiet);
 
   /* Warning variant. */
   --wa-color-warning-fill-loud: var(--desktop-color-warning-fill);
@@ -190,9 +180,6 @@
     transparent
   );
   --wa-color-warning-on-quiet: var(--desktop-color-warning);
-  --wa-color-warning-fill-normal: var(--desktop-color-warning-background);
-  --wa-color-warning-border-normal: var(--wa-color-warning-border-quiet);
-  --wa-color-warning-on-normal: var(--desktop-color-warning);
 
   /* Danger variant. */
   --wa-color-danger-fill-loud: var(--desktop-color-error-fill);
@@ -205,9 +192,6 @@
     transparent
   );
   --wa-color-danger-on-quiet: var(--desktop-color-error);
-  --wa-color-danger-fill-normal: var(--desktop-color-error-background);
-  --wa-color-danger-border-normal: var(--wa-color-danger-border-quiet);
-  --wa-color-danger-on-normal: var(--desktop-color-error);
 
   /* Success variant. */
   --wa-color-success-fill-loud: var(--desktop-color-success-fill);
@@ -220,47 +204,22 @@
     transparent
   );
   --wa-color-success-on-quiet: var(--desktop-color-success);
-  --wa-color-success-fill-normal: var(--desktop-color-success-background);
-  --wa-color-success-border-normal: var(--wa-color-success-border-quiet);
-  --wa-color-success-on-normal: var(--desktop-color-success);
 
-  /* Neutral variant — mirrors the extension bridge in common.css where
-     `neutral-fill-quiet` maps to `--vscode-button-secondaryBackground`.
-     Source from `--desktop-color-button-secondary` so secondary buttons
-     and quiet surfaces (e.g. .desktop-command-button)
-     match the prior --texra-button-secondaryBackground value. */
-  --wa-color-neutral-fill-quiet: var(--desktop-color-button-secondary);
-  --wa-color-neutral-border-quiet: var(--desktop-color-border);
-  --wa-color-neutral-on-quiet: var(--desktop-color-foreground);
-  --wa-color-neutral-fill-normal: var(--desktop-color-button-secondary);
-  --wa-color-neutral-border-normal: var(--desktop-color-widget-border);
-  --wa-color-neutral-on-normal: var(--desktop-color-foreground);
-  --wa-color-neutral-fill-loud: var(--desktop-color-button-secondary-hover);
-  --wa-color-neutral-border-loud: var(--desktop-color-widget-border);
-  --wa-color-neutral-on-loud: var(--desktop-color-foreground);
-
-  /* Compact controls, softly rounded cards, and larger overlay corners. */
+  /* Corners: chips and code, controls and rows, panels and overlays. */
   --wa-border-radius-s: 6px;
   --wa-border-radius-m: 8px;
-  --wa-border-radius-l: 10px;
-  --wa-border-radius-xl: 14px;
+  --wa-border-radius-l: 12px;
   --wa-tooltip-arrow-size: 0px;
   --wa-tooltip-background-color: var(--desktop-color-menu-background);
   --wa-tooltip-content-color: var(--desktop-color-foreground);
-  --wa-tooltip-border-color: var(--desktop-color-widget-border);
+  --wa-tooltip-border-color: var(--desktop-color-menu-border);
   --wa-tooltip-border-radius: var(--wa-border-radius-s);
   --wa-tooltip-line-height: 1.5;
 
   /* One desktop density: 30px fields and actions, 24px toolbar controls. */
   --wa-height-header: 44px;
-  --wa-height-button: 30px;
   --wa-height-control: 30px;
   --wa-height-control-compact: 24px;
-  --wa-control-size-s: 24px;
-  --wa-control-size-m: 24px;
-  --wa-control-size-l: 30px;
-  --wa-row-height: 30px;
-  --wa-row-padding: 4px 8px;
   --wa-control-padding-inline: 8px;
   --wa-field-focus-halo: 0 0 0 3px
     light-dark(
@@ -282,9 +241,6 @@
   --wa-color-menu-border: var(--desktop-color-menu-border);
 
   /* Charts. */
-  --wa-color-chart-blue: var(--desktop-color-info);
-  --wa-color-chart-green: var(--desktop-color-success);
-  --wa-color-chart-red: var(--desktop-color-error);
   --wa-color-chart-yellow: var(--desktop-color-warning);
 
   /* Diff editor. */
@@ -395,9 +351,7 @@ body.vscode-high-contrast-light {
   --desktop-color-foreground: CanvasText;
   --desktop-color-muted: GrayText;
   --desktop-color-sidebar: Canvas;
-  --desktop-color-sidebar-header: Canvas;
   --desktop-color-border: CanvasText;
-  --desktop-color-widget-border: CanvasText;
   --desktop-edge-highlight: inset 0 0 0 0 transparent;
   --desktop-color-input-background: Field;
   --desktop-color-input-border: CanvasText;
@@ -408,8 +362,6 @@ body.vscode-high-contrast-light {
   --desktop-color-accent-ink-hover: LinkText;
   --desktop-color-accent-subtle: Canvas;
   --desktop-color-focus: Highlight;
-  --desktop-color-button-secondary: ButtonFace;
-  --desktop-color-button-secondary-hover: ButtonFace;
   --desktop-color-menu-background: Canvas;
   --desktop-color-menu-border: CanvasText;
   --desktop-color-shadow: transparent;
@@ -433,14 +385,12 @@ body.vscode-high-contrast-light {
      dictate contrast. Accent fills carry their system text pair. */
   --wa-color-brand-on-loud: HighlightText;
   --wa-color-brand-border-loud: CanvasText;
+  --wa-contrast-border: CanvasText;
   --wa-color-brand-on-quiet: LinkText;
-  --wa-color-brand-on-normal: LinkText;
   --wa-color-success-on-loud: HighlightText;
   --wa-color-text-link: LinkText;
   --wa-color-text-link-active: LinkText;
   --wa-color-brand-border-quiet: Highlight;
-  --wa-color-neutral-on-quiet: ButtonText;
-  --wa-color-neutral-on-normal: ButtonText;
   --wa-color-warning-border-quiet: Mark;
   --wa-color-danger-border-quiet: Mark;
   --wa-color-success-border-quiet: Highlight;

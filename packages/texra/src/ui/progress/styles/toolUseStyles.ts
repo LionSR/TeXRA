@@ -154,7 +154,7 @@ export const toolUseStyles = css`
 
   /* A received message that fits its line: the same line, nothing to open. */
   .received-line > .details-summary {
-    min-height: var(--control-size-s);
+    min-height: var(--height-control-compact);
   }
 
   .activity-row + :not(.activity-row) {
@@ -167,7 +167,7 @@ export const toolUseStyles = css`
     gap: var(--wa-space-2xs);
     margin-inline: calc(-1 * var(--wa-space-xs));
     padding: 0 var(--wa-space-xs);
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
   }
 
   wa-details.activity-row::part(header):hover {

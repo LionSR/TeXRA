@@ -117,7 +117,7 @@ export class RunHeader extends TexraElement {
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
         ${buttonResetDeclarations}
         border-radius: var(--border-radius);
-        background: var(--wa-color-neutral-fill-quiet);
+        background: var(--control-fill);
         color: var(--color-text-secondary);
       }
       .run-chip:hover {

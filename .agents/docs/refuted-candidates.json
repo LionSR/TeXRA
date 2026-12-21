@@ -1753,8 +1753,8 @@
     },
     {
       "id": "UI-fixed-row-sizes-onto-control-tokens",
-      "candidate": "the fixed sizes beside the kit's size tokens (a script stage's 28px row, the new-task mark's 24px, the dock tab strip's 34px, a log banner's 26px header, the desktop's fixed row heights) reading `--control-size-*`, `--height-header` or `--row-height`",
-      "why": "Each value equals a token only at the token's fallback or equals none: the desktop palette sets the control sizes to 24px and the header to 44px, the extension sets its control sizes to 20px, 22px and 24px, and `--row-height` is 24px against 30px. Reading a token moves the box on at least one host (the 28px row on both), and these are content rows and marks, not controls, so the token would tie their size to a scale they do not belong to. A new token per row would be one more knob per site.",
+      "candidate": "the fixed sizes beside the kit's size tokens (a script stage's 28px row, the new-task mark's 24px, the dock tab strip's 34px, a log banner's 26px header, the desktop's fixed row heights) reading `--height-control`, `--height-control-compact` or `--height-header`",
+      "why": "Each value equals a token only at the token's fallback or equals none: the desktop palette sets controls to 30px, compact ones to 24px and the header to 44px, against 26px, 22px and 34px in the extension. Reading a token moves the box on at least one host (the 28px row on both), and these are content rows and marks, not controls, so the token would tie their size to a scale they do not belong to. A new token per row would be one more knob per site.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-07-ui-sweep-left-open.md",
       "symbols": [
         {

@@ -119,7 +119,7 @@ export const progressAppStyles = css`
     height: 100%;
     padding: 0 var(--wa-space-2xs) 0 var(--wa-space-xs);
     border-inline-end: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   .header-main {
@@ -162,7 +162,7 @@ export const progressAppStyles = css`
       width: min(340px, 100%);
       box-sizing: border-box;
       z-index: var(--layer-pinned);
-      box-shadow: var(--wa-shadow-m);
+      box-shadow: var(--floating-shadow);
     }
   }
 
@@ -197,8 +197,8 @@ export const progressAppStyles = css`
     position: absolute;
     inset-block-start: var(--wa-space-3xs);
     inset-inline-end: var(--wa-space-3xs);
-    width: 7px;
-    height: 7px;
+    width: var(--status-dot-size);
+    height: var(--status-dot-size);
     border-radius: 50%;
     background: var(--color-warning);
     pointer-events: none;

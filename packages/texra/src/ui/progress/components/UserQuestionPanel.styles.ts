@@ -30,7 +30,7 @@ export const userQuestionPanelStyles: CSSResult = css`
     padding: var(--wa-space-xs);
     border: var(--border-thin) solid var(--color-border);
     border-radius: var(--border-radius);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   .user-question-request__heading {

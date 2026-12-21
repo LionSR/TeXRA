@@ -96,7 +96,7 @@ export const markdownStyles: CSSResult = css`
   }
 
   .markdown-content code {
-    background-color: var(--color-bg-secondary);
+    background-color: var(--wa-color-surface-lowered);
     padding: var(--wa-space-3xs) var(--wa-space-2xs);
     border-radius: var(--border-radius);
     /* Mono so paths/flags/identifiers stay distinct from prose; 0.9em
@@ -109,7 +109,7 @@ export const markdownStyles: CSSResult = css`
     padding: var(--wa-space-xs) var(--wa-space-s);
     margin: 0.5em 0;
     border-radius: var(--border-radius);
-    background-color: var(--color-bg-secondary);
+    background-color: var(--wa-color-surface-lowered);
     overflow-x: auto;
   }
 
@@ -138,8 +138,7 @@ export const markdownStyles: CSSResult = css`
   }
 
   .markdown-content blockquote {
-    border-inline-start: var(--border-medium) solid
-      var(--wa-color-surface-border);
+    border-inline-start: var(--border-medium) solid var(--color-border);
     margin: var(--wa-space-xs) 0;
     padding-inline-start: var(--wa-space-l);
     color: var(--color-text-secondary);
@@ -165,7 +164,7 @@ export const markdownStyles: CSSResult = css`
   .markdown-content img {
     max-width: 100%;
     border-radius: var(--border-radius);
-    outline: var(--border-thin) solid var(--border-hairline);
+    outline: var(--border-thin) solid var(--color-border);
     outline-offset: calc(-1 * var(--border-thin));
   }
 
@@ -181,7 +180,7 @@ export const markdownStyles: CSSResult = css`
   .markdown-content hr {
     margin: 0.7em 0;
     height: var(--border-thin);
-    background-color: var(--wa-color-surface-border);
+    background-color: var(--color-border);
     border: none;
   }
 

@@ -185,13 +185,13 @@ export const panelCollapsibleStyles: CSSResult = css`
      rounded base and create stray rules above and below the same panel. */
   .panel-collapsible::part(base) {
     border: var(--border-thin) solid var(--color-border);
-    border-radius: var(--border-radius);
+    border-radius: var(--panel-radius);
     background: var(--wa-color-surface-default);
   }
 
   .panel-collapsible::part(header) {
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background-color: var(--color-bg-secondary);
+    background-color: var(--wa-color-surface-lowered);
     color: var(--wa-color-text-normal);
   }
 
@@ -250,7 +250,7 @@ export const commonViewStyles: CSSResult = css`
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    min-height: var(--control-size-l);
+    min-height: var(--height-control);
     color: var(--wa-color-text-normal);
     transition: background-color var(--transition-fast);
   }
@@ -267,7 +267,7 @@ export const commonViewStyles: CSSResult = css`
   .settings-disclosure-toggle::part(base) {
     justify-content: flex-start;
     width: 100%;
-    min-height: var(--control-size-l);
+    min-height: var(--height-control);
     height: auto;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     border: 0;
@@ -304,7 +304,7 @@ export const commonViewStyles: CSSResult = css`
   .settings-disclosure-content {
     padding: var(--wa-space-xs);
     border-top: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   ${panelCollapsibleStyles}
@@ -397,20 +397,38 @@ export const commonViewStyles: CSSResult = css`
     background-color: var(--wa-color-brand-on-loud);
   }
 
-  /* A choice between two or three: one quiet track, the chosen part raised
-     out of it. */
-  wa-radio[appearance='button'] {
-    border-color: var(--control-outline);
+  /* A choice between two to four: one quiet track as tall as a control, the
+     chosen part a selected fill inset in it. */
+  wa-radio-group:has(
+      > wa-radio[appearance='button']
+    )::part(form-control-input) {
+    box-sizing: border-box;
+    gap: var(--wa-space-3xs);
+    width: fit-content;
+    min-height: var(--height-control);
+    padding: var(--wa-space-3xs);
+    border: var(--border-thin) solid var(--control-outline);
+    border-radius: var(--control-radius);
     background: var(--control-fill);
   }
 
+  wa-radio[appearance='button'] {
+    min-height: 0;
+    margin: 0;
+    padding-inline: calc(var(--control-padding-inline) * 1.5);
+    border-color: transparent;
+    border-radius: var(--border-radius);
+    background: transparent;
+  }
+
   wa-radio[appearance='button']:hover {
-    background: var(--control-fill-hover);
+    background: var(--surface-hover);
   }
 
   wa-radio[appearance='button']:state(checked) {
-    border-color: var(--wa-form-control-border-color);
-    background: var(--wa-form-control-background-color);
+    border-color: var(--control-outline);
+    background: var(--surface-selected);
+    font-weight: var(--font-weight-medium);
   }
 
   wa-radio:not([appearance='button']) {

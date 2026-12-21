@@ -27,27 +27,19 @@ export const designTokens: CSSResult = css`
       ${unsafeCSS(TEXRA_MARK_COLORS.dark.letter)}
     );
 
-    /* Background colors */
-    --color-bg-secondary: var(--wa-color-surface-lowered);
-
-    /* Border colors */
+    /* The one seam: between rows, regions, panels and cards. A field's edge is
+       the host's stronger --wa-form-control-border-color. */
     --color-border: var(--wa-color-surface-border);
 
     /* Status colors */
     --color-success: var(--wa-color-success-on-quiet);
     --color-error: var(--wa-color-danger-on-quiet);
     --color-warning: var(--wa-color-warning-on-quiet);
-    --color-info: var(--wa-color-chart-blue);
-    --color-added: var(--wa-color-chart-green);
-    --color-removed: var(--wa-color-chart-red);
 
     /* Diff foreground colors (added/removed/modified lines in tool diffs). */
     --color-diff-added: var(--wa-color-git-added);
     --color-diff-removed: var(--wa-color-git-deleted);
     --color-diff-modified: var(--wa-color-git-modified);
-
-    /* Component aliases */
-    --background-color: var(--color-bg-secondary);
 
     /* Typography */
     --font-family: var(--wa-font-family-body);
@@ -76,20 +68,22 @@ export const designTokens: CSSResult = css`
        answer. */
     --line-height-reading: 1.6;
 
-    /* Both hosts supply the radius scale; do not introduce local fallbacks. */
+    /* Corners, by role: what sits inside a control or a line of text (a chip,
+       inline code, a menu row), a control, a row or a menu, and what holds
+       them (a panel, a card, a dialog, the composer). */
     --border-radius: var(--wa-border-radius-s);
-    --border-radius-medium: var(--wa-border-radius-m);
-    --border-radius-large: var(--wa-border-radius-l);
+    --control-radius: var(--wa-border-radius-m);
+    --panel-radius: var(--wa-border-radius-l);
 
-    /* Heights. Also host-overridable: the desktop app runs roomier controls
-       than a sidebar-width editor panel can afford. */
-    --height-control: var(--wa-height-control, 24px);
+    /* Heights: a control (field, button, menu or list row) and a compact one
+       (a toolbar's icon buttons and what lines up with them). The fallbacks
+       are the editor panel's density; the desktop sets roomier steps. */
+    --height-control: var(--wa-height-control, 26px);
     --height-control-compact: var(--wa-height-control-compact, 22px);
     /* Shared height for the Progress view's pane headers — the conversation
        header and the run-tabs rail header pin to this so the two panes
        start their content at the same baseline (and match the desktop rail). */
     --height-header: var(--wa-height-header, 34px);
-    --height-button: var(--wa-height-button, 30px);
 
     /* Borders */
     --border-thin: 1px;
@@ -120,9 +114,10 @@ export const designTokens: CSSResult = css`
     );
 
     /* Floating surfaces: a menu, popover, listbox, tooltip or dialog. Each
-       is the host's menu fill inside its menu border, under one of the
-       --wa-shadow-* steps and this top-edge highlight, which only a host
-       with a dark palette of its own draws. */
+       is the host's menu fill inside its menu border, over the one floating
+       shadow (a dialog, over the scrim, takes the deeper --wa-shadow-l). The
+       top-edge highlight is drawn only by a host with a dark palette of its
+       own. */
     --menu-background: var(
       --wa-color-menu-background,
       var(--wa-color-surface-default)
@@ -132,59 +127,53 @@ export const designTokens: CSSResult = css`
       --wa-surface-edge-highlight,
       inset 0 0 0 0 transparent
     );
+    --floating-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
 
-    /* Seams. Alpha hairlines for the places a border is load-bearing (settings
-       rows, code blocks, inputs); large regions separate by a background step
-       instead. */
-    --border-hairline: color-mix(
-      in srgb,
-      var(--wa-color-text-normal) 10%,
-      transparent
-    );
-    --border-hairline-strong: color-mix(
-      in srgb,
-      var(--wa-color-text-normal) 15%,
-      transparent
-    );
-
-    /* Control geometry, consumed by controlStyles.ts.
-
-       The host-varying steps read a --wa-* bridge token with the desktop
-       value as the fallback, the same shape as --height-control above. A bare
-       value here would be unreachable by a host: :host beats an inherited
-       :root declaration for the whole shadow subtree, and these webviews are
-       a single Lit root, so a host that wants tighter chrome has to be able to
-       reach in. Only the steps that actually differ per host take the
-       indirection. */
-    --control-size-s: var(--wa-control-size-s, 24px);
-    --control-size-m: var(--wa-control-size-m, 28px);
-    --control-size-l: var(--wa-control-size-l, 32px);
     --control-padding-inline: var(--wa-control-padding-inline, 6px);
-    /* The field (input, select, textarea, composer): one radius and one focus
-       treatment everywhere. Focus colors the border and adds a halo inside
-       the field's own footprint; the extension keeps a 1px ring, the desktop
-       a soft wider one. */
-    --field-radius: var(--wa-form-control-border-radius, var(--border-radius));
+    /* The field (input, select, textarea, composer): one focus treatment
+       everywhere. Focus colors the border and adds a halo inside the field's
+       own footprint; the extension keeps a 1px ring, the desktop a soft wider
+       one. */
     --field-focus-halo: var(
       --wa-field-focus-halo,
       0 0 0 1px var(--wa-color-focus)
     );
-    /* Transparent, except where a VS Code theme outlines its buttons (high
-       contrast), whose fills are too faint to give a control its shape. */
-    --control-outline: var(--wa-color-brand-border-loud);
+    /* The edge of a filled control. Transparent, except in high contrast,
+       whose fills are too faint to give a control its shape. */
+    --control-outline: var(--wa-contrast-border, transparent);
+    /* The one resting neutral fill: a secondary button, a tag, a meter's
+       track, an avatar, a message bubble. Mixed from the ink like the
+       overlays above, so every gray on a host is one family. */
     --control-fill: color-mix(
       in srgb,
       var(--wa-color-text-normal) 7%,
       transparent
     );
-    --control-fill-hover: color-mix(
-      in srgb,
-      var(--wa-color-text-normal) 9%,
-      transparent
-    );
-    --row-height: var(--wa-row-height, 36px);
-    --row-radius: var(--border-radius-medium);
-    --row-padding: var(--wa-row-padding, 6px 10px);
+
+    /* Web Awesome's neutral variant, and the middle step of every other one,
+       are this kit's own values; a host sets only the quiet and loud ones. */
+    --wa-color-neutral-fill-quiet: var(--control-fill);
+    --wa-color-neutral-fill-normal: var(--control-fill);
+    --wa-color-neutral-fill-loud: var(--surface-selected);
+    --wa-color-neutral-border-quiet: var(--color-border);
+    --wa-color-neutral-border-normal: var(--color-border);
+    --wa-color-neutral-border-loud: var(--color-border);
+    --wa-color-neutral-on-quiet: var(--wa-color-text-normal);
+    --wa-color-neutral-on-normal: var(--wa-color-text-normal);
+    --wa-color-neutral-on-loud: var(--wa-color-text-normal);
+    --wa-color-brand-fill-normal: var(--wa-color-brand-fill-quiet);
+    --wa-color-brand-border-normal: var(--wa-color-brand-border-quiet);
+    --wa-color-brand-on-normal: var(--wa-color-brand-on-quiet);
+    --wa-color-success-fill-normal: var(--wa-color-success-fill-quiet);
+    --wa-color-success-border-normal: var(--wa-color-success-border-quiet);
+    --wa-color-success-on-normal: var(--wa-color-success-on-quiet);
+    --wa-color-warning-fill-normal: var(--wa-color-warning-fill-quiet);
+    --wa-color-warning-border-normal: var(--wa-color-warning-border-quiet);
+    --wa-color-warning-on-normal: var(--wa-color-warning-on-quiet);
+    --wa-color-danger-fill-normal: var(--wa-color-danger-fill-quiet);
+    --wa-color-danger-border-normal: var(--wa-color-danger-border-quiet);
+    --wa-color-danger-on-normal: var(--wa-color-danger-on-quiet);
+
     /* One reading measure for the transcript, its requests and notices, and
        the gutter beside it. A view sets the --wa-* input on its host (the
        embedded conversation, a narrow one); every shadow root under it
@@ -195,9 +184,8 @@ export const designTokens: CSSResult = css`
     --panel-padding-inline: var(--wa-space-s);
     --panel-padding-block: var(--wa-space-xs);
     --panel-gap: var(--wa-space-2xs);
-    --panel-radius: var(--border-radius-large);
-    --panel-background: var(--wa-color-surface-lowered);
     --message-gap: var(--wa-space-s);
+    --status-dot-size: 6px;
     /* Not host-varying, deliberately: one ring width everywhere. A 1px ring is
        the kind of thing that reads as tidy and fails a low-vision user. */
     --focus-ring-width: 2px;
@@ -290,7 +278,7 @@ export const designTokens: CSSResult = css`
   }
 
   wa-tooltip::part(body) {
-    box-shadow: var(--wa-shadow-s), var(--surface-edge-highlight);
+    box-shadow: var(--floating-shadow);
   }
 
   /* Nothing hovers on a touch screen, so a control shown on hover is

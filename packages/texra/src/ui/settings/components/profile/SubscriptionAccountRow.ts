@@ -49,7 +49,7 @@ export class SubscriptionAccountRow extends TexraElement {
       }
 
       .account-row wa-avatar::part(base) {
-        background: var(--color-bg-secondary);
+        background: var(--wa-color-surface-lowered);
         color: var(--color-text-secondary);
       }
       .current wa-avatar::part(base) {

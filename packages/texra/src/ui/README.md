@@ -42,12 +42,11 @@ supervise each step. Every surface serves one of these:
 2. **Bridge:** `--wa-*`. Each host sets these once from its palette. A
    component never reads a palette token.
 3. **Semantic tokens:** `styles/litStyles.ts`. These are the names
-   components use: `--height-button`, `--height-control-compact`,
-   `--field-radius`, `--field-focus-halo`, `--row-height`, the type scale. A
-   step that differs per host reads a `--wa-*` indirection.
+   components use, listed under "Type scale" and "Surfaces, corners, heights".
+   A step that differs per host reads a `--wa-*` indirection.
    A floating surface (menu, popover, listbox, tooltip, dialog, Monaco's
-   widgets) is `--menu-background` inside `--menu-border`, under a
-   `--wa-shadow-*` step and `--surface-edge-highlight`.
+   widgets) is `--menu-background` inside `--menu-border`, over
+   `--floating-shadow`.
 4. **Skins:** `styles/controlStyles.ts` and `styles/selectStyles.ts`. These
    are the only place a control's look is defined.
 5. **Content surfaces:** `styles/surfaceStyles.ts` owns the common panel frame
@@ -128,7 +127,7 @@ supervise each step. Every surface serves one of these:
 - **Fields** (`wa-input`, `wa-select`, `wa-textarea`, the composer) have
   one shape:
   - The same height as a button on the host.
-  - `--field-radius`.
+  - `--control-radius`.
   - One focus treatment: the border takes the focus color and
     `--field-focus-halo` hugs it. There is never an offset outline ring. A
     field that is not a Web Awesome one (the composer card, the inline
@@ -195,6 +194,27 @@ Two texts of one size are told apart by weight or by color, not by a sixth
 size. `--font-size-icon` is the one size of an icon beside text. Code follows
 the editor's size (`--wa-editor-font-size`).
 
+## Surfaces, corners, heights
+
+One token per role, in `styles/litStyles.ts`. A host gives the values, never a
+second name.
+
+| Role                             | Token                                           |
+| -------------------------------- | ----------------------------------------------- |
+| Resting neutral fill             | `--control-fill`                                |
+| Hover, selected or pressed       | `--surface-hover`, `--surface-selected`         |
+| Quiet region (rail, code, strip) | `--wa-color-surface-lowered`                    |
+| Seam between things              | `--color-border`                                |
+| Edge of a field                  | `--wa-form-control-border-color`                |
+| Corner of a chip or menu row     | `--border-radius`                               |
+| Corner of a control, row or menu | `--control-radius`                              |
+| Corner of a panel, card, dialog  | `--panel-radius`                                |
+| Height of a control or row       | `--height-control`, `--height-control-compact`  |
+| Shadow of what floats            | `--floating-shadow` (a dialog: `--wa-shadow-l`) |
+
+The neutral fills are mixed from the text color, so every gray belongs to the
+host's theme. A filled control has an outline only in high contrast.
+
 ## Rules
 
 - **No per-component skin.** A control that needs a new look gets a skin or
@@ -248,8 +268,7 @@ the editor's size (`--wa-editor-font-size`).
 - Use opaque surfaces: paper for content, a quiet neutral for navigation,
   and a raised surface for inputs. Shadows belong to overlays.
 - Fields and labeled actions are 30px tall. Compact toolbar actions opt
-  into `.is-compact` at 24px. Buttons, fields and rows use 8px radii, menu rows
-  and chips inside them 6px, panels 10px and the composer 14px. Keep panel seams square; soften bounded controls and content.
+  into `.is-compact` at 24px. Corners are 6px, 8px and 12px. Keep panel seams square; soften bounded controls and content.
 - The toolbar opens Agent, Files and Terminal. Each is a dockable tab, alongside
   editors, previews, review and logs. The left rail owns project and task history.
   Files opens a document in an adjacent group, preserving the explorer under the
@@ -267,9 +286,6 @@ the editor's size (`--wa-editor-font-size`).
   uses the neutral `--surface-selected` fill and a weight, underline, or state indicator.
 - Settings use a vertical category rail on desktop, with Up/Down and
   Home/End navigation. The extension keeps its horizontal tabs.
-- Define all three Web Awesome variant levels (`quiet`, `normal`, `loud`).
-  Leaving `normal` unmapped lets native controls fall back to a different
-  palette even when the custom button skins look correct.
 
 ## Desktop workspace composition
 

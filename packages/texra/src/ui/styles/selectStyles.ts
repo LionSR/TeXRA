@@ -67,9 +67,9 @@ export const compactFormControlStyles: CSSResult = css`
   wa-select::part(listbox) {
     padding-block: var(--wa-space-3xs);
     border-color: var(--menu-border);
-    border-radius: var(--border-radius);
+    border-radius: var(--control-radius);
     background: var(--menu-background);
-    box-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
+    box-shadow: var(--floating-shadow);
   }
 
   wa-input::part(base) {
@@ -94,7 +94,7 @@ export const compactFormControlStyles: CSSResult = css`
   wa-input::part(base),
   wa-select::part(combobox),
   wa-textarea::part(base) {
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     outline: none;
     transition:
       border-color var(--transition-fast),

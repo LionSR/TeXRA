@@ -43,6 +43,9 @@
 
   --wa-color-focus: var(--vscode-focusBorder);
 
+  /* Set by high-contrast themes only. */
+  --wa-contrast-border: var(--vscode-contrastBorder, transparent);
+
   /* WA form-control tokens — wired to VS Code input palette so wa-input,
      wa-textarea, wa-select inherit the host theme's editor surface. */
   --wa-form-control-background-color: var(--vscode-input-background);
@@ -94,21 +97,6 @@
     --vscode-inputValidation-infoForeground,
     var(--wa-color-text-normal)
   );
-
-  /* Neutral — outlined wa-button / wa-callout, hovers. Host pair throughout
-     (button.secondary*), so nothing derives. */
-  --wa-color-neutral-fill-quiet: var(--vscode-button-secondaryBackground);
-  --wa-color-neutral-border-quiet: var(
-    --vscode-button-border,
-    var(--vscode-widget-border)
-  );
-  --wa-color-neutral-on-quiet: var(--vscode-button-secondaryForeground);
-  --wa-color-neutral-fill-loud: var(--vscode-button-secondaryBackground);
-  --wa-color-neutral-border-loud: var(
-    --vscode-button-border,
-    var(--vscode-widget-border)
-  );
-  --wa-color-neutral-on-loud: var(--vscode-button-secondaryForeground);
 
   /* Warning — role colour editorWarning.foreground.
      loud: host pair (statusBarItem.warningBackground is
@@ -188,9 +176,6 @@
   --wa-color-menu-border: var(--vscode-menu-border);
 
   /* Charts — palette tokens with no WA equivalent. */
-  --wa-color-chart-blue: var(--vscode-charts-blue);
-  --wa-color-chart-green: var(--vscode-charts-green);
-  --wa-color-chart-red: var(--vscode-charts-red);
   --wa-color-chart-yellow: var(--vscode-charts-yellow);
 
   /* Diff editor. */
@@ -299,30 +284,6 @@
   --wa-border-radius-s: 3px;
   --wa-border-radius-m: 4px;
   --wa-border-radius-l: 6px;
-  --wa-border-radius-xl: 8px;
-
-  /* ==========================================================================
-     Shared control layer — the extension's density for the tokens declared in
-     packages/texra/src/ui/styles/litStyles.ts.
-     --------------------------------------------------------------------------
-     These are the `--wa-*` bridge names, not the shared names themselves. All
-     three webviews are a single Lit root, so `litStyles`' `:host` block wins
-     over anything declared here under the shared name — a `--row-height: 24px`
-     at `:root` would never reach a component. The shared sheet reads each
-     host-varying step through a `--wa-*` indirection, which inherits, so this
-     is the only shape that actually changes the rendered density.
-
-     Tighter than the desktop's: this is a sidebar-width panel, and the
-     row/control scale is what keeps it reading as editor chrome rather than a
-     web page embedded in one.
-     ========================================================================== */
-  --wa-control-size-s: 20px;
-  --wa-control-size-m: 22px;
-  --wa-control-size-l: 24px;
-  --wa-row-height: 24px;
-  --wa-row-padding: 2px 6px;
-  --wa-height-option: 22px;
-  --letter-spacing-tight: -0.005em;
 }
 
 body {

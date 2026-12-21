@@ -101,7 +101,6 @@ export function dockGroupActions(
           id: `dock-pane-actions-${group.id}`,
           icon: ACTION_ICON.more,
           label: 'Pane actions',
-          size: 'm',
         },
         items,
       }),
@@ -165,7 +164,6 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
             label: `Close ${tab.title}`,
             kind: 'ghost',
             className: 'is-compact',
-            size: 's',
             onClick: () => actions.close(id),
           })}
         </span>

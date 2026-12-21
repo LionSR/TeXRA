@@ -202,10 +202,10 @@ export const buttonStyles: CSSResult = css`
 
   wa-button::part(base) {
     box-sizing: border-box;
-    height: var(--height-button);
-    min-height: var(--height-button);
+    height: var(--height-control);
+    min-height: var(--height-control);
     padding: 0 var(--control-padding-inline);
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
     line-height: var(--line-height-normal);
@@ -235,14 +235,10 @@ export const buttonStyles: CSSResult = css`
 
   .btn-primary::part(base),
   .btn-secondary::part(base) {
-    min-height: var(--height-button);
     /* A filled button needs air around its label that a ghost, whose fill
        shows only on hover, does not. */
     padding-inline: calc(var(--control-padding-inline) * 1.5);
     border: var(--border-thin) solid var(--control-outline);
-    border-radius: var(--border-radius-medium);
-    font-size: var(--font-size);
-    font-weight: var(--font-weight-medium);
     transition:
       background-color var(--transition-normal),
       border-color var(--transition-normal),
@@ -285,11 +281,7 @@ export const buttonStyles: CSSResult = css`
     color: var(--wa-color-text-normal);
   }
 
-  .btn-secondary::part(base):hover {
-    background: var(--control-fill-hover);
-  }
-
-  .btn-secondary::part(base):active {
+  .btn-secondary::part(base):is(:hover, :active) {
     background: var(--surface-selected);
   }
 
@@ -303,13 +295,8 @@ export const buttonStyles: CSSResult = css`
      outrank it on a helper-built button as on a hand-built one. */
   .btn-ghost::part(base),
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base) {
-    gap: 0;
-    min-height: var(--height-button);
-    padding-inline: var(--control-padding-inline);
     border: var(--border-thin) solid transparent;
-    border-radius: var(--border-radius-medium);
     background: transparent;
-    font-size: var(--font-size);
     font-weight: var(--font-weight-normal);
     transition:
       background-color var(--transition-normal),
@@ -334,8 +321,6 @@ export const buttonStyles: CSSResult = css`
     background: transparent;
     border: 0;
     padding: 0 var(--wa-space-xs);
-    min-height: var(--row-height);
-    height: var(--row-height);
   }
 
   /* A row of a navigation list or tree: it fills its column, the label
@@ -351,8 +336,6 @@ export const buttonStyles: CSSResult = css`
   .btn-ghost.is-row::part(base),
   .action-button.is-row::part(base) {
     width: 100%;
-    height: var(--row-height);
-    min-height: var(--row-height);
     justify-content: flex-start;
     padding-inline: var(--wa-space-xs);
   }
@@ -384,7 +367,7 @@ export const buttonStyles: CSSResult = css`
   .action-icon-button {
     flex-shrink: 0;
     /* Toolbar actions share a square target, independently of label size. */
-    --control-size: var(--control-size-s);
+    --control-size: var(--height-control-compact);
     width: var(--control-size);
     height: var(--control-size);
   }
@@ -412,7 +395,7 @@ export const buttonStyles: CSSResult = css`
     min-height: 0;
     padding: 0;
     border: var(--border-thin) solid transparent;
-    border-radius: var(--row-radius);
+    border-radius: var(--control-radius);
     background: transparent;
     color: var(--color-text-secondary);
     transition:
@@ -450,22 +433,6 @@ export const buttonStyles: CSSResult = css`
   .action-icon-button .icon-glyph,
   .action-icon-button wa-icon {
     font-size: var(--font-size-icon);
-  }
-
-  /* The three size steps. A caller picks one via the size option on
-     renderIconActionButton; anything needing a fourth
-     sets --control-size on the host rather than a width/height pair, so the
-     radius and icon size stay in proportion. */
-  .action-icon-button.is-size-s {
-    --control-size: var(--control-size-s);
-  }
-
-  .action-icon-button.is-size-m {
-    --control-size: var(--control-size-m);
-  }
-
-  .action-icon-button.is-size-l {
-    --control-size: var(--control-size-l);
   }
 
   :is(
@@ -565,7 +532,6 @@ export const buttonStyles: CSSResult = css`
   /* Send is the view's primary action, so it wears the one accent fill that
      .btn-primary wears (the editor's button color in VS Code). */
   .action-icon-button.composer-primary-action::part(base) {
-    border-radius: var(--field-radius);
     background: var(--wa-color-brand-fill-loud);
     color: var(--wa-color-brand-on-loud);
   }
@@ -595,7 +561,6 @@ export const buttonStyles: CSSResult = css`
   .chip-trigger::part(base) {
     gap: var(--wa-space-2xs);
     padding-inline: var(--wa-space-xs);
-    border-radius: var(--field-radius);
   }
   .chip-trigger wa-icon {
     flex: none;
@@ -615,19 +580,17 @@ export const buttonStyles: CSSResult = css`
  * Bordered surface for a decorative leading icon.
  *
  * This is deliberately separate from `.action-icon-button`: it is presentation, not
- * an interactive target, so it has no hover/focus/pressed states. The shared
- * size classes let call sites align decorative icons with adjacent controls
- * without repeating one-off width/height/radius declarations.
+ * an interactive target, so it has no hover/focus/pressed states. It is the
+ * size of a compact control.
  */
 export const iconSurfaceStyles: CSSResult = css`
   .icon-surface {
-    --icon-surface-size: var(--control-size-m);
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: var(--icon-surface-size);
-    height: var(--icon-surface-size);
-    border-radius: var(--row-radius);
+    width: var(--height-control-compact);
+    height: var(--height-control-compact);
+    border-radius: var(--control-radius);
     background: var(--control-fill);
     color: var(--color-text-secondary);
   }
@@ -638,18 +601,6 @@ export const iconSurfaceStyles: CSSResult = css`
     height: 1em;
     min-height: 1em;
     font-size: var(--font-size-icon);
-  }
-
-  .icon-surface.is-size-m {
-    --icon-surface-size: var(--control-size-m);
-  }
-
-  .icon-surface.is-size-l {
-    --icon-surface-size: var(--control-size-l);
-  }
-
-  .icon-surface.is-size-l wa-icon {
-    font-size: var(--font-size-heading);
   }
 `;
 
@@ -675,7 +626,7 @@ export const formControlStyles: CSSResult = css`
     height: var(--height-control-compact);
     padding: var(--wa-space-3xs) var(--wa-space-2xs);
     border: var(--border-thin) solid var(--wa-form-control-border-color);
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     background: var(--wa-form-control-background-color);
     color: var(--wa-color-text-normal);
     font: inherit;
@@ -700,12 +651,9 @@ export const formControlStyles: CSSResult = css`
     line-height: var(--line-height-normal);
   }
 
-  /* One option-row definition, sized by the host's own bridge token. The
-     fallback is the desktop's roomier row; the extension overrides it at
-     :root, which reaches here because the token is not re-declared on
-     :host. */
+  /* One option-row definition, as tall as any other menu row. */
   wa-option::part(base) {
-    min-height: var(--wa-height-option, 32px);
+    min-height: var(--height-control);
     padding: var(--wa-space-3xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
     font-size: var(--font-size);
@@ -716,9 +664,9 @@ export const formControlStyles: CSSResult = css`
      Icons have a square canvas; glyph width must never move the label. */
   wa-dropdown-item {
     box-sizing: border-box;
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    border-radius: var(--row-radius);
+    border-radius: var(--border-radius);
     font-family: var(--font-family);
     font-size: var(--font-size);
     line-height: var(--line-height-normal);
@@ -774,7 +722,7 @@ export const formControlStyles: CSSResult = css`
 
 /**
  * The settings row primitive: label (plus optional help text) on the left, the
- * control on the right, a hairline between adjacent rows, and nothing else — no
+ * control on the right, a seam between adjacent rows, and nothing else — no
  * per-row card, no per-row radius, no per-row background.
  *
  * Reaches the settings tabs through `commonViewStyles`, which every tab already
@@ -797,7 +745,7 @@ export const settingsRowStyles: CSSResult = css`
   /* Only separate peer rows. A following card, disclosure, or custom element
      owns its own boundary; a row must not add a second line around it. */
   .settings-row + .settings-row {
-    border-block-start: var(--border-thin) solid var(--border-hairline);
+    border-block-start: var(--border-thin) solid var(--color-border);
   }
 
   .settings-row.is-compact {

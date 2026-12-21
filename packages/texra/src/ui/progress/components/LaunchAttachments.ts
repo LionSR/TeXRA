@@ -37,7 +37,7 @@ export class LaunchAttachments extends LitElement {
         display: block;
       }
       .drop {
-        border-radius: var(--border-radius-large);
+        border-radius: var(--panel-radius);
       }
       .files {
         display: flex;
@@ -113,7 +113,6 @@ export class LaunchAttachments extends LitElement {
                       icon: ACTION_ICON.dismiss,
                       label: 'Remove ' + name,
                       tooltip: 'Remove ' + label,
-                      size: 's',
                       onClick: () => this.detach(file),
                     })}</span
                   >`;
