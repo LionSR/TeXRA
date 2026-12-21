@@ -332,7 +332,8 @@ const unreadableDefinition = (
   tool: NonNullable<Plugin['tools']>[number],
 ): string | undefined => {
   const { definition } = tool;
-  if (definition.schema === undefined && definition.parameters === undefined)
+  // As the command guard reads it: a null `parameters` is none.
+  if (!definition.schema && !definition.parameters)
     return 'declares neither a schema nor parameters';
   try {
     toolEntry(plugin, tool, '');
