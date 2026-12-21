@@ -41,5 +41,5 @@ separately from data-bearing SQL.
   or RPC first.
 - `npm run typecheck` does not cover this folder. Run `deno check index.ts` in the
   function's directory.
-- A rule about who may sign up goes in `before-user-created` and
-  `_shared/emailPolicy.ts`, which run for every sign-in provider.
+- A rule about who may sign up goes in `functions/before-user-created/`
+  (`emailPolicy.ts`), which runs for every sign-in provider.

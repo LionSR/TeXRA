@@ -5,7 +5,7 @@ description: Find and make non-obvious simplifications in the TeXRA repo, with e
 
 # Finding TeXRA simplifications
 
-What to aim for is in `AGENTS.md` ("Design guardrails", "Compatibility and format retirement", "Testing discipline") and in §13 to §15 of the [review checklist](../code-review/references/review-checklist.md). This skill is how to find candidates and prove them. A few proven ones beat many guesses.
+What to aim for is in `AGENTS.md` ("Design guardrails", "Compatibility and format retirement", "Testing discipline") and in §13 to §15 of the [review checklist](../code-review/references/review-checklist.md). This skill is how to find candidates and prove them. A few proven ones beat many guesses. A scheduled run follows [scheduled-audits.md](references/scheduled-audits.md) first.
 
 ## Before proposing
 
