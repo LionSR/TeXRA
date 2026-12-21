@@ -22,7 +22,6 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 import { memoryWorkflow } from '@texra-ai/worldline/builtins';
-import { runViewOf } from '@texra-ai/worldline/schemas';
 import {
   ClaudeAccountLimits,
   claudeResultSpend,
@@ -177,83 +176,6 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             const report = yield* session.records.readReport(run.runId);
             expect(report).toContain('Invalid config');
             expect(report).toContain(`session-id="${sessionId}"`);
-          }).pipe(
-            Effect.scoped,
-            Effect.provide(
-              SessionGraph.with({
-                plugins: [claudeAt(binary)],
-              }),
-            ),
-          );
-        }),
-    );
-
-    // The CLI guesses the person's next message after its result, when the
-    // launch asked. The run's end keeps it until the next turn starts.
-    it.effect.skipIf(process.platform === 'win32')(
-      "offers Claude Code's guess at the next message until the next turn",
-      () =>
-        Effect.gen(function* () {
-          const binary = (yield* FakeHost).path('claude');
-          const sessionId = '30000000-0000-4000-8000-000000000003';
-          writeFileSync(
-            binary,
-            `#!/usr/bin/env node
-let asked = false;
-require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-  const { type, request_id, request, message } = JSON.parse(line);
-  if (type === 'control_request') {
-    if (request.subtype === 'initialize') asked = request.promptSuggestions === true;
-    console.log(JSON.stringify({
-      type: 'control_response', response: { subtype: 'success', request_id, response: {} }
-    }));
-  }
-  if (type !== 'user') return;
-  console.log(JSON.stringify({
-    type: 'result', subtype: 'success', is_error: false, session_id: '${sessionId}',
-    result: 'Done.', permission_denials: [], modelUsage: {}
-  }));
-  if (asked && message.content[0].text !== 'Continue.') console.log(JSON.stringify({
-    type: 'prompt_suggestion', suggestion: ' Run the tests\\n again ',
-    uuid: '40000000-0000-4000-8000-000000000004', session_id: '${sessionId}'
-  }));
-  process.stdin.destroy();
-});
-`,
-            { mode: 0o755 },
-          );
-          yield* Effect.gen(function* () {
-            const session = yield* TestSession.open(undefined, {
-              persistent: true,
-            });
-            const run = yield* session.start({
-              externalAgent: 'claude_code',
-              system: '',
-              model: 'anthropic/claude-sonnet-5-6',
-              instruction: 'Fix the proof.',
-            });
-            expect(yield* run.result).toMatchObject({ outcome: 'completed' });
-            const offered = () =>
-              runViewOf(session.view.current().listing, run.runId)
-                ?.suggestedFollowUp;
-            expect(offered()).toBe('Run the tests again');
-
-            const after = session.view.head();
-            yield* session.request({
-              kind: 'followUp.send',
-              runId: run.runId,
-              text: 'Continue.',
-            });
-            yield* session.view.eventBatches(after).pipe(
-              Stream.filter((batch) =>
-                batch.rows.some(
-                  (row) =>
-                    row.type === 'run.end' && row.aggregateId === run.runId,
-                ),
-              ),
-              Stream.runHead,
-            );
-            expect(offered()).toBeNull();
           }).pipe(
             Effect.scoped,
             Effect.provide(

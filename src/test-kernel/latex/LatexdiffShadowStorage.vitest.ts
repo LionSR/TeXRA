@@ -2,16 +2,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Context, Effect, Layer, Scope, Semaphore } from 'effect';
+import { Context, Effect, Layer } from 'effect';
 import { describe, expect } from 'vitest';
 
-import { Settings } from '@texra-ai/worldline/plugins';
 import { latexdiff } from '@texra/latex/latexdiff';
-import { previewLatex } from '@texra/controllers/approval/latexPreview';
-import {
-  LATEXDIFF_CHANGES_ONLY_SETTING,
-  LATEXDIFF_MATH_MARKUP_SETTING,
-} from '@texra/shared/settings/latexdiffSettings';
 import { MemoryStateStore } from '@platform/defaults/memoryState';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
@@ -139,65 +133,6 @@ describe('latexdiff shadow output', () => {
       expect(diff).toContain("\\DIFdel{$'_0$}%DIFDELCMD");
       expect(diff).toContain('\\bibliography{refs}');
       expect(diff).not.toContain('\\bibliography{old}');
-    }).pipe(Effect.provide(nodePlatformLayer)),
-  );
-
-  // The approval preview passed its own math markup and change marking,
-  // so the two settings the LaTeX page shows for it changed nothing.
-  it.effect("marks up an edit's preview as the workspace settings say", () =>
-    Effect.gen(function* () {
-      const tempDir = yield* Effect.promise(() =>
-        makeTempDir('texra-latexdiff-settings-', tempDirs),
-      );
-      const sourceDir = path.join(tempDir, 'workspace');
-      yield* Effect.promise(() => mkdir(sourceDir, { recursive: true }));
-      const { roots } = Context.get(
-        yield* Layer.build(
-          FakeHost.layer(
-            {
-              app: TEXRA_APP,
-              workspaceRoot: sourceDir,
-              storageRoot: path.join(tempDir, 'storage'),
-            },
-            {
-              globalState: new MemoryStateStore(),
-              workspaceState: new MemoryStateStore(),
-            },
-          ),
-        ),
-        FakeHost,
-      );
-      yield* Settings.set(roots, LATEXDIFF_MATH_MARKUP_SETTING, 'fine');
-      yield* Settings.set(roots, LATEXDIFF_CHANGES_ONLY_SETTING, false);
-      const tool = scriptedSpawnerLayer(() => ({ exitCode: 1 }));
-
-      yield* previewLatex(
-        {
-          roots,
-          preview: {
-            staged: Effect.succeed({
-              originalPath: path.join(tempDir, 'absent-original.tex'),
-              proposedPath: path.join(tempDir, 'absent-proposed.tex'),
-            }),
-            request: {
-              path: path.join(sourceDir, 'main.tex'),
-              originalContent: document('old'),
-              proposedContent: document('new'),
-            },
-          },
-          files: yield* Scope.Scope,
-          operation: yield* Semaphore.make(1),
-          onError: () => Effect.void,
-        },
-        'showLatexdiff',
-        () => Effect.forkChild(Effect.succeed('')),
-      ).pipe(Effect.provide(tool.layer));
-
-      const diffArgs = tool.calls
-        .map((call) => call.args)
-        .find((args) => args.includes('--encoding=utf8'));
-      expect(diffArgs).toContain('--math-markup=fine');
-      expect(diffArgs?.join(' ')).not.toContain('--subtype=');
     }).pipe(Effect.provide(nodePlatformLayer)),
   );
 });

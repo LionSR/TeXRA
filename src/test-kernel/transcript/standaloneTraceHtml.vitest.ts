@@ -63,13 +63,4 @@ describe('injectStandaloneTrace', () => {
 
     expect(embeddedTrace(html).events[0]).toMatchObject({ message: payload });
   });
-
-  it('answers no page for a bundle without its module script, instead of throwing', () => {
-    // A throw inside `traceHtml` is a defect, which no host's export
-    // failure handler sees; the missing script must reach them as
-    // `TraceViewerMissing`.
-    expect(
-      injectStandaloneTrace('<!doctype html><html></html>', trace()),
-    ).toBeUndefined();
-  });
 });

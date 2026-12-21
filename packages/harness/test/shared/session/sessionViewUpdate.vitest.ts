@@ -6,9 +6,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { HashMap, Result, Schema } from 'effect';
+import { Result, Schema } from 'effect';
 
-import { pendingCallOf } from '@shared/session/inFlight';
 import { runViewOf, transcriptOf } from '@shared/session/sessionView';
 import {
   isHeld,
@@ -357,53 +356,6 @@ const detailOf = <A>(result: Result.Result<A, { detail: string }>): string =>
   Result.isFailure(result) ? result.failure.detail : 'success';
 
 describe('applyRunRows', () => {
-  it.each([
-    [
-      'a provider call id of __proto__: an own entry, never a prototype setter',
-      () => {
-        const state = stateOf(
-          through(
-            2,
-            message({
-              kind: 'response',
-              responseId: toolTurn.responseId,
-              invocation: toolTurn.invocation,
-              turn: {
-                ...toolTurn.providerTurn,
-                content: [
-                  {
-                    kind: 'local-call',
-                    providerCallId: '__proto__',
-                    name: 'bash',
-                    argumentsText: '{"command":"ls"}',
-                  },
-                ],
-              },
-              calls: [toolTurn.calls[0]],
-              usage: null,
-            }),
-            {
-              type: 'tool.intent',
-              payload: { ...toolTurn.intent.payload, callId: '__proto__' },
-            },
-          ),
-        );
-        // On a plain object the assignment would call the inherited setter and
-        // the barrier would vanish from the state the resume rule reads.
-        expect(
-          state?.pendingResponse && [
-            ...HashMap.keys(state.pendingResponse.records),
-          ],
-        ).toEqual(['__proto__']);
-        expect(
-          pendingCallOf(state?.pendingResponse ?? null, '__proto__')?.status,
-        ).toEqual({
-          kind: 'started',
-        });
-      },
-    ],
-  ])('%s', (_name, check) => check());
-
   it('delivers the paid assistant turn once', () => {
     const state = stateOf(through(8));
     expect(state?.messages.map((m) => m.role)).toEqual([

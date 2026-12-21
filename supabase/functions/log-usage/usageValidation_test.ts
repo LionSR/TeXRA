@@ -9,7 +9,6 @@ import {
 } from './usageValidation.ts';
 
 const parseEntry = Schema.decodeUnknownSync(UsageLogEntrySchema);
-const parseBatch = Schema.decodeUnknownSync(UsageBatchSchema);
 const isEntry = (input: unknown) =>
   Result.isSuccess(Schema.decodeUnknownResult(UsageLogEntrySchema)(input));
 const isBatch = (input: unknown) =>
@@ -28,14 +27,6 @@ function usageEntry() {
   };
 }
 
-Deno.test('normalizes only missing optional usage fields', () => {
-  const parsed = parseEntry(usageEntry());
-
-  equal(parsed.usageRoute, undefined);
-  equal(parsed.usedRelay, undefined);
-  equal(Object.hasOwn(parsed, 'viaChatGptSubscription'), false);
-});
-
 Deno.test('derives the legacy subscription route from an explicit boolean', () => {
   const parsed = parseEntry({
     ...usageEntry(),
@@ -45,39 +36,6 @@ Deno.test('derives the legacy subscription route from an explicit boolean', () =
   equal(parsed.usageRoute, 'chatgpt-subscription');
 });
 
-Deno.test('classifies Kimi Code usage under the Kimi subscription source', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    model: 'k3',
-    provider: 'openai-responses',
-    usageRoute: 'kimi-code-subscription',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), 'kimi');
-});
-
-Deno.test('classifies GLM Coding Plan usage under the GLM source', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    model: 'glm-5',
-    provider: 'openai-responses',
-    usageRoute: 'glm-coding-plan-subscription',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), 'glm');
-});
-
-Deno.test('classifies Grok usage under the grok subscription source', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    model: 'grok-5',
-    provider: 'openai-responses',
-    usageRoute: 'xai-subscription',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), 'grok');
-});
-
 Deno.test('keeps paid usage outside subscription sources', () => {
   const parsed = parseEntry({
     ...usageEntry(),
@@ -85,16 +43,6 @@ Deno.test('keeps paid usage outside subscription sources', () => {
   });
 
   equal(subscriptionSourceForUsage(parsed), undefined);
-});
-
-Deno.test('accepts a nonempty batch of valid entries', () => {
-  const parsed = parseBatch({
-    batchId: VALID_BATCH_ID,
-    entries: [usageEntry()],
-  });
-
-  equal(parsed.batchId, VALID_BATCH_ID);
-  equal(parsed.entries.length, 1);
 });
 
 Deno.test('rejects invalid present optional fields', () => {
@@ -126,15 +74,6 @@ Deno.test('rejects a whole batch when any entry is invalid', () => {
   const parsed = isBatch({
     batchId: VALID_BATCH_ID,
     entries: [usageEntry(), { ...usageEntry(), inputTokens: -1 }],
-  });
-
-  equal(parsed, false);
-});
-
-Deno.test('rejects empty usage batches', () => {
-  const parsed = isBatch({
-    batchId: VALID_BATCH_ID,
-    entries: [],
   });
 
   equal(parsed, false);

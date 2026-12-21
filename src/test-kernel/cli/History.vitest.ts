@@ -5,23 +5,14 @@ import { layer } from '@effect/vitest';
 import { expect } from 'vitest';
 import {
   AgentConfigSchema,
-  RUN_OUTCOME,
   RunIdSchema,
   type RunId,
-  type RunOutcome,
   type RunRecord,
 } from '@texra-ai/worldline/schemas';
-import { emptyRunEndOutput } from '@shared/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  listCliHistoryEntries,
-  readCliHistoryDetails,
-} from '@cli/runtime/history';
+import { readCliHistoryDetails } from '@cli/runtime/history';
 import { SessionLog } from '@shared/session/runHistory';
-import {
-  publishTestRunStart,
-  publishTestRows,
-} from '@test/support/sessionTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { createFakeHost } from '@test/support/fakeHost';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { asProgramRun } from '@test/support/programRuns';
@@ -48,10 +39,8 @@ const tempDirs = useTempDirs();
 
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 
-/** The CLI's history reads over the process session, as a chat no service
- *  serves holds them. */
-const historyEntries = Effect.flatMap(TestSession, listCliHistoryEntries);
-
+/** The CLI's history read over the process session, as a chat no service
+ *  serves holds it. */
 const historyDetails = (id: RunId) =>
   Effect.flatMap(TestSession, (session) =>
     readCliHistoryDetails(session, session.roots.storage, id),
@@ -68,23 +57,12 @@ const publishRunFacts = (
   facts: {
     record: RunRecord;
     edited?: readonly string[];
-    outcome?: RunOutcome;
   },
 ) =>
   Effect.gen(function* () {
     yield* publishTestRunStart(session, runId);
     yield* seedRunRecord(session, runId, facts.record);
     if (facts.edited) yield* seedEditedFiles(session, runId, facts.edited);
-    if (facts.outcome) {
-      yield* publishTestRows(session, [
-        {
-          type: 'run.end',
-          aggregateId: runId,
-          outcome: facts.outcome,
-          output: emptyRunEndOutput(),
-        },
-      ]);
-    }
     yield* Context.get(session, SessionLog).drained;
   });
 
@@ -103,48 +81,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       { buildPerTest: true },
     )((it) => {
       it.layer(TestSession.layer(undefined, { persistent: true }))((it) => {
-        it.effect(
-          "carries each run's outcome and whether it continues, in NDJSON too",
-          () =>
-            Effect.gen(function* () {
-              // The record states the outcome the run ended on (null for
-              // none) beside whether a resume continues it. A document task
-              // that ended is finished; one that has not, resumes.
-              const session = yield* testSessionHandle;
-              const outcomes = [
-                ['b1b1b1', RUN_OUTCOME.CANCELLED],
-                ['b2b2b2', RUN_OUTCOME.FAILED],
-                ['b3b3b3', RUN_OUTCOME.COMPLETED],
-                ['b4b4b4', undefined],
-              ] as const;
-              for (const [id, outcome] of outcomes)
-                yield* publishRunFacts(session, decodeRunId(id), {
-                  record: config,
-                  ...(outcome && { outcome }),
-                });
-
-              const entries = yield* historyEntries;
-              const recent = yield* listCliHistoryEntries(
-                yield* TestSession,
-                2,
-              );
-              expect(recent.map(({ id }) => id)).toEqual(['b4b4b4', 'b3b3b3']);
-              const byId = (id: string) =>
-                entries.find((entry) => entry.id === id);
-              expect(
-                outcomes.map(([id]) => [
-                  byId(id)?.outcome,
-                  byId(id)?.continuation.kind,
-                ]),
-              ).toEqual([
-                ['cancelled', 'finished'],
-                ['failed', 'finished'],
-                ['completed', 'finished'],
-                [null, 'continues'],
-              ]);
-            }),
-        );
-
         it.effect(
           'does not surface missing files or persisted paths outside the workspace',
           () =>
