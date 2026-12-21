@@ -144,12 +144,6 @@ renumbered.
     puts the one-time code on the clipboard; the terminal's copy key takes
     the verification link, which `CliSignInProgress` carries as an explicit
     value. Decision: which one.
-30. **The probe and the run search for a command in different orders.**
-    `findCommand` (`packages/texra/src/utils/system/binaryResolver.ts`) reads
-    the app's directories first; the child's `PATH` has them last
-    (`extendEnvPath`, `packages/harness/src/utils/system/platformPaths.ts`).
-    With two installs the doctor can name a binary other than the one that
-    runs. Decision: which order wins.
 31. **The image processor's version command is written twice.**
     `IMAGE_TOOL_COMMANDS`
     (`packages/harness/src/utils/files/mediaConversion.ts`) and the `gm`
