@@ -308,13 +308,6 @@ renumbered.
     run that is gone shows a rejection; a root stop and the web follow-up
     return silently. Decision: does a root stop the view cannot bind say
     so?
-55. **Bot counts a run active by the web list's grouping.**
-    `activeRun` (`packages/texra/src/controllers/session/coordinateProjects.ts`) reads
-    `runSection` from `packages/texra/src/ui/copy/runStatus.ts`, so a held
-    child idle between turns is an active subtask, which `isLive`
-    (`packages/harness/src/shared/session/sessionView.ts`) does not count.
-    Its status and kind now read the harness's model vocabulary. Decision:
-    does "active subtasks" include a held, idle child?
 
 ## Checked and left
 
