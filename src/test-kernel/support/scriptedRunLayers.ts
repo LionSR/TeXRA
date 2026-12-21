@@ -293,9 +293,6 @@ export interface ScriptedRunInit {
   readonly parentId?: RunId | null;
   /** Headless: the run stops after one turn instead of waiting for input. */
   readonly stopAfterCycle?: boolean;
-  readonly mediaFiles?: readonly string[];
-  /** A script run: what it runs is its call, not a prompt. */
-  readonly scriptCall?: (typeof AgentConfigSchema.Encoded)['script'];
   /** The launch resumes the run its rows hold. */
   readonly resume?: boolean;
 }
@@ -313,8 +310,6 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
       const tools = init.tools ?? {};
       const config = Schema.decodeUnknownSync(AgentConfigSchema)({
         ...testConfig(),
-        ...(init.mediaFiles ? { mediaFiles: init.mediaFiles } : {}),
-        ...(init.scriptCall ? { script: init.scriptCall } : {}),
         tools: Object.keys(init.tools ?? {}),
       });
       return testAgentRun(
@@ -339,11 +334,8 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
  * What the tool-use loop runs over: the invoker, the run's tools and its own
  * services, on the session's run history.
  */
-export const toolUseLoopLayer = (
-  init: ScriptedRunInit,
-  invoker: typeof scriptedInvokerLayer = scriptedInvokerLayer,
-) =>
-  invoker.pipe(
+export const toolUseLoopLayer = (init: ScriptedRunInit) =>
+  scriptedInvokerLayer.pipe(
     Layer.provideMerge(
       nativeToolTestLayer({
         run: { runId: init.runId, session: init.session },

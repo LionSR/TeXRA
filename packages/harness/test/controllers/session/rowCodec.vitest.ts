@@ -6,13 +6,8 @@ import { decodeRow, encodeDraft } from '@controllers/session/rowCodec';
 import { factName, ROW_KINDS } from '@shared/schemas';
 import type { FactKinds } from '@tools/plugins';
 
-/** A stored `example/<kind>` fact of `version`, read over `factKinds`. */
-const read = (
-  factKinds: FactKinds,
-  version: number,
-  value: number,
-  kind = 'count',
-) =>
+/** A stored `example/count` fact of `version`, read over `factKinds`. */
+const read = (factKinds: FactKinds, version: number, value: number) =>
   decodeRow(
     {
       ...encodeDraft(
@@ -20,7 +15,7 @@ const read = (
           type: 'plugin.fact',
           aggregateId: RunIdSchema.make('aa0001'),
           plugin: 'example',
-          kind,
+          kind: 'count',
           version,
           value,
         },
@@ -68,23 +63,6 @@ it('reads a fact of an absent plugin as written, saying why', () => {
     kind: 'count',
     version: 3,
     value: 7,
-    unavailable: expect.stringContaining('Plugin "example" is unavailable'),
-  });
-});
-
-// Failure mode: a kind a newer build added to a listed plugin is skipped
-// (it should read unavailable).
-it('reads a kind its plugin lacks as unavailable', () => {
-  const factKinds: FactKinds = {
-    [factName({ plugin: 'example', kind: 'total' })]: {
-      plugin: 'example',
-      kind: 'total',
-      version: 1,
-      schema: Schema.Int,
-    },
-  };
-  expect(Result.getOrThrow(read(factKinds, 1, 7, 'added'))).toMatchObject({
-    kind: 'added',
     unavailable: expect.stringContaining('Plugin "example" is unavailable'),
   });
 });

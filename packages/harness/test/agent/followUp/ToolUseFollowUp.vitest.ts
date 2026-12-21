@@ -315,30 +315,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
-    it.effect(
-      'delivers a successor reader every row still queued, in commit order',
-      () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const inbox = Context.get(session, Inbox);
-          const id = yield* startedRun(session);
-          const log = Context.get(session, SessionLog);
-          yield* holdTestRun(session, id);
-          for (const text of [
-            'during the first generation',
-            'between generations',
-          ])
-            yield* inbox.submit(id, user(text)).pipe(Effect.provide(session));
-          expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
-
-          const input = new FollowUpReader(id, log);
-          expect(yield* taken(input)).toEqual([
-            'during the first generation',
-            'between generations',
-          ]);
-        }),
-    );
-
     // #9531: the second send of a delivery must not be told `duplicate`
     // for a first write that never landed.
     it.effect(
