@@ -5855,6 +5855,375 @@
           "signature": "export const DEPENDENCY_USE: Readonly<Record<CoreEntry['name'] | ImageLatexTool, string>>"
         }
       ]
+    },
+    {
+      "id": "UI-question-card-prompt-bounds-shared",
+      "candidate": "replace the question card's boundedUserQuestionPromptLines with boundedScrollableLines scrolled to the end of the context",
+      "why": "The two agree only on a roomy card whose question fits. At two or three prompt rows the shared one puts the 'previous rows' marker under the question and a question longer than its rows loses one or two rows to marker rows; the card's own function keeps the question and drops the oldest context, which the shared one cannot express. Same rows only where nothing is cut, so the swap changes the short card it exists for.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/modals/UserQuestion.tsx",
+          "symbol": "boundedUserQuestionPromptLines",
+          "signature": "function boundedUserQuestionPromptLines"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/render/scrollBounds.ts",
+          "symbol": "boundedScrollableLines",
+          "signature": "export function boundedScrollableLines"
+        }
+      ]
+    },
+    {
+      "id": "UI-desktop-welcome-panel-as-empty-state",
+      "candidate": "build the desktop's no-project panel with renderEmptyState and its actions beside it",
+      "why": "The panel is a page, not an empty state: a title, a capabilities list in a card frame and a primary action. renderEmptyState has no slot for the list or the action, so the panel would keep its frame and list and gain a second call site for three of its lines; the welcome and starting panels were checked against the helper on 2026-12-17 and left for the same reason.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/main.ts",
+          "symbol": "noWorkspacePlaceholder",
+          "signature": "<section class=\"desktop-empty-workspace-panel\">"
+        },
+        {
+          "file": "packages/texra/src/ui/wa/emptyState.ts",
+          "symbol": "renderEmptyState",
+          "signature": "export function renderEmptyState"
+        }
+      ]
+    },
+    {
+      "id": "UI-terminal-output-focus-ring-in-kit",
+      "candidate": "move the terminal output's :has(.xterm-helper-textarea:focus-visible) inset ring into focusRingStyles",
+      "why": "It is the one canvas widget whose focus sits in a hidden textarea inside it; a kit rule with one reader is a single-caller extraction. Monaco's focus is drawn by Monaco.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/TerminalOutput.ts",
+          "symbol": "TerminalOutput",
+          "signature": ".xterm:has(.xterm-helper-textarea:focus-visible)"
+        }
+      ]
+    },
+    {
+      "id": "UI-native-button-rows-to-kit-row",
+      "candidate": "restyle the model picker's choices and levels, the plan usage chips, the Activity task rows, the run chip, the task tab and the catalog row as .btn-ghost.is-row through renderLabeledActionButton",
+      "why": "They are not a bypass: the kit's own rule for a row or chip that is a native button is to start from buttonResetDeclarations and state its own fill, colour and type size (packages/texra/src/ui/README.md, 'A row or chip that is a native button'), which each does. Each holds what a labelled button has no slot for (a two-line text block and badge, a maker mark and a reason, a status, a count), and moving any changes its height and hover.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/styles/controlStyles.ts",
+          "symbol": "buttonResetDeclarations",
+          "signature": "export const buttonResetDeclarations: CSSResult"
+        },
+        {
+          "file": "packages/texra/src/ui/settings/components/shared/SettingsCatalog.styles.ts",
+          "symbol": ".catalog-row-select",
+          "signature": "native button row"
+        }
+      ]
+    },
+    {
+      "id": "UI-request-card-keyed-buttons-hover-tooltip",
+      "candidate": "give a request card's Approve, Decline and goal buttons a hover-only wa-tooltip in place of their native title",
+      "why": "The kit documents this exception on purpose (packages/texra/src/ui/README.md, 'Hover hints'; BaseRequestPanel.ts): a new card focuses its button, and a tooltip shown on focus would cover the evidence above it. A hover-only wa-tooltip needs an id per button and shows the same words a hover title does, so it moves the hint between mechanisms without reaching a keyboard or touch user either.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/BaseRequestPanel.ts",
+          "symbol": "BaseRequestPanel",
+          "signature": "keyed buttons with no id keep the helper's title fallback"
+        }
+      ]
+    },
+    {
+      "id": "UI-status-icon-titles-to-tooltips",
+      "candidate": "replace the native title on the model list's key and warning marks, the task row's maker mark and renderSetStatusIcon with tooltip anchors",
+      "why": "Each mark already carries its words as its label, so assistive technology reads them; renderTooltipAnchor would make every mark a tab stop in lists that are already long, which the audit declined for the neighbouring marks. The title is the hover extra, not the only carrier of the words.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/statusIcons.ts",
+          "symbol": "renderSetStatusIcon",
+          "signature": "label: title, title"
+        },
+        {
+          "file": "packages/texra/src/ui/progress/components/RunTab.ts",
+          "symbol": "RunTab",
+          "signature": "maker mark title"
+        }
+      ]
+    },
+    {
+      "id": "UI-avatar-size-token",
+      "candidate": "a size token for the account row's wa-avatar",
+      "why": "It is the kit's only avatar; a token with one reader names nothing a second site would share.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/components/profile/SubscriptionAccountRow.ts",
+          "symbol": "SubscriptionAccountRow",
+          "signature": "wa-avatar { --size: 2rem }"
+        }
+      ]
+    },
+    {
+      "id": "UI-settings-disclosure-toggle-as-labeled-button",
+      "candidate": "draw renderDisclosureToggle with renderLabeledActionButton({ expanded })",
+      "why": "The toggle already draws the kit's .disclosure-chevron. What remains is a full-width row holding a provider name, counts and a status, where a labelled button holds one label beside its chevron; the row's layout would come back as slotted content in the button, so no element goes.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/settingsSection.ts",
+          "symbol": "renderDisclosureToggle",
+          "signature": "export function renderDisclosureToggle"
+        }
+      ]
+    },
+    {
+      "id": "UI-settings-headings-read-nav-table",
+      "candidate": "settings page headings read the nav table's tab names",
+      "why": "Headings name what their section holds, not their tab: the LaTeX tab's Compile & diff section is headed 'Edit previews' and its VS Code section 'Recommended VS Code settings'. Reading the nav table would rename four headings to say less.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/settingsNav.ts",
+          "symbol": "SETTINGS_TAB_METADATA",
+          "signature": "label: 'Approval'"
+        },
+        {
+          "file": "packages/texra/src/ui/settings/tabs/ApprovalTab.ts",
+          "symbol": "ApprovalTab",
+          "signature": "'Approval & safety'"
+        }
+      ]
+    },
+    {
+      "id": "UI-theme-push-and-scheme-subscription-one",
+      "candidate": "one channel for a theme change in place of the desktop's setTheme push and the transcript terminal's onWaColorSchemeChange subscription",
+      "why": "They serve different hosts and facts. TerminalOutput is kit code the VS Code webview and the trace viewer mount too, where no desktop push exists, and xterm repaints from the CSS tokens a colour-scheme change moves. The push carries the theme kind Monaco needs (high contrast is not a colour scheme) to the desktop's own editors, review pane and terminal pane. Either alone leaves a host or a theme kind uncovered.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/waColorScheme.ts",
+          "symbol": "onWaColorSchemeChange",
+          "signature": "export function onWaColorSchemeChange"
+        },
+        {
+          "file": "packages/desktop/src/renderer/projectWorkbench.ts",
+          "symbol": "setTheme",
+          "signature": "for (const editor of editors.values()) editor.setTheme(theme);"
+        }
+      ]
+    },
+    {
+      "id": "UI-primary-pressed-mix-token",
+      "candidate": "a token for .btn-primary's pressed fill in place of color-mix toward #000000",
+      "why": "It is one declaration in the one skin that defines the primary button, and the mix exists to keep white on blue at AA contrast when pressed; no other control needs a 'darker' step, so a token would have one reader.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/styles/controlStyles.ts",
+          "symbol": "buttonStyles",
+          "signature": ".btn-primary::part(base):active color-mix(in oklab, ..., #000000 ...)"
+        }
+      ]
+    },
+    {
+      "id": "UI-loading-lines-compact-loading-state",
+      "candidate": "the model picker's 'Loading models…' and the project finder's status paragraph drawn by renderLoadingState",
+      "why": "renderLoadingState is a region's placeholder (three skeleton lines, pane padding, a 200 ms hold); the picker's line is the listbox's empty message inside a 20rem popover and the finder's a row of its list. Using the helper needs a compact option for these two sites, an option for a special case, and the skeleton lines say less than the line they replace.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/loadingState.ts",
+          "symbol": "renderLoadingState",
+          "signature": "export function renderLoadingState"
+        }
+      ]
+    },
+    {
+      "id": "UI-usage-footer-details-to-kit-toggle",
+      "candidate": "draw the usage footer's .run-summary <details> with the kit's disclosure toggle",
+      "why": "The footer is a native details element whose summary is the whole line and whose region the browser owns; the kit's toggle is a button that needs a region, an id and open state of its own. The swap adds state and markup to change which way the mark points.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/UsagePanel.ts",
+          "symbol": "UsagePanel",
+          "signature": ".run-summary <details>, summary ending waIcon('chevron-down')"
+        }
+      ]
+    },
+    {
+      "id": "UI-project-toggle-hover-reveal-token",
+      "candidate": "rest the sidebar's collapse toggle at --opacity-hover-reveal like the project menu",
+      "why": "The project's mark is the toggle's resting face: it sits over the toggle with pointer-events: none, so a tap lands on the toggle, and the mark hides while the row is hovered or focused. Reading the token would draw the toggle under the mark on a screen with nothing to hover, two glyphs in one square.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/desktopShell.css",
+          "symbol": ".shell-project-toggle",
+          "signature": ".shell-project-item:not(:hover, :focus-within) .shell-project-toggle { opacity: 0; }"
+        }
+      ]
+    },
+    {
+      "id": "UI-thoughts-joined-in-terminal",
+      "candidate": "join adjacent Thinking rows into one row in the terminal as the web's turn layout does",
+      "why": "The terminal prints each finished row once to native scrollback, so it cannot join a thought to one already printed. Either the projector emits a joined row both hosts read, which changes the session view's rows for a presentation choice the web makes in updateTurnLayout, or the live region holds a finished thought until the next row is known, which keeps finalized content in the live region. Both cost more than the extra rows they save.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-17-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/turnLayout.ts",
+          "symbol": "updateTurnLayout",
+          "signature": "groups consecutive Thinking rows"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/render/transcriptRowLines.ts",
+          "symbol": "transcriptRowBodyLines",
+          "signature": "export function transcriptRowBodyLines"
+        }
+      ]
+    },
+    {
+      "id": "UI-terminal-empty-and-no-model-copy-owner",
+      "candidate": "a copy owner for the terminal's 'No calls yet' and 'No model connected'",
+      "why": "They have no web counterpart to share: the web script stage draws no empty state, and the web's no-model line is CREDENTIAL_LOST_NOTICE's sentence while the bar shows a short chip beside /login. A shared constant would have one reader per string.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-17-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/panes/ScriptStagePopup.tsx",
+          "symbol": "ScriptStagePopup",
+          "signature": "'No calls yet'"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/panes/StatusBar.tsx",
+          "symbol": "StatusBar",
+          "signature": "'No model connected'"
+        }
+      ]
+    },
+    {
+      "id": "UI-dock-pane-kind-classes",
+      "candidate": "move .shell-conversation's container name and the files pane's padding onto shell-dock-<kind> and drop the two classList.add calls",
+      "why": "The class is the conversation surface's own, not the dock kind's: the design harness loads desktopShell.css without dockStyles.css and mounts its scene on <main class=\"shell-conversation\"> (packages/desktop/design-harness/scenes/desktop.ts), so the rule's size and background are that mount's frame. Moving them onto the dock kind leaves the harness surface unstyled.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/projectWorkbench.ts",
+          "symbol": "createProjectWorkbench",
+          "signature": "host.classList.add('shell-conversation')"
+        },
+        {
+          "file": "packages/desktop/src/renderer/desktopShell.css",
+          "symbol": ".shell-conversation",
+          "signature": "container: shell-conversation / inline-size"
+        }
+      ]
+    },
+    {
+      "id": "UI-request-card-scroll-body-merge",
+      "candidate": "one scrolling body for ScrollableModalText and the tool edit card's ToolEditDiff",
+      "why": "The diff body opens at its first change (initialDiffScrollOffset), restores that offset when a feedback note that squeezed it closes, paints coloured diff rows and keeps its margins while it scrolls; the text body opens at the top or the bottom and drops its margins while it scrolls. Merging needs an option for each difference.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/modals/ToolEditRequest.tsx",
+          "symbol": "ToolEditDiff",
+          "signature": "function ToolEditDiff"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/modals/ScrollableModalText.tsx",
+          "symbol": "ScrollableModalText",
+          "signature": "export function ScrollableModalText"
+        }
+      ]
+    },
+    {
+      "id": "UI-compact-card-row-constants-one",
+      "candidate": "one constant for COMPACT_FORM_MAX_ROWS, COMPACT_CONFIRM_CARD_MAX_ROWS and COMPACT_USER_QUESTION_MAX_ROWS",
+      "why": "The question card holds a prompt above its options and turns compact one row later on purpose; one constant changes it at exactly ten rows. The form and the confirm card are two containers whose thresholds happen to be equal, and a shared constant would couple them for no fact they share.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/forms/_shared/ListForm.tsx",
+          "symbol": "COMPACT_FORM_MAX_ROWS",
+          "signature": "9"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/modals/UserQuestion.tsx",
+          "symbol": "COMPACT_USER_QUESTION_MAX_ROWS",
+          "signature": "10"
+        }
+      ]
+    },
+    {
+      "id": "UI-scrollable-text-one-compact-prop",
+      "candidate": "one compact prop on ScrollableModalText in place of marginWhenSpacious and showScrollHints",
+      "why": "They are two facts at the bash card: its cwd line above the command takes the margin's place while the scroll hint row stays, so it passes marginWhenSpacious={!cwdLine && !compact} and showScrollHints={!compact}. One prop changes either that card or the three that pass both as !compact.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/modals/BashRequest.tsx",
+          "symbol": "BashRequest",
+          "signature": "marginWhenSpacious={!cwdLine && !compact}"
+        }
+      ]
+    },
+    {
+      "id": "UI-stderr-diagnostic-one-shape",
+      "candidate": "one shape for the CLI's stderr diagnostics in place of '[channel] message', '[warn] [cli.x] message' and 'LEVEL message'",
+      "why": "They are three channels. The sink's lines are filtered by the log level and silenced while Ink owns the terminal; the '[warn] [cli.x]' lines are written past the sink where it cannot carry them (after it is released at shutdown, when the NDJSON writer itself failed, under Ink) and so name their level; the presentation host's 'LEVEL message' is the text form of a public NDJSON 'log' record. The bypasses stay, so only the prefix text could be shared.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/logSinks.ts",
+          "symbol": "stderrDiagnosticSink",
+          "signature": "as `[channel] message`"
+        },
+        {
+          "file": "packages/cli/src/runtime/headless/cliPresentationHost.ts",
+          "symbol": "present",
+          "signature": "`${level.toUpperCase()} ${message}`"
+        }
+      ]
+    },
+    {
+      "id": "UI-desktop-path-label-titles",
+      "candidate": "replace the native title on the desktop's truncated path labels with tooltips",
+      "why": "Each title shows what .truncate cut off, the reason the run header's forked-from chip keeps its own. A tooltip anchor needs an id per row and makes every file row in the tree, the review list and the dock a second tab stop; the full path is also the row's accessible name.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/fileTree.ts",
+          "symbol": "createFileTree",
+          "signature": "title=${node.path}"
+        },
+        {
+          "file": "packages/desktop/src/renderer/editorFileNotice.ts",
+          "symbol": "createPathToolbar",
+          "signature": "<span class=\"shell-editor-path truncate\" title=${path}>"
+        }
+      ]
+    },
+    {
+      "id": "UI-new-task-title-case",
+      "candidate": "the desktop project menu's 'New task' spelled as the command catalog's 'New Task'",
+      "why": "The catalog's titles are VS Code command titles, Title Case throughout ('Show Tasks', 'Open Settings'); the project menu is sentence case like its sibling 'Close project'. Matching the catalog puts one Title Case item in a sentence-case menu.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-18-ui-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/commands/catalog.ts",
+          "symbol": "catalog",
+          "signature": "title: 'New Task'"
+        },
+        {
+          "file": "packages/desktop/src/renderer/desktopShell.ts",
+          "symbol": "projectSection",
+          "signature": "label: 'New task'"
+        }
+      ]
     }
   ]
 }
