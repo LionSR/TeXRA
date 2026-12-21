@@ -7,9 +7,10 @@ import { LaunchRefused } from '@texra-ai/worldline';
 import type { RunModelCandidate } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
-import type {
-  AgentModelOption,
-  ModelOptionData,
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
 } from '@texra/shared/pickerOptions';
 import { chooseLaunchModel } from '@texra/model/modelOptions';
 
@@ -19,7 +20,7 @@ import { resolveKnownCliModelId } from '../platform/cliConfig';
 
 /** A model the picker lists. */
 export interface CliPickerModel {
-  readonly row: ModelOptionData | AgentModelOption;
+  readonly row: AgentModelOption;
   /** Why the model cannot be switched to now, when it cannot. */
   readonly disabledReason: string | undefined;
 }
@@ -75,7 +76,7 @@ export function cliModelItemDescription(
   disabledReason: string | undefined,
   reasoning?: string,
 ): string {
-  if (!('availability' in model)) return joinFacts([model.value, reasoning]);
+  if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
   const choice = reasoning ?? model.reasoning;
   const status = joinFacts([
     `api: ${cliModelStatus(model)}`,
@@ -91,7 +92,7 @@ export function cliPickerModels(
 ) {
   return Effect.forEach(
     models.filter(
-      (row) => !('availability' in row) || isModelOptionAvailable(row),
+      (row) => !isModelOptionData(row) || isModelOptionAvailable(row),
     ),
     (row) =>
       Effect.map(

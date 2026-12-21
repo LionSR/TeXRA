@@ -15,9 +15,10 @@ import {
   REASONING_LEVEL_LABELS,
   REASONING_MODE_LABELS,
 } from '@texra-ai/worldline/schemas';
-import type {
-  AgentModelOption,
-  ModelOptionData,
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
 } from '@texra/shared/pickerOptions';
 
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
@@ -33,10 +34,9 @@ export const REASONING_PICK_LABELS = Object.freeze({
 });
 
 /** Which account pays and who manages the turn's clock. */
-export function persistentHint(
-  row: Pick<ModelOptionData, 'usageRoute'> | undefined,
-): string {
-  return row?.usageRoute === 'chatgpt-subscription'
+export function persistentHint(row: AgentModelOption | undefined): string {
+  const usageRoute = row && isModelOptionData(row) ? row.usageRoute : undefined;
+  return usageRoute === 'chatgpt-subscription'
     ? 'Uses your ChatGPT subscription. TeXRA tracks up to 24 hours per turn. This can use more of your plan.'
     : 'Uses your OpenAI API key for up to 24 hours. Token costs can be substantially higher.';
 }

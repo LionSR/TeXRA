@@ -16,7 +16,10 @@ import {
   reasoningPicks,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
-import type { AgentModelOption } from '@texra/shared/pickerOptions';
+import {
+  isModelOptionData,
+  type AgentModelOption,
+} from '@texra/shared/pickerOptions';
 import { clampListIndex } from '@ui/wa/listInteraction';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
@@ -183,7 +186,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
             description: cliModelItemDescription(
               row,
               disabledReason,
-              draft === undefined || ('availability' in row && !row.reasoning)
+              draft === undefined || (isModelOptionData(row) && !row.reasoning)
                 ? undefined
                 : REASONING_PICK_LABELS[draft],
             ),

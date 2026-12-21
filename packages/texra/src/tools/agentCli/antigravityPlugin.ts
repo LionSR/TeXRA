@@ -21,7 +21,6 @@ import {
   type InstallCommands,
 } from './availabilityProbes';
 import { antigravityAccountLine } from './cliAccounts';
-import type { TexraPlugin } from '../registry';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
@@ -30,7 +29,7 @@ const INSTALL: InstallCommands = {
   win32: 'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"',
 };
 
-export const antigravity: TexraPlugin = texraPlugin({
+export const antigravity = texraPlugin({
   defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
   listModels: antigravityModelOptions(),
   ...definePlugin<AntigravityQuota, AntigravitySessions>({

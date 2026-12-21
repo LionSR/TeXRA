@@ -389,7 +389,7 @@ export const externalAgentRun = (
       workingDirectory,
       cwd: workingDirectory ?? roots.workspace,
     };
-    const { tools } = yield* externalTools(
+    const tools = yield* externalTools(
       config.tools,
       runId,
       registered.owner.id,
@@ -469,7 +469,7 @@ const externalTools = Effect.fn('externalTools')(function* (
   logger: AgentTrace,
 ) {
   if (declared.length === 0)
-    return { tools: Effect.succeed({ definitions: [], instructions: '' }) };
+    return Effect.succeed({ definitions: [], instructions: '' });
   const { roots } = env;
   const table = yield* ToolRegistry;
   const project = yield* ProjectTools;
@@ -565,5 +565,5 @@ const externalTools = Effect.fn('externalTools')(function* (
     );
     return { definitions, instructions: Object.values(sections).join('\n') };
   });
-  return { tools };
+  return tools;
 });

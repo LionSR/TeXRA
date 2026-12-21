@@ -8,10 +8,7 @@ import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { cliAgent } from '@cli/runtime/models/launchDefaults';
-import type {
-  AgentModelOption,
-  ModelOptionData,
-} from '@texra/shared/pickerOptions';
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import {
   matchesModelChoice,
   modelChoiceAt,
@@ -40,8 +37,7 @@ export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
 ) {
   const agent = yield* cliAgent(sessionMeta.get().externalAgent);
   if (agent) {
-    const models: readonly (AgentModelOption | ModelOptionData)[] =
-      yield* agent.listModels;
+    const models: readonly AgentModelOption[] = yield* agent.listModels;
     return current === undefined
       ? models
       : models.filter((row) => matchesModelChoice(row, current));

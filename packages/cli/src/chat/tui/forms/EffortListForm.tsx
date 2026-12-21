@@ -54,9 +54,7 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
                 const label = REASONING_PICK_LABELS[level];
                 const description =
                   level === 'persistent'
-                    ? persistentHint(
-                        option && 'usageRoute' in option ? option : undefined,
-                      )
+                    ? persistentHint(option)
                     : joinFacts([
                         level !== label.toLowerCase() && level,
                         level === efforts?.fallback && 'default',

@@ -62,3 +62,9 @@ export const AgentModelOptionSchema = ModelOptionDataSchema.mapFields(
   Struct.pick(['value', 'label', 'efforts']),
 );
 export type AgentModelOption = typeof AgentModelOptionSchema.Type;
+
+/** Native rows carry TeXRA's availability and billing facts; coding-agent
+ * rows omit them. */
+export const isModelOptionData = (
+  row: AgentModelOption,
+): row is ModelOptionData => 'availability' in row;

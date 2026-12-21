@@ -38,9 +38,10 @@ import {
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type {
-  AgentModelOption,
-  ModelOptionData,
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
 } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
@@ -81,12 +82,12 @@ interface ModelChoice {
  */
 function modelChoices(
   selected: string,
-  rows: readonly (ModelOptionData | AgentModelOption)[],
+  rows: readonly AgentModelOption[],
 ): { readonly current: ModelChoice; readonly choices: readonly ModelChoice[] } {
   const listed = rows.map((row) => ({
     value: row.value,
     label: row.label,
-    disabled: 'availability' in row && !isModelOptionAvailable(row),
+    disabled: isModelOptionData(row) && !isModelOptionAvailable(row),
     row,
   }));
   const current = listed.find(({ row }) => matchesModelChoice(row, selected));
