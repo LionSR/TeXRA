@@ -42,7 +42,6 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { capToolResultText } from '@tools/core/toolResultText';
 import {
   serverOwnPath,
   type McpServerConfig,
@@ -143,15 +142,14 @@ function clientMessage(error: McpClientError.McpClientError): string {
     : `${reason.message}: ${toErrorMessage(cause)}`;
 }
 
-/** The text a call result carries, within the cap every tool result takes:
- *  a server is another program, so its result is cut before it is stored. */
+/** The text a call result carries. */
 function resultText(result: McpSchema.CallToolResult): string {
   const parts = result.content.map((item) =>
     item.type === 'text' ? item.text : `[${item.type} content omitted]`,
   );
   if (parts.length === 0 && result.structuredContent !== undefined)
     parts.push(JSON.stringify(result.structuredContent));
-  return capToolResultText(parts.join('\n'));
+  return parts.join('\n');
 }
 
 /** One listed tool as a runtime tool over the server's connection. */

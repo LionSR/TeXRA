@@ -101,16 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Plugins, MCP and skills
 
-27. **A native tool's output is not capped before it is stored.** An MCP
-    tool's result text goes through `capToolResultText`
-    (`packages/harness/src/tools/core/toolResultText.ts`) before it becomes
-    the call's result; a native plugin's tool result passes `hostRun`
-    (`packages/harness/src/tools/nativePlugins.ts`) unchanged and is stored
-    whole, capped only as the model reads it. How a third-party tool's
-    output is shaped is then decided per source. Proposed: apply the cap to
-    every result in `packages/harness/src/tools/thirdPartyTool.ts` and drop
-    it from the MCP path. It changes the stored result of a native tool
-    that returns more than 200,000 characters, so it waits for the owner.
 28. **`SkillIssueCode`'s `read_error` is a kind only one relabel reads.**
     Discovery marks a failed read of a source's own path `read_error` so
     that it can be relabelled `source_error` when the source is required
