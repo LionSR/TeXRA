@@ -99,16 +99,6 @@ belonged to another sweep that evening.
     a rejection a person gave with feedback. Decide whether the latest line
     should be the header preview and the stage's error the row's; then
     there is one reading of each and the second `toolCallTexts` goes.
-23. **`formatFileView`'s `maxLines` is an option for one caller.**
-    `packages/harness/src/tools/formatting.ts` caps a view at
-    `READ_FILE_MAX_LINES`; `read_file` takes the default, and the
-    executions tool's file reads pass `Infinity`
-    (`packages/harness/src/tools/ExecutionsTool.ts`), so a generated file
-    read through `/executions/{id}/files/{path}` returns every line while
-    the same file read with `read_file` is cut. Dropping the option bounds
-    the executions reads (a long file then ends with a truncation line and
-    pages with `view_range`). Needs the owner's word on whether that read
-    should be bounded.
 24. **A rejected candidate whose reason is gone.**
     `HARNESS-line-range-one-field-name` in
     `.agents/docs/refuted-candidates.json` keeps `view_range` because the

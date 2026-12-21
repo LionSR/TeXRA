@@ -741,6 +741,5 @@ const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
     path: displayPath,
     content: { fs, file: fullPath },
     range: viewRange,
-    maxLines: Infinity,
   }).pipe(Effect.mapError(unreadable));
 });
