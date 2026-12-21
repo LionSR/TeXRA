@@ -27,15 +27,6 @@ belonged to another sweep that evening.
    full path lets `config edit` pass `'reject'` and deletes the function.
 ### Runs, child runs and programs
 
-9. **"This run already has a title" is read twice.** `runAgent`
-   (`packages/harness/src/agent/runtime/executeAgent.ts`) scans a fresh
-   registration's rows for a `run.description` to skip the generated label,
-   and `generateSessionDescription`
-   (`packages/harness/src/agent/runtime/sessionDescription.ts`) reads the
-   run's facts for a title, but only on a resume (`resumed`). One check,
-   the facts read for every run, deletes the row scan and the `resumed`
-   parameter. It adds one store read to every fresh labelled root, which is
-   the decision.
 10. **A run offered `program` without `script` is told the programs by two
     app plugins, and by nothing else.** The `theory` and `lean4` plugins
     carry the same `prompt` rule, listing their own programs when `program`
