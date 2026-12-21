@@ -9331,6 +9331,25 @@
           "signature": "usage.totalTokens === inputTokens + (usage.outputTokens ?? 0) + usage.reasoningTokens"
         }
       ]
+    },
+    {
+      "id": "LLM-plan-quota-host-from-route-facts",
+      "candidate": "`fetchPlanUsage` taking the route facts' `chinaPlatforms` and picking the GLM quota host through `pluginEndpoint`, deleting `ProviderRegion` and `planRegion`",
+      "why": "The facts are already one each: the region toggle is one row per provider (`providerRegionSetting`, the rows `PROVIDER_REGION_SETTINGS` lists, which `readEndpointFacts` also reads), and the platform hosts are one table, `GLM_BASE_URLS`, which the GLM plugin's `baseUrl` is. `planRegion` reads the one row a plan needs and the quota request indexes the one table; reading the route facts instead reads every endpoint row for a quota check, and the cache keyed by plan and region would be keyed by the whole facts.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/planQuotas.ts",
+          "symbol": "planRegion",
+          "signature": "const planRegion = ( route: EndpointPlanRoute, stores: SettingsStores, ): Effect.Effect<ProviderRegion, StateReadFailed> => {…}"
+        },
+        {
+          "file": "packages/llm/src/providers/planUsage.ts",
+          "symbol": "fetchPlanUsage",
+          "signature": "export function fetchPlanUsage( route: EndpointPlanRoute, region: ProviderRegion, apiKey: Redacted.Redacted<string>, ): Effect.Effect< PlanUsage, HttpClientError.HttpClientError | Cause.TimeoutError, HttpClient.HttpClient > {…}"
+        }
+      ],
+      "reopenWhen": "A quota endpoint follows the user's custom endpoint, so the host is the route's and not the table's."
     }
   ]
 }

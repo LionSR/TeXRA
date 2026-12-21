@@ -101,22 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-37. **A plan's quota platform is read beside the route's.** `planRegion`
-    (`packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`) reads
-    the provider's region toggle to pick the GLM quota host, and llm builds
-    that host from `GLM_BASE_URLS[region]`
-    (`packages/llm/src/providers/planUsage.ts`). The route decision reads
-    the same toggles through `readEndpointFacts`
-    (`packages/harness/src/model/modelSettings.ts`, `chinaPlatforms`) and
-    picks the platform in `pluginEndpoint`
-    (`packages/llm/src/models/modelRoute.ts`). Two readers of the toggle
-    and two pickers of the platform, with the same default. Proposed:
-    `fetchPlanUsage` takes the route facts' `chinaPlatforms` and picks the
-    host through `pluginEndpoint`; `ProviderRegion` (an
-    `@texra-ai/llm/node` export whose one reader is `planQuotas.ts`) and
-    `planRegion` go. The quota cache is keyed by plan and region; keying it
-    by the facts changes when a cached answer is reused, which wants a
-    decision on the key.
 38. **A session failure rides inside a `ModelError` and is taken out
     again.** A subscription token read that fails inside a request becomes
     llm's `authentication` `ModelError` whose `cause` is the route's
