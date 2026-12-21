@@ -440,7 +440,7 @@ function anthropicWire(
         return yield* new ModelError({
           kind: 'provider-rejection',
           message:
-            'An Anthropic safety classifier stopped this response, so none of it was used.',
+            'An Anthropic safety classifier stopped this response, so none of it was used. Another model may answer the same request.',
           retryable: false,
           usage: canonicalUsage(usage),
         });
