@@ -31,30 +31,9 @@ and added the PATH spelling item.
    (`src/test-kernel/cli/fixtures/streamWriteSpy.ts`) would capture for
    every test of a suite that mounts Ink, so the swap wants the TUI's own
    check.
-3. **The VSIX file name is decided three times**: the `build:fast` script
-   of `packages/extension/package.json`, `scripts/verify-vsix-contents.mjs`
-   and the "Locate built VSIX" step of `.github/workflows/release.yml`. The
-   script can write the path to `$GITHUB_OUTPUT`, as
-   `scripts/release-version.mjs` does, and the workflow step goes. Only a
-   release run confirms it.
 
 ### Needs a decision: model access and subscriptions
 
-5. **The Codex rate-limit answer is turned into usage windows in the
-   harness** (`askCodex`,
-   `packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`), beside
-   `usageWindow` and `CHATGPT_WINDOWS` in
-   `packages/llm/src/providers/planUsage.ts`, which build the same windows
-   from a reply's headers. Moving the mapping to llm adds an export to its
-   entry. The Codex path also drops a negative reset time, which
-   `usageWindow` does not, so the two rules have to be made one first.
-6. **"The subscription pays" is decided in two layers**: `subscriptionOn`
-   inside `readModelSettings` (`packages/harness/src/model/modelSettings.ts`)
-   and `subscriptionOn` in
-   `packages/texra/src/shared/model/subscriptionAuthStatus.ts`. They differ
-   only for a session that cannot be read, which the harness counts as on
-   and the app never sees. One exported predicate would do for both; it is
-   a new name on the harness's public surface.
 7. **`claude_code` declares no call card, icon or terminal output**
    (`packages/texra/src/tools/agentCli/claudeAgentPlugin.ts`), where `codex`
    and `antigravity` declare all three and share `agentCliCallCard`
