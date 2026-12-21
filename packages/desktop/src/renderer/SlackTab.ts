@@ -1,5 +1,5 @@
 // Third-party imports
-import { css, html, nothing, type TemplateResult } from 'lit';
+import { css, html, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 
 // Local imports - shared settings controls
@@ -9,6 +9,7 @@ import { TexraSignalElement } from '@ui/litBase';
 import { postToMain } from './messageRoutes';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/wa/CopyButton';
 import {
   renderSettingsRow,
@@ -22,6 +23,17 @@ export const slackPrivacy = () =>
     description:
       'Slack sends events for channels @texra joins. TeXRA Cloud discards unrelated events, queues your requests and clicks until delivery and keeps receipts for up to 24 hours. Encrypted tokens and the channel and thread IDs for follow-ups stay until you disconnect. Searches, replies and files pass through TeXRA Cloud. Your model provider receives the Slack context used for a task.',
   });
+
+/** What to know before using Bot from Slack, one line each. */
+const SLACK_NOTES = [
+  ['comment', 'DM @texra, or mention it once in a channel and reply there.'],
+  [
+    'magnifying-glass',
+    'Bot searches your Slack only when asked. In a channel it also reads nearby messages, and everyone there sees its replies.',
+  ],
+  ['user', 'You review messages sent as you.'],
+  ['clock', 'Keep TeXRA Desktop running. Undelivered messages wait 24 hours.'],
+] as const;
 
 @customElement('slack-tab')
 export class SlackTab extends TexraSignalElement {
@@ -39,6 +51,18 @@ export class SlackTab extends TexraSignalElement {
         align-items: flex-end;
         gap: var(--wa-space-xs);
         margin-block: var(--wa-space-2xs) var(--wa-space-m);
+      }
+      .slack-notes {
+        display: grid;
+        gap: var(--wa-space-xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        color: var(--color-text-secondary);
+      }
+      .slack-notes li {
+        display: flex;
+        gap: var(--wa-space-xs);
       }
       wa-input {
         flex: 1;
@@ -105,7 +129,8 @@ export class SlackTab extends TexraSignalElement {
                 ? renderSettingsRow({
                     label: `Connected to ${connection.name}`,
                     help: personal ? `Signed in as @${personal}.` : undefined,
-                    control: renderLabeledActionButton({
+                    control: html`${connect}
+                    ${renderLabeledActionButton({
                       text: 'Disconnect',
                       kind: 'secondary',
                       onClick: () =>
@@ -113,7 +138,7 @@ export class SlackTab extends TexraSignalElement {
                           command: 'desktop:slack',
                           action: 'disconnect',
                         }),
-                    }),
+                    })}`,
                   })
                 : renderSettingsRow({
                     label: 'Connect your workspace',
@@ -122,24 +147,12 @@ export class SlackTab extends TexraSignalElement {
                   })
           }
         </div>
-        <div class="settings-section">
-          ${renderSettingsSectionHeading({
-            title: '@texra in Slack',
-            description:
-              'DM @texra to continue your main conversation with Bot. In a channel, mention it once and reply in the thread.',
-          })}
-          ${renderSettingsSectionHeading({
-            title: 'Personal Slack access',
-            description:
-              'Bot can search your channels and messages on request. Channel requests include nearby messages from that channel only. Everyone there can see replies. You review messages sent as you.',
-            actions: connection && !signInUrl ? connect : nothing,
-          })}
-          ${renderSettingsSectionHeading({
-            title: 'Delivery',
-            description:
-              'Work runs on this computer, so keep TeXRA Desktop running. TeXRA Cloud holds undelivered messages for 24 hours.',
-          })}
-        </div>
+        <ul class="slack-notes">
+          ${SLACK_NOTES.map(
+            ([icon, text]) =>
+              html`<li>${waIcon(icon)}<span>${text}</span></li>`,
+          )}
+        </ul>
       </div>
     `;
   }

@@ -175,10 +175,8 @@ export const designTokens: CSSResult = css`
     --wa-color-danger-on-normal: var(--wa-color-danger-on-quiet);
 
     /* One reading measure for the transcript, its requests and notices, and
-       the gutter beside it. A view sets the --wa-* input on its host (the
-       embedded conversation, a narrow one); every shadow root under it
-       reads the same pair. */
-    --conversation-width: var(--wa-conversation-width, 760px);
+       the gutter beside it, which a narrow view sets on its host. */
+    --conversation-width: 720px;
     --conversation-gutter: var(--wa-conversation-gutter, var(--wa-space-m));
     /* One density contract for content panels, independent of their contents. */
     --panel-padding-inline: var(--wa-space-s);

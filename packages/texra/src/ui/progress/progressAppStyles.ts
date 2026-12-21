@@ -76,17 +76,13 @@ export const progressAppStyles = css`
 
   /* Workspace controls live in the host's own title bar. This header
      belongs to the task and aligns with the host's file-tab strip. */
-  :host([placement='embedded']) {
-    --wa-conversation-width: 960px;
-  }
-
   :host([placement='embedded']) .shell-header {
     border-bottom: 0;
   }
   /* One readable column, as the wide editor tab has: the host's window
      is wide and a launcher stretched edge to edge reads as packed. */
   :host([placement='embedded']) .reading > .empty {
-    width: min(740px, 100%);
+    width: min(var(--conversation-width), 100%);
     margin: 0 auto;
   }
   /* The embedded new task is one centred group: hero, attachments and
@@ -220,7 +216,7 @@ export const progressAppStyles = css`
     align-items: stretch;
   }
   .shell.is-docked .reading > .empty {
-    width: min(760px, 100%);
+    width: min(var(--conversation-width), 100%);
     margin: 0 auto;
   }
 

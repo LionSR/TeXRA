@@ -45,6 +45,10 @@ export const latexTabStyles: CSSResult = css`
     margin-top: var(--wa-space-2xs);
   }
 
+  .dependency-guide-details::part(header) {
+    padding-inline: 0;
+  }
+
   .dependency-guide {
     padding: var(--wa-space-xs);
     background: var(--wa-color-surface-lowered);

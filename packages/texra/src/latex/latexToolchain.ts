@@ -24,7 +24,7 @@ interface LatexToolHealth extends HealthLatexTool {
 /** What {@link latexToolchainHealth} found. */
 interface LatexToolchainHealth {
   /** A compiler `compileLatex2Pdf` can drive answers its probe: the
-   *  settings view's TeX Distribution row reads the same set. */
+   *  settings view's TeX distribution row reads the same set. */
   readonly compiler: boolean;
   /** Each dependency the report lists, in its row order. */
   readonly tools: readonly LatexToolHealth[];

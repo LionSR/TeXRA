@@ -41,17 +41,15 @@ export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({
     kind: 'scalar',
     key: 'latex-workshop.latex.outDir',
     value: '%DIR%/build/',
-    name: 'LaTeX Output Directory',
-    description:
-      'Redirect compilation artifacts to a build/ subfolder, keeping your project root clean.',
+    name: 'LaTeX output directory',
+    description: 'Keeps compiled files out of the project root.',
   } as const),
   autoRevealExclude: Object.freeze({
     kind: 'object',
     key: 'explorer.autoRevealExclude',
     value: Object.freeze({ '**/build/': true } as const),
-    name: 'Explorer Auto-Reveal Exclude',
-    description:
-      'Prevent the build/ folder from being auto-revealed in the Explorer sidebar.',
+    name: 'Explorer auto-reveal exclude',
+    description: 'Keeps the Explorer from opening build/.',
   } as const),
 } as const satisfies Readonly<Record<string, LatexRecommendedSetting>>);
 
@@ -130,7 +128,7 @@ const LATEXDIFF_INSTALL: InstallRecord = {
  *
  * Known residual, stated rather than hidden: `latexmk` is `required` even
  * though a pdflatex-only machine counts as having a compiler (the settings
- * view's TeX Distribution row says the same) and `compileLatex2Pdf` falls
+ * view's TeX distribution row says the same) and `compileLatex2Pdf` falls
  * back to a single pdflatex pass on it (degraded: bibliography,
  * cross-references, and index may be incomplete). So such a machine passes
  * the compiler check and still fails on the latexmk row. Demoting latexmk to
@@ -531,7 +529,7 @@ export const SCOOP_INSTALL_COMMAND =
  */
 export const LATEX_DEPENDENCIES = Object.freeze({
   compiler: Object.freeze({
-    label: 'TeX Distribution',
+    label: 'TeX distribution',
     needs: Object.freeze([SUPPORTED_LATEX_COMPILERS] as const),
     installs: Object.freeze(['pdflatex'] as const),
   } as const),
@@ -541,7 +539,7 @@ export const LATEX_DEPENDENCIES = Object.freeze({
     installs: Object.freeze(['latexdiff'] as const),
   } as const),
   image: Object.freeze({
-    label: 'Image Processing',
+    label: 'Image processing',
     needs: Object.freeze([
       Object.freeze(['gs'] as const),
       IMAGE_LATEX_TOOLS,

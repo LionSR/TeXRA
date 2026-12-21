@@ -182,7 +182,7 @@ export function pluginRowTrust(row: PluginRow): string | null {
   if (plugin.trusted) return revision ? `trusted at ${revision}` : 'trusted';
   return plugin.enabled
     ? 'needs review after update before loading'
-    : 'not trusted yet — switch on to review';
+    : 'not trusted yet, switch on to review';
 }
 
 /**

@@ -34,7 +34,10 @@ export const providerKeyListStyles: CSSResult = css`
 
   .provider-row-hint {
     margin: 0;
-    padding: 0 var(--wa-space-s) var(--wa-space-xs) var(--wa-space-l);
+    /* The provider's name starts here: past the row's inset, its chevron
+       and its logo. */
+    padding: 0 var(--wa-space-s) var(--wa-space-xs)
+      calc(var(--wa-space-xs) + 2 * (1.25em + var(--wa-space-2xs)));
     ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }

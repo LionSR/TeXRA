@@ -325,10 +325,10 @@ const CHATGPT_CODEX_CONTEXT_WINDOW_SETTING: { readonly description: "Input token
 
 ## CHATGPT_PREFER_SUBSCRIPTION_SETTING
 
-Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead.
+Run supported OpenAI models on your plan. Off bills your API key.
 
 ```ts
-const CHATGPT_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }
+const CHATGPT_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run supported OpenAI models on your plan. Off bills your API key."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }
 ```
 
 ## CHILD_RUN_CONCURRENCY_BUDGET_SETTING
@@ -888,7 +888,7 @@ function getProposalFileGroups(
 The email beside {@link GIT_AUTHOR_NAME_SETTING}, by the same rule.
 
 ```ts
-const GIT_AUTHOR_EMAIL_SETTING: { readonly description: "Author and committer email used for agent-authored commits when commit marking is enabled."; readonly key: "git.authorEmail"; readonly schema: UndefinedOr<NonEmptyString>; readonly slot: "repoState"; readonly title: "Agent commit email"; }
+const GIT_AUTHOR_EMAIL_SETTING: { readonly description: "Author and committer email on marked agent commits."; readonly key: "git.authorEmail"; readonly schema: UndefinedOr<NonEmptyString>; readonly slot: "repoState"; readonly title: "Agent commit email"; }
 ```
 
 ## GIT_AUTHOR_NAME_SETTING
@@ -900,7 +900,7 @@ keep git's own identity. `.min(1)` so a blank value is rejected at the
 write boundary.
 
 ```ts
-const GIT_AUTHOR_NAME_SETTING: { readonly description: "Author and committer name used for agent-authored commits when commit marking is enabled."; readonly key: "git.authorName"; readonly schema: UndefinedOr<NonEmptyString>; readonly slot: "repoState"; readonly title: "Agent commit author"; }
+const GIT_AUTHOR_NAME_SETTING: { readonly description: "Author and committer name on marked agent commits."; readonly key: "git.authorName"; readonly schema: UndefinedOr<NonEmptyString>; readonly slot: "repoState"; readonly title: "Agent commit author"; }
 ```
 
 ## GIT_MARK_COMMITS_SETTING
@@ -933,7 +933,7 @@ Default budget shown when a plan proposes no amount of its own. Only
 the user's global settings can change this default.
 
 ```ts
-const GOAL_MAX_COST_SETTING: { readonly configTarget: "global"; readonly description: "Budget for a goal that specifies no amount. Set to 0 for no default limit. Spending is checked between rounds."; readonly key: "goal.maxCostUsd"; readonly schema: withDecodingDefault<Finite, never>; readonly slot: "config"; readonly title: "Default goal budget (USD)"; }
+const GOAL_MAX_COST_SETTING: { readonly configTarget: "global"; readonly description: "For goals that name no amount, checked between rounds. 0 means no limit."; readonly key: "goal.maxCostUsd"; readonly schema: withDecodingDefault<Finite, never>; readonly slot: "config"; readonly title: "Default goal budget (USD)"; }
 ```
 
 ## GOAL_STRATEGY_SETTING
@@ -1253,10 +1253,10 @@ type LogMessageType = typeof LogMessageTypeSchema.Type;
 
 ## MAX_IMAGE_DIMENSION_SETTING
 
-Resize attached images larger than this dimension (width or height, in pixels).
+Attached images wider or taller than this are resized.
 
 ```ts
-const MAX_IMAGE_DIMENSION_SETTING: { readonly description: "Resize attached images larger than this dimension (width or height, in pixels)."; readonly key: "maxImageDimension"; readonly schema: withDecodingDefault<Int, never>; readonly slot: "config"; readonly title: "Maximum image size (px)"; }
+const MAX_IMAGE_DIMENSION_SETTING: { readonly description: "Attached images wider or taller than this are resized."; readonly key: "maxImageDimension"; readonly schema: withDecodingDefault<Int, never>; readonly slot: "config"; readonly title: "Maximum image size (px)"; }
 ```
 
 ## McpToolOutput
@@ -2194,10 +2194,10 @@ function runViewOf<Run extends RunView = RunView>(
 
 ## SAVE_MODEL_IO_SETTING
 
-Save raw model requests and responses (JSON) and final prompts (XML) for debugging.
+Keep raw requests, responses and final prompts for debugging.
 
 ```ts
-const SAVE_MODEL_IO_SETTING: { readonly description: "Save raw model requests and responses (JSON) and final prompts (XML) for debugging."; readonly key: "debug.saveModelIO"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Save model requests and responses"; }
+const SAVE_MODEL_IO_SETTING: { readonly description: "Keep raw requests, responses and final prompts for debugging."; readonly key: "debug.saveModelIO"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Save model requests and responses"; }
 ```
 
 ## SelectedRunSchema
@@ -2888,13 +2888,13 @@ type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
 The OpenAI WebSocket transport (experimental).
 
 ```ts
-const WEBSOCKET_OPENAI_SETTING: { readonly description: "Experimental: send OpenAI API-key requests over WebSocket for lower latency (off by default)."; readonly key: "websocket.openai"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "OpenAI WebSocket"; }
+const WEBSOCKET_OPENAI_SETTING: { readonly description: "Experimental. Lower latency for OpenAI API-key requests."; readonly key: "websocket.openai"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "OpenAI WebSocket"; }
 ```
 
 ## XAI_PREFER_SUBSCRIPTION_SETTING
 
-Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead.
+Run xAI models on your plan. Off bills your API key.
 
 ```ts
-const XAI_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }
+const XAI_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run xAI models on your plan. Off bills your API key."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }
 ```

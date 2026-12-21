@@ -71,7 +71,7 @@ export class WelcomePage extends TexraElement {
 
       .page {
         box-sizing: border-box;
-        max-width: 720px;
+        max-width: var(--conversation-width);
         margin-inline: auto;
         padding: var(--wa-space-l);
       }
