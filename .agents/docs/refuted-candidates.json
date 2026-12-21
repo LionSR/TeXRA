@@ -5819,6 +5819,42 @@
           "signature": "'needs-sign-in': ({ model, source }) => `Sign in to your subscription for ${providerDisplayName(source)} models to use \"${model}\".`"
         }
       ]
+    },
+    {
+      "id": "UI-history-entry-launch-time-as-number",
+      "candidate": "carry a CLI history entry's launch time as a number so /resume stops parsing the ISO string `cliHistoryEntry` writes",
+      "why": "`CliHistoryEntry` is the `texra history list --output-format json` entry, whose `timestamp` field is an ISO string; keeping that JSON fixed means a number in the entry needs a projection back to the same string at the JSON writer, in the same key order, which replaces one `formatShortDateTime` parse with one mapping and removes no element. The parse never misses: the one writer is `new Date(entry.launchedAt).toISOString()`.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-12-one-interaction-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/history.ts",
+          "symbol": "CliHistoryEntry",
+          "signature": "readonly timestamp: string;"
+        },
+        {
+          "file": "packages/cli/src/chat/tui/forms/ResumeListForm.tsx",
+          "symbol": "resumeEntryDescription",
+          "signature": "const when = formatShortDateTime(entry.timestamp) ?? entry.timestamp;"
+        }
+      ]
+    },
+    {
+      "id": "UI-latex-tool-purpose-one-table",
+      "candidate": "one description per LaTeX dependency read by the settings view's dependency cards, `texra doctor`'s rows and the dependency banner",
+      "why": "The three tables have different units and grammar: a card is a dependency group (the compiler covers pdflatex and latexmk) with an installed and a missing sentence, a doctor row is one tool's noun phrase ('PDFLaTeX compiler'), and the banner completes \"TeXRA can't …\" for the image tools only. One table would still need a column per form, so it removes no element and rewords two surfaces.",
+      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-12-one-interaction-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/settings/tabs/LaTeXTab.ts",
+          "symbol": "DEPENDENCIES",
+          "signature": "const DEPENDENCIES: DependencyInfo[]"
+        },
+        {
+          "file": "packages/texra/src/shared/constants/latexToolchain.ts",
+          "symbol": "DEPENDENCY_USE",
+          "signature": "export const DEPENDENCY_USE: Readonly<Record<CoreEntry['name'] | ImageLatexTool, string>>"
+        }
+      ]
     }
   ]
 }
