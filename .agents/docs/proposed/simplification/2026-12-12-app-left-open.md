@@ -11,15 +11,9 @@ whose text is in git history.
 
 ## Open
 
-2. **A Models row copies its model option field by field.** The item built
-   in `packages/texra/src/controllers/settingsView/modelSelection.ts`
-   restates the option's label, route label, availability and cost, and
-   renames `context` to `contextWindow` for the Models tab. One change to
-   the item's shape and its renderer removes the copy.
-
 ### Needs the UI work
 
-3. **The settings view is the last webview channel on hand-written command
+1. **The settings view is the last webview channel on hand-written command
    messages.** Every other channel between TeXRA's own ends is
    `effect/rpc` over `packages/texra/src/shared/rpcOverMessages.ts`. The
    settings view keeps the `SETTINGS_VIEW_COMMANDS` table
