@@ -1103,8 +1103,8 @@ function isEmptyUsage(usage: TokenUsageStats): boolean
 
 ## isHeld
 
-Whether a launch in this process drives the run: from its activation
-until its end, between turns included.
+Whether a launch in this process owns the run: before its first
+activation, inside a turn and between turns, until the run ends.
 
 ```ts
 const isHeld: (run: Pick<RunView, "standing">) => boolean

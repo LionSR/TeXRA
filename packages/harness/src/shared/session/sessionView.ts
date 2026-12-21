@@ -471,8 +471,8 @@ export function countChild(
       under.waiting);
 }
 
-/** Whether a launch in this process drives the run: from its activation
- *  until its end, between turns included. */
+/** Whether a launch in this process owns the run: before its first
+ *  activation, inside a turn and between turns, until the run ends. */
 export const isHeld = (run: Pick<RunView, 'standing'>): boolean => {
   const { standing } = run;
   return standing.kind === 'waiting'
