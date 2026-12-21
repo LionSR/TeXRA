@@ -9251,6 +9251,20 @@
         }
       ],
       "reopenWhen": "The view gains a run constructor that does not need a `run.start` for another reason."
+    },
+    {
+      "id": "SHARED-tool-timeout-on-the-row",
+      "candidate": "carrying a tool's enforced time limit on its rows instead of the transcript's `TOOL_DEFAULT_TIMEOUTS` table",
+      "why": "The table restates no number: it names the two tools whose limit a card shows and reads each limit from the constant the tool enforces (`BASH_TOOL_DEFAULT_TIMEOUT_MS`, `EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS`). A stated `card` replaces the transcript's derived sections, so putting the limit on `bash`'s card would drop its sections; carrying it another way needs a definition hook, a `tool.intent` field and a row version, which is more than the two-row table.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowModel.ts",
+          "symbol": "TOOL_DEFAULT_TIMEOUTS",
+          "signature": "const TOOL_DEFAULT_TIMEOUTS: Readonly< Record<string, { readonly ms: number; readonly action?: string }> > = { bash: { ms: BASH_TOOL_DEFAULT_TIMEOUT_MS }, [EXECUTIONS_TOOL_NAME]: { ms: EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS * 1000, action: 'wait', }, };"
+        }
+      ],
+      "reopenWhen": "A tool call's rows carry its effective time limit for another reader."
     }
   ]
 }

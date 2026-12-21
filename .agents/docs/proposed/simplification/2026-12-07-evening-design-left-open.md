@@ -65,13 +65,6 @@ belonged to another sweep that evening.
 
 ### The transcript and tool calls
 
-19. **The transcript restates the timeouts the tools enforce**
-    (`TOOL_DEFAULT_TIMEOUTS`,
-    `packages/harness/src/shared/transcript/toolRowModel.ts`). A stated
-    `card` replaces the transcript's derived sections, so a limit on
-    `bash`'s card would drop its sections. Carrying the limit another way
-    needs a definition hook, a `tool.intent` field and a row version, which
-    is no simpler than the table. Open until a cheaper carrier exists.
 20. **Three spellings of a finished script call, and two readings of where
     a call stands.** The delivery and the `executions` tool read a status
     from rows (`statusOf` in
