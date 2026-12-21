@@ -3,7 +3,8 @@ import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import { Effect, FiberMap, Option, Result, Stream } from 'effect';
+import { Effect, FiberMap, FileSystem, Option, Result, Stream } from 'effect';
+import { HttpClient } from 'effect/http';
 
 // Local imports - desktop projects and conversations
 import type { Session } from '@texra-ai/worldline';
@@ -252,6 +253,8 @@ const receive = Effect.fn('slack.receive')(function* (
   windows: DesktopWindows,
 ) {
   const values = yield* GlobalValues;
+  const fs = yield* FileSystem.FileSystem;
+  const http = yield* HttpClient.HttpClient;
   const secret = yield* (yield* Secrets).get(slackSecretKey(profile.id));
   if (!secret)
     return yield* new SlackFailed({
@@ -290,17 +293,35 @@ const receive = Effect.fn('slack.receive')(function* (
     (project) => project.session,
   );
 
-  // Pending replies survive a restart. No polling of projects or run history.
+  // Pending replies survive a restart and closing Bot. The registry replays
+  // currently open projects, then reports each reopen, so no polling is needed.
   const prefix = `${profile.id}:`;
-  const pending = (yield* slackThreads(values, profile)).flatMap(
-    ({ key, value }) =>
-      Object.keys(value.replies ?? {}).map((event) => ({ key, value, event })),
-  );
-  if (pending.length) {
-    const session = yield* open;
-    for (const { key, value, event } of pending)
-      yield* watch(session, key, value, event);
-  }
+  yield* projects.observe({
+    bind: (project) => {
+      if (project.roots.workspace !== root) return Effect.void;
+      return Effect.gen(function* () {
+        const pending = (yield* slackThreads(values, profile)).flatMap(
+          ({ key, value }) =>
+            Object.keys(value.replies ?? {}).map((event) => ({
+              key,
+              value,
+              event,
+            })),
+        );
+        for (const { key, value, event } of pending)
+          yield* watch(project.session, key, value, event);
+      }).pipe(
+        Effect.catch((error) =>
+          warning(`Could not restore Slack replies: ${error.message}`),
+        ),
+        Effect.provideService(GlobalValues, values),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(HttpClient.HttpClient, http),
+      );
+    },
+    release: () => Effect.void,
+    show: () => Effect.void,
+  });
   const deliver = Effect.fn('slack.deliver')(function* (
     event: typeof Incoming.Type,
     bot: string,
