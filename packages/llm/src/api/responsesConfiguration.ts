@@ -126,19 +126,16 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
   // xAI stores and chains too, but has no background mode or summary
   // control; a chained request reuses the stored instructions.
   const xai = config.provider === ModelProvider.XAI;
-  // Only a GPT-family model is submitted in the background; another model on
-  // this case (OpenAI's chat-latest, Meta's) streams in the foreground.
-  // llm-zoo carries no capability for background mode, so the id decides.
+  // Only OpenAI's own models are submitted in the background.
+  const openai = config.provider === ModelProvider.OPENAI;
   return {
     ...base,
     protocol: 'openai-responses',
-    background: !xai && config.id.toLowerCase().startsWith('gpt'),
+    background: openai,
     supportsDocumentInput: config.capabilities.supportsNativePdf,
     // Other providers may accept audio through a different protocol. Only
     // OpenAI documents the inline Responses audio format used here.
-    supportsAudioInput:
-      config.provider === ModelProvider.OPENAI &&
-      config.capabilities.supportsNativeAudio,
+    supportsAudioInput: openai && config.capabilities.supportsNativeAudio,
     allowedReasoningEfforts: facts.acceptedEfforts,
     continuationInheritsInstructions: xai,
     supportsForcedToolChoice: true,
