@@ -129,7 +129,6 @@ export function sessionReads(
         (facts?.start?.commit ?? view.run(runId)?.createdAt) === createdAt,
       () =>
         new Unavailable({
-          runId,
           reason: 'The selected task changed during the request.',
         }),
     );

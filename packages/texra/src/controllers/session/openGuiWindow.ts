@@ -474,7 +474,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
         if (!end)
           return yield* new Unavailable({
-            runId: run.runId,
             reason: 'This result is no longer available.',
           });
         return {
@@ -694,7 +693,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'exportTranscript':
           if (!runViewOf(session.view.current().listing, request.runId))
             return yield* new Unavailable({
-              runId: request.runId,
               reason: 'The run is no longer open.',
             });
           yield* exportRunTranscript(request.runId, {
