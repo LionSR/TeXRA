@@ -101,15 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Plugins, MCP and skills
 
-28. **`SkillIssueCode`'s `read_error` is a kind only one relabel reads.**
-    Discovery marks a failed read of a source's own path `read_error` so
-    that it can be relabelled `source_error` when the source is required
-    (`packages/harness/src/skills/loadSkills.ts`); no other reader branches
-    on it. Passing `required` into the scan would delete the code and the
-    relabel, but the issue's `code` is written into the
-    `texra skills list --ndjson` records
-    (`packages/cli/src/commands/skills.ts`), an output other tools parse.
-    Needs the owner's word on that output before the union shrinks.
 29. **A step's skill catalog filters non-pinned tool plugins after
     discovery.** The step's catalog
     (`packages/harness/src/skills/runtimeSkills.ts`) reads every tool

@@ -68,7 +68,7 @@ Exports: 80
 - `sessionFsLayer` — `function sessionFsLayer: (roots: Pick<WorkspaceRoots, "storage" | "workspace">) => Layer<StorageFs | WorkspaceFs, never, FileSystem | Path>`
 - `setModelEnabled` — `function setModelEnabled: (input: { readonly enabled: boolean; readonly model: string; readonly stores: Pick<SettingsStores, "config" | "globalState">; }) => Effect<readonly string[], StateWriteFailed, never>`
 - `setReasoningLevel` — `const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffort; modelName: string; }) => Effect<void, StateWriteFailed, never>`
-- `SkillIssueCode` — `type SkillIssueCode = 'source_error' | 'read_error'; ≡ SkillIssueCode`
+- `SkillIssueCode` — `type SkillIssueCode = 'source_error'; ≡ "source_error"`
 - `SkillIssueSeverity` — `type SkillIssueSeverity = 'error' | 'warning'; ≡ SkillIssueSeverity`
 - `SkillLoadIssue` — `interface SkillLoadIssue { severity: SkillIssueSeverity; code?: SkillIssueCode; message: string; path?: string; }`
 - `SkillRoots` — `type SkillRoots = SettingsStores & { readonly workspace: string | undefined; readonly storageRoot: string; }; ≡ SkillRoots`
