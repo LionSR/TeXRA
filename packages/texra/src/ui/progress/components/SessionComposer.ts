@@ -715,8 +715,11 @@ export class SessionComposer extends TexraElement {
     return html`
       ${run ? this.renderRouting(run) : nothing}
       ${
-        queued.length > 0
-          ? html`<queued-follow-ups .followUps=${queued}></queued-follow-ups>`
+        run && queued.length > 0
+          ? html`<queued-follow-ups
+              .runId=${run.id}
+              .followUps=${queued}
+            ></queued-follow-ups>`
           : nothing
       }
       <div

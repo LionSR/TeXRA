@@ -43,23 +43,13 @@ import {
   type InlineCommentProvider,
 } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
-import {
-  EditorHost,
-  editorRegistry,
-  offeredMembers,
-  type EditorRegistry,
-} from './editorHost';
+import { EditorHost, editorRegistry, type EditorRegistry } from './editorHost';
 import { lean4 } from './lean/plugin';
 import { botPlugin } from './CoordinateTool';
 import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
-import { InvokeCommandTool } from './setup/InvokeCommandTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
-import {
-  SetupHost,
-  SetupPlatform,
-  type SetupPlatformShape,
-} from './setup/platform';
+import { SetupHost } from './setup/platform';
 import {
   EditorIntegration,
   type EditorIntegrationShape,
@@ -176,35 +166,25 @@ const core = (
   }),
 });
 
-/** The setup functions every script has, one concern each, over the host's
- *  setup capabilities: a function that needs a member the host left
- *  undefined is not offered. The members are read when asked, not here.
- *  Shell-rc writes go through the regular `bash` tool and its approval
- *  dialog: a dedicated rc-writing tool with a validator over the shell
- *  would be a second, weaker approval surface. */
+/** The setup functions every script has, one concern each. Shell-rc
+ *  writes go through the regular `bash` tool and its approval dialog: a
+ *  dedicated rc-writing tool with a validator over the shell would be a
+ *  second, weaker approval surface. */
 const setup = (
-  platform: SetupPlatformShape,
   host: SetupHost['Service'],
   editor: EditorIntegrationShape | undefined,
 ) =>
-  definePlugin<SetupPlatform | SetupHost>({
+  definePlugin<SetupHost>({
     id: 'setup',
     prompt: ({ offered }) =>
       offered.includes('coordinate') && offered.includes('script')
         ? 'For TeXRA setup, call `await probe_environment()` in a script. Use `describeTool` for `read_config` and `update_config`. Ask before changing settings or installing dependencies. Verify changes and offer a first task in a project the user chooses.'
         : '',
     processLayer: Layer.mergeAll(
-      Layer.succeed(SetupPlatform)(platform),
       Layer.succeed(SetupHost)(host),
       Layer.succeed(EditorIntegration)(editor),
-      serves(() => offeredMembers(platform)),
     ),
-    tools: [
-      ProbeEnvironmentTool,
-      InvokeCommandTool,
-      ReadConfigTool,
-      UpdateConfigTool,
-    ],
+    tools: [ProbeEnvironmentTool, ReadConfigTool, UpdateConfigTool],
   });
 
 /** The theorist's programs, which a person or a model starts by name. */
@@ -222,8 +202,6 @@ export const texraPlugins = (host: {
   readonly name: SetupHost['Service'];
   /** The host's Comments UI behind `inline_comment`. */
   readonly inlineComments?: InlineCommentProvider;
-  /** The host's setup capabilities (VS Code's commands); none elsewhere. */
-  readonly setup?: SetupPlatformShape;
   /** The host's code editor (VS Code); none elsewhere. */
   readonly editor?: EditorIntegrationShape;
   /** What the composition's windows offer the editor tools (its window
@@ -290,7 +268,7 @@ export const texraPlugins = (host: {
     core(editors, host.inlineComments),
     botPlugin(editors),
     { ...codemode, icons: { script: 'code' } },
-    setup(host.setup ?? {}, host.name, host.editor),
+    setup(host.name, host.editor),
     theory,
   ];
   // The entries built here are held for the life of the process as the

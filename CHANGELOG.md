@@ -44,6 +44,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   `tex-fmt` in the shell. **Show criticism as editor diagnostics** moved
   to **Settings → LaTeX → VS Code settings**.
 
+- **The setup script function `invoke_command` is gone.** In VS Code the
+  assistant no longer opens a TeXRA command or a Lean 4 installer for you.
+  The same commands are in the Command Palette, and the settings pages and
+  the welcome page open the same flows.
+
 - **The setup script function `send_to_terminal` is gone.** In VS Code the
   assistant no longer types a command into an integrated terminal. A
   command that needs your password or an answer at a prompt (`sudo`, an
@@ -423,6 +428,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   decision and its reason, a convention, where something is kept, what was
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
+
+- **You can cancel a wake-up the assistant arranged.** In the queued list
+  above the message box, a note the assistant wrote itself for a later
+  time now has a clock icon and a **Cancel this wake-up** button; the note
+  is dropped unread, so the conversation does not continue for it. The
+  terminal client lists the note without the button: ask the assistant to
+  cancel it there.
 
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a

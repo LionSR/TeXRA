@@ -113,9 +113,8 @@ export interface EditorRegistry extends EditorHostShape {
 }
 
 /** The members of a host-capability record it offers: the keys whose value
- *  the host left defined. One owner for "which members are offered", read by
- *  the editor registry and the setup plugin's `serves`. */
-export const offeredMembers = <R extends object>(record: R): string[] =>
+ *  the host left defined. */
+const offeredMembers = <R extends object>(record: R): string[] =>
   Object.entries(record).flatMap(([member, value]) =>
     value === undefined ? [] : [member],
   );

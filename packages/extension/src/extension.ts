@@ -43,7 +43,6 @@ import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { installUnhandledRejectionSurface } from '@frontend/system/unhandledRejectionSurface';
 import { initializeLatexSupport } from '@frontend/setup';
 import { taskStatusBar } from '@frontend/statusBar/taskStatusBar';
-import { vscodeSetupPlatform } from '@frontend/vscodeSetupPlatform';
 import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
 import {
   reportingFailure,
@@ -150,8 +149,6 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
       texraProcessLayer({
         name: 'vscode',
         inlineComments,
-        // The editor's commands and terminal, for the setup tools.
-        setup: vscodeSetupPlatform,
         // The editor's extensions, for the setup tools.
         editor: vscodeEditorIntegration,
         // `~/.texra`: one history across CLI, desktop and extension.
