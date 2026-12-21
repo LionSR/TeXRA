@@ -356,7 +356,7 @@ const SHORTLIST_SCHEMA = {
   properties: {
     shortlist: {
       type: 'array',
-      maxItems: 15,
+      maxItems: 12,
       items: {
         type: 'object',
         additionalProperties: false,

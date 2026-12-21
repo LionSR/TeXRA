@@ -698,6 +698,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
+- **Lean diagnostics follow your edits.** After a `.lean` file changed, Lean
+  could keep reporting on the text it first opened. Every check now reads
+  the file as it is on disk. Refresh a file by hand only when one it
+  imports has changed.
+
 - **A conversation from an earlier preview opens and continues.** A
   stored record this version cannot read, such as a retry or approval
   request in an older format, is now skipped with a warning in the log.
