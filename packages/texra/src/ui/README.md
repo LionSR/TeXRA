@@ -173,8 +173,8 @@ supervise each step. Every surface serves one of these:
   share of the row. A section is `.settings-section` with its heading inside.
 - **Few choices, all visible.** Two to four mutually exclusive options are a
   segmented `wa-radio-group` (`appearance="button"`), with the selected
-  option's one-line description under it; on a Settings page that is
-  `renderSettingsChoiceRow` (`wa/settingsSection.ts`). A dropdown is for long
+  option's one-line description under it: `renderSettingsChoiceRow`
+  (`wa/settingsSection.ts`), whose look is `.settings-choice`. A dropdown is for long
   or dynamic lists.
 
 ## Type scale

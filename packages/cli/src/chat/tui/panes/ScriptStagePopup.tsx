@@ -37,7 +37,7 @@ import {
   SelectGroupHeading,
   type SelectItem,
 } from '@cli/tui/ui/Select';
-import { HOLLOW_DOT, REUSED, STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
+import { HOLLOW_DOT, REUSED, SECTION_MARK } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import {
@@ -152,7 +152,7 @@ export function ScriptStagePopup({
       if (section.title !== null)
         items.push({
           value: null,
-          label: `${STATUS_DIAMOND} ${section.title}`,
+          label: `${SECTION_MARK} ${section.title}`,
           disabled: true,
         });
       for (const call of section.calls)

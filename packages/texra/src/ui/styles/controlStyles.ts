@@ -816,6 +816,39 @@ export const settingsRowStyles: CSSResult = css`
     ${visuallyHiddenDeclarations}
   }
 
+  /* The choices: one quiet track as tall as a control, the chosen part a
+     selected fill inset in it. */
+  .settings-choice::part(form-control-input) {
+    box-sizing: border-box;
+    gap: var(--wa-space-3xs);
+    width: fit-content;
+    min-height: var(--height-control);
+    padding: var(--wa-space-3xs);
+    border: var(--border-thin) solid var(--control-outline);
+    border-radius: var(--control-radius);
+    background: var(--control-fill);
+  }
+
+  .settings-choice > wa-radio {
+    min-height: 0;
+    margin: 0;
+    padding-inline: calc(var(--control-padding-inline) * 1.5);
+    border-color: transparent;
+    border-radius: var(--border-radius);
+    background: transparent;
+    font-size: var(--font-size);
+  }
+
+  .settings-choice > wa-radio:hover {
+    background: var(--surface-hover);
+  }
+
+  .settings-choice > wa-radio:state(checked) {
+    border-color: var(--control-outline);
+    background: var(--surface-selected);
+    font-weight: var(--font-weight-medium);
+  }
+
   @container settings (max-width: 520px) {
     .settings-row:not(.is-toggle) {
       align-items: stretch;

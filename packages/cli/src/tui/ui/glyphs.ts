@@ -23,8 +23,8 @@ export const STATUS_DOT = '●';
  *  prints them; the web views draw the mark as `TEXRA_MARK_SVG`. */
 export const TEXRA_WORDMARK = '{ T } TeXRA';
 
-/** Decorative brand marker at the head of the status bar (aria-hidden). */
-export const STATUS_DIAMOND = '◆';
+/** Heads a script's section, in the call list and the headless output. */
+export const SECTION_MARK = '◆';
 
 /** The warning tone's marker (`TONE_PAINT`). */
 export const WARNING = '⚠';

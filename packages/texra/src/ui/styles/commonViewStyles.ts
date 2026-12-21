@@ -397,40 +397,6 @@ export const commonViewStyles: CSSResult = css`
     background-color: var(--wa-color-brand-on-loud);
   }
 
-  /* A choice between two to four: one quiet track as tall as a control, the
-     chosen part a selected fill inset in it. */
-  wa-radio-group:has(
-      > wa-radio[appearance='button']
-    )::part(form-control-input) {
-    box-sizing: border-box;
-    gap: var(--wa-space-3xs);
-    width: fit-content;
-    min-height: var(--height-control);
-    padding: var(--wa-space-3xs);
-    border: var(--border-thin) solid var(--control-outline);
-    border-radius: var(--control-radius);
-    background: var(--control-fill);
-  }
-
-  wa-radio[appearance='button'] {
-    min-height: 0;
-    margin: 0;
-    padding-inline: calc(var(--control-padding-inline) * 1.5);
-    border-color: transparent;
-    border-radius: var(--border-radius);
-    background: transparent;
-  }
-
-  wa-radio[appearance='button']:hover {
-    background: var(--surface-hover);
-  }
-
-  wa-radio[appearance='button']:state(checked) {
-    border-color: var(--control-outline);
-    background: var(--surface-selected);
-    font-weight: var(--font-weight-medium);
-  }
-
   wa-radio:not([appearance='button']) {
     --checked-icon-color: var(--wa-color-focus);
   }

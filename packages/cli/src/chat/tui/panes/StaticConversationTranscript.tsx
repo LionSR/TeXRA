@@ -80,12 +80,10 @@ function SessionHeaderBlock({
   compact,
   identityLine,
   processFacts,
-  width,
 }: {
   readonly compact: boolean;
   readonly identityLine: string;
   readonly processFacts: ChatProcessFacts;
-  readonly width: number;
 }): React.JSX.Element {
   if (compact) {
     return (
@@ -102,31 +100,19 @@ function SessionHeaderBlock({
   }
 
   return (
-    <Box flexDirection="column">
-      <Box
-        aria-hidden
-        width={width}
-        borderStyle="single"
-        borderTop
-        borderBottom={false}
-        borderLeft={false}
-        borderRight={false}
-        borderColor={COLOR_HINT}
-      />
-      <Box flexDirection="column" paddingX={1}>
-        <Box gap={2}>
-          <Text bold color={COLOR_HINT}>
-            {TEXRA_WORDMARK}
-          </Text>
-          <Text dimColor>v{processFacts.version}</Text>
-        </Box>
-        <Box>
-          <Text wrap="truncate-end">{identityLine}</Text>
-        </Box>
-        <Text dimColor wrap="truncate-end">
-          {shortenCwd(processFacts.cwd)}
+    <Box flexDirection="column" marginTop={1} paddingX={1}>
+      <Box gap={2}>
+        <Text bold color={COLOR_HINT}>
+          {TEXRA_WORDMARK}
         </Text>
+        <Text dimColor>v{processFacts.version}</Text>
       </Box>
+      <Box>
+        <Text wrap="truncate-end">{identityLine}</Text>
+      </Box>
+      <Text dimColor wrap="truncate-end">
+        {shortenCwd(processFacts.cwd)}
+      </Text>
     </Box>
   );
 }
@@ -173,7 +159,6 @@ export function StaticConversationTranscript({
                 compact={item.compact}
                 identityLine={item.identityLine}
                 processFacts={item.processFacts}
-                width={normalizedWidth}
               />
             </EntryErrorBoundary>
           );

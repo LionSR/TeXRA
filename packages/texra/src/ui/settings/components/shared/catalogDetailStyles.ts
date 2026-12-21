@@ -5,7 +5,7 @@ export const catalogDetailStyles: CSSResult = css`
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--wa-space-2xs);
+    gap: var(--wa-space-xs);
     margin-block-start: var(--wa-space-xs);
   }
   .catalog-detail-header {

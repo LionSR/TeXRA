@@ -3,7 +3,7 @@ import { css, type CSSResult } from 'lit';
 
 // Local imports
 import {
-  captionDeclarations,
+  overlineDeclarations,
   pageTitleDeclarations,
   detailTextDeclarations,
 } from '@ui/styles/commonViewStyles';
@@ -174,8 +174,7 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-nav-group-label {
       margin-block-start: var(--wa-space-s);
       padding: var(--wa-space-2xs) var(--wa-space-xs);
-      ${captionDeclarations}
-      font-weight: var(--font-weight-medium);
+      ${overlineDeclarations}
       line-height: var(--line-height-normal);
     }
 
