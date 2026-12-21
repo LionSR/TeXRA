@@ -155,10 +155,6 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     label: joinFacts([agent, chip.label, chip.effort, chip.mode]),
     compact: chip.effort ?? chip.label,
   };
-  const subscriptionProbeFailed =
-    routeRead !== undefined &&
-    Exit.isFailure(routeRead) &&
-    displayUsage?.usageRoute === undefined;
   const modelAccess = displayUsage?.usageRoute ?? prospectiveRoute;
 
   // `subscriptionUsage` always succeeds (see its module): a failed request
@@ -203,8 +199,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
           : undefined),
     approvalKinds: attention.map((request) => request.payload.kind),
     modelChip,
-    modelAccess,
-    subscriptionProbeFailed,
+    modelAccess:
+      modelAccess === undefined &&
+      routeRead !== undefined &&
+      Exit.isFailure(routeRead)
+        ? 'probeFailed'
+        : modelAccess,
     subscriptionQuota,
     width: columns,
     canStop,

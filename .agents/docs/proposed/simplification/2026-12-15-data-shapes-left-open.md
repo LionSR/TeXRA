@@ -302,58 +302,54 @@ Each was verified and is a few lines; take one with other work in its file.
     `packages/desktop/src/renderer/editorTree.ts` restates the `entries`
     element of `packages/texra/src/shared/session/sessionFrames.ts` and
     turns `isDirectory` into a `kind`.
-41. **`StatusBarChrome.subscriptionProbeFailed` is true only when
-    `modelAccess` is undefined.**
-    `packages/cli/src/chat/tui/panes/statusBarDisplay.ts`: one
-    `'probeFailed'` value would say both.
-42. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
+41. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
     (`packages/cli/src/tui/inputKeys.ts`) and `TextInputKey`
     (`packages/cli/src/chat/tui/input/textInputBindings.ts`).
-43. **`DeclarationSchema` restates llm's tool-definition schema.**
+42. **`DeclarationSchema` restates llm's tool-definition schema.**
     `packages/harness/src/agent/runtime/run/recordedRequest.ts`; llm does
     not export its schema.
-44. **`renderSettingsBanner`'s `className` and `variant` have one caller
+43. **`renderSettingsBanner`'s `className` and `variant` have one caller
     and one value each.** `packages/texra/src/ui/wa/settingsBanner.ts`. The
     helper is in the UI kit, so whether it keeps the two knobs or moves
     into its one tab is a kit decision.
-45. **`UpdateCheckFetchResult.refreshed` restates "a version came back".**
+44. **`UpdateCheckFetchResult.refreshed` restates "a version came back".**
     `packages/texra/src/utils/system/updateCheck.ts`: the desktop producer
     (`packages/desktop/src/main/desktopUpdateChecker.ts`) sets it to what
     its one reader has already tested; only the CLI's Homebrew path
     (`packages/cli/src/runtime/platform/updateChecker.ts`) can say
     otherwise. A `stale` mark set by that path alone says the same, at an
     equal line count.
-46. **`CliRuntimeHost` is an interface with one implementation.**
+45. **`CliRuntimeHost` is an interface with one implementation.**
     `packages/cli/src/runtime/headless/cliPresentationHost.ts`: used as
     that function's return type. Inferring it loses the members' comments.
-47. **`FolderDialogOptions` is an options type with one caller.**
+46. **`FolderDialogOptions` is an options type with one caller.**
     `packages/extension/src/frontend/ui/dialogs.ts`.
-48. **`LatexToolchainProbe.installed` is a set built from `tools` beside
+47. **`LatexToolchainProbe.installed` is a set built from `tools` beside
     it.** `packages/texra/src/latex/latexToolchain.ts`; two readers, so
     dropping it moves the derivation to both.
-49. **`Placement.openForm?: 'skills'` is a one-value literal the reader
+48. **`Placement.openForm?: 'skills'` is a one-value literal the reader
     names again.** `packages/texra/src/shared/settings/settingSurfaces.ts`:
     the CLI's config form tests it for truth and then names `'skills'`
     itself (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`).
-50. **`UserQuestionPromptLine.kind` has two values no reader tells apart.**
+49. **`UserQuestionPromptLine.kind` has two values no reader tells apart.**
     `packages/cli/src/chat/tui/modals/UserQuestion.tsx`: `'context'` and
     `'overflow'`.
-51. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
+50. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
     as a flag.** `packages/harness/src/shared/schemas/followUp.ts` and the
     request beside it (`packages/harness/src/shared/session/runtimeRequest.ts`);
     the field is on the stored queue row.
-52. **`ViewParts` is copied field by field onto private fields.**
+51. **`ViewParts` is copied field by field onto private fields.**
     `packages/extension/src/progressView/ProgressViewProvider.ts`: holding
     the parts saves about ten lines and is a style choice.
-53. **`chatgptReplyUsage` puts four headers into a record and picks them
+52. **`chatgptReplyUsage` puts four headers into a record and picks them
     back out by key.** The `fields` record in
     `packages/llm/src/providers/planUsage.ts`.
-54. **The desktop logs pane's `loading` status occurs only in the initial
+53. **The desktop logs pane's `loading` status occurs only in the initial
     literal.** `LogViewerState.status`
     (`packages/desktop/src/renderer/logsPane.ts`) is `'loading'` only
     there, always with no entries. `snapshot: { entries; meta } |
     undefined` would say so, for about the same line count.
-55. **A `run.children` progress entry carries `agentName` beside the
+54. **A `run.children` progress entry carries `agentName` beside the
     `identity` it is computed from.** `childRow`
     (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
     writes `runIdentityName(child.identity)` next to `identity`. No code
@@ -362,7 +358,7 @@ Each was verified and is a few lines; take one with other work in its file.
     change the owner signs off. One line and a line of the guide.
     It waits on a decision, as the CLI output items above do.
 
-56. **`SubscriptionCoordinator.signInWithDeviceCode` is optional beside a
+55. **`SubscriptionCoordinator.signInWithDeviceCode` is optional beside a
     `signInWithBrowser` that fails for a device-code provider.**
     `packages/llm/src/oauth/subscriptionCoordinator.ts`: the policy behind
     it states its sign-in as one `signIn` union (`browser` or `device`)
@@ -373,7 +369,7 @@ Each was verified and is a few lines; take one with other work in its file.
     cases would delete the failing path and the test. The interface is on
     llm's node entry, so it waits on a decision, as the public items above
     do; about twenty lines.
-57. **The `/tasks` form keeps three collections per request id with three
+56. **The `/tasks` form keeps three collections per request id with three
     lifetimes.** `packages/cli/src/chat/tui/forms/TasksForm.tsx`: `decided`
     (never pruned), `previews` (pruned to the open requests) and the
     `asked` ref (never pruned). One map of `{ decided, preview? }` pruned
