@@ -56,6 +56,7 @@ describe('previewLatex', () => {
               yield* fs.writeFileString(output, '');
               built.push(output);
             }
+            return buildDir;
           }).pipe(Effect.orDie),
       );
       yield* Scope.close(files, Exit.void);
