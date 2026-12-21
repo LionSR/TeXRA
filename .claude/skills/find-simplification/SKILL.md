@@ -12,7 +12,7 @@ This skill turns a broad "find things to simplify" request into evidence-backed 
 - Read `AGENTS.md` — especially "Design guardrails" (with its "Flattening abstraction layers" and "Discouraged factory patterns" rules), "Compatibility and format retirement", and "Testing discipline". These are the standing rules a simplification proposal is judged against.
 - Read the review-checklist sections that encode past over-corrections: [§13 abstraction-cost guardrails](../code-review/references/review-checklist.md) and §14 fewer-elements rulings (R1, R5–R8). A proposal that would net-add elements needs its justification built in from the start.
 - Skim `docs/architecture/` before judging anything under `packages/harness/src/agent/`, `packages/harness/src/platform/`, or the run loop; simplifications that fight the host/agnostic split or the event-ownership model need extra evidence. `.agents/docs/implemented/` records settled design decisions — check them before proposing to collapse a seam. Notes under `proposed/` are not current justification.
-- Search `is:issue label:tech-debt` (open and closed) and the relevant per-proposal `Tracking:` issues before writing anything new — a recently rejected or already-filed candidate is a duplicate, not a find.
+- Search `is:issue label:tech-debt` (open and closed) and `.agents/docs/proposed/` before writing anything new — a recently rejected or already-filed candidate is a duplicate, not a find.
 
 ## Settled Surfaces — Do Not Propose Collapsing
 
@@ -50,7 +50,7 @@ Use parallel subagents when the user asks for breadth or many candidates. Give e
 - Storage and compatibility: `packages/harness/src/common/storage/`, persisted-state schemas, format readers with introduction dates.
 - Packages, scripts, resources: `packages/extension/resources/`, `scripts/`, `supabase/functions/` — splits and inventories that outlived their consumer.
 
-If subagents are unavailable, simulate the same breadth yourself. Do not let the first good candidate stop the survey. Start with the largest production-code deltas; an audit that stops after obvious unused symbols misses the files where duplicated lifecycle or defensive machinery carries most of the cost.
+If subagents are unavailable, simulate the same breadth yourself. Do not let the first good candidate stop the survey; do stop once the requested scope is covered. Start with the largest production-code deltas; an audit that stops after obvious unused symbols misses the files where duplicated lifecycle or defensive machinery carries most of the cost.
 
 ## Audit Trust And Lifecycle Boundaries
 
