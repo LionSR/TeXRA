@@ -18,11 +18,6 @@ whose code was gone or already fixed was dropped.
 These need no design decision. Most were held back only because the file
 belonged to another sweep that evening.
 
-1. **A harness suite reaches llm internals by relative path.**
-   `packages/harness/test/common/SdkErrorUtils.vitest.ts` imports
-   `openaiFailure`, `judgeFailure` and `ModelError` from
-   `../../../llm/src/...`. It tests llm's verdict, so it belongs in an llm
-   suite.
 2. **`texra config edit` restates the headless-flag rejection.**
    `onHeadlessFlags` (`packages/cli/src/commands/_helpers/cliCommand.ts`)
    takes `'reject'` or a scripting form. `config edit`
