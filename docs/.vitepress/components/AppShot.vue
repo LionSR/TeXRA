@@ -76,11 +76,12 @@ html:not(.dark) .shot .dark {
 /* On a phone the picture keeps a readable size and shows the conversation. */
 @media (max-width: 640px) {
   .shot img {
-    height: 340px;
+    height: 265px;
     object-fit: cover;
     object-position: 0 0;
   }
   .shot.wide img {
+    height: 340px;
     object-position: 34% 0;
   }
 }

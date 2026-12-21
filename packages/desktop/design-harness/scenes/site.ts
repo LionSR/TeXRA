@@ -398,39 +398,44 @@ function script(): TemplateResult {
   return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
 }
 
-function goal(): TemplateResult {
+function tidy(): TemplateResult {
   const story = new Story()
-    .next(65)
-    .start(1, 'Finish the notes', GPT)
+    .next(95)
+    .start(1, 'Tidy up the paper', GPT)
     .ask(
       1,
-      'Keep going until every lemma in notes.tex has a complete proof and the file compiles.',
+      'The paper is getting long. Tidy it up: merge, shorten and delete. Every result must still hold.',
     )
-    .start(2, 'Goal', GPT, { parent: 1, kind: 'script' })
-    .start(3, 'Round 1', GPT, { parent: 2 })
-    .next(38)
-    .end(3)
-    .start(4, 'Judge', GPT, { parent: 2 })
-    .next(30)
-    .end(4)
-    .start(5, 'Round 2', GPT, { parent: 2 })
-    .next(3)
-    .end(5)
-    .start(6, 'Judge', GPT, { parent: 2 })
+    .next(94)
+    .say(
+      1,
+      'One agent on each kind of clutter, and a last one to recheck it all.',
+    )
+    .start(2, 'Merge repeated lemmas', OPUS, { parent: 1 })
+    .start(3, 'Find a shorter main proof', GPT, { parent: 1 })
+    .start(4, 'One notation throughout', GEMINI, { parent: 1 })
+    .start(5, 'Delete dead ends', DEEPSEEK, { parent: 1 })
+    .start(6, 'Simplify the Lean code', GPT, { parent: 1 })
+    .next(50)
+    .end(4, 5)
+    .next(20)
+    .end(2, 3, 6)
+    .start(7, 'Recheck every result', OPUS, { parent: 1 })
     .next(1)
-    .end(6, 2)
+    .end(7)
     .say(
       1,
       [
-        'The goal is met after two rounds. Round 1 said it was done, and the judge sent it back.',
+        'The paper is a third of its length, and it **proves more**: two lemmas merged into a stronger one.',
         '',
-        '| Requirement | Round 1 | Round 2 |',
+        '| | Before | After |',
         '| --- | --- | --- |',
-        '| Lemma 1 is proved | verified | verified |',
-        '| Lemma 2 is proved | verified | verified |',
-        '| Lemma 3 is proved | **failed**: a case was missing | verified |',
-        '| No proof is left as a sketch | **failed** | verified |',
-        '| notes.tex compiles | verified | verified |',
+        '| Pages | 61 | **23** |',
+        '| Lemmas | 48 | **19** |',
+        '| Main proof | 9 pages | **2 pages** |',
+        '| Lines of Lean | 6,140 | **2,310** |',
+        '',
+        'Lean accepts all 19 lemmas and the main theorem.',
       ].join('\n'),
     )
     .end(1);
@@ -503,6 +508,6 @@ function agents(): TemplateResult {
 export const siteScenes: Record<string, () => TemplateResult> = {
   'site-society': society,
   'site-script': script,
-  'site-goal': goal,
+  'site-tidy': tidy,
   'site-agents': agents,
 };

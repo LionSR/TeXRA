@@ -13,7 +13,7 @@ import AppShot from './AppShot.vue';
         Open a new research direction with many models.
       </h1>
       <p class="lh-tagline">
-        Recursive collective intelligence: a society of models on a problem too
+        TeXRA is a research app where AI models work as a team, on problems too
         hard for any one of them.
       </p>
 
@@ -39,8 +39,9 @@ import AppShot from './AppShot.vue';
         </a>
       </div>
       <p class="lh-more">
-        or use it in <a :href="withBase('/guide/vscode')">VS Code</a>, the
-        <a :href="withBase('/guide/texra-cli')">terminal</a>, or on
+        Free and open source. Also for
+        <a :href="withBase('/guide/vscode')">VS Code</a>, the
+        <a :href="withBase('/guide/texra-cli')">terminal</a> and
         <a :href="withBase('/guide/desktop')">Linux</a>
       </p>
     </div>

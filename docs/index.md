@@ -6,6 +6,9 @@ titleTemplate: false
 
 <script setup>
 import FeatureCard from './.vitepress/components/FeatureCard.vue';
+import MakerLogos from './.vitepress/components/MakerLogos.vue';
+import FloatingWork from './.vitepress/components/FloatingWork.vue';
+import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 </script>
 
 <LandingHero />
@@ -17,28 +20,30 @@ import FeatureCard from './.vitepress/components/FeatureCard.vue';
 
 <div class="cards">
 
-<FeatureCard title="It writes its own team." text="An agent writes a script that starts other agents. Each of them can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<FeatureCard title="It writes its own team." text="Recursive collective intelligence: an agent starts agents, and each of them can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
 <AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
 </FeatureCard>
 
-<FeatureCard flip title="Use every agent you have." text="Codex, Claude Code and Antigravity join the same team, next to models from ten providers." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<FeatureCard flip title="Use every agent you have." text="Codex, Claude Code and Antigravity, in one team with every model." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<template #aside><MakerLogos /></template>
 <AppShot name="agents" :beats="5" alt="The app on one task where Codex writes a simulation, Claude Code reviews it, Kimi estimates the result and Antigravity plots it." />
 </FeatureCard>
 
-<FeatureCard title="Nothing is taken on trust." text="An agent that did not do the work checks every claim, and sends back what fails." link="/guide/agents#goals" more="How goals work" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
-<AppShot name="goal" :beats="5" alt="The app after a goal of two rounds. The judge failed two requirements in round 1 and verified all of them in round 2." />
+<FeatureCard title="Less slop. More theory." text="Agents refactor and tidy up: merge, shorten, delete. Lean checks that every result still holds." link="https://arxiv.org/abs/2607.07857" more="How agents did this for TNLean" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<AppShot name="tidy" :beats="5" alt="The app after tidying a paper: from 61 pages to 23 and from 48 lemmas to 19, with every result rechecked in Lean." />
 </FeatureCard>
 
 </div>
 
-<section>
-  <h2>Made with TeXRA</h2>
-  <ul class="work-list">
-    <li><a href="https://github.com/LionSR/TNLean">TNLean</a><span>Tensor-network theory in Lean 4, with a <a href="https://arxiv.org/abs/2607.07857">paper</a></span></li>
-    <li><a href="https://sirui-lu.com/gaussianx/">gaussianx</a><span>Quantum many-body physics with Gaussian and non-Gaussian states, in JAX</span></li>
-    <li><a href="https://arxiv.org/abs/2510.20728">Co-Designing Quantum Codes</a><span>Transversal diagonal gates, found with multi-agent systems</span></li>
-  </ul>
-  <p><a href="/work-using-texra">All papers and projects</a> · Find open problems and share results on <a href="https://delphi.science">Delphi.science</a></p>
+<section class="lead made">
+
+<FloatingWork>
+  <h2>What will you open?</h2>
+  <p>All of this was <a href="/work-using-texra">made with TeXRA</a>. Find an open problem on <a href="https://delphi.science">Delphi.science</a>.</p>
+  <p><a class="start" :href="DESKTOP_RELEASE.macDmg.href">{{ DESKTOP_RELEASE.macDmg.label }}</a></p>
+  <p>Questions? <a href="mailto:contact@texra.ai">contact@texra.ai</a></p>
+</FloatingWork>
+
 </section>
 
 <style>
@@ -88,25 +93,24 @@ import FeatureCard from './.vitepress/components/FeatureCard.vue';
 .VPHome .cards section p {
   max-width: none;
 }
-.VPHome .work-list {
-  margin: 0 0 1.25rem;
-  padding: 0;
-  list-style: none;
+.VPHome .made {
+  width: 100vw;
+  max-width: none;
+  margin-left: calc(50% - 50vw);
+  padding-bottom: 5rem;
+  overflow: hidden;
 }
-.VPHome .work-list li {
-  display: grid;
-  grid-template-columns: 1fr 1.6fr;
-  gap: 0.25rem 1.5rem;
-  margin: 0;
-  padding: 0.9rem 0;
-  border-bottom: 1px solid var(--vp-c-divider);
+.VPHome .start {
+  display: inline-block;
+  padding: 0.7rem 1.5rem;
+  font-weight: 600;
+  color: var(--vp-c-bg);
+  text-decoration: none;
+  background: var(--vp-c-text-1);
+  border-radius: 999px;
 }
-.work-list li > span {
-  color: var(--vp-c-text-2);
-}
-@media (max-width: 768px) {
-  .VPHome .work-list li {
-    grid-template-columns: 1fr;
-  }
+.VPHome .lead p + p {
+  margin-top: 1rem;
+  font-size: 0.95rem;
 }
 </style>

@@ -19,6 +19,7 @@ defineProps({
     <div class="say">
       <h3>{{ title }}</h3>
       <p>{{ text }}</p>
+      <slot name="aside" />
       <a :href="withBase(link)">{{ more }} →</a>
     </div>
     <div class="frame">

@@ -7,9 +7,6 @@ A non-exhaustive list of public projects and papers that used TeXRA. To add your
 - [**TNLean**](https://github.com/LionSR/TNLean): Lean 4 formalization of
   tensor-network theory, including matrix-product states and their canonical
   forms.
-- [**QICLean**](https://github.com/LionSR/QICLean): Lean 4 formalization of
-  quantum information and channels, including states, entanglement, channel
-  representations, and entropy.
 - [**gaussianx**](https://github.com/LionSR/gaussianx): JAX library for quantum
   many-body physics with Gaussian and non-Gaussian variational states.
 - [**MIPStarRE**](https://github.com/LionSR/MIPStarRE): Lean formalization of
