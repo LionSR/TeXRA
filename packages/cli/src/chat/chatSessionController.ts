@@ -10,9 +10,11 @@ import {
   Exit,
   Fiber,
   FiberSet,
+  Option,
   Scope,
   Result,
   Semaphore,
+  Stream,
   SubscriptionRef,
 } from 'effect';
 
@@ -26,6 +28,7 @@ import {
   isChildRun,
   runViewOf,
   type RuntimeCommand,
+  type RunIdentity,
   type RunView,
   type AgentConfig,
   type AgentConfigPayload,
@@ -44,6 +47,7 @@ import {
 import { readResumeSetup } from '@cli/runtime/history';
 import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
+import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
 import { requestErrorText } from '@ui/copy/requestErrors';
@@ -167,6 +171,7 @@ interface ChatSessionControllerInit {
    *  launched and resumed, its requests land and its view is read there,
    *  and the chat's host attaches to it. */
   readonly runSession: Session;
+  readonly attach: Session['attach'];
 
   /** How the user invoked this CLI, for the commands a notice names. */
   readonly invocation: ResumeInvocation;
@@ -236,11 +241,16 @@ export function createChatSessionController(
     );
 
   /** Publish the configuration of the conversation the TUI adopts. */
-  const adoptRunConfig = (config: AgentConfig, modelSource?: 'history'): void =>
+  const adoptRunConfig = (config: AgentConfig, identity?: RunIdentity): void =>
     patchSessionMeta({
       chat: chatOf(config),
       model: config.model,
-      ...(modelSource ? { modelSource } : {}),
+      ...(identity
+        ? {
+            modelSource: 'history',
+            externalAgent: runCodingAgent(identity),
+          }
+        : {}),
     });
 
   // -----------------------------------------------------------------------
@@ -288,7 +298,7 @@ export function createChatSessionController(
     Effect.gen(function* () {
       const attached = yield* Scope.fork(chat.scope);
       yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
-      yield* runSession
+      yield* init
         .attach(interactions)
         .pipe(Scope.provide(attached), Effect.forkScoped);
     }),
@@ -410,6 +420,7 @@ export function createChatSessionController(
           // shown by the run actions.
           const run = yield* runActions.runValidated(config, {
             runId,
+            externalAgent: sessionMetaSignal.get().externalAgent,
             continues: rootRunId.get(),
             approval: launchApproval(init.approvalPolicy()),
           });
@@ -483,25 +494,42 @@ export function createChatSessionController(
           return;
         }
 
-        // A rejection is the resume's answer, not a failure: the chat says
-        // it in the session's words and exits as a usage error.
-        const run = yield* resumeRun(runSession, id).pipe(
-          Effect.catchIf(isRequestRejection, (rejection) =>
-            Effect.succeed(rejection),
-          ),
-        );
-        if (isRequestRejection(run)) {
+        // An idle CLI thread resumes on its next message. Opening it here
+        // just adopts the conversation, without spending a model turn.
+        const idleThread =
+          runCodingAgent(setup.identity) &&
+          Option.exists(
+            yield* Stream.runHead(runSession.view.listingsFor([id])),
+            (listing) => {
+              const stored = runViewOf(listing, id);
+              return (
+                stored !== undefined &&
+                acceptsFollowUp(stored) &&
+                stored.holder === 'none' &&
+                stored.queuedFollowUps.length === 0
+              );
+            },
+          );
+        const run = idleThread
+          ? undefined
+          : yield* resumeRun(runSession, id).pipe(
+              Effect.catchIf(isRequestRejection, (rejection) =>
+                Effect.succeed(rejection),
+              ),
+            );
+        if (run && isRequestRejection(run)) {
           appendLocalRequestRejection(run);
           yield* endWithout(CliExitCode.Usage);
           return;
         }
         // Keep the current chat and draft until the requested run opens.
-        adoptRunConfig(setup.config, 'history');
+        adoptRunConfig(setup.config, setup.identity);
         clearLocalTranscript();
         // The transcript and the work plan are the view's: the TUI
         // subscribes the run's aggregate and renders `transcript.rows`, and
         // an open `/plan` reader reads the same `RunView`.
-        focusRun(run.runId);
+        focusRun(id);
+        if (!run) return session.endLaunch(launched, { runId: id });
         // A stop asked before this point lands on the run adopted here.
         yield* handOver(launched, run);
       });
@@ -563,10 +591,12 @@ export function createChatSessionController(
     launchRootRun(
       Effect.gen(function* () {
         const meta = sessionMetaSignal.get();
-        const selection = yield* selectChatModel(stores, {
-          model: meta.model,
-          reason: meta.modelSource,
-        });
+        const selection = meta.externalAgent
+          ? meta
+          : yield* selectChatModel(stores, {
+              model: meta.model,
+              reason: meta.modelSource,
+            });
         return {
           ...meta.chat,
           model: selection.model,
@@ -656,7 +686,7 @@ export function createChatSessionController(
           // A new conversation can start while the configuration is read.
           if (rootRunId.get() === target && !session.launched) {
             if (Result.isSuccess(setup) && setup.success?.config)
-              adoptRunConfig(setup.success.config, 'history');
+              adoptRunConfig(setup.success.config, setup.success.identity);
             else
               appendLocalErrorTranscript(
                 `Resumed run ${target}: its configuration could not be adopted: ${Result.isFailure(setup) ? toErrorMessage(setup.failure) : 'it has no stored configuration'}`,
@@ -737,15 +767,17 @@ export function createChatSessionController(
           );
       }
       // The root run the session holds, stopping or not, or one the user
-      // stopped, which the session continues; anything else (none yet, or
-      // one that failed) starts a fresh run, which picks its model again. A
+      // stopped or a CLI thread between turns, continues. A new
+      // conversation starts a fresh run, which picks its model again. A
       // run that does not start gives back only the skills: its failure is
       // in the transcript.
       const root = runViewOf(snapshot.listing, rootRunId.get());
       if (
         root !== undefined &&
         (root.holder === 'here' ||
-          (root.outcome === RUN_OUTCOME.CANCELLED && acceptsFollowUp(root)))
+          ((root.outcome === RUN_OUTCOME.CANCELLED ||
+            runCodingAgent(root.identity)) &&
+            acceptsFollowUp(root)))
       )
         return yield* send(root, snapshot.historyId, true);
       const started = yield* startSession(
@@ -764,7 +796,8 @@ export function createChatSessionController(
     yield* Effect.gen(function* () {
       // Waiting for a model happens before the lane, so the exit's drain
       // (which takes the lane) never waits on a message that is not sent.
-      yield* modelConnection.connected;
+      if (!sessionMetaSignal.get().externalAgent)
+        yield* modelConnection.connected;
       const routed = yield* inOrder(route);
       return Fiber.isFiber(routed)
         ? yield* Effect.uninterruptible(Fiber.join(routed))

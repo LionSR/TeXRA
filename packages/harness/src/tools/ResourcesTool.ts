@@ -20,7 +20,8 @@ import {
   type PlanQuota,
 } from '@agent/runtime/modelAccess/planQuotas';
 import { ProjectTools } from '@agent/runtime/loop/step';
-import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
+import { inToolSession } from '@agent/runtime/RunCall';
+import type { ToolContextShape } from '@tools/core/ToolTypes';
 import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
 import { modelOptionsFor } from '@model/computeModelOptions';
 import { isModelOptionAvailable } from '@shared/schemas';
@@ -231,7 +232,7 @@ const unknown = (source: string, why: string) => ({
 /** Every plan: whether it carries requests now, and what is known of its
  *  quota. A plan's endpoint is asked only while the plan is on. */
 const plansNow = Effect.fn('resources.plans')(function* (
-  call: RunToolCall,
+  call: ToolContextShape,
   read: ReturnType<typeof modelOptionsFor>,
 ) {
   const { plans } = yield* read;
@@ -301,13 +302,15 @@ const agentsNow = Effect.fn('resources.agents')(function* () {
 });
 
 /** What the call's run, and it with every run under it, have spent. */
-const spendNow = Effect.fn('resources.spend')(function* (call: RunToolCall) {
+const spendNow = Effect.fn('resources.spend')(function* (
+  call: ToolContextShape,
+) {
   const view = yield* (yield* SessionViewAccess).latest;
-  const run = runViewOf(view, call.run.runId);
+  const run = runViewOf(view, call.runId);
   return {
     runUsd: run?.usage.cost ?? 0,
     treeUsd: run?.treeUsage.cost ?? 0,
-    caps: capsOver(view, call.run.runId),
+    caps: capsOver(view, call.runId),
   };
 });
 
@@ -374,7 +377,9 @@ interface Parts {
   readonly spend: Effect.Success<ReturnType<typeof spendNow>>;
 }
 
-const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
+const runResources = Effect.fn('resources.call')(function* (
+  call: ToolContextShape,
+) {
   // The host's clock, read once: the answer is recorded with the call.
   const now = yield* Clock.currentTimeMillis;
   const read = yield* Effect.cached(modelOptionsFor(call.env.roots));
@@ -426,5 +431,5 @@ It answers:
 
 A field that could not be read is replaced by one that says why (\`modelsUnknown\`, \`plansUnknown\`, \`agentsUnknown\`).`,
   schema: Schema.Struct({}),
-  execute: () => inRunSession(runResources),
+  execute: () => inToolSession(runResources),
 });

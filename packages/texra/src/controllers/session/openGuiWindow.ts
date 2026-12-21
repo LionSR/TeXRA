@@ -102,6 +102,7 @@ import {
   setFirstRunDone,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
+import { Bot } from '@texra/tools/CoordinateTool';
 import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import {
@@ -406,8 +407,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       bridge.surfaceAction({ kind: 'selectNew' });
       return;
     }
+    const setup = entryAgent(SETUP_AGENT_NAME);
     const run = yield* runValidated({
-      ...entryAgent(SETUP_AGENT_NAME),
+      ...(host.window.coordinate ? Bot.launch(setup) : setup),
       model,
       inputFiles: [],
       contextFiles: [],
@@ -630,7 +632,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           // the instruction to send again.
           const { agent } = request.launch;
           yield* runValidated(
-            config,
+            host.window.coordinate && (agent || !request.launch.chat)
+              ? Bot.launch(config, agent)
+              : config,
             agent === '' ? undefined : { externalAgent: agent },
           ).pipe(Effect.mapError(() => new Cancelled()));
           return done;

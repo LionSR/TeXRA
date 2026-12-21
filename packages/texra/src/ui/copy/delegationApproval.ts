@@ -1,7 +1,56 @@
 import { Record as EffectRecord } from 'effect';
 
-import { firstSentence, joinFacts } from '@texra-ai/worldline/schemas';
-import type { ApprovalBypassKind } from '@texra-ai/worldline/schemas';
+import {
+  firstSentence,
+  getProposalFileGroups,
+  joinFacts,
+  type ApprovalBypassKind,
+} from '@texra-ai/worldline/schemas';
+import type { BotReview } from '@texra/shared/session/botReview';
+
+/** A Bot approval shows the same destination, task, program and exact
+ * instructions in a window and in a terminal. */
+export function botReviewDetails(review: BotReview) {
+  const { name, project, kind } = review;
+  const [title, action] = {
+    start: [`Start a task in ${name}?`, 'Start task'],
+    send: [`Send a message in ${name}?`, 'Send message'],
+    open: [`Add ${name} to Projects?`, 'Open project'],
+    show: [`Open and switch to ${name}?`, 'Show project'],
+    close: [`Close ${name} in TeXRA?`, 'Close project'],
+  }[kind];
+  const program = review.kind === 'start' && review.program;
+  const fields: readonly { label: string; value: string; id?: string }[] = [
+    { label: 'Project', value: project },
+    ...(review.kind === 'send'
+      ? [{ label: 'Task', value: review.title, id: review.task }]
+      : []),
+    ...(review.kind === 'start'
+      ? [
+          { label: 'Agent', value: review.agent },
+          { label: 'Model', value: review.model },
+        ]
+      : []),
+    ...(program
+      ? [
+          {
+            label: 'Program',
+            value: `${program.name} can edit files and run commands.`,
+          },
+          ...getProposalFileGroups(program).flatMap(({ label, files }) =>
+            files.map((value) => ({ label, value })),
+          ),
+        ]
+      : []),
+  ];
+  return {
+    title,
+    action,
+    fields,
+    label: kind === 'send' ? 'Message' : 'Instructions',
+    text: 'instruction' in review ? review.instruction : undefined,
+  };
+}
 
 /**
  * What each run-scoped grant approves, one noun per approval kind: edits,

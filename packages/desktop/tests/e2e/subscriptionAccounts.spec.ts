@@ -251,6 +251,7 @@ test('Bot reviews long instructions without replacing a pending decision', async
     project,
     name: 'Atlas',
     model: 'GPT-6.3 Astra',
+    agent: 'texra',
     instruction,
   });
   const dialog = page.locator('wa-dialog.desktop-review');

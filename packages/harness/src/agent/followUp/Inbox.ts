@@ -160,7 +160,9 @@ export function runMessages(
         // A send may wait for another send or an attachment. Only a run
         // that already existed at submission can be the sender.
         let { from } = item;
-        if (from.kind === 'run') {
+        // A host-delivered report can name a run from a different
+        // project. A matching local id would link to the wrong task.
+        if (from.kind === 'run' && !('delivery' in item)) {
           const sender = view.record(from.runId)?.start;
           from = {
             ...from,

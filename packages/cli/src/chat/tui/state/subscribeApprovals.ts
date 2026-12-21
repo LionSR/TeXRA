@@ -71,6 +71,16 @@ export const presentInTranscript: PresentationEventHandlers = Object.freeze({
     ),
 });
 
+/** Stage the edit in the session that holds both sides of the diff.
+ * The request scope also drops the preview on cancellation or close. */
+export const followTuiPreviews = (session: TuiApprovalStores['requests']) =>
+  followToolEditPreviews(session, ({ requestId }, tui) =>
+    Effect.acquireRelease(
+      Effect.sync(() => stagePresentation(requestId, tui)),
+      () => dropPresentation(requestId),
+    ),
+  );
+
 /** Create the TUI's presentation host. */
 export function createTuiHostInteractions(
   stores: TuiApprovalStores,
@@ -79,20 +89,7 @@ export function createTuiHostInteractions(
    *  attachment that is gone answers for nobody, so `dispose` closes it. */
   const attached = stores.chat.child();
 
-  /**
-   * Stage each listed tool edit's card with its preview until the view
-   * drops it. The session decided everything its policy decides before the
-   * request was listed, so what is listed waits for a person. A preview
-   * that could not be read is said on the card itself.
-   */
-  attached.fork(
-    followToolEditPreviews(stores.requests, ({ requestId }, tui) =>
-      Effect.acquireRelease(
-        Effect.sync(() => stagePresentation(requestId, tui)),
-        () => dropPresentation(requestId),
-      ),
-    ),
-  );
+  attached.fork(followTuiPreviews(stores.requests));
   return {
     // Rendered here, synchronously: there is no program for the session
     // to fork.
@@ -106,10 +103,8 @@ export function createTuiHostInteractions(
 /**
  * Ring the terminal when a request first becomes the foreground modal. One
  * subscription per TUI session; a re-presentation after a promotion never
- * re-fires it. The selection stays where it is: a descendant's request shows
- * over the selected stream (`foregroundApproval`), and any other
- * waits behind the status bar's count and the session list's marker until
- * the user goes to it.
+ * re-fires it. Requests from descendants and other open projects show
+ * over the selected stream. Other local runs wait for selection.
  */
 export function announceForegroundApprovals(): () => void {
   const announced = new Set<string>();
@@ -125,7 +120,10 @@ export function announceForegroundApprovals(): () => void {
     const { requestId: id, runId } = pending;
     if (announced.has(id)) return;
     announced.add(id);
-    const run = runViewOf(listing.get(), runId);
+    const run = runViewOf(
+      pending.project?.view.current().listing ?? listing.get(),
+      runId,
+    );
     // A request whose run the view does not hold yet still rings, unnamed.
     notify(
       run === undefined

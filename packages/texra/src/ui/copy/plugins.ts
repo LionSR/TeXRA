@@ -74,12 +74,16 @@ export const PLUGINS_PAGE = Object.freeze({
   actionFailed: (action: string) => `Plugin ${action} failed`,
 });
 
+/** A built-in plugin's name in the Plugins view and shell commands.
+ * Installed plugin names cannot contain a colon. */
+export const texraPluginName = (id: string) => `texra:${id}`;
+
 /** The row's identity, unique across the three kinds: the page's repeat key
  *  and the TUI's select value. */
 export function pluginRowKey(row: PluginRow): string {
   switch (row.kind) {
     case 'texra':
-      return `texra:${row.item.id}`;
+      return texraPluginName(row.item.id);
     case 'installed':
       return `installed:${row.plugin.name}`;
     case 'mcp':

@@ -4,8 +4,7 @@
 import { Text } from 'ink';
 import { Effect } from 'effect';
 
-import { selectModel } from '@texra-ai/llm';
-import { loadModelOptions } from '@texra/model/modelOptions';
+import { chatModelOptions } from '../commands/handlers/modelCommands';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningPick,
@@ -37,19 +36,12 @@ interface EffortListFormProps {
 export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const fallbackLabel = getModelLabel(props.currentModel || '-');
-  // Ask for the route's defaults without the current effort override. The
-  // mode still belongs to the route, since it can change which one serves it.
-  const selected = selectModel(props.currentModel);
-  const routeModel = selected
-    ? selected.config.ref +
-      (selected.request.mode ? `+${selected.request.mode}` : '')
-    : props.currentModel;
   return (
     <AsyncListForm<LoadedEffortChoices, ReasoningPick>
       title="/effort"
       loadingLabel="Loading reasoning levels…"
       load={() =>
-        loadModelOptions(roots, [routeModel]).pipe(
+        chatModelOptions(roots, props.currentModel).pipe(
           Effect.map(([option]): LoadedEffortChoices => {
             const modelLabel = option?.label ?? fallbackLabel;
             const efforts = option?.efforts;

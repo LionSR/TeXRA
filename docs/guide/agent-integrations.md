@@ -5,7 +5,11 @@ import DelegatedStreamHero from '../.vitepress/components/DelegatedStreamHero.vu
 
 # Agent integrations
 
-TeXRA's assistant can delegate programming tasks—such as running numerical checks or writing figure scripts—to a local coding agent. Three integrations are supported:
+You can run a TeXRA task with a coding agent you already use. Sign in
+through that agent's CLI and enable its plugin. To let the agent manage
+projects and delegate work, start a [Bot chat](#bot-with-a-coding-agent).
+You can also have TeXRA's assistant delegate tasks such as numerical
+checks or figure scripts to any of these agents.
 
 - **OpenAI Codex**: a sandboxed coding agent on your ChatGPT Plus / Pro plan
   (or an OpenAI API key). The assistant invokes it through the `codex` tool.
@@ -30,10 +34,10 @@ or start their MCP servers.
 
 ## Quick start
 
-Both integrations follow the same setup flow from the TeXRA Settings.
+All three integrations use the same setup flow in TeXRA Settings.
 
 1. Open **TeXRA: Open Settings** (`Ctrl+Shift+P`) → **Plugins** (<wa-icon library="texra" name="cube"></wa-icon>).
-2. Find the **OpenAI Codex CLI** or **Claude Code CLI** row and switch it on (both are off by default). When it shows **Needs setup**, the setup actions expand automatically.
+2. Switch on **OpenAI Codex CLI**, **Claude Code CLI** or **Google Antigravity CLI**. They are off by default. When it shows **Needs setup**, the setup actions expand automatically.
 3. Select <wa-icon library="texra" name="terminal"></wa-icon> **Install in terminal**, then <wa-icon library="texra" name="right-to-bracket"></wa-icon> **Sign in** to OAuth in your browser.
 4. Reopen Settings (or select **Re-check** on the **Plugins** page). The status changes to a green <wa-icon library="texra" name="check"></wa-icon> check (tooltip **Ready**) once TeXRA detects the install. The line under the row names the signed-in account.
 
@@ -173,12 +177,66 @@ texra run --agent claude_code --model anthropic/claude-sonnet-5-5@medium --instr
 texra run --agent antigravity --model gemini-4-neon-high --instruction "List the open TODOs in this project"
 ```
 
-`--agent` takes `claude_code`, `codex` or `antigravity`; its plugin must be
-on. The agent works with its own prompt and its own tools, not TeXRA's, and
-bills your sign-in in that CLI. `--model` picks one of the agent's models
-(for Antigravity, the CLI's own model id); without it the agent's
-default runs. A message sent to such a task later continues the agent's own
-session.
+`--agent` selects the coding agent for `texra run`, `texra chat` or
+`texra tasks start`. Its CLI handles authentication and billing. Omit
+`--model` for the agent's default or choose a model supported by your
+account. In `texra chat`, `/model` and `/effort` change the next turn
+on the same thread. These choices leave your TeXRA model preferences
+unchanged. `/status` identifies the CLI that manages model access.
+
+## Bot with a coding agent
+
+With the **Bot** plugin enabled (the default), open **Bot**
+in the [desktop app](./desktop.md) and choose a coding agent for a new
+task. From a terminal, enable the plugin for the CLI you already use and
+start a Bot chat. Each row is an independent choice.
+
+| Agent       | Enable once                             | Start a chat                           |
+| ----------- | --------------------------------------- | -------------------------------------- |
+| Codex       | `texra plugin enable texra:codex`       | `texra chat --bot --agent codex`       |
+| Claude Code | `texra plugin enable texra:claude-code` | `texra chat --bot --agent claude_code` |
+| Antigravity | `texra plugin enable texra:antigravity` | `texra chat --bot --agent antigravity` |
+
+For example, ask “Which tasks are waiting for me? Open my other project
+at `/work/atlas`, ask a worker to check the references, and summarize
+its reply.” The terminal stays in its starting folder (`--cwd`). Opening
+another project adds it to that chat until you close it or leave the chat.
+Only the desktop can switch the displayed project. If a worker in another
+project needs approval or asks a question, its card appears in your terminal
+with the project path and task ID, even without the background service.
+
+TeXRA gives the agent a temporary MCP connection for each turn. The
+connection is local to this machine and requires no global MCP settings.
+`texra plugin show texra:bot` shows the Bot plugin's native and MCP tools.
+The MCP tools cover the following actions.
+
+| Tool                | What the agent can do                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `session`           | Identify the project and task. List agents, models and tasks, read a reply, start a task or send a follow-up.        |
+| `projects`          | List open and recent projects, open a folder by absolute path, show a project on desktop or close an idle project.   |
+| `coordinate`        | List tasks in other open projects, get a reply, start a task or send a follow-up.                                    |
+| `executions`        | List runs, check status, wait up to 45 seconds or read conversation pages, a report or metadata about changed files. |
+| `resources`         | Inspect available models, remaining quotas reported by plans and CLI accounts, and recorded spending.                |
+| `ask_user_question` | Ask a question in TeXRA under the **Ask** approval policy (`--approval-policy ask` in the terminal).                 |
+| `program`           | List enabled built-in programs and propose running one on project files.                                             |
+
+You review each project change, task launch and message, including the
+destination and instructions, even under **Auto-approve**. The receiving project applies its own
+permissions. A new task inherits the caller's agent and model unless you
+choose another. A native TeXRA agent or program needs its own model access.
+Programs can edit files and run commands. Turning off the **Multi-Agent Workflow**
+plugin blocks delegation, including programs.
+
+Keep the Bot chat and target project open to receive the worker's
+reply automatically. You can also ask for its status or latest reply later.
+Ordinary chats, headless runs and workers launched by Bot receive
+no management connection. TeXRA exposes no shell, direct file access, SQL
+or stop command through this connection. The coding agent retains its
+own tools and permissions.
+
+To turn off the integration, disable **Bot** in Plugins or run
+`texra plugin disable texra:bot`. Re-enable it with
+`texra plugin enable texra:bot` and start a new turn.
 
 ## Running an integration
 

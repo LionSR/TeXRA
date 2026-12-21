@@ -56,8 +56,10 @@ import {
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
   namedThread,
+  type AgentCliAccess,
   type AgentCliTurn,
 } from './agentCliShared';
+import type { AgentMcp } from './agentMcp';
 
 // Local imports - UI copy
 import { TOOL_STATUS } from '@ui/copy/runStatus';
@@ -470,7 +472,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   logger: AgentTrace,
 ) {
   const clock = yield* Clock.Clock;
-  const turn = yield* AgentCliTurnRecord.make(logger, prompt);
+  const turn = yield* AgentCliTurnRecord.make(logger);
   let completed: AgentCliTurn | undefined;
   let active: { card: ToolCardHandle; startedAt: number } | undefined;
   const closeTurn = (state: 'completed' | 'failed', error?: string) => {
@@ -591,8 +593,9 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   input: CodexInput,
   sandboxMode: SandboxMode,
   env: ToolEnv,
+  mcp: AgentMcp | undefined,
 ) {
-  const { codex, codexPath } = yield* openCodexClient();
+  const { codex, codexPath } = yield* openCodexClient(mcp);
   const threadId = namedThread(input.thread_id);
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
@@ -632,14 +635,19 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
 const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
   env: ToolEnv,
-  autoApproved: boolean,
+  { autoApproved, mcp }: AgentCliAccess,
 ) {
   // The workspace when a person approved the launch; everything when the
   // run's work is auto-approved.
   const sandboxMode: SandboxMode = autoApproved
     ? 'danger-full-access'
     : 'workspace-write';
-  const { thread, run } = yield* createCodexThread(input, sandboxMode, env);
+  const { thread, run } = yield* createCodexThread(
+    input,
+    sandboxMode,
+    env,
+    mcp,
+  );
   return {
     modelRef: run.ref,
     launchedLine: `Codex agent launched (model: ${run.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.note ? ` ${run.note}` : ''}`,

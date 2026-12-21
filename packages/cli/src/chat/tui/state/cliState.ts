@@ -48,6 +48,8 @@ export interface SessionMeta {
   /** What the chat's root runs are: their name, system text and tools,
    *  the entry agent's or a resumed run's. */
   readonly chat: ChatLaunch;
+  /** A coding agent handles its own login, model and thread. */
+  readonly externalAgent?: string;
   readonly model: string;
   readonly modelSource: RunModelDecisionReason;
 }

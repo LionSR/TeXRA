@@ -7,6 +7,8 @@ import {
 } from '@texra-ai/worldline/host';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
+import { codingAgent } from '@texra/tools/agentCli/externalAgents';
+import { texraPluginName } from '@ui/copy/plugins';
 import { CLI_CHEAP_START_MODEL } from '@texra/model/curatedModels';
 import {
   cliCommandModel,
@@ -20,7 +22,7 @@ import {
 } from '../platform/cliContext';
 import { writeTextStderr } from '../platform/logSinks';
 import { selectCliRunnableModel } from './modelAccess';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import { type SettingsStores, ToolCatalog } from '@texra-ai/worldline/plugins';
 
 /** Trim `-m`; throw a Usage error for unknown ids; undefined when absent. */
 export function assertExplicitModelKnown(
@@ -34,6 +36,21 @@ export function assertExplicitModelKnown(
   }
   return resolved;
 }
+
+/** Resolve an explicit --agent before any native model lookup. */
+export const cliAgent = Effect.fn('cliAgent')(function* (name?: string) {
+  if (name === undefined) return undefined;
+  const plugin = codingAgent(name);
+  if (!plugin)
+    return yield* new CliUsageError({
+      message: `Unknown --agent "${name}".`,
+    });
+  if ((yield* (yield* ToolCatalog).disabled).has(plugin.id))
+    return yield* new CliUsageError({
+      message: `The ${plugin.label} plugin is off. Enable it with \`texra plugin enable ${texraPluginName(plugin.id)}\`.`,
+    });
+  return plugin;
+});
 
 /** The last tier: the model a launch takes when nothing names one. */
 export const CLI_DEFAULT_MODEL_CANDIDATE = Object.freeze({

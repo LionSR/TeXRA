@@ -17,8 +17,16 @@ import {
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import type { ProcessServices } from '@texra-ai/worldline/host';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  ToolAvailability,
+  type ProcessServices,
+} from '@texra-ai/worldline/host';
+import {
+  AppState,
+  ToolCatalog,
+  ToolRegistry,
+  withLogChannel,
+} from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
@@ -143,11 +151,16 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         focus: { now, gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
-          // A tool callback needs the process file services, never this binding's scope.
+          // Worker replies outlive a turn but never their window binding.
+          scope: owner,
           services: Context.pick(
             FileSystem.FileSystem,
             Path.Path,
             ChildProcessSpawner,
+            AppState,
+            ToolCatalog,
+            ToolRegistry,
+            ToolAvailability,
           )(yield* Effect.context<ProcessServices>()),
           window: host,
           project,

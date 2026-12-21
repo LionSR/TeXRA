@@ -127,7 +127,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     if (Result.isFailure(forkSetup))
       return resumeFailureExit(forkId, forkSetup.failure);
     return {
-      chat: { initialResume: { id: forkId, config: forkSetup.success.config } },
+      chat: { initialResume: forkSetup.success },
     };
   }
   // An ended one-shot run continues as a fork (`oneShotResumeNotice`).
@@ -165,7 +165,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     });
     if (terminalRejection) return yield* failUsage(terminalRejection);
     return {
-      chat: { initialResume: { id, config } },
+      chat: { initialResume: setupResult.success },
     };
   }
 

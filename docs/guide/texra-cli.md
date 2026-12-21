@@ -253,17 +253,30 @@ model step, while `Shift-Tab` queues it until the end of the current turn.
 
 ```bash
 texra chat                                      # default model
+texra models list --agent codex                 # the coding agent's model choices
+texra chat --agent claude_code                   # use your Claude Code login
+texra chat --agent codex --bot                  # manage projects and tasks
 texra chat --model deepseek/deepseek-flash@high # override the session model and effort
 # one headless answer for scripts and CI
 texra run --input main.tex --instruction "Check the proof of Lemma 2." --print
 ```
+
+For a coding agent, enable its plugin first, for example
+`texra plugin enable texra:codex`. The chat uses your CLI login without
+a separate TeXRA API key. `texra models list --agent codex` shows the
+same model choices as the desktop picker. A specific model ID goes in
+`--model`. Use `--bot` in an interactive chat to
+review project and task changes in this terminal. See
+[Bot with a coding agent](./agent-integrations.md#bot-with-a-coding-agent)
+for the plugin names, available tools and permissions.
 
 Slash commands inside the session:
 
 - `/login`: sign in and choose which provider subscriptions authenticate their models (`/login status` prints how each model is billed).
 - `/approval`: set the approval policy and revoke grants given with `a` on an approval card (`/status` lists active grants).
 - `/config`: open settings and integrations.
-- `/model`: switch to another model from the same provider mid-session (applies immediately and persists on resume).
+- `/model` lists the current agent’s models. Choose one between replies to use it on the next turn. Native TeXRA conversations can switch models within the same provider.
+- `/effort` lists the reasoning levels for the selected model. For coding agents, the choice applies to this conversation.
 - `/skills`: list available skills and apply one to your next request.
 - `/resume`: restore a stored execution (`/resume all` continues every interrupted task).
 - `/rename <title>`: rename the focused task.
@@ -311,6 +324,17 @@ Skills** (`texra.skills.disabledSources`). Project skills are stored in
 pick a skill with `/skills`.
 
 ### Plugins
+
+Built-in plugins have names like `texra:codex`. The built-in list shows
+the current switches, the names accepted by `--agent`, and the tools
+each plugin declares. The MCP row shows what a plugin can share with a
+coding agent in Bot. Availability also depends on the active session.
+
+```bash
+texra plugin list --built-in
+texra plugin show texra:bot
+texra plugin enable texra:codex
+```
 
 TeXRA installs plugins published for Claude Code and Codex. It reads the
 plugin's manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`)
@@ -499,6 +523,7 @@ If the service cannot start (or `TEXRA_NO_SERVICE=1` is set, or on Windows), `te
 ```bash
 texra tasks list                                   # tasks across projects (* = running)
 texra tasks start --instruction "<text>"           # start a task in the service
+texra tasks start --agent antigravity --instruction "Check the references"
 texra tasks attach <id>                            # follow live (Ctrl-C detaches)
 texra tasks send <id> "<text>"                     # send a follow-up or resume
 texra tasks stop <id>                              # stop a running task

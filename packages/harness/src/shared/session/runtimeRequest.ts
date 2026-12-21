@@ -26,22 +26,24 @@ import {
   PendingRequestSchema,
   RequestDecisionSchema,
   RunIdSchema,
+  RunEndSchema,
   StoredMediaSchema,
   RunStopReasonSchema,
   ToolEditContentSchema,
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
-import { ProjectRunSchema } from './sessionView';
+import { ProjectRunSchema, ProjectTurnSchema } from './sessionView';
 
 const runScoped = { runId: RunIdSchema };
+const taskTarget = ProjectRunSchema.mapFields(
+  Struct.pick(['historyId', 'createdAt']),
+);
 const addressed = {
   ...runScoped,
   /** A task selected in a listing. A bare id addresses its current owner
    *  and can stop a launch before its first row. */
-  target: Schema.optional(
-    ProjectRunSchema.mapFields(Struct.pick(['historyId', 'createdAt'])),
-  ),
+  target: Schema.optional(taskTarget),
 };
 
 /** Every command a surface issues to its session's runtime, one case per
@@ -53,6 +55,18 @@ export const RuntimeCommandSchema = Schema.Union([
     reason: RunStopReasonSchema,
   }),
   Schema.Struct({ kind: Schema.Literal('run.delete'), ...addressed }),
+  /** One host-observed worker result. A repeated observation of the same
+   *  turn delivers once. It never carries user credentials or resumes a
+   *  conversation its user stopped. */
+  Schema.Struct({
+    kind: Schema.Literal('followUp.report'),
+    ...runScoped,
+    target: taskTarget,
+    sender: ProjectTurnSchema,
+    output: RunEndSchema.fields.output.mapFields(
+      Struct.pick(['response', 'files']),
+    ),
+  }),
   /** Compact a held run's history at its next request; a run waiting for
    *  input wakes for it. Held in its loop's memory, as a switch is. */
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
@@ -188,6 +202,7 @@ export type Outcome = typeof OutcomeSchema.Type;
 const OUTCOME_KIND = {
   'run.fork': 'forked',
   'followUp.send': 'followUp',
+  'followUp.report': 'followUp',
   'request.preview': 'preview',
 } as const satisfies Partial<Record<RuntimeCommand['kind'], Outcome['kind']>>;
 
@@ -297,7 +312,7 @@ export const StartOptionsSchema = Schema.Struct({
   /** The agent outside the harness that answers this task in place of the
    *  harness's loop, by the name a plugin registers it under
    *  (`Plugin.externalAgents`). It brings its own model access, prompt and
-   *  tools: the start's system text and tools are not used. */
+   *  tools. The run's tools select additional declarations shared by plugins. */
   externalAgent: Schema.optional(Schema.NonEmptyString),
   /** The run's title, given by its launcher: no title is generated. */
   title: Schema.optional(Schema.NonEmptyString),

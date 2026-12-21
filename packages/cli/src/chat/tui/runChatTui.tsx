@@ -23,8 +23,6 @@ import {
   runViewOf,
   APPROVAL_POLICY_SETTING,
   type RuntimeCommand,
-  type RunId,
-  type AgentConfig,
   type ApprovalPolicy,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
@@ -32,10 +30,18 @@ import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   Settings,
+  ToolCatalog,
 } from '@texra-ai/worldline/plugins';
 import { type CliContext } from '@cli/runtime/platform/cliContext';
 import { linkedClient, linkOutage } from '@texra/controllers/server/client';
 
+import { Bot } from '@texra/tools/CoordinateTool';
+import {
+  runCodingAgent,
+  type CodingAgentLaunch,
+} from '@texra/tools/agentCli/externalAgents';
+import { cliBot } from '../cliBot';
+import type { readResumeSetup } from '@cli/runtime/history';
 import { resolveChatDefaults } from '@cli/runtime/models/launchDefaults';
 import type { CliProcessRuntime } from '@cli/runtime/platform/cliProcessRuntime';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
@@ -47,6 +53,7 @@ import { tuiOutputStreamForColor } from '@cli/tui/noColorOutput';
 import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
+import { texraPluginName } from '@ui/copy/plugins';
 import {
   runsHereOnlyMessage,
   sessionStoreMovedAsideMessage,
@@ -101,16 +108,15 @@ import { scopeRunner } from '../scopeRunner';
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
 export interface RunChatInit {
+  readonly agent?: CodingAgentLaunch;
+  readonly bot?: boolean;
   /** The setup conversation: the entry agent with the setup tools. */
   readonly setup?: boolean;
   /** `--model` override from the CLI; falls through `resolveChatDefaults`. */
   readonly modelOverride?: string;
   /** Startup resume from `texra resume <id>`, with the run's persisted
    *  config: its agent and model are the chat's. */
-  readonly initialResume?: {
-    readonly id: RunId;
-    readonly config: AgentConfig;
-  };
+  readonly initialResume?: Effect.Success<ReturnType<typeof readResumeSetup>>;
 }
 
 /** `runtime` is the one the command entry built and ran its program on;
@@ -158,20 +164,47 @@ export async function runChat(
       // Without a usable credential the chat still opens: the "Connect a
       // model" panel takes the first foreground slot, and model resolution
       // waits for the connection instead of ending the process.
-      const credential = yield* checkModelConnection(services.roots);
+      const resumed = initialResume?.config;
+      // The service's initial listing may still be in flight. The resume
+      // command read the identity and configuration in the same record.
+      const externalAgent = initialResume
+        ? runCodingAgent(initialResume.identity)
+        : init.agent?.externalAgent;
+      const bot = resumed ? Bot.declared(resumed) : init.bot;
+      // /resume can switch between ordinary and Bot chats in either
+      // direction. The run declares its tools. This window serves them.
+      const attach = yield* cliBot(context, services, runSession).pipe(
+        Scope.provide(chatScope),
+      );
+      if (bot) {
+        const disabled = yield* (yield* ToolCatalog).disabled;
+        startupNotices.push(
+          disabled.has(Bot.id)
+            ? `Bot is off. Enable it with texra plugin enable ${texraPluginName(Bot.id)}.`
+            : 'Bot is active. Review project and task changes here.',
+        );
+      }
+      if (externalAgent) modelConnectionNeeded.set(false);
+      const credential = externalAgent
+        ? { ready: false, notice: undefined }
+        : yield* checkModelConnection(services.roots);
       if (credential.notice) startupNotices.push(credential.notice);
       const defaults = resolveChatDefaults({
         stores: services.roots,
-        modelOverride: initialResume?.config.model ?? init.modelOverride,
+        modelOverride:
+          resumed?.model ?? init.agent?.model ?? init.modelOverride,
         envModel: context.envModel,
       });
       // A resumed conversation keeps the system text and tools its run
       // recorded.
-      const resumed = initialResume?.config;
-      const chat: ChatLaunch =
-        resumed === undefined
-          ? entryAgent(init.setup ? SETUP_AGENT_NAME : undefined)
-          : chatOf(resumed);
+      const base =
+        init.agent?.chat ??
+        entryAgent(init.setup ? SETUP_AGENT_NAME : undefined);
+      const chat: ChatLaunch = resumed
+        ? chatOf(resumed)
+        : bot
+          ? Bot.launch(base, externalAgent)
+          : base;
       const modelSelectionExit = yield* Effect.exit(
         credential.ready
           ? selectCliRunnableModel([defaults], { stores: services.roots })
@@ -184,6 +217,7 @@ export async function runChat(
       const modelSelection = modelSelectionExit.value;
       sessionMetaSignal.set({
         chat,
+        externalAgent,
         model: modelSelection.model,
         modelSource: defaults.reason,
       });
@@ -208,6 +242,7 @@ export async function runChat(
       });
       return {
         startupNotices,
+        attach,
         services,
         runSession,
         link,
@@ -228,6 +263,7 @@ export async function runChat(
   if (startup.exitCode !== undefined) return startup.exitCode;
   const {
     services,
+    attach,
     runSession,
     runsElsewhere,
     link,
@@ -353,7 +389,11 @@ export async function runChat(
   const getModelSwitchDisabledReason = (
     candidateModel: string,
   ): Effect.Effect<string | undefined, Error> => {
-    if (session.canStartRootRun() || !session.canSelectModel()) {
+    if (
+      sessionMetaSignal.get().externalAgent ||
+      session.canStartRootRun() ||
+      !session.canSelectModel()
+    ) {
       return Effect.undefined;
     }
     // The run's loop answers in this process; the service checks the
@@ -384,6 +424,7 @@ export async function runChat(
   const chatController: ChatSessionController = createChatSessionController({
     session,
     runSession,
+    attach,
     invocation: context,
     chat,
     untilShutdown,

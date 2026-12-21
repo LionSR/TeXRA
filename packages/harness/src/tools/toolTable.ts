@@ -235,7 +235,20 @@ const tableOf = (
   const entries = new Map<string, Plugin>();
   const byName = new Map<string, ITool<Error, PluginToolServices>>();
   const agents = new Set<string>();
+  const externalTools = new Set<string>();
   for (const plugin of plugins) {
+    for (const tool of plugin.externalTools ?? []) {
+      const { name, schema } = tool.definition;
+      if (externalTools.has(name))
+        return Result.fail(
+          `external tool ${name} of plugin ${plugin.id} is already registered.`,
+        );
+      if (!schema || tool.command || tool.requiresApproval === true)
+        return Result.fail(
+          `external tool ${name} of plugin ${plugin.id} must decode its input and handle its own review.`,
+        );
+      externalTools.add(name);
+    }
     for (const name of Object.keys(plugin.externalAgents ?? {})) {
       // The task records <plugin id>:<name> and resumes at the last colon.
       if (!name || name.includes(':'))

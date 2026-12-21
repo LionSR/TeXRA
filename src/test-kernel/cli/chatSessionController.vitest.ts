@@ -71,6 +71,7 @@ const openChat = () =>
     const ctrl = createChatSessionController({
       session: tui,
       runSession: session,
+      attach: session.attach,
       invocation: {
         commandName: 'chat',
         cwd: roots.workspace ?? roots.storage,

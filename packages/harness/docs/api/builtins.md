@@ -87,6 +87,14 @@ registered program, and `task` for a new top-level run.
 const multiAgent: Plugin
 ```
 
+## ResourcesTool
+
+The `resources` tool.
+
+```ts
+const ResourcesTool: DefinedTool<{}, HttpClient | PlanQuotas | Secrets | SubscriptionAccounts | ToolContext | ToolRegistry, "resources">
+```
+
 ## web
 
 The web: `web_search` and `web_fetch`.

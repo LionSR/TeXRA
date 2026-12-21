@@ -7,7 +7,11 @@ import { LaunchRefused } from '@texra-ai/worldline';
 import type { RunModelCandidate } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
-import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
+} from '@texra/shared/pickerOptions';
 import { chooseLaunchModel } from '@texra/model/modelOptions';
 
 // Local file imports
@@ -16,7 +20,7 @@ import { resolveKnownCliModelId } from '../platform/cliConfig';
 
 /** A model the picker lists. */
 export interface CliPickerModel {
-  readonly row: ModelOptionData;
+  readonly row: AgentModelOption;
   /** Why the model cannot be switched to now, when it cannot. */
   readonly disabledReason: string | undefined;
 }
@@ -68,27 +72,33 @@ export type GetModelSwitchDisabledReason = (
  * unless the picker holds a level chosen and not yet applied.
  */
 export function cliModelItemDescription(
-  model: ModelOptionData,
+  model: CliPickerModel['row'],
   disabledReason: string | undefined,
-  reasoning: string | undefined = model.reasoning,
+  reasoning?: string,
 ): string {
+  if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
+  const choice = reasoning ?? model.reasoning;
   const status = joinFacts([
     `api: ${cliModelStatus(model)}`,
-    reasoning && `reasoning setting: ${reasoning}`,
+    choice && `reasoning setting: ${choice}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
 }
 
 /** The available models, each with why it cannot be switched to now. */
 export function cliPickerModels(
-  models: readonly ModelOptionData[],
+  models: readonly CliPickerModel['row'][],
   getModelSwitchDisabledReason: GetModelSwitchDisabledReason,
 ) {
-  return Effect.forEach(models.filter(isModelOptionAvailable), (row) =>
-    Effect.map(
-      getModelSwitchDisabledReason(row.value),
-      (disabledReason): CliPickerModel => ({ row, disabledReason }),
+  return Effect.forEach(
+    models.filter(
+      (row) => !isModelOptionData(row) || isModelOptionAvailable(row),
     ),
+    (row) =>
+      Effect.map(
+        getModelSwitchDisabledReason(row.value),
+        (disabledReason): CliPickerModel => ({ row, disabledReason }),
+      ),
   );
 }
 

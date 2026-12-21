@@ -36,7 +36,7 @@ interface CliSessionStatusInput {
   readonly modelReasoning?: string;
   /** The route the next request would take; a run's completed request
    *  cannot change route, so its own outranks this one. */
-  readonly modelAccess: BillingRoute | undefined;
+  readonly modelAccess: BillingRoute | { readonly login: string } | undefined;
   /** Skill names in effect for the focused tool-use stream, newest snapshot. */
   readonly activeSkills: readonly string[];
   /** Root run id, when a run has started. Surfaces the resume command
@@ -92,11 +92,12 @@ export function formatCliSessionStatus(
   const bypassLabels = RUN_GRANT_ORDER.filter(
     (kind) => bypasses?.[kind] === true,
   ).map((kind) => RUN_GRANT_NOUN[kind]);
+  const access = run?.usage.usageRoute ?? input.modelAccess;
   return [
     `agent: ${input.agent}`,
     `model: ${modelSelectionLabel(run?.model ?? input.model)}`,
     ...(input.modelReasoning ? [`reasoning: ${input.modelReasoning}`] : []),
-    `model access: ${usageRouteBadge(run?.usage.usageRoute ?? input.modelAccess)?.label ?? OWN_API_KEYS.inline}`,
+    `model access: ${typeof access === 'object' ? access.login : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
     `approval: ${formatApprovalPolicy(input.approvalPolicy)}`,
     ...(bypassLabels.length > 0
       ? [`auto-approvals: ${bypassLabels.join(', ')}`]
