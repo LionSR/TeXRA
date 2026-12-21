@@ -104,7 +104,7 @@ export const DASHSCOPE_REGION_SETTING = {
   schema: booleanWithDefault(false),
   title: 'Qwen China region (Bailian)',
   description:
-    'Use the China region endpoint instead of the international one. Display name switches to "Bailian".',
+    'Use the China region endpoint instead of the international one.',
   slot: 'globalState',
 } as const satisfies RegionSettingRow;
 

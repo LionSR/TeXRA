@@ -210,7 +210,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   await form.getByRole('option', { name: 'Sample', exact: true }).click();
   await expect(form.locator('model-picker [role=listbox]')).toBeHidden();
   await form.locator('#composer-model').click();
-  await form.getByRole('radio', { name: 'Low', exact: true }).click();
+  await form.getByRole('button', { name: 'Low', exact: true }).click();
   await expect(form.locator('#composer-model')).toContainText('Low');
   await page.screenshot({
     path: test.info().outputPath('agent-model.png'),
@@ -298,7 +298,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   await setAgentEnabled(true);
   await expect(followUp.locator('#composer-model')).toContainText('Low');
   await followUp.locator('#composer-model').click();
-  await followUp.getByRole('radio', { name: 'High', exact: true }).click();
+  await followUp.getByRole('button', { name: 'High', exact: true }).click();
   await expect(followUp.locator('#composer-model')).toContainText('High');
   await page.keyboard.press('Escape');
   await followUp.locator('#composer-text').fill('Second question');

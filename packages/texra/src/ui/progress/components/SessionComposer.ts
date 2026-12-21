@@ -58,16 +58,16 @@ import {
 } from '@ui/styles/controlStyles';
 import { fieldFocusDeclarations } from '@ui/styles/selectStyles';
 import {
+  renderChipTrigger,
   renderIconActionButton,
   renderLabeledActionButton,
-  renderLabeledActionButtonParts,
 } from '@ui/wa/actionButtons';
 import { isCommitEnter } from '@ui/wa/keyActivation';
 import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
+import './ModelPicker';
 import './QueuedFollowUps';
 import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
-import { chipTriggerStyles } from './ModelPicker';
 import {
   acceptsFollowUp,
   externalAgentOf,
@@ -89,7 +89,6 @@ const pastedTextChip = (count: number, size: string): string =>
 export class SessionComposer extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    chipTriggerStyles,
     css`
       :host {
         display: block;
@@ -633,17 +632,12 @@ export class SessionComposer extends TexraElement {
   }
 
   private renderChip(menu: ChipMenu): TemplateResult {
-    const trigger = renderLabeledActionButtonParts({
+    const trigger = renderChipTrigger({
       id: menu.id,
       slot: 'trigger',
-      kind: 'ghost',
-      className: 'chip-trigger is-compact',
+      title: menu.title,
+      label: menu.label,
       icon: menu.icon,
-      // prettier-ignore
-      text: html`<span class="chip-label">${menu.label}</span>`,
-      label: `${menu.title}: ${menu.label}`,
-      tooltip: menu.title,
-      caret: true,
     });
     return html`<wa-dropdown placement="top-start" @wa-select=${menu.onSelect}
         >${trigger.button} ${menu.items}</wa-dropdown

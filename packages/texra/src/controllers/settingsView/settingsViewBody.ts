@@ -326,9 +326,9 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // are probed again (a follower below), which the Plugins page follows.
       webviewReady: () => changed('view'),
       setProviderKey: (message) =>
-        keyAction(setProviderKey(bindings.dialogs, roots, message.provider)),
+        keyAction(setProviderKey(bindings.dialogs, message.provider)),
       removeProviderKey: (message) =>
-        keyAction(removeProviderKey(bindings.dialogs, roots, message.provider)),
+        keyAction(removeProviderKey(bindings.dialogs, message.provider)),
       openExternalUrl: (message) =>
         bindings.externalOpener.openExternal(message.url),
       // The Models page and the launcher both follow the stored selection,
