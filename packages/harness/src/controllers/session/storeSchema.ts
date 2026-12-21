@@ -86,8 +86,7 @@ export const GLOBAL_SCHEMA: StoreSchema = Object.freeze({
  * insert rather than a surprise at read.
  *
  * `event_sequence` is one aggregate: a local integer surrogate `id` (never
- * outside the file), the `(kind, logical_id)` the codec maps a run id to
- * (`kind` is `run`; a row under any other kind is an earlier build's), the
+ * outside the file), the `logical_id` the codec maps a run id to, the
  * durable `uid`, its sequence counter, its parent
  * edge, and two lifecycle facts written by the transaction that makes
  * them: `start_commit` (the commit of seq 1) and `closed_by` (the
@@ -103,14 +102,12 @@ export const GLOBAL_SCHEMA: StoreSchema = Object.freeze({
 const PROJECT_TABLES = [
   `CREATE TABLE IF NOT EXISTS event_sequence (
     id           INTEGER PRIMARY KEY,
-    kind         TEXT NOT NULL CHECK (kind <> ''),
-    logical_id   TEXT NOT NULL CHECK (logical_id <> ''),
+    logical_id   TEXT NOT NULL UNIQUE CHECK (logical_id <> ''),
     uid          TEXT NOT NULL UNIQUE,
     seq          INTEGER NOT NULL CHECK (seq >= 1),
     start_commit INTEGER,
     parent_id    INTEGER REFERENCES event_sequence(id) ON DELETE CASCADE,
-    closed_by    INTEGER,
-    UNIQUE (kind, logical_id)
+    closed_by    INTEGER
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS blob (
     digest TEXT PRIMARY KEY CHECK (length(digest) = 64),
@@ -347,7 +344,7 @@ const PROJECT_ADDITIVE = [
 export const PROJECT_SCHEMA: StoreSchema = Object.freeze({
   // Refuse an earlier project file restored under the v1 filename: its rows
   // use development versions, some with the same numbers as the baseline.
-  version: 108,
+  version: 109,
   tables: Object.freeze(PROJECT_TABLES),
   additive: Object.freeze(PROJECT_ADDITIVE),
 });

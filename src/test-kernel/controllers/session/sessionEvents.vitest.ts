@@ -790,9 +790,7 @@ describe('the session event table and its one publisher', () => {
         try {
           raw.exec('PRAGMA foreign_keys = ON');
           raw
-            .prepare(
-              "DELETE FROM event_sequence WHERE kind = 'run' AND logical_id = ?",
-            )
+            .prepare('DELETE FROM event_sequence WHERE logical_id = ?')
             .run(RUN);
           expect(raw.prepare('SELECT COUNT(*) AS n FROM event').get()?.n).toBe(
             0,

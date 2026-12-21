@@ -73,7 +73,6 @@ import {
   EVENT_COLUMNS,
   EVENT_FROM,
   EVENT_JOINS,
-  aggregateColumns,
   aggregateList,
   encodeDraft,
   prepareEventDraft,
@@ -125,12 +124,12 @@ export const storeFile = Effect.fn('storeFile')(function* (
 const invariant = (message: string) => Effect.die(new Error(message));
 /** Only a start can create a sequence. Only an existing open sequence
  *  can advance. The run's uid is generated once. */
-const START_SEQUENCE = `INSERT INTO event_sequence (kind, logical_id, uid, seq)
-  VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq, uid`;
+const START_SEQUENCE = `INSERT INTO event_sequence (logical_id, uid, seq)
+  VALUES (?, ?, 1) ON CONFLICT(logical_id) DO NOTHING RETURNING id, seq, uid`;
 const NEXT_SEQ = `UPDATE event_sequence SET seq = seq + 1
-  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL RETURNING id, seq, parent_id AS parent`;
+  WHERE logical_id = ? AND closed_by IS NULL RETURNING id, seq, parent_id AS parent`;
 const OPEN_PARENT = `SELECT id, uid FROM event_sequence
-  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL AND start_commit IS NOT NULL`;
+  WHERE logical_id = ? AND closed_by IS NULL AND start_commit IS NOT NULL`;
 const readUid = Schema.decodeUnknownSync(AggregateStateSchema.fields.uid);
 /** Insert one row and read back the ordinal SQLite assigned it. */
 const INSERT_EVENT = `
@@ -149,11 +148,11 @@ const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest,
  *  `[digest, inline]` pairs. */
 const INSERT_REFS = `INSERT INTO event_blob ("commit", digest, inline)
   SELECT ?, value ->> 0, value ->> 1 FROM json_each(?)`;
-/** Each entry starts with `[kind, logicalId]`, the aggregate's unique
- *  key. A transcript query also binds the first sequence to read. */
+/** Each entry starts with the run id, the aggregate's unique key. A
+ *  transcript query also binds the first sequence to read. */
 const NAMED_AGGREGATES = `json_each(?) l
   CROSS JOIN event_sequence s
-    ON s.kind = l.value ->> 0 AND s.logical_id = l.value ->> 1`;
+    ON s.logical_id = l.value ->> 0`;
 const AGGREGATE_LIST = `SELECT s.id FROM ${NAMED_AGGREGATES}`;
 /**
  * Stop and the check before deletion concern just the candidates. Collect
@@ -164,7 +163,7 @@ const AGGREGATE_LIST = `SELECT s.id FROM ${NAMED_AGGREGATES}`;
 const READ_DESCENDANTS = `WITH RECURSIVE
   root(id, started) AS (
     SELECT id, start_commit FROM event_sequence r
-    WHERE kind = ? AND logical_id = ?
+    WHERE logical_id = ?
       AND EXISTS (SELECT 1 FROM event_sequence c WHERE c.parent_id = r.id)
   ),
   candidates(ordinal, runId, parent) AS MATERIALIZED (
@@ -369,7 +368,7 @@ export const databaseLayer = (
       // deletion closed belongs to that deletion's marker alone, which
       // names its files and collects it.
       const dependents = `WITH RECURSIVE dependents(id) AS (
-        SELECT id FROM event_sequence WHERE kind = ? AND logical_id = ?
+        SELECT id FROM event_sequence WHERE logical_id = ?
         UNION ALL
         SELECT child.id FROM event_sequence child
         JOIN dependents parent ON child.parent_id = parent.id
@@ -377,7 +376,7 @@ export const databaseLayer = (
       )`;
       const deletionRuns = `${dependents}
         SELECT logical_id AS runId FROM event_sequence
-        WHERE id IN (SELECT id FROM dependents) AND kind = 'run'
+        WHERE id IN (SELECT id FROM dependents)
         ORDER BY runId
       `;
       // Taken out from under the closing tree first, so the tree's
@@ -393,7 +392,7 @@ export const databaseLayer = (
       // Named: for an `IN` list the planner walks the aggregate's seq index.
       const typedRows = `SELECT ${EVENT_COLUMNS} FROM event e
         INDEXED BY event_aggregate_type ${EVENT_JOINS}
-        WHERE s.kind = ? AND s.logical_id = ? AND e.seq <= ?
+        WHERE s.logical_id = ? AND e.seq <= ?
           AND e.type IN (SELECT value FROM json_each(?)) ORDER BY e.seq`;
       // Seek backwards to the activation, then forwards to its next
       // boundary. A run can have rows before its first activation.
@@ -402,7 +401,7 @@ export const databaseLayer = (
         )
         SELECT ${EVENT_COLUMNS} FROM event_sequence s
         CROSS JOIN boundary e ON e.aggregate = s.id
-        WHERE s.kind = ? AND s.logical_id = ? AND s.closed_by IS NULL
+        WHERE s.logical_id = ? AND s.closed_by IS NULL
           AND e."commit" >= coalesce((
             SELECT a."commit" FROM boundary a
             WHERE a.aggregate = s.id AND a.type = 'run.activate' AND a."commit" <= ?
@@ -418,7 +417,7 @@ export const databaseLayer = (
       // the exact commit boundary. Read both counts in this snapshot.
       const displayAggregates = `SELECT l.key AS selection, ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
         CROSS JOIN event e ON e.aggregate = s.id
-          AND e.seq >= max(l.value ->> 2, s.seq - ((${highWater}) - ?) + 1)
+          AND e.seq >= max(l.value ->> 1, s.seq - ((${highWater}) - ?) + 1)
         WHERE s.closed_by IS NULL AND e."commit" > ? AND e."commit" <= ? AND ${MODEL_ACTIVITY}
           AND e.type IN (SELECT value FROM json_each(?))`;
       const readByRun = Effect.fnUntraced(function* (
@@ -429,7 +428,7 @@ export const databaseLayer = (
       ) {
         if (!subscriptions.length) return [];
         const selected = subscriptions.map(({ id, fromSeq }) => [
-          ...aggregateColumns(id),
+          id,
           // Past the initial read, commits identify the gap even
           // if a new run has started under the same id.
           after === 0 ? fromSeq : 0,
@@ -454,9 +453,9 @@ export const databaseLayer = (
       // and rows by the foreign keys' cascade, and the blobs no other row
       // links by the schema's `event_blob_collect`.
       const closedBy = `SELECT id FROM event_sequence
-        WHERE kind = ? AND logical_id = ? AND closed_by = ?`;
+        WHERE logical_id = ? AND closed_by = ?`;
       const collectClosed = `DELETE FROM event_sequence
-        WHERE kind = ? AND logical_id = ? AND closed_by = ?`;
+        WHERE logical_id = ? AND closed_by = ?`;
       const readState = (ids: readonly RunId[]) =>
         Effect.map(exec(READ_STATE, [aggregateList(ids)]), (rows) =>
           rows.map((row) =>
@@ -472,7 +471,7 @@ export const databaseLayer = (
         if (reader.damaged.size) yield* upkeep.repair;
         const rows: SessionRow[] = [];
         for (const { draft, blobs } of prepared) {
-          const columns = aggregateColumns(draft.aggregateId);
+          const columns = [draft.aggregateId];
           const next = yield* draft.type === 'run.start'
             ? execOne(START_SEQUENCE, [...columns, crypto.randomUUID()])
             : execOne(NEXT_SEQ, columns);
@@ -494,10 +493,7 @@ export const databaseLayer = (
           let parent: RunParent | null = null;
           let parentAggregate: number | null = null;
           if (draft.type === 'run.start' && draft.parent !== null) {
-            const owner = yield* execOne(
-              OPEN_PARENT,
-              aggregateColumns(draft.parent.id),
-            );
+            const owner = yield* execOne(OPEN_PARENT, [draft.parent.id]);
             if (typeof owner?.id !== 'number')
               return yield* invariant(
                 `Child creation requires an open parent: ${draft.parent.id}`,
@@ -614,11 +610,7 @@ export const databaseLayer = (
           // cast: typedRows selects e.type from kinds, and the decoder
           // takes the type from that column even for a malformed payload.
           query(
-            decodedRows(typedRows, [
-              ...aggregateColumns(id),
-              through,
-              JSON.stringify(kinds),
-            ]),
+            decodedRows(typedRows, [id, through, JSON.stringify(kinds)]),
           ) as Effect.Effect<readonly RowOf<K>[], DatabaseReadFailed>,
         ...reader.reads,
         workspaceFiles: (id) =>
@@ -629,7 +621,7 @@ export const databaseLayer = (
                  CROSS JOIN tool_effect t ON t."commit" = e."commit"
                  WHERE e.aggregate = ${OPEN_RUN} AND e.type = 'tool.result'
                    AND t.paths IS NOT NULL`,
-                aggregateColumns(id),
+                [id],
               ),
               (rows) =>
                 Schema.decodeUnknownSync(RunWorkspaceFilesSchema)(
@@ -647,10 +639,10 @@ export const databaseLayer = (
                 `SELECT t."commit", s.logical_id AS id, s.start_commit AS start
                  FROM tool_effect t
                  CROSS JOIN event e ON e."commit" = t."commit" ${EVENT_JOINS}
-                 WHERE t.reuse_key = ? AND s.kind = 'run' AND s.closed_by IS NULL
+                 WHERE t.reuse_key = ? AND s.closed_by IS NULL
                    AND (s.logical_id = ? OR s.parent_id IS ${AGGREGATE})
                  ORDER BY s.start_commit DESC, e.seq DESC`,
-                [key, launcher, ...aggregateColumns(launcher)],
+                [key, launcher, launcher],
               );
               for (const { commit, id, start } of matches) {
                 if (createdAt(runIdOf(id)) !== start) continue;
@@ -665,10 +657,7 @@ export const databaseLayer = (
         facts: (id) =>
           query(
             Effect.map(
-              decodedRows(READ_RUN_RECORD, [
-                ...aggregateColumns(id),
-                RECORD_TYPES,
-              ]),
+              decodedRows(READ_RUN_RECORD, [id, RECORD_TYPES]),
               // A run whose start has not committed has no record.
               (rows) => {
                 const record = rows.reduce(recordAfter, NO_RUN_ROWS);
@@ -680,7 +669,7 @@ export const databaseLayer = (
           query(
             Effect.map(
               decodedRows(READ_CHILD_RECORDS, [
-                ...aggregateColumns(id),
+                id,
                 after,
                 through,
                 RECORD_TYPES,
@@ -720,7 +709,7 @@ export const databaseLayer = (
         asking: (id) =>
           snapshot(
             Effect.gen(function* () {
-              const aggregate = aggregateColumns(id);
+              const aggregate = [id];
               // An earlier message can be consumed after the last end.
               const [last] = yield* exec(
                 `SELECT "commit" FROM event WHERE aggregate = ${AGGREGATE}
@@ -732,7 +721,7 @@ export const databaseLayer = (
               const senders = yield* exec(
                 `SELECT f.sender ->> 0 AS name, MAX(f.sender ->> 1 = s.uid) AS current
                  FROM follow_up f LEFT JOIN event_sequence s
-                   ON s.kind = 'run' AND s.logical_id = f.sender ->> 0
+                   ON s.logical_id = f.sender ->> 0
                      AND s.closed_by IS NULL
                  WHERE f.aggregate = ${AGGREGATE} AND f.sender IS NOT NULL AND f.consumed > ?
                  GROUP BY name ORDER BY MIN(f.consumed)`,
@@ -749,21 +738,18 @@ export const databaseLayer = (
           ),
         inbox: (id) =>
           query(
-            Effect.map(
-              decodedRows(READ_INBOX, aggregateColumns(id)),
-              (rows) => ({
-                ...inputStatus(rows),
-                followUps: rows.filter((row) => row.type === 'followup.queued'),
-              }),
-            ),
+            Effect.map(decodedRows(READ_INBOX, [id]), (rows) => ({
+              ...inputStatus(rows),
+              followUps: rows.filter((row) => row.type === 'followup.queued'),
+            })),
           ),
         delivery: (id, deliveryId, expectedStart) =>
           query(
             Effect.gen(function* () {
-              const aggregate = aggregateColumns(id);
+              const aggregate = [id];
               if (expectedStart !== undefined) {
                 const recipient = yield* execOne(
-                  'SELECT start_commit FROM event_sequence WHERE kind = ? AND logical_id = ? AND closed_by IS NULL',
+                  'SELECT start_commit FROM event_sequence WHERE logical_id = ? AND closed_by IS NULL',
                   aggregate,
                 );
                 if (recipient?.start_commit !== expectedStart) return null;
@@ -794,11 +780,7 @@ export const databaseLayer = (
                   : [READ_LAST, type];
               let at = through;
               for (;;) {
-                const rows = yield* exec(statement, [
-                  ...aggregateColumns(id),
-                  kind,
-                  at,
-                ]);
+                const rows = yield* exec(statement, [id, kind, at]);
                 const [last] = rows;
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
@@ -809,23 +791,20 @@ export const databaseLayer = (
           ),
         lifecycle: (id, at) =>
           query(
-            Effect.map(
-              decodedRows(lifecycle, [...aggregateColumns(id), at]),
-              ([first, second]) => {
-                const activation =
-                  first?.type === 'run.activate' && first.commit <= at
-                    ? first
-                    : null;
-                const next = activation ? second : first;
-                return {
-                  activation,
-                  next:
-                    next?.type === 'run.end' || next?.type === 'run.activate'
-                      ? next
-                      : null,
-                };
-              },
-            ),
+            Effect.map(decodedRows(lifecycle, [id, at]), ([first, second]) => {
+              const activation =
+                first?.type === 'run.activate' && first.commit <= at
+                  ? first
+                  : null;
+              const next = activation ? second : first;
+              return {
+                activation,
+                next:
+                  next?.type === 'run.end' || next?.type === 'run.activate'
+                    ? next
+                    : null,
+              };
+            }),
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
@@ -837,10 +816,7 @@ export const databaseLayer = (
         descendants: (id, candidates) =>
           query(
             Effect.map(
-              exec(READ_DESCENDANTS, [
-                ...aggregateColumns(id),
-                aggregateList(candidates),
-              ]),
+              exec(READ_DESCENDANTS, [id, aggregateList(candidates)]),
               (rows) => rows.map(({ runId }) => runIdOf(runId)),
             ),
           ),
@@ -912,7 +888,7 @@ export const databaseLayer = (
         readProjectRuns: ({ prefix, limit }) =>
           snapshot(
             Effect.gen(function* () {
-              // Run ids are ASCII. A literal range on (kind, logical_id)
+              // Run ids are ASCII. A literal range on logical_id
               // preserves case and gives punctuation no pattern meaning.
               // An unreadable start lists without a parent. Once enough
               // roots precede a start, even this case cannot change the list.
@@ -925,7 +901,7 @@ export const databaseLayer = (
                      ) AS newer
                    FROM event_sequence s
                    CROSS JOIN event e ON e."commit" = s.start_commit
-                   WHERE s.kind = 'run' AND s.logical_id >= ? AND s.logical_id < ?
+                   WHERE s.logical_id >= ? AND s.logical_id < ?
                      AND s.closed_by IS NULL
                  )
                  SELECT ${EVENT_COLUMNS} FROM candidates c
@@ -1018,7 +994,7 @@ export const databaseLayer = (
           pending: () =>
             query(decodedRows(`${pendingDeletions} ORDER BY e."commit"`, [])),
           collect: Effect.fn('collect')(function* (removal, cleanup) {
-            const columns = aggregateColumns(removal.aggregateId);
+            const columns = [removal.aggregateId];
             // Already collected: the open's pass and the collector can both
             // hold a marker.
             if (

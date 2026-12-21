@@ -27,7 +27,6 @@ const read = (
         [],
       ),
       commit: 1,
-      kind: 'run',
       uid: null,
       logicalId: 'aa0001',
       seq: 1,
@@ -104,7 +103,6 @@ it('reads a run.config bound to a backend this build does not have', () => {
   const stored = decodeRow(
     {
       commit: 2,
-      kind: 'run',
       uid: null,
       logicalId: 'aa0001',
       seq: 2,

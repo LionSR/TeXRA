@@ -27,22 +27,6 @@ belonged to another sweep that evening.
    full path lets `config edit` pass `'reject'` and deletes the function.
 ### Session storage and reads
 
-15. **The aggregate `kind` column only ever holds `run`.** Every aggregate
-    this build writes is a run (`aggregateColumns`,
-    `packages/harness/src/controllers/session/rowCodec.ts`), but
-    `event_sequence` keeps a `(kind, logical_id)` key so an earlier build's
-    plugin aggregate can be found and rejected. Every read and write pays
-    for it: `EVENT_COLUMNS` selects it, the codec rejects any other kind,
-    and every statement keyed by a run binds `'run'` beside its id
-    (`packages/harness/src/controllers/session/rowReader.ts`,
-    `databaseLayer.ts`, `projections.ts`). Dropping the column is a DDL
-    change, so it needs a `PROJECT_SCHEMA` stamp bump
-    (`packages/harness/src/controllers/session/storeSchema.ts`), after
-    which every store written on `main` today fails its open, or a new file
-    name (`PROJECT_STORE_FORMAT`,
-    `packages/harness/src/utils/system/appNamespace.ts`), which leaves
-    today's store unread beside the new one. It needs the owner's call on
-    whether those stores may be left behind before 1.0 freezes the format.
 18. **"The store was moved aside" is said by each host, with an option for
     it.** `LocalSession.storeMovedAside` is read and worded in four places:
     the GUI windows

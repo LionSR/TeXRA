@@ -405,8 +405,7 @@ const excerpts = Schema.decodeUnknownSync(
     }),
   ),
 );
-const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE kind='run'
-    AND logical_id=? AND closed_by IS NULL)`;
+const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE logical_id=? AND closed_by IS NULL)`;
 // The role index is already in position order for each role. Merge just
 // the keys for the visible roles, then look up only the requested page.
 // In particular, two answers can be separated by any number of hidden
@@ -515,7 +514,7 @@ export function conversationReads(
       const rows = yield* exec(
         `SELECT ${columns} FROM json_each(?) j
         CROSS JOIN event e ON e."commit" = j.value ${EVENT_JOINS}
-        WHERE s.kind='run' AND s.logical_id=? AND s.closed_by IS NULL`,
+        WHERE s.logical_id=? AND s.closed_by IS NULL`,
         [JSON.stringify(batch), id],
       );
       const state = coldTranscriptWork();
