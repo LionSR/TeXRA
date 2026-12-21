@@ -138,14 +138,6 @@ belonged to another sweep that evening.
     (`packages/desktop/src/main/desktopProjects.ts`). Dropping `key` from
     the wire is a webview message change and touches the renderer. Saved
     project names are retired, so the display's name is the folder's.
-46. **The desktop's focus port tells the service twice on subscribing.**
-    Its `gained` stream
-    (`packages/desktop/src/main/desktopProjectBindings.ts`) offers once
-    when the window is already focused and again from the project state's
-    first element. The explicit offer is redundant. Dropping it halves the
-    `host.focus` calls at attach, which nothing reads twice, but it is a
-    change on the wire.
-
 ## Checked and left
 
 ### Runs
