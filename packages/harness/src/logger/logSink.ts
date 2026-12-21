@@ -49,6 +49,21 @@ const ENTRY_LEVEL = {
 } as const satisfies { [S in LogLevel.Severity]: Uppercase<S> };
 
 /**
+ * The Effect severity an entry's level came from: the inverse of the
+ * uppercasing {@link logEntryOf} applied, derived from the one table above so
+ * a sink that filters by severity (the CLI's `minimumLogLevel`) shares it
+ * rather than keeping a second table that must agree.
+ */
+const ENTRY_SEVERITY = Object.fromEntries(
+  Object.entries(ENTRY_LEVEL).map(([severity, level]) => [level, severity]),
+) as { readonly [L in LogEntry['level']]: LogLevel.Severity };
+
+/** The {@link LogLevel.Severity} an entry was logged at, from its level. */
+export function logEntrySeverity(level: LogEntry['level']): LogLevel.Severity {
+  return ENTRY_SEVERITY[level];
+}
+
+/**
  * The entry Effect's structured formatter makes of one log call, or
  * `undefined` for the `All` and `None` levels, which mark a minimum and
  * name no call (`Effect.logWithLevel` takes a severity).

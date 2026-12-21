@@ -12,6 +12,7 @@ import {
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import {
+  logEntrySeverity,
   setLogSink,
   type LogEntry,
   type LogSink as HostLogSink,
@@ -296,23 +297,13 @@ export function stderrDiagnosticSink(
     write(entry: LogEntry) {
       if (
         minimumLogLevel === 'None' ||
-        LogLevel.isLessThan(ENTRY_LOG_LEVEL[entry.level], minimumLogLevel)
+        LogLevel.isLessThan(logEntrySeverity(entry.level), minimumLogLevel)
       )
         return;
       writeTextStderr(entryLine(entry));
     },
   });
 }
-
-/** The `LogLevel` each entry level was logged at. */
-const ENTRY_LOG_LEVEL = Object.freeze({
-  FATAL: 'Fatal',
-  ERROR: 'Error',
-  WARN: 'Warn',
-  INFO: 'Info',
-  DEBUG: 'Debug',
-  TRACE: 'Trace',
-}) satisfies { [L in LogEntry['level']]: LogLevel.Severity };
 
 /** The sink of a surface that owns the terminal (the chat's Ink frame) or
  *  whose own output reports every failure (`texra doctor`). */

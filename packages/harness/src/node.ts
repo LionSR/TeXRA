@@ -137,6 +137,7 @@ export { effectDiagnosticsLayer } from '@logger/effectDiagnostics';
 // is set) and a line written straight to the sink; how an entry reads as
 // text is on `./schemas`.
 export {
+  logEntrySeverity,
   setLogSink,
   writeLogLine,
   type LogEntry,

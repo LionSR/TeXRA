@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 66
+Exports: 67
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -39,6 +39,7 @@ Exports: 66
 - `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, JsonFileFailed, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; set: (key: string, value: unknown) => Effect<void, JsonFileFailed, never>; snapshot: () => Record<string, unknown> }`
 - `listedEntryGone` — `const listedEntryGone: (error: PlatformError) => boolean`
 - `LogEntry` — `type LogEntry = Omit<ReturnType<typeof Logger.formatStructured.log>, 'level'> & { readonly level: Uppercase<LogLevel.Severity>; }; ≡ LogEntry`
+- `logEntrySeverity` — `function logEntrySeverity: (level: "DEBUG" | "ERROR" | "FATAL" | "INFO" | "TRACE" | "WARN") => Severity`
 - `LogSink` — `interface LogSink { write(entry: LogEntry): void; dispose?(): void; }`
 - `machineGit` — `const machineGit: (args: readonly string[], options?: undefined | { readonly cwd?: string | undefined; readonly env?: Readonly<Record<string, string>> | undefined; readonly input?: string | undefined; }) => Effect<{ code: ExitCode; stderr: string; stdout: string; }, PlatformError, ChildProcessSpawner>`
 - `meansAbsent` — `const meansAbsent: (error: unknown) => boolean`
