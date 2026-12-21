@@ -101,21 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-36. **"A plan route bills nothing" is decided twice.** `routeConfig` zeroes
-    a plan route's prices and tiers (`zeroCostAccessOverrides`,
-    `packages/llm/src/models/modelRoute.ts`), and `turnCost` returns 0 for
-    `billing.plan` before it reads any price
-    (`packages/llm/src/models/turnCost.ts`), which the harness passes as
-    `usageRoute !== 'api-key'`
-    (`packages/harness/src/agent/runtime/run/pricing.ts`). The flag exists
-    for one case the zeroed prices miss: an xAI receipt's own cost
-    (`costInUsdTicks`), which a Grok subscription's reply may carry.
-    Proposed: `turnCost` takes the binding's billing route and reads the
-    receipt's cost only on `'api-key'`, or the xAI usage decode drops the
-    receipt's cost on a plan route; either deletes the boolean. The flag is
-    public API of `@texra-ai/llm` (used by
-    `packages/harness/example/01-llm-turn.ts`), so its shape is a surface
-    decision.
 37. **A plan's quota platform is read beside the route's.** `planRegion`
     (`packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`) reads
     the provider's region toggle to pick the GLM quota host, and llm builds
