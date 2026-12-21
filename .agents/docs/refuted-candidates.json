@@ -9218,6 +9218,25 @@
           "signature": "export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* ( setupModels: SetupModels, ) {…});"
         }
       ]
+    },
+    {
+      "id": "RUN-awaited-wait-applies-its-own-limit",
+      "candidate": "`executeSubagentInBand` taking the call's `timeoutMs` and applying it, so `withinTime` and `AgentTimedOut` become file-local",
+      "why": "`AgentTimedOut` is already file-local. The two callers (`AgentTool.ts`, `SelfTool.ts`) each wrap one call in `withinTime`, and `failedResult`, which words the timeout, sits beside it in `agentChild.ts`; moving the limit into `childLaunch.ts` adds a parameter to the in-band wait and splits the error from the one function that reads it, deleting no decision. The timing concern the note raised is gone: `self()` builds its fork seed before the timed effect.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/agentChild.ts",
+          "symbol": "withinTime",
+          "signature": "export const withinTime = <E, R>( timeoutMs: number | null | undefined, work: Effect.Effect<ChildRunEnd, E, R>, ): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> => {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/childLaunch.ts",
+          "symbol": "executeSubagentInBand",
+          "signature": "export const executeSubagentInBand = ( call: RunToolCall, runId: RunId, config: AgentConfig, registration: ChildRegistration, notify: SubagentProgressNotify, ): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> => {…}"
+        }
+      ],
+      "reopenWhen": "A third in-band wait takes the call's time limit."
     }
   ]
 }

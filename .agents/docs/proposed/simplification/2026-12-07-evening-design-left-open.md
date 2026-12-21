@@ -27,17 +27,6 @@ belonged to another sweep that evening.
    full path lets `config edit` pass `'reject'` and deletes the function.
 ### Runs, child runs and programs
 
-12. **The awaited wait's time limit is applied by each caller.**
-    `withinTime`
-    (`packages/harness/src/agent/runtime/delegation/agentChild.ts`) wraps
-    the wait in `AgentTool.ts` and in
-    `packages/harness/src/tools/codemode/SelfTool.ts`, though the limit is
-    the wait's by its own comment. Proposed: the in-band waits take the
-    call's `timeoutMs` and apply it themselves, and `withinTime` and
-    `AgentTimedOut` become file-local. `self()` builds its fork seed
-    (`forkSeed`) inside the timed effect today, so moving the limit stops
-    counting that read against the call's `timeoutMs`: a small timing
-    change to decide.
 13. **An installed plugin's agent is found by reading every plugin's agent
     files.** `pluginAgent`
     (`packages/harness/src/agent/runtime/delegation/pluginAgents.ts`) reads
