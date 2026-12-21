@@ -15,6 +15,7 @@ import {
 import {
   decodeWireOrFail,
   parseInboundToolArguments,
+  rejectionUsage,
   sdkStream,
   unsupportedStreamEvent,
   wireFail as fail,
@@ -203,7 +204,9 @@ const TRANSIENT_FAILURE_CODES: ReadonlySet<string> = new Set([
   'vector_store_timeout',
 ] satisfies OpenAI.Responses.ResponseError['code'][]);
 
-function responseFailure(response: ResponseValue): ModelError {
+function responseFailure(
+  response: Pick<ResponseValue, 'status' | 'error' | 'usage'>,
+): ModelError {
   return new ModelError({
     kind: 'provider-rejection',
     message:
@@ -357,7 +360,14 @@ const RUNNING_SNAPSHOT_EVENTS = new Set<string>([
   'response.queued',
   'response.in_progress',
 ] satisfies StreamEventType[]);
-const isSnapshot = Schema.is(ResponseEventSchema);
+const isRejection = Schema.is(
+  Schema.Struct({
+    response: Schema.Struct({
+      error: ResponseEventSchema.fields.response.fields.error,
+      usage: Schema.optional(Schema.Unknown),
+    }),
+  }),
+);
 
 /** A running snapshot can recur on retrieval. Its interim output and
  * counts have no bearing on the identity of the work being observed. */
@@ -378,11 +388,18 @@ export const responseReceipt = Effect.fn('llm.responses.receipt')(function* (
   )
     return { id, running: true };
   if (TERMINAL_EVENTS.has(type) && type === `response.${status}`) {
-    // Only a decoded rejection may authorize a retry. Malformed results
-    // go through the terminal decoder, which reports the precise error.
+    // The rejection's code decides the retry, independently of any
+    // model, usage or output the provider included with it.
     const failure =
-      status === 'failed' && isSnapshot(raw)
-        ? responseFailure(raw.response)
+      status === 'failed' && isRejection(raw)
+        ? responseFailure({
+            status,
+            error: raw.response.error,
+            usage: yield* rejectionUsage(
+              ResponseEventSchema.fields.response.fields.usage,
+              raw.response.usage,
+            ),
+          })
         : undefined;
     return { id, running: false, failure };
   }
