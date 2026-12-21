@@ -1,14 +1,20 @@
 ---
 layout: home
-title: 'TeXRA: research with any model'
+title: 'TeXRA: open a new research direction with any model'
 titleTemplate: false
 ---
 
 <LandingHero />
 
 <section>
-  <h2>Any model</h2>
-  <p>Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax and Muse. Use an API key or a subscription you already have, and <a href="/guide/models">choose a model for each task</a>.</p>
+  <h2>From one problem to a direction</h2>
+  <ul class="work-list">
+    <li><strong>Work toward a goal</strong><span>Approve a plan, and the assistant <a href="/guide/agents#goals">works in rounds</a> until the goal is met, it needs you, or it reaches your <a href="/guide/agents#spending-limits">spending limit</a>.</span></li>
+    <li><strong>Check each claim</strong><span>When it says the goal is met, a second agent that did not do the work checks every requirement. What fails goes back for another round.</span></li>
+    <li><strong>Cover every case</strong><span>Scripts run agents in parallel over a list of problems, files or parameters, and collect the results as data.</span></li>
+    <li><strong>Keep the record</strong><span>Every task is saved. Resume it after a crash, or fork it to try another route.</span></li>
+    <li><strong>Any model</strong><span>Use an API key or a subscription you already have, and <a href="/guide/models">choose a model for each task</a>.</span></li>
+  </ul>
 </section>
 
 <section>
@@ -19,6 +25,11 @@ titleTemplate: false
     <li><a href="https://arxiv.org/abs/2510.20728">Co-Designing Quantum Codes</a><span>Transversal diagonal gates, found with multi-agent systems</span></li>
   </ul>
   <p><a href="/work-using-texra">See all papers and projects</a></p>
+</section>
+
+<section>
+  <h2>Build on the same runtime</h2>
+  <p><a href="/worldline">Worldline</a> is the library under TeXRA. Write long agent work as a program, record each step, and resume or fork it later.</p>
 </section>
 
 <style>

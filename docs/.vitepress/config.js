@@ -1,6 +1,6 @@
 // .vitepress/config.js
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { withMermaid } from 'vitepress-plugin-mermaid';
 import { srcExclude } from './publicDocs.js';
 
@@ -12,7 +12,8 @@ const apiSidebar = [
   {
     text: 'Guide',
     items: [
-      { text: 'Philosophy & Architecture', link: '/api/' },
+      { text: 'Worldline', link: '/worldline' },
+      { text: 'Architecture', link: '/api/' },
       { text: 'Durable Protocol', link: '/api/durable-protocol' },
       { text: 'Views & Transcripts', link: '/api/views-and-transcripts' },
       { text: 'Plugins & Codemode', link: '/api/plugins-and-codemode' },
@@ -53,42 +54,28 @@ const guideSidebar = [
   {
     text: 'Work',
     items: [
-      { text: 'Research tools', link: '/guide/research-tools' },
-      { text: 'Lean 4 proofs', link: '/guide/lean' },
-      { text: 'Polish a draft', link: '/guide/workflows/polish-a-draft' },
-      { text: 'LaTeX', link: '/guide/latex-tools' },
-      { text: 'Figures', link: '/guide/working-with-figures' },
-      { text: 'TikZ figures', link: '/guide/tikz-figures' },
-      { text: 'Overleaf', link: '/guide/working-with-overleaf' },
-    ],
-  },
-  {
-    text: 'Assistant',
-    items: [
-      { text: 'Assistant and programs', link: '/guide/programs' },
-      { text: 'Multi-agent workflows', link: '/guide/multi-agent-workflows' },
-      { text: 'Coding agents', link: '/guide/agent-integrations' },
+      { text: 'Research', link: '/guide/research-tools' },
+      { text: 'Lean 4', link: '/guide/lean' },
+      { text: 'Writing', link: '/guide/writing' },
+      { text: 'Agents', link: '/guide/agents' },
       { text: 'Customizing', link: '/guide/customizing' },
-      { text: 'Memory', link: '/guide/memory' },
     ],
   },
   {
     text: 'Apps',
     items: [
       { text: 'Desktop', link: '/guide/desktop' },
+      { text: 'VS Code', link: '/guide/vscode' },
       { text: 'Terminal', link: '/guide/texra-cli' },
-      { text: 'Tasks view', link: '/guide/progress-board' },
       { text: 'GitHub code review', link: '/guide/code-review' },
     ],
   },
   {
-    text: 'Reference',
+    text: 'Help',
     items: [
-      { text: 'Configuration', link: '/guide/configuration' },
-      { text: 'Files', link: '/guide/file-management' },
+      { text: 'Settings', link: '/guide/configuration' },
       { text: 'Troubleshooting', link: '/guide/troubleshooting' },
       { text: 'Open source', link: '/guide/open-source' },
-      { text: 'Citation', link: '/guide/acknowledgments' },
     ],
   },
 ];
@@ -97,18 +84,30 @@ const guideSidebar = [
 // to the old addresses, and GitHub Pages serves only files.
 const movedPages = {
   'guide/first-run': '/guide/quick-start',
-  'guide/best-practices': '/guide/workflows/polish-a-draft',
-  'guide/latex-diff': '/guide/latex-tools',
-  'guide/latex-compilation': '/guide/latex-tools',
-  'guide/agent-architecture': '/guide/programs',
+  'guide/best-practices': '/guide/writing',
+  'guide/workflows/polish-a-draft': '/guide/writing',
+  'guide/latex-tools': '/guide/writing',
+  'guide/latex-diff': '/guide/writing',
+  'guide/latex-compilation': '/guide/writing',
+  'guide/working-with-figures': '/guide/writing',
+  'guide/tikz-figures': '/guide/writing',
+  'guide/working-with-overleaf': '/guide/writing',
+  'guide/programs': '/guide/agents',
+  'guide/agent-architecture': '/guide/agents',
+  'guide/multi-agent-workflows': '/guide/agents',
+  'guide/agent-integrations': '/guide/agents',
   'guide/custom-agents': '/guide/customizing',
+  'guide/memory': '/guide/customizing',
+  'guide/progress-board': '/guide/vscode',
+  'guide/file-management': '/guide/configuration',
+  'guide/acknowledgments': '/guide/open-source',
 };
 
 const baseConfig = {
   title: 'TeXRA',
   base,
   description:
-    'An open-source workspace for theoretical research with any model, on the desktop, in your editor and in the terminal.',
+    'Open a new research direction with any model: an open-source workspace for theory, on the desktop, in your editor and in the terminal.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',
@@ -124,12 +123,13 @@ const baseConfig = {
         activeMatch: '/guide/(?!desktop)',
       },
       { text: 'Work', link: '/work-using-texra' },
-      { text: 'API', link: '/api/', activeMatch: '/api/' },
+      { text: 'SDK', link: '/worldline', activeMatch: '^/(worldline|api/)' },
       { text: 'Changelog', link: '/changelog', activeMatch: '/changelog' },
     ],
     sidebar: {
       '/guide/': guideSidebar,
       '/work-using-texra': guideSidebar,
+      '/worldline': apiSidebar,
       '/api/': apiSidebar,
     },
     socialLinks: [{ icon: 'github', link: 'https://github.com/LionSR/TeXRA' }],
@@ -171,8 +171,10 @@ const baseConfig = {
   srcExclude,
   buildEnd: async ({ outDir }) => {
     for (const [from, to] of Object.entries(movedPages)) {
+      const file = join(outDir, `${from}.html`);
+      await mkdir(dirname(file), { recursive: true });
       await writeFile(
-        join(outDir, `${from}.html`),
+        file,
         `<!doctype html><title>TeXRA</title><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${to}"><a href="${to}">This page has moved.</a>`,
       );
     }

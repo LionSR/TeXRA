@@ -14,7 +14,7 @@
   },
   "author": "TeXRA Team",
   "license": "Apache-2.0",
-  "description": "Documentation for TeXRA: research with any model",
+  "description": "Documentation for TeXRA: open a new research direction with any model",
   "devDependencies": {
     "@awesome.me/webawesome": "^3.11.0",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",

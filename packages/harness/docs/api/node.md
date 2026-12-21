@@ -5,7 +5,7 @@
 Node.js platform implementation and host building blocks for
 `@texra-ai/worldline`.
 
-> **Guide:** Read [Philosophy & Architecture](/api/) for a minimal Node.js
+> **Guide:** Read [Worldline](/worldline) for a minimal Node.js
 > embedding example using `nodePlatform` and `Sessions.layer`.
 
 ### Key exports by role

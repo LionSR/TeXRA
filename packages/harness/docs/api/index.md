@@ -4,7 +4,7 @@
 
 `@texra-ai/worldline`: run an agent from a Node program, stated in Effect.
 
-> **Guide:** Read [Philosophy & Architecture](/api/) and
+> **Guide:** Read [Architecture](/api/) and
 > [Durable Protocol & Recovery](/api/durable-protocol) for how the runtime
 > works and how to embed it.
 

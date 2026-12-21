@@ -46,10 +46,6 @@ and write:
 Polish draft.tex: tighten the prose. Preserve all math and citations.
 ```
 
-<QuickStartHero />
-
-<p class="hero-caption">New task in VS Code: one instruction, one model, Start task.</p>
-
 In a terminal, run `texra chat` for a conversation, or a single task:
 
 ```bash
@@ -72,7 +68,7 @@ or a terminal.
 
 ## Next steps
 
-- [Research tools](./research-tools.md): literature, Wolfram and Zotero
-- [Lean 4 proofs](./lean.md)
-- [Polish a draft](./workflows/polish-a-draft.md): getting a careful edit
-- [Customizing TeXRA](./customizing.md): rules for your project
+- [Agents](./agents.md): set a goal, or split work across many agents
+- [Research](./research-tools.md) and [Lean 4](./lean.md)
+- [Writing](./writing.md)
+- [Customizing](./customizing.md): rules for your project

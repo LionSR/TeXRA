@@ -1,8 +1,9 @@
 # TeXRA
 
-TeXRA is an open-source workspace for theoretical research, on the desktop, in
-VS Code and in the terminal. Describe a problem in plain words and pick the
-model you prefer. TeXRA gives it your files, Wolfram, Lean 4 and LaTeX.
+A strong model can now solve a problem if you give it two hours. TeXRA is an
+open-source workspace for working through a whole direction, with less slop: set a goal,
+let agents work in parallel, check what they claim, and keep the record. It works
+with any model.
 
 <TaskHero />
 
@@ -20,16 +21,15 @@ follow it from another.
 
 ## What to ask for
 
-| Task                                | Guide                                                      |
-| ----------------------------------- | ---------------------------------------------------------- |
-| Check a derivation or a calculation | [Research tools](./research-tools.md)                      |
-| Prove or formalize in Lean 4        | [Lean 4 proofs](./lean.md)                                 |
-| Search the literature               | [Research tools](./research-tools.md)                      |
-| Mark what a referee would question  | [Programs](./programs.md#annotate)                         |
-| Revise a draft and see the changes  | [Polish a draft](./workflows/polish-a-draft.md)            |
-| Draw a figure                       | [TikZ figures](./tikz-figures.md)                          |
-| Split a large job across agents     | [Multi-agent workflows](./multi-agent-workflows.md)        |
-| Keep several projects moving        | [Bot in the desktop app](./desktop.md#layout-and-projects) |
+| Task                                      | Guide                                      |
+| ----------------------------------------- | ------------------------------------------ |
+| Work toward a goal until it is met        | [Agents](./agents.md)                      |
+| Try many problems or cases in parallel    | [Agents](./agents.md)                      |
+| Check a derivation, search the literature | [Research](./research-tools.md)            |
+| Prove or formalize a statement            | [Lean 4](./lean.md)                        |
+| Revise a draft, draw a figure             | [Writing](./writing.md)                    |
+| Keep several projects moving              | [Bot in the desktop app](./desktop.md#bot) |
+| Build your own app on the same runtime    | [Worldline](/worldline)                    |
 
 ## Privacy and data handling
 

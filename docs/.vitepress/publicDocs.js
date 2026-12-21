@@ -18,6 +18,7 @@
 // as unclassified in a checkout where the build has run.
 export const publicRootDocs = [
   'index.md',
+  'worldline.md',
   'providers.md',
   'work-using-texra.md',
   'changelog.md',

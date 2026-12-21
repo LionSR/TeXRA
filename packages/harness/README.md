@@ -2,7 +2,7 @@
 
 # Worldline
 
-Worldline is an embeddable agent runtime built on Effect 4 and SQLite. Write multi-agent workflows in JavaScript, resume a run, or fork it at an earlier turn to try a different approach.
+One prompt can now keep a model working for hours. Worldline is for building on that: write the work as a program, record each step in SQLite, and resume or fork it later, with any model.
 
 [![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=%40texra-ai%2Fworldline&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
 [![Effect](https://img.shields.io/badge/Effect-%5E4.2.1-270939?style=flat)](https://effect.website)

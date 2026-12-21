@@ -8,7 +8,7 @@
 
 # TeXRA
 
-**Research with any model.**<br />
+**Open a new research direction with any model.**<br />
 An open-source workspace for theory, on the desktop, in VS Code, and in the terminal.
 
 [![Desktop](https://img.shields.io/badge/Desktop-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true)
@@ -28,19 +28,22 @@ An open-source workspace for theory, on the desktop, in VS Code, and in the term
 
 ---
 
-Bring a problem and the model you prefer. TeXRA gives it your files, Wolfram and
-Python, a live Lean 4 server, Zotero and LaTeX.
+A strong model can now solve a problem if you give it two hours. TeXRA is for working through a whole direction, with less slop.
 
-- **Any model.** Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax
-  and Muse, with an API key or a subscription you already have. Choose
-  one for each task, or for each helper agent.
-- **One assistant.** Say what you want in plain words. It works in your files,
-  shows each edit as a diff, and splits large jobs across helper agents.
-- **Long work.** Tasks survive a crash and can be forked at any turn. On macOS
-  and Linux they keep running after you close the window.
-- **Your setup.** Add rules in `AGENTS.md`, notes, skills, plugins and MCP
-  servers. There is no TeXRA account, and model requests go straight from your
-  machine to the provider.
+- **Work toward a goal.** The assistant plans, then works in rounds until the goal
+  is met, it needs you, or it reaches your spending limit.
+- **Check each claim.** When it says the goal is met, a second agent that did
+  not do the work checks every requirement. What fails goes back for another round.
+- **Cover every case.** Scripts run agents in parallel over a list of problems,
+  files or parameters, and collect the results as data.
+- **Keep the record.** Every task is saved. Resume it after a crash, or fork it to
+  try another route.
+- **Any model.** Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax and
+  Muse, with an API key or a subscription you already have.
+
+It works in your own files, with Wolfram, Python, a live Lean 4 server, Zotero and
+LaTeX. There is no TeXRA account, and model requests go straight from your machine
+to the provider.
 
 ## Install
 
@@ -107,8 +110,8 @@ More at [texra.ai/work-using-texra](https://texra.ai/work-using-texra).
 
 ## Build on TeXRA's runtime
 
-TeXRA's core ships as two standalone Effect 4 libraries you can embed in your
-own apps, CLIs, and editors:
+TeXRA's core ships as two TypeScript libraries, written in Effect 4, that you can
+use in your own app. Start at [texra.ai/worldline](https://texra.ai/worldline).
 
 - **[Worldline (`@texra-ai/worldline`)](packages/harness/README.md):** Durable,
   forkable agent runtime in Effect backed by SQLite, with crash-tested recovery,

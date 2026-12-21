@@ -47,10 +47,10 @@ async function copyCli() {
 
 <template>
   <div class="lh">
-    <h1 class="lh-headline">Research with any model.</h1>
+    <h1 class="lh-headline">Open a new research direction with any model.</h1>
     <p class="lh-tagline">
-      TeXRA is an open-source workspace for theory. Bring a problem and the
-      model you prefer.
+      A strong model can now solve a problem if you give it two hours. TeXRA is
+      for working through a whole direction, with less slop.
     </p>
 
     <div class="lh-actions" @keydown.esc="installOpen = false">
@@ -102,7 +102,12 @@ async function copyCli() {
     </div>
 
     <p class="lh-download-meta">
-      v{{ DESKTOP_RELEASE.version }} · {{ DESKTOP_RELEASE.macDmg.note }} ·
+      {{
+        DESKTOP_RELEASE.version === 'latest'
+          ? 'Latest version'
+          : `v${DESKTOP_RELEASE.version}`
+      }}
+      · {{ DESKTOP_RELEASE.macDmg.note }} ·
       <a :href="withBase('/guide/desktop')">Linux and other downloads</a>
     </p>
 

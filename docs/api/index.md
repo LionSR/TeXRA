@@ -1,4 +1,6 @@
-# Philosophy & Architecture
+# Architecture
+
+To install Worldline and run a first agent, start with [Worldline](/worldline).
 
 [`@texra-ai/worldline`](./harness/) and [`@texra-ai/llm`](./llm/) are TeXRA's runtime packages, written in [Effect](https://effect.website). The VS Code extension, desktop app, and CLI are hosts over these two packages.
 
@@ -68,82 +70,3 @@ Exports are split by runtime environment so browser and webview bundles never pu
 | [`@texra-ai/worldline/host`](./harness/host)             | Node.js      | `processLayer`, program launches, skills, installed plugins, and model options for full application hosts (no stability guarantee)                 | [Reference](./harness/host)                                                        |
 | [`@texra-ai/llm`](./llm/)                                | Browser-safe | `Model` (`prepareTurn`, `streamTurn`), `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `turnCost`                                | [Model Layer](./model-layer) · [Reference](./llm/)                                 |
 | [`@texra-ai/llm/node`](./llm/node)                       | Node.js      | `bindModel(spec)` and subscription OAuth flows (`codex`, `xai`)                                                                                    | [Model Layer](./model-layer) · [Reference](./llm/node)                             |
-
-## Install and minimal example
-
-Requires Node.js `>=22.22.2` (in 22.x) or `>=24.15.0`, ESM only. `effect`, `@effect/platform-node` and `@effect/sql-sqlite-node` (all `^4.2.1`), and `@texra-ai/llm`, are peer dependencies, so the process shares one copy of `effect` and `@texra-ai/llm`:
-
-```bash
-npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effect/sql-sqlite-node
-```
-
-```ts
-import { Effect, Stream } from 'effect';
-import { responseText, Sessions } from '@texra-ai/worldline';
-import { nodePlatform } from '@texra-ai/worldline/node';
-import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-
-const platform = nodePlatform({
-  storageDir: './.agent-storage',
-  workspaceDir: process.cwd(),
-});
-
-const program = Effect.gen(function* () {
-  const sessions = yield* Sessions;
-  const session = yield* sessions.open(platform.roots, { persistent: true });
-
-  // Each run specifies its own system prompt, tools, and initial model
-  // directly without external agent definition files.
-  const run = yield* session.start({
-    label: 'summary_editor',
-    system: 'Tighten technical notes while preserving every claim.',
-    tools: ['read_file', 'grep'],
-    approval: 'ask',
-    instruction: 'Summarize the findings in notes.md.',
-    model: 'anthropic/claude-sonnet-5-5',
-  });
-
-  yield* Stream.runForEach(run.events.pipe(responseText), (text) =>
-    Effect.sync(() => process.stdout.write(text)),
-  );
-
-  return yield* run.result;
-}).pipe(
-  Effect.scoped,
-  Effect.provide(
-    Sessions.layer({
-      platform,
-      plugins: harnessBuiltins,
-      client: { name: 'Example App', id: 'example-app' },
-    }),
-  ),
-);
-
-const end = await Effect.runPromise(program);
-console.log(end.outcome, end.output.response);
-```
-
-## Runnable examples (`packages/harness/example/`)
-
-The repository includes fourteen self-contained programs in [`packages/harness/example/`](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) that pack `@texra-ai/llm` and `@texra-ai/worldline` into tarballs, install them into a fresh temporary directory with `npm install`, type-check them with `skipLibCheck: false`, and execute them without an API key:
-
-```bash
-corepack pnpm --filter @texra-ai/worldline run example:packed
-```
-
-| Example                                                                                                                                 | What it exercises                                                                                                                                                                                                                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`01-llm-turn.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/01-llm-turn.ts)                                   | `@texra-ai/llm` standalone: `selectModel`, `decideModelRoute`, `bindModel`, `prepareTurn`, `streamTurn`, and `ModelError`.                                                                                                                                  |
-| [`02-session-and-events.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/02-session-and-events.ts)               | `Sessions.layer`, `sessions.open`, an inline start request validated against `StartRequestSchema`, a `LaunchRefused` rejection, `run.events` with `responseText`, and `run.result`.                                                                         |
-| [`03-custom-tools-and-plugins.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/03-custom-tools-and-plugins.ts)   | `defineTool`, `nullishWithDefault`, `executed`, `definePlugin`, and a multi-turn tool call loop.                                                                                                                                                            |
-| [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts)       | `requiresApproval: true`, `session.attach({ approve })`, interactive `waiting` state, `followUp.send`, and `run.stop`.                                                                                                                                      |
-| [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)     | Persistent SQLite store (`{ persistent: true }`), `run.fork`, resuming a forked conversation via `followUp.send`, `listRuns()`, and `records.readConversation(runId)`.                                                                                      |
-| [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)           | `session.view.subscribe`, `sessionActivity`, `acceptsFollowUp`, `TranscriptRow`, `ToolRowModel` sections, and `elideText`.                                                                                                                                  |
-| [`07-programmed-path.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/07-programmed-path.ts)                     | An inline run started twice (recording its system prompt and tools in config), a plugin tool with a script module (`scriptModules`), a `script` calling `self()` twice with a JSON Schema, and SQL queries over its own calls via `executions`.             |
-| [`08-crash-and-resume.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/08-crash-and-resume.ts)                   | Crash recovery: a child process killed with SIGKILL mid-script (observed through `session.view.eventBatches`), followed by `session.resume` continuing the script without re-running the completed child.                                                   |
-| [`09-goal-strategies.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/09-goal-strategies.ts)                     | A plan run as a goal on the default strategy (`builtIn:goal`) and on a plugin's script module selected by `goal.strategy`, a judge that verifies a round's `done` verdict, and a script that imports `judge`, with `GoalResultSchema`.                      |
-| [`10-external-plugin.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/10-external-plugin.ts)                     | A native plugin from its own package: a tool, a fact kind, a script module, and a program over it; reopening without the plugin marks the fact as `unavailable` and rejects `session.resume` with `pluginUnavailable`.                                      |
-| [`11-resume-ownership.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/11-resume-ownership.ts)                   | Resumed-run ownership: concurrent wake and `session.resume` calls activate a run once, disconnecting a caller or reader does not stop it (`session.held`), and closing the session releases ownership without terminating the run.                          |
-| [`12-controls-on-a-resumed-run.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/12-controls-on-a-resumed-run.ts) | `run.model` and `run.compact` on a resumed run: handled while the run is active, with the next turn sent to the new model.                                                                                                                                  |
-| [`13-failed-turn.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/13-failed-turn.ts)                             | Provider-rejected turns: the failed turn's input messages are sent once on the next turn, and a single-shot run finishes with `run.result` returning `outcome: 'failed'` and a classified `error`.                                                          |
-| [`14-context-edit.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/14-context-edit.ts)                           | Self-editing context: a script inspects the run's context (`tools.context({})`) and replaces a long tool result with a summary note; the next request receives the note, the transcript retains the original result, and resuming reproduces the same view. |

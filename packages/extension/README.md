@@ -4,7 +4,7 @@
 
 # TeXRA
 
-**Research with any model.**<br />
+**Open a new research direction with any model.**<br />
 An open-source workspace for theory, in VS Code, Cursor, Windsurf, and Antigravity.
 
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-latest-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -19,7 +19,9 @@ An open-source workspace for theory, in VS Code, Cursor, Windsurf, and Antigravi
 
 ---
 
-Bring a problem and the model you prefer. TeXRA gives it your files, Wolfram and
+A strong model can now solve a problem if you give it two hours. TeXRA is for working through a whole direction, with less slop.
+
+TeXRA gives the model you choose your files, Wolfram and
 Python, a live Lean 4 server, Zotero and LaTeX, and shows each edit as a diff.
 
 Use an API key or a subscription you already have, and choose a model
