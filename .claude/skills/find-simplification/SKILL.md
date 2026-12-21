@@ -1,118 +1,43 @@
 ---
 name: find-simplification
-description: 'Use when working in the TeXRA repo to find non-obvious simplification candidates, implement the ones that fit a reviewable diff and record the rest as dated proposals or tech-debt issues; especially for dead exports, duplicated lifecycle machinery, expired compatibility readers, speculative generality, over-built seams, added-then-removed features, or hand-rolled code that a Node builtin or an existing dependency already covers.'
+description: Find and make non-obvious simplifications in the TeXRA repo, with evidence for each. Use for dead exports, duplicated lifecycle machinery, compatibility readers, speculative generality, layers that only forward, or hand-written code that Effect, SQLite, Node or an existing dependency already covers.
 ---
 
-# Finding TeXRA Simplifications
+# Finding TeXRA simplifications
 
-This skill turns a broad "find things to simplify" request into evidence-backed changes and proposals that remove or collapse existing surface area. It is guidance, not a checklist: follow the code, keep judgment active, and prefer a few well-proven candidates over a pile of thin guesses.
+What to aim for is in `AGENTS.md` ("Design guardrails", "Compatibility and format retirement", "Testing discipline") and in §13 to §15 of the [review checklist](../code-review/references/review-checklist.md). This skill is how to find candidates and prove them. A few proven ones beat many guesses.
 
-## Start With Repo Context
+## Before proposing
 
-- Read `AGENTS.md` — especially "Design guardrails" (with its "Flattening abstraction layers" and "Discouraged factory patterns" rules), "Compatibility and format retirement", and "Testing discipline". These are the standing rules a simplification proposal is judged against.
-- Read the review-checklist sections that encode past over-corrections: [§13 abstraction-cost guardrails](../code-review/references/review-checklist.md) and §14 fewer-elements rulings (R1, R5–R8). A proposal that would net-add elements needs its justification built in from the start.
-- Skim `docs/architecture/` before judging anything under `packages/harness/src/agent/`, `packages/harness/src/platform/`, or the run loop; simplifications that fight the host/agnostic split or the event-ownership model need extra evidence. `.agents/docs/implemented/` records settled design decisions — check them before proposing to collapse a seam. Notes under `proposed/` are not current justification.
-- Search `is:issue label:tech-debt` (open and closed) and the relevant per-proposal `Tracking:` issues before writing anything new — a recently rejected or already-filed candidate is a duplicate, not a find.
+- `.agents/docs/refuted-candidates.json` lists refactors already refused, and `.agents/docs/implemented/` holds the decided designs. Beat the recorded reason or drop the idea. Notes under `proposed/` are not decisions.
+- Open PRs may already make the change.
+- Leave these boundaries alone unless the evidence beats their reason: the harness SDK surface, the one run loop over the run history, the three hosts and their composition roots, and the two browser-safe entries.
 
-## Settled Surfaces — Do Not Propose Collapsing
+## Where to look
 
-Treat these as intentional by default; removing an unused method _inside_ one can still be valid, but collapsing the seam itself must beat the recorded rationale:
+Start with the largest production files, not with unused-export lists: most of the cost is duplicated lifecycle and defensive code. Go past the first good find.
 
-- The frozen harness SDK surface (`@texra-ai/worldline`, `packages/harness/`). There is no `@texra/core` workspace package; do not propose recreating it.
-- The one run program (`packages/harness/src/agent/runtime/loop/runLoop.ts`; a document task is a run of it opened on one of the programs in `packages/texra/src/tools/theory/programs.ts`) over the run history. There is deliberately no flow engine, cursor, or services bag — do not propose reintroducing one, and do not propose a second writer of the run history.
-- The three hosts (extension, desktop, CLI), the trace viewer, and each host's composition root over `processLayer()`.
-- The two browser entries (`@texra-ai/worldline/schemas`, `@texra-ai/worldline/transcript`), whose closure the browser build proves; the webview frontends import no `@utils/*`. Adding Node built-ins to that closure is a regression.
+- **One fact, two owners.** The same value derived again at several call sites, or several flags, promises and disposers that all say whether one thing is alive.
+- **Checks on trusted data.** For each copy, freeze, validator or fallback, name where the value came from. Between typed code in one process it is a candidate; at user input, files, databases and the network it stays.
+- **A rule decided once per host** that the app or harness could own.
+- **Something with one user:** a registry with one entry, a factory called once, an option nobody sets, a test-only export.
 
-## What Counts As A Strong Candidate
+With subagents, give each a cross-cutting question or a domain, and ask for evidence. Divide work by whole edit, not by file: an edit that spans two agents' files lands half done.
 
-A strong simplification removes, folds, or demotes something real and has clear evidence that the current design costs more than it buys:
+## Prove it
 
-- An exported symbol, command, config key, event, manager method, or packaged resource has no production consumer.
-- Tests or docs are the only consumers, and the behavior they pin is not load-bearing. Per "Testing discipline", tests pinning retired behavior get deleted with the behavior, not rewritten around the new implementation.
-- Compatibility machinery for earlier internal formats: readers, aliases, migrations, or dual-format unions. Under 1.0, "Compatibility and format retirement" makes these deletable by policy, with no window; only external export formats and wire protocols are exempt.
-- Two representations mirror the same fact — e.g. a fact derivable upstream that is instead re-derived by a `resolve*`/`derive*`/`infer*` helper at multiple call sites (checklist §15 has the rule).
-- Speculative product generality with no product owner: multi-workspace abstraction used by one workspace, configurable registries with one registration, staged-migration scaffolding whose tail never closed.
-- A wrapper, facade, or factory that only relocates complexity: single-caller extractions, trivial identity factories, two-layer factories called once, convenience barrels with no documented public surface.
-- Hand-rolled code reimplementing a Node builtin at the repo's engine floor (ES2022 target, ES2024 library; see "Code style" in `AGENTS.md`) or an _existing_ root dependency — hand-rolled serialized async work that Effect concurrency or `withPerKeyLane` already covers is the canonical case (`chain = chain.then(...)` chains and new `p-queue` use are banned).
-- The simplified behavior may differ slightly, but the new behavior is still reasonable and easier to explain.
+Count the consumers of every symbol, by name and as a string: command ids, setting keys, event names, wire strings and mock paths do not show up as imports.
 
-Thin candidates are not enough: deleting one typo, an unused-export tool's raw output, reformatting, or "this looks complex" without call-site proof.
+- Production: `packages/*/src`, `packages/extension/resources/`, `supabase/functions/`, `package.json` contributions, and the scripts that CI and releases run.
+- Not production: tests, docs, comments.
 
-## Survey Broadly
+Read both bodies in full before merging two functions that look alike. Drop a candidate when a production caller needs it, when removing it is a product decision, when the code only moves, or when equal behavior is a guess. Verify against a fixed commit in your own worktree: other sessions move the main checkout.
 
-Use parallel subagents when the user asks for breadth or many candidates. Give each agent a domain and require evidence, not guesses. Useful domains for this repo:
+## Make it or record it
 
-- Agent runtime: the run loop, the model-call retry loop (`ModelInvoker.invoke` in `packages/harness/src/agent/runtime/ModelInvoker.ts`), session resume paths, `packages/harness/src/agent/runtime/`.
-- Model protocol and binding: `packages/llm/src/`, `packages/harness/src/agent/runtime/modelAccess/`.
-- Tools: `packages/harness/src/tools/`, delegation, tool schema defaults.
-- Platform and hosts: port interfaces versus their actual consumers, `packages/texra/src/hosts/`, per-host wiring in `packages/*/`.
-- Webviews and renderers: the progress view (`packages/texra/src/ui/progress/`), the extension's `settingsView` tree and the desktop renderer — duplicated logic across them is a recurring find; the shared kit is `packages/texra/src/ui/`.
-- Storage and compatibility: `packages/harness/src/common/storage/`, persisted-state schemas, format readers with introduction dates.
-- Packages, scripts, resources: `packages/extension/resources/`, `scripts/`, `supabase/functions/` — splits and inventories that outlived their consumer.
+Make a proven change that fits a reviewable diff, and delete the old path, its tests, fixtures, comments and docs in the same PR. Batch small related ones. Record the rest, and only when it needs a decision or is too large:
 
-If subagents are unavailable, simulate the same breadth yourself. Do not let the first good candidate stop the survey. Start with the largest production-code deltas; an audit that stops after obvious unused symbols misses the files where duplicated lifecycle or defensive machinery carries most of the cost.
+- a design change as a dated note in `.agents/docs/proposed/simplification/`;
+- a bounded deletion as a `tech-debt` issue with `path:line` evidence and consumer counts, after searching the open and closed ones.
 
-## Audit Trust And Lifecycle Boundaries
-
-For every defensive copy, freeze, validator, and callback capture, name where the value came from and who owns it next. "Trust your inputs" is repo policy: transform or validate only at true boundaries (user input, external APIs, persisted files, wire decoders). Same-process typed handoffs that deep-clone or re-validate are candidates; tests built around hostile getters or mutation after a same-process handoff are evidence of a speculative contract, not automatic justification for keeping it.
-
-For complex asynchronous code, map each sentinel, readiness promise, cancellation path, disposer, and state flag to a distinct owner. When several mechanisms mirror the same liveness or settlement fact, propose one owner. Preserve machinery that protects first-terminal-outcome arbitration, process/worker ownership, or dispose-to-quiescence — and check any catch/fallback you touch against checklist §15's taxonomy before calling it removable; masking sites (M1–M6) are defects to fix, not elegance to delete.
-
-## Hand-Rolled Code Versus A Dependency
-
-This repo's default runs the other way from most: "Design guardrails" prefers what Effect, SQLite and Node already provide over new libraries, and a new dependency is never added silently. So the swap question is usually: does a **Node builtin at the ES2022 engine floor** or a **dependency the repo already has** cover this? Effect concurrency primitives replacing hand-rolled promise chains is the standing example. Prefer `.toSorted()`, `.at()`, `Object.hasOwn()`, `node:timers/promises`, and friends over local helpers.
-
-A genuinely _new_ dependency can still be the right answer, but the proposal must name the exact surface the package covers, check maintenance/adoption/transitive footprint honestly, and weigh net deletion (implementation plus dedicated tests plus docs, minus remaining glue). For webview-reachable code, a dependency that pulls Node built-ins into the browser-safe set is disqualified outright. A wrapper that relocates the same complexity is not a win.
-
-## Prove Or Reject Each Candidate
-
-For every symbol or behavior, classify consumers before writing:
-
-- Production corpus: `packages/*/src`, `packages/extension/resources/`, `supabase/functions/`, and loader/config paths (`package.json` contributions, settings schema, command registration).
-- Non-production corpus: `src/test-kernel/`, docs, snapshots, comments.
-- Ambiguous corpus: `scripts/` and `docs/scripts/` — some are release/CI tooling that counts as production. Inspect usage before classifying.
-
-Use `rg` first: the exact symbol, `.name(` and `name(`, command IDs and config keys as string literals, event names, and any wire strings. VS Code commands are wired through `packages/extension/package.json` contributions and `packages/extension/src/commands.ts`; settings keys are declared by owner (`packages/harness/src/shared/state/stateSettings.ts`, `packages/texra/src/shared/settings/texraSettings.ts`, or a plugin's `settings`) and consumed by the native settings view. Grep those boundaries as well as imports.
-
-Reject or downgrade a candidate when:
-
-- A production caller exists and the simplification would be a feature decision rather than a cleanup.
-- The design is explicitly justified by a dated note in `.agents/docs/implemented/` or a hard-won rule in `AGENTS.md`/the review checklist, and the new evidence does not beat that reason. Proposed notes are not current authority.
-- The removal would force unrelated churn without actually reducing the public API or required behavior (churn-class ban, checklist §14 R5).
-- The idea is correct but tiny — batch it with related finds in one proposal or issue instead of standing alone.
-
-## Implement Or Record The Candidate
-
-A candidate that is proven and fits a reviewable diff is implemented, not written up: in a scheduled audit, as one commit per candidate in the run's PR, sized and batched as `AGENTS.md` "Scheduled audits" says; otherwise as its own PR when the user asked for changes. Record a candidate only when it is too large for the run, needs a design decision first, or the user asked for a survey alone; in a scheduled audit the note goes in the run's PR beside the implemented work.
-
-This repo has no inline-TODO convention; recorded findings go to one of two places:
-
-- **A dated proposal** under `.agents/docs/proposed/simplification/`, named yyyy-mm-dd-topic.md, for a design-level simplification (collapsing a seam, retiring a format, replacing machinery). Follow the existing proposals' style: problem with consumer evidence, exact proposal, what we give up, acceptance criteria, risks.
-- **A GitHub issue** labeled `tech-debt` for a bounded deletion, in the style of #8746: title, evidence with `path:line` citations and grepped consumer counts, estimated net LoC and element delta, risk level. Dedupe against existing `label:tech-debt` issues (open _and_ closed) first; consolidate into the existing issue that owns the topic rather than filing a duplicate.
-
-Be concrete enough that an implementing PR can follow the trail. Avoid vague "simplify this package" write-ups. One proposal or issue per durable candidate; do not pad the count with thin finds.
-
-## When Folding Another PR Or Branch
-
-Diff the sibling branch against `origin/main`, not against the current PR branch, so you see its independent contribution. For each item:
-
-- Port non-overlapping proposals or issues that meet the quality bar.
-- Consolidate overlapping material into the existing proposal or issue that owns the topic.
-- Do not port duplicate or lower-confidence candidates just to preserve the count.
-- Update the PR body so reviewers see the true candidate count and scope.
-- Close the duplicate PR only when the user asked you to, or when you clearly own that housekeeping.
-
-## Validation And PR Hygiene
-
-For docs-only proposal work, run `npm run format`, `npm run gate:docs`, and `git diff --check`. For code-touching implementation, run the checks AGENTS.md requires before committing: `npm run format`, `npm run typecheck`, `npm run lint`, and `npm test`; a scheduled audit runs `npm run gate` and `npm run test:changed` instead, as "Scheduled audits" says.
-
-A PR implementing a simplification is usually titled `refactor:` / `simplify:` / `consolidate:` / `dedupe:` — which activates the letter-level template requirements (checklist §14): the body must carry `## Net elements (R6)` (files, `^[+-]export` symbols, class/interface/enum declarations, net LoC from `git diff --stat origin/main`) and `## Consumer counts (R8)` (grepped subscriber/caller counts for every deleted emit path or public symbol). Build implies delete in the same PR; a net-positive-LOC "reduction" needs its stated reason. Use Conventional Commits.
-
-When opening or updating the survey PR or reporting back, summarize:
-
-- How many candidates were filed as proposals, filed as issues, consolidated into existing records, or rejected with evidence.
-- The main areas surveyed.
-- What was intentionally excluded (settled surfaces, entries in `.agents/docs/refuted-candidates.json`).
-- Which checks passed.
-
-Use a draft PR while the survey is still expanding; mark ready only when the candidate set and validation are settled.
+Report what was removed, what was refused and why, and what was not looked at.

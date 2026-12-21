@@ -28,3 +28,18 @@ SQL containing real personal or production data must first be transferred to
 the approved access-controlled backup, verified there, and then excluded from
 the public release. Reusable schema and migration logic can be evaluated
 separately from data-bearing SQL.
+
+## Deploying the Edge Functions
+
+- Merging does not deploy. Every function bundles what it imports from
+  `_shared/`, so a change there leaves each function that imports it out of date
+  until it is deployed again. Compare the deployed dates
+  (`supabase functions list`) with the git history before relying on one.
+- Deploy with `--no-verify-jwt`: each function checks its own caller. Without the
+  flag the gateway rejects requests the function would accept, sign-in included.
+- A function deploy does not run migrations. Apply the migration for a new table
+  or RPC first.
+- `npm run typecheck` does not cover this folder. Run `deno check index.ts` in the
+  function's directory.
+- A rule about who may sign up goes in `before-user-created` and
+  `_shared/emailPolicy.ts`, which run for every sign-in provider.

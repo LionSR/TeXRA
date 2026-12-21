@@ -62,11 +62,22 @@ The pre-commit hook runs oxfmt on the staged paths; when it rewrites a file
 the commit stops, and you stage the output and commit again. CI runs
 `npm run format:check`.
 
+In a git worktree, run `corepack pnpm install` once, and again after a merge that
+changes the lockfile. Run the tools from inside it: oxfmt ignores `.claude/`, so
+formatting a worktree under it from the main checkout checks nothing and
+reports success. Stage explicit paths; other sessions may share the tree.
+
 Commits use [Conventional Commits](https://www.conventionalcommits.org)
 (`fix:`, `feat:`, `docs:`), a present-tense summary under 72 characters. Changes
 land on `main` through one PR per change; a `refactor:` / `simplify:` /
 `consolidate` / `dedupe` / `extract` PR fills the `## Net elements (R6)` and
 `## Consumer counts (R8)` sections of `.github/PULL_REQUEST_TEMPLATE.md`.
+
+Before merging, read every reviewer's inline comments, not only the summaries,
+and fix or answer each one; a new push does not start another TeXRA review, the
+`re-review` label does. Never dismiss or change someone else's review verdict.
+Merge a stack from the bottom without deleting the base branch, which closes the
+PR above it, and retarget the next one to `main`.
 
 ## TeXRA 1.0 direction
 
@@ -285,6 +296,17 @@ in `node_modules/effect` instead of guessing a pattern.
 - **A service with a sensible default is a `Context.Reference`**, never a
   hand-provided null (`LaunchKeys`, `ChildRunBudget`, `CommandDirs`).
   A service every caller must provide stays a `Context.Service` (`RunCall`).
+- **An Effect that is never run fails silently.** `await effect`, and an Effect
+  returned into a `() => void` slot, compile and do nothing. A fiber started
+  with `runFork` that fails or dies prints nothing, so handle its whole error
+  type: `Effect.catch((error: OneError) => …)` stops compiling when the channel
+  gains an error, `catchTag` does not.
+- **Four behaviors that surprise.** The cleanup `Effect.callback` returns runs
+  only on interruption, not after a normal resume. `Effect.cachedWithTTL` also
+  caches a failure. The acquire step of `acquireUseRelease` is uninterruptible,
+  so a timeout outside it does not stop it. `restore(Effect.void)` inside
+  `uninterruptibleMask` is the point where a pending cancel takes effect, not
+  dead code.
 - **Serialize async work through Effect** (concurrency primitives, or
   `withPerKeyLane` in `packages/harness/src/utils/core/perKeyQueue.ts` for one
   at a time per key), never a hand-written promise chain. Release resources on
@@ -439,6 +461,8 @@ Decode with `{ errors: 'all' }`. Union branches and defaults:
   renderers); fix the data upstream. One home per user action: secondary
   surfaces show read-only status, not a second control (exceptions: a global
   default versus a per-item override, or one command plus one UI button).
+  Use semantic HTML (`h2`, `label`, `button`); add no `aria-*` attributes or
+  screen-reader-only markup.
 
 ### Plain names and comments
 
