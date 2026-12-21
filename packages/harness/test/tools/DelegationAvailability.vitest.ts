@@ -34,14 +34,14 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
         yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
         const failure = yield* Effect.flip(
           selectAvailableDelegationModel({
-            requestedModel: 'anthropic/claude-opus-5-5',
-            parentModel: 'anthropic/claude-sonnet-5-5',
+            requestedModel: 'anthropic/claude-opus-5-6',
+            parentModel: 'anthropic/claude-sonnet-5-6',
             settings: host.roots,
           }),
         );
 
         expect(failure.message).toContain(
-          'Model "anthropic/claude-opus-5-5" is not currently available for delegation',
+          'Model "anthropic/claude-opus-5-6" is not currently available for delegation',
         );
       }).pipe(withEnv({})),
   );
@@ -53,13 +53,13 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
       const host = yield* FakeHost;
       yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
       const selected = yield* selectAvailableDelegationModel({
-        parentModel: 'anthropic/claude-sonnet-5-5',
+        parentModel: 'anthropic/claude-sonnet-5-6',
         settings: host.roots,
       });
 
       expect(selected._tag).toBe('Fallback');
       expect(selected._tag === 'Fallback' && selected.notice).toContain(
-        'Model "anthropic/claude-sonnet-5-5" is not available',
+        'Model "anthropic/claude-sonnet-5-6" is not available',
       );
     }).pipe(withEnv({})),
   );

@@ -8,9 +8,9 @@ import StatusPill from './StatusPill.vue';
 
 const items = [
   { id: 'anthropic/claude-fable-5-2', thinking: true },
-  { id: 'anthropic/claude-opus-5-5', thinking: true },
+  { id: 'anthropic/claude-opus-5-6', thinking: true },
   {
-    id: 'anthropic/claude-sonnet-5-5',
+    id: 'anthropic/claude-sonnet-5-6',
     thinking: true,
     hovered: true,
     tip: {
@@ -30,7 +30,7 @@ const items = [
     <span class="mp-label">Model</span>
     <div class="mp-control">
       <wa-icon class="mp-cv-ic" library="texra" name="cpu"></wa-icon>
-      <span class="mp-value">anthropic/claude-sonnet-5-5</span>
+      <span class="mp-value">anthropic/claude-sonnet-5-6</span>
       <wa-icon class="mp-caret" library="texra" name="chevron-down"></wa-icon>
     </div>
     <div class="mp-menu">

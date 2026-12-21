@@ -89,8 +89,9 @@ export type SdkSource =
  * removes it; the response that continuation produces is stored next.
  */
 export function messageThreads(options: {
-  readonly endpoint: string;
-  /** Sends on the beta endpoint when a thread is named. */
+  /** Whether the endpoint is Anthropic's own. */
+  readonly official: boolean;
+  /** Sends `body`, on `thread` when one is named. */
   readonly open: (
     body: MessageCreateParamsStreaming,
     thread?: BetaMessageThreadParam,
@@ -101,7 +102,7 @@ export function messageThreads(options: {
   ) => Effect.Effect<MessageParam, ModelError>;
 }) {
   const live = new Map<string, StoredThread>();
-  let supported = URL.parse(options.endpoint)?.hostname === 'api.anthropic.com';
+  let supported = options.official;
   const prune = (nowMs: number) => {
     for (const [key, stored] of live)
       if (stored.expiresAtMs <= nowMs) live.delete(key);

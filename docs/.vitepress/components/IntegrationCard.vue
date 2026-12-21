@@ -59,7 +59,7 @@ import StatusPill from './StatusPill.vue';
         <div class="ic-srow">
           <dt>Model</dt>
           <dd>
-            <StatusPill variant="accent" shape="chip">Sonnet 5.5</StatusPill>
+            <StatusPill variant="accent" shape="chip">Sonnet 5.6</StatusPill>
           </dd>
         </div>
         <div class="ic-srow">

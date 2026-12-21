@@ -29,7 +29,7 @@ const tiers = [
     cue: 'Transformations, rewrites',
     models: [
       'anthropic/claude-fable-5-2',
-      'anthropic/claude-opus-5-5',
+      'anthropic/claude-opus-5-6',
       'openai/gpt-6.2-sol',
       'google/gemini-4-neon',
     ],
@@ -40,8 +40,8 @@ const tiers = [
     cue: 'Deep, multi-step thinking',
     models: [
       'anthropic/claude-fable-5-2',
-      'anthropic/claude-sonnet-5-5',
-      'anthropic/claude-opus-5-5',
+      'anthropic/claude-sonnet-5-6',
+      'anthropic/claude-opus-5-6',
       'deepseek/deepseek-flash',
     ],
   },

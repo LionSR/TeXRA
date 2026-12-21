@@ -9,7 +9,7 @@
  * external API key or internet access.
  *
  * `TEXRA_EXAMPLE_MODEL` (a `provider/model` string such as
- * `anthropic/claude-sonnet-5-5`) selects a real route instead: no fetch is
+ * `anthropic/claude-sonnet-5-6`) selects a real route instead: no fetch is
  * supplied, the harness's own transport carries the requests, and the
  * provider's API key comes from its usual environment variable.
  */
@@ -58,7 +58,7 @@ function formatAnthropicSse(step: ScriptedTurn, turnIndex: number): string {
         type: 'message',
         role: 'assistant',
         content: [],
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         stop_reason: null,
         stop_sequence: null,
         usage: {
@@ -213,7 +213,7 @@ export async function makeExampleWorkspace(
     requests,
     platform,
     route: {
-      model: realModel ?? 'anthropic/claude-sonnet-5-5',
+      model: realModel ?? 'anthropic/claude-sonnet-5-6',
       transport: scripted
         ? Layer.succeed(ModelFetch)(scriptedFetch(turns, requests))
         : Layer.empty,

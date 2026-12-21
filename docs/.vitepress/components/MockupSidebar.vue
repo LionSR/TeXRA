@@ -16,7 +16,7 @@ const view = defineModel('view', { type: String, default: 'diff' });
     </div>
 
     <div class="stream-head">
-      <span class="sh-name">assistant (anthropic/claude-opus-5-5)</span>
+      <span class="sh-name">assistant (anthropic/claude-opus-5-6)</span>
       <span class="sh-dot" title="Running"></span>
       <span class="sh-badge"
         ><wa-icon class="sh-pulse" library="texra" name="pulse"></wa-icon>3

@@ -125,7 +125,7 @@ const view = ref('search');
               <div class="tc-row">
                 <span class="tc-k">Program</span
                 ><code class="tc-code">prove</code
-                ><span class="tc-model">(anthropic/claude-opus-5-5)</span>
+                ><span class="tc-model">(anthropic/claude-opus-5-6)</span>
               </div>
               <div class="tc-row">
                 <span class="tc-k">Instruction</span

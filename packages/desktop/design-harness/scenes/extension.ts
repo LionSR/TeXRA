@@ -88,8 +88,8 @@ function host(): HostSnapshot {
         availability: 'provider-key',
       },
       {
-        value: 'claude-sonnet-5-5',
-        label: 'Sonnet 5.5',
+        value: 'claude-sonnet-5-6',
+        label: 'Sonnet 5.6',
         hint: 'Balanced model for writing, proofs and code.',
         context: '1M',
         cost: '$3.00/$15.00',
@@ -100,8 +100,8 @@ function host(): HostSnapshot {
         availability: 'provider-key',
       },
       {
-        value: 'claude-opus-5-5',
-        label: 'Opus 5.5',
+        value: 'claude-opus-5-6',
+        label: 'Opus 5.6',
         availability: 'missing-key',
         unavailableReason:
           'Missing API key for Anthropic. Set a provider API key in settings.',
@@ -469,7 +469,7 @@ function conversationView(): SessionView {
     type: 'run.config',
     config: {
       label: 'assistant',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       assignment: '',
       workingDirectory: '/paper',
       program: null,
