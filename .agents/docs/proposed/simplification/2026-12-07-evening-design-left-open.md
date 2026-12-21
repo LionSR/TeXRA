@@ -25,21 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-8. **Google lowers the whole covered prefix to count its steps, twice per
-   continued turn.** `invocationInput`
-   (`packages/llm/src/api/googleInteractions.ts`) lowers the prefix only to
-   compare its length with the anchor's `coveredSteps`, and
-   `withContinuation` lowers the new prefix again to store that count,
-   parsing every past call's arguments each time. Responses counts its
-   prefix without lowering it (`coveredItemCount`,
-   `packages/llm/src/api/openaiResponsesLower.ts`). A Google step count
-   must reproduce the lowering's merging rule exactly (a context update and
-   a carried tool attachment join the adjacent `user_input` step), and
-   `coveredSteps` is stored in every Google continuation, so a count that
-   is off by one rejects every stored anchor. Take it as its own change,
-   with a check that the counted and lowered lengths agree over the suite's
-   histories.
-
 ### Runs, child runs and programs
 
 9. **"This run already has a title" is read twice.** `runAgent`
