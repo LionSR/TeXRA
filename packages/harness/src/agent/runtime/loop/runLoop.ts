@@ -368,7 +368,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
                   ? [{ name, mimeType: part.mimeType, digest: part.digest }]
                   : [];
               });
-              echo(media.value.kinds, previews.length ? previews : undefined);
+              echo(media.value.kinds, previews);
               return {
                 lead: [row, ...step.rows],
                 handed: [],

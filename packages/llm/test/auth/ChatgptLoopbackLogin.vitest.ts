@@ -25,13 +25,7 @@ const CALLBACK_PATH = '/auth/callback';
 const login = (
   options: Omit<
     Parameters<
-      typeof loginWithLoopback<
-        SubscriptionAuthorizeRequest,
-        ChatgptSession,
-        never,
-        never,
-        never
-      >
+      typeof loginWithLoopback<SubscriptionAuthorizeRequest, ChatgptSession>
     >[0],
     'loopback'
   >,

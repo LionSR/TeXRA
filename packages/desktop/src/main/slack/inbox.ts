@@ -292,10 +292,13 @@ const receive = Effect.fn('slack.receive')(function* (
 
   // Pending replies survive a restart. No polling of projects or run history.
   const prefix = `${profile.id}:`;
-  for (const { key, value } of yield* slackThreads(values, profile)) {
-    if (!value.replies) continue;
+  const pending = (yield* slackThreads(values, profile)).flatMap(
+    ({ key, value }) =>
+      Object.keys(value.replies ?? {}).map((event) => ({ key, value, event })),
+  );
+  if (pending.length) {
     const session = yield* open;
-    for (const event of Object.keys(value.replies))
+    for (const { key, value, event } of pending)
       yield* watch(session, key, value, event);
   }
   const deliver = Effect.fn('slack.deliver')(function* (

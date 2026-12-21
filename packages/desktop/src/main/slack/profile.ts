@@ -190,6 +190,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
   });
 
   type LocalReview = (review: BotReview) => Effect.Effect<boolean, Error>;
+  type InstructionReview = Extract<BotReview, { readonly instruction: string }>;
   // Only an active Slack turn can ask for approval in Slack. A follow-up
   // typed in the window stays there, even in a conversation opened by Slack.
   const connection = Effect.fn('slack.connection')(function* (
@@ -217,11 +218,10 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
 
   const ask = Effect.fn('slack.ask')(function* (
     target: Effect.Success<ReturnType<typeof connection>>,
-    review: BotReview,
+    review: InstructionReview,
     local: LocalReview,
   ) {
-    if (!target?.conversation || !('instruction' in review))
-      return yield* local(review);
+    if (!target?.conversation) return yield* local(review);
     const { key, value } = target.conversation;
     const turn = slackTurn(target.view, value);
     if (!turn) return yield* local(review);

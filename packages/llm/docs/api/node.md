@@ -193,9 +193,9 @@ callback, and exchange its code.
 function loginWithLoopback<
   Request extends { readonly url: string; readonly state: string },
   S,
-  E,
-  R,
-  OpenError,
+  E = never,
+  R = never,
+  OpenError = never,
 >(options: {
   readonly loopback: {
     readonly displayName: string;

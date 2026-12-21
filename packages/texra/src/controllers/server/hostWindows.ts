@@ -148,7 +148,8 @@ export const makeWindowTable = () => {
     ) => Effect.Effect<A, HostCallFailed | RpcClientError.RpcClientError>,
   ): Effect.Effect<A, HostCallFailed> =>
     Effect.suspend(() => {
-      const kind = typeof request === 'string' ? request : 'coordinate';
+      const isCoordinate = typeof request !== 'string';
+      const kind = isCoordinate ? 'coordinate' : request;
       const window = target(key, kind);
       if (window === undefined)
         return Effect.fail(
@@ -159,7 +160,7 @@ export const makeWindowTable = () => {
       // Only a task instruction or a Slack send can wait for a member
       // in Slack. Leave time to execute it after a last-minute approval.
       const within =
-        typeof request !== 'string' &&
+        isCoordinate &&
         ('instruction' in request ||
           (request.action === 'slack' && request.request.action === 'send'))
           ? Duration.sum(ASKED_WITHIN.coordinate, BOT_REVIEW_WINDOW)
