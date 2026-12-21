@@ -87,31 +87,28 @@ usage logging; it reports what is missing and how to install it:
 1. `/opt/homebrew/bin` (Apple Silicon Homebrew)
 2. `/usr/local/bin` (Intel Homebrew and general tools)
 3. `/Library/TeX/texbin` (MacTeX symlink)
-4. `/usr/texbin` (legacy MacTeX location)
-5. `/Applications/MiKTeX Console.app/Contents/bin` (MiKTeX app bundle)
-6. `~/bin` (MiKTeX default symlink target)
-7. `~/.local/bin` (user-local tools such as Claude Code's native installer)
-8. Versioned TeX Live directories (e.g., `/usr/local/texlive/2024/bin/universal-darwin`)
-9. User-specific installations in `~/texlive/*/bin/*` and `~/TinyTeX/bin/*`
+4. `/Applications/MiKTeX Console.app/Contents/bin` (MiKTeX app bundle)
+5. `~/bin` (MiKTeX default symlink target)
+6. `~/.local/bin` (user-local tools such as Claude Code's native installer)
+7. Versioned TeX Live directories (e.g., `/usr/local/texlive/2024/bin/universal-darwin`)
+8. User-specific installations in `~/texlive/*/bin/*` and `~/TinyTeX/bin/*`
 
 **Windows:**
 
 1. `C:\Program Files\MiKTeX\miktex\bin\x64` (64-bit MiKTeX)
 2. `C:\Program Files\MiKTeX\miktex\bin` (32-bit MiKTeX)
-3. `C:\Program Files\MiKTeX 2.9\miktex\bin\x64` and `C:\Program Files\MiKTeX 2.9\miktex\bin` (legacy MiKTeX 2.9)
-4. `C:\Program Files (x86)\MiKTeX\miktex\bin` and `C:\Program Files (x86)\MiKTeX 2.9\miktex\bin` (32-bit on 64-bit Windows)
-5. `C:\Strawberry\perl\bin` (Strawberry Perl)
-6. `C:\Program Files\Git\cmd` and `C:\Program Files (x86)\Git\cmd` (Git for Windows)
-7. Ghostscript in `C:\Program Files\gs\*\bin` and `C:\Program Files (x86)\gs\*\bin` (newest version first)
-8. `%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64` and `%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin` (user MiKTeX installation)
-9. `%LOCALAPPDATA%\Programs\MiKTeX 2.9\miktex\bin\x64` and `%LOCALAPPDATA%\Programs\MiKTeX 2.9\miktex\bin` (legacy user MiKTeX 2.9)
-10. `%LOCALAPPDATA%\MiKTeX\miktex\bin\x64` and `%LOCALAPPDATA%\MiKTeX\miktex\bin` (user MiKTeX without Programs subfolder)
-11. `%LOCALAPPDATA%\Programs\Git\cmd` (Git for Windows installed per user)
-12. Scoop `shims` and `apps\*\current` directories (when Scoop is installed)
-13. MSYS2 `usr\bin`, `mingw64\bin`, and `mingw32\bin` under `C:\msys64`, `C:\msys32`, or `%MSYS2_HOME%` (when `perl.exe` exists there)
-14. TeX Live's bundled Perl in `C:\texlive\*\tlpkg\tlperl\bin` (and under `%USERPROFILE%\texlive`)
-15. Versioned TeX Live directories (e.g., `C:\texlive\2024\bin\windows`)
-16. User-specific installations in `%USERPROFILE%\texlive\*\bin\*` and `%USERPROFILE%\TinyTeX\bin\*`
+3. `C:\Program Files (x86)\MiKTeX\miktex\bin` (32-bit on 64-bit Windows)
+4. `C:\Strawberry\perl\bin` (Strawberry Perl)
+5. `C:\Program Files\Git\cmd` and `C:\Program Files (x86)\Git\cmd` (Git for Windows)
+6. Ghostscript in `C:\Program Files\gs\*\bin` and `C:\Program Files (x86)\gs\*\bin` (newest version first)
+7. `%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64` and `%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin` (user MiKTeX installation)
+8. `%LOCALAPPDATA%\MiKTeX\miktex\bin\x64` and `%LOCALAPPDATA%\MiKTeX\miktex\bin` (user MiKTeX without Programs subfolder)
+9. `%LOCALAPPDATA%\Programs\Git\cmd` (Git for Windows installed per user)
+10. Scoop `shims` and `apps\*\current` directories (when Scoop is installed)
+11. MSYS2 `usr\bin`, `mingw64\bin`, and `mingw32\bin` under `C:\msys64`, `C:\msys32`, or `%MSYS2_HOME%` (when `perl.exe` exists there)
+12. TeX Live's bundled Perl in `C:\texlive\*\tlpkg\tlperl\bin` (and under `%USERPROFILE%\texlive`)
+13. Versioned TeX Live directories (e.g., `C:\texlive\2024\bin\windows`)
+14. User-specific installations in `%USERPROFILE%\texlive\*\bin\*` and `%USERPROFILE%\TinyTeX\bin\*`
 
 **Linux:**
 

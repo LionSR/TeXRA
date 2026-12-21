@@ -2,8 +2,8 @@
 // that folder's `WorkspaceRoots`, plus the no-workspace session the window
 // shows before any folder is open. A folder's session is the background
 // service's while the app is its client; only the no-workspace session, and
-// every session when there is no service, is opened here. Opening a second folder no longer relaunches
-// the process; the window switches which project it shows.
+// every session when there is no service, is opened here. Opening a second folder
+// keeps the process; the window switches which project it shows.
 
 import { join } from 'node:path';
 import {

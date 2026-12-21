@@ -61,9 +61,8 @@ function reportModelPlatformFailure(cause: unknown): number {
  * Output projection for JSON/NDJSON: the model id is addressable under the
  * same key (`.id`) as every other CLI resource (`agents`, `history`).
  *
- * The record is the whole of `ModelOptionData`, so it follows that schema: at
- * 1.0 the fanned-out `availabilityLabel`, `requiresKey` and `disabled` keys are
- * gone and `availability` (the machine-readable kind) is what a consumer reads;
+ * The record is the whole of `ModelOptionData`, so it follows that schema:
+ * `availability` (the machine-readable kind) is what a consumer reads;
  * the human label for a kind is `modelAvailabilityLabel`.
  */
 function cliModelRecord<M extends AgentModelOption>(

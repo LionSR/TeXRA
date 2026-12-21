@@ -54,8 +54,7 @@ import type { Session } from '@texra-ai/worldline';
 /** An onboarding flag: off until something sets it. */
 const OnboardingFlagSchema = decodingDefault(Schema.Boolean, false);
 
-/** "Skip for now" on the welcome page in State 0. The key keeps the CLI's spelling,
- *  under which it was first stored. */
+/** "Skip for now" on the welcome page in State 0. */
 const DECLINED_KEY = {
   key: 'cli.onboardingDeclined',
   schema: OnboardingFlagSchema,

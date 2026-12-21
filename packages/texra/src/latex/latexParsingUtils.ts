@@ -82,28 +82,3 @@ export const readUncommentedLatex = Effect.fn('latex.readUncommentedLatex')(
     return stripLatexComments(yield* readNormalizedFile(fs, absolutePath));
   },
 );
-
-const USEPACKAGE_PATTERN =
-  /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
-
-/** The packages `\usepackage` and `\RequirePackage` load in `content`,
- *  whatever options they take: each comma-separated name once, trimmed,
- *  empty entries skipped. */
-export function loadedPackages(content: string): string[] {
-  const names = new Set<string>();
-  for (const match of content.matchAll(USEPACKAGE_PATTERN)) {
-    for (const raw of match[1].split(',')) {
-      const trimmed = raw.trim();
-      if (trimmed) names.add(trimmed);
-    }
-  }
-  return [...names];
-}
-
-const DOCUMENTCLASS_PATTERN = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/;
-
-/** The class `\documentclass` names in `content`, whatever options it
- *  takes; `undefined` when there is none. */
-export function documentClass(content: string): string | undefined {
-  return DOCUMENTCLASS_PATTERN.exec(content)?.[1]?.trim();
-}
