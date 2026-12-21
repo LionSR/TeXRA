@@ -323,6 +323,15 @@ it (`credentialChanged`, `Secrets.announcing`), as
 class FileSecrets implements CredentialStore
 ```
 
+## gitRepositoryName
+
+The repository name, which can differ from the checkout folder. Only
+return the last path component. The remote URL may contain credentials.
+
+```ts
+const gitRepositoryName: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>
+```
+
 ## GlobalDatabase
 
 The process's one handle on the global storage root, held for the process

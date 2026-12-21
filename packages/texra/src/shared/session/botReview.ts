@@ -1,10 +1,13 @@
 // Third-party imports
-import { Schema } from 'effect';
+import { Duration, Schema } from 'effect';
 import {
   AgentConfigSchema,
   FileFieldsSchema,
   ProjectRunSchema,
 } from '@texra-ai/worldline/schemas';
+
+/** How long the member can answer a review sent to Slack. */
+export const BOT_REVIEW_WINDOW = Duration.hours(24);
 
 /** The destination and work a request names, shared by tool inputs and
  * the review every host presents before dispatch. */
@@ -40,6 +43,14 @@ const destination = {
 /** The user may accept or decline exactly this operation. */
 export const BotReview = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal('slack'),
+    name: Schema.NonEmptyString,
+    member: Schema.NonEmptyString,
+    channel: Schema.NonEmptyString,
+    thread: Schema.optional(Schema.String),
+    instruction: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
     ...destination,
     kind: ProjectChange,
   }),
@@ -59,3 +70,15 @@ export const BotReview = Schema.Union([
   }),
 ]);
 export type BotReview = typeof BotReview.Type;
+
+/** The same action is offered in the window or in the originating thread. */
+export function botReviewLabels({ name, kind }: BotReview) {
+  return {
+    slack: [`Send a Slack message in ${name}?`, 'Send'],
+    start: [`Start a task in ${name}?`, 'Start task'],
+    send: [`Send a message in ${name}?`, 'Send message'],
+    open: [`Add ${name} to Projects?`, 'Open project'],
+    show: [`Open and switch to ${name}?`, 'Show project'],
+    close: [`Close ${name} in TeXRA?`, 'Close project'],
+  }[kind];
+}

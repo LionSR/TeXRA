@@ -32,6 +32,7 @@ import {
   topRuns,
   type RunView,
   type SessionListing,
+  type SessionView,
 } from '@texra-ai/worldline/schemas';
 import type { RunHandle, Session } from '@texra-ai/worldline';
 import {
@@ -43,6 +44,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 
 // Local imports
+import { SlackInput, SlackOutput } from '@cloud/slack';
 import {
   codingAgent,
   runCodingAgent,
@@ -205,7 +207,10 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
 
 /** Serve the tool where the open sessions live. The list is read again after
  * confirmation because a project may close while the user is deciding. */
-export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
+export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
+  R,
+  S,
+>(
   source: Session,
   host: {
     readonly scope: Scope.Scope;
@@ -213,6 +218,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     active(): string | undefined;
     readonly recent: Effect.Effect<readonly string[], Error>;
     remembered: Effect.Effect<readonly string[], Error>;
+    slack(
+      caller: RunView,
+      view: SessionView,
+      request: typeof SlackInput.Type,
+    ): Effect.Effect<typeof SlackOutput.Type, Error, S>;
     open(root: string, show: boolean): Effect.Effect<void, Error, R>;
     close(
       root: string,
@@ -220,7 +230,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       check: () => boolean,
     ): Effect.Effect<void, Error>;
   },
-  confirm: (review: BotReview) => Effect.Effect<boolean, Error>,
+  confirm: (
+    review: BotReview,
+    caller: RunView,
+    view: SessionView,
+  ) => Effect.Effect<boolean, Error>,
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
@@ -316,12 +330,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     };
   });
   const selected = yield* enabled(local);
-  const review = (request: BotReview) =>
-    confirm(request).pipe(
+  const review = (request: Exclude<BotReview, { kind: 'slack' }>) =>
+    confirm(request, caller, source.view.current()).pipe(
       Effect.tap((approved) =>
         approved ? enabled(request.project) : Effect.void,
       ),
     );
+  if (input.tool === 'slack')
+    return yield* host.slack(caller, source.view.current(), input.request);
   if (input.tool === 'projects') {
     const { request } = input;
     if (request.action === 'list') {
@@ -712,7 +728,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     };
   });
   const proposed = yield* launch;
-  const confirmed = yield* confirm({
+  const confirmed = yield* review({
     ...destination,
     kind: 'start',
     agent: choice,

@@ -64,12 +64,16 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
+type Coordinate = (
+  request: typeof CoordinateRequestSchema.Type,
+) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
+
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
-  readonly coordinate?: (
-    request: typeof CoordinateRequestSchema.Type,
-  ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
+  readonly coordinate?: Coordinate;
+  /** Use the connected member's Slack access. */
+  readonly slack?: Coordinate;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,

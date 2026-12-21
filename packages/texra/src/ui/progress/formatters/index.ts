@@ -31,6 +31,8 @@ import type {
   TranscriptRowKind,
 } from '@texra-ai/worldline/transcript';
 
+import type { ConversationOrigin } from '@ui/progress/sessionSurfaces';
+
 /** Each row kind's row: indexing it by a kind parameter keeps the pairing. */
 type RowMap = { [K in TranscriptRowKind]: TranscriptRow & { kind: K } };
 
@@ -39,6 +41,7 @@ type RowFormatters = {
   [K in TranscriptRowKind]: (
     row: RowMap[K],
     tools: HostSnapshot['tools'],
+    origin?: ConversationOrigin,
   ) => TemplateResult;
 };
 
@@ -46,7 +49,7 @@ type RowFormatters = {
 const ROW_FORMATTERS: RowFormatters = {
   assistant: formatBannerContentTemplate,
   thinking: formatBannerContentTemplate,
-  user: formatUserMessageTemplate,
+  user: (row, _, origin) => formatUserMessageTemplate(row, origin),
   error: formatErrorTemplate,
   tool: formatToolUseTemplate,
   webSearch: formatToolUseTemplate,
@@ -67,11 +70,12 @@ function renderLabel(row: TranscriptRow): string {
 export function formatLogEntry(
   row: TranscriptRow,
   tools: HostSnapshot['tools'],
+  origin?: ConversationOrigin,
 ): TemplateResult {
   try {
     // Generic over the kind, so the painter and its row share one `K`.
     const paint = <K extends TranscriptRowKind>(kind: K, of: RowMap[K]) =>
-      ROW_FORMATTERS[kind](of, tools);
+      ROW_FORMATTERS[kind](of, tools, origin);
     return paint(row.kind, row);
   } catch (e) {
     return formatRenderError(renderLabel(row), e);

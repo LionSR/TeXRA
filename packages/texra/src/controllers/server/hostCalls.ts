@@ -8,7 +8,7 @@
  * window's replies go back with `host.answer`. A call's result enters the
  * run's history only through the tool result that used it.
  */
-import { type Duration, Schema } from 'effect';
+import { Duration, Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 import {
@@ -68,6 +68,11 @@ export const WindowRpcs = RpcGroup.make(
     success: CoordinateResultSchema,
     error: HostCallFailed,
   }),
+  Rpc.make('slack', {
+    payload: CoordinateRequestSchema,
+    success: CoordinateResultSchema,
+    error: HostCallFailed,
+  }),
   Rpc.make('openPdf', {
     payload: { path: Schema.String, preserveFocus: Schema.Boolean },
     error: HostCallFailed,
@@ -88,20 +93,20 @@ export const HostCapabilitySchema = Schema.Literals([
   'readDiagnostics',
   'addCriticism',
   'coordinate',
+  'slack',
   'openPdf',
   'notices',
   'filesWritten',
 ] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag']>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
-/** How long a run waits for each call it waits on. A Bot request
- *  can wait for the user to confirm a new task or follow-up. */
+/** Time for the host to do the work, excluding a remote review. */
 export const ASKED_WITHIN = Object.freeze({
-  readDiagnostics: '2 minutes',
-  addCriticism: '10 seconds',
-  coordinate: '10 minutes',
-  openPdf: '30 seconds',
-} as const satisfies Partial<Record<HostCapability, Duration.Input>>);
+  readDiagnostics: Duration.minutes(2),
+  addCriticism: Duration.seconds(10),
+  coordinate: Duration.minutes(10),
+  openPdf: Duration.seconds(30),
+} satisfies Partial<Record<HostCapability, Duration.Duration>>);
 
 /** A frame of `host.attach`: the attachment's id first, then the service's
  *  calls on the window, each one of `rpc`'s messages to the window's

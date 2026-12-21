@@ -4,7 +4,11 @@ import { Record as EffectRecord, Schema, SchemaGetter, Struct } from 'effect';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import type { ExecEnd } from '@utils/system/execUtils';
 
-import { AgentConfigSchema, type AgentConfig } from './agentConfig';
+import {
+  AgentConfigSchema,
+  MessageSourceSchema,
+  type AgentConfig,
+} from './agentConfig';
 import { ModelFailureSchema, modelFailureMessage } from './errors';
 import { RunOutcomeSchema } from './run';
 import { splitQualifiedName } from './skillName';
@@ -32,6 +36,11 @@ export const RunRecordFieldsSchema = Schema.Union([
  */
 export type RunRecord = typeof RunRecordFieldsSchema.Type;
 
+/** Enough to recognize an accepted launch without reading its conversation. */
+export const ListedMessageSourceSchema = MessageSourceSchema.mapFields(
+  Struct.pick(['service', 'deliveryId']),
+);
+
 /** What a run listing needs from a launch. A process command is already
  *  its complete record. An agent's tools, script and private instructions
  *  stay in the stored configuration. */
@@ -47,6 +56,7 @@ const ListedAgentConfigSchema = AgentConfigSchema.mapFields(
   Struct.assign({
     assignment: Schema.String,
     program: Schema.NullOr(Schema.NonEmptyString),
+    messageSource: Schema.optional(ListedMessageSourceSchema),
   }),
 );
 export const ListedConfigSchema = Schema.Union([

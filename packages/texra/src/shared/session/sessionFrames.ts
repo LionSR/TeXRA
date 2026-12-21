@@ -76,7 +76,10 @@ export type HostOutcome = typeof HostOutcomeSchema.Type;
 /** The host-initiated surface actions, and only these. */
 const HostSurfaceActionSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('selectNew') }),
-  Schema.Struct({ kind: Schema.Literal('select'), runId: RunIdSchema }),
+  Schema.Struct({
+    kind: Schema.Literal('select'),
+    runId: Schema.NullOr(RunIdSchema),
+  }),
   /** A run the window started, in the host's view as of commit `cursor`:
    *  the surface's view, framed after the host's, selects it on arrival. */
   Schema.Struct({

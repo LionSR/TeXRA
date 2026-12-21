@@ -5,7 +5,7 @@
  * host's picker takes, and the launch model chosen over them.
  */
 
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import {
   hint,
@@ -31,7 +31,14 @@ import {
   formatCostUsd,
   isModelOptionAvailable,
   REASONING_LEVEL_LABELS,
+  type StateKey,
 } from '@texra-ai/worldline/schemas';
+
+/** Bot's own picker selection, shared by its entry points. */
+export const BOT_MODEL = Object.freeze({
+  key: 'bot.model',
+  schema: Schema.NonEmptyString,
+} satisfies StateKey<string>);
 
 /** Format per-million input and output prices for display. */
 function formatCost(

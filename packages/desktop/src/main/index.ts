@@ -7,13 +7,14 @@ import {
   Scope,
   SubscriptionRef,
 } from 'effect';
-import { app, BrowserWindow, session } from 'electron';
+import { app, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
 import { withProcessServices } from '@texra-ai/worldline/host';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { reachBundledService } from '@texra/controllers/server/client';
+import { followSlack } from './slack/inbox.js';
 import {
   electronAttentionPort,
   followDesktopAttention,
@@ -176,9 +177,7 @@ export const startDesktop = (mainDir: string): void => {
           app.on('second-instance', () => windows.focus());
           // Both are heard from here on, while the projects still open: a
           // window closed in that time is reopened as one closed later is.
-          app.on('activate', () => {
-            if (BrowserWindow.getAllWindows().length === 0) windows.reopen();
-          });
+          app.on('activate', () => windows.focus());
           // Ask the renderer to close before draining process services. A dirty
           // editor can veto that close and remain fully operational. Once the
           // window really closes, its handler calls app.quit() again and this
@@ -228,6 +227,9 @@ export const startDesktop = (mainDir: string): void => {
 
           yield* Deferred.succeed(opened, registry);
           yield* Fiber.join(opening);
+          yield* followSlack(registry, windows, (message) =>
+            noticeIn(processScope)('warning', message),
+          ).pipe(Effect.forkIn(processScope));
           // The one-time telemetry notice, shown once the window exists.
           const notice = yield* telemetryNoticeIfDue(
             platformInit.processRoots.config,
@@ -246,8 +248,7 @@ export const startDesktop = (mainDir: string): void => {
             registry,
             electronAttentionPort({
               window: windows.window,
-              reveal: (key, runId) =>
-                windows.focus(() => windows.revealRun(key, runId)),
+              reveal: windows.revealRun,
             }),
           ).pipe(
             Effect.catchCause((cause) =>

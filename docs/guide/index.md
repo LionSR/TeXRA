@@ -134,8 +134,14 @@ as results come back).
 ## Privacy and data handling
 
 **Personal API keys.** API calls go directly from your machine to the selected
-model provider without passing through TeXRA servers. Your unpublished proofs,
-manuscripts, and API keys are sent only to your chosen provider endpoint.
+model provider without passing through TeXRA servers. Your API keys go only
+to the provider endpoint.
+
+**[Slack in TeXRA Desktop](./desktop.md#slack).** When you connect Slack,
+Slack sends channel events to TeXRA Cloud for channels the bot joins.
+TeXRA Cloud relays your requests, replies, searches and shared files.
+Your computer runs the task and sends relevant Slack context, including
+nearby channel messages, to your chosen model provider.
 
 **Provider subscriptions** (ChatGPT, Grok, Kimi Code, and the GLM Coding Plan).
 Requests go directly from your machine to the provider. Connect ChatGPT

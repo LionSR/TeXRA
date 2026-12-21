@@ -389,6 +389,17 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **Talk to Bot in Slack.** Connect your workspace in TeXRA
+  Desktop under **Settings → Slack**. Message **@texra** or mention it
+  in a channel. A direct message continues your main conversation in
+  TeXRA. Open **Bot** above Projects to return to it. Find
+  earlier tasks and channel threads in Bot history or Search.
+  Bot remembers your model choice, can look up past decisions and
+  link to the original Slack discussion. It can also search Slack,
+  read a thread or draft a message for you to review
+  and send as yourself. Click the Slack label in TeXRA to open the
+  original message.
+
 - **The assistant comes back on its own, with no window open.** When a
   result will exist only later (a job running elsewhere, a reply you are
   waiting for, a deadline you named), the assistant now arranges to be

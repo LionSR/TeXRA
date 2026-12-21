@@ -28,7 +28,7 @@ function inProject(project: string | undefined, detail?: string) {
   if (project === undefined) return { detail };
   return {
     title: project,
-    detail: [detail, `Project: ${project}`]
+    detail: [detail, `From project “${project}”`]
       .filter(Predicate.isNotUndefined)
       .join('\n\n'),
   };

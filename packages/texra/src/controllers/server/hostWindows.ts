@@ -24,6 +24,7 @@ import {
   Cause,
   Clock,
   Context,
+  Duration,
   Effect,
   Equal,
   Iterable,
@@ -45,6 +46,7 @@ import {
   editorRegistry,
   type EditorCapabilities,
 } from '@texra/tools/editorHost';
+import type { CoordinateRequestSchema } from '@texra/tools/CoordinateTool';
 
 import {
   ASKED_WITHIN,
@@ -56,6 +58,7 @@ import {
 } from './hostCalls';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
+import { BOT_REVIEW_WINDOW } from '@texra/shared/session/botReview';
 import { capabilitiesOf, windowHandlers, type WindowHost } from './windowHost';
 import type { Session, SessionHost } from '@texra-ai/worldline';
 
@@ -139,19 +142,25 @@ export const makeWindowTable = () => {
       ),
     );
 
-  /** Call the window `key`'s project routes `kind` to and wait for its
-   *  answer, for as long as the kind is waited on. The window going first
-   *  ends its client here, which ends the call. */
-  const ask = <K extends keyof typeof ASKED_WITHIN, A>(
+  /** Detaching the window closes its client and ends outstanding calls. */
+  const ask = <A>(
     key: string,
-    kind: K,
+    request:
+      | Exclude<keyof typeof ASKED_WITHIN, 'coordinate'>
+      | typeof CoordinateRequestSchema.fields.input.Type,
     call: (
       calls: WindowCalls,
     ) => Effect.Effect<A, HostCallFailed | RpcClientError.RpcClientError>,
     runId?: RunId,
   ): Effect.Effect<A, HostCallFailed> =>
     Effect.suspend(() => {
-      const window = target(key, kind, runId);
+      const isCoordinate = typeof request !== 'string';
+      const kind: keyof typeof ASKED_WITHIN = isCoordinate
+        ? 'coordinate'
+        : request;
+      const capability: HostCapability =
+        isCoordinate && request.tool === 'slack' ? 'slack' : kind;
+      const window = target(key, capability, runId);
       if (window === undefined)
         return Effect.fail(
           new HostCallFailed({
@@ -161,7 +170,14 @@ export const makeWindowTable = () => {
                 : 'No attached TeXRA window controls this Bot chat.',
           }),
         );
-      const within = ASKED_WITHIN[kind];
+      // Only a task instruction or a Slack send can wait for a member
+      // in Slack. Leave time to execute it after a last-minute approval.
+      const within =
+        isCoordinate &&
+        ('instruction' in request.request ||
+          (request.tool === 'slack' && request.request.action === 'send'))
+          ? Duration.sum(ASKED_WITHIN.coordinate, BOT_REVIEW_WINDOW)
+          : ASKED_WITHIN[kind];
       return call(window.calls).pipe(
         Effect.mapError(
           (error) => new HostCallFailed({ message: error.message }),
@@ -171,7 +187,7 @@ export const makeWindowTable = () => {
           orElse: () =>
             Effect.fail(
               new HostCallFailed({
-                message: `The TeXRA window did not respond within ${within}.`,
+                message: `The TeXRA window did not respond within ${Duration.format(within)}.`,
               }),
             ),
         }),
@@ -227,49 +243,58 @@ export const makeWindowTable = () => {
   };
   /** What `key`'s project's windows offer its runs' editor tools,
    *  routed to the window focused last that offers each. */
-  const editorOf = (key: string): EditorCapabilities => ({
-    get readDiagnostics(): EditorCapabilities['readDiagnostics'] {
-      if (!offers(key, 'readDiagnostics')) return undefined;
-      return (request) =>
-        ask(key, 'readDiagnostics', (calls) =>
-          calls.readDiagnostics(request),
-        ).pipe(
-          Effect.mapError(
-            (failure) =>
-              new DiagnosticsReadFailed({
-                message: failure.message,
-              }),
-          ),
-        );
-    },
-    get addCriticism(): EditorCapabilities['addCriticism'] {
-      if (!offers(key, 'addCriticism')) return undefined;
-      return (entry) =>
-        ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry }));
-    },
-    get coordinate(): EditorCapabilities['coordinate'] {
-      if (!offers(key, 'coordinate')) return undefined;
-      return (request) =>
-        ask(
-          key,
-          'coordinate',
-          (calls) => calls.coordinate(request),
-          request.runId,
-        );
-    },
-    get openPdf(): EditorCapabilities['openPdf'] {
-      if (!offers(key, 'openPdf')) return undefined;
-      return (request) =>
-        ask(key, 'openPdf', (calls) => calls.openPdf(request)).pipe(
-          Effect.mapError(
-            (failure) =>
-              new PdfOpenFailed({
-                message: failure.message,
-              }),
-          ),
-        );
-    },
-  });
+  const editorOf = (key: string): EditorCapabilities => {
+    const coordinate: NonNullable<EditorCapabilities['coordinate']> = (
+      request,
+    ) =>
+      ask(
+        key,
+        request.input,
+        (calls) => calls.coordinate(request),
+        request.runId,
+      );
+    const slack: NonNullable<EditorCapabilities['slack']> = (request) =>
+      ask(key, request.input, (calls) => calls.slack(request), request.runId);
+    return {
+      get readDiagnostics(): EditorCapabilities['readDiagnostics'] {
+        if (!offers(key, 'readDiagnostics')) return undefined;
+        return (request) =>
+          ask(key, 'readDiagnostics', (calls) =>
+            calls.readDiagnostics(request),
+          ).pipe(
+            Effect.mapError(
+              (failure) =>
+                new DiagnosticsReadFailed({
+                  message: failure.message,
+                }),
+            ),
+          );
+      },
+      get addCriticism(): EditorCapabilities['addCriticism'] {
+        if (!offers(key, 'addCriticism')) return undefined;
+        return (entry) =>
+          ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry }));
+      },
+      get coordinate(): EditorCapabilities['coordinate'] {
+        return offers(key, 'coordinate') ? coordinate : undefined;
+      },
+      get slack(): EditorCapabilities['slack'] {
+        return offers(key, 'slack') ? slack : undefined;
+      },
+      get openPdf(): EditorCapabilities['openPdf'] {
+        if (!offers(key, 'openPdf')) return undefined;
+        return (request) =>
+          ask(key, 'openPdf', (calls) => calls.openPdf(request)).pipe(
+            Effect.mapError(
+              (failure) =>
+                new PdfOpenFailed({
+                  message: failure.message,
+                }),
+            ),
+          );
+      },
+    };
+  };
   /** A window's reply to a call of its client here. */
   const answer = (attachment: string, message: RpcMessage.FromServerEncoded) =>
     Effect.suspend(() => {

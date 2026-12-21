@@ -311,6 +311,12 @@ test('pin Bot above other projects and keep its draft', async ({
     .locator('session-composer:visible textarea:visible')
     .first();
   await draft.fill('Which tasks need my attention?');
+  await expect(page.locator('.shell-sidebar-scroll #shellBot')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bot history' }).click();
+  await expect(page.locator('.desktop-command-palette')).toContainText(
+    'No conversations yet',
+  );
+  await page.keyboard.press('Escape');
   await rows.nth(1).click();
   await expect(page.locator('.shell-workspace-project')).not.toHaveText('Bot');
   const file = join(profile.dataRoot, 'Personal', 'note.txt');

@@ -9,10 +9,13 @@ import { renderSettingsChoiceRow } from '@ui/wa/settingsSection';
 import type { DesktopThemePreference } from '../shared/desktopShellMessages';
 
 import { createOverlayDialog } from './overlayDialog';
+import { slackPrivacy } from './SlackTab';
+import type { SlackPage } from '../shared/desktopSlackMessages';
 
 interface DesktopSettingsDialog {
   open(tab?: SettingsTarget): void;
   receive(message: unknown): void;
+  showSlack(page: typeof SlackPage.Type): void;
   /** Forget the old project's view, replacing it only if visible. */
   remount(): void;
 }
@@ -57,6 +60,12 @@ export function createDesktopSettingsDialog(
       appearance,
     );
     view.append(appearance);
+    const slack = document.createElement('slack-tab');
+    slack.slot = 'slack';
+    const privacy = document.createElement('section');
+    privacy.slot = 'privacy';
+    render(slackPrivacy(), privacy);
+    view.append(slack, privacy);
     const session = hooks.session();
     if (session) {
       const finder = document.createElement('project-finder');
@@ -92,6 +101,10 @@ export function createDesktopSettingsDialog(
         mounted.receive({ command: SETTINGS_VIEW_COMMANDS.SET_TAB, tab });
     },
     receive: (message) => mounted?.receive(message),
+    showSlack: (page) => {
+      const tab = mounted?.querySelector('slack-tab');
+      if (tab) tab.page = page;
+    },
     remount() {
       mounted = dialog.open ? mount() : undefined;
       if (!mounted) content.replaceChildren();

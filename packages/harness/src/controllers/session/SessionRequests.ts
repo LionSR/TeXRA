@@ -326,7 +326,8 @@ const request = Effect.fn('SessionRequests.request')(function* (
         req.runId,
         {
           text: req.text,
-          from: { kind: 'user' },
+          from: { kind: 'user', source: req.messageSource },
+          deliveryId: req.messageSource?.deliveryId,
         },
         {
           target: req.target,

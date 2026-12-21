@@ -459,7 +459,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         ),
       );
     });
-  // Only the session's own watch governs Run.result. A slow or closed
+  // Only the session's own watch confirms a start or result. A slow or closed
   // window can have a separate watch at a different cursor.
   const watching = yield* SubscriptionRef.make<
     | ({ client: ServiceClient | null } & (
@@ -541,7 +541,19 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   /** The service names one activation. A later resume has its own result. */
   const runOf = Effect.fn('runOf')(function* (
     started: TaskStarted,
-  ): Effect.fn.Return<RunHandle> {
+  ): Effect.fn.Return<RunHandle, RunFailure> {
+    // The RPC and listing arrive independently. Session.start promises
+    // a visible run, even when the RPC wins that race.
+    const applied = (at: TaskStarted['activation']) => {
+      const current = view.current();
+      if (current.historyId === started.historyId && current.cursor >= at)
+        return Effect.void;
+      return Effect.raceFirst(
+        watchStopped(started.historyId),
+        view.applied(at, started.historyId),
+      );
+    };
+    yield* applied(started.activation);
     // Keep the received end across interruptions. A later reader can
     // wait on a recovered watch even if an earlier watch failed.
     const answer = yield* Effect.cached(
@@ -552,18 +564,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       activation: started.activation,
       result: answer.pipe(
         Effect.flatMap(Fiber.join),
-        Effect.flatMap(({ at, ...end }) => {
-          const current = view.current();
-          if (current.historyId === started.historyId && current.cursor >= at)
-            return Effect.succeed(end);
-          return Effect.as(
-            Effect.raceFirst(
-              watchStopped(started.historyId),
-              view.applied(at, started.historyId),
-            ),
-            end,
-          );
-        }),
+        Effect.flatMap(({ at, ...end }) => Effect.as(applied(at), end)),
       ),
     };
   });

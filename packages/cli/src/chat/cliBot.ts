@@ -94,6 +94,10 @@ export const cliBot = Effect.fn('cliBot')(function* (
         active: () => cwd,
         recent,
         remembered: Effect.succeed([]),
+        slack: () =>
+          Effect.fail(
+            new Rejected({ reason: 'Slack is available in TeXRA Desktop.' }),
+          ),
         open: (root) =>
           changes.withPermit(
             Effect.gen(function* () {

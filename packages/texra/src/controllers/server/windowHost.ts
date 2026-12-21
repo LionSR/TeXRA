@@ -93,6 +93,7 @@ export const windowHandlers = (host: WindowHost) =>
     addCriticism: ({ entry }) =>
       asked('addCriticism', host.addCriticism?.(entry)),
     coordinate: (request) => asked('coordinate', host.coordinate?.(request)),
+    slack: (request) => asked('slack', host.slack?.(request)),
     openPdf: (request) => asked('openPdf', host.openPdf?.(request)),
     notices: ({ notice }) =>
       told(

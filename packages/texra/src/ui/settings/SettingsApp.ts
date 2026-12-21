@@ -134,13 +134,14 @@ export class SettingsApp extends TexraSignalElement {
 
   /**
    * The pages and sections this host shows: the recommended editor settings
-   * where the host has an editor, and Projects and Appearance only in the desktop shell.
+   * where the host has an editor. Project selection, Slack and appearance
+   * are supplied by the desktop shell.
    */
   private navEntries(): readonly SettingsNavEntry[] {
     const desktop = this.isDesktopHost;
     const editor = hostState.get().latex?.editor != null;
     return SETTINGS_NAV_ENTRIES.filter(
-      ({ panel }) => desktop || panel !== 'projects',
+      ({ panel }) => desktop || (panel !== 'projects' && panel !== 'slack'),
     ).map((entry) => ({
       ...entry,
       sections: entry.sections.filter(
@@ -262,6 +263,8 @@ export class SettingsApp extends TexraSignalElement {
         `;
       case 'plugins':
         return html`<plugins-tab></plugins-tab>`;
+      case 'slack':
+        return html`<slot name="slack"></slot>`;
       case 'latex':
         return html` <latex-tab .section=${section}></latex-tab> `;
       case 'memory':
@@ -272,7 +275,7 @@ export class SettingsApp extends TexraSignalElement {
         if (section === 'approval') return html`<approval-tab></approval-tab>`;
         return section === 'git'
           ? html`<git-tab></git-tab>`
-          : html`<privacy-tab></privacy-tab>`;
+          : html`<privacy-tab></privacy-tab><slot name="privacy"></slot>`;
     }
     // Exhaustiveness guard: `activePanel` is a `SettingsTabPanelName`, so every
     // entry in `SETTINGS_TAB_ORDER` must have a case above. A tab appended to

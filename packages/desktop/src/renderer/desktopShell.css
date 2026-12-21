@@ -152,7 +152,14 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 .shell-project-item:not(:hover, :focus-within) .shell-project-toggle {
   opacity: 0;
 }
-.shell-project-item:is(:hover, :focus-within) .shell-project-mark {
+.shell-bot {
+  grid-template-columns: var(--height-control-compact) minmax(0, 1fr) repeat(
+      2,
+      var(--height-control-compact)
+    );
+}
+.shell-project-item:not(.shell-bot):is(:hover, :focus-within)
+  .shell-project-mark {
   visibility: hidden;
 }
 .shell-project-mark {

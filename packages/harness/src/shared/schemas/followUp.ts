@@ -9,6 +9,7 @@ import { Schema, Struct } from 'effect';
 
 import { DELIVERY_FAMILY_PATTERN } from '@shared/deliveryTags';
 import { ActivatedSkillsSchema } from './activeSkills';
+import { MessageSourceSchema } from './agentConfig';
 import { RunIdSchema } from './identifiers';
 import { ProcessExitSchema } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
@@ -20,7 +21,11 @@ import { TokenUsageStatsSchema } from './usage';
  * relative to the recipient changes nothing about how its message is read.
  */
 export const FollowUpSenderSchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('user') }),
+  Schema.Struct({
+    kind: Schema.Literal('user'),
+    /** The service that delivered this message. Omitted for local input. */
+    source: Schema.optional(MessageSourceSchema),
+  }),
   Schema.Struct({
     kind: Schema.Literal('run'),
     runId: RunIdSchema,

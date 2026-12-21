@@ -1,3 +1,6 @@
+// Node imports
+import { Buffer } from 'node:buffer';
+
 // Third-party imports
 import { Effect, Layer, Schema } from 'effect';
 import {
@@ -20,6 +23,7 @@ import {
 import { ResourcesTool } from '@texra-ai/worldline/builtins';
 
 // Local imports
+import { SlackInput, SlackOutput } from '@cloud/slack';
 import {
   BotProject,
   BotTask,
@@ -321,6 +325,56 @@ function declareTool<const N extends string, I, A extends Schema.Json>({
 }
 
 const declarations = [
+  {
+    audience: 'both' as const,
+    input: Schema.Struct({
+      tool: Schema.Literal('slack'),
+      request: SlackInput,
+    }),
+    returns: SlackOutput,
+    bind: (
+      call: (input: {
+        tool: 'slack';
+        request: typeof SlackInput.Type;
+      }) => Effect.Effect<unknown, ToolError, ToolContext | EditorHost>,
+    ) =>
+      defineTool({
+        name: 'slack',
+        hostCapability: 'slack' satisfies EditorCapability,
+        requiresApproval: 'inBody',
+        description:
+          'Search Slack messages (search), find people (people) or channels (channels) by query. Read a channel or DM by ID with read. Use channel "current" for nearby messages and thread "current" for replies. Use latest to read before a timestamp, limit to bound results and cursor for more. For an earlier screenshot, use image with the file ID from history to see its contents. In a shared channel only read that channel. From TeXRA or a DM, send a separate message as the user to a channel ID or user ID, optionally in a thread. Resolve the recipient first. The user reviews the message before sending.',
+        schema: SlackInput,
+        returns: SlackOutput,
+        execute: Effect.fn('slack.execute')(function* (
+          request: typeof SlackInput.Type,
+        ) {
+          const result = yield* call({ tool: 'slack', request });
+          if (!Schema.is(SlackOutput)(result))
+            return yield* new ToolError('Unexpected Bot response.');
+          const { image, text, error } = result;
+          if (error) return yield* new ToolError(text);
+          return {
+            status: 'executed' as const,
+            output: text,
+            value: { text, error },
+            files:
+              image && request.action === 'image'
+                ? [
+                    {
+                      path:
+                        request.file +
+                        '.' +
+                        image.mimeType.slice('image/'.length),
+                      mimeType: image.mimeType,
+                      bytes: Buffer.from(image.base64, 'base64'),
+                    },
+                  ]
+                : undefined,
+          };
+        }),
+      }),
+  },
   declareTool({
     name: 'session',
     audience: 'external',
@@ -447,6 +501,8 @@ export const botPlugin = (editors: EditorRegistry): TexraPlugin => ({
               ? '`session` manages the current project. A start or send receipt confirms dispatch only. Worker results arrive as task messages.'
               : '`task` and `executions` work within this project.',
             '`coordinate` lists tasks, reads results, starts tasks and sends follow-ups in other open projects.',
+            offered.includes('slack') &&
+              'Use message sources and nearby history to resolve references. Use `slack` to search or read the original conversation when context is missing. Cite Slack messages with Markdown links. Replies return to the originating thread automatically. For tasks started from Slack, include the returned task ID once so TeXRA can show an Open button. TeXRA follow-ups stay local. Use send only for a separate message the user requests.',
             offered.includes('resources') &&
               'Check `resources` before starting a task. Choose a model or agent with quota left and tell the user when the requested one is nearly used up.',
             offered.includes('projects') &&

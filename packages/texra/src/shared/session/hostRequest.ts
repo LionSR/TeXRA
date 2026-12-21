@@ -99,6 +99,12 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('refreshUsage'),
     force: Schema.Boolean,
   }),
+  /** One model for Bot. An open conversation uses the pick now. */
+  Schema.Struct({
+    kind: Schema.Literal('setBotModel'),
+    model: Schema.NonEmptyString,
+    runId: Schema.optional(RunIdSchema),
+  }),
   /** Remember `level` as a model's reasoning level: every later run on the
    *  model starts at it, until another is picked. */
   Schema.Struct({

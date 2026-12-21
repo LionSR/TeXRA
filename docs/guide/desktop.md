@@ -47,7 +47,11 @@ Opening the same project folder in the desktop app, VS Code extension, or CLI au
 
 The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Review**, **Terminal**, and **Logs** in split panes whose layout persists across restarts and project switches.
 
-Choose **Bot** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
+Choose **Bot** above **Projects** to continue your main conversation. Bot works in `~/.texra/Personal` and can help before you open a folder. **New Task** starts a separate conversation.
+
+You can ask Bot what you decided last time. It can look up earlier conversations and project history, distinguish your messages from agent suggestions, and link back to Slack. With [memory](./memory.md) enabled, Bot can keep short notes about lasting preferences and decisions. Ask it to correct a note when a decision changes.
+
+Choose Bot's model in the composer. The selection, including reasoning level, applies to this conversation, new Bot tasks and incoming Slack requests until you change it. Other projects and helper agents keep their own choices.
 
 Use a top-level Bot chat controlled by this window to work across projects. You can keep your conversation in view. With the **Bot** plugin on, you can also [choose Codex, Claude Code or Antigravity](./agent-integrations.md#bot-with-a-coding-agent) to manage projects with your existing CLI login.
 
@@ -62,6 +66,73 @@ The sidebar shows each project with its initials. Use its **⋯** menu to start 
 Open **Activity** at the top right of a conversation to see its plan, agents and running background work. Select an agent to open its conversation. Agents appear directly under the conversation that started them, even when a script launched them. If a job was interrupted, open it in **Activity** to inspect it and resume it when available. When a script or command finishes, it leaves **Activity**. Its summary stays in the conversation. Expand a script’s message to read its full result.
 
 The cost next to the context gauge includes subtasks. Select it to see token counts and the billing route.
+
+### Slack
+
+A direct message to **@texra** continues your main Bot conversation. Channel replies
+stay in their original thread, with context from that channel.
+You can ask about any open project without linking a channel to a folder.
+
+1. In TeXRA Desktop, open **Settings → Slack** and choose **Connect Slack**.
+   If you already use the bot, choose **Enable access** to connect your account.
+2. Select your account in the workspace where TeXRA is available. If you use
+   another browser, choose **Copy sign-in link** in Settings and open it on
+   the same computer. After you approve in Slack, TeXRA opens automatically.
+3. Keep Desktop running. Send a direct message to **@texra**, or invite
+   **@texra** to a channel. Mention it once, then reply in the same thread.
+   Only follow-ups from your connected Slack account reach your Bot.
+
+On macOS, closing the window keeps TeXRA running in the background while
+Slack is connected. Quitting the app pauses delivery. When you reopen it,
+TeXRA checks for replies still waiting to go back to Slack.
+
+Use the history button beside **Bot** to reopen a channel thread
+or an earlier task. Requests waiting for your input come first. You can also
+use **Search** to find a conversation by title or Slack channel. Select
+**Bot** again to return to your main conversation.
+
+When you ask for a project change, Bot can match a repository name
+to its folder. Review the project and instructions in the same Slack thread.
+Choose **Start task** for a new task or **Send message** to continue an existing
+one. Choose **Open** on the linked task to bring it to the front on your
+connected computer.
+
+In TeXRA, select the Slack label on a message to open the original.
+An older conversation may link to the thread only. Follow-ups you type
+in TeXRA stay there. Messages between agents show the sender and recipient.
+
+In a direct message or a local Bot chat, ask for a search across
+the public channels, private channels, direct messages and group chats
+you can access. Slack may also ask you to allow private search. In a
+channel, Bot reads only that channel. With personal access enabled,
+a request includes up to six earlier messages from the channel or thread
+so you can refer to them. Attach a PNG, JPEG, GIF or WebP image up to 8 MiB
+or ask about an earlier screenshot. Everyone in the channel can see the
+replies, questions and any files you share.
+
+Replies come from **@texra**. To send a message as yourself, ask in a
+direct message or in Bot. Review the destination and text, then
+choose **Send**. Only your account can answer a request for your tasks.
+Bot can wait up to 24 hours for you to approve a message or task in Slack.
+Keep the app running while you decide. If you quit before approving,
+ask Bot to prepare the request again.
+
+When Bot writes a file for your Slack request, choose **Send** to share it
+in the original thread (up to 8 MiB). You can keep chatting and send the
+file later. The button works for 24 hours from your request, as long as
+the file stays unchanged.
+
+Slack sends TeXRA Cloud events from channels the bot has joined. It queues
+your requests and button clicks for up to 24 hours, removes the content
+after delivery and keeps receipts for up to 24 hours. It remembers the
+channel and thread IDs needed for replies until you disconnect.
+Searches, results, replies and files pass through TeXRA Cloud.
+The Slack tokens are encrypted in TeXRA Cloud. Your model provider receives
+the Slack context used for a task.
+
+Each Slack account connects to one computer at a time. **Disconnect** in
+Settings removes your personal access and pending deliveries. Existing
+messages in Slack and conversations on this computer stay in place.
 
 ### Background service
 

@@ -296,6 +296,9 @@ export function listedConfig(
   if (!isAgentRunRecord(config)) return config;
   return {
     ...Struct.pick(config, LISTED_AGENT_FIELDS),
+    messageSource:
+      config.messageSource &&
+      Struct.pick(config.messageSource, ['service', 'deliveryId']),
     assignment:
       child && !config.script
         ? truncateSummary(config.displayInstruction ?? config.instruction, 80)

@@ -258,7 +258,7 @@ wa-input.desktop-command-palette-input {
 }
 
 .desktop-command-palette-key,
-.desktop-command-palette-meta,
+kbd.desktop-command-palette-meta,
 .desktop-command-palette-help kbd {
   border: var(--border-thin) solid var(--border-hairline-strong);
   border-radius: var(--border-radius);
@@ -376,6 +376,12 @@ wa-input.desktop-command-palette-input {
 .desktop-command-palette-meta {
   max-width: 12rem;
   padding: var(--wa-space-3xs) var(--wa-space-2xs);
+}
+
+span.desktop-command-palette-meta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  max-width: min(18rem, 42vw);
 }
 
 .desktop-command-palette-footer {
