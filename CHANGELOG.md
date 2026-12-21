@@ -539,8 +539,8 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **Subscription access.** TeXRA checks which models your signed-in ChatGPT
   account offers. Grok sign-in uses a device code, and disconnecting asks
   xAI to revoke the token.
-- **Model catalog.** MiniMax M4, GLM 5.4 and Kimi K3.1 Pro Highspeed are
-  available.
+- **Model catalog.** Gemini Helium, MiniMax M4 and MiniMax M4 Highspeed,
+  GLM 5.4 and Kimi K3.1 Pro Highspeed are available.
 
 - **A background service runs your tasks.** On macOS and Linux the desktop
   app, VS Code windows and `texra chat` run their tasks in one per-user

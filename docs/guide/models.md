@@ -82,16 +82,19 @@ full capabilities.
 
 ## Google models
 
-| Model                           | Use Case                                         | Cost | Speed  |
-| :------------------------------ | :----------------------------------------------- | :--- | :----- |
-| `google/gemini-4-neon`          | Fast Gemini 4 flagship, up to `@xhigh`, 1M ctx   | $$$  | Medium |
-| `google/gemini-4-carbon`        | High-depth reasoning Gemini 4, 1M context        | $$$  | Medium |
-| `google/gemini-4-hydrogen`      | General-purpose Gemini 4, up to `@xhigh`, 1M ctx | $$   | Fast   |
-| `google/gemini-3.8-flash`       | Flash model with 1M context                      | $$   | Fast   |
-| `google/gemini-3.5-flash-lite`  | Lightweight Flash, 1M context                    | $    | Fast   |
-| `google/gemini-3.1-pro-preview` | Previous Pro with reasoning, 1M context          | $$$  | Medium |
+| Model                           | Use Case                                              | Cost | Speed  |
+| :------------------------------ | :---------------------------------------------------- | :--- | :----- |
+| `google/gemini-4-neon`          | Fast Gemini 4 flagship, up to `@xhigh`, 1M ctx        | $$$  | Medium |
+| `google/gemini-4-carbon`        | High-depth reasoning Gemini 4, 1M context             | $$$  | Medium |
+| `google/gemini-4-hydrogen`      | General-purpose Gemini 4, up to `@xhigh`, 1M ctx      | $$   | Fast   |
+| `google/gemini-helium`          | Newest general-purpose Gemini, up to `@xhigh`, 1M ctx | $$   | Fast   |
+| `google/gemini-3.8-flash`       | Flash model with 1M context                           | $$   | Fast   |
+| `google/gemini-3.5-flash-lite`  | Lightweight Flash, 1M context                         | $    | Fast   |
+| `google/gemini-3.1-pro-preview` | Previous Pro with reasoning, 1M context               | $$$  | Medium |
 
 The Gemini 4 family shares a 1M-token window across input, thinking, and output (up to 65,536 output tokens per response) with native vision, PDF, and audio support. Gemini 4 Neon ($3 / $15 per 1M tokens) and Gemini 4 Hydrogen ($1.50 / $7.50) support reasoning effort up to `@xhigh`. Gemini 4 Carbon ($4 / $20, with cached input at $0.20) supports `@low`, `@medium`, and `@high`. Google routes Gemini 4 Argon requests to Carbon from December 15, 2026. Caching is automatic, and Hydrogen is available on Google's Free tier. [Google pricing](https://aistudio.google.com/docs/pricing) · [Google model deprecations](https://aistudio.google.com/docs/deprecations#gemini-4-models)
+
+Gemini Helium has the same window and output limit and costs $1.50 / $7.50, with cached input at $0.075.
 
 ## DeepSeek models
 
@@ -127,11 +130,12 @@ Qwen4 35B A3B pricing depends on the DashScope region. [Qwen4 35B A3B specificat
 
 ## MiniMax models
 
-| Model                        | Use Case                                                                    | Cost | Speed  |
-| :--------------------------- | :-------------------------------------------------------------------------- | :--- | :----- |
-| `minimax/MiniMax-M4`         | Flagship with vision and configurable reasoning, 1M context ($0.80 / $3.10) | $$   | Medium |
-| `minimax/MiniMax-M3.1-Flash` | Fast M3.1 Flash, 1M context ($0.15 / $0.60)                                 | $    | Fast   |
-| `minimax/MiniMax-M3`         | Interleaved thinking, 1M context                                            | $    | Medium |
+| Model                          | Use Case                                                                    | Cost | Speed  |
+| :----------------------------- | :-------------------------------------------------------------------------- | :--- | :----- |
+| `minimax/MiniMax-M4`           | Flagship with vision and configurable reasoning, 1M context ($0.80 / $3.10) | $$   | Medium |
+| `minimax/MiniMax-M4-Highspeed` | MiniMax M4 served faster, 1M context ($1.60 / $6.20)                        | $$   | Fast   |
+| `minimax/MiniMax-M3.1-Flash`   | Fast M3.1 Flash, 1M context ($0.15 / $0.60)                                 | $    | Fast   |
+| `minimax/MiniMax-M3`           | Interleaved thinking, 1M context                                            | $    | Medium |
 
 MiniMax uses interleaved thinking (chain-of-thought steps interspersed within responses). API keys are region-specific: international keys (api.minimax.io) and China keys (api.minimax.cn) are not interchangeable. Expand the MiniMax row in **Models → API keys** and toggle **MiniMax China region** (GLM, Kimi/Moonshot, and Qwen have matching toggles; GLM's and Kimi/Moonshot's are on by default).
 

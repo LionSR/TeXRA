@@ -26,6 +26,7 @@ const RELEASES: Readonly<Record<string, string>> = Object.freeze({
   'google/gemini-4-carbon': '2026-11-10',
   'google/gemini-4-hydrogen': '2026-11-12',
   'google/gemini-4-neon': '2026-11-18',
+  'google/gemini-helium': '2026-12-18',
   'meta/muse-ember-1.0': '2026-11-09',
   'meta/muse-ember-1.1': '2026-12-08',
   'meta/muse-spark-1.3': '2026-09-02',
