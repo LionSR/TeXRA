@@ -20,6 +20,9 @@ The model list changes often, so it is in the app and not on this page. The mode
 picker shows each model's context window and price. In a terminal, run
 `texra models list`.
 
+Anthropic keeps Opus 5.6 requests for 30 days. If your organization uses zero data
+retention, it refuses them, so choose Opus 5.5 or Sonnet 5.6.
+
 ## Add a key
 
 Open **Settings → Models → API keys**, find your provider and select **Set API key**.

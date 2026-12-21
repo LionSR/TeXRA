@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 /**
  * Plays a demo once its element is in view: `step` goes from 0 to
@@ -40,26 +40,4 @@ export function usePlay(waits) {
     seen?.disconnect();
   });
   return { element, step, play };
-}
-
-/** Numbers that run to `targets()` over a second whenever it changes. */
-export function useCounts(targets) {
-  const shown = ref(targets());
-  let frame;
-  watch(targets, (to) => {
-    cancelAnimationFrame(frame);
-    const from = shown.value;
-    const start = performance.now();
-    const tick = (now) => {
-      const t = Math.min(1, Math.max(0, (now - start) / 1000));
-      const eased = 1 - (1 - t) ** 3;
-      shown.value = to.map((n, i) =>
-        Math.round((from[i] ?? 0) + (n - (from[i] ?? 0)) * eased),
-      );
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-  });
-  onBeforeUnmount(() => cancelAnimationFrame(frame));
-  return shown;
 }

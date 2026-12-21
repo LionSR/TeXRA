@@ -1,0 +1,508 @@
+// The website's pictures (docs/public/app): the real rail and task view over
+// folded session views, each stopped after a number of beats (`?step=`), so
+// the site can play a task. The tasks are illustrations in plain words.
+import { signal } from '@lit-labs/signals';
+import { html, type TemplateResult } from 'lit';
+
+import {
+  shellSidebarTemplate,
+  type RailProject,
+} from '@desktop/renderer/desktopShell.js';
+import {
+  MESSAGE_TYPES,
+  type RunId,
+  RunIdSchema,
+  type SessionView,
+} from '@texra-ai/worldline/schemas';
+import {
+  BOARD_NOW,
+  emptyView,
+  subscribe,
+  local,
+  Log,
+  tail,
+  viewOf,
+} from '@test/shared/session/fanOutScenario';
+import {
+  emptyHostSnapshot,
+  type HostSnapshot,
+  type ProjectDisplay,
+} from '@texra/shared/session/hostSnapshot';
+import {
+  applySurfaceAction,
+  emptySurface,
+  type Surface,
+  type SurfaceAction,
+} from '@texra/shared/session/surface';
+import { Schema } from 'effect';
+
+const NO_GRANTS = Object.freeze({
+  own: Object.freeze({}),
+  goal: Object.freeze([]),
+});
+const id = (n: number): RunId =>
+  Schema.decodeUnknownSync(RunIdSchema)(n.toString(16).padStart(12, 'a'));
+const step = Number(
+  new URLSearchParams(location.search).get('step') ?? Infinity,
+);
+
+/** A task told in beats; those after `step` have not happened yet. */
+class Story {
+  private readonly log = new Log();
+  private readonly here: RunId[] = [];
+  private beat = 0;
+  /** Minutes before the board's clock. */
+  private at = 0;
+
+  /** The next beat, `minutesAgo`. */
+  next(minutesAgo: number): this {
+    this.beat += 1;
+    this.at = BOARD_NOW - minutesAgo * 60_000;
+    return this;
+  }
+  private get told(): boolean {
+    return this.beat <= step;
+  }
+
+  start(
+    n: number,
+    label: string,
+    model: string,
+    {
+      parent,
+      agent = 'assistant',
+      kind = 'agent',
+      task = label,
+    }: {
+      parent?: number;
+      agent?: string;
+      kind?: 'agent' | 'script';
+      task?: string;
+    } = {},
+  ): this {
+    if (!this.told) return this;
+    const run = id(n);
+    this.log.emit(run, this.at, {
+      type: 'run.start',
+      maxCostUsd: null,
+      identity:
+        kind === 'script'
+          ? { kind, title: label }
+          : agent === 'assistant'
+            ? { kind, agent }
+            : { kind, agent, tool: agent },
+      parent: parent === undefined ? null : this.log.parent(id(parent)),
+      provenance: null,
+      takesFollowUps: parent === undefined,
+      grants: NO_GRANTS,
+    });
+    this.log.emit(run, this.at, {
+      type: 'run.config',
+      config: {
+        label,
+        model,
+        assignment: task,
+        program: null,
+        inputFiles: [],
+      },
+    });
+    if (parent === undefined)
+      this.log.emit(run, this.at, {
+        type: 'run.description',
+        by: 'user',
+        description: label,
+      });
+    this.log.emit(run, this.at, { type: 'run.activate' });
+    this.log.emit(run, this.at, {
+      type: 'run.position',
+      payload: { at: 'turn.begin', turn: 1 },
+    });
+    this.here.push(run);
+    return this;
+  }
+  ask(n: number, message: string): this {
+    return this.say(n, message, MESSAGE_TYPES.USER_MESSAGE);
+  }
+  say(
+    n: number,
+    message: string,
+    messageType:
+      | typeof MESSAGE_TYPES.USER_MESSAGE
+      | typeof MESSAGE_TYPES.MODEL_RESPONSE = MESSAGE_TYPES.MODEL_RESPONSE,
+  ): this {
+    if (this.told)
+      this.log.emit(id(n), this.at, {
+        type: 'log',
+        level: 'info',
+        messageType,
+        message,
+      });
+    return this;
+  }
+  tool(n: number, toolName: string, input: Schema.Json, output?: string): this {
+    if (!this.told) return this;
+    const logId = `call-${toolName}`;
+    this.log.emit(id(n), this.at, {
+      type: 'tool.start',
+      logId,
+      toolName,
+      input,
+    });
+    if (output !== undefined)
+      this.log.emit(id(n), this.at, {
+        type: 'tool.end',
+        logId,
+        status: 'completed',
+        result: { status: 'executed', output },
+      });
+    return this;
+  }
+  /** The answer of a call told in an earlier beat. */
+  answer(n: number, toolName: string, output: string): this {
+    if (this.told)
+      this.log.emit(id(n), this.at, {
+        type: 'tool.end',
+        logId: `call-${toolName}`,
+        status: 'completed',
+        result: { status: 'executed', output },
+      });
+    return this;
+  }
+  end(...runs: number[]): this {
+    if (this.told)
+      for (const n of runs) {
+        this.log.emit(id(n), this.at, {
+          type: 'run.end',
+          outcome: 'completed',
+        });
+        this.here.splice(this.here.indexOf(id(n)), 1);
+      }
+    return this;
+  }
+  view(): SessionView {
+    return viewOf([
+      subscribe(id(1)),
+      ...this.log.events.map(tail),
+      local([...this.here]),
+    ]);
+  }
+}
+
+const PROJECT: ProjectDisplay = { key: 'ym', name: 'yang-mills' };
+
+function host(model: string, label: string): HostSnapshot {
+  return {
+    ...emptyHostSnapshot(PROJECT),
+    tools: {
+      icons: {
+        bash: 'terminal',
+        read_file: 'file',
+        write_file: 'pencil',
+        edit_file: 'pencil',
+        script: 'code',
+        subagent: 'robot',
+      },
+      terminalOutput: [],
+    },
+    modelOptions: [{ value: model, label, availability: 'provider-key' }],
+  };
+}
+
+function appFrame(
+  story: Story,
+  shown: number,
+  model: [string, string],
+  size: { width: number; height: number; rail?: readonly RailProject[] },
+): TemplateResult {
+  const view = story.view();
+  const surface: Surface = applySurfaceAction(emptySurface(PROJECT.key), {
+    kind: 'select',
+    runId: id(shown),
+  });
+  const noop = () => {};
+  const mine: RailProject = {
+    display: PROJECT,
+    view: view.listing,
+    surface,
+  };
+  const others = size.rail ?? [];
+  return html`<div
+    class="h-desktop"
+    id="frame"
+    style="width:${size.width}px;height:${size.height}px;border:0;grid-template-columns:${
+      size.rail ? '232px ' : ''
+    }minmax(0,1fr)"
+  >
+    ${
+      size.rail
+        ? shellSidebarTemplate(
+            {
+              projects: [mine, ...others],
+              recent: [],
+              shell: {
+                active: PROJECT.key,
+                open: [PROJECT.key, ...others.map((p) => p.display.key)],
+                collapsed: others.map((p) => p.display.key),
+              },
+              commandsTitle: 'Commands',
+            },
+            {
+              onNewTask: noop,
+              onBot: noop,
+              onBotHistory: noop,
+              onNextRequest: noop,
+              onOpenCommands: noop,
+              onOpenFolder: noop,
+              onOpenRecent: noop,
+              onSelectProject: noop,
+              onProjectAction: noop,
+              onToggleProject: noop,
+              onOpenSettings: noop,
+            },
+          )
+        : ''
+    }
+    <progress-app
+      style="min-width:0;min-height:0;height:100%"
+      .view=${view}
+      .snapshots=${signal(view)}
+      .surface=${surface}
+      .host=${host(...model)}
+      .activityOpen=${true}
+      placement="embedded"
+      @surface-action=${(event: CustomEvent<SurfaceAction>) => {
+        const app = event.currentTarget as HTMLElement & { surface: Surface };
+        app.surface = applySurfaceAction(app.surface, event.detail);
+      }}
+    ></progress-app>
+  </div>`;
+}
+
+const GPT = 'openai/gpt-6.2-sol';
+const OPUS = 'anthropic/claude-opus-5-6';
+const GEMINI = 'google/gemini-4-carbon';
+const DEEPSEEK = 'deepseek/deepseek-v4-pro';
+const KIMI = 'moonshot/kimi-k3.1-pro';
+
+function society(): TemplateResult {
+  const story = new Story()
+    .next(190)
+    .start(1, 'Work on the mass gap', GPT)
+    .ask(
+      1,
+      'Work on the Yang–Mills mass gap. Use as many agents as you need, and have some of them try to prove you wrong.',
+    )
+    .next(188)
+    .say(
+      1,
+      'I split the work into groups. Each has a lead that starts its own agents, and what is established goes into `progress.tex`.',
+    )
+    .start(2, 'Read everything', DEEPSEEK, { parent: 1 })
+    .start(3, 'Papers before 2000', DEEPSEEK, { parent: 2 })
+    .start(4, 'Papers since 2000', KIMI, { parent: 2 })
+    .start(5, 'Easy case', GPT, { parent: 1 })
+    .start(6, 'First proof', GPT, { parent: 5 })
+    .start(7, 'Second proof', GEMINI, { parent: 5 })
+    .next(150)
+    .start(8, 'Hard case', GPT, { parent: 1 })
+    .start(9, 'Attempt 1', GPT, { parent: 8 })
+    .start(10, 'Attempt 2', OPUS, { parent: 8 })
+    .start(11, 'Attempt 3', GEMINI, { parent: 8 })
+    .start(12, 'Prove us wrong', OPUS, { parent: 1 })
+    .start(13, 'Look for counterexamples', OPUS, { parent: 12 })
+    .start(14, 'Test small cases', KIMI, { parent: 12 })
+    .end(3, 4, 2)
+    .tool(
+      1,
+      'write_file',
+      { path: 'progress.tex', content: '…' },
+      'Wrote progress.tex',
+    )
+    .next(40)
+    .end(6, 7, 5, 13)
+    .say(
+      1,
+      '**Easy case:** proved twice, by two groups that did not see each other’s work.\n\n**Main argument:** wrong. It would also prove something known to be false, so I stopped it.\n\n**Hard case:** still open. Three attempts, and each stops at the same step.',
+    )
+    .end(9, 12)
+    .next(1)
+    .start(15, 'A new idea', GPT, { parent: 1 })
+    .start(16, 'Work out the first step', GPT, { parent: 15 })
+    .start(17, 'Try to break it', OPUS, { parent: 15 })
+    .start(18, 'Check it on small cases', KIMI, { parent: 15 })
+    .say(
+      1,
+      'That step looks out of reach head on, which suggests **coming at it from the other side**. I opened a new group on it.',
+    );
+  const other = (key: string, name: string): RailProject => {
+    const view = emptyView();
+    return {
+      display: { key, name },
+      view: view.listing,
+      surface: emptySurface(key),
+    };
+  };
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], {
+    width: 1240,
+    height: 690,
+    rail: [other('tn', 'tensor-notes'), other('sc', 'spin-chain')],
+  });
+}
+
+const CARD = { width: 780, height: 500 };
+
+function script(): TemplateResult {
+  const story = new Story()
+    .next(12)
+    .start(1, 'Prove the easy case', GPT)
+    .ask(1, 'Prove the easy case. Do not trust a single attempt.')
+    .next(11)
+    .say(
+      1,
+      'I’ll run three independent attempts, have another model compare them, and write up what survives.',
+    )
+    .tool(1, 'script', {
+      title: 'Three proofs, one judge',
+      code: [
+        '// Attempts that cannot see each other.',
+        "const ways = ['algebra', 'geometry', 'probability'];",
+        'const proofs = await Promise.all(',
+        '  ways.map((way) =>',
+        '    self(`Prove it by ${way}.`, { fork: false })),',
+        ');',
+        '',
+        '// Another model looks for gaps.',
+        'const review = await self(',
+        "  'Find every gap:\\n' +",
+        "    proofs.map((p) => p.response).join('\\n'),",
+        "  { model: 'anthropic/claude-opus-5-6' },",
+        ');',
+        'return review.response;',
+      ].join('\n'),
+    })
+    .start(2, 'Three proofs, one judge', GPT, { parent: 1, kind: 'script' })
+    .start(3, 'By algebra', GPT, { parent: 2 })
+    .start(4, 'By geometry', GPT, { parent: 2 })
+    .start(5, 'By probability', GPT, { parent: 2 })
+    .next(4)
+    .end(3, 4, 5)
+    .start(6, 'Find the gaps', OPUS, { parent: 2 })
+    .next(1)
+    .answer(1, 'script', 'Algebra and geometry hold. Probability skips a case.')
+    .end(6, 2)
+    .say(
+      1,
+      'Two of the three proofs hold. The third skips a case. I wrote the shorter one into `easy-case.tex`.',
+    )
+    .end(1);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+}
+
+function goal(): TemplateResult {
+  const story = new Story()
+    .next(65)
+    .start(1, 'Finish the notes', GPT)
+    .ask(
+      1,
+      'Keep going until every lemma in notes.tex has a complete proof and the file compiles.',
+    )
+    .start(2, 'Goal', GPT, { parent: 1, kind: 'script' })
+    .start(3, 'Round 1', GPT, { parent: 2 })
+    .next(38)
+    .end(3)
+    .start(4, 'Judge', GPT, { parent: 2 })
+    .next(30)
+    .end(4)
+    .start(5, 'Round 2', GPT, { parent: 2 })
+    .next(3)
+    .end(5)
+    .start(6, 'Judge', GPT, { parent: 2 })
+    .next(1)
+    .end(6, 2)
+    .say(
+      1,
+      [
+        'The goal is met after two rounds. Round 1 said it was done, and the judge sent it back.',
+        '',
+        '| Requirement | Round 1 | Round 2 |',
+        '| --- | --- | --- |',
+        '| Lemma 1 is proved | verified | verified |',
+        '| Lemma 2 is proved | verified | verified |',
+        '| Lemma 3 is proved | **failed**: a case was missing | verified |',
+        '| No proof is left as a sketch | **failed** | verified |',
+        '| notes.tex compiles | verified | verified |',
+      ].join('\n'),
+    )
+    .end(1);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+}
+
+function agents(): TemplateResult {
+  const story = new Story()
+    .next(22)
+    .start(1, 'Test the conjecture', GPT)
+    .ask(
+      1,
+      'Test the conjecture numerically. Use Codex for the simulation, Claude Code to review it, and Antigravity for the plots.',
+    )
+    .next(21)
+    .tool(
+      1,
+      'codex',
+      {
+        prompt:
+          'Write the simulation in simulate.py and run it for sizes 8 to 64.',
+      },
+      'Launched Codex',
+    )
+    .start(2, 'codex', 'openai/gpt-6.2-sol', {
+      parent: 1,
+      agent: 'codex',
+      task: 'Codex: write the simulation',
+    })
+    .next(12)
+    .tool(
+      1,
+      'claude_code',
+      {
+        prompt:
+          'Review simulate.py. Look for errors that would fake the result.',
+      },
+      'Launched Claude Code',
+    )
+    .start(3, 'claude_code', OPUS, {
+      parent: 1,
+      agent: 'claude_code',
+      task: 'Claude Code: review it',
+    })
+    .start(4, 'Kimi: estimate it by hand', KIMI, { parent: 1 })
+    .end(2)
+    .next(5)
+    .tool(
+      1,
+      'antigravity',
+      { prompt: 'Plot the results with error bars in figures/scaling.pdf.' },
+      'Launched Antigravity',
+    )
+    .start(5, 'antigravity', GEMINI, {
+      parent: 1,
+      agent: 'antigravity',
+      task: 'Antigravity: plot the results',
+    })
+    .end(3, 4)
+    .next(1)
+    .end(5)
+    .say(
+      1,
+      'The conjecture survives up to size 64. Claude Code found one bug in Codex’s random numbers, and the plot is from the corrected run. The estimate by hand agrees.',
+    )
+    .end(1);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+}
+
+export const siteScenes: Record<string, () => TemplateResult> = {
+  'site-society': society,
+  'site-script': script,
+  'site-goal': goal,
+  'site-agents': agents,
+};

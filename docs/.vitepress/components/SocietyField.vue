@@ -475,8 +475,8 @@ onBeforeUnmount(() => stop());
     <canvas ref="canvas"></canvas>
     <div class="grain"></div>
     <p v-if="!backdrop" class="new" :style="born">
-      <strong>Stochastic quantization</strong>
-      A new direction, joined by 2,080 agents
+      <strong>A new direction opens</strong>
+      2,080 agents join it
     </p>
   </div>
 </template>

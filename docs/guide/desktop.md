@@ -18,7 +18,7 @@ TeXRA Desktop keeps several projects open in one window. It has a Bot that works
 
 Older versions are on the <a :href="DESKTOP_RELEASE.releasePageUrl" target="_blank" rel="noopener">releases page</a>. To compile papers, also install [LaTeX](./installation.md).
 
-On first launch, [connect a model](./models.md). Then choose **Set up with Bot** for guided setup, or open a project folder and start working.
+On first launch, [connect a model](./models.md). Then choose **Run Setup Assistant** for guided setup, or open a project folder and start working.
 
 ## Projects and layout {#layout-and-projects}
 

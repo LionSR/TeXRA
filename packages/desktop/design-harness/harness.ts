@@ -26,6 +26,7 @@ import { html, render, type TemplateResult } from 'lit';
 import { desktopScenes } from './scenes/desktop';
 import { extensionScenes } from './scenes/extension';
 import { settingsScenes } from './scenes/settings';
+import { siteScenes } from './scenes/site';
 // ── scenes ──────────────────────────────────────────────────────────────
 
 // ── styles for the harness chrome (tokens only; components bring their own) ──
@@ -156,6 +157,7 @@ const scenes: Record<string, () => TemplateResult> = {
   ...extensionScenes,
   ...desktopScenes,
   ...settingsScenes,
+  ...siteScenes,
 };
 // shoot.mjs reads the scene list from here.
 document.documentElement.dataset.scenes = Object.keys(scenes).join(',');

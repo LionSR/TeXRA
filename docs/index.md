@@ -6,9 +6,6 @@ titleTemplate: false
 
 <script setup>
 import FeatureCard from './.vitepress/components/FeatureCard.vue';
-import GoalDemo from './.vitepress/components/GoalDemo.vue';
-import ModelsDemo from './.vitepress/components/ModelsDemo.vue';
-import ScriptDemo from './.vitepress/components/ScriptDemo.vue';
 </script>
 
 <LandingHero />
@@ -20,43 +17,16 @@ import ScriptDemo from './.vitepress/components/ScriptDemo.vue';
 
 <div class="cards">
 
-<FeatureCard title="It writes itself." text="An agent writes its team as a program. Every agent it starts can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
-<ScriptDemo>
-
-```js
-// GPT is the best at math: three attempts.
-await Promise.all(
-  [1, 2, 3].map((n) =>
-    self(`Prove Lemma B.3 in proof${n}.tex.`, {
-      model: 'openai/gpt-6.2-sol',
-      fork: false,
-    }),
-  ),
-);
-
-// Claude looks for gaps.
-const review = await self('Find the gaps in proof1.tex to proof3.tex.', {
-  model: 'anthropic/claude-opus-5-6',
-  fork: false,
-});
-
-// Gemini is the best writer.
-const draft = await self(
-  `Write the best proof into appendixB.tex.\n${review.response}`,
-  { model: 'google/gemini-4-carbon', fork: false },
-);
-return draft.response;
-```
-
-</ScriptDemo>
+<FeatureCard title="It writes its own team." text="An agent writes a script that starts other agents. Each of them can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
 </FeatureCard>
 
-<FeatureCard flip title="Nothing is taken on trust." text="An agent that did not do the work checks every claim." link="/guide/agents#goals" more="How goals work" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
-<GoalDemo />
+<FeatureCard flip title="Use every agent you have." text="Codex, Claude Code and Antigravity join the same team, next to models from ten providers." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<AppShot name="agents" :beats="5" alt="The app on one task where Codex writes a simulation, Claude Code reviews it, Kimi estimates the result and Antigravity plots it." />
 </FeatureCard>
 
-<FeatureCard title="Every release makes it stronger." text="A better model picks up where the last one got stuck." link="/guide/models" more="Models" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
-<ModelsDemo />
+<FeatureCard title="Nothing is taken on trust." text="An agent that did not do the work checks every claim, and sends back what fails." link="/guide/agents#goals" more="How goals work" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<AppShot name="goal" :beats="5" alt="The app after a goal of two rounds. The judge failed two requirements in round 1 and verified all of them in round 2." />
 </FeatureCard>
 
 </div>

@@ -2,7 +2,7 @@
 import { withBase } from 'vitepress';
 import { DESKTOP_RELEASE } from '../downloads.js';
 import SocietyField from './SocietyField.vue';
-import TaskHero from './TaskHero.vue';
+import AppShot from './AppShot.vue';
 </script>
 
 <template>
@@ -46,11 +46,16 @@ import TaskHero from './TaskHero.vue';
     </div>
   </div>
   <div class="lh-app">
-    <TaskHero />
+    <AppShot
+      name="society"
+      :beats="5"
+      :width="1240"
+      :height="690"
+      alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents that started agents of their own. One group proved the easy case, one found the main argument wrong, and a new group starts on a new idea."
+    />
     <p>
-      Illustrations: ten thousand agents around the Yang–Mills mass gap, where
-      instantons flicker on a lattice of space-time, and a large task in the
-      app.
+      An illustration: ten thousand agents on an unsolved problem in physics,
+      the Yang–Mills mass gap. Below it, the app on an example task.
     </p>
   </div>
 </template>

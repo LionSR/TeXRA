@@ -2,9 +2,15 @@
 
 TeXRA is an open-source workspace for recursive collective intelligence. A society of models works together on a problem too hard for any one of them, or on a whole new direction.
 
-<TaskHero />
+<AppShot
+  name="society"
+  :beats="5"
+  :width="1240"
+  :height="690"
+  alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents that started agents of their own. One group proved the easy case, one found the main argument wrong, and a new group starts on a new idea."
+/>
 
-<p class="hero-caption">An illustration of a very large task in the desktop app. Point at a group to see what it added to the paper.</p>
+<p class="hero-caption">The desktop app on an example task. The assistant split the work into groups, and each group started agents of its own.</p>
 
 ## Get started
 

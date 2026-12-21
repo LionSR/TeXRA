@@ -1,22 +1,14 @@
 /* Line figures: agents as lines over time. A narrow screen scrolls them. */
 .fig {
-  --fig-a: #c4623f;
-  --fig-b: #17836b;
   --fig-c: #2f6fd0;
-  --fig-d: #7a6a12;
   --fig-line: #b9b9c0;
-  --fig-ok: #1f8a4c;
   --fig-fail: #c8372d;
   margin: 1.5rem 0;
   overflow-x: auto;
 }
 .dark .fig {
-  --fig-a: #e58e6d;
-  --fig-b: #4fc3a6;
   --fig-c: #7eabf5;
-  --fig-d: #d0bd52;
   --fig-line: #5c5c66;
-  --fig-ok: #4cc27e;
   --fig-fail: #f0766c;
 }
 .fig svg {
@@ -28,21 +20,6 @@
   fill: none;
   stroke-width: 3;
   stroke-linecap: round;
-}
-.fig .guides path {
-  stroke: var(--vp-c-divider);
-  stroke-width: 1;
-}
-.fig .node {
-  fill: var(--vp-c-bg);
-  stroke: var(--vp-c-text-2);
-  stroke-width: 2;
-}
-.fig .end.ok {
-  fill: var(--fig-ok);
-}
-.fig .end.fail {
-  fill: var(--fig-fail);
 }
 .fig text {
   font-family: var(--vp-font-family-base);
@@ -56,30 +33,12 @@
 .fig .lane.main {
   stroke: var(--vp-c-brand-1);
 }
-.fig .lane.a {
-  stroke: var(--fig-a);
-}
-.fig .lane.b {
-  stroke: var(--fig-b);
-}
 .fig .lane.c {
   stroke: var(--fig-c);
-}
-.fig .lane.d {
-  stroke: var(--fig-d);
 }
 .fig text.main {
   fill: var(--vp-c-brand-1);
 }
-.fig text.a {
-  fill: var(--fig-a);
-}
-.fig text.b {
-  fill: var(--fig-b);
-}
 .fig text.c {
   fill: var(--fig-c);
-}
-.fig text.d {
-  fill: var(--fig-d);
 }

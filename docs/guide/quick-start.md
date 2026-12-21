@@ -4,7 +4,7 @@ Run a first task on a LaTeX file. It takes about five minutes. If TeXRA is not
 installed yet, start with [Installation](./installation.md).
 
 ::: tip Prefer to be guided?
-Run **TeXRA: Run Setup Assistant** in VS Code, choose **Set up with Bot** in the
+Run **TeXRA: Run Setup Assistant** in VS Code, choose **Run Setup Assistant** in the
 desktop app, or run `texra setup` in a terminal. It connects a model, checks your
 tools and helps you with a first task.
 :::
