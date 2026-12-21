@@ -29,7 +29,10 @@ const models = [
 ];
 const schema = {
   type: 'object',
-  properties: { complete: { type: 'boolean' }, gap: { type: 'string' } },
+  properties: {
+    complete: { type: 'boolean' },
+    gap: { type: 'string' },
+  },
   required: ['complete', 'gap'],
 };
 
