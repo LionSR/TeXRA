@@ -331,25 +331,22 @@ Each was verified and is a few lines; take one with other work in its file.
     names again.** `packages/texra/src/shared/settings/settingSurfaces.ts`:
     the CLI's config form tests it for truth and then names `'skills'`
     itself (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`).
-49. **`UserQuestionPromptLine.kind` has two values no reader tells apart.**
-    `packages/cli/src/chat/tui/modals/UserQuestion.tsx`: `'context'` and
-    `'overflow'`.
-50. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
+49. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
     as a flag.** `packages/harness/src/shared/schemas/followUp.ts` and the
     request beside it (`packages/harness/src/shared/session/runtimeRequest.ts`);
     the field is on the stored queue row.
-51. **`ViewParts` is copied field by field onto private fields.**
+50. **`ViewParts` is copied field by field onto private fields.**
     `packages/extension/src/progressView/ProgressViewProvider.ts`: holding
     the parts saves about ten lines and is a style choice.
-52. **`chatgptReplyUsage` puts four headers into a record and picks them
+51. **`chatgptReplyUsage` puts four headers into a record and picks them
     back out by key.** The `fields` record in
     `packages/llm/src/providers/planUsage.ts`.
-53. **The desktop logs pane's `loading` status occurs only in the initial
+52. **The desktop logs pane's `loading` status occurs only in the initial
     literal.** `LogViewerState.status`
     (`packages/desktop/src/renderer/logsPane.ts`) is `'loading'` only
     there, always with no entries. `snapshot: { entries; meta } |
     undefined` would say so, for about the same line count.
-54. **A `run.children` progress entry carries `agentName` beside the
+53. **A `run.children` progress entry carries `agentName` beside the
     `identity` it is computed from.** `childRow`
     (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
     writes `runIdentityName(child.identity)` next to `identity`. No code
@@ -358,7 +355,7 @@ Each was verified and is a few lines; take one with other work in its file.
     change the owner signs off. One line and a line of the guide.
     It waits on a decision, as the CLI output items above do.
 
-55. **`SubscriptionCoordinator.signInWithDeviceCode` is optional beside a
+54. **`SubscriptionCoordinator.signInWithDeviceCode` is optional beside a
     `signInWithBrowser` that fails for a device-code provider.**
     `packages/llm/src/oauth/subscriptionCoordinator.ts`: the policy behind
     it states its sign-in as one `signIn` union (`browser` or `device`)
@@ -369,7 +366,7 @@ Each was verified and is a few lines; take one with other work in its file.
     cases would delete the failing path and the test. The interface is on
     llm's node entry, so it waits on a decision, as the public items above
     do; about twenty lines.
-56. **The `/tasks` form keeps three collections per request id with three
+55. **The `/tasks` form keeps three collections per request id with three
     lifetimes.** `packages/cli/src/chat/tui/forms/TasksForm.tsx`: `decided`
     (never pruned), `previews` (pruned to the open requests) and the
     `asked` ref (never pruned). One map of `{ decided, preview? }` pruned
