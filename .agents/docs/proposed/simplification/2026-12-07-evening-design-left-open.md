@@ -25,15 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-7. **The sign-in provider declares `Error` over failures that have names.**
-   `SubscriptionProvider.signIn`
-   (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
-   declares `Error`, though its failures are the account's
-   `SubscriptionFailure`, `LoopbackSignInFailed` and the app's
-   `SubscriptionSignInFailed`. `setPreferSubscription` in the same
-   interface declares `ConfigWriteFailed | Error`, where `Settings.set`
-   fails with `ConfigWriteFailed | StateWriteFailed`. Name both unions.
-   Sign-in code, left for the owner.
 8. **Google lowers the whole covered prefix to count its steps, twice per
    continued turn.** `invocationInput`
    (`packages/llm/src/api/googleInteractions.ts`) lowers the prefix only to
