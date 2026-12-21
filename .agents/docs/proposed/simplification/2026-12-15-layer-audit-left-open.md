@@ -171,7 +171,13 @@ and the terminal but the image limits; its refusals are in
     (`packages/texra/src/shared/settingsView/settingRows.ts`) would answer a
     value, a reset or an error for a row and its raw text. Decision: does a
     cleared number mean zero or the default?
-48. **Two launcher requests have no desktop binding.** `useCurrentFile` and
+48. **The extension keeps its own first-run flag** (`WELCOME_SHOWN_KEY`,
+    `packages/extension/src/extension.ts`) beside the app's onboarding
+    funnel (`packages/texra/src/controllers/onboarding/onboardingFunnel.ts`),
+    whose flags are user-scoped. A person who finished onboarding in the
+    desktop or the terminal still gets the launcher revealed once in VS
+    Code. Decision: should the reveal read the funnel's state?
+49. **Two launcher requests have no desktop binding.** `useCurrentFile` and
     `addOpenedFiles` are the shared window body's
     (`packages/texra/src/controllers/session/openGuiWindow.ts`), over an
     optional `editor` binding with `currentFile` and `openedFiles`. The

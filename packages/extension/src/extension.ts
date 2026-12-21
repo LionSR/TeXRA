@@ -12,6 +12,7 @@ import {
   Layer,
   ManagedRuntime,
   Result,
+  Schema,
   Scope,
   Stream,
 } from 'effect';
@@ -24,7 +25,11 @@ import {
   scopedFork,
   withProcessServices,
 } from '@texra-ai/worldline/host';
-import { withLogChannel, type GlobalValues } from '@texra-ai/worldline/plugins';
+import {
+  withLogChannel,
+  Settings,
+  type GlobalValues,
+} from '@texra-ai/worldline/plugins';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
   canonicalizeWorkspaceRoot,
@@ -32,6 +37,7 @@ import {
   nodeFileServices,
   setLogSink,
 } from '@texra-ai/worldline/node';
+import { decodingDefault, type StateKey } from '@texra-ai/worldline/schemas';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { installUnhandledRejectionSurface } from '@frontend/system/unhandledRejectionSurface';
@@ -47,7 +53,6 @@ import { registerFileDecorations } from '@frontend/ui/fileDecorations';
 import { registerWelcomeView } from '@frontend/ui/welcomeView';
 import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
 import { announceSignIn } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { readOnboardingFlags } from '@texra/controllers/onboarding/onboardingFunnel';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ONBOARDING_CARD_TITLE, ONBOARDING_WAYS } from '@ui/copy/onboarding';
 import { makeInlineCriticism } from '@frontend/latex/inlineCriticism';
@@ -85,6 +90,12 @@ import {
 import type { SettingsViewProvider } from './settingsView/SettingsViewProvider';
 
 const EXTENSION_CHANNEL = 'extension';
+
+/** Set once the first-run welcome card has been shown. */
+const WELCOME_SHOWN_KEY = {
+  key: 'welcomeShown',
+  schema: decodingDefault(Schema.Boolean, false),
+} as const satisfies StateKey<boolean>;
 
 // VS Code invokes activation and deactivation separately. Only this entry
 // reads back the scope the activation program ran in: its finalizer is the
@@ -456,12 +467,11 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   // entries can fire before their handlers exist and produce "command not
   // found" errors.
   yield* executeVscodeCommand('setContext', 'texra.activated', true);
-  // The launcher shows the welcome page until onboarding is done, in any
-  // host, or the person skipped it: reveal it at each activation until then.
-  const onboarding = yield* readOnboardingFlags(globalState);
-  if (!onboarding.firstRunDone && !onboarding.declined) {
+  if (!(yield* Settings.state(globalState, WELCOME_SHOWN_KEY))) {
+    // First-run welcome card; a failure leaves the flag unset, so it repeats.
     yield* Effect.forkScoped(
       progressViewProvider.showLauncher().pipe(
+        Effect.andThen(Settings.setState(globalState, WELCOME_SHOWN_KEY, true)),
         // Scope close interrupts this fiber; that is not a failed welcome.
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
