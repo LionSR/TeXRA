@@ -65,13 +65,12 @@ export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
         customEndpoint: endpoint ? yield* Settings.get(stores, endpoint) : null,
         providerSettings: yield* Effect.forEach(
           TEXRA_SETTINGS.modelsTab(provider),
-          ({ entry, control: { label, description, warning, link } }) =>
+          ({ entry, control: { label, description, link } }) =>
             Settings.get(stores, entry).pipe(
               Effect.map((value) => ({
                 key: entry.key,
                 label: label ?? entry.title,
                 description: description ?? entry.description,
-                ...(warning !== undefined && { warning }),
                 ...(link !== undefined && { link }),
                 value: value === true,
               })),

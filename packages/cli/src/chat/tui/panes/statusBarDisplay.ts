@@ -8,6 +8,7 @@ import {
   formatCompactDuration,
   formatCostUsd,
   formatResultCount,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
 import {
@@ -509,7 +510,7 @@ export function buildStatusBarDisplay(
   const { now, transientNotice: notice } = input;
   const active = run != null && isWorking(run);
   // A turn with no start time yet shows no clock and no spin frame.
-  const startedAt = active ? (run.runStartedAt ?? undefined) : undefined;
+  const startedAt = active ? (turnStartedAt(run) ?? undefined) : undefined;
   const ctrlCAction: CtrlCAction = !input.canStop
     ? 'exit'
     : isChildRun(run)
@@ -521,8 +522,7 @@ export function buildStatusBarDisplay(
       ? undefined
       : formatCompactDuration(now - startedAt);
 
-  // No run yet: the root keeps its status slot.
-  const statusLabel = run ? runStatus(run).word : '-';
+  const statusLabel = run === undefined ? undefined : runStatus(run).word;
   const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
 
   // Everything the displayed run started, directly or below, by kind, and
@@ -544,7 +544,13 @@ export function buildStatusBarDisplay(
       // still alive. Keep that liveness compact so the notice remains the
       // focal text.
       notice === undefined
-        ? { text: `${spinPrefix}${statusLabel}`, dim: true, slot: 'chrome' }
+        ? statusLabel === undefined
+          ? undefined
+          : {
+              text: `${spinPrefix}${statusLabel}`,
+              dim: true,
+              slot: 'chrome',
+            }
         : active
           ? {
               text: `${spinPrefix}${statusLabel}${elapsed === undefined ? '' : ` ${elapsed}`}`,

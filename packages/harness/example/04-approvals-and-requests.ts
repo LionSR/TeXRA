@@ -96,7 +96,7 @@ const program = Effect.gen(function* () {
   const firstWait = yield* Stream.runHead(
     Stream.filter(
       run.view,
-      (view) => runViewOf(view.listing, run.runId)?.position === 'waiting',
+      (view) => runViewOf(view.listing, run.runId)?.standing.kind === 'waiting',
     ),
   );
   const waitedAt = runViewOf(
@@ -130,10 +130,8 @@ const program = Effect.gen(function* () {
     runId: run.runId,
     reason: 'user',
   });
-  const finalStatus = runViewOf(
-    session.view.current().listing,
-    run.runId,
-  )?.outcome;
+  const finalStatus = runViewOf(session.view.current().listing, run.runId)
+    ?.standing.kind;
   // A stopped run has ended: its result is its `cancelled` end.
   const { outcome } = yield* run.result;
   if (outcome !== 'cancelled') {

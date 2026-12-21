@@ -32,7 +32,7 @@ export const codeBlockStyles = css`
 
   .code-block pre {
     margin: 0;
-    padding: var(--wa-space-2xs);
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
     background-color: var(--wa-color-surface-lowered);
     border: 0;
     border-radius: 0;
@@ -45,6 +45,7 @@ export const codeBlockStyles = css`
   .code-block pre code {
     display: block;
     min-width: 0;
+    font-family: var(--wa-font-family-mono);
   }
 
   .code-block pre.tool-command-input {
@@ -66,9 +67,7 @@ export const codeBlockStyles = css`
   }
 
   /* Highlight.js theme - VS Code colors for Shadow DOM */
-  pre.hljs,
   .hljs {
-    background: var(--wa-color-surface-default);
     color: var(--wa-color-text-normal);
   }
 

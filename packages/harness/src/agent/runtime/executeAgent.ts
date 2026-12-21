@@ -249,9 +249,8 @@ type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
 
 /**
  * The run over its opening: the loop with the per-run layer. A root run of
- * a session that labels its runs gets its description beside the run
- * (`withSessionDescription`); a resumed run whose process died before its
- * description was written gets one now. A background child runs under the
+ * a session that labels its runs and has no title yet gets its
+ * description beside the run (`withSessionDescription`). A background child runs under the
  * session's child-run budget; an awaited one rides its parent's turn, a
  * root takes none. The permit is taken inside the run, whose every exit
  * reaches the terminal: a stop that lands while the run waits for one
@@ -268,11 +267,7 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
   const { runId, config } = launch;
   const { start, opening: entered } = launch.entry;
   const { parent } = start;
-  // A root its launcher titled keeps that title.
-  const titled =
-    entered.kind === 'register' &&
-    entered.rows.some((row) => row.type === 'run.description');
-  const labelled = parent === null && !titled && (yield* LabelsRootRuns);
+  const labelled = parent === null && (yield* LabelsRootRuns);
   const loop = runToolUse(opening);
   const flow = (
     entered.kind === 'activate'
@@ -285,9 +280,7 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
       : Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow));
   // A labelled run is a root, so its flow takes no budget permit.
   return yield* labelled
-    ? budgeted.pipe(
-        withSessionDescription(runId, config, entered.kind === 'activate'),
-      )
+    ? budgeted.pipe(withSessionDescription(runId, config))
     : budgeted;
 });
 

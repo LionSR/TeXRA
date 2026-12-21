@@ -19,7 +19,6 @@ import {
 export const slackPrivacy = () =>
   renderSettingsSectionHeading({
     title: 'Slack',
-    icon: 'shield',
     description:
       'Slack sends events for channels @texra joins. TeXRA Cloud discards unrelated events, queues your requests and clicks until delivery and keeps receipts for up to 24 hours. Encrypted tokens and the channel and thread IDs for follow-ups stay until you disconnect. Searches, replies and files pass through TeXRA Cloud. Your model provider receives the Slack context used for a task.',
   });
@@ -103,9 +102,7 @@ export class SlackTab extends TexraSignalElement {
               : connection
                 ? renderSettingsRow({
                     label: `Connected to ${connection.name}`,
-                    help: personal
-                      ? `Signed in as @${personal}.`
-                      : 'Messaging is connected.',
+                    help: personal ? `Signed in as @${personal}.` : undefined,
                     control: renderLabeledActionButton({
                       text: 'Disconnect',
                       kind: 'secondary',
@@ -118,7 +115,7 @@ export class SlackTab extends TexraSignalElement {
                   })
                 : renderSettingsRow({
                     label: 'Connect your workspace',
-                    help: 'Choose a Slack account in your browser. Each account can connect to one computer at a time.',
+                    help: 'Each account connects to one computer at a time.',
                     control: connect,
                   })
           }
@@ -126,22 +123,19 @@ export class SlackTab extends TexraSignalElement {
         <div class="settings-section">
           ${renderSettingsSectionHeading({
             title: '@texra in Slack',
-            icon: 'comments',
             description:
-              'DM @texra to continue your main conversation with Bot. In a channel, mention @texra once, then reply in the same thread.',
+              'DM @texra to continue your main conversation with Bot. In a channel, mention it once and reply in the thread.',
           })}
           ${renderSettingsSectionHeading({
             title: 'Personal Slack access',
-            icon: 'user',
             description:
               'Bot can search your channels and messages on request. Channel requests include nearby messages from that channel only. Everyone there can see replies. You review messages sent as you.',
             actions: connection && !signInUrl ? connect : nothing,
           })}
           ${renderSettingsSectionHeading({
             title: 'Delivery',
-            icon: 'shield',
             description:
-              'Keep TeXRA Desktop running. TeXRA Cloud holds incoming messages until delivery or for 24 hours, whichever comes first. Work runs on this computer.',
+              'Work runs on this computer, so keep TeXRA Desktop running. TeXRA Cloud holds undelivered messages for 24 hours.',
           })}
         </div>
       </div>

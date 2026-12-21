@@ -5,6 +5,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
+import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
@@ -30,16 +31,6 @@ function postToWebview(
     await webview.postMessage(message);
   });
 }
-
-/** Show `document` in an editor tab of its own. */
-const showDocument = (
-  document: () => Thenable<vscode.TextDocument>,
-): Effect.Effect<void, HostFailed> =>
-  fromHost('showTextDocument', async () => {
-    await vscode.window.showTextDocument(await document(), {
-      preview: false,
-    });
-  });
 
 const CHANNEL = 'SettingsViewProvider';
 
@@ -97,8 +88,7 @@ export class SettingsViewProvider {
             }),
           dialogs: vscodeUi,
           externalOpener: vscodeOpener,
-          openPath: (filePath) =>
-            showDocument(() => vscode.workspace.openTextDocument(filePath)),
+          openPath: (filePath) => Effect.asVoid(openFileInEditor(filePath)),
           openDirectory: (directory) =>
             executeVscodeCommand('revealFileInOS', vscode.Uri.file(directory)),
           signInSubscription: (providerId, account) =>

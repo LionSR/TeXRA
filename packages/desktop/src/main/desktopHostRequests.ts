@@ -11,7 +11,6 @@
 import path from 'node:path';
 
 import { type Context, Effect, type Scope } from 'effect';
-import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
@@ -37,7 +36,6 @@ interface DesktopHostRequestsOptions {
     | Effect.Services<ReturnType<typeof coordinateProjects<never, never>>>
   >;
   readonly scope: Scope.Scope;
-  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
@@ -158,9 +156,6 @@ export const createDesktopHostRequests = (
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
     projects: {
-      runSetup: options.runSetup.pipe(
-        Effect.mapError((cause) => hostFailure('projects.runSetup', cause)),
-      ),
       openFolders: () =>
         options.projects.state.open.flatMap(
           ({ roots }) => roots.workspace ?? [],

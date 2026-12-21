@@ -90,8 +90,8 @@ export function toolCallOutput(log: ToolCallLog): {
 export const BASH_TOOL_DEFAULT_TIMEOUT_MS = 120_000;
 
 /**
- * The lines a stored file-viewing call asked for (`read_file`'s `range`, the
- * executions tool's `view_range`), read from its input as the
+ * The lines a stored file-viewing call asked for (its `range`: `read_file`'s
+ * and the executions tool's), read from its input as the
  * model wrote it: `{start, end}` or `[start, end]`, either end possibly
  * absent.
  */

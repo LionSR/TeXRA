@@ -1078,14 +1078,12 @@ const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffo
 
 ## SkillIssueCode
 
-What a reader branches on, where it does: `source_error` is a skill source
-that is missing, not the expected kind, or unreadable (the CLI's usage
-exit); `read_error` is a directory or file that could not be read, which
-becomes a `source_error` when it is a required source's own path. Every
-other issue says what it is in its message.
+What a reader branches on, where it does: `source_error` is a required
+skill source that is missing, not the expected kind, or unreadable (the
+CLI's usage exit). Every other issue says what it is in its message.
 
 ```ts
-type SkillIssueCode = 'source_error' | 'read_error';
+type SkillIssueCode = 'source_error';
 ```
 
 ## SkillIssueSeverity

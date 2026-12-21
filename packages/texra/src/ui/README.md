@@ -185,6 +185,9 @@ supervise each step. Every surface serves one of these:
   height).
 - **One home per action** (AGENTS.md "UI anti-patterns"). Before adding a
   control, find the existing home of that action and cut the duplicate.
+- **Help text is the exception.** A page title, a catalog row and a labelled
+  control carry no line under them unless it says something the label and the
+  control do not: a cost, a limit, a consequence, where data goes. One line.
 - **Color says state.** The chrome is neutral: surfaces, borders and text
   come from the neutral steps. Color is for the one accent (what is
   selected, focused or the view's primary action), a status's tone, and the

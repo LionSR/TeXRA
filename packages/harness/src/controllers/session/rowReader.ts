@@ -44,7 +44,6 @@ import {
   decodeConfig,
   READ_BODY,
   READ_SCRIPT_CALLS,
-  aggregateColumns,
   EVENT_COLUMNS,
   EVENT_FROM,
   EVENT_JOINS,
@@ -58,9 +57,8 @@ import type { StoreConnection } from './storeConnection';
 
 /** The maximum number of stored rows decoded at once by a paged read. */
 export const PAGE_ROWS = 2000;
-/** One aggregate's surrogate, from its two columns. */
-export const AGGREGATE =
-  '(SELECT id FROM event_sequence WHERE kind = ? AND logical_id = ?)';
+/** One aggregate's surrogate, from its run id. */
+export const AGGREGATE = '(SELECT id FROM event_sequence WHERE logical_id = ?)';
 /** The call rows a display read shows as tool cards ({@link callCard}):
  *  the rows that issue calls and their results. */
 export const CARD_ROW_TYPES = Object.freeze([
@@ -106,7 +104,7 @@ export const READ_LISTING = `SELECT * FROM (
 
 /** A run with a recorded start that has not been removed. */
 export const OPEN_RUN = `(SELECT id FROM event_sequence
-  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
+  WHERE logical_id = ? AND closed_by IS NULL
     AND start_commit IS NOT NULL)`;
 
 /** Seek backwards on (aggregate, type, seq). Only an unreadable row
@@ -437,7 +435,7 @@ export function rowReader(
         while (remaining.size > 0) {
           const page = yield* exec(
             `${LAST_OF_TYPE} ORDER BY e.seq DESC LIMIT ${PAGE_ROWS}`,
-            [...aggregateColumns(id), 'plugin.fact', through],
+            [id, 'plugin.fact', through],
           );
           for (const row of yield* decode(page, 'projection')) {
             if (row.type !== 'plugin.fact' || !remaining.delete(factName(row)))
@@ -456,10 +454,7 @@ export function rowReader(
         return facts.reverse();
       }, query),
       scriptCalls: Effect.fnUntraced(function* (id) {
-        const rows = yield* exec(READ_SCRIPT_CALLS, [
-          SCRIPT_CALL_ID,
-          ...aggregateColumns(id),
-        ]);
+        const rows = yield* exec(READ_SCRIPT_CALLS, [SCRIPT_CALL_ID, id]);
         const visible: ScriptCallPayload[] = [];
         const latest = new Map<string, ToolResultPayload>();
         for (const row of yield* decode(rows, 'record')) {
@@ -537,7 +532,7 @@ export function rowReader(
 function bareStart(
   row: ReturnType<typeof readSqlRow>,
 ): (SessionRow & { [BARE_START]: true }) | null {
-  if (row.type !== 'run.start' || row.kind !== 'run' || !row.uid) return null;
+  if (row.type !== 'run.start' || !row.uid) return null;
   return {
     type: 'run.start',
     [BARE_START]: true,

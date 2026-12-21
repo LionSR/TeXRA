@@ -14,7 +14,7 @@ import { ModelAvailabilityKindSchema } from '@texra-ai/worldline/schemas';
  * why it cannot run and the subscription that pays are the whole verdict,
  * and `MODEL_AVAILABILITY_STATUS` reads the kind.
  */
-export const ModelAvailabilityFieldsSchema = Schema.Struct({
+const ModelAvailabilityFieldsSchema = Schema.Struct({
   availability: ModelAvailabilityKindSchema,
   /** Why it cannot run now, worded as a run would fail; absent when it can. */
   unavailableReason: Schema.optional(Schema.String),
@@ -68,3 +68,21 @@ export type AgentModelOption = typeof AgentModelOptionSchema.Type;
 export const isModelOptionData = (
   row: AgentModelOption,
 ): row is ModelOptionData => 'availability' in row;
+
+/**
+ * One coding-agent CLI found on this machine: a plugin that runs an external
+ * agent a new task can start, whose availability probe found its CLI.
+ */
+export const CliAgentSchema = Schema.Struct({
+  /** The plugin's id, e.g. `claude-code`. */
+  id: Schema.String,
+  /** The plugin's name, as the Plugins page lists it. */
+  name: Schema.String,
+  /** Where the probe found the CLI and, when the plugin reports it, where
+   *  its sign-in comes from. */
+  detail: Schema.String,
+  /** Whether the plugin is switched on; a task cannot run on its agent
+   *  while it is off. */
+  enabled: Schema.Boolean,
+});
+export type CliAgent = typeof CliAgentSchema.Type;

@@ -51,7 +51,6 @@ export function ResumeListForm(props: ResumeListFormProps): React.JSX.Element {
         })),
       })}
       availableRows={props.availableRows}
-      description="Choose a task to continue."
       emptyMessage={EMPTY_TASK_LIST.line}
       selectMarginTop={1}
       action="resume"

@@ -139,8 +139,7 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
     CHILD_RUN_CONCURRENCY_BUDGET_RANGE.auto,
   ),
   title: 'Agents at once',
-  description:
-    'Maximum agents a task can run in parallel (0 uses your CPU count). Extra agents wait for a slot.',
+  description: 'Agents a task can run in parallel. 0 uses your CPU count.',
 } as const satisfies SettingRow<number>;
 
 /**
@@ -192,7 +191,7 @@ export const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING = {
   configTarget: 'global',
   title: 'Server-side conversation state',
   description:
-    "Keep conversation state on Google's servers so each turn sends only new messages. Turn off to resend the full history each turn.",
+    "Google's servers keep the conversation, so each turn sends only new messages.",
 } as const satisfies SettingRow<boolean>;
 
 export const OPENAI_FAST_TIER_SETTING = {
@@ -202,7 +201,7 @@ export const OPENAI_FAST_TIER_SETTING = {
   configTarget: 'global',
   title: 'Fast mode',
   description:
-    "Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price).",
+    'Faster responses at a higher per-token price, on supported models.',
 } as const satisfies SettingRow<boolean>;
 
 /**
@@ -221,7 +220,7 @@ export const MODEL_COMPACTION_THRESHOLD_SETTING = {
   ),
   title: 'Compaction threshold',
   description:
-    'Summarize earlier messages when a conversation reaches this percentage of the context limit (0 disables).',
+    'Summarize earlier messages at this percentage of the context limit. 0 turns it off.',
 } as const satisfies SettingRow<number>;
 
 /** The number of automatic retries after the initial model request. */
@@ -233,8 +232,7 @@ export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
     2,
   ),
   title: 'Automatic retries',
-  description:
-    'Automatic retries after a failed model request (0–5). Interrupted requests retry when resumed.',
+  description: 'Retries after a failed model request, 0 to 5.',
 } as const satisfies SettingRow<number>;
 
 export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
@@ -319,7 +317,7 @@ export const AGENT_SKILLS_ENABLED_SETTING = {
   slot: 'config',
   schema: booleanWithDefault(false),
   title: 'Enable skills for agents',
-  description: 'Include enabled skills in agent prompts (off by default).',
+  description: 'Include enabled skills in agent prompts.',
 } as const satisfies SettingRow<boolean>;
 
 /**
@@ -382,8 +380,7 @@ export const GIT_MARK_COMMITS_SETTING = {
   slot: 'repoState',
   schema: booleanWithDefault(true),
   title: 'Mark agent commits',
-  description:
-    'Attribute agent-authored git commits to the agent commit author so they are distinguishable from your own commits.',
+  description: 'Commits agents make carry their own author, not you.',
 } as const satisfies SettingRow<boolean>;
 
 /**
@@ -450,8 +447,7 @@ export const KIMI_CODE_PREFER_SETTING = {
   slot: 'globalState',
   schema: booleanWithDefault(true),
   title: 'Kimi Code subscription',
-  description:
-    'Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set.',
+  description: 'Run Kimi K3 through Kimi Code when its API key is set.',
 } as const satisfies SettingRow<boolean>;
 
 export const GLM_CODING_PLAN_SETTING = {
@@ -460,7 +456,7 @@ export const GLM_CODING_PLAN_SETTING = {
   schema: booleanWithDefault(false),
   title: 'GLM Coding Plan',
   description:
-    'Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint).',
+    'Track usage against your Coding Plan. Ignored with a custom endpoint.',
 } as const satisfies SettingRow<boolean>;
 
 // ============================================================================

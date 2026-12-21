@@ -59,8 +59,7 @@ interface ModelsTabSurface {
   readonly provider: string;
   readonly label?: string;
   readonly description?: string;
-  readonly warning?: string;
-  /** A page the control points to, shown after its warning when it has one. */
+  /** A page the control points to, shown after its description. */
   readonly link?: { readonly url: string; readonly label: string };
 }
 
@@ -199,7 +198,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
     provider: 'openai',
     label: 'WebSocket transport',
     description:
-      'Use a persistent WebSocket connection for lower-latency tool-use loops. Requires direct OpenAI API (not compatible with custom endpoints).',
+      'Lower latency when a task makes many tool calls. Not available with a custom endpoint.',
   }),
   ...ENDPOINT_PLACEMENTS,
   [HELPER_MODEL_SETTING.key]: Object.freeze({
@@ -211,8 +210,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   ),
   [MOONSHOT_REGION_SETTING.key]: providerToggle({
     provider: MOONSHOT_REGION_SETTING.provider,
-    warning:
-      'A platform.moonshot.cn key does not work with the international endpoint, and vice versa.',
     link: {
       url: KEY_PAGES.moonshot.international,
       label: 'International console',
@@ -223,8 +220,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   }),
   [MINIMAX_REGION_SETTING.key]: providerToggle({
     provider: MINIMAX_REGION_SETTING.provider,
-    warning:
-      'International keys do not work with the China endpoint, and vice versa. Coding Plan keys are also region-specific.',
     link: { url: KEY_PAGES.minimax.international, label: 'Get API key' },
   }),
   [GLM_REGION_SETTING.key]: providerToggle({

@@ -26,12 +26,13 @@ import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import {
   CommandDirs,
   namesPath,
+  pathValue,
   whichOnExtendedPath,
 } from '@utils/system/platformPaths';
 
 // Local imports - plugin reading
 import type { ConfiguredHook } from './hookConfig';
-import { envDigest, serverOwnPath, type McpServerConfig } from './mcpServers';
+import { envDigest, type McpServerConfig } from './mcpServers';
 import { pinHook, type HookPin } from './pluginHooks';
 import { PluginError, type ResolvedPlugin } from './pluginManifest';
 
@@ -218,7 +219,7 @@ const externalFiles = Effect.fn('pluginDigest.externalFiles')(
     const command = namesPath(server.command)
       ? path.resolve(root, server.command)
       : whichOnExtendedPath(server.command, (yield* CommandDirs)(), {
-          path: serverOwnPath(server),
+          path: pathValue(server.env),
         });
     const candidates: (readonly [ExternalFile['role'], string])[] = [
       ...(command === null ? [] : [['command', command] as const]),

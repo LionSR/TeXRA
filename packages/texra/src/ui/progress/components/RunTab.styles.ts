@@ -24,10 +24,10 @@ export const runTabStyles = css`
 
   .tab-container {
     display: var(--run-tab-layout, flex);
-    grid-template-columns: var(--run-tab-status-width) minmax(0, 1fr) repeat(
-        2,
-        var(--control-size-s)
-      );
+    /* The chevron's column stays open without one, so times line up. */
+    grid-template-columns:
+      var(--run-tab-status-width) minmax(0, 1fr)
+      var(--height-control-compact) auto;
     align-items: center;
     position: relative;
     width: 100%;
@@ -104,7 +104,7 @@ export const runTabStyles = css`
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    gap: var(--wa-space-3xs);
+    gap: var(--wa-space-2xs);
     max-width: var(--run-tab-status-width, 50%);
     overflow: hidden;
     color: var(--wa-color-text-normal);
@@ -200,9 +200,13 @@ export const runTabStyles = css`
     ${captionDeclarations}
   }
 
-  /* The desktop project list shows the time beside the task title. */
+  /* The desktop project list shows the time beside the task title, and the
+     row's menu in its place once the row is pointed at or focused. */
+  .tab-container:has(.tab-actions):is(:hover, :focus-within) .tab-time {
+    display: none;
+  }
   .tab-time {
-    inline-size: 4.7em;
+    min-inline-size: var(--control-size-s);
     text-align: end;
     white-space: nowrap;
     flex-shrink: 0;
@@ -238,6 +242,9 @@ export const runTabStyles = css`
   /* The menu button stays in the row, so keyboard and screen reader reach rename
      and delete; it is drawn once the row is pointed at or focused. */
   .tab-container:not(:hover, :focus-within) .tab-actions {
+    /* Zero where the button is hidden, full where nothing can hover. */
+    width: calc(var(--control-size-s) * var(--opacity-hover-reveal));
+    overflow: hidden;
     opacity: var(--opacity-hover-reveal);
   }
 

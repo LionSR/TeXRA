@@ -44,7 +44,7 @@ export const ONBOARDING_CHOICE_API_KEY = {
   description: 'Anthropic, OpenAI, Google, DeepSeek, and more',
 } as const;
 
-/** The two ways to connect a model, as every first-run surface names them. */
+/** The two ways to connect a model, in the setup pill's tooltip. */
 export const ONBOARDING_WAYS = 'Connect a subscription or add an API key.';
 
 /**

@@ -24,9 +24,11 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 // Local imports
 import {
   isInterrupted,
+  joinFacts,
   rollupOf,
   formatCompactDuration,
   truncateSummary,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { stageChildIds } from '@texra-ai/worldline/transcript';
 import type { RunSurface } from '@texra/shared/session/surface';
@@ -47,7 +49,7 @@ import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary } from '@ui/copy/nestedRuns';
-import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
+import { relativeTimestamp } from '../formatters/timestampUtils';
 import {
   activitySectionStyles,
   renderActivitySection,
@@ -75,6 +77,13 @@ export class BackgroundTasksPanel extends TexraElement {
     css`
       :host {
         display: block;
+        --row-inset: var(--wa-space-xs);
+      }
+
+      :host(:not([side])) {
+        margin-block-start: var(--wa-space-xs);
+        /* The card's body is inset already; rows line up with its heading. */
+        --row-inset: var(--wa-space-2xs);
       }
 
       .dispatch-summary {
@@ -97,11 +106,6 @@ export class BackgroundTasksPanel extends TexraElement {
         gap: var(--wa-space-3xs);
         color: var(--tone-color);
       }
-      .dispatch-since {
-        font-weight: var(--font-weight-normal);
-        font-variant-numeric: tabular-nums;
-        color: var(--color-text-secondary);
-      }
 
       .task-list {
         display: flex;
@@ -112,7 +116,7 @@ export class BackgroundTasksPanel extends TexraElement {
       .task-row {
         ${buttonResetDeclarations}
         padding-inline-start: calc(
-          var(--wa-space-xs) + var(--tree-depth, 0) * var(--wa-space-m)
+          var(--row-inset) + var(--tree-depth, 0) * var(--wa-space-m)
         );
         text-align: start;
       }
@@ -123,7 +127,7 @@ export class BackgroundTasksPanel extends TexraElement {
         width: 100%;
         min-height: 1.75rem;
         padding-block: var(--wa-space-3xs);
-        padding-inline-end: var(--wa-space-xs);
+        padding-inline-end: var(--row-inset);
         border-radius: var(--border-radius);
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);
@@ -163,11 +167,6 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--tone-color);
       }
 
-      :host([side]) .dispatch-summary {
-        margin: 0 var(--wa-space-xs) var(--wa-space-xs);
-        ${captionDeclarations}
-      }
-
       /* The kit's selected row (.is-row[aria-current]). */
       :host([side]) .task-row[aria-current='true'] {
         background: var(--surface-selected);
@@ -176,16 +175,6 @@ export class BackgroundTasksPanel extends TexraElement {
       :host([side]) .task-name {
         max-width: none;
         font-weight: var(--font-weight-normal);
-      }
-
-      :host([side]) .task-latest {
-        grid-column: 2 / -1;
-        grid-row: 2;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        white-space: normal;
-        overflow-wrap: anywhere;
       }
 
       :host([side]) .task-row.background {
@@ -200,7 +189,6 @@ export class BackgroundTasksPanel extends TexraElement {
   ];
 
   @property({ type: Boolean }) side = false;
-  @property({ type: Boolean }) detailed = false;
   @property({
     attribute: false,
     hasChanged: (next: Activity, before?: Activity) =>
@@ -223,7 +211,6 @@ export class BackgroundTasksPanel extends TexraElement {
     this.rows.length = 0;
     // A descendant can still be running after its parent finishes.
     const outcomes = { completed: 0, failed: 0, cancelled: 0 };
-    let since = Infinity;
     let approval = false;
     const visit = (parent: RunView, depth: number): RunView['rollup'] =>
       rollupOf(
@@ -234,9 +221,8 @@ export class BackgroundTasksPanel extends TexraElement {
             ),
         (child) => {
           this.rows.push({ child, depth });
-          if (child.outcome !== null) outcomes[child.outcome] += 1;
-          if (child.runStartedAt !== null)
-            since = Math.min(since, child.runStartedAt);
+          const { standing } = child;
+          if (standing.kind === 'ended') outcomes[standing.outcome] += 1;
           if (child.approval !== 'none') approval = true;
           return this.side && child.identity.kind !== 'agent'
             ? rollupOf([])
@@ -244,6 +230,8 @@ export class BackgroundTasksPanel extends TexraElement {
         },
       );
     const rollup = visit(owner, 0);
+    // The side list has a plain heading; only the inline card counts.
+    if (this.side) return;
     this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
@@ -251,12 +239,6 @@ export class BackgroundTasksPanel extends TexraElement {
             >${statusMark(WAITING)}${WAITING.word}</span
           >`
         : nothing
-    }${
-      since === Infinity
-        ? nothing
-        : html`<span class="dispatch-since"
-            >since ${TIME_OF_DAY.format(new Date(since))}</span
-          >`
     }`;
   }
 
@@ -269,8 +251,8 @@ export class BackgroundTasksPanel extends TexraElement {
           ({ child }) => child.id,
           ({ child, depth }) => {
             const current = this.selected === child.id;
-            const now = this.side && !this.detailed ? 0 : this._ticker.now;
-            return guard([child, depth, current, now, this.detailed], () =>
+            const now = this._ticker.now;
+            return guard([child, depth, current, now], () =>
               this.renderChildRow(child, depth, current, now),
             );
           },
@@ -292,10 +274,7 @@ export class BackgroundTasksPanel extends TexraElement {
         DISPATCH_GROUP_KEY,
         heading,
         this.rows.length,
-        (limit) => html`
-          ${this.detailed ? html`<div class="dispatch-summary">${this.summary}</div>` : nothing}
-          ${list(limit)}
-        `,
+        list,
         // Never tuck an unanswered request or a job's Stop control behind Show more.
         this.rows.findLastIndex(
           ({ child }) =>
@@ -337,17 +316,15 @@ export class BackgroundTasksPanel extends TexraElement {
     const status = runStatus(child);
     const latest =
       child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
-    const detail = latest && latest !== child.title ? latest : status.word;
+    const detail = latest === child.title ? '' : latest;
+    const hint = joinFacts([child.title, status.word, detail]);
     const indent = styleMap({ '--tree-depth': String(depth) });
-    const compact = this.side && !this.detailed;
-    const meta = compact
-      ? html`<span class="summary-meta">${status.word}</span>`
-      : renderClock(child, now);
+    const meta = renderClock(child, now);
     const rowClass = this.side ? 'task-row summary-row' : 'task-row';
     const description = html`
       ${statusMark(status, 'task-icon')}
       <span class="task-name">${child.title}</span>
-      ${compact ? nothing : html`<span class="task-latest">${detail}</span>`}
+      ${detail && !this.side ? html`<span class="task-latest">${detail}</span>` : nothing}
     `;
     // Open a job to answer its request or inspect an interrupted run.
     if (
@@ -360,6 +337,7 @@ export class BackgroundTasksPanel extends TexraElement {
         class="${rowClass} background tone-${status.tone}"
         role="listitem"
         style=${indent}
+        title=${hint}
       >
         ${description}
         ${
@@ -382,7 +360,7 @@ export class BackgroundTasksPanel extends TexraElement {
         style=${indent}
         aria-label=${`Open ${child.title}: ${status.word}`}
         aria-current=${String(current)}
-        title=${child.title}
+        title=${hint}
         @click=${() =>
           this.dispatchEvent(
             SessionUiEvents.surface({ kind: 'select', runId: child.id }),
@@ -405,9 +383,10 @@ function renderClock(child: RunView, nowMs: number): TemplateResult {
       >approval</span
     >`;
   }
-  if (child.runStartedAt !== null) {
+  const startedAt = turnStartedAt(child);
+  if (startedAt !== null) {
     return html`<span class="task-elapsed"
-      >${formatCompactDuration(nowMs - child.runStartedAt)}</span
+      >${formatCompactDuration(nowMs - startedAt)}</span
     >`;
   }
   return relativeTimestamp(

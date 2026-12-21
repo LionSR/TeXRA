@@ -29,7 +29,6 @@ import { statusGlyph } from '@ui/copy/runStatus';
 import {
   renderDisclosureToggle,
   renderSettingsRow,
-  renderSettingsSectionHeading,
 } from '@ui/wa/settingsSection';
 
 // Side-effect imports - register WA icon component
@@ -119,13 +118,13 @@ export class ModelSelectionList extends TexraSignalElement {
             const { checked } = e.target;
             postToHost({
               command: SETTINGS_VIEW_COMMANDS.SET_MODEL_ENABLED,
-              modelName: model.name,
+              modelName: model.value,
               enabled: checked,
             });
           }}
         >
           <bdi class="model-name" dir="auto">${model.label}</bdi>
-          <bdi class="model-shortname" dir="auto">(${model.name})</bdi>
+          <bdi class="model-shortname" dir="auto">(${model.value})</bdi>
           ${
             model.routeLabel
               ? html`<span class="model-route"
@@ -145,11 +144,7 @@ export class ModelSelectionList extends TexraSignalElement {
           }
         </wa-switch>
         <span class="model-metadata">
-          ${
-            model.contextWindow
-              ? html`<span>${model.contextWindow}</span>`
-              : nothing
-          }
+          ${model.context ? html`<span>${model.context}</span>` : nothing}
           ${model.cost ? html`<span>${model.cost}</span>` : nothing}
         </span>
       </div>
@@ -252,8 +247,8 @@ export class ModelSelectionList extends TexraSignalElement {
           <span slot="hint" class="visually-hidden">${description}</span>
           ${helperChoices.map(
             (m) => html`
-              <wa-option value=${m.name}>
-                ${m.label === m.name ? m.name : `${m.label} (${m.name})`}
+              <wa-option value=${m.value}>
+                ${m.label === m.value ? m.value : `${m.label} (${m.value})`}
               </wa-option>
             `,
           )}
@@ -266,12 +261,6 @@ export class ModelSelectionList extends TexraSignalElement {
     const { groups = [], helperChoices = [] } = hostState.get().models ?? {};
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Model selection',
-          description:
-            'Choose which models agents can use and the model used for quick helper steps.',
-          icon: 'server',
-        })}
         ${this.renderHelperModelDropdown(helperChoices)}
         <div class="settings-disclosure-list">
           ${groups.map((group) => this.renderProviderGroup(group))}

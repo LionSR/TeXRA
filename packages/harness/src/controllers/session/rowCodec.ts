@@ -19,9 +19,8 @@
  *   same address; the draft brings the bytes beside the row (`WithBlobs`),
  *   stored under their address or linked when the store holds them. No
  *   read inflates them: the invocation resolves them before the call.
- * - **Aggregates.** A row's aggregate is its run: stored as two columns,
- *   `kind` (`run`) and `logical_id` (the run id). A row under another kind
- *   (a plugin's own aggregate, which an earlier build wrote) is skipped.
+ * - **Aggregates.** A row's aggregate is its run, keyed by its
+ *   `logical_id` (the run id).
  */
 import { constants, zstdCompressSync } from 'node:zlib';
 import stableStringify from 'safe-stable-stringify';
@@ -75,7 +74,7 @@ const renameRefShaped = (value: object, rename: (key: string) => string) =>
     : value;
 
 /** The event's position and time, shared with each projection it produces. */
-export const EVENT_POSITION = `e."commit" AS "commit", s.kind AS kind,
+export const EVENT_POSITION = `e."commit" AS "commit",
   s.logical_id AS logicalId, e.seq AS seq, e.at AS at,
   CASE WHEN e.type = 'run.start' THEN s.uid END AS uid`;
 /** These two rows have a compact display body at the same commit. The
@@ -147,7 +146,7 @@ export const READ_SCRIPT_CALLS = `SELECT ${EVENT_POSITION}, e.type, e.version,
         json_object('files', e.data -> '$.payload.result.value.files')),
         '$.payload.result.output', '$.payload.result.summary')
     ELSE e.data END AS data
-  FROM ${EVENT_FROM} WHERE s.kind = ? AND s.logical_id = ?
+  FROM ${EVENT_FROM} WHERE s.logical_id = ?
     AND e.type IN ('script.call', 'tool.result') ORDER BY e.seq`;
 
 /** Read one launch or result at its exact commit. Closing the run or
@@ -156,25 +155,18 @@ export const READ_BODY = `SELECT e."commit", e.data FROM ${EVENT_FROM}
   WHERE e."commit" = ? AND e.seq = ? AND e.type = ?
     AND e.version = CASE e.type WHEN 'run.config' THEN ${ROW_KINDS['run.config'].version}
       WHEN 'run.end' THEN ${ROW_KINDS['run.end'].version} END
-    AND s.kind = 'run' AND s.logical_id = ? AND s.closed_by IS NULL`;
+    AND s.logical_id = ? AND s.closed_by IS NULL`;
 
-/** A run's aggregate as its two columns. */
-export const aggregateColumns = (
-  id: RunId,
-): readonly [kind: string, logicalId: string] => ['run', id];
-
-/** Aggregates as the JSON array of `[kind, logicalId]` pairs a statement
- *  binds with `json_each(?)`. */
+/** Aggregates as the JSON array of `[runId]` entries a statement binds
+ *  with `json_each(?)`. */
 export const aggregateList = (ids: readonly RunId[]): string =>
-  JSON.stringify(ids.map(aggregateColumns));
+  JSON.stringify(ids.map((id) => [id]));
 
 const hasKind = (type: string): type is SessionRowDraft['type'] =>
   Object.hasOwn(ROW_KINDS, type);
 
 /** Why this build skips a row, or null for one it reads. */
 function skipReason(row: typeof RowSchema.Type): string | null {
-  // Every aggregate this build writes is a run's.
-  if (row.kind !== 'run') return `it belongs to a ${row.kind} aggregate`;
   if (!hasKind(row.type)) return 'this build has no such row kind';
   // A value selected by this build's projection has no stored version.
   const { version } = ROW_KINDS[row.type];
@@ -244,7 +236,6 @@ export function causeOf(error: unknown): string {
 /** A selected row's columns, as `EVENT_COLUMNS` names them. */
 const RowSchema = Schema.Struct({
   commit: Schema.Int,
-  kind: Schema.String,
   logicalId: Schema.String,
   uid: Schema.NullOr(Schema.String),
   seq: Schema.Int,

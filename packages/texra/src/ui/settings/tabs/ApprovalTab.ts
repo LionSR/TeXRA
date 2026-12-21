@@ -7,7 +7,6 @@ import { html, css, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
 import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
-import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
 
 import { renderStateSettingChoiceRow } from '../components/shared/stateSettingRows';
@@ -27,11 +26,6 @@ export class ApprovalTab extends TexraSignalElement {
     return html`
       <div class="tab-content-container">
         <div class="settings-section">
-          ${renderSettingsSectionHeading({
-            icon: 'shield',
-            title: 'Approval & safety',
-            description: 'Choose when agents pause for approval before acting.',
-          })}
           ${renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING)}
         </div>
       </div>

@@ -1,14 +1,11 @@
 import { css, type CSSResult } from 'lit';
 
 export const catalogDetailStyles: CSSResult = css`
-  .catalog-toolbar-actions,
   .catalog-footer-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--wa-space-2xs);
-  }
-  .catalog-footer-actions {
     margin-block-start: var(--wa-space-xs);
   }
   .catalog-detail-header {

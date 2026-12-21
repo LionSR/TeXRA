@@ -17,6 +17,7 @@ import {
   buildEditDiffSection,
   buildImageBadge,
   buildLineChangeStats,
+  SUMMARY_DETAIL_MAX_CHARS,
 } from '@ui/progress/formatters/htmlBuilders';
 import { formatLineRange } from '@ui/copy/format';
 import { highlightLanguageForPath } from '@ui/highlighting/languageForPath';
@@ -85,11 +86,8 @@ function renderFilePath(section: ToolFileSection): TemplateResult {
       const { startLine, endLine } = section;
       const range = formatLineRange(startLine, endLine);
       const name = getBasename(section.path) || section.path;
-      return buildFileLinkSpan(
-        section.path,
-        html`${waIcon('file')} <bdi dir="auto">${name}${range}</bdi>`,
-        { startLine },
-      );
+      // prettier-ignore
+      return html`${waIcon('file')} ${buildFileLinkSpan(section.path, html`<bdi dir="auto">${name}${range}</bdi>`, { startLine })}`;
     }
     default:
       return absurd(section.namespace);
@@ -156,7 +154,8 @@ function renderToolSection(
       return buildToolUseSection(section.label, html`<code class="run-id" dir="ltr">${section.value}</code>${note}`);
     }
     case 'file':
-      return buildToolUseSection(section.label, renderFilePath(section));
+      // Its icon says it is a file.
+      return buildToolUseSection('', renderFilePath(section));
     case 'fileGroups':
       return renderFileGroupsSection(section);
     case 'fileList':
@@ -199,16 +198,21 @@ export function renderOpenDiff(
   return html`<button type="button" class="clickable-link" @click=${showEdit}>${OPEN_DIFF}</button>`;
 }
 
-/** Paint every section of a tool row, in model order. A file section that
- *  only names `said`, the path the row's own line already shows, is not
- *  drawn again. An edit's file offers its diff after the sections. */
+/** Paint every section of a tool row, in model order. `said` is what the
+ *  row's own line shows. A file section that only names it is drawn again
+ *  only when nothing else is, so the row opens on a link to the file. An
+ *  edit's file offers its diff after the sections. */
 export function renderToolSections(
   model: ToolRowModel,
   terminal: boolean,
+  said: string,
 ): TemplateResult {
-  const said = model.headerPreview;
+  // A command or an error the row's line shows uncut needs no second copy.
+  const saidWhole = (text: string) =>
+    text === said && said.length <= SUMMARY_DETAIL_MAX_CHARS;
   let filePath = '';
   let openDiff: TemplateResult | undefined;
+  let saidFile: TemplateResult | undefined;
   const sections = model.sections.flatMap((section) => {
     if (section.kind === 'file') {
       filePath = section.path;
@@ -216,7 +220,10 @@ export function renderToolSections(
         openDiff = html`<div class="tool-use-section">
           ${renderOpenDiff(section.path, [section.hunks])}
         </div>`;
-      if (section.path === said) return [];
+      if (section.path === said) {
+        saidFile = renderToolSection(section, filePath);
+        return [];
+      }
     }
     // The header already names it, quoted as a call's summary writes it
     // ("Completed 'drafter'"). A bare substring would also match a short
@@ -225,6 +232,12 @@ export function renderToolSections(
       section.kind === 'identifier' &&
       section.note === undefined &&
       said.includes(`'${section.value}'`)
+    )
+      return [];
+    if (
+      section.kind === 'code' &&
+      section.label === '' &&
+      saidWhole(section.text.full)
     )
       return [];
     return [renderToolSection(section, filePath)];
@@ -253,7 +266,7 @@ export function renderToolSections(
   }
 
   const errorText = model.errorPreview?.full;
-  if (errorText !== undefined) {
+  if (errorText !== undefined && !saidWhole(errorText)) {
     sections.push(
       buildToolUseSection('Error:', wrapInPre(errorText, 'tool-error-content')),
     );
@@ -272,6 +285,8 @@ export function renderToolSections(
     // prettier-ignore
     sections.push(html`<div class="tool-use-section tool-no-output">${TOOL_NO_OUTPUT}</div>`);
   }
+
+  if (!sections.length && saidFile) sections.push(saidFile);
 
   return html`<div class="banner-content log-entry-content">${sections}</div>`;
 }

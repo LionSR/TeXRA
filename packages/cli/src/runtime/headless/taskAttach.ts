@@ -18,6 +18,8 @@ import { Effect, Option, Stream } from 'effect';
 import {
   type RunOutcome,
   type TranscriptView,
+  isHeld,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
@@ -82,9 +84,7 @@ export const attachTask = Effect.fn('attachTask')(function* (
     }
   };
   const last = yield* watchTask(client, task).pipe(
-    Stream.takeUntil(
-      ({ run }) => run.outcome !== null || run.holder === 'none',
-    ),
+    Stream.takeUntil(({ run }) => !isHeld(run)),
     Stream.tap(({ transcript, inputs }) =>
       Effect.sync(() => {
         if (output.format === 'text')
@@ -109,7 +109,7 @@ export const attachTask = Effect.fn('attachTask')(function* (
       // The attachment ends here, even if a future activation resumes
       // an interrupted tool or a partial response.
       printRows(transcript, transcript.rows.length);
-      return run.outcome;
+      return outcomeOf(run);
     },
   });
 });

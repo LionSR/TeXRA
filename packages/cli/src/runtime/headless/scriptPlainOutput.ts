@@ -11,6 +11,7 @@ import {
   runViewOf,
   transcriptOf,
   type SessionView,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import {
   changedRunIds,
@@ -115,7 +116,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         old &&
         before &&
         priorTranscript?.stages === stages &&
-        before.outcome === run.outcome &&
+        outcomeOf(before) === outcomeOf(run) &&
         rows.length >= priorTranscript.rows.length
       ) {
         const prior = priorTranscript.rows;
@@ -179,7 +180,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
           if (summary) print(`${stage.id}:total`, `Script total: ${summary}`);
         }
       }
-      if (run.outcome !== null && run.identity.kind === 'script')
+      if (run.standing.kind === 'ended' && run.identity.kind === 'script')
         print('outcome', `${runStatus(run).word}: ${run.identity.title}`);
       printed.set(id, lines);
     }

@@ -6,6 +6,7 @@ import {
   isInterrupted,
   type RunId,
   type RunView,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
@@ -68,8 +69,8 @@ const rootWaiting = (): boolean => {
   const root = rootRun();
   return (
     launchInFlight() === undefined &&
-    root?.holder === 'here' &&
-    root.position === 'waiting'
+    root?.standing.kind === 'waiting' &&
+    root.standing.held
   );
 };
 
@@ -79,7 +80,7 @@ const rootWaiting = (): boolean => {
 export const canStopRootRun = computed((): boolean => {
   if (launchInFlight() !== undefined) return true;
   const root = rootRun();
-  return root?.holder === 'here' && root.position !== 'waiting';
+  return root?.standing.kind === 'created' || root?.standing.kind === 'running';
 });
 
 /**
@@ -119,7 +120,8 @@ export class TuiSession {
     const root = rootRun();
     if (root === undefined || isInterrupted(root))
       return CliExitCode.AgentError;
-    if (root.outcome !== null) return runOutcomeExitCode(root.outcome);
+    if (root.standing.kind === 'ended')
+      return runOutcomeExitCode(root.standing.outcome);
     return this.isResumableIdle()
       ? CliExitCode.Success
       : CliExitCode.AgentError;
@@ -133,7 +135,8 @@ export class TuiSession {
   /** No launch is on its way and the session holds no root of the chat:
    *  a message starts a fresh run, and the agent can change. */
   canStartRootRun(): boolean {
-    return launchInFlight() === undefined && rootRun()?.holder !== 'here';
+    const root = rootRun();
+    return launchInFlight() === undefined && !(root && isHeld(root));
   }
 
   /**

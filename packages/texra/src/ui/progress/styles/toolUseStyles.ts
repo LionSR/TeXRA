@@ -20,6 +20,11 @@ export const toolUseStyles = css`
     margin: var(--wa-space-2xs) 0;
   }
 
+  .tool-use-section :is(pre, .run-id) {
+    margin: 0;
+    font-family: var(--wa-font-family-mono);
+  }
+
   .tool-use-title {
     flex: 1;
     white-space: normal;
@@ -36,6 +41,7 @@ export const toolUseStyles = css`
   }
 
   .tool-use-sublabel {
+    margin-inline-end: var(--wa-space-2xs);
     font-weight: var(--font-weight-medium);
     ${detailTextDeclarations}
   }
@@ -89,12 +95,8 @@ export const toolUseStyles = css`
     ${preservedTextDeclarations}
   }
 
-  .tool-use-user-feedback > .details-summary :is(.tool-use-title, wa-icon) {
-    color: var(--color-text-link);
-  }
-
-  .tool-use-in-progress > .details-summary :is(.tool-use-title, wa-icon),
-  .tool-use-in-progress > .details-summary :is(wa-spinner, tool-timer) {
+  /* The state's colour is its icon's: a sentence in it reads as a link. */
+  .tool-use-in-progress > .details-summary > wa-spinner {
     color: var(--tone-color);
   }
 
@@ -109,13 +111,17 @@ export const toolUseStyles = css`
   }
 
   :is(.tool-user-feedback, .tool-error-content, .tool-output-full) {
-    margin: 0;
     ${preservedTextDeclarations}
   }
 
   :is(.tool-user-feedback, .tool-error-content) {
     ${panelFrameStyles}
     padding: var(--panel-padding-block) var(--panel-padding-inline);
+  }
+
+  /* The person's own words, not code. */
+  .tool-use-section > .tool-user-feedback {
+    font-family: inherit;
   }
 
   .tool-output-full {
@@ -125,6 +131,7 @@ export const toolUseStyles = css`
 
   .tool-output-terminal {
     display: block;
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
     overflow: hidden;
     background: var(--wa-color-surface-default);
@@ -134,8 +141,15 @@ export const toolUseStyles = css`
   /* A tool call or a thought is one quiet line that opens in place: icon,
      what it did, what to. Consecutive lines sit close; the gap to a
      message is the transcript's. */
+  /* The row's box is what its painting is clipped to, so the hover fill's
+     reach past the text column is its own padding. */
   wa-details.activity-row {
-    margin: 0;
+    margin: 0 calc(-1 * var(--wa-space-xs));
+    padding-inline: var(--wa-space-xs);
+  }
+
+  wa-details.activity-row::part(header):focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   /* A received message that fits its line: the same line, nothing to open. */
@@ -182,11 +196,23 @@ export const toolUseStyles = css`
     width: var(--font-size-icon-sm);
   }
 
+  /* A glyph's box is wider than that column; the text beside it still
+     starts where the opened content does. */
+  .activity-row > .details-summary > wa-icon {
+    margin-inline-end: calc(var(--font-size-icon-sm) - 1.25em);
+  }
+
   /* A finished turn's work: the line between a message and its answer,
      ruled off from the answer under it. Its content is the turn's own
      lines, so it takes no indent. */
   wa-details.work-fold {
     margin-block-end: var(--message-gap);
+  }
+
+  /* Inside the padding, so the rule is as wide as the text it closes. */
+  wa-details.work-fold::after {
+    content: '';
+    display: block;
     border-block-end: var(--border-thin) solid var(--color-border);
   }
 
@@ -201,10 +227,6 @@ export const toolUseStyles = css`
 
   .summary-detail {
     color: var(--wa-color-text-normal);
-  }
-
-  .tool-use-in-progress .summary-detail {
-    color: inherit;
   }
 
   /* Diff styles */
@@ -226,10 +248,7 @@ export const toolUseStyles = css`
   }
 
   .diff-inline-view {
-    margin: 0;
-    padding: var(--wa-space-2xs);
-    border-radius: var(--border-radius);
-    background-color: var(--wa-color-surface-default);
+    padding-block: var(--wa-space-2xs);
     ${preservedTextDeclarations}
     line-height: var(--line-height-normal);
   }

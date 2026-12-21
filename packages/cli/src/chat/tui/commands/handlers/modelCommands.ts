@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { modelRefOf, selectModel } from '@texra-ai/llm';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
-import { runViewOf, getModelLabel } from '@texra-ai/worldline/schemas';
+import { runViewOf, getModelLabel, isHeld } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
@@ -165,7 +165,8 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   yield* remember;
   // A run no session holds runs on the switched model from its next resume,
   // whose bind may still refuse it.
-  if (!agent && runViewOf(listing.get(), runId)?.holder !== 'here') {
+  const run = runViewOf(listing.get(), runId);
+  if (!agent && !(run && isHeld(run))) {
     appendLocalNotice(options.messages.queued(nextModel));
     return;
   }
@@ -175,7 +176,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
 
 export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
   function* (model: string, context: SlashCommandContext) {
-    // Typed text takes the spellings `--model` takes (`Opus 5.5`), before
+    // Typed text takes the spellings `--model` takes (`Opus 5.6`), before
     // the first run and after it; a name that is none of them goes on as
     // typed and is refused by name.
     const typed = model.trim();

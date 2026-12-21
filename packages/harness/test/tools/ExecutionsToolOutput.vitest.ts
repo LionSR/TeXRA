@@ -141,7 +141,7 @@ function readOutput(
     yield* Context.get(session, SessionLog).drained;
     return yield* callTool(ExecutionsTool, {
       path: `/executions/${runId}/output`,
-      ...(viewRange ? { view_range: viewRange } : {}),
+      ...(viewRange ? { range: viewRange } : {}),
     }).pipe(Effect.provide(parentRunCall(session)));
   });
 }

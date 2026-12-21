@@ -104,7 +104,7 @@
         {
           "file": "packages/harness/src/utils/system/git.ts",
           "symbol": "machineGitEnv",
-          "signature": "const machineGitEnv: Effect.Effect<NodeJS.ProcessEnv> = Effect.suspend(() => {…});"
+          "signature": "const machineGitEnv = ( extra: Readonly<Record<string, string>> | undefined, ): Effect.Effect<NodeJS.ProcessEnv> => Effect.suspend(() => …);"
         },
         {
           "file": "packages/harness/src/tools/mcp/mcpServer.ts",
@@ -621,29 +621,6 @@
           "file": "packages/llm/src/api/verdict.ts",
           "symbol": "notRetryable",
           "signature": "function notRetryable(reply: Reply, overflow: boolean): false | undefined {…}"
-        }
-      ]
-    },
-    {
-      "id": "HARNESS-line-range-one-field-name",
-      "candidate": "The three file-viewing tools name their line range one way: read_file's range and the memory and executions tools' view_range renamed to one field name (the held part of HT-7 of the 2026-11-15 design red-flag audit)",
-      "why": "The repo owner kept both names (2026-11-16). The shape is already one: every tool decodes LineRangeSchema (packages/harness/src/tools/formatting.ts), and lineRangeOf reads a stored call's range for the transcript and for hooks. Only the field name differs, and each name has its own reason. view_range on the memory tool (packages/harness/src/tools/memory/memoryInput.ts) mirrors the provider memory tool that models are trained to call with that name, and the executions tool takes the same name for the same paginated view. range is read_file's established name (packages/harness/src/tools/ReadTool.ts). A rename is a model-facing change that would cost first-call accuracy on the memory tool and change tool digests for no gain in structure.",
-      "ruling": ".agents/docs/evidence/2026-11-15-design-red-flags/HT-harness-tools.md#ht-7-the-three-file-viewing-tools-take-a-line-range-in-two-shapes-under-two-names-the-view-formatter-takes-a-third-and-the-transcript-reads-each-by-hand",
-      "symbols": [
-        {
-          "file": "packages/harness/src/tools/memory/memoryInput.ts",
-          "symbol": "view_range",
-          "signature": "view_range: Schema.optional(Schema.NullOr(LineRangeSchema)),"
-        },
-        {
-          "file": "packages/harness/src/tools/ReadTool.ts",
-          "symbol": "range",
-          "signature": "range: Schema.optional(Schema.NullOr(LineRangeSchema)).annotate({ description: 'Optional inclusive line range to read.', }),"
-        },
-        {
-          "file": "packages/harness/src/tools/executions/toolInput.ts",
-          "symbol": "view_range",
-          "signature": "view_range: Schema.optional(Schema.NullOr(LineRangeSchema)).annotate({ description: 'Line range for paginating file and background-command output. Conversation pagination uses offset and limit.', }),"
         }
       ]
     },
@@ -4084,7 +4061,7 @@
         {
           "file": "packages/harness/src/shared/session/runRowReads.ts",
           "symbol": "standingAfter",
-          "signature": "export function standingAfter(row: SessionRow): | (RunStanding & { readonly closesWindow: boolean; }) | null {…}"
+          "signature": "export function standingAfter(row: SessionRow): | (LoopStanding & { readonly closesWindow: boolean; }) | null {…}"
         }
       ]
     },
@@ -7623,7 +7600,7 @@
         {
           "file": "packages/harness/src/controllers/session/projectRuns.ts",
           "symbol": "projectRuns",
-          "signature": "const live = run.holder === 'here';"
+          "signature": "const live = isHeld(run);"
         }
       ],
       "reopenWhen": "a machine reader of the record needs only working children."
@@ -9179,6 +9156,2305 @@
           "file": "packages/harness/src/tools/ExecutionsTool.ts",
           "symbol": "readFile",
           "signature": "const readFile = Effect.fn('ExecutionsTool.readFile')(function* ( runId: RunId, filePath: string, viewRange?: LineRange, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "ORDER-person-read-listings-on-code-units",
+      "candidate": "code-unit order (`Order.String`) for the sorts still on `localeCompare`: `sortedPaths`, the Lean server summary, the terminal's model rows and the signed-in accounts",
+      "why": "Each is a list a person reads (the file picker's options, the Lean dashboard, the model rows, the account list), and none is stored, hashed or read by a model, so locale order is the better order there. The stored record, a run's file listings, the glob tie break, the skill listing and the run order already use code-unit order, which is the rule wherever the bytes or a model read it.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/common/files/workspaceFileListing.ts",
+          "symbol": "sortedPaths",
+          "signature": "export const sortedPaths = <E, R>(paths: Stream.Stream<string, E, R>) => Stream.runCollect(paths).pipe( Effect.map((files) => files.sort((a, b) => a.localeCompare(b))), );"
+        },
+        {
+          "file": "packages/texra/src/tools/lean/leanServerInfo.ts",
+          "symbol": "summarizeLeanServers",
+          "signature": "export function summarizeLeanServers( list: readonly LeanServerInfo[], now: number, ): string {…}"
+        }
+      ],
+      "reopenWhen": "one of these lists is stored, hashed or shown to a model."
+    },
+    {
+      "id": "LLM-plan-usage-and-failure-field-readers-shared",
+      "candidate": "one `stringField` / `numberField` for `packages/llm/src/api/failureReply.ts` and `packages/llm/src/providers/planUsage.ts`",
+      "why": "The plan-usage readers take several keys, trim and accept numeric strings; the failure reader takes one key and finite numbers only.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/failureReply.ts",
+          "symbol": "stringField",
+          "signature": "export const stringField = (value: Fields, key: string): string | undefined => {…}"
+        },
+        {
+          "file": "packages/llm/src/providers/planUsage.ts",
+          "symbol": "stringField",
+          "signature": "function stringField( object: JsonObject | undefined, ...keys: readonly string[] ): string | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-failure-reply-equality-on-deep-strict-equal",
+      "candidate": "`failureReply.ts`'s comparison, and `stableStringify(a) !== stableStringify(b)` in `recordedRequest.ts` and `runLifecycle.ts`, on `isDeepStrictEqual`",
+      "why": "It differs on prototypes, `undefined` fields and `toJSON`, which the stable JSON text compares the way the stored bytes do.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/recordedRequest.ts",
+          "symbol": "stableStringify",
+          "signature": "const text = stableStringify(value) ?? '';"
+        }
+      ]
+    },
+    {
+      "id": "LLM-sdk-stream-on-from-async-iterable",
+      "candidate": "`Stream.fromAsyncIterable` for `sdkStream` (`packages/llm/src/api/transport.ts`)",
+      "why": "`sdkStream` aborts the request before the iterator's `return()` and turns a rejected `return()` into a defect; Effect's swallows it.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/transport.ts",
+          "symbol": "sdkStream",
+          "signature": "export const sdkStream = Effect.fn('llm.sdkStream')(function* <E>( source: AsyncIterable<unknown> & { readonly controller: AbortController }, onError: (cause: unknown) => E, cleanupFailure: (cause: unknown) => unknown = (cause) => cause, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "LLM-device-authorization-guards-on-schema-is",
+      "candidate": "`Schema.is` for the `instanceof` guards in `packages/llm/src/oauth/deviceAuthorization.ts`, and the harness's port helper for `loopbackLogin`'s port list",
+      "why": "llm cannot import the harness's helper, and neither site gets shorter.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/oauth/deviceAuthorization.ts",
+          "symbol": "isPending",
+          "signature": "const isPending = (error: unknown): error is DeviceAuthorizationPending => error instanceof DeviceAuthorizationPending;"
+        }
+      ]
+    },
+    {
+      "id": "EFF-is-interruption-on-has-interrupts-only",
+      "candidate": "`Cause.hasInterruptsOnly` for `isInterruption` (`packages/harness/src/platform/processRuntime.ts`)",
+      "why": "`isInterruption` also reads a `Cause.Done` failure as an interruption.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/processRuntime.ts",
+          "symbol": "isInterruption",
+          "signature": "function isInterruption(cause: Cause.Cause<unknown>): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-media-resize-on-make-temp-file-scoped",
+      "candidate": "`makeTempFileScoped` for the image resize (`packages/harness/src/utils/files/mediaConversion.ts`)",
+      "why": "Its release dies on a removal failure, where `removeBestEffort` logs a warning.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/files/removeBestEffort.ts",
+          "symbol": "removeBestEffort",
+          "signature": "export const removeBestEffort = Effect.fn('removeBestEffort')(function* ( fs: FileSystem.FileSystem, paths: readonly string[], what: string, options: { readonly recursive?: boolean } = {}, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "EFF-optional-key-structs-on-record-helpers",
+      "candidate": "`Record.isEmptyRecord` and `Record.filter` over a struct with optional keys (`packages/harness/src/agent/runtime/loop/rows.ts`, the Anthropic usage counters)",
+      "why": "A type with optional keys is not assignable to `ReadonlyRecord`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicMessages.ts",
+          "symbol": "canonicalUsage",
+          "signature": "function canonicalUsage( usage: typeof UsageSchema.Type, ): NonNullable<TurnResult['usage']> {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-agent-child-guard-on-predicate-is-object",
+      "candidate": "`Predicate.isObject` in `packages/harness/src/agent/runtime/delegation/agentChild.ts`",
+      "why": "It narrows to an index signature over `unknown`, which the spread that follows does not accept.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/agentChild.ts",
+          "symbol": "typeof value",
+          "signature": "...(typeof value === 'object' &&"
+        }
+      ]
+    },
+    {
+      "id": "EFF-opposite-filters-on-array-partition",
+      "candidate": "`Array.partition` for a pair of opposite `filter` calls, including `splitMediaFiles` (`packages/texra/src/controllers/session/taskFiles.ts`)",
+      "why": "In Effect 4 it takes a function returning a `Result`, so the call is no shorter than the loop.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/taskFiles.ts",
+          "symbol": "splitMediaFiles",
+          "signature": "function splitMediaFiles(files: readonly string[]): {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-sums-counts-unions-on-effect-helpers",
+      "candidate": "`Num.sumAll`, `Array.countBy` and `Arr.union` for the remaining `reduce`, counting and `[...new Set([...a, ...b])]` sites",
+      "why": "Each rewrite is the same length.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionViewUpdate.ts",
+          "symbol": "ids",
+          "signature": "const ids = new Set([...activity, ...spend]);"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-set-difference-and-union",
+      "candidate": "`Set.prototype.difference` and `union` at the `.filter((x) => !set.has(x))` sites",
+      "why": "They are not in the ES2024 library the `tsconfig.json` names.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/cliConfig.ts",
+          "symbol": "filter",
+          "signature": ".filter((member) => !members.has(member))"
+        }
+      ]
+    },
+    {
+      "id": "BUILTIN-includes-then-push-as-set",
+      "candidate": "`includes` then `push` as a `Set` (`runRowReads.ts`, `hookProtocol.ts`, `extendEnvPath`)",
+      "why": "Each list holds a handful of items and keeps its order.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/hookProtocol.ts",
+          "symbol": "ignored.push",
+          "signature": "if (!ignored.includes(SECOND_BLOCK)) ignored.push(SECOND_BLOCK);"
+        }
+      ]
+    },
+    {
+      "id": "TEXT-diff-line-ranges-on-path-segments",
+      "candidate": "`getPathSegments` in `runTargetFromPath` (`packages/harness/src/shared/tools/executionsDisplay.ts`)",
+      "why": "It also trims and converts backslashes, which changes what the display labels.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/tools/executionsDisplay.ts",
+          "symbol": "runTargetFromPath",
+          "signature": "function runTargetFromPath(path: unknown): RunPathTarget | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-workspace-files-map-from-flat-map",
+      "candidate": "a `Map` built from `flatMap` in `listRunWorkspaceFiles` (`packages/harness/src/agent/storage/runWorkspaceFiles.ts`)",
+      "why": "No shorter than the loop.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/storage/runWorkspaceFiles.ts",
+          "symbol": "listRunWorkspaceFiles",
+          "signature": "export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')( function* (root: string | undefined, filePaths: readonly string[]) {…});"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-file-stamp-shared",
+      "candidate": "a shared `{ size, mtimeMs }` stamp for `pluginHooks.ts` and `pluginDigest.ts`, and `Number.clamp` in `compaction.ts`",
+      "why": "Two callers of a two-line expression, and one site.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginDigest.ts",
+          "symbol": "ExternalFile",
+          "signature": "interface ExternalFile {…}"
+        }
+      ]
+    },
+    {
+      "id": "EFF-sleep-until-instant",
+      "candidate": "an Effect primitive for `sleepUntil` in `packages/harness/src/agent/followUp/FollowUpReader.ts`",
+      "why": "Effect has no sleep until an instant; re-reading the clock after each sleep is the behavior.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/followUp/FollowUpReader.ts",
+          "symbol": "sleepUntil",
+          "signature": "const sleepUntil = (due: number): Effect.Effect<void> => Effect.gen(function* () {…});"
+        }
+      ]
+    },
+    {
+      "id": "LOGGER-log-failure-and-effect-ignore-log",
+      "candidate": "`Effect.ignore({ log })` in place of `logFailure` (`packages/harness/src/logger/effectLog.ts`), or `logFailure` in place of the inline catch-and-warn sites",
+      "why": "One logs the cause as text and the other attaches it as `data`, and the inline sites word the error into their message, so each swap changes what the progress view shows.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/effectLog.ts",
+          "symbol": "logFailure",
+          "signature": "export const logFailure = (channel: string, message: string) => (data: unknown): Effect.Effect<void> => Effect.logWarning(message).pipe( Effect.annotateLogs({ data }), withLogChannel(channel), );"
+        }
+      ]
+    },
+    {
+      "id": "ERR-tagged-error-fields-builder",
+      "candidate": "a shared `{ message: ensureError(cause).message, cause }` builder or field set for the tagged errors",
+      "why": "The same length at each site, and llm cannot import the harness.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/logSinks.ts",
+          "symbol": "CliPromptFailed",
+          "signature": "new CliPromptFailed({ message: ensureError(cause).message, cause }),"
+        }
+      ]
+    },
+    {
+      "id": "EFF-millisecond-periods-as-duration",
+      "candidate": "millisecond constants and hand-multiplied periods (`3 * 24 * 60 * 60 * 1000`) as `Duration` values",
+      "why": "Each is added to or compared with a `Clock` reading in milliseconds, where a `Duration` would only be converted back.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/inputSchema.ts",
+          "symbol": "MAX_TIMEOUT_MS",
+          "signature": "export const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;"
+        }
+      ]
+    },
+    {
+      "id": "LLM-decode-only-on-forbidden-encoding",
+      "candidate": "`SchemaGetter.forbiddenEncoding` for llm's `SchemaGetter.forbidden(() => 'decode-only')` sites (the wire schemas under `packages/llm/src/api/`, `planUsage.ts` and the two OAuth providers)",
+      "why": "The same length, and the issue text changes.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/oauth/xai/xaiProvider.ts",
+          "symbol": "encode",
+          "signature": "encode: SchemaGetter.forbidden(() => 'decode-only'),"
+        }
+      ]
+    },
+    {
+      "id": "LLM-turn-input-added-messages-by-slice",
+      "candidate": "`history.slice(previous.length)` for the `Array.from` over the added messages (`packages/llm/src/api/turnInput.ts`)",
+      "why": "The history is the caller's array, read by index on purpose; `slice` would call a method the caller's object can replace.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/turnInput.ts",
+          "symbol": "Array.from",
+          "signature": "Array.from("
+        }
+      ]
+    },
+    {
+      "id": "APP-signed-in-account-for-llm-status",
+      "candidate": "`signedInAccount` for the hand-written `active?.signedIn` tests",
+      "why": "They hold llm's session status, not the app's, so the helper's parameter would widen for no shorter line.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/modelSettings.ts",
+          "symbol": "signedIn",
+          "signature": "'chatgpt-subscription': chatgpt && chatgpt.active?.signedIn === true,"
+        }
+      ]
+    },
+    {
+      "id": "APP-plan-quotas-http-status-reader",
+      "candidate": "one reader of an `HttpClientError`'s status for the two in `planQuotas.ts`",
+      "why": "A file-local helper as long as the two reads.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/planQuotas.ts",
+          "symbol": "HttpClientError",
+          "signature": "import { HttpClientError } from 'effect/http';"
+        }
+      ]
+    },
+    {
+      "id": "AGENTCLI-launched-line-builder",
+      "candidate": "one launched-line builder for the agent CLIs (`claudeAgent.ts`, `codex.ts`)",
+      "why": "Two sites, and the receipt names the agent differently from the provider label, so the shared form needs another field.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/codex.ts",
+          "symbol": "launchedLine",
+          "signature": "launchedLine: `Codex agent launched (model: ${run.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.note ? ` ${run.note}` : ''}`,"
+        }
+      ]
+    },
+    {
+      "id": "UI-prose-lists-on-format-word-list",
+      "candidate": "`formatWordList` for the hand-joined prose lists in `packages/texra/src/ui/copy/` and the agent CLIs' model lists",
+      "why": "Each would gain \"and\", a copy change for its owner; the linked install-guide names in `DependencyBanner` stay hand-joined because each name is its own button.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/text/stringUtils.ts",
+          "symbol": "formatWordList",
+          "signature": "export function formatWordList( items: Iterable<string>, conjunction: keyof typeof WORD_LISTS, ): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "TEXT-replace-until-stable-helper",
+      "candidate": "a `replaceAllUntilStable` for the three \"replace until nothing changes\" loops (`draftPolish.ts`, `latexdiff.ts`, `latexPlaceholders.ts`)",
+      "why": "One takes a replacer function and two a string, separate overloads of `replaceAll`, so the shared function is as long as the loops.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/markdown/latexPlaceholders.ts",
+          "symbol": "tag",
+          "signature": "while (content.includes(`@@${tag}-`)) tag += '@';"
+        }
+      ]
+    },
+    {
+      "id": "APP-agent-history-folders-on-map-group-by",
+      "candidate": "`Map.groupBy` for the folder loop in `packages/texra/src/controllers/onboarding/agentHistoryProjects.ts`",
+      "why": "The loop filters, groups and sums in one pass.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/onboarding/agentHistoryProjects.ts",
+          "symbol": "newestFirst",
+          "signature": "for (const year of yield* newestFirst(root))"
+        }
+      ]
+    },
+    {
+      "id": "PATH-file-stem-for-basename-extname",
+      "candidate": "`getFileStem` for `path.basename(x, path.extname(x))` in `packages/texra/src/latex/texTools.ts`",
+      "why": "Dotfiles and Windows separators come out differently.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/texTools.ts",
+          "symbol": "path.basename",
+          "signature": "path.basename(latexFile, path.extname(latexFile)),"
+        }
+      ]
+    },
+    {
+      "id": "UI-language-for-path-on-has-extension",
+      "candidate": "`languageForPath.ts` reading the extension with `hasExtension`",
+      "why": "The local code reads `.bashrc` as extension `bashrc`; the shared helper reads none.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/highlighting/languageForPath.ts",
+          "symbol": "monacoLanguageForPath",
+          "signature": "export function monacoLanguageForPath(filePath: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "FILES-write-if-unchanged-on-write-file-atomic",
+      "candidate": "`writeFileIfUnchanged` onto `writeFileAtomic`",
+      "why": "The harness documents `writeFileAtomic` as not for workspace files: it fsyncs and stages under a visible name a LaTeX watcher would see.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/projectFileWrite.ts",
+          "symbol": "writeFileIfUnchanged",
+          "signature": "export const writeFileIfUnchanged: WriteProjectFile = Effect.fn( 'writeFileIfUnchanged', )( function* (target, contents, expected) {…});"
+        }
+      ]
+    },
+    {
+      "id": "EFF-lean-file-table-predicate-unwrapped",
+      "candidate": "passing `isFileTableExhausted` (`packages/texra/src/tools/lean/direct/leanServerPool.ts`) to `Effect.catchIf` without the lambda",
+      "why": "A predicate over `unknown` widens the error type the handler and every later `catchTag` see.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/leanServerPool.ts",
+          "symbol": "isFileTableExhausted",
+          "signature": "(error) => isFileTableExhausted(error),"
+        }
+      ]
+    },
+    {
+      "id": "APP-service-hashes-on-truncated-hex-id",
+      "candidate": "`truncatedHexId` for the app's `hash('sha256', ...)` calls (`packages/texra/src/controllers/server/protocol.ts`, `discovery.ts`)",
+      "why": "A one-line harness wrapper on a public entry is not a gain.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/protocol.ts",
+          "symbol": "digest12",
+          "signature": "const digest12 = (value: unknown): string => hash('sha256', JSON.stringify(value), 'hex').slice(0, 12);"
+        }
+      ]
+    },
+    {
+      "id": "UI-set-api-key-label-from-instruction-actions",
+      "candidate": "`'Set API key'` from `INSTRUCTION_ACTION_BUTTON_LABELS` at the session banner and the key list's tooltip",
+      "why": "The lookup is longer than the two words, and the texts are three controls' labels that happen to match.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/copy/instructionActions.ts",
+          "symbol": "INSTRUCTION_ACTION_BUTTON_LABELS",
+          "signature": "export const INSTRUCTION_ACTION_BUTTON_LABELS: Readonly<"
+        }
+      ]
+    },
+    {
+      "id": "UI-filter-field-keydown-shared",
+      "candidate": "one filter-field keydown handler for `ModelPicker.ts` and `desktopCommandPalette.ts`",
+      "why": "The parts are already shared (`isCommitEnter`, `listMoveOfKey`, `nextListIndex`); what is left differs in how each commits and on an empty list.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/desktopCommandPalette.ts",
+          "symbol": "handleFilterKeydown",
+          "signature": "const handleFilterKeydown = (event: KeyboardEvent): void => …;"
+        }
+      ]
+    },
+    {
+      "id": "UI-custom-event-class-map-slugify",
+      "candidate": "a `CustomEvent` builder for the dispatch sites, `classMap` for four class ternaries, `slugify` against `settingsRowId`",
+      "why": "Each site has its own name, detail and options, and none gets shorter.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/wa/settingsSection.ts",
+          "symbol": "settingsRowId",
+          "signature": "function settingsRowId( kind: 'toggle' | 'number' | 'choice', label: string, ): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "UI-listeners-on-one-abort-signal",
+      "candidate": "one `AbortController` or `AbortSignal` for the listeners in `packages/texra/src/ui/progress/sessionSurfaces.ts` and the renderers",
+      "why": "Lint keeps `new AbortController()` to one file, and with one or two listeners a site a controller removes nothing.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/sessionSurfaces.ts",
+          "symbol": "addEventListener",
+          "signature": "root.addEventListener('project-image', onImage);"
+        }
+      ]
+    },
+    {
+      "id": "TEXT-longest-backtick-run-shared",
+      "candidate": "a shared longest-backtick-run for the chat export's fenced block and the terminal's code span",
+      "why": "One expression at two sites.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/render/ansiMarkdown.ts",
+          "symbol": "fence",
+          "signature": "const fence = '`'.repeat(longest + 1);"
+        }
+      ]
+    },
+    {
+      "id": "CLI-sign-out-lines-shared",
+      "candidate": "one sign-out lines function for the CLI's `logout` command and the chat's `/logout`",
+      "why": "The words are already `ACCOUNT_OUTCOME` and `signOutReport`. What repeats is a three-line branch on \"no account was signed in\", and the command builds a JSON payload in the same branch, so a shared function is as long as the two sites.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/_helpers/subscriptionAuthCommand.ts",
+          "symbol": "signOutReport",
+          "signature": "signOutReport,"
+        }
+      ]
+    },
+    {
+      "id": "TRACE-viewer-storage-on-webview-storage",
+      "candidate": "the trace viewer's in-memory `KeyValueStore` (`packages/trace-viewer/src/main.ts`) on `createWebviewStorage`",
+      "why": "It would pass a host bridge that reads nothing and writes nowhere to save six lines.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/PersistedState.ts",
+          "symbol": "createWebviewStorage",
+          "signature": "export function createWebviewStorage(hostBridge: { getState(): unknown; setState(state: unknown): void; }): KeyValueStore {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-child-process-sites-on-execute-command",
+      "candidate": "`executeCommand` for the CLI's three direct `ChildProcess.make` sites (`foregroundCommand.ts`, `browser.ts`, `clipboardImage.ts`)",
+      "why": "Inherited stdio, a detached launch and capped binary output, none of which it offers.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/foregroundCommand.ts",
+          "symbol": "ChildProcess.make",
+          "signature": "const built = ChildProcess.make(command, { ...common, shell: true });"
+        }
+      ]
+    },
+    {
+      "id": "HOST-update-check-shape-shared",
+      "candidate": "the update checks' `{ version, refreshed }` shape and \"live fetch\" adapter shared (`packages/cli/src/runtime/platform/updateChecker.ts`, `packages/desktop/src/main/desktopUpdateChecker.ts`)",
+      "why": "Two lines each, and the brew fetch answers the same shape with its own `refreshed`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopUpdateChecker.ts",
+          "symbol": "refreshed",
+          "signature": "refreshed: versions !== undefined,"
+        }
+      ]
+    },
+    {
+      "id": "HOST-login-shell-warning-shared",
+      "candidate": "`adoptLoginShellEnvironment`'s warning shared by the CLI service and the desktop entry",
+      "why": "Each message says what that host runs without the environment.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/platform/defaults/loginShellEnvironment.ts",
+          "symbol": "adoptLoginShellEnvironment",
+          "signature": "export function adoptLoginShellEnvironment(): Effect.Effect< void, LoginShellUnread, ChildProcessSpawner > {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-service-log-sink-entry-detail",
+      "candidate": "`entryDetail` in the `texra service` log sink (`packages/cli/src/commands/service.ts`)",
+      "why": "That sink is installed as trusted, so its entries are not redacted, and its output is kept in a log file; printing every annotation there would write more unredacted fields to disk.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/service.ts",
+          "symbol": "trusted",
+          "signature": "{ trusted: true },"
+        }
+      ]
+    },
+    {
+      "id": "CLI-iso-prints-on-format-utc-second",
+      "candidate": "`formatUtcSecond` for the CLI's `toISOString()` prints",
+      "why": "`texra history list` prints the harness's full ISO timestamp, so the details view would disagree with it.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/history.ts",
+          "symbol": "timestamp",
+          "signature": "timestamp: new Date(entry.launchedAt).toISOString(),"
+        }
+      ]
+    },
+    {
+      "id": "CLI-pasted-text-chip-plural",
+      "candidate": "a plural for the `[Pasted text #N +M lines]` chip (`packages/cli/src/chat/tui/input/draftAttachments.ts`)",
+      "why": "The number counts newlines, not lines, and the chip pattern parses the text back.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/input/draftAttachments.ts",
+          "symbol": "CHIP_RE",
+          "signature": "const CHIP_RE = /(\\[(?:Pasted text #\\d+(?: \\+\\d+ lines?)?|Image #\\d+)\\])/g;"
+        }
+      ]
+    },
+    {
+      "id": "CLI-clamp-offset-as-list-index",
+      "candidate": "`clampOffset` as `clampListIndex(offset, max + 1)` (`packages/cli/src/chat/tui/state/useScrollableOffset.ts`)",
+      "why": "Six lines saved by calling a scroll offset a list index.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/state/useScrollableOffset.ts",
+          "symbol": "clampOffset",
+          "signature": "function clampOffset(offset: number, maxScrollOffset: number): number {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-first-fitting-candidate-as-find",
+      "candidate": "`firstFittingCandidate` as `Array.prototype.find` (`packages/cli/src/runtime/terminal/terminalText.ts`)",
+      "why": "A type predicate over `T | false | undefined` is no clearer than the loop.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/terminal/terminalText.ts",
+          "symbol": "firstFittingCandidate",
+          "signature": "export function firstFittingCandidate<T>({ candidates, fallback, maxColumns, measure, }: { readonly candidates: readonly (T | false | undefined)[]; readonly fallback: T; readonly maxColumns: number; readonly measure: (candidate: T) => number; }): T {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-direct-stderr-warning-writer",
+      "candidate": "one `[warn] [channel]` writer for the CLI's direct stderr warnings",
+      "why": "They are outside the stderr sink on purpose (Ink owns the terminal, or the process is exiting), and a helper saves no lines.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/initPlatform.ts",
+          "symbol": "warn",
+          "signature": "`[warn] [cli.shutdown] ${step} failed: ${Cause.pretty(cause)}`,"
+        }
+      ]
+    },
+    {
+      "id": "CLI-completion-source-functions-shared",
+      "candidate": "`dynamicSourceFunctions` shared by the bash and zsh completion writers",
+      "why": "The same eight lines but for the guard each shell needs.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/completion/completionZsh.ts",
+          "symbol": "dynamicSourceFunctions",
+          "signature": "function dynamicSourceFunctions(): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOST-os-platform-constant",
+      "candidate": "`HOST_OS_PLATFORM` for the `osPlatformOf(process.platform)` calls",
+      "why": "No shorter at any site.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopMenuTemplate.ts",
+          "symbol": "HOST_PLATFORM",
+          "signature": "const HOST_PLATFORM = osPlatformOf(process.platform);"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-terminal-minimum-size-shared",
+      "candidate": "one terminal minimum size for `desktopPtyHost.ts` and `packages/desktop/src/renderer/terminalPane.ts`",
+      "why": "The size the renderer sends is decoded as a positive integer before the host clamps it, and three lines do not pay for proving xterm never reports zero columns.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/terminalPane.ts",
+          "symbol": "cols",
+          "signature": "const cols = Math.max(size.cols, 20);"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-session-of-on-composed-path",
+      "candidate": "`sessionOf` on `getComposedPathElement` (`packages/desktop/src/renderer/main.ts`)",
+      "why": "The shell renders `data-session=\"\"` before a project is active, so the selector would be harder to read than the loop.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/main.ts",
+          "symbol": "sessionOf",
+          "signature": "function sessionOf(event: Event): string | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOST-emitter-listeners-on-stream-helpers",
+      "candidate": "`Stream.fromEventListener` and an on/off `acquireRelease` helper for the desktop's and the CLI's emitters",
+      "why": "The first takes `addEventListener`, where Electron's and Node's emitters have `on` and `off`; the second has three plain sites, the rest guard a destroyed window.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjectBindings.ts",
+          "symbol": "focused",
+          "signature": "Effect.sync(() => host.window.on('focus', focused)),"
+        }
+      ]
+    },
+    {
+      "id": "HOST-web-address-helper",
+      "candidate": "a shared \"is this a web address\" helper (`packages/desktop/src/renderer/main.ts`, `packages/desktop/src/main/desktopWindow.ts`, `packages/texra/src/latex/overleafProject.ts`)",
+      "why": "Each is `URL.parse` and a two-protocol test.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/main.ts",
+          "symbol": "url",
+          "signature": "const url = URL.parse(link.href);"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-frame-coalescing-helper",
+      "candidate": "a frame-coalescing helper for the `requestAnimationFrame` guards in the desktop renderer",
+      "why": "Each guard is mixed with the caller's own conditions.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/workbenchController.ts",
+          "symbol": "persistFrame",
+          "signature": "persistFrame = requestAnimationFrame(() =>"
+        }
+      ]
+    },
+    {
+      "id": "EXT-install-terminal-through-reveal-terminal",
+      "candidate": "\"a named terminal, shown, sent a command\" through `revealTerminal` in the extension",
+      "why": "It reuses a terminal of the same name whose shell is still running, so a second install click would type its command into whatever the first one is still running, a `sudo` password prompt included.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/src/settingsView/SettingsViewProvider.ts",
+          "symbol": "createTerminal",
+          "signature": "const terminal = vscode.window.createTerminal({ name });"
+        }
+      ]
+    },
+    {
+      "id": "EXT-reveal-file-and-panel-options-helpers",
+      "candidate": "a helper for revealing a file in the system file manager at three extension sites, and a `panelOptions` getter for the two webview panels",
+      "why": "One call each, with different error handling.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/src/progressView/extensionHostRequests.ts",
+          "symbol": "revealFileInOS",
+          "signature": "function revealFileInOS(fsPath: string) {…}"
+        }
+      ]
+    },
+    {
+      "id": "HOST-fixed-sentence-on-host-failed",
+      "candidate": "`hostFailed` for a fixed sentence with no cause words (`VscodeUiHost.ts`, `desktopPreviewHost.ts`)",
+      "why": "`hostFailed` puts its sentence before the cause's words.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopPreviewHost.ts",
+          "symbol": "HostFailed",
+          "signature": "new HostFailed({ member: 'openPath', message, cause: undefined });"
+        }
+      ]
+    },
+    {
+      "id": "EXT-logged-message-helpers-merged",
+      "candidate": "`showLoggedMessage` merged with `showLoggedInfoMessage`",
+      "why": "No shorter.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/src/frontend/ui/errorHandlingUtils.ts",
+          "symbol": "showLoggedInfoMessage",
+          "signature": "export const showLoggedInfoMessage = Effect.fn('showLoggedInfoMessage')( function* (message: string): Effect.fn.Return<void> {…});"
+        }
+      ]
+    },
+    {
+      "id": "TRACE-fetch-on-filter-status-ok",
+      "candidate": "`HttpClientResponse.filterStatusOk` in the trace viewer (`packages/trace-viewer/src/traceHostBridge.ts`)",
+      "why": "The load error a person reads would change from \"Failed to fetch trace.json: 404\" to Effect's status error.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/trace-viewer/src/traceHostBridge.ts",
+          "symbol": "message",
+          "signature": "message: `Failed to fetch ${file}: ${response.status}`,"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-aliases-through-ts-project",
+      "candidate": "`scripts/aliases.mjs` reading the root `paths` through `scripts/tsProject.mjs`",
+      "why": "That parses the whole project, listing every included file, on each Vite, Vitest and oxlint config load.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "scripts/aliases.mjs",
+          "symbol": "loadTsconfigPaths",
+          "signature": "function loadTsconfigPaths() {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-verify-desktop-on-report-check-failures",
+      "candidate": "`reportCheckFailures` for `scripts/verify-desktop.mjs`, its metafile map loops as one expression each, and `parseArgs` for its one `--app` flag",
+      "why": "The owner calls `process.exit(1)`; the desktop check sets `process.exitCode` so its child processes and timers wind down. The one-expression forms are shorter and no clearer, and `parseArgs` for one flag is not a gain.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "scripts/verify-desktop.mjs",
+          "symbol": "exitCode",
+          "signature": "process.exitCode = 1;"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-publish-json-and-pack-shared",
+      "candidate": "a shared `readJson` / `writeJson`, JSON imports for the two manifests `packages/harness/scripts/publish-npm.mjs` reads, and its `pnpm pack` steps shared with `example-packed.mjs`",
+      "why": "The copies are one or two lines in scripts that otherwise need only Node.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/scripts/publish-npm.mjs",
+          "symbol": "readFileSync",
+          "signature": "import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-sync-scripts-check-and-line-endings",
+      "candidate": "`normalizeLineEndings` and the `--check` argument shared by `scripts/sync-notice-files.mjs` and `scripts/sync-package-contributes.mjs`",
+      "why": "Three lines each, and the two normalize different line endings.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "scripts/sync-notice-files.mjs",
+          "symbol": "normalizeLineEndings",
+          "signature": "const normalizeLineEndings = (text) => text.replaceAll('\\r\\n', '\\n');"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-forwarded-double-dash-one-way",
+      "candidate": "a forwarded `--` handled one way in every script",
+      "why": "None of the `parseArgs` scripts that ignore it is run through `pnpm run ... --`; the ones that are handle it.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "scripts/bump-workspace-version.mjs",
+          "symbol": "parseArgs",
+          "signature": "function parseArgs(argv) {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-journeys-assert-on-node-assert",
+      "candidate": "`node:assert` for the three-line `assert` of `packages/cli/scripts/validate-journeys.mjs`",
+      "why": "An uncaught failure then prints the assertion's fields after the message.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/scripts/validate-journeys.mjs",
+          "symbol": "assert",
+          "signature": "function assert(condition, message) {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-forgotten-exports-on-map-group-by",
+      "candidate": "`Map.groupBy` in `checkForgottenExports` (`packages/harness/scripts/forgotten-exports.mjs`)",
+      "why": "Tried; the names need a second map and the result is the same length.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/scripts/forgotten-exports.mjs",
+          "symbol": "checkForgottenExports",
+          "signature": "export function checkForgottenExports({ repositoryRoot, packageRoot, distRoot, entries, }) {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-wait-for-termination-on-events-once",
+      "candidate": "`events.once` for `waitForTermination` (`scripts/smoke-process-utils.mjs`)",
+      "why": "`once` rejects on an `error` event, which the function must not read as an exit.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "scripts/smoke-process-utils.mjs",
+          "symbol": "waitForTermination",
+          "signature": "export function waitForTermination(child) {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPTS-bundle-on-import-meta-dirname",
+      "candidate": "`import.meta.dirname` in `packages/harness/scripts/bundle.mjs`",
+      "why": "The file still needs `fileURLToPath` for the QuickJS module.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/scripts/bundle.mjs",
+          "symbol": "fileURLToPath",
+          "signature": "import { fileURLToPath } from 'node:url';"
+        }
+      ]
+    },
+    {
+      "id": "TEST-session-handle-helper",
+      "candidate": "`Effect.flatMap(TestSession.open(...), sessionHandleOf)` as a helper",
+      "why": "Each site passes different roots and options; the no-argument form already reads `testSessionHandle`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "src/test-kernel/support/testKernel.ts",
+          "symbol": "testSessionHandle",
+          "signature": "export const testSessionHandle = Effect.flatMap(TestSession, sessionHandleOf);"
+        }
+      ]
+    },
+    {
+      "id": "TEST-temp-dirs-on-kernel-owners",
+      "candidate": "`makeTempDir`, `useTempDirs` and `withTempDirEffect` for the suites that keep their own `mkdtempSync`, and `McpServerPlugin.vitest.ts` on `makeTempDirectoryScoped`",
+      "why": "The owners resolve the real path and are asynchronous where the hook copies are synchronous, and the last would need `FileSystem` provided at four more sites.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "src/test-kernel/support/tempDirs.ts",
+          "symbol": "useTempDirs",
+          "signature": "export function useTempDirs(): string[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "TEST-poll-until-helper",
+      "candidate": "a `pollUntil` for the suites' `Effect.repeat` with a spaced schedule and a timeout",
+      "why": "Interval, timeout, clock and failure message differ at each site.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "src/test-kernel/controllers/ServiceLinkRestart.vitest.ts",
+          "symbol": "Effect.repeat",
+          "signature": "Effect.repeat({ times: 99 }),"
+        }
+      ]
+    },
+    {
+      "id": "TEST-run-id-of-helper",
+      "candidate": "a `runIdOf(...)` helper for `Schema.decodeSync(RunIdSchema)(...)`",
+      "why": "No line saved.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/identifiers.ts",
+          "symbol": "RunIdSchema",
+          "signature": "export const RunIdSchema = Schema.String.check(Schema.isMinLength(6)) .check(Schema.isPattern(/^[0-9a-f][-0-9a-f]*$/i)) .pipe(Schema.brand('RunId'));"
+        }
+      ]
+    },
+    {
+      "id": "TEST-custom-search-rows-on-run-start",
+      "candidate": "`runStart` at the `custom:search` rows in `packages/harness/test/shared/session/sessionViewUpdate.vitest.ts`",
+      "why": "Those are display rows, whose `parent` carries a `uid` the draft fixture does not.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/test/shared/session/sessionViewUpdate.vitest.ts",
+          "symbol": "identity",
+          "signature": "identity: { kind: 'agent', agent: 'custom:search' },"
+        }
+      ]
+    },
+    {
+      "id": "TEST-vitest-restore-mocks-config",
+      "candidate": "`restoreMocks` or `unstubGlobals` in the Vitest config",
+      "why": "Both reset before each test, which would undo what a `beforeAll` set up.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "vitest.config.mjs",
+          "symbol": "globalSetup",
+          "signature": "globalSetup: ['src/test-kernel/support/testTempRoot.ts'],"
+        }
+      ]
+    },
+    {
+      "id": "SCHEMA-small-primitive-files-merged",
+      "candidate": "the small files of `packages/harness/src/shared/schemas/` merged into one primitives file (`lineChanges.ts`, `fileFields.ts`, `toolDependencyStatus.ts`)",
+      "why": "Every symbol stays as it is, so it deletes files and no component, and rewrites imports inside `schemas/`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/lineChanges.ts",
+          "symbol": "LineChangesSchema",
+          "signature": "export const LineChangesSchema = Schema.Struct({ added: NonNegativeIntSchema, removed: NonNegativeIntSchema, });"
+        }
+      ]
+    },
+    {
+      "id": "SCHEMA-shared-timeout-field",
+      "candidate": "a shared timeout field for the \"integer, at least 1000 ms, at most a maximum\" inputs (`packages/harness/src/tools/core/inputSchema.ts`, `packages/harness/src/tools/bash.ts`)",
+      "why": "The maximum differs per tool, and so does whether there is a default; a helper with parameters adds an element and changes what a model reads.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/inputSchema.ts",
+          "symbol": "timeoutMsField",
+          "signature": "export const timeoutMsField = Schema.optional( Schema.NullOr( Schema.Int.check( Schema.isBetween({ minimum: 1000, maximum: MAX_TIMEOUT_MS }), ), ), );"
+        }
+      ]
+    },
+    {
+      "id": "SCHEMA-command-union-discriminator-one-name",
+      "candidate": "one name for the discriminator of the command-union tools (`command` in some, `action` in others)",
+      "why": "A string each tool's model reads, with no shared owner; renaming is a format change that deletes nothing.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/toolSchema.ts",
+          "symbol": "convertToolSchema",
+          "signature": "export function convertToolSchema( def: Pick<ToolDefinition, 'schema' | 'parameters'>, ): JSONSchemaObject | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "SCHEMA-one-based-line-at-counts",
+      "candidate": "`OneBasedLineSchema` at the `>= 1` count fields (`head_limit` in `grep.ts`, `elided` in `traceEvent.ts`) and at `LspPositionSchema` (`leanTypes.ts`)",
+      "why": "The first two are counts, not editor lines, and an LSP position is 0-based.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/nonNegativeInt.ts",
+          "symbol": "OneBasedLineSchema",
+          "signature": "export const OneBasedLineSchema = Schema.Int.check( Schema.isGreaterThanOrEqualTo(1), );"
+        }
+      ]
+    },
+    {
+      "id": "TEST-temp-root-running-on-process-running",
+      "candidate": "`processRunning` (`packages/harness/src/utils/system/platformPaths.ts`) for `running` in `src/test-kernel/support/testTempRoot.ts`",
+      "why": "It is Vitest's global setup and imports only `node:` modules; the owner would load Effect and the harness logger into Vitest's main process.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "src/test-kernel/support/testTempRoot.ts",
+          "symbol": "running",
+          "signature": "function running(pid: number): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "APP-surface-action-from-host-schema",
+      "candidate": "deriving `SurfaceAction`'s host-initiated cases from the wire's `HostSurfaceActionSchema`",
+      "why": "The two no longer spell the same cases: the wire's `draft` case is gone (a fork's draft rides `selectOnArrival`), `select` on the surface carries a transcript link's `target` the host never sends, and the surface's `selectOnArrival` draft is a `FollowUpDraft` with its `created` commit, which the wire's draft lacks. Only `selectNew` and `launch` are the same one-line shapes, and the root already passes a host action to `dispatch` as a `SurfaceAction`, so the compiler checks the wire cases against the union today. Deriving them would trade two one-line cases for an `Extract` plus two `Struct.assign`s.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/session/sessionFrames.ts",
+          "symbol": "HostSurfaceActionSchema",
+          "signature": "const HostSurfaceActionSchema = Schema.Union([ Schema.Struct({ kind: Schema.Literal('selectNew') }), Schema.Struct({ kind: Schema.Literal('select'), runId: Schema.NullOr(RunIdSchema), }), Schema.Struct({ kind: Schema.Literal('selectOnArrival'), runId: RunIdSchema, cursor: CommitOrdinalSchema, draft: Schema.optional(…), }), Schema.Struct({ kind: Schema.Literal('showSessions'), runId: RunIdSchema }), Schema.Struct({ kind: Schema.Literal('submit') }), Schema.Struct({ kind: Schema.Literal('launch'), patch: LaunchPatchSchema }), ]);"
+        },
+        {
+          "file": "packages/texra/src/shared/session/surface.ts",
+          "symbol": "SurfaceAction",
+          "signature": "export type SurfaceAction = | { readonly kind: 'select'; readonly runId: RunId | null; readonly target?: TaskCommand['target']; } | { readonly kind: 'selectOnArrival'; readonly runId: RunId; readonly cursor: CommitOrdinal; readonly draft?: FollowUpDraft; } | { readonly kind: 'selectNew' } | …"
+        }
+      ],
+      "reopenWhen": "The surface's `select` and `selectOnArrival` cases carry exactly the wire's fields."
+    },
+    {
+      "id": "APP-setup-launch-model-from-snapshot",
+      "candidate": "Run Setup taking its launch model from the host snapshot's setup read instead of reading it again (`resolveSetupLaunchModel` in `openGuiWindow.ts` beside `setupLaunchModelOf` in `hostSnapshotSource.ts`)",
+      "why": "The two reads are two moments, not one fact twice. The snapshot's read is a display projection (`setup.ready`, refreshed when a producer reruns); Run Setup decides what to launch with when the person clicks, after a key or sign-in may have changed. Carrying the snapshot's model into the launch would start setup on a stale model or refuse one that is now available. Both already share the one decision, `setupLaunchModelOf` over `readSetupModels`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/model/setupCredentialAccess.ts",
+          "symbol": "resolveSetupLaunchModel",
+          "signature": "export const resolveSetupLaunchModel = (stores: SettingsStores) => modelOptionsFor(stores).pipe( Effect.flatMap(readSetupModels), Effect.flatMap(setupLaunchModelOf), );"
+        },
+        {
+          "file": "packages/texra/src/model/setupCredentialAccess.ts",
+          "symbol": "setupLaunchModelOf",
+          "signature": "export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* ( setupModels: SetupModels, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "RUN-awaited-wait-applies-its-own-limit",
+      "candidate": "`executeSubagentInBand` taking the call's `timeoutMs` and applying it, so `withinTime` and `AgentTimedOut` become file-local",
+      "why": "`AgentTimedOut` is already file-local. The two callers (`AgentTool.ts`, `SelfTool.ts`) each wrap one call in `withinTime`, and `failedResult`, which words the timeout, sits beside it in `agentChild.ts`; moving the limit into `childLaunch.ts` adds a parameter to the in-band wait and splits the error from the one function that reads it, deleting no decision. The timing concern the note raised is gone: `self()` builds its fork seed before the timed effect.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/agentChild.ts",
+          "symbol": "withinTime",
+          "signature": "export const withinTime = <E, R>( timeoutMs: number | null | undefined, work: Effect.Effect<ChildRunEnd, E, R>, ): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> => {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/childLaunch.ts",
+          "symbol": "executeSubagentInBand",
+          "signature": "export const executeSubagentInBand = ( call: RunToolCall, runId: RunId, config: AgentConfig, registration: ChildRegistration, notify: SubagentProgressNotify, ): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> => {…}"
+        }
+      ],
+      "reopenWhen": "A third in-band wait takes the call's time limit."
+    },
+    {
+      "id": "STORE-unreadable-run-from-damage-record",
+      "candidate": "listing a run whose `run.start` does not decode from the reader's damage record (`ExistenceReconciliation.unreadable`) and deleting `bareStart`",
+      "why": "The view's update creates a run from its `run.start` alone (`sessionViewUpdate.ts`), live and cold, and every host's run card reads a run built that way. Listing an unreadable run from the damage record gives the view a second constructor for one damaged-row case, read by the update and by every card, where `bareStart` is one function in the reader that keeps the one rule. Its placeholder values (`agent: 'unknown'`, no parent, no grants) are never read as a record (`BARE_START`), and the run is marked damaged beside them.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/rowReader.ts",
+          "symbol": "bareStart",
+          "signature": "function bareStart( row: ReturnType<typeof readSqlRow>, ): (SessionRow & { [BARE_START]: true }) | null {…}"
+        }
+      ],
+      "reopenWhen": "The view gains a run constructor that does not need a `run.start` for another reason."
+    },
+    {
+      "id": "SHARED-tool-timeout-on-the-row",
+      "candidate": "carrying a tool's enforced time limit on its rows instead of the transcript's `TOOL_DEFAULT_TIMEOUTS` table",
+      "why": "The table restates no number: it names the two tools whose limit a card shows and reads each limit from the constant the tool enforces (`BASH_TOOL_DEFAULT_TIMEOUT_MS`, `EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS`). A stated `card` replaces the transcript's derived sections, so putting the limit on `bash`'s card would drop its sections; carrying it another way needs a definition hook, a `tool.intent` field and a row version, which is more than the two-row table.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowModel.ts",
+          "symbol": "TOOL_DEFAULT_TIMEOUTS",
+          "signature": "const TOOL_DEFAULT_TIMEOUTS: Readonly< Record<string, { readonly ms: number; readonly action?: string }> > = { bash: { ms: BASH_TOOL_DEFAULT_TIMEOUT_MS }, [EXECUTIONS_TOOL_NAME]: { ms: EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS * 1000, action: 'wait', }, };"
+        }
+      ],
+      "reopenWhen": "A tool call's rows carry its effective time limit for another reader."
+    },
+    {
+      "id": "OWN-one-launch-model-chooser",
+      "candidate": "one owner for the launch-model choice: the app's `chooseLaunchModel` and the harness's `selectAvailableDelegationModel` merged",
+      "why": "The decision is already one function, `decideRunModel`, which both call over their candidates. What differs follows from the inputs: a delegation's requested and parent models may carry an `@effort` suffix, so it matches by model reference and reads a row only for the parent its embedder named; a launch's candidates are picker values, matched exactly, and it returns the rows and the runnable list its host shows. The harness cannot import the app's chooser, and the app's one caller (the desktop's Slack inbox) wants the rows the delegation path does not build.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/model/modelOptions.ts",
+          "symbol": "chooseLaunchModel",
+          "signature": "export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* ( stores: SettingsStores, candidates: readonly RunModelCandidate[], ) {…});"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "selectAvailableDelegationModel",
+          "signature": "export const selectAvailableDelegationModel = Effect.fn( 'selectAvailableDelegationModel', )(function* (input: { readonly requestedModel?: string | null; readonly parentModel: string; readonly settings: SettingsStores; }) {…});"
+        }
+      ],
+      "reopenWhen": "A launch's candidates carry an effort suffix, or a delegation needs the picker's rows."
+    },
+    {
+      "id": "LLM-anthropic-image-type-narrowed-once",
+      "candidate": "the Anthropic codec narrowing a taken image's MIME type once, with `takesImageInput` typed per protocol instead of the extra `Schema.is(ImageMimeTypeSchema)`",
+      "why": "`takesImageInput` answers for every protocol from one table (`IMAGE_INPUT`), whose `types` are strings because Google's row takes types outside `ImageMimeTypeSchema`. The `Schema.is` beside it only types the literal for the SDK's `media_type`, in one condition. Typing the table per protocol would make it a generic over its rows for that one caller.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicMessages.ts",
+          "symbol": "inputPart",
+          "signature": "const inputPart = Effect.fnUntraced(function* ( part: InputPart, fileIdFor: FileIdFor, ) {…});"
+        },
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "ImageMimeTypeSchema",
+          "signature": "export const ImageMimeTypeSchema = Schema.Literals([ 'image/png', 'image/jpeg', 'image/webp', 'image/gif', ]);"
+        }
+      ],
+      "reopenWhen": "A second codec needs a taken image's type as a literal."
+    },
+    {
+      "id": "RUN-history-image-asked-again-after-switch",
+      "candidate": "asking again, after a model switch, whether the new model's protocol takes each image the history holds, and replacing a refused one in the request (`providerMessages.ts`)",
+      "why": "Confirmed on main: `providerMessages` resolves every stored media part to bytes as it is, and the codec of a protocol that does not take one (an animated GIF on a still-GIF protocol, a HEIC off Google) refuses the request as `invalid-request` before it leaves, naming why, so the turn fails loudly rather than sending something wrong. Replacing the part in the request would make the sent messages differ from the rows, which the recorded-request check compares them with, so the fix does not belong in that file; where it would belong is the switch's own acceptance (`acceptSwitch`), a product rule for which switches a conversation with images allows.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/providerMessages.ts",
+          "symbol": "providerMessages",
+          "signature": "export const providerMessages = <E>( { messages, messageStats }: Pick<RunState, 'messages' | 'messageStats'>, read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>, prefix?: readonly ProviderMessage[], ): Effect.Effect<readonly ProviderMessage[], E> => {…}"
+        },
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "takesImageInput",
+          "signature": "export const takesImageInput = ( protocol: typeof TurnProtocolSchema.Type, image: { readonly mimeType: string; readonly base64: string }, ): boolean => {…}"
+        }
+      ],
+      "reopenWhen": "A switch to a model that cannot take the history's images is seen failing in use, which makes the switch's acceptance check them."
+    },
+    {
+      "id": "LLM-forced-tool-choice-one-rejection",
+      "candidate": "one rejection of an unsupported forced tool choice in `resolveTurn`, from `forcedToolChoice`'s answer, instead of the Anthropic controls schema's `'auto'` literal and the Responses lowering's check",
+      "why": "Each rejection is part of its protocol's own controls check, not a separate rule: Anthropic's controls schema admits only `'auto'`, as it admits only the controls that protocol has, and Responses rejects in one condition with every other control its route does not take (`The prepared controls are unsupported by the selected route.`, `openaiResponsesRequest.ts`). `forcedToolChoice` is the answer the harness reads before it builds a turn. A check in `resolveTurn` would need the configuration passed to it and would restate, for one control, what each protocol's check already covers, including a stored turn's re-lowering.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/configuration.ts",
+          "symbol": "forcedToolChoice",
+          "signature": "export function forcedToolChoice(configuration: ModelConfiguration): boolean {…}"
+        }
+      ],
+      "reopenWhen": "A protocol's controls check stops covering the tool choice."
+    },
+    {
+      "id": "LLM-one-rule-for-a-missing-total",
+      "candidate": "one rule for a missing usage total across the codecs: Google and Responses deriving it from input and output as Anthropic does, or Anthropic leaving it null",
+      "why": "The codecs already follow one rule: a total the wire states is read, and an unknown count stays null (`TurnUsageSchema`). Anthropic's wire states no total at all, so its total is the sum of the parts that protocol defines; Google's and Responses' state one, and a reply without it is a reply whose total is unknown. Summing there would invent a count, and `turnCost` reads the stated Responses total to tell whether xAI billed reasoning on top of the output, which a derived total would answer wrongly.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "TurnUsageSchema",
+          "signature": "export const TurnUsageSchema = Schema.Struct({ inputTokens: Schema.NullOr(CountSchema), outputTokens: Schema.NullOr(CountSchema), totalTokens: Schema.NullOr(CountSchema), … });"
+        },
+        {
+          "file": "packages/llm/src/models/turnCost.ts",
+          "symbol": "turnCost",
+          "signature": "usage.totalTokens === inputTokens + (usage.outputTokens ?? 0) + usage.reasoningTokens"
+        }
+      ]
+    },
+    {
+      "id": "LLM-plan-quota-host-from-route-facts",
+      "candidate": "`fetchPlanUsage` taking the route facts' `chinaPlatforms` and picking the GLM quota host through `pluginEndpoint`, deleting `ProviderRegion` and `planRegion`",
+      "why": "The facts are already one each: the region toggle is one row per provider (`providerRegionSetting`, the rows `PROVIDER_REGION_SETTINGS` lists, which `readEndpointFacts` also reads), and the platform hosts are one table, `GLM_BASE_URLS`, which the GLM plugin's `baseUrl` is. `planRegion` reads the one row a plan needs and the quota request indexes the one table; reading the route facts instead reads every endpoint row for a quota check, and the cache keyed by plan and region would be keyed by the whole facts.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/planQuotas.ts",
+          "symbol": "planRegion",
+          "signature": "const planRegion = ( route: EndpointPlanRoute, stores: SettingsStores, ): Effect.Effect<ProviderRegion, StateReadFailed> => {…}"
+        },
+        {
+          "file": "packages/llm/src/providers/planUsage.ts",
+          "symbol": "fetchPlanUsage",
+          "signature": "export function fetchPlanUsage( route: EndpointPlanRoute, region: ProviderRegion, apiKey: Redacted.Redacted<string>, ): Effect.Effect< PlanUsage, HttpClientError.HttpClientError | Cause.TimeoutError, HttpClient.HttpClient > {…}"
+        }
+      ],
+      "reopenWhen": "A quota endpoint follows the user's custom endpoint, so the host is the route's and not the table's."
+    },
+    {
+      "id": "SERVER-cli-session-placement-through-gui-open",
+      "candidate": "the CLI's platform deciding where a project's session lives through `openProjectSession` instead of its own `serviceProjectState` / `serviceSession` / `openLocalSession` choice",
+      "why": "The two placements answer different questions. A GUI window's session is wholly the service's when it reached one and wholly local otherwise, with the window host, the file write and the banner that go with it (`GuiSession`). The CLI's platform keeps both: a headless command's `session` is the local one even when a service is linked, while the chat's `runSession` and the stored `history` are the service's; and it builds its roots over the config provider its startup read already opened, where `openProjectRoots` opens its own. One open for both would either move headless runs to the service or give windows a local session they must not open.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/openProjectSession.ts",
+          "symbol": "openProjectSession",
+          "signature": "export const openProjectSession = Effect.fn('openProjectSession')(function* ( roots: WorkspaceRoots, reached: Result.Result<ServiceLink, Error>, warn: Warn, ): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {…});"
+        },
+        {
+          "file": "packages/cli/src/runtime/platform/initPlatform.ts",
+          "symbol": "openCliPlatform",
+          "signature": "const openCliPlatform = Effect.fn('openCliPlatform')(function* ( context: CliPlatformContext, options: CliPlatformOptions, runtime: () => CliProcessRuntime, scope: Scope.Closeable, ): Effect.fn.Return<CliPlatformServices, Error, ProcessServices | Sessions> {…});"
+        }
+      ],
+      "reopenWhen": "A headless CLI command runs on the service whenever one is linked, as a window's runs do."
+    },
+    {
+      "id": "RUN-merging-runadmissionclosed-into-runstopped",
+      "candidate": "Merging `RunAdmissionClosed` into `RunStopped`",
+      "why": "(`packages/harness/src/agent/runtime/runRegistry.ts`): a launch and a resume treat a stop differently from a closing session, so the merge changes behavior.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "RunAdmissionClosed",
+          "signature": "export class RunAdmissionClosed extends Schema.TaggedError<RunAdmissionClosed>()( 'RunAdmissionClosed', { message: Schema.String }, ) {}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "RunStopped",
+          "signature": "export class RunStopped extends Schema.TaggedError<RunStopped>()('RunStopped', { runId: Schema.String, }) { override readonly message = `Run ${this.runId} was stopped before it started.`;"
+        }
+      ]
+    },
+    {
+      "id": "RUN-resumerun-s-rejectionfor-catch",
+      "candidate": "`resumeRun`'s `rejectionFor` catch",
+      "why": "(`packages/harness/src/agent/runtime/resumeRun.ts`): it decides on part of the errors, and `catchIf` would compute the reason twice. Narrowing `resumeRun`'s and `openResume`'s error types deletes no code either: `executeAgent` adds `AgentOpeningError` anyway.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/resumeRun.ts",
+          "symbol": "resumeRun",
+          "signature": "export const resumeRun = Effect.fn('resumeRun')(function* ( runId: RunId, options: ResumeRunOptions, ): Effect.fn.Return<"
+        },
+        {
+          "file": "packages/harness/src/controllers/session/resumeRun.ts",
+          "symbol": "rejectionFor",
+          "signature": "function rejectionFor<E extends Error>( error: E, runId: RunId, ): Effect.Effect<ResumeRefused, E> {…}"
+        }
+      ]
+    },
+    {
+      "id": "RUN-the-registry-s-open-closing-disposed",
+      "candidate": "The registry's `'open' | 'closing' | 'disposed'`",
+      "why": "the two closed states differ only in the rejection's message, but `src/test-kernel/agent/runtime/SessionHandle.vitest.ts` pins the disposal wording and the close is still two moments.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "session",
+          "signature": "private session: 'open' | 'closing' | 'disposed' = 'open';"
+        }
+      ]
+    },
+    {
+      "id": "RUN-runregistryinit-s-callbacks",
+      "candidate": "`RunRegistryInit`'s callbacks",
+      "why": "closures over the session's captured context and its fiber collections. Handing the registry the context and the collections trades the closures for as many fields and rewrites the test registry's helpers.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "RunRegistryInit",
+          "signature": "interface RunRegistryInit extends RunSchedule { /** The session's log: each run's parent edge. */ readonly log: SessionLog['Service']; /** Remove one tree, provided the same run still owns its root. */"
+        }
+      ]
+    },
+    {
+      "id": "RUN-withlaunchkeys-around-each-of-open-run-and-end",
+      "candidate": "`withLaunchKeys` around each of `open`, `run` and `end`",
+      "why": "(`packages/harness/src/agent/runtime/executeAgent.ts`): moving it into the registry's program would also apply a launch's keys to a process child's turn, which reads none today.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/executeAgent.ts",
+          "symbol": "withLaunchKeys",
+          "signature": "const withLaunchKeys = <A, E, R>( effect: Effect.Effect<A, E, R>, ): Effect.Effect<A, E, R> => Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {…}"
+        }
+      ]
+    },
+    {
+      "id": "RUN-the-released-stop-reason",
+      "candidate": "The `released` stop reason",
+      "why": "every `RunStopReason` is read, so none is only a message.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/runRecords.ts",
+          "symbol": "RunStopReasonSchema",
+          "signature": "export const RunStopReasonSchema = Schema.Literals(['user', 'released', 'cap']);"
+        }
+      ]
+    },
+    {
+      "id": "RUN-modelcall-retries-and-debug",
+      "candidate": "`ModelCall.retries` and `.debug`",
+      "why": "(`packages/harness/src/agent/runtime/run/modelCall.ts`): two callers that pass different values.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/modelCall.ts",
+          "symbol": "ModelCall",
+          "signature": "interface ModelCall {…}"
+        }
+      ]
+    },
+    {
+      "id": "RUN-consumeoptions-position",
+      "candidate": "`ConsumeOptions.position`",
+      "why": "(`packages/harness/src/agent/runtime/FollowUps.ts`): one caller passes `false`, but the batch does not carry the point it was read at, so the caller is the one that knows.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/FollowUps.ts",
+          "symbol": "ConsumeOptions",
+          "signature": "interface ConsumeOptions {…}"
+        }
+      ]
+    },
+    {
+      "id": "RUN-a-waiting-child-that-failed-returns-before-the-one-shot",
+      "candidate": "A waiting child that failed returns before the one-shot check",
+      "why": "(`runLoop.ts`): it looks like the `stopAfterCycle` return below it, but on a resumed child it skips writing `waiting` again.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/runLoop.ts",
+          "symbol": "runToolUse",
+          "signature": "(the waiting-child return before the stopAfterCycle return)"
+        }
+      ]
+    },
+    {
+      "id": "RUN-guardedtoolcall-s-default-hooks-and-body-start",
+      "candidate": "`guardedToolCall`'s default hooks and body start",
+      "why": "used only by suites; removing them moves the defaults into four suites.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/toolGuard.ts",
+          "symbol": "guardedToolCall",
+          "signature": "export const guardedToolCall = ( tool: ITool<Error, PluginToolServices>, issued: CallInput, hooks: CallHooks = { outcomes: [], fromHook: (input) => input },"
+        }
+      ]
+    },
+    {
+      "id": "RUN-a-thrown-process-turn-s-delivery",
+      "candidate": "A thrown process turn's delivery",
+      "why": "(`ProcessTurn.reportError`): each driver repeats its family and attributes. Building it in `packages/harness/src/agent/runtime/processRun.ts` needs both on the launch record, two fields for one member.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/processRun.ts",
+          "symbol": "ProcessTurn",
+          "signature": "export interface ProcessTurn<R = never> { … readonly reportError: (error: Error) => ChildRunDelivery; … }"
+        }
+      ]
+    },
+    {
+      "id": "RUN-the-approved-proposal-less-its-display-fields",
+      "candidate": "The approved proposal less its display fields",
+      "why": "is destructured in both `AgentTool.ts` and `packages/harness/src/agent/runtime/delegation/TaskTool.ts`. Returning it stripped from `decideDelegation` moves the destructure without deleting a decision.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/proposalFlow.ts",
+          "symbol": "decideDelegation",
+          "signature": "export const decideDelegation = Effect.fn('decideDelegation')(function* ( parent: RunToolCall, proposal: AgentProposalRequest, ask?: Effect.Effect<RequestDecision, never, SessionServices>,"
+        }
+      ]
+    },
+    {
+      "id": "RUN-the-public-ports-stay-error",
+      "candidate": "The public ports stay `Error`",
+      "why": "`RunRecords` and `Session.listRuns` (`packages/harness/src/effect/sessionReads.ts`) and `HostPresentation`. Their in-harness implementations fail with tagged errors; the declared type is what an outside implementation writes against. `LiveRun.drained` answers an `Error` too: it is the run fiber's exit cause rendered for a message, not an error channel.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/storeReads.ts",
+          "symbol": "RunRecords",
+          "signature": "export type RunRecords = {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/runtimePresentationEvents.ts",
+          "symbol": "HostPresentation",
+          "signature": "export type HostPresentation = Effect.Effect<void, Error> | void;"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-handlerfor",
+      "candidate": "`handlerFor`",
+      "why": "(`packages/harness/src/tools/ExecutionsTool.ts`): the generic keeps an action's handler paired with its input without a cast.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/ExecutionsTool.ts",
+          "symbol": "handlerFor",
+          "signature": "function handlerFor<A extends ExecutionsAction, Target>( actions: RouteActions<Target>, action: A, ): RouteHandler<A, Target> | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-the-seven-executions-modules",
+      "candidate": "The seven `executions` modules",
+      "why": "(`packages/harness/src/tools/executions/`): one consumer each, but each is a route's own handler or the input schema; merging them into the tool moves lines without deleting any.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/executions/",
+          "symbol": "executions",
+          "signature": "(directory)"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-the-opening-tool-start-for-a-call-that-ends-before-its",
+      "candidate": "The opening `tool.start` for a call that ends before its body",
+      "why": "(`toolUseDispatch.ts`): the one stored card row the event contract allows.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/toolUseDispatch.ts",
+          "symbol": "toolUseDispatch.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-commitresult-s-card-default",
+      "candidate": "`commitResult`'s `card` default",
+      "why": "its two callers differ (a skip closes the card an attempt opened; a host function's answer has none).",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/toolCall.ts",
+          "symbol": "commitResult",
+          "signature": "export const commitResult = (call: CallAttempt, result: ToolCallResult) => commit(call, [resultRow(call, result)]); /** Finish a call that has no result as skipped for `reason`. */"
+        }
+      ]
+    },
+    {
+      "id": "SHARED-callcard-returning-an-array-of-at-most-one-row",
+      "candidate": "`callCard` returning an array of at most one row",
+      "why": "(`packages/harness/src/controllers/session/rowReader.ts`): its one caller spreads it inside a `flatMap`, so an optional would add a branch there and delete none.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/rowReader.ts",
+          "symbol": "callCard",
+          "signature": "function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-the-process-output-and-the-executions-summary-read-the",
+      "candidate": "The process output and the executions summary read the run's rows",
+      "why": "to show a status line: the status notice says when a history row is damaged, which a listing read may not have met.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/ExecutionsTool.ts",
+          "symbol": "ExecutionsTool.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "STORE-nounof-and-deleteacceptedrun-name-a-run-from-the-current",
+      "candidate": "`nounOf` and `deleteAcceptedRun` name a run from the current view",
+      "why": "while the gate reads the log (`SessionRequests.ts`): reading the name from the request's read would change wording for a closed run.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/SessionRequests.ts",
+          "symbol": "nounOf",
+          "signature": "const nounOf = (runId: RunId) => SessionViewAccess.useSync((view) => runNoun(view.run(runId))); /** How a session write the request made fails it: an `Unavailable` that"
+        }
+      ]
+    },
+    {
+      "id": "STORE-the-extension-registers-sessions-closeall-twice",
+      "candidate": "The extension registers `Sessions.closeAll` twice",
+      "why": "on its activation scope (`packages/extension/src/extension.ts`): the first closes the project scope after the sessions even when activation failed before the second was registered.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/extension.ts",
+          "symbol": "Sessions.closeAll",
+          "signature": "Effect.flatMap(Sessions, (sessions) => sessions.closeAll),"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-requestanswerer-ts-checks-answermismatch-before-the",
+      "candidate": "`requestAnswerer.ts` checks `answerMismatch` before the session does",
+      "why": "(`packages/harness/src/effect/requestAnswerer.ts`): the first turns a handler's unusable answer into a denial, so the session's rejection never starts the retries.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/request.ts",
+          "symbol": "answerMismatch",
+          "signature": "export function answerMismatch( request: { readonly payload: RequestPayload; readonly answeredBy: AnsweredBy;"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-approvalgrants-limit-as-a-one-value-flag",
+      "candidate": "`ApprovalGrants.limit` as a one-value flag",
+      "why": "(`packages/harness/src/agent/runtime/runGrants.ts`): renaming it is a row-version change for a name.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/approvalBypassKind.ts",
+          "symbol": "ApprovalGrants",
+          "signature": "export type ApprovalGrants = typeof ApprovalGrantsSchema.Type;"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-booleanwithdefault",
+      "candidate": "`booleanWithDefault`",
+      "why": "(`packages/harness/src/shared/state/providerSettings.ts`) beside the spelled-out boolean defaults in the app's rows: one spelling either way is churn without a deleted element.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/providerSettings.ts",
+          "symbol": "booleanWithDefault",
+          "signature": "export const booleanWithDefault = (value: boolean) => decodingDefault(Schema.Boolean, value); /**"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-configstore-set-declares-error",
+      "candidate": "`ConfigStore.set` declares `Error`",
+      "why": "because the JSON store's `set` does; naming its failure is the JSON store's change.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/defaults/jsonConfigProvider.ts",
+          "symbol": "ConfigStore",
+          "signature": "export interface ConfigStore {…}"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-the-approval-policy-s-invalidvalue",
+      "candidate": "The approval policy's `invalidValue`",
+      "why": "(`ask`) differs from its default (`yolo`), so it is not a restated default.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/stateSettings.ts",
+          "symbol": "invalidValue",
+          "signature": "readonly invalidValue?: A;"
+        }
+      ]
+    },
+    {
+      "id": "SETTINGS-invalidatesmodeloptions-on-the-coding-plan-rows-and",
+      "candidate": "`invalidatesModelOptions` on the coding-plan rows and the `'ignored'` write result",
+      "why": "wait on the CLI's `/config` form, a UI file.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/settings/settingSurfaces.ts",
+          "symbol": "invalidatesModelOptions",
+          "signature": "readonly invalidatesModelOptions?: true; /** * The CLI `/config` panel edits the row in this list form instead of the * scalar read/write accessor. The skills form is the only one."
+        }
+      ]
+    },
+    {
+      "id": "STORE-agentconfigschema-s-decoding-defaults",
+      "candidate": "`AgentConfigSchema`'s decoding defaults",
+      "why": "(`packages/harness/src/shared/schemas/agentConfig.ts`) on the persisted `run.config` row: they fill an absent field of a launch input. A stored row always carries every field, and a row from before them is below its kind's version and rejected before it decodes.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/agentConfig.ts",
+          "symbol": "AgentConfigSchema",
+          "signature": "export const AgentConfigSchema = FileFieldsSchema.mapFields( Struct.assign({ /** The run's display name: what its card, the listings and its run * directory show. The launch names it; nothing resolves it. */"
+        }
+      ]
+    },
+    {
+      "id": "STORE-listingkeyof-s-usage-key",
+      "candidate": "`listingKeyOf`'s `usage` key",
+      "why": "the view's key for a run's spend, which the listing projector does not take.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/sessionEvent.ts",
+          "symbol": "listingKeyOf",
+          "signature": "export function listingKeyOf(event: SessionRow): string | null {…}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-the-trace-viewer-passes-the-theory-plugin-s-retired-kinds",
+      "candidate": "The trace viewer passes the theory plugin's retired kinds",
+      "why": "(`THEORY_RETIRED_FACT_KINDS`), since it loads no plugin table; a second app plugin that retires a kind adds its list there.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/theory/programs.ts",
+          "symbol": "THEORY_RETIRED_FACT_KINDS",
+          "signature": "export const THEORY_RETIRED_FACT_KINDS = Object.freeze([ Object.freeze({ plugin: 'theory', kind: 'output' }), Object.freeze({ plugin: 'theory', kind: 'accepted' }), ]);"
+        }
+      ]
+    },
+    {
+      "id": "SANDBOX-the-realm-s-failures-cross-as-json-text",
+      "candidate": "The realm's failures cross as JSON text",
+      "why": "The bridge states that only JSON text crosses the realm boundary, and the realm cannot import a schema; the worker decodes what crosses once, with `ThrownFields` (`packages/harness/src/agent/codeSandbox/`). Passing two strings would save one parse per failure and break the stated rule.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/codeSandbox/protocol.ts",
+          "symbol": "ThrownFields",
+          "signature": "export const ThrownFields = Object.freeze({ name: Schema.String, message: Schema.String, stack: Schema.optional(Schema.String),"
+        }
+      ]
+    },
+    {
+      "id": "SANDBOX-the-worker-s-fatal-deferred",
+      "candidate": "The worker's fatal `Deferred`",
+      "why": "(`packages/harness/src/agent/codeSandbox/worker.ts`): the worker runner drops its handler's failure, so the race with a `Deferred` is how a malformed host message ends the worker.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/codeSandbox/worker.ts",
+          "symbol": "worker.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "SANDBOX-cpubudgetms-on-a-sandbox-request",
+      "candidate": "`cpuBudgetMs` on a sandbox request",
+      "why": "only a suite passes it, to reach the budget error without a 30-second loop.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/codeSandbox/codeSandbox.ts",
+          "symbol": "cpuBudgetMs",
+          "signature": "const cpuBudgetMs = request.cpuBudgetMs ?? GUEST_CPU_BUDGET_MS; const timeout = Duration.fromInputUnsafe(request.timeout); return Effect.gen(function* () {…}"
+        }
+      ]
+    },
+    {
+      "id": "SANDBOX-the-log-tail-kept-by-both-the-worker-and-the-tool",
+      "candidate": "The log tail kept by both the worker and the tool",
+      "why": "the worker bounds what one step sends across the thread; the tool keeps the tail across steps, and a wall-clock timeout ends the script without a last report.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/codeSandbox/worker.ts",
+          "symbol": "worker.ts",
+          "signature": "(module)"
+        },
+        {
+          "file": "packages/harness/src/tools/codemode/ScriptTool.ts",
+          "symbol": "ScriptTool.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-the-mcp-tool-name-build-beside-its-parser",
+      "candidate": "The MCP tool-name build beside its parser",
+      "why": "`mcpToolName` hashes with `node:crypto`, and `toolDisplayName.ts` is browser-safe, so the build cannot join the parse there.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/mcp/mcpServer.ts",
+          "symbol": "mcpToolName",
+          "signature": "function mcpToolName(server: string, tool: string): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-pluginagents-ts-tests-mcp-tool-prefix-not",
+      "candidate": "`pluginAgents.ts` tests `MCP_TOOL_PREFIX`, not `mcpServerOfToolName`",
+      "why": "the two differ for `mcp__x` with no tool part, which is kept today and rejected loudly at launch.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/tools/toolDisplayName.ts",
+          "symbol": "MCP_TOOL_PREFIX",
+          "signature": "export const MCP_TOOL_PREFIX = `mcp${MCP_NAME_SEPARATOR}`; /** Function-name contract every provider accepts. */ export const MAX_TOOL_NAME_LENGTH = 64; /** The hash a tool name cut to fit ends in, after a `_`. */"
+        },
+        {
+          "file": "packages/harness/src/shared/tools/toolDisplayName.ts",
+          "symbol": "mcpServerOfToolName",
+          "signature": "export const mcpServerOfToolName = (name: string): string | undefined => splitMcpToolName(name)?.server; /** The `<server>/<tool>` an MCP tool's name carries, in either shape (the"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-a-server-s-revision-and-its-trust-digest-hash-the-server",
+      "candidate": "A server's revision and its trust digest hash the server twice",
+      "why": "(`mcpPlugin`, `packages/harness/src/tools/mcp/mcpConfig.ts`; `packages/harness/src/common/plugins/pluginDigest.ts`): two identities over different fields, and both byte sequences are recorded.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/mcp/mcpConfig.ts",
+          "symbol": "mcpPlugin",
+          "signature": "export function mcpPlugin( config: McpServerConfig, key: string, id = mcpPluginId(config.name),"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-installedpluginload-envkey-is-optional",
+      "candidate": "`InstalledPluginLoad.envKey` is optional",
+      "why": "(`packages/harness/src/common/plugins/pluginTrust.ts`): moving the server revisions onto the loadable plugin would move `mcpPlugin` into `common/` and touch its readers for one branch. The env key read in `revisionKey` and `envKeyOf` was declined for the same reason.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginTrust.ts",
+          "symbol": "InstalledPluginLoad",
+          "signature": "interface InstalledPluginLoad {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-one-wording-for-a-configured-and-an-installed-server-s",
+      "candidate": "One wording for a configured and an installed server's failed start",
+      "why": "the run's resolution appends \"its tools are not offered\" to a configured server's failure; making them one changes transcript text.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/agentToolResolution.ts",
+          "symbol": "agentToolResolution.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-countskills-against-skill-discovery-s-scan",
+      "candidate": "`countSkills` against skill discovery's scan",
+      "why": "the layers forbid sharing, and one counts while the other loads.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginManifest.ts",
+          "symbol": "countSkills",
+          "signature": "export function countSkills(root: string) {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-the-hand-merge-of-withheld-reasons",
+      "candidate": "The hand merge of withheld reasons",
+      "why": "(`packages/harness/src/tools/pluginCatalog.ts`, `packages/harness/src/agent/runtime/programRun.ts`): each takes a different set.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/pluginCatalog.ts",
+          "symbol": "pluginCatalog.ts",
+          "signature": "(module)"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/programRun.ts",
+          "symbol": "programRun.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-carrying-why-a-plugin-is-not-trusted-out-of-readnow",
+      "candidate": "Carrying why a plugin is not trusted out of `readNow`",
+      "why": "only the load's withheld reason reads it; the other readers branch two ways.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginTrust.ts",
+          "symbol": "readNow",
+          "signature": "const readNow = Effect.fnUntraced(function* ( record: InstalledPlugin, envKey: string, ) {…}"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-one-reader-for-the-user-s-mcp-json-and-a-plugin-s-mcp",
+      "candidate": "One reader for the user's `mcp.json` and a plugin's `.mcp.json`",
+      "why": "the plugin file takes the servers bare or under `mcpServers`; the user's file requires `mcpServers` (`McpConfigFileSchema`). One schema would make the user's file accept a shape it rejects today.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/mcp/mcpConfig.ts",
+          "symbol": "McpConfigFileSchema",
+          "signature": "const McpConfigFileSchema = Schema.Struct({…});"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-the-hook-handlers-if-collected-in-configuredhooks",
+      "candidate": "The hook handlers' `if` collected in `configuredHooks`",
+      "why": "`hooksOf` walks a configuration a second time for them, but over every event and matcher group, the ones `configuredHooks` skips included.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/hookConfig.ts",
+          "symbol": "configuredHooks",
+          "signature": "export function configuredHooks(source: string, config: HooksConfig) {…}"
+        },
+        {
+          "file": "packages/harness/src/common/plugins/pluginManifest.ts",
+          "symbol": "hooksOf",
+          "signature": "const hooksOf = Effect.fn('hooksOf')(function* (…) {…});"
+        }
+      ]
+    },
+    {
+      "id": "PLUGIN-readinstalledpluginload-s-callers",
+      "candidate": "`readInstalledPluginLoad`'s callers",
+      "why": "the catalog, a program's launch, a plugin agent's launch and the skill reads are separate entry points.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginTrust.ts",
+          "symbol": "readInstalledPluginLoad",
+          "signature": "export const readInstalledPluginLoad = Effect.fn('readInstalledPluginLoad')( function* ( stores: Pick<SettingsStores, 'globalState'>, ): Effect.fn.Return<InstalledPluginLoad, never, FileSystem.FileSystem> {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-unavailable-reason-builders",
+      "candidate": "`UNAVAILABLE_REASON_BUILDERS`",
+      "why": "(`computeModelOptions.ts`): its mapped type makes a kind's availability and its wording compile-checked together.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "UNAVAILABLE_REASON_BUILDERS",
+          "signature": "const UNAVAILABLE_REASON_BUILDERS: { readonly [ K in CredentialVerdictKind ]: (typeof MODEL_AVAILABILITY_STATUS)[K]['available'] extends true"
+        }
+      ]
+    },
+    {
+      "id": "LLM-modelpickerchanges-fields",
+      "candidate": "`modelPickerChanges(fields)`",
+      "why": "two callers, one value each; the settings tab following reasoning writes would reload its page on every level change.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "modelPickerChanges(fields)",
+          "signature": "export function modelPickerChanges( ...fields: readonly ('enabled' | 'reasoning')[] ): Stream.Stream<void, never, AppState> {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-bindrequest-temperature",
+      "candidate": "`BindRequest.temperature`",
+      "why": "one caller, but not derivable from `textOnly`: a text-only run samples at its model's own temperature.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/ModelAccess.ts",
+          "symbol": "BindRequest",
+          "signature": "export interface BindRequest {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-decidereasoning",
+      "candidate": "`decideReasoning`",
+      "why": "(four callers) and **`acceptSwitch`** (one caller, but it holds the switch rule beside the route decision).",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/routeDecision.ts",
+          "symbol": "acceptSwitch",
+          "signature": "export const acceptSwitch = Effect.fn('acceptSwitch')(…);"
+        }
+      ]
+    },
+    {
+      "id": "LLM-isexpensivemodel-isfastfirstresponsemodel",
+      "candidate": "`isExpensiveModel`, `isFastFirstResponseModel`",
+      "why": "two callers each.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/model/modelOptions.ts",
+          "symbol": "isExpensiveModel",
+          "signature": "export function isExpensiveModel(outputPrice: number | undefined): boolean {…}"
+        },
+        {
+          "file": "packages/texra/src/model/modelOptions.ts",
+          "symbol": "isFastFirstResponseModel",
+          "signature": "function isFastFirstResponseModel(inputPrice: number | undefined): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-ending-google-s-stream-at-its-finish-part",
+      "candidate": "Ending Google's stream at its finish part",
+      "why": "Google reads to EOF and fails on data after the completion event; taking until the finish would drop that check.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "googleInteractions.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "LLM-the-responses-decoder-as-one-tagged-union",
+      "candidate": "The Responses decoder as one tagged union",
+      "why": "the sequence check runs before the type today, and each family of events fails with its own message; a union would reorder which failure a malformed event reports.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesCodec.ts",
+          "symbol": "openaiResponsesCodec.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "LLM-the-responses-continuation-check-passes-continuation-origin",
+      "candidate": "The Responses continuation check passes `continuation.origin` as its own binding",
+      "why": "(`openaiResponsesLower.ts`): passing the binding's origin would fingerprint a configuration's deployment object as given, so an embedder's extra deployment key would reject its own anchors.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesLower.ts",
+          "symbol": "openaiResponsesLower.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "LLM-the-verdict-s-single-caller-helpers",
+      "candidate": "The verdict's single-caller helpers",
+      "why": "(`packages/llm/src/api/verdict.ts`) and **`blockPart`, `deltaPart`, `threadRejection`**: named decisions or whole decoding switches; inlining them only lengthens their readers.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/verdict.ts",
+          "symbol": "verdict.ts",
+          "signature": "(module)"
+        },
+        {
+          "file": "packages/llm/src/api/anthropicMessages.ts",
+          "symbol": "blockPart",
+          "signature": "function blockPart(block: typeof BlockSchema.Type): Part {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-the-message-thread-map-and-the-upload-digest-memo",
+      "candidate": "The message-thread map and the upload digest memo",
+      "why": "(`packages/llm/src/api/anthropicThreads.ts`, `packages/llm/src/api/uploadCache.ts`): the map is taken by prefix scan and the memo is synchronous; neither is an Effect `Cache`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicThreads.ts",
+          "symbol": "anthropicThreads.ts",
+          "signature": "(module)"
+        },
+        {
+          "file": "packages/llm/src/api/uploadCache.ts",
+          "symbol": "uploadCache.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "LLM-a-whole-snapshot-assembled-through-a-one-batch-stream",
+      "candidate": "A whole snapshot assembled through a one-batch stream",
+      "why": "(`completedSnapshot` in `googleInteractions.ts`, and a Responses background submission that finished at once): two callers and about zero net lines; it waits for a third reader.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "completedSnapshot",
+          "signature": "const completedSnapshot = Effect.fn('llm.google.completedSnapshot')( function* (raw: unknown) {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-plan-routes-in-packages-llm-src-errors-ts",
+      "candidate": "`PLAN_ROUTES` in `packages/llm/src/errors.ts`",
+      "why": "moving the plan table out of the error module moves its import cycle with it.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/errors.ts",
+          "symbol": "PLAN_ROUTES",
+          "signature": "export const PLAN_ROUTES = Object.freeze({ 'chatgpt-subscription': Object.freeze({ provider: 'openai', credential: 'session',"
+        }
+      ]
+    },
+    {
+      "id": "LLM-model-providers-and-apikeyprovideridschema-restate-llm-s",
+      "candidate": "`MODEL_PROVIDERS` and `ApiKeyProviderIdSchema` restate llm's provider ids",
+      "why": "on purpose: storage owns the enum, and llm's types are checked assignable to it.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/runInput.ts",
+          "symbol": "MODEL_PROVIDERS",
+          "signature": "export const MODEL_PROVIDERS = Object.freeze([ 'openai', 'anthropic', 'google',"
+        }
+      ]
+    },
+    {
+      "id": "LLM-responses-routes",
+      "candidate": "`RESPONSES_ROUTES`",
+      "why": "no column is constant across its rows.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/responsesConfiguration.ts",
+          "symbol": "RESPONSES_ROUTES",
+          "signature": "const RESPONSES_ROUTES: { readonly [P in ResponsesProviderId]: ( facts: Facts, ) => OpenAIResponsesConfiguration;"
+        }
+      ]
+    },
+    {
+      "id": "LLM-apikeyentry-and-routedapikeyprovider",
+      "candidate": "`apiKeyEntry` and `routedApiKeyProvider`",
+      "why": "answer two questions, each with readers.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/providers/apiProviders.ts",
+          "symbol": "apiKeyEntry",
+          "signature": "export function apiKeyEntry( key: string, ): ApiKeyProviderId | 'unknown' | undefined {…}"
+        },
+        {
+          "file": "packages/llm/src/providers/apiProviders.ts",
+          "symbol": "routedApiKeyProvider",
+          "signature": "export function routedApiKeyProvider( key: string, ): ApiKeyProviderId | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-subscriptioncredential-s-switch-per-session-plan",
+      "candidate": "`subscriptionCredential`'s switch per session plan",
+      "why": "is the compile stop a new session plan needs.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/credentials.ts",
+          "symbol": "subscriptionCredential",
+          "signature": "const subscriptionCredential = Effect.fn('credentials.subscription')(function* ( route: SessionRoute, ): Effect.fn.Return< RouteCredential,"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-three-service-log-channels",
+      "candidate": "Three `'service'` log channels",
+      "why": "in `packages/texra/src/controllers/server/`: the window table also runs in the extension and the desktop processes, so one constant would claim a fact the three do not share.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/serve.ts",
+          "symbol": "CHANNEL",
+          "signature": "const CHANNEL = 'service';"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-the-three-run-records-casts",
+      "candidate": "The three `RUN_RECORDS` casts",
+      "why": "one procedure per member is built over a computed tag, which the RPC builder types `string`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/storeReads.ts",
+          "symbol": "RUN_RECORDS",
+          "signature": "export const RUN_RECORDS = Object.freeze({ /** Its setup, title and lifecycle in one read. Null for a missing run. */ readSetup: Schema.NullOr(RunSetupSchema), /** The report its agent wrote, or null. */"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-ensureservice-s-retirement-argument",
+      "candidate": "`ensureService`'s `retirement` argument",
+      "why": "forks it into a first link and a reconnect; each half reads facts the other does not, and `src/test-kernel/controllers/ServiceLinkRestart.vitest.ts` pins the reconnect path.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "ensureService",
+          "signature": "const ensureService = Effect.fn('server.ensureService')(function* ( { storageRoot, start }: ServiceStart, startsService: boolean, /** Runs whenever the connection ends (see {@link connectService}). */"
+        },
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "retirement",
+          "signature": "retirement?: Pick<LinkPolicy, 'waiting' | 'drainProgress'>, ): Effect.fn.Return< ServiceConnection, ServiceUnavailable,"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-texra-service-restart-asks-for-the-hello-twice",
+      "candidate": "`texra service restart` asks for the hello twice",
+      "why": "(`packages/cli/src/commands/service.ts`): carrying the service's info on every link would add a field for one reader.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/service.ts",
+          "symbol": "service.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-the-desktop-s-no-op-runs-verbs",
+      "candidate": "The desktop's no-op `runs` verbs",
+      "why": "(`packages/desktop/src/main/desktopHostRequests.ts`): making the member optional trades two no-ops for two fallbacks at the call sites.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopHostRequests.ts",
+          "symbol": "runs",
+          "signature": "runs: { revealProgress: () => Effect.void, showRunView: () => Effect.void, },"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-setupnotices",
+      "candidate": "`setupNotices`",
+      "why": "on the snapshot source is computed once, from whether the host's table has the verb.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/hostSnapshotSource.ts",
+          "symbol": "setupNotices",
+          "signature": "setupNotices: boolean; /** The host's verbs over the window's other projects, where it has them: * the welcome page then offers the folders other agents' history names. */ projects?: ProjectOpener;"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-desktopprojectfacts-display",
+      "candidate": "`DesktopProjectFacts.display`",
+      "why": "three main-process readers use its name; removing it now would be undone when the project name moves to main's records (open item 43).",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjects.ts",
+          "symbol": "DesktopProjectFacts",
+          "signature": "interface DesktopProjectFacts {…}"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-the-attention-followers",
+      "candidate": "The attention followers",
+      "why": "(the extension's `followAttention`, the desktop's `followDesktopAttention`) share `attentionOf` and differ in their surfaces.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/progressView/ProgressViewProvider.ts",
+          "symbol": "followAttention",
+          "signature": "private followAttention(): Effect.Effect<void> {…}"
+        },
+        {
+          "file": "packages/desktop/src/main/desktopAttention.ts",
+          "symbol": "followDesktopAttention",
+          "signature": "export const followDesktopAttention = Effect.fnUntraced(function* (…) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-startup-order",
+      "candidate": "Startup order",
+      "why": "both hosts open the global config, the project roots and the session through `openProjectSession.ts`; the scopes they hold them in differ by host lifetime, so there is no one sequence to hoist.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/openProjectSession.ts",
+          "symbol": "openProjectSession.ts",
+          "signature": "(module)"
+        }
+      ]
+    },
+    {
+      "id": "APP-the-host-capability-presence-checks",
+      "candidate": "The host-capability presence checks",
+      "why": "in the app's tools re-check a member the tool's `hostCapability` already gated: the members are optional in their services' shapes, so the checks are what the types require.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/ToolTypes.ts",
+          "symbol": "hostCapability",
+          "signature": "readonly hostCapability?: string; /** * Where its calls run beside their siblings (omitted: `'barrier'`). * Declared on the tool, not the YAML-overridable definition, so an agent"
+        }
+      ]
+    },
+    {
+      "id": "APP-texraplugin-wraps-a-plugin-that-texraplugins-wraps-again",
+      "candidate": "`texraPlugin` wraps a plugin that `texraPlugins` wraps again",
+      "why": "the exported module-level plugins must be frozen where they are defined, and freezing twice is a no-op.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/texraPlugin.ts",
+          "symbol": "texraPlugin",
+          "signature": "export const texraPlugin = <const P extends TexraPlugin>(plugin: P): P => {…}"
+        },
+        {
+          "file": "packages/texra/src/tools/registry.ts",
+          "symbol": "texraPlugins",
+          "signature": "export const texraPlugins = (host: { /** Which host this is, as the setup agent's environment probe reports it. */ readonly name: SetupHost['Service']; /** The host's Comments UI behind `inline_comment`. */"
+        }
+      ]
+    },
+    {
+      "id": "APP-getstdoutcolumns-getstderrcolumns",
+      "candidate": "`getStdoutColumns` / `getStderrColumns`",
+      "why": "look like pass-throughs, but `process.stdout` and `process.stderr` are banned outside their one file (`STREAMS` in `oxlint.config.mts`).",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/logSinks.ts",
+          "symbol": "getStdoutColumns",
+          "signature": "export function getStdoutColumns(): number | undefined {…}"
+        },
+        {
+          "file": "packages/cli/src/runtime/platform/logSinks.ts",
+          "symbol": "getStderrColumns",
+          "signature": "export function getStderrColumns(): number | undefined {…}"
         }
       ]
     }

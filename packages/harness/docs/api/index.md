@@ -326,11 +326,6 @@ interface LocalSession extends Session<Run> {
   readonly view: Session['view'] & {
     /** Identifies this store across reopens and repairs. */
     readonly historyId: string;
-    /** One snapshot from the store with every run's summary and the
-     * transcripts of just the runs named. */
-    readonly read: (
-      runIds: readonly RunId[],
-    ) => Effect.Effect<SessionView, Error>;
     /** The position of the store's latest write. Pass it to
      *  {@link eventBatches} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;

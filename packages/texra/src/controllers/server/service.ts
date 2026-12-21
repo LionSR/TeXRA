@@ -7,6 +7,9 @@
  * from the session.
  */
 
+// Node imports
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   Cause,
   Effect,
@@ -44,6 +47,7 @@ import {
 import type { SessionViewInput } from '@texra-ai/worldline/transcript';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
+import type { ProjectOpenError } from '@texra/controllers/session/openProjectSession';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
 import {
@@ -91,7 +95,7 @@ export interface ServiceProjects {
    *  caller's scope: a leased session is never released. */
   readonly open: (
     workspace: string,
-  ) => Effect.Effect<ServiceProject, Error, Scope.Scope>;
+  ) => Effect.Effect<ServiceProject, ProjectOpenError, Scope.Scope>;
   /** One entry per project from opening to release. A disconnect
    * releases its conversations in every project it controlled. */
   readonly active: SubscriptionRef.SubscriptionRef<
@@ -126,7 +130,7 @@ export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(
     session.heldIds(),
-    (id) => runViewOf(view, id)?.position !== 'waiting',
+    (id) => runViewOf(view, id)?.standing.kind !== 'waiting',
   );
 };
 
@@ -534,13 +538,12 @@ export const serviceHandlers = (
             const keys = Object.keys(next);
             // With `ifCurrent`, written only while the stored values are the
             // ones the window read: its read-modify-write, as one step here.
+            // Both sides are decoded JSON: compared by content, not key order.
             return held.roots.workspaceState.modify(keys, (current) =>
               Result.succeed(
                 ifCurrent === null ||
-                  keys.every(
-                    (key) =>
-                      JSON.stringify(current[key]) ===
-                      JSON.stringify(ifCurrent[key]?.value),
+                  keys.every((key) =>
+                    isDeepStrictEqual(current[key], ifCurrent[key]?.value),
                   )
                   ? ([
                       true,

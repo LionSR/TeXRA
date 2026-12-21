@@ -54,6 +54,6 @@ describe('traceFrame replays the document through the one view update', () => {
     // No terminal fact: an exported trace with no producer reads as an
     // interrupted run, never as a finished one.
     const start = { ...runStart(AGGREGATE), uid: crypto.randomUUID() };
-    expect(foldTrace(traceDocument(start))?.outcome).toBeNull();
+    expect(foldTrace(traceDocument(start))?.standing.kind).not.toBe('ended');
   });
 });
