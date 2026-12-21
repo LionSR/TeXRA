@@ -15,8 +15,8 @@ export const logEntryStyles = css`
     width: 100%;
     padding-block: var(--message-gap);
     padding-inline: max(
-      var(--conversation-gutter, var(--wa-space-m)),
-      calc((100% - var(--conversation-width, 760px)) / 2)
+      var(--conversation-gutter),
+      calc((100% - var(--conversation-width)) / 2)
     );
     box-sizing: border-box;
     min-width: 0;
@@ -264,7 +264,7 @@ export const logEntryStyles = css`
 
   @container (max-width: 640px) {
     .log-container {
-      padding-inline: var(--conversation-gutter, var(--wa-space-xs));
+      padding-inline: var(--conversation-gutter);
     }
   }
 `;

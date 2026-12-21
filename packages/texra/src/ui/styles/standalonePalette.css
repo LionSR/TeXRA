@@ -37,8 +37,6 @@
 
   /* Inputs, and the composer with them: on warm paper the composer is the
      one bright card, the place the eye should land. */
-  --conversation-width: 800px;
-  --conversation-gutter: 28px;
   --composer-background: var(--desktop-color-input-background);
   --desktop-color-input-background: light-dark(#ffffff, #1c1f24);
   --desktop-color-input-border: light-dark(#cbd3df, #313640);
