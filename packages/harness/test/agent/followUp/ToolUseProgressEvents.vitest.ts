@@ -197,6 +197,49 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }),
       );
 
+      // A provider can finish normally with a refusal part after some text.
+      // Treating it as a summary discarded the request and retried on that text.
+      it.effect(
+        'keeps the original conversation when the summary is refused',
+        () =>
+          Effect.gen(function* () {
+            const session = yield* quietSession();
+            const { result, state } = yield* runScript({
+              runId: yield* startedRun(session),
+              session,
+              tools: { context: ContextTool },
+              script: [
+                toolCallTurn([
+                  { id: 'check', name: 'context', input: { action: 'view' } },
+                ]),
+                new ModelError({
+                  kind: 'context-overflow',
+                  message: 'No room',
+                }),
+                {
+                  ...textTurn(''),
+                  content: [
+                    {
+                      kind: 'message',
+                      content: [
+                        { kind: 'text', text: 'I checked.' },
+                        { kind: 'refusal', text: 'I cannot summarize.' },
+                      ],
+                    },
+                  ],
+                },
+                textTurn('Retried.'),
+              ],
+            });
+            expect(result.outcome).toBe(RUN_OUTCOME.FAILED);
+            expect(state?.messages.map(({ role }) => role)).toEqual([
+              'user',
+              'assistant',
+              'tool',
+            ]);
+          }),
+      );
+
       it.effect(
         'a threshold summary keeps earlier summaries and the newest messages',
         () =>

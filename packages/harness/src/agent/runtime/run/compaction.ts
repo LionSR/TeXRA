@@ -306,27 +306,25 @@ const compact = Effect.fn('compaction.compact')(function* (
     );
     return yield* cell.current;
   }
+  const skip = (reason: string) => {
+    logger.warn(`Compaction skipped (${reason}), keeping original messages`);
+    activity.finish({ state: 'skipped' });
+    return cell.current;
+  };
   const { turn } = summarized.value;
-  // A near-full window can leave only a handful of output tokens. A
-  // truncated summary must not replace the complete conversation.
-  if (turn.finishReason === 'length') {
-    logger.warn('Compaction summary was truncated, keeping original messages');
-    activity.finish({ state: 'skipped' });
-    return yield* cell.current;
-  }
-  // Text accompanying a tool call is not a summary. Never replace history
-  // with a preamble to work the summarizer must not execute.
-  if (turn.content.some((part) => part.kind === 'local-call')) {
-    logger.warn('Compaction requested a tool instead of a summary, skipping');
-    activity.finish({ state: 'skipped' });
-    return yield* cell.current;
+  // A refusal can be the finish reason or one part of a message that
+  // otherwise ended normally. Neither can replace the original conversation.
+  if (turn.finishReason !== 'stop') return yield* skip(turn.finishReason);
+  for (const part of turn.content) {
+    if (part.kind === 'local-call') return yield* skip('tool call');
+    if (
+      part.kind === 'message' &&
+      part.content.some((piece) => piece.kind === 'refusal')
+    )
+      return yield* skip('refusal');
   }
   const summary = turnText(turn).trim();
-  if (!summary) {
-    logger.warn('Compaction returned empty summary, skipping');
-    activity.finish({ state: 'skipped' });
-    return yield* cell.current;
-  }
+  if (!summary) return yield* skip('empty summary');
   const compacted = yield* cell.append([
     {
       type: 'context.edit',

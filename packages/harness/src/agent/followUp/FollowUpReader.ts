@@ -62,6 +62,8 @@ export function needsWake(
 export type FollowUpBatch =
   | {
       readonly kind: 'followUps';
+      /** The log head before selection. A cancellation must be newer. */
+      readonly from: CommitOrdinal;
       readonly followUps: readonly QueuedFollowUp[];
     }
   | { readonly kind: 'synthetic'; readonly text: string };
@@ -110,7 +112,9 @@ const inputOf = (
         }
         if (at === 'turn' || row.holdUntil === undefined) followUps.push(row);
       }
-      return followUps.length > 0 ? { kind: 'followUps', followUps } : null;
+      return followUps.length > 0
+        ? { kind: 'followUps', from, followUps }
+        : null;
     },
     pending: compacting || ready.length > 0,
     from,
