@@ -57,6 +57,17 @@ per change; a `refactor:` / `simplify:` / `consolidate` / `dedupe` / `extract`
 PR fills the `## Net elements (R6)` and `## Consumer counts (R8)` sections of
 `.github/PULL_REQUEST_TEMPLATE.md`.
 
+In a git worktree, run `corepack pnpm install` first, and run the tools from
+inside it: oxfmt ignores `.claude/`, so formatting a worktree there from the main
+checkout checks nothing and reports success. Stage explicit paths; other
+sessions may share the tree.
+
+Before merging, read every reviewer's inline comments, not only the summaries,
+and fix or answer each one. A push does not start another TeXRA review; the
+`re-review` label does. Never dismiss someone else's review. Merge a stack from
+the bottom and keep each base branch until the PR above it targets `main`:
+deleting the branch can close that PR.
+
 ## TeXRA 1.0 direction
 
 TeXRA 1.0 is developed on `main`, with breaking changes to the application and
@@ -179,6 +190,15 @@ Effect is v4; v3 material often differs. Check the installed sources in
   whole fiber context shadows more specific provisions inside. A service with a
   sensible default is a `Context.Reference`; one every caller must provide is a
   `Context.Service`.
+- **An Effect that is never run fails silently.** `await effect`, and an Effect
+  returned into a `() => void` slot, compile and do nothing. A `runFork` fiber
+  that fails prints nothing, so handle its whole error type:
+  `Effect.catch((error: OneError) => …)` stops compiling when the channel gains
+  an error, `catchTag` does not.
+- **Easy to get wrong.** The cleanup `Effect.callback` returns runs only on
+  interruption. `Effect.cachedWithTTL` caches failures too. The acquire step of
+  `acquireUseRelease` ignores a timeout outside it. `restore(Effect.void)` inside
+  `uninterruptibleMask` is where a pending cancel takes effect, not dead code.
 - **Serialize async work through Effect**, or `withPerKeyLane` for one at a time
   per key, never a hand-written promise chain. Release resources on success,
   failure and interruption.

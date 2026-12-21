@@ -245,6 +245,14 @@ Verify on a throwaway tag before the first real preview of a train:
   `gh release create` reuses the existing tag — pass no `--target` (an explicit
   `--target` on a tag that already has a commit 422s).
 
+- **Installing a build of `main` as the desktop app.** The signing identity
+  exists only as repository secrets, so a local package is not signed. Dispatch
+  `desktop-package.yml` on `main` with `run_desktop_installers` and
+  `require_desktop_signing` true and publishing off, download the macOS
+  artifact, check it with `stapler validate` and `spctl -a -vv`, then move the
+  installed app aside and copy the new one in. macOS refuses edits inside the
+  installed bundle.
+
 ## Changelog content rules
 
 Cover user-visible features and fixes in plain language, grouped into
