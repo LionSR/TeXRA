@@ -10,6 +10,8 @@ import path from 'node:path';
 import {
   Cause,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   type Path,
   Schema,
@@ -150,7 +152,11 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   function* (
     entry: LatexPreviewEntry,
     action: 'previewProposed' | 'showLatexdiff',
-    openBuildDisplay: BuildDisplayFn,
+    // Starts the host's build in a fiber that outlives this preview, whose
+    // completion race interrupts the wait below but not the build.
+    startBuild: (
+      location: FileLocation,
+    ) => Effect.Effect<Fiber.Fiber<string, Error>, never, PreviewServices>,
   ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
@@ -225,8 +231,13 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
 
     // A failed or interrupted write can still leave partial files behind.
     // Wait until all writes end, then register one cleanup for this preview.
-    let buildFolder: string | undefined;
+    let build: Fiber.Fiber<string, Error> | undefined;
     const cleanup = Effect.gen(function* () {
+      // The files scope closes after the build stops, so this await is
+      // immediate; a failed build names no folder.
+      const built = build && (yield* Fiber.await(build));
+      const buildFolder =
+        built && Exit.isSuccess(built) ? built.value : undefined;
       const aux = yield* auxFilesOf(paths, buildFolder).pipe(
         Effect.catch((error) =>
           logFailure(
@@ -243,9 +254,8 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     const display = yield* prepare.pipe(
       Effect.onExit(() => Scope.addFinalizer(entry.files, cleanup)),
     );
-    buildFolder = yield* openBuildDisplay(
-      pathToLocationIn(workspaceRoot, display),
-    );
+    build = yield* startBuild(pathToLocationIn(workspaceRoot, display));
+    yield* Fiber.join(build);
   },
   (operation, entry, action) =>
     operation.pipe(

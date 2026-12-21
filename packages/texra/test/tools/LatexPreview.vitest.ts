@@ -57,7 +57,7 @@ describe('previewLatex', () => {
               built.push(output);
             }
             return buildDir;
-          }).pipe(Effect.orDie),
+          }).pipe(Effect.orDie, Effect.forkIn(files)),
       );
       yield* Scope.close(files, Exit.void);
 
