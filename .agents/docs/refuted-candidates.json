@@ -9200,6 +9200,24 @@
         }
       ],
       "reopenWhen": "The surface's `select` and `selectOnArrival` cases carry exactly the wire's fields."
+    },
+    {
+      "id": "APP-setup-launch-model-from-snapshot",
+      "candidate": "Run Setup taking its launch model from the host snapshot's setup read instead of reading it again (`resolveSetupLaunchModel` in `openGuiWindow.ts` beside `setupLaunchModelOf` in `hostSnapshotSource.ts`)",
+      "why": "The two reads are two moments, not one fact twice. The snapshot's read is a display projection (`setup.ready`, refreshed when a producer reruns); Run Setup decides what to launch with when the person clicks, after a key or sign-in may have changed. Carrying the snapshot's model into the launch would start setup on a stale model or refuse one that is now available. Both already share the one decision, `setupLaunchModelOf` over `readSetupModels`.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/model/setupCredentialAccess.ts",
+          "symbol": "resolveSetupLaunchModel",
+          "signature": "export const resolveSetupLaunchModel = (stores: SettingsStores) => modelOptionsFor(stores).pipe( Effect.flatMap(readSetupModels), Effect.flatMap(setupLaunchModelOf), );"
+        },
+        {
+          "file": "packages/texra/src/model/setupCredentialAccess.ts",
+          "symbol": "setupLaunchModelOf",
+          "signature": "export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* ( setupModels: SetupModels, ) {…});"
+        }
+      ]
     }
   ]
 }

@@ -25,12 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-5. **The setup launch model is read twice.** The snapshot source works out
-   the launch model and keeps only whether one exists (`setupLaunchModelOf`
-   in `packages/texra/src/controllers/session/hostSnapshotSource.ts`); Run
-   Setup reads it again (`resolveSetupLaunchModel`, called from
-   `packages/texra/src/controllers/session/openGuiWindow.ts`). Both
-   functions are in `packages/texra/src/model/setupCredentialAccess.ts`.
 6. **A project open fails with a plain `Error`.** `openProjectRoots`
    (`packages/texra/src/controllers/session/openProjectSession.ts`) fails
    with the config store open's `Error`, so the service's project map and
