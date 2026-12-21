@@ -476,6 +476,7 @@ export const serviceHandlers = (
                   command.pipe(
                     Effect.tap(() =>
                       request.kind === 'followUp.send' ||
+                      request.kind === 'followUp.report' ||
                       request.kind === 'request.decide'
                         ? claim(project, client.id, root, 'command')
                         : Effect.void,
@@ -494,11 +495,18 @@ export const serviceHandlers = (
             held.start({ ...start, runId, interactive: true }),
           );
         },
-        'host.attach': ({ workspace, capabilities }) =>
+        'host.attach': ({ workspace, capabilities }, { client }) =>
           // The window's stream leases its project's session while it runs.
           Stream.unwrap(
-            Effect.map(open(workspace), ({ session }) =>
-              hosts.attach(session, capabilities),
+            Effect.map(open(workspace), ({ session, owners }) =>
+              hosts.attach(
+                session,
+                capabilities,
+                (id) =>
+                  SubscriptionRef.getUnsafe(owners).get(
+                    rootOf(session.view.current().listing, id),
+                  )?.client === client.id,
+              ),
             ),
           ),
         // The project's state store, the service's own: a window opens none.

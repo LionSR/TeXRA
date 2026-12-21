@@ -31,6 +31,8 @@ import {
   type StoredMedia,
 } from '@shared/schemas';
 
+import type { QueuedFollowUp } from '@shared/session/runRows';
+import { followUpDisplay } from '@shared/subagentFollowup';
 import type { AgentTrace } from './AgentTrace';
 
 // ─── Error / progress / internal ────────────────────────────────────────
@@ -179,6 +181,24 @@ export function logUserMessage(
     ...(Object.keys(data).length > 0 ? { data } : {}),
   });
 }
+
+/** Trace a batch with its actual senders and display text. A task's
+ * XML delivery is for the model only. */
+export const logFollowUps = (
+  logger: AgentTrace,
+  followUps: readonly QueuedFollowUp[],
+  kinds: readonly (readonly MediaAttachmentKind[])[] = [],
+): void => {
+  for (const [i, { content }] of followUps.entries()) {
+    logUserMessage(logger, followUpDisplay(content), {
+      from: content.from,
+      attachments: kinds[i],
+      ...('delivery' in content
+        ? { scriptDelivery: content.delivery.summary !== undefined }
+        : { media: content.media }),
+    });
+  }
+};
 
 // ─── Category rows ──────────────────────────────────────────────────────
 

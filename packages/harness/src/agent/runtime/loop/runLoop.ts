@@ -479,7 +479,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // compaction the history may need or a `/compact` asks for, the
         // invocation.
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
-        state = yield* compactAtBoundary(cell, followUps.reader.takeCompact());
+        state = yield* compactAtBoundary(cell, followUps.reader.takeCompact(), {
+          system: step.system,
+          tools: step.tools.sent,
+        });
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);

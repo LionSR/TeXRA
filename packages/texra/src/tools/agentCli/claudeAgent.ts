@@ -77,6 +77,7 @@ import {
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
+  type AgentCliAccess,
   type AgentCliTurn,
 } from './agentCliShared';
 import {
@@ -605,7 +606,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
   const { logger, prompt, options, values, limits } = params;
   const clock = yield* Clock.Clock;
-  const turn = yield* AgentCliTurnRecord.make(logger, prompt);
+  const turn = yield* AgentCliTurnRecord.make(logger);
 
   const query = yield* importClaudeAgentSdk().pipe(
     Effect.mapError(asToolError),
@@ -902,8 +903,7 @@ function extractToolErrorMessage(content: unknown): string | undefined {
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
   { roots, cwd }: ToolEnv,
-  autoApproved: boolean,
-  answersPerson: boolean,
+  { autoApproved, answersPerson, mcp }: AgentCliAccess,
 ) {
   // File edits auto-accepted when a person approved the launch. When the
   // run's work is auto-approved, auto mode: its classifier runs what the
@@ -947,6 +947,17 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     env,
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
+    ...(mcp && {
+      mcpServersDelivery: 'initialize',
+      mcpServers: {
+        [mcp.name]: {
+          type: 'http',
+          url: mcp.url,
+          headers: { Authorization: `Bearer ${mcp.token}` },
+        },
+      },
+      allowedTools: mcp.tools.map((tool) => `mcp__${mcp.name}__${tool}`),
+    }),
     ...(claudeRun.effort ? { effort: claudeRun.effort } : {}),
     ...(claudeRun.thinking ? { thinking: claudeRun.thinking } : {}),
     ...(workingDirectory ? { cwd: workingDirectory } : {}),

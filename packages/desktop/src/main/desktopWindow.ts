@@ -320,8 +320,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       pageAskedForProjects = false;
       yield* prompts.reset;
       yield* bindings.releaseAll;
-      yield* bindings.bind(projects.fallback);
-      for (const project of projects.state.open) yield* bindings.bind(project);
+      yield* projects.replay(bindings.bind);
       yield* surface.attach(projects.state.active);
     }),
   );

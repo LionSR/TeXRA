@@ -4,10 +4,8 @@ import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, Semaphore, type ManagedRuntime } from 'effect';
 import { html, nothing, render } from 'lit';
-import {
-  botReviewLabels,
-  type BotReview,
-} from '@texra/shared/session/botReview';
+import { botReviewDetails } from '@ui/copy/delegationApproval';
+import type { BotReview } from '@texra/shared/session/botReview';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -126,8 +124,7 @@ export function createDesktopPromptOverlay(
   const reviewBot = (review: BotReview) =>
     reviews.withPermit(
       Effect.callback<boolean>((resume) => {
-        const { kind } = review;
-        const [title, action] = botReviewLabels(review);
+        const { title, action, fields, label, text } = botReviewDetails(review);
         const modal = document.createElement('wa-dialog');
         modal.classList.add('desktop-overlay', 'desktop-review');
         modal.label = title;
@@ -151,43 +148,21 @@ export function createDesktopPromptOverlay(
             modal.open = false;
           },
         });
-        const label =
-          kind === 'send' || kind === 'slack' ? 'Message' : 'Instructions';
         render(
           html`
             <dl>
-              ${
-                review.kind === 'slack'
-                  ? html`<dt>From</dt>
-                      <dd><bdi>@${review.member}</bdi></dd>
-                      <dt>To</dt>
-                      <dd><bdi>${review.channel}</bdi></dd>
-                      ${
-                        review.thread
-                          ? html`<dt>Thread</dt>
-                              <dd>${review.thread}</dd>`
-                          : nothing
-                      }`
-                  : html`<dt>Project</dt>
-                      <dd><bdi>${review.project}</bdi></dd>`
-              }
-              ${
-                review.kind === 'start'
-                  ? html`<dt>Model</dt>
-                      <dd>${review.model ?? 'Project default'}</dd>`
-                  : nothing
-              }
-              ${
-                review.kind === 'send'
-                  ? html`<dt>Task</dt>
-                      <dd>
-                        <bdi>${review.title}</bdi> <code>${review.task}</code>
-                      </dd>`
-                  : nothing
-              }
+              ${fields.map(
+                ({ label, value, id }) => html`
+                  <dt>${label}</dt>
+                  <dd>
+                    <bdi>${value}</bdi
+                    >${id ? html` <code>${id}</code>` : nothing}
+                  </dd>
+                `,
+              )}
             </dl>
             ${
-              'instruction' in review
+              text !== undefined
                 ? html` <section>
                     <h3>${label}</h3>
                     <div
@@ -196,7 +171,7 @@ export function createDesktopPromptOverlay(
                       role="region"
                       aria-label=${label}
                       dir="auto"
-                      .textContent=${review.instruction}
+                      .textContent=${text}
                     ></div>
                   </section>`
                 : nothing

@@ -16,6 +16,7 @@ import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
@@ -118,6 +119,9 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       : undefined;
   // Use root-session access facts only before any stream exists.
   const accessModel = displayRun?.model ?? sessionMeta.model;
+  const agent = displayRun
+    ? runCodingAgent(displayRun.identity)
+    : sessionMeta.externalAgent;
 
   // The host's row for the selected stream's model: which subscription, if
   // any, would serve its next request, and the name and reasoning levels the
@@ -129,7 +133,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       loadModelOptions(roots, [model]).pipe(Effect.map(([option]) => option)),
     [roots],
   );
-  const routeRead = useFollowedRead(mount, accessModel, readRoute, routeReads);
+  const routeRead = useFollowedRead(
+    mount,
+    agent ? undefined : accessModel,
+    readRoute,
+    routeReads,
+  );
   useEffect(() => {
     if (routeRead === undefined || Exit.isSuccess(routeRead)) return;
     writeStderr(
@@ -143,7 +152,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const prospectiveRoute = probed?.usageRoute;
   const chip = accessModel ? modelChipFacts(accessModel, probed) : undefined;
   const modelChip = chip && {
-    label: joinFacts([chip.label, chip.effort, chip.mode]),
+    label: joinFacts([agent, chip.label, chip.effort, chip.mode]),
     compact: chip.effort ?? chip.label,
   };
   const subscriptionProbeFailed =
@@ -186,7 +195,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       transientNotice ??
       (outage !== null
         ? { kind: 'message', text: 'Offline' }
-        : modelConnectionNeeded
+        : modelConnectionNeeded && !agent
           ? {
               kind: 'message',
               text: joinFacts(['No model connected', '/login']),

@@ -23,9 +23,6 @@ ruling and argues against it explicitly.
 | Non-run current-value state                                           | [current-value SQLite rows](./implemented/architecture/2026-09-22-current-value-state-decision.md)                    |
 | Errors, failure ownership, event channels                             | [error pipeline and ownership](./implemented/architecture/2026-06-10-error-pipeline-and-ownership.md)                 |
 | Liveness and single ownership of a run                                | [single owner liveness and one fold](./implemented/architecture/2026-09-20-single-owner-liveness-and-one-fold.md)     |
-| Root designs behind the red flags, Effect-native targets              | [root designs, Effect-native](./proposed/architecture/2026-11-05-root-designs-effect-native.md)                       |
-| Concurrency: locks, queues, lifetimes and waits                       | [nothing held across a wait](./proposed/architecture/2026-11-14-nothing-held-across-a-wait.md)                        |
-| Red flags outside the harness core; the order of what remains         | [red flags round 2 and the order](./proposed/architecture/2026-11-07-red-flags-round-2-and-order.md)                  |
 | Run-to-run messaging, subagent reports                                | [session messaging](./implemented/architecture/2026-09-25-session-messaging.md)                                       |
 | Subscriptions: a plan is a credential                                 | [a subscription is a credential](./proposed/feature/2026-11-17-subscriptions-as-credentials.md)                       |
 | Subscriptions: several accounts per plan, switching                   | [several accounts per subscription](./implemented/feature/2026-12-14-subscription-accounts.md)                        |

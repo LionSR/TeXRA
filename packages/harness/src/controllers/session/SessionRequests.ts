@@ -7,6 +7,7 @@ import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { selectModel } from '@texra-ai/llm';
 
+import { DELIVERY_ATTRIBUTE } from '@shared/deliveryTags';
 import { Inbox } from '@agent/followUp/Inbox';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
@@ -256,35 +257,72 @@ const request = Effect.fn('SessionRequests.request')(function* (
 ) {
   // The inbox checks the run when it takes the message, keeping the
   // preparation of media and skills in the same order as the sends.
-  if (req.kind === 'followUp.send') {
-    const roots = yield* SessionRoots;
-    const skills = req.skills ?? [];
-    // The skills the user activated lead the text the run reads, read with
-    // the media in the run's send lane; the transcript shows what was
-    // typed.
-    const skillText =
-      skills.length === 0
-        ? Effect.succeed({})
-        : skillActivationText(roots, skills, req.text).pipe(
-            Effect.catchTag('StateReadFailed', (error) =>
-              Effect.fail(
-                new Unavailable({
-                  runId: req.runId,
-                  reason: `The activated skills could not be read: ${error.message}`,
-                }),
+  if (req.kind === 'followUp.send' || req.kind === 'followUp.report') {
+    const inbox = yield* Inbox;
+    const send = Effect.gen(function* () {
+      if (req.kind === 'followUp.report') {
+        // The host checks the worker's turn in its own project. This
+        // inbox can verify the recipient and deduplicate the delivery,
+        // but cannot look up a worker in another project's history.
+        const { runId, sender, target, output } = req;
+        return yield* inbox.submit(
+          runId,
+          {
+            from: { kind: 'run', runId: sender.runId },
+            deliveryId: JSON.stringify([
+              'task',
+              sender.historyId,
+              sender.runId,
+              sender.createdAt,
+              sender.activation,
+              sender.turn,
+            ]),
+            delivery: {
+              family: 'task',
+              runId: sender.runId,
+              attributes: [
+                { name: DELIVERY_ATTRIBUTE.agent, value: sender.label },
+                { name: 'project', value: sender.workspace },
+                {
+                  name: DELIVERY_ATTRIBUTE.status,
+                  value: sender.outcome ?? 'waiting',
+                },
+              ],
+              ...(sender.outcome === 'failed'
+                ? { message: output.response }
+                : { output }),
+            },
+          },
+          { target, holdUntil: 'turn' },
+        );
+      }
+      const roots = yield* SessionRoots;
+      const skills = req.skills ?? [];
+      // The skills the user activated lead the text the run reads, read with
+      // the media in the run's send lane; the transcript shows what was
+      // typed.
+      const skillText =
+        skills.length === 0
+          ? Effect.succeed({})
+          : skillActivationText(roots, skills, req.text).pipe(
+              Effect.catchTag('StateReadFailed', (error) =>
+                Effect.fail(
+                  new Unavailable({
+                    runId: req.runId,
+                    reason: `The activated skills could not be read: ${error.message}`,
+                  }),
+                ),
               ),
-            ),
-            Effect.map((text) => ({
-              text,
-              displayText: req.text,
-            })),
-          );
-    const prepare = Effect.all([
-      attachedMedia(req.media ?? [], roots),
-      skillText,
-    ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
-    const result = yield* (yield* Inbox)
-      .submit(
+              Effect.map((text) => ({
+                text,
+                displayText: req.text,
+              })),
+            );
+      const prepare = Effect.all([
+        attachedMedia(req.media ?? [], roots),
+        skillText,
+      ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
+      return yield* inbox.submit(
         req.runId,
         {
           text: req.text,
@@ -298,15 +336,16 @@ const request = Effect.fn('SessionRequests.request')(function* (
           apiKeys: req.apiKeys,
           ...(skills.length > 0 && { skills }),
         },
-      )
-      .pipe(
-        // The rejections a send states: its own, and a skill read that failed.
-        Effect.catchIf(
-          (e): e is DatabaseReadFailed | LogWriteError =>
-            !(e instanceof Rejected) && !(e instanceof Unavailable),
-          Effect.die,
-        ),
       );
+    });
+    const result = yield* send.pipe(
+      // The rejections a send states: its own, and a skill read that failed.
+      Effect.catchIf(
+        (e): e is DatabaseReadFailed | LogWriteError =>
+          !(e instanceof Rejected) && !(e instanceof Unavailable),
+        Effect.die,
+      ),
+    );
     if (result.status === 'failed')
       return yield* new Unavailable({
         runId: req.runId,

@@ -759,15 +759,17 @@ The rest of the freeze stands.
 
 **Reopen.** A guard kind is proposed that no tool family needs.
 
-### Plugin gating, presets with an optional root, no "roster" (D9-D10)
+### Plugin gating, no teams, no "roster" (D9-D10)
 
-**Ruling.** Plugin skills and agents are gated by the plugin switch (D9).
-Custom teams stay presets: saved switches plus an optional root agent, because
-one switch should hide everything a plugin contributes and a second team
-concept is a dual system. The words "roster" and "multi-agent preset" retire
-(D10).
+**Ruling.** Plugin skills, agents and programs are gated by the plugin switch
+(D9): one switch hides everything a plugin contributes. Teams were removed on
+2026-11-17 (D10 retired outside its reopen condition): with no agent files
+there is no list of agents for a team to choose from, and what a project sees
+is the plugins' switches. The words "roster" and "multi-agent preset" stay
+retired.
 
-**Reopen.** A team needs state a preset cannot hold.
+**Reopen.** A project needs a set of plugins of its own, apart from the
+global switches.
 
 ### Typed-RPC deferral (D11)
 
@@ -880,12 +882,14 @@ would work on all three hosts but runs against Copilot's Terms and carries
 documented account-suspension risk. Do not build it without explicit maintainer
 acceptance of that risk; the official `vscode.lm` route is the only sanctioned one.
 
-## Adaptive document workflows are not planned (ruled 2026-09-06)
+## Fixed document workflows are built-in programs (2026-11-14)
 
-The owner does not want a model-chosen, candidate-file document workflow
-replacing the fixed document workflow (today the documents plugin's recipe,
-`packages/texra/src/agent/output/documentRecipe.ts`). Do not re-propose it as
-specified.
+The 2026-09-06 ruling that adaptive document workflows are not planned is
+superseded. A fixed workflow ships as a program a plugin registers (the
+`theory` plugin's, `packages/texra/src/tools/theory/programs/`), started by
+name; the model may read its source and write its own from the same tools
+(`own:<name>`, `packages/harness/src/agent/memory/ownPrograms.ts`). A
+built-in program is a starting point, not a boundary.
 
 ## Selecting a project store in host validation (2026-11-29)
 

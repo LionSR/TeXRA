@@ -53,11 +53,11 @@ You can ask Bot what you decided last time. It can look up earlier conversations
 
 Choose Bot's model in the composer. The selection, including reasoning level, applies to this conversation, new Bot tasks and incoming Slack requests until you change it. Other projects and helper agents keep their own choices.
 
-Use a top-level Bot chat controlled by this window to work across projects. You can keep your conversation in view.
+Use a top-level Bot chat controlled by this window to work across projects. You can keep your conversation in view. With the **Bot** plugin on, you can also [choose Codex, Claude Code or Antigravity](./agent-integrations.md#bot-with-a-coding-agent) to manage projects with your existing CLI login.
 
 - **Projects** (`projects`) lists open, remembered and recent folders. Adding a folder keeps the current project selected, including at the next launch. Showing a folder also selects it. Save edits and finish active work before closing a project. Closing removes it from the sidebar and keeps its files and history.
 - **Execution history** (`project_executions`) lists runs in an open project, including completed subtasks. You can read conversation pages, a report or the list of edited workspace files.
-- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Bot’s model or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
+- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Bot’s agent and model, choose another enabled agent, or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
 
 Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may be closed in this window. Ask Bot to open it before reading its tasks.
 

@@ -741,6 +741,22 @@ interface ExternalTurn {
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
   readonly env: ToolEnv;
+  /** The offered tools and their contributing plugins' prompt sections.
+   *  Read again on each call so a switch or a detached host revokes access. */
+  readonly tools: Effect.Effect<
+    {
+      readonly instructions: string;
+      readonly definitions: readonly {
+        readonly name: string;
+        readonly description?: string;
+        readonly inputSchema: Readonly<Record<string, unknown>>;
+        readonly call: (
+          input: unknown,
+        ) => Effect.Effect<string, Error, PlatformServices>;
+      }[];
+    },
+    StateReadFailed
+  >;
 }
 ```
 
@@ -1257,6 +1273,10 @@ interface Plugin {
   readonly id: string;
   /** Its tools, registered by each tool's `definition.name`, in order. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
+  /** Explicitly shared with an external agent's own conversation. Never
+   *  inferred from the native tools. Each body handles its own review
+   *  through ToolContext or its host. No command, script or loop dispatch. */
+  readonly externalTools?: readonly ITool<Error, PluginToolServices>[];
   /**
    * Present when the plugin has an external dependency: it is probed, and
    * while the dependency is missing a run is offered none of its tools, is
@@ -1329,12 +1349,21 @@ that pins a plugin provides both its layers' services to its calls.
 ```ts
 interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
-  'tools' | 'processLayer' | 'sessionLayer' | 'availability' | 'externalAgents'
+  | 'tools'
+  | 'externalTools'
+  | 'processLayer'
+  | 'sessionLayer'
+  | 'availability'
+  | 'externalAgents'
 > {
   readonly externalAgents?: Readonly<
     Record<string, ExternalAgent<RProcess | RSession | PlatformServices>>
   >;
   readonly tools?: readonly ITool<
+    Error,
+    PluginToolServices | RProcess | RSession
+  >[];
+  readonly externalTools?: readonly ITool<
     Error,
     PluginToolServices | RProcess | RSession
   >[];

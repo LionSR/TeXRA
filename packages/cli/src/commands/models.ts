@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
 import { MODELS } from '@texra-ai/llm';
@@ -10,7 +10,10 @@ import {
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import { loadModelOptions, modelOptionsFrom } from '@texra/model/modelOptions';
-import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import type {
+  AgentModelOption,
+  ModelOptionData,
+} from '@texra/shared/pickerOptions';
 import { enabledLabel } from '@ui/copy/format';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 
@@ -31,7 +34,9 @@ import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
 
-import { boolFlag, cliCommand } from './_helpers/cliCommand';
+import { AGENT_CONFIG, boolFlag, cliCommand } from './_helpers/cliCommand';
+import { cliAgent } from '../runtime/models/launchDefaults';
+import { safeTerminalText } from '../runtime/terminal/terminalText';
 import {
   cliResult,
   emitCliResult,
@@ -61,9 +66,9 @@ function reportModelPlatformFailure(cause: unknown): number {
  * gone and `availability` (the machine-readable kind) is what a consumer reads;
  * the human label for a kind is `modelAvailabilityLabel`.
  */
-function cliModelRecord(
-  model: ModelOptionData,
-): { id: string } & Omit<ModelOptionData, 'value'> {
+function cliModelRecord<M extends AgentModelOption>(
+  model: M,
+): { id: string } & Omit<M, 'value'> {
   const { value, ...rest } = model;
   return { id: value, ...rest };
 }
@@ -71,8 +76,39 @@ function cliModelRecord(
 const listModels = Effect.fn('listModels')(function* (
   context: CliContext,
   includeUnavailable: boolean,
+  name: string | undefined,
 ) {
   const services = yield* cliPlatform;
+  const agent = yield* cliAgent(name);
+  if (agent) {
+    const models = yield* agent.listModels;
+    return yield* emitPagedCliResult(
+      cliResult(
+        'model',
+        models.map(cliModelRecord),
+        safeTerminalText(
+          models
+            .map(({ value, label, efforts }) => {
+              const variants = efforts?.variants?.map(
+                ({ level, value }) => `${level}=${value}`,
+              );
+              return [
+                value,
+                label,
+                value === agent.defaultModel ? 'default' : '',
+                variants?.length
+                  ? `variants ${variants.join(', ')}`
+                  : efforts?.levels.length &&
+                    `efforts ${efforts.levels.join(', ')}`,
+              ]
+                .filter(Boolean)
+                .join('\t');
+            })
+            .join('\n'),
+        ),
+      ),
+    );
+  }
   const models = yield* loadModelOptions(
     services.roots,
     includeUnavailable ? MODELS : undefined,
@@ -193,9 +229,11 @@ const showModel = Effect.fn('showModel')(function* (id: string) {
 const modelsListCommand = cliCommand('list', {
   description: 'List available models',
   config: {
+    ...AGENT_CONFIG,
     all: boolFlag('all', 'Include unavailable models with their access status'),
   },
-  run: (context, input) => listModels(context, input.all),
+  run: (context, input) =>
+    listModels(context, input.all, Option.getOrUndefined(input.agent)),
   catchExitCode: reportModelPlatformFailure,
 });
 

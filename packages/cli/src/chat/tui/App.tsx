@@ -3,7 +3,7 @@
 // Third-party imports
 import { computed } from '@lit-labs/signals';
 import { Effect, FiberHandle, SubscriptionRef } from 'effect';
-import { useInput, useWindowSize, type Key } from 'ink';
+import { Text, useInput, useWindowSize, type Key } from 'ink';
 import {
   Fragment,
   useCallback,
@@ -24,6 +24,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { commandFromView } from '@texra/shared/session/surface';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
+import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
@@ -298,14 +299,23 @@ export function App(props: AppProps): React.JSX.Element {
       maxRows: pending && APPROVAL_FOREGROUND_MAX_ROWS[pending.payload.kind],
       render: (availableRows) =>
         pending ? (
-          <ApprovalModal
-            availableRows={availableRows}
-            payload={pending.payload}
-            grant={pending.grant}
-            onDecide={(decision) =>
-              pending.decide({ requests, chat }, decision)
-            }
-          />
+          <Fragment key={pending.requestId}>
+            {pending.project && (
+              <Text bold wrap="truncate-middle">
+                {visibleControlText(
+                  `Project ${pending.project.roots.workspace} · ${pending.runId}`,
+                )}
+              </Text>
+            )}
+            <ApprovalModal
+              availableRows={availableRows - (pending.project ? 1 : 0)}
+              payload={pending.payload}
+              grant={pending.grant}
+              onDecide={(decision) =>
+                pending.decide({ requests, chat }, decision)
+              }
+            />
+          </Fragment>
         ) : null,
     },
     reader: {

@@ -9,13 +9,10 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
-import { SlackInput, SlackOutput } from '@cloud/slack';
-import {
-  MessagePageSchema,
-  NonNegativeIntSchema,
-  RUN_RECORDS,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import type {
+  CoordinateRequestSchema,
+  CoordinateResultSchema,
+} from './CoordinateTool';
 
 import {
   CriticismConfidenceSchema,
@@ -67,162 +64,16 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
-const folder = { project: Schema.NonEmptyString };
-const destination = { ...folder, task: RunIdSchema };
-const declined = Schema.Struct({
-  status: Schema.Literal('declined'),
-  message: Schema.String,
-});
-
-export const ProjectsInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list') }),
-  Schema.Struct({ action: Schema.Literal('open'), ...folder }),
-  Schema.Struct({ action: Schema.Literal('show'), ...folder }),
-  Schema.Struct({ action: Schema.Literal('close'), ...folder }),
-]);
-export const ProjectsResult = Schema.Union([
-  Schema.Struct({
-    open: Schema.Array(
-      Schema.Struct({
-        ...folder,
-        repository: Schema.NullOr(Schema.NonEmptyString),
-      }),
-    ),
-    active: Schema.NullOr(Schema.String),
-    remembered: Schema.Array(Schema.String),
-    recent: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({
-    ...folder,
-    status: Schema.Literals(['open', 'shown', 'closed']),
-  }),
-  declined,
-]);
-
-const page = {
-  offset: Schema.optional(Schema.NullOr(NonNegativeIntSchema)),
-  limit: Schema.optional(
-    Schema.NullOr(
-      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
-    ),
-  ),
-};
-export const ProjectExecutionsInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list'), ...folder, ...page }),
-  Schema.Struct({
-    action: Schema.Literal('conversation'),
-    ...destination,
-    ...page,
-  }),
-  Schema.Struct({ action: Schema.Literal('files'), ...destination, ...page }),
-  Schema.Struct({ action: Schema.Literal('report'), ...destination }),
-]);
-const taskSummary = {
-  task: RunIdSchema,
-  title: Schema.String,
-  status: Schema.String,
-  updated: Schema.Finite,
-  acceptsMessages: Schema.Boolean,
-  /** When the task continues by itself: the earliest note it wrote for a
-   *  later time (`wake`), in epoch milliseconds like `updated`. */
-  noteDue: Schema.NullOr(Schema.Finite),
-};
-const paging = { total: Schema.Int, next: Schema.NullOr(Schema.Int) };
-export const ProjectExecutionsResult = Schema.Union([
-  Schema.Struct({
-    ...folder,
-    ...paging,
-    runs: Schema.Array(
-      Schema.Struct({
-        ...taskSummary,
-        kind: Schema.String,
-        parent: Schema.NullOr(RunIdSchema),
-        model: Schema.NullOr(Schema.String),
-      }),
-    ),
-  }),
-  Schema.Struct({
-    ...destination,
-    ...paging,
-    messages: MessagePageSchema.fields.messages,
-  }),
-  Schema.Struct({
-    ...destination,
-    ...paging,
-    files: RUN_RECORDS.readWorkspaceFiles,
-  }),
-  Schema.Struct({
-    ...destination,
-    report: Schema.NullOr(Schema.String),
-    truncated: Schema.Boolean,
-  }),
-]);
-
-export const TaskInput = Schema.Union([
-  Schema.Struct({
-    action: Schema.Literal('list'),
-    project: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  }),
-  Schema.Struct({ action: Schema.Literal('result'), ...destination }),
-  Schema.Struct({
-    action: Schema.Literal('start'),
-    ...folder,
-    instruction: Schema.NonEmptyString,
-  }),
-  Schema.Struct({
-    action: Schema.Literal('send'),
-    ...destination,
-    instruction: Schema.NonEmptyString,
-  }),
-]);
-export const TaskResult = Schema.Union([
-  Schema.Array(
-    Schema.Struct({
-      ...folder,
-      total: Schema.Int,
-      tasks: Schema.Array(Schema.Struct(taskSummary)),
-    }),
-  ),
-  Schema.Struct({
-    ...destination,
-    status: Schema.String,
-    reply: Schema.NullOr(Schema.String),
-    truncated: Schema.Boolean,
-    files: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({ ...destination, status: Schema.String }),
-  declined,
-]);
-
-/** Bot tools share one window capability and caller check. */
-export const CoordinateRequestSchema = Schema.Struct({
-  runId: RunIdSchema,
-  input: Schema.Union([
-    ...TaskInput.members,
-    Schema.Struct({ action: Schema.Literal('slack'), request: SlackInput }),
-    Schema.Struct({
-      action: Schema.Literal('projects'),
-      request: ProjectsInput,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('executions'),
-      request: ProjectExecutionsInput,
-    }),
-  ]),
-});
-export const CoordinateResultSchema = Schema.Union([
-  ...ProjectsResult.members,
-  ...ProjectExecutionsResult.members,
-  ...TaskResult.members,
-  SlackOutput,
-]);
+type Coordinate = (
+  request: typeof CoordinateRequestSchema.Type,
+) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
 
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
-  readonly coordinate?: (
-    request: typeof CoordinateRequestSchema.Type,
-  ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
+  readonly coordinate?: Coordinate;
+  /** Use the connected member's Slack access. */
+  readonly slack?: Coordinate;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,

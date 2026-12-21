@@ -19,6 +19,8 @@ import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,
+} from '@texra/tools/CoordinateTool';
+import {
   DiagnosticReadSchema,
   ManualCriticismEntrySchema,
 } from '@texra/tools/editorHost';
@@ -66,6 +68,11 @@ export const WindowRpcs = RpcGroup.make(
     success: CoordinateResultSchema,
     error: HostCallFailed,
   }),
+  Rpc.make('slack', {
+    payload: CoordinateRequestSchema,
+    success: CoordinateResultSchema,
+    error: HostCallFailed,
+  }),
   Rpc.make('openPdf', {
     payload: { path: Schema.String, preserveFocus: Schema.Boolean },
     error: HostCallFailed,
@@ -86,6 +93,7 @@ export const HostCapabilitySchema = Schema.Literals([
   'readDiagnostics',
   'addCriticism',
   'coordinate',
+  'slack',
   'openPdf',
   'notices',
   'filesWritten',

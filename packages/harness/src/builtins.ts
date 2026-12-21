@@ -26,3 +26,5 @@ export {
   multiAgent,
   web,
 } from '@tools/builtinPlugins';
+// The read-only resource query can also serve a plugin's external tools.
+export { ResourcesTool } from '@tools/ResourcesTool';

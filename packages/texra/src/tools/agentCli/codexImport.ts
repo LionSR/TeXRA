@@ -28,6 +28,7 @@ import {
   importForeignSdk,
   resolvePackageDir,
 } from './vendorPackages';
+import type { AgentMcp } from './agentMcp';
 
 type PlatformInfo = { pkg: string; triple: string };
 
@@ -165,7 +166,9 @@ export function findCodexBinaryPath() {
  * SDK refuses to build (with no binary found it looks for its own, and
  * throws when there is none) is the call's error, as Claude Code's are.
  */
-export const openCodexClient = Effect.fn('codex.openClient')(function* () {
+export const openCodexClient = Effect.fn('codex.openClient')(function* (
+  mcp?: AgentMcp,
+) {
   const CodexClass = yield* importCodexClass().pipe(
     Effect.mapError(asToolError),
   );
@@ -179,7 +182,31 @@ export const openCodexClient = Effect.fn('codex.openClient')(function* () {
   );
   const env = yield* inheritedEnv('openai');
   const codex = yield* Effect.try({
-    try: () => new CodexClass({ codexPathOverride: codexPath, env }),
+    // The SDK flattens config into argv. Only the variable's name may go there.
+    try: () =>
+      new CodexClass({
+        codexPathOverride: codexPath,
+        env: mcp ? { ...env, TEXRA_MCP_TOKEN: mcp.token } : env,
+        ...(mcp && {
+          config: {
+            // Only the MCP client needs this credential. Clear this one
+            // variable in shells, preserving the user's filters and grants.
+            shell_environment_policy: { set: { TEXRA_MCP_TOKEN: '' } },
+            mcp_servers: {
+              [mcp.name]: {
+                url: mcp.url,
+                bearer_token_env_var: 'TEXRA_MCP_TOKEN',
+                required: true,
+                // Codex exec cannot answer its own MCP prompts. Only these
+                // names go to TeXRA, where the host reviews each change.
+                enabled_tools: [...mcp.tools],
+                default_tools_approval_mode: 'approve',
+                tool_timeout_sec: 610,
+              },
+            },
+          },
+        }),
+      }),
     catch: asToolError,
   });
   return { codex, codexPath };

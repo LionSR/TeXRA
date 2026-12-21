@@ -8,20 +8,30 @@ import { Effect } from 'effect';
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { AntigravitySessions } from './agentCliSessionStores';
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   ANTIGRAVITY_ICONS,
+  antigravityModelOptions,
   antigravityCli,
   AntigravityQuota,
   findAntigravityBinary,
 } from './antigravity';
+import {
+  installCommandLines,
+  preferredInstallCommand,
+  type InstallCommands,
+} from './availabilityProbes';
 import { antigravityAccountLine } from './cliAccounts';
-import type { TexraPlugin } from '../registry';
+import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
-const INSTALL = 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
-const INSTALL_WINDOWS =
-  'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"';
+const INSTALL: InstallCommands = {
+  default: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  win32: 'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"',
+};
 
-export const antigravity: TexraPlugin = texraPlugin({
+export const antigravity = texraPlugin({
+  defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
+  listModels: antigravityModelOptions(),
   ...definePlugin<AntigravityQuota, AntigravitySessions>({
     ...antigravityCli.plugin,
     id: 'antigravity',
@@ -35,7 +45,7 @@ export const antigravity: TexraPlugin = texraPlugin({
           if (binary === undefined)
             return {
               available: false,
-              statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${INSTALL}`,
+              statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${preferredInstallCommand(INSTALL)}`,
             };
           const account = yield* antigravityAccountLine(binary);
           return { available: true, statusDetail: account };
@@ -49,19 +59,21 @@ export const antigravity: TexraPlugin = texraPlugin({
     description:
       'Google Antigravity agent runtime, driven over the Agent Client Protocol. Runs on your own Google sign-in.',
     setup: {
-      actions: [
-        {
-          kind: 'guide',
-          text:
-            'Install the Antigravity CLI:\n\n' +
-            `  ${INSTALL}  (macOS, Linux)\n` +
-            `  ${INSTALL_WINDOWS}  (Windows)\n\n` +
-            'Then run `agy` once and sign in with your Google account.',
-        },
-        { kind: 'install', command: INSTALL },
-        { kind: 'auth', command: 'agy' },
-        { kind: 'url', url: 'https://antigravity.google' },
-      ],
+      // A getter, so the command for this platform is chosen when read.
+      get actions(): readonly ToolInstallAction[] {
+        return [
+          {
+            kind: 'guide',
+            text:
+              'Install the Antigravity CLI:\n\n' +
+              `${installCommandLines(INSTALL)}\n\n` +
+              'Then run `agy` once and sign in with your Google account.',
+          },
+          { kind: 'install', command: preferredInstallCommand(INSTALL) },
+          { kind: 'auth', command: 'agy' },
+          { kind: 'url', url: 'https://antigravity.google' },
+        ];
+      },
       configNotes: 'Requires the `agy` binary on the search path.',
     },
   },

@@ -3,10 +3,14 @@ import { transcriptOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Context, Schema, Stream } from 'effect';
 import { assert, describe, expect } from 'vitest';
-import { ModelError } from '@texra-ai/llm';
+import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
-import { MESSAGE_TYPES, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
+import {
+  generateRunId,
+  MESSAGE_TYPES,
+  RUN_OUTCOME,
+} from '@texra-ai/worldline/schemas';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
@@ -28,6 +32,7 @@ import {
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
 import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { captureLogEntries } from '@test/support/logSinkCapture';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
@@ -272,13 +277,25 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       // Failure mode: a threshold summary near the window's edge asked for
       // every token its input left of the window, with no room for
       // tokenization differences, so the provider could refuse it.
-      it.effect('a summary asks for less than the window leaves', () =>
+      // A nested child routed to the intermediate run instead of the root.
+      // Its summary also dropped the key and rewrote the cached prefix.
+      it.effect('a child keeps its prefix and summary budget', () =>
         Effect.gen(function* () {
           const session = yield* quietSession();
-          const runId = yield* startedRun(session);
+          const rootId = yield* publishTestRunStart(session);
+          const parentId = yield* publishTestRunStart(
+            session,
+            generateRunId(),
+            {
+              parent: rootId,
+            },
+          );
+          const runId = yield* publishTestRunStart(session, generateRunId(), {
+            parent: parentId,
+          });
           // The compaction's debug entry goes to the process log.
           const log = yield* captureLogEntries;
-          const asked: number[] = [];
+          const requests: TurnRequest[] = [];
           const scripted = scriptedModel([
             ...Array.from({ length: 8 }, (_, i) =>
               toolCallTurn([{ id: `call-${i + 1}`, name: 'probe' }]),
@@ -289,8 +306,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const model: typeof scripted = {
             ...scripted,
             prepareTurn: (request) => {
-              if (request.maxOutputTokens !== undefined)
-                asked.push(request.maxOutputTokens);
+              requests.push(request);
               return scripted.prepareTurn(request);
             },
           };
@@ -299,6 +315,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               toolUseLoopLayer({
                 stopAfterCycle: true,
                 runId,
+                parentId,
                 session,
                 model,
                 // A model whose whole output does not fit beside the
@@ -340,9 +357,20 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const [compacted] = compacting;
           assert(compacted !== undefined);
           const { inputTokens } = compacted;
-          expect(asked).toHaveLength(1);
-          const [limit] = asked;
-          assert(limit !== undefined);
+          const previous = requests.at(-3);
+          const summary = requests.at(-2);
+          assert(previous && summary);
+          expect(previous.cacheKey).toBe(rootId);
+          expect(summary.cacheKey).toBe(rootId);
+          expect(summary.continuation).toBeUndefined();
+          expect(summary.system).toBe(previous.system);
+          expect(summary.tools).toEqual(previous.tools);
+          // The first six exchanges precede the two left in the tail.
+          expect(summary.messages.slice(0, 13)).toEqual(
+            previous.messages.slice(0, 13),
+          );
+          const limit = summary.maxOutputTokens;
+          assert(limit != null);
           expect(limit + inputTokens).toBeLessThan(200_000);
         }),
       );

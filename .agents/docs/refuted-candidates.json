@@ -20,19 +20,6 @@
       ]
     },
     {
-      "id": "EFF-ADOPT-retry-gate-schedule",
-      "candidate": "ModelRetryGate onto Schedule",
-      "why": "The gate is a cross-fiber circuit breaker shared by every call on a route; Schedule is per-fiber.",
-      "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#3-not-re-proposed",
-      "symbols": [
-        {
-          "file": "packages/harness/src/agent/runtime/ModelRetryGate.ts",
-          "symbol": "ModelRetryGate",
-          "signature": "export interface ModelRetryGate { readonly withRoutes: ( routes: readonly [RoutePolicy, ...RoutePolicy[]], ) => <A, E, R>(attempt: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>; }"
-        }
-      ]
-    },
-    {
       "id": "EFF-ADOPT-jitter-helper-stays",
       "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
       "why": "A different shape, not a different range: resendDelayMs returns a scalar Effect<number> the resend loop sleeps on, and it re-caps the jittered value with Math.min(RESEND_MAX_MS, …) so a large delay times the jitter can never exceed the cap. Schedule.jittered is a Schedule transform whose default factor is the same [0.8, 1.2) the inline math uses, but it jitters the schedule's own delay with no second cap, so swapping it in would change the return shape and let the pause exceed RESEND_MAX_MS. 2026-12-15: ModelRetryGate was deleted, leaving the former jitteredExponentialBackoffMs helper with one caller, so it was inlined into resendDelayMs (agent/runtime/resend.ts); the refusal is unchanged — do not replace the inline math with Schedule.jittered.",
@@ -107,7 +94,7 @@
       "id": "RT-child-environment-one-owner",
       "candidate": "one owner for the environment a child process starts from, with the machine git helper on the project's .env",
       "why": "The three builders are three policies, not one spelled three times. Every name in API_KEY_ENV_NAMES already matches the MCP server's credential regex, so no credential the harness reads reaches an MCP server; shell commands keep their credential-shaped names by the owner's decision; and the machine git helper reads process.env on purpose, since it runs at plugin install and Overleaf clone outside any approval, where a project's .env GIT_SSH_COMMAND would run an arbitrary command.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#m3-refused-on-investigation",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#m3-refused-on-investigation",
       "symbols": [
         {
           "file": "packages/harness/src/utils/system/envFlags.ts",
@@ -130,7 +117,7 @@
       "id": "RT-tool-edit-staging-one-owner",
       "candidate": "the tool-edit approval's staging in the controller, with each host reduced to its diff verbs",
       "why": "The hosts differ where the flow matters: where the two copies live (a per-request temp directory, the extension's storage directory), where the user's edits are read from (the saved file, the unsaved editor buffer) and what survives an unapplied edit (the proposed file on disk, an untitled editor). Writing the copies is already one function, writeApprovalTempFiles; a controller-owned staging would have to know which files each host removes. What remains duplicated is two path getters; the diff's title is one label in packages/texra/src/ui/copy/toolEditPreview.ts.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopToolEditApproval.ts",
@@ -148,7 +135,7 @@
       "id": "LEAN-lake-lane-server-semaphore",
       "candidate": "lean/direct/lakeCommands.ts's module-level workspaceLanes as a Semaphore(1) held by the root's LeanServer service",
       "why": "The lane guards a root's .lake directory, which outlives any one server: restart_server and stop_server drop a root's server from the pool's LayerMap and start a new one while a build still holds a lease on the old one, so a semaphore owned by the server would let the new server's build run beside the old one's. The lane is a fact about the files on disk, which every runtime in the process shares, so its owner is the module, keyed by the resolved root, and withPerKeyLane already drops a root's entry once nothing holds or waits on it.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#c-plugins",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#c-plugins",
       "symbols": [
         {
           "file": "packages/texra/src/tools/lean/direct/lakeCommands.ts",
@@ -174,7 +161,7 @@
       "id": "RT-desktop-window-fiberhandle",
       "candidate": "the desktop window as one FiberHandle: open as FiberHandle.run with onlyIfMissing, the closed event as FiberHandle.clear, the shutdown as awaitEmpty, the quit's resume as a Deferred",
       "why": "FiberHandle.run with onlyIfMissing returns an already-interrupted fiber while the handle still holds the closing window's fiber (FiberHandle.js runImpl), and clear holds it there until the window's scope has released. A reopen asked for during a close (the macOS dock click right after closing) would be dropped instead of waiting for the release and opening, which the current open does by waiting on the `closing` state's `release`. awaitEmpty before run cannot replace it: on an open window it never returns, so open would need the closing state again. The quit's resume must also stay on setImmediate: a quit requested from inside `closed` lands before Electron removes the window and is abandoned. The three optionals are one state value instead (closed, open, closing), not a different primitive.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopWindows.ts",
@@ -187,7 +174,7 @@
       "id": "RT-listing-entry-actions",
       "candidate": "the run listing entry carries RunView.actions (runActions) in place of continues/continueBlocked, so listRuns stops calling deriveContinuation",
       "why": "The two answer different questions. The listing's continues is deriveContinuation's checkpoint: a run that continues from its rows whatever its outcome, so a completed conversation is listed as continuing and the CLI resume list enables it, and continueBlocked carries why rows cannot be continued here (an earlier build, damaged rows, a plugin this process does not load). runActions offers resume only on an interrupted loop-driven run or an unfinished script, and reads the view, which holds no plugin facts, so the listing would disable every finished conversation and lose the blocked reason (packages/harness/example/10-external-plugin.ts asserts it). continuesFromRows is the shared rule both read on purpose, not a second decider.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
       "symbols": [
         {
           "file": "packages/harness/src/agent/storage/runListing.ts",
@@ -213,7 +200,7 @@
       "id": "RT-cli-exit-code-one-function",
       "candidate": "the CLI's exit code decided by one function at the process edge (exitCodeOf(outcome) in packages/cli/src/bin/texra.ts), deleting CliConfigExecuteResult.exitCode and ChatExit.signal's code",
       "why": "The names left are not edge decisions: CliConfigExecuteResult.exitCode is a headless run's program result; a signal exit with a waiting run calls process.exit because that run holds the event loop open; runOutcomeExitCode is already the one outcome-to-code mapping. What changed (effect/cli, 2026-11-19): the command line already ends in one code. The parse answers a launch or a code through `CliSelection`, `runCliCommandLine` runs the launch and answers the code for both binaries, and setExitCode with its module slot is deleted, so the citty half of this candidate is done and only the names above remain refused.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md",
       "symbols": [
         {
           "file": "packages/cli/src/commands/_helpers/cliCommand.ts",
@@ -226,7 +213,7 @@
       "id": "SESSION-roots-carry-rooted-fs",
       "candidate": "WorkspaceFs and StorageFs as fields of one SessionRoots value instead of context tags",
       "why": "Ten call sites run a program over a project's files with no session of their own (withSessionFs over a WorkspaceRoots or a Pick of it: the settings view, the LaTeX preview, VS Code commands, the CLI memory commands and memory list form, the clipboard image, a run's file deletion). As fields of SessionRoots each would build the whole session roots value to hand a LaTeX helper or the memory store one rooted view, and every such program would require the session's roots: two tags deleted, the builder renamed, wider requirements, no element removed. The SessionWorkspace tag (packages/harness/src/controllers/session/sessionWorkspace.ts) is the storage key of a session graph, provided as { storage } alone by the read-only session reader and the project database, which hold no roots.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
       "symbols": [
         {
           "file": "packages/harness/src/platform/rootedFs.ts",
@@ -239,7 +226,7 @@
       "id": "PLATFORM-roots-drop-global-slots",
       "candidate": "WorkspaceRoots without globalStorage and globalState, readers taking GlobalStorageFs and AppState from the process services",
       "why": "Both are read as data below platform/, where AppState and GlobalStorageFs are defined: Settings resolves a globalState row against the SettingsStores the caller holds (no ambient reader), and the plugin record, trust and managed directories take PluginEnv (globalState, globalStorage) in common/plugins. Dropping the fields moves both services below common/ and makes the globalState slot an ambient requirement of every Settings read: a redesign of the settings contract, not a sweep.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
       "symbols": [
         {
           "file": "packages/harness/src/common/plugins/installRecord.ts",
@@ -252,7 +239,7 @@
       "id": "MCP-failed-start-rcmap-lookup",
       "candidate": "the MCP pool's failed start held as a failing RcMap lookup, with the failed-key Set deleted",
       "why": "RcMap has no read that does not acquire: RcMap.has only reports that a key is present, and getOption retains the entry and waits on a start still in flight (RcMap.d.ts, effect 4.1.4). A root run's sweep over the keys would wait up to the start timeout on starts in flight and renew every idle server's lifetime; the sweep in `projectServers`'s `hold` reads only the keys in the failed-start Set, whose starts have finished. The rule that a task waits on a dead start only once needs the Set. Found as M2 (round 2, M-harness-tools.md); refused in #14786; re-checked by round 3's V (S9).",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
       "symbols": [
         {
           "file": "packages/harness/src/tools/mcp/mcpConfig.ts",
@@ -283,7 +270,7 @@
       "id": "ARXIV-download-retry-cause-pair",
       "candidate": "the arXiv download's catchCause/failCause wrapper around Effect.retry replaced by a retry on the typed error, and autoIndent folded into a null formatter",
       "why": "The cause pair is deliberate: retrying on the typed error alone would drop a cleanup defect that rides beside the failure. autoIndent and a null formatter are two facts: a null formatter with indenting asked for tells the user formatting is off. Found as I8 (round 2, I-latex-documents.md); refused in #14786; re-checked by round 3's V (S9). The tar extraction is a stream since: effect's Tar decoder, with the path checks in extractTarFile.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#f-small-items-this-session",
       "symbols": [
         {
           "file": "packages/texra/src/latex/arxivProcessor.ts",
@@ -296,7 +283,7 @@
       "id": "RT-desktop-projects-rcmap",
       "candidate": "the desktop's open projects as an RcMap keyed by root (open as RcMap.get, close as RcMap.invalidate), the bindings as a second RcMap, deleting the per-root lanes, the uninterruptible hand-offs and the projects list",
       "why": "RcMap.invalidate removes an entry but closes it only once no scope holds a reference (node_modules/effect/dist/RcMap.js invalidate: `if (entry.refCount > 0) return`). A desktop project is held for as long as it is open, past any window (macOS keeps the projects when the window closes), so its holder is the process scope, and close would never release it unless each project kept a scope of its own for the lookup to be held in: the per-project scope the registry already opens and closes. The reference count would be a second count beside the registry's ordered list, which the rail and the selection need anyway (an RcMap keeps no order). What was a hand-rolled primitive is gone instead: the Symbol-keyed lane is one Semaphore(1).",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#lanes-that-run-in-parallel",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopProjects.ts",
@@ -5533,6 +5520,303 @@
           "file": "packages/harness/src/tools/executions/toolInput.ts",
           "symbol": "PathFieldSchema",
           "signature": "const PathFieldSchema = Schema.String.annotate({…}"
+        }
+      ]
+    },
+    {
+      "id": "TOOLSCHEMA-actions-as-one-struct",
+      "candidate": "a tool with commands as one Schema.Struct with an action enum and every field optional, checked per action at dispatch, so convertToolSchema refuses a top-level union and its flattening goes",
+      "why": "The union is the rule, not a leak: each command's branch is written for itself and dispatch decodes with it, so a handler gets its command's fields typed (Extract on the discriminator) and a field that exists only for one command says so in its schema. One struct with per-action checks moves every requirement into hand-written dispatch checks and loses that typing across every tool with commands; the flattening is one function the model-facing converter owns, and the guide states its one consequence (never reject other commands' keys in a branch). Found as E6 of the 2026-11-05 root designs, where the audit itself said the owner may refuse it on typing grounds.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-05-root-designs-effect-native.md#order",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/core/toolSchema.ts",
+          "symbol": "convertToolSchema",
+          "signature": "export function convertToolSchema( def: ToolDefinition, ): JSONSchemaObject | null {…}"
+        }
+      ],
+      "reopenWhen": "a provider rejects the flattened object a union produces, or the typed branches stop being read by their handlers"
+    },
+    {
+      "id": "RUNHISTORY-birth-by-first-row-kind",
+      "candidate": "RunHistory.open with one opening that learns a birth from an activation by the kind of its first row",
+      "why": "A registration and an activation differ in when they commit, not only in their first row: a registration rides the cell's first append, an activation commits at the open after checking the stored state. Merging them needs the opening batch of a new run to commit at the open, which the loop's first append is for; RunOpening is already a two-case union, not three optionals.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-05-root-designs-effect-native.md#r4-a-runs-end-is-one-transaction-storage-failure-fails-the-fiber",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/runHistory.ts",
+          "symbol": "RunOpening",
+          "signature": "export type RunOpening<E = never> = | { readonly registration: readonly SessionRowDraft[]; } | { readonly activation: (state: RunState | null) => Effect.Effect<void, E>; };"
+        }
+      ]
+    },
+    {
+      "id": "CONC-lake-build-busy-answer",
+      "candidate": "an agent's second lake build on a root refused as busy (Semaphore.withPermitsIfAvailable) instead of queued behind the first",
+      "why": "The second build waits behind the first on the root's lane and then finds most of .lake built, which is the answer the agent wanted; refusing it makes the model retry on its own clock with nothing to wait on. The wait is bounded: every lake run has its own ten-minute timeout, so nothing is held across an open-ended wait.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#needs-the-owner",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/lean/direct/lakeCommands.ts",
+          "symbol": "runLakeCommand",
+          "signature": "export const runLakeCommand = ( workspaceRoot: string, args: readonly string[], ): Effect.Effect<LakeCommandResult, never, ChildProcessSpawner> => Effect.suspend(() => executeCommand(['lake', ...args], {…}).pipe(…, withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot)), ), );"
+        }
+      ],
+      "reopenWhen": "a lake run can wait without a bound, or a build queued behind another is observed doing the work again"
+    },
+    {
+      "id": "CONC-store-turn-without-scheduler-yield",
+      "candidate": "the store's one-turn transaction (PreventSchedulerYield around sql.withTransaction) replaced by calling the Node SQLite driver directly",
+      "why": "The SQL client has no synchronous transaction, so one turn needs the scheduler's yield off; two tests pin that a detached job has committed when its call returns and that no job runs after the publisher closed, at every scheduler budget from 2 to 79. Calling the driver directly leaves @effect/sql, whose ruling stands, for a hand-written transaction layer.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#needs-the-owner",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/storeConnection.ts",
+          "symbol": "own",
+          "signature": "const own: StoreConnection['own'] = (body) => retryBusy( Effect.provideService( sql.withTransaction(body), Scheduler.PreventSchedulerYield, true, ), );"
+        }
+      ],
+      "reopenWhen": "Effect changes PreventSchedulerYield so it no longer keeps a fiber on one turn, or the SQL client gains a synchronous transaction"
+    },
+    {
+      "id": "CONC-remaining-detached-forks",
+      "candidate": "the remaining Effect.forkDetach and runtime.runFork sites as forks of an owner scope's FiberSet",
+      "why": "Each one left has no owner scope it could join. A host presentation runs on a detached fiber because presentOn serves both a session's Interactions and a window's own presenter, and the program a host answers with (a dialog finishes on dismissal) must not be cut by either closing. A child process's scope close runs on a detached fiber because a timeout around Scope.close does not bound it: the caller joins it under its budget and SIGKILLs past it, then logs a late failure. VscodeUiHost.notify only waits on a toast's promise, and vscodeUi is a module singleton reached from fourteen modules. progressView's surface close cannot be a fiber of the view scope its close may be running in, the CLI chat's stop is asked right before the shutdown scope closes, and signals.ts, desktopWindows.ts and processRuntime.ts are the hosts' roots.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/HostInteractions.ts",
+          "symbol": "presentOn",
+          "signature": "function presentOn<K extends RuntimePresentationEvent>( interactions: Presenter, event: K, payload: RuntimePresentationEventPayloads[K], ): Effect.Effect<void, HostPresentationFailed> {…}"
+        },
+        {
+          "file": "packages/extension/src/frontend/hosts/VscodeUiHost.ts",
+          "symbol": "notify",
+          "signature": "notify(level: NoticeLevel, message: string): Effect.Effect<void> {…}"
+        }
+      ],
+      "reopenWhen": "one of these call sites gains a scope that outlives the work and closes with its owner"
+    },
+    {
+      "id": "CONC-in-process-lanes-as-one-consumer",
+      "candidate": "desktopWindow.ts's routing and reconcileLane and the CLI chat's inOrder as a queue with one consumer",
+      "why": "Each is a Semaphore whose callers all take one permit, which in Effect 4.1.4 is first come, first served (takePermits queues behind any waiter, a release wakes the first in insertion order), so the lanes keep call order already. A queue would add an answer channel per caller (inOrder's caller awaits its message's route; a workspace route answers its request), and routing must be held from inside did-navigate's own step, which a queued reset cannot do.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopWindow.ts",
+          "symbol": "routing",
+          "signature": "const routing = Semaphore.makeUnsafe(1).withPermit;"
+        },
+        {
+          "file": "packages/cli/src/chat/chatSessionController.ts",
+          "symbol": "inOrder",
+          "signature": "const inOrder = Semaphore.makeUnsafe(1).withPermit;"
+        }
+      ],
+      "reopenWhen": "a lane takes more than one permit per caller, or its caller stops awaiting an answer"
+    },
+    {
+      "id": "CONC-socket-pull-deadline",
+      "candidate": "a deadline on each read of the OpenAI Responses WebSocket while a turn streams",
+      "why": "Whether the provider sends anything over the socket while a model reasons for minutes is not known, so a per-read deadline could fail a healthy turn; the 30 s open deadline and the ping (a dead TCP connection fails it) are the liveness checks.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesWebSocket.ts",
+          "symbol": "openaiResponsesWebSocketModel",
+          "signature": "export const openaiResponsesWebSocketModel = Effect.fn(…)"
+        }
+      ],
+      "reopenWhen": "the provider documents or is measured sending keepalive events during a long reasoning step"
+    },
+    {
+      "id": "CONC-app-signals-bounded",
+      "candidate": "AppSignals' PubSub.unbounded as a bounded, sliding or dropping hub",
+      "why": "emit is called from callbacks outside any fiber (a secret store's commit, a registry's close), so the producer cannot wait, and every signal is one a subscriber needs: a lost credentialChanged is a stale credential, a lost workspaceFilesWritten a file view not refreshed. The producers are a person's actions and the app's own writes, so the hub does not grow without them.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/platform/appSignals.ts",
+          "symbol": "AppSignals.layer",
+          "signature": "static readonly layer: Layer.Layer<AppSignals> = Layer.effect( AppSignals, Effect.map(PubSub.unbounded<AppSignalEvent>(), (hub) => ({ emit: (signal, payload) => {…}, subscribe: PubSub.subscribe(hub), })), );"
+        }
+      ],
+      "reopenWhen": "a producer that emits without a person or a write behind it appears, or a subscriber can recover a missed signal from a store"
+    },
+    {
+      "id": "CONC-bounded-run-interrupt-at-close",
+      "candidate": "a bounded closer around the run FiberMap's Fiber.interruptAll at session close (FiberSet.clear, then awaitEmpty under one timeout)",
+      "why": "closeSession already bounds its own wait (stopSessionRuns under SESSION_CLOSE_DEADLINE_MS, logging the runs still live); the one step with no bound is the FiberMap finalizer's interruptAll, which waits only for a run that does not unwind. No such run was reproduced, and a bounded closer there would be hand-written.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/runRegistry.ts",
+          "symbol": "interruptAll",
+          "signature": "interruptAll(): void {…}"
+        }
+      ],
+      "reopenWhen": "a session close is observed hanging on a run that does not unwind"
+    },
+    {
+      "id": "CONC-reopen-lanes-on-scoped-cache",
+      "candidate": "the per-root session lane, the desktop projects' selection lane and the Codex probe's lane deleted in favour of ScopedCache and Cache alone",
+      "why": "A reopen must wait for a close, and nothing shipped does that: ScopedCache.invalidate, RcMap.invalidate and FiberHandle.run each start the new instance while the old one is still releasing. The session map is a ScopedCache already; its rootLanes order an open behind a close of the same root. The Codex probe caches only what a probe said, which Cache would need a failure channel to express. The desktop project's open and close keep their uninterruptible regions for the same reason: the session's open and its record, and the record's removal and the close, are one step each.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-14-nothing-held-across-a-wait.md#progress",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/sessionLayer.ts",
+          "symbol": "openSession",
+          "signature": "export const openSession = (open: SessionHandleInit) => Effect.gen(function* () {…}).pipe(withPerKeyLane(rootLanes, open.roots.storage));"
+        }
+      ],
+      "reopenWhen": "Effect ships a keyed cache whose lookup waits for a closing entry to release"
+    },
+    {
+      "id": "PROGRAMS-delegation-targets-in-agent-description",
+      "candidate": "the step's delegation targets (installed plugins' agents, the models a child can run) folded into the subagent tool's description instead of their own prompt section",
+      "why": "A tool's description sits in the cached prefix of every request, and these targets change with plugin switches and model settings mid-conversation; in the description each change would break the cache for the whole prefix. As a prompt section they are pinned per step and sent as an update message when they change, which is what that mechanism is for.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#第-5-期的实施切片2026-11-22负责人现在整期做",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "readDelegationTargets",
+          "signature": "export const readDelegationTargets = Effect.fn('readDelegationTargets')( function* ( { registry }: Pick<StepTools, 'registry'>, installed: readonly LoadablePlugin[], stores: SettingsStores, ) {…} )"
+        }
+      ],
+      "reopenWhen": "tool descriptions leave the cached prefix, or the targets stop changing within a conversation"
+    },
+    {
+      "id": "PROGRAMS-installed-helper-modules",
+      "candidate": "an installed plugin's programs/ directory loading undeclared .js files as helper modules its programs can import",
+      "why": "An installed plugin's program is third-party code read only by text: the loader takes its two quoted declarations without evaluating it, the trust review lists each program and each refused file, and the digest covers the directory. A helper module would be code no declaration describes that every program of the plugin can import, so the review would list files whose role it cannot state. A program that needs shared code can inline it or start another program.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#分期",
+      "symbols": [
+        {
+          "file": "packages/harness/src/common/plugins/pluginPrograms.ts",
+          "symbol": "readPrograms",
+          "signature": "export const readPrograms = Effect.fn('readPrograms')(function* ( { root, prefix, named }: ProgramFiles, program?: string, ): Effect.fn.Return<PluginPrograms, never, FileSystem.FileSystem> {…})"
+        }
+      ],
+      "reopenWhen": "a published plugin needs code shared across its programs that inlining cannot carry"
+    },
+    {
+      "id": "PROGRAMS-headless-stdin-file-lists",
+      "candidate": "texra run reading a file list from stdin and printing artifact paths to stdout, so shell pipelines compose runs",
+      "why": "No consumer asks for it: texra run already writes NDJSON that scripts and texra-action read, and a run's files are named in its instruction. A second input channel would be a CLI contract to keep with no caller.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#更彻底的方案unix",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/run.ts",
+          "symbol": "headlessRunCommand",
+          "signature": "export const headlessRunCommand = cliCommand('run', {…});"
+        }
+      ],
+      "reopenWhen": "a script or CI integration needs to pipe runs together and NDJSON does not serve it"
+    },
+    {
+      "id": "PROGRAMS-session-scoped-child-cache",
+      "candidate": "content-addressed reuse of a child run's result widened from the calling run to the whole session, so rerunning a pipeline after a one-line edit reruns only the changed steps",
+      "why": "Reuse is scoped to the run that issued the call (and a background script run of it): that run's rows say which call was answered by which child, and replay owns resuming an interrupted one. A session-wide cache would make a new run's result depend on another run's children, a second owner of 'this call was already answered', and would reuse output from runs the person has since deleted or rejected.",
+      "ruling": "83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md#更彻底的方案unix",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/AgentTool.ts",
+          "symbol": "reuseKey",
+          "signature": "...(key !== undefined && { reuseKey: key })"
+        }
+      ],
+      "reopenWhen": "a measured pipeline reruns identical children across runs often enough to matter"
+    },
+    {
+      "id": "PERF-conversation-of-inlined",
+      "candidate": "conversationOf in SelfTool.ts inlined into self's body",
+      "why": "WakeTool.ts reads it too: which conversation a call belongs to (the run, or a script run's parent) is one rule with two callers, and inlining it would write the rule twice.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-17-perf-leftovers-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/codemode/SelfTool.ts",
+          "symbol": "conversationOf",
+          "signature": "export const conversationOf = Effect.fn('conversationOf')(function* ({ run, }: Pick<RunToolCall, 'run'>) {…})"
+        }
+      ]
+    },
+    {
+      "id": "PERF-latex-workshop-outdir-once",
+      "candidate": "the LaTeX Workshop outDir computed once in openBuilt instead of per opened build",
+      "why": "It adds lines and can change the path's spelling on Windows (the expansion reads the file's own path each time), for a read that costs nothing measurable.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-17-perf-leftovers-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/extension/src/frontend/latex/openBuild.ts",
+          "symbol": "openBuilt",
+          "signature": "export const openBuilt = Effect.fn('openBuild.openBuilt')(function* ( roots: WorkspaceRoots, location: FileLocation, ) {…})"
+        }
+      ]
+    },
+    {
+      "id": "OWN-persistent-deadline-one-constant",
+      "candidate": "PERSISTENT_DEADLINE's wire value and milliseconds as one constant, one parsed from the other",
+      "why": "The SDK types the wire value as a literal ('24h'), and parsing it back into milliseconds reads worse than the two values side by side in one frozen object, which is already one owner.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/models/reasoningChoice.ts",
+          "symbol": "PERSISTENT_DEADLINE",
+          "signature": "export const PERSISTENT_DEADLINE = Object.freeze({ wire: '24h', ms: 86_400_000, } as const);"
+        }
+      ]
+    },
+    {
+      "id": "OWN-child-timing-one-sentence",
+      "candidate": "the script tool's line on subagent and program timing built from CHILD_TIMING",
+      "why": "The two texts answer different readers: CHILD_TIMING sits in the subagent and program tools' descriptions and covers direct calls (which run in the background) as well as scripts; the script tool's line covers only calls inside a script and adds the cost limit. Built from one sentence, the script description would either carry the direct-call rule it has no use for or split the sentence into fragments, a prompt change for no fact removed.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/inputFields.ts",
+          "symbol": "CHILD_TIMING",
+          "signature": "export const CHILD_TIMING = 'One-shot runs ignore `background` and always wait. …';"
+        }
+      ],
+      "reopenWhen": "the two texts state a rule differently, or one changes without the other"
+    },
+    {
+      "id": "OWN-claude-agent-key-sentence",
+      "candidate": "the Claude Code plugin's unreadable-key message replaced by keyUnreadableSentence",
+      "why": "The message names a different key: the managed Anthropic key TeXRA hands the Claude Code binary's environment, not a model route's API key, and keyUnreadableSentence's wording ('Could not read the Anthropic API key') would lose which one failed.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "keyUnreadableSentence",
+          "signature": "export const keyUnreadableSentence = ( provider: string, cause?: string, ): string => …;"
+        }
+      ]
+    },
+    {
+      "id": "OWN-plan-backend-tie-predicate",
+      "candidate": "a named llm predicate for which subscription plans a backend's binding may use, in place of the inline filter in routeDecision",
+      "why": "The rule (a key plan serves any backend; a session plan only its own provider) has one reader, the plans filter in routeDecision. PLAN_ROUTES already owns both facts it reads (credential, provider); a predicate exported for one caller is a single-caller extraction, and no second site re-derives the tie.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/modelAccess/routeDecision.ts",
+          "symbol": "decideRoute",
+          "signature": "plans: host.plans.filter((plan) => PLAN_ROUTES[plan].credential === 'key' || PLAN_ROUTES[plan].provider === backend)"
+        }
+      ]
+    },
+    {
+      "id": "OWN-picker-sign-in-sentences-from-credential",
+      "candidate": "the model picker's needs-sign-in and session-unreadable sentences taken from the errors the subscription credential raises",
+      "why": "They state different facts at different times: the picker says, before any call, why a listed model cannot be chosen (no session yet, or the stored session could not be read), naming the model and its source; the credential's error is what a bind that already chose the route failed on, with its cause. Sharing one text would either drop the model name from the bind error or put a cause the picker does not have into the picker.",
+      "ruling": "83e3e1e:.agents/docs/proposed/simplification/2026-12-18-ownership-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/model/computeModelOptions.ts",
+          "symbol": "UNAVAILABLE_REASON_BUILDERS",
+          "signature": "'needs-sign-in': ({ model, source }) => `Sign in to your subscription for ${providerDisplayName(source)} models to use \"${model}\".`"
         }
       ]
     }

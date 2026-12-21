@@ -13,14 +13,18 @@ import {
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
-import { ClaudeAccountLimits, claudeCodeCli } from './claudeAgent';
+import {
+  CLAUDE_AGENT_DEFAULT_MODEL,
+  ClaudeAccountLimits,
+  claudeAgentModelOptions,
+  claudeCodeCli,
+} from './claudeAgent';
 import { claudeAccountLine } from './cliAccounts';
 import {
   findClaudeBinaryPath,
   importClaudeAgentSdk,
 } from './claudeAgentImport';
 import { CliBinaries, cliBinariesLayer } from './vendorPackages';
-import type { TexraPlugin } from '../registry';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
@@ -32,7 +36,9 @@ const CLAUDE_CODE_INSTALL: InstallCommands = {
   default: 'npm install -g @anthropic-ai/claude-code',
 };
 
-export const claudeAgent: TexraPlugin = texraPlugin({
+export const claudeAgent = texraPlugin({
+  defaultModel: CLAUDE_AGENT_DEFAULT_MODEL,
+  listModels: claudeAgentModelOptions,
   ...definePlugin<CliBinaries | ClaudeAccountLimits, ClaudeAgentSessions>({
     ...claudeCodeCli.plugin,
     id: 'claude-code',

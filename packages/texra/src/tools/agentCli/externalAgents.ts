@@ -1,38 +1,63 @@
-// Local imports - coding agents
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  antigravityModelOptions,
-} from './antigravity';
-import {
-  CLAUDE_AGENT_DEFAULT_MODEL,
-  claudeAgentModelOptions,
-} from './claudeAgent';
-import { CODEX_DEFAULT_MODEL, codexModelOptions } from './codexConfig';
+// Third-party imports
+import { Schema } from 'effect';
+import { externalAgentOf, type RunIdentity } from '@texra-ai/worldline/schemas';
 
-/**
- * The coding agents a task can run on, by registered name: the model a
- * launch that names none runs, and the models a person picks from, read from
- * the CLI only when they choose that agent.
- */
-export const CODING_AGENTS = Object.freeze({
-  claude_code: Object.freeze({
-    defaultModel: CLAUDE_AGENT_DEFAULT_MODEL,
-    listModels: claudeAgentModelOptions,
-  }),
-  codex: Object.freeze({
-    defaultModel: CODEX_DEFAULT_MODEL,
-    listModels: codexModelOptions(),
-  }),
-  antigravity: Object.freeze({
-    defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
-    listModels: antigravityModelOptions(),
-  }),
-});
+// Local imports - coding agent plugins
+import { antigravity } from './antigravityPlugin';
+import { claudeAgent } from './claudeAgentPlugin';
+import { codex } from './codexPlugin';
+
+/** In dashboard order. Each plugin declares its agent, model defaults,
+ * model picker and sign-in instructions together. */
+export const CODING_AGENT_PLUGINS = Object.freeze([
+  codex,
+  claudeAgent,
+  antigravity,
+]);
+
+const agents = Object.freeze(
+  Object.fromEntries(
+    CODING_AGENT_PLUGINS.flatMap((plugin) =>
+      Object.keys(plugin.externalAgents ?? {}).map(
+        (name) =>
+          [
+            name,
+            Object.freeze({
+              id: plugin.id,
+              label: plugin.dashboard.name,
+              defaultModel: plugin.defaultModel,
+              listModels: plugin.listModels,
+              // A coding agent brings its own prompt, tools and sign-in.
+              launch: (model?: string | null) => ({
+                externalAgent: name,
+                model: model?.trim() || plugin.defaultModel,
+                chat: { label: name, system: '', tools: [] },
+              }),
+            }),
+          ] as const,
+      ),
+    ),
+  ),
+);
+
+/** Registered names for the agent flag and the Bot's tool schema. */
+export const CodingAgentName = Schema.Literals(
+  Object.freeze(Object.keys(agents)),
+);
 
 /** The coding agent registered as `name`, if there is one. */
-export const codingAgent = (
-  name: string,
-): (typeof CODING_AGENTS)[keyof typeof CODING_AGENTS] | undefined =>
-  Object.hasOwn(CODING_AGENTS, name)
-    ? CODING_AGENTS[name as keyof typeof CODING_AGENTS]
+export const codingAgent = (name: string) =>
+  Object.hasOwn(agents, name) ? agents[name] : undefined;
+
+/** Only a conversation names its plugin in the stored identity.
+ * A tool's child names the agent alone and cannot resume its thread. */
+export function runCodingAgent(identity: RunIdentity) {
+  if (identity.kind !== 'agent' || !identity.tool) return undefined;
+  const { name, plugin } = externalAgentOf(identity.tool);
+  return plugin === codingAgent(name)?.id && plugin !== undefined
+    ? name
     : undefined;
+}
+
+/** The task configuration shared by the GUI, CLI and Bot. */
+export type CodingAgentLaunch = ReturnType<(typeof agents)[string]['launch']>;

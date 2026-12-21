@@ -19,6 +19,7 @@ import {
 // Local imports
 import type { PlanQuotas } from '@texra-ai/worldline/host';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
+import type { PlatformServices } from '@texra-ai/worldline/host';
 import {
   defineTool,
   launchProcessChild,
@@ -50,6 +51,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
+import { openAgentMcp, type AgentMcp } from './agentMcp';
 
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
@@ -69,17 +71,12 @@ export class AgentCliTurnRecord {
     this.logger = logger;
   }
 
-  /** A record that has logged `prompt`, whose open cards fail when the
-   *  enclosing scope closes. */
+  /** Fail any open cards at the end of the turn. */
   static make(
     logger: AgentTrace,
-    prompt: string,
   ): Effect.Effect<AgentCliTurnRecord, never, Scope.Scope> {
     return Effect.acquireRelease(
-      Effect.sync(() => {
-        logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
-        return new AgentCliTurnRecord(logger);
-      }),
+      Effect.sync(() => new AgentCliTurnRecord(logger)),
       (record) => Effect.sync(() => record.closeCards()),
     );
   }
@@ -222,6 +219,13 @@ interface AgentCliLaunch {
   readonly turn: (logger: AgentTrace) => Effect.Effect<AgentCliTurn, ToolError>;
 }
 
+/** The run’s approval policy and the tools offered to its own agent. */
+export interface AgentCliAccess {
+  readonly autoApproved: boolean;
+  readonly answersPerson: boolean;
+  readonly mcp?: AgentMcp;
+}
+
 /** What a provider supplies to be an agent-CLI tool. */
 interface AgentCliProvider<I, S, R> {
   /** The agent and its driving tool's name; its delivery's envelope family
@@ -263,8 +267,7 @@ interface AgentCliProvider<I, S, R> {
   prepare(
     input: I,
     place: ToolEnv,
-    autoApproved: boolean,
-    answersPerson: boolean,
+    access: AgentCliAccess,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
 
@@ -308,9 +311,18 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
     `^<[\\w-]+(?: [\\w-]+="[^"]*")*? ${attribute}="([^"]+)"`,
   );
   return {
-    turn: ({ logger, runId, prompt, model, previous, autoApproved, env }) => {
+    turn: ({
+      logger,
+      runId,
+      prompt,
+      model,
+      previous,
+      autoApproved,
+      env,
+      tools,
+    }) => {
       const thread = previous?.match(threadIn)?.[1];
-      return childTurn({
+      return childTurn<R | S>({
         family,
         attribute,
         prompt,
@@ -322,8 +334,11 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
           const launch = yield* provider.prepare(
             provider.input({ prompt, model, thread }),
             env,
-            autoApproved,
-            true,
+            {
+              autoApproved,
+              answersPerson: true,
+              mcp: yield* openAgentMcp(tools),
+            },
           );
           if (thread === undefined) return yield* launch.turn(logger);
           // The thread is this task's own, so only a tool call that named
@@ -342,7 +357,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
             (claim, exit) =>
               claim === undefined ? Effect.void : Scope.close(claim, exit),
           );
-        }),
+        }).pipe(Effect.scoped),
       });
     },
   };
@@ -455,12 +470,10 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
     const { env, autoApproved } = yield* ToolContext;
-    const launch = yield* provider.prepare(
-      input,
-      env,
-      yield* autoApproved,
-      false,
-    );
+    const launch = yield* provider.prepare(input, env, {
+      autoApproved: yield* autoApproved,
+      answersPerson: false,
+    });
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
@@ -481,7 +494,11 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
           prompt: input.prompt,
           runId,
           logger,
-          turn: launch.turn(logger),
+          turn: Effect.sync(() =>
+            logger.info(input.prompt, {
+              messageType: MESSAGE_TYPES.USER_MESSAGE,
+            }),
+          ).pipe(Effect.andThen(launch.turn(logger))),
           resumeId: claim?.thread,
           claim: claim?.scope,
         }),
@@ -516,7 +533,7 @@ function childTurn<R = never>(params: {
   prompt: string;
   runId: RunId;
   logger: AgentTrace;
-  turn: Effect.Effect<AgentCliTurn, ToolError, R>;
+  turn: Effect.Effect<AgentCliTurn, ToolError, R | PlatformServices>;
   /** A failed launch can retry the requested thread. A fork has none. */
   resumeId: string | undefined;
   /** A tool transfers its claim to the child. A direct task claims inside its turn. */

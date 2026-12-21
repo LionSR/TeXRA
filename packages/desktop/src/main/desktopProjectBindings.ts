@@ -18,8 +18,14 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { HttpClient } from 'effect/http';
 
-import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
+  ToolAvailability,
+  type ProcessServices,
+} from '@texra-ai/worldline/host';
+import {
+  AppState,
+  ToolCatalog,
+  ToolRegistry,
   withLogChannel,
   GlobalValues,
   Secrets,
@@ -148,7 +154,9 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         focus: { now, gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
-          // Bot callbacks outlive an individual settings view.
+          // Bot callbacks outlive an individual settings view; worker replies
+          // outlive a turn but never their window binding.
+          scope: owner,
           services: Context.pick(
             GlobalValues,
             Secrets,
@@ -156,6 +164,10 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
             FileSystem.FileSystem,
             Path.Path,
             ChildProcessSpawner,
+            AppState,
+            ToolCatalog,
+            ToolRegistry,
+            ToolAvailability,
           )(yield* Effect.context<ProcessServices>()),
           window: host,
           project,

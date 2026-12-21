@@ -337,6 +337,23 @@ export const ProjectRunSchema = Schema.Struct({
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;
 
+/** A worker's turn in a particular project, including a task stopped
+ * and later continued, or an id reused after deletion. */
+export const ProjectTurnSchema = Schema.Struct({
+  ...Struct.pick(ProjectRunSchema.fields, [
+    'workspace',
+    'historyId',
+    'createdAt',
+    'runId',
+  ]),
+  ...Struct.pick(RunViewSchema.fields, [
+    'label',
+    'activation',
+    'turn',
+    'outcome',
+  ]),
+});
+
 /** The title, status and launch details history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
   'id',

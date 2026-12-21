@@ -12,6 +12,7 @@
 import { computed, signal } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
 
+import { followPendingRequests } from '@texra-ai/worldline/host';
 import {
   inRunTree,
   runViewOf,
@@ -36,7 +37,6 @@ import {
 } from './transcript';
 import type { Session } from '@texra-ai/worldline';
 import type { ScopeRunner } from '../../scopeRunner';
-import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
 /** A tool edit as its card shows it: the wire payload and the preview
  *  staged for it, or why there is none to show. */
@@ -60,10 +60,13 @@ export type TuiRequest =
 /** Where a decision lands: the chat's session, here or in the service. */
 export type SessionRequests = Pick<Session, 'request'>;
 
-interface PendingApproval {
-  /** The asking run and the request's id, as the view lists them. */
-  readonly runId: RunId;
-  readonly requestId: string;
+/** Requests from other projects have no selectable stream in this chat. */
+type ChatRequest = PendingRequest & { readonly project?: Session };
+
+interface PendingApproval extends Pick<
+  ChatRequest,
+  'runId' | 'requestId' | 'project'
+> {
   readonly payload: TuiRequest;
   /** The run grant the request offers (`offeredGrant`): the one that
    *  answers it, none when a person answers it. */
@@ -104,18 +107,55 @@ const approvals = chatField('approvals');
 const decided = fieldOf(approvals, 'decided');
 const promoted = fieldOf(approvals, 'promoted');
 
-/** The promoted run leads the modal and status bar. Each group keeps
- *  the order in which the requests arrived. */
-export const attentionRequests = computed((): readonly PendingRequest[] => {
+const projectRequests = signal<
+  readonly (ChatRequest & { readonly ahead: ReadonlySet<string> })[]
+>([]);
+
+/** Project views filter out requests controlled by another client. Keep
+ * each beside the session that can answer it until its view drops it. */
+export const followProjectRequests = (project: Session) =>
+  followPendingRequests(project.view, (pending) => {
+    // Sessions have independent orderings. A later question in the main
+    // chat must not replace the card the user is already answering.
+    const request = {
+      ...pending,
+      project,
+      ahead: new Set(chatRequests.get().map(({ requestId }) => requestId)),
+    };
+    return Effect.acquireRelease(
+      Effect.sync(() =>
+        projectRequests.set([...projectRequests.get(), request]),
+      ),
+      () =>
+        Effect.sync(() =>
+          projectRequests.set(
+            projectRequests.get().filter((r) => r !== request),
+          ),
+        ),
+    );
+  });
+
+/** Preserve arrival order across projects. An explicit jump promotes
+ * the selected run's requests within this chat. */
+export const attentionRequests = computed((): readonly ChatRequest[] => {
   const requests = chatRequests.get();
+  const others = projectRequests.get();
   const id = promoted.get();
-  if (id === undefined) return requests;
-  const first: PendingRequest[] = [];
-  const rest: PendingRequest[] = [];
-  for (const request of requests) {
-    (request.runId === id ? first : rest).push(request);
+  if (!others.length && id === undefined) return requests;
+  const local =
+    id === undefined
+      ? requests
+      : requests.toSorted(
+          (a, b) => Number(b.runId === id) - Number(a.runId === id),
+        );
+  const ordered: ChatRequest[] = [];
+  let next = 0;
+  for (const request of others) {
+    while (next < local.length && request.ahead.has(local[next].requestId))
+      ordered.push(local[next++]);
+    ordered.push(request);
   }
-  return first.concat(rest);
+  return [...ordered, ...local.slice(next)];
 });
 
 /** The payload a card renders: the fact's, and a tool edit's with the
@@ -149,7 +189,14 @@ const firstUndecided = computed(() => {
 const currentGrant = computed(() => {
   const request = firstUndecided.get();
   return (
-    request && offeredGrant(request, runViewOf(listing.get(), request.runId))
+    request &&
+    offeredGrant(
+      request,
+      runViewOf(
+        request.project?.view.current().listing ?? listing.get(),
+        request.runId,
+      ),
+    )
   );
 });
 
@@ -166,17 +213,18 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
   return {
     runId: request.runId,
     requestId: request.requestId,
+    project: request.project,
     payload,
     grant: currentGrant.get() ?? null,
     decide: (surface, decision) => decideRequest(surface, request, decision),
   };
 });
 
-/** A descendant's request appears over the selected run. Requests in
- * other trees stay in the status bar until the user selects them. */
+/** A descendant's request appears over the selected run. Other projects
+ * have no selectable stream here, so their cards include the destination. */
 export const foregroundApproval = computed(() => {
   const request = currentApproval.get();
-  if (!request) return undefined;
+  if (!request || request.project) return request;
   const id = selectedRunId.get();
   if (request.runId === id) return request;
   const view = listing.get();
@@ -235,24 +283,21 @@ function reopenRequest(requestId: string): void {
   decided.set(next);
 }
 
-/**
- * Issue the runtime request one decision names; a rejection reads in the
- * conversation and puts `requestId` back on this surface, since the
- * durable request it answered is still pending and nobody else will re-ask.
- */
-function issue(
-  requests: SessionRequests,
-  chat: ScopeRunner,
-  runId: RunId,
-  requestId: string,
-  request: RuntimeCommand,
+/** Send to the asking project. A rejection reopens the card and reads in
+ * this chat when the asking run has no transcript here. */
+function decideRequest(
+  { requests, chat }: DecisionSurface,
+  request: ChatRequest,
+  decision: RunDecision,
 ): void {
-  const reopen = (): void => reopenRequest(requestId);
+  const { requestId, project } = request;
+  const runId = project ? undefined : request.runId;
+  markDecided(requestId);
   chat.fork(
-    requests.request(request).pipe(
+    (project ?? requests).request(runDecisionRequest(request, decision)).pipe(
       Effect.match({
         onFailure: (error) => {
-          reopen();
+          reopenRequest(requestId);
           appendLocalRequestRejection(error, runId);
         },
         onSuccess: () => undefined,
@@ -265,27 +310,11 @@ function issue(
         // The durable request never recorded the decision; reopen it the
         // same way a typed rejection does, or `currentApproval` keeps
         // filtering it out and the run waits with no UI.
-        reopen();
+        reopenRequest(requestId);
         return Effect.map(reportRequestDefect(cause), (message) =>
           appendLocalErrorTranscript(message, runId),
         );
       }),
     ),
-  );
-}
-
-/** Apply one decision: the `request.decide` the shared vocabulary names. */
-function decideRequest(
-  { requests, chat }: DecisionSurface,
-  request: PendingRequest,
-  decision: RunDecision,
-): void {
-  markDecided(request.requestId);
-  issue(
-    requests,
-    chat,
-    request.runId,
-    request.requestId,
-    runDecisionRequest(request, decision),
   );
 }

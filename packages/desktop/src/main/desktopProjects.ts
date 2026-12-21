@@ -147,6 +147,12 @@ export interface DesktopProjectRegistry {
   readonly fallback: DesktopProject;
   /** Follow each open and close in order, for the caller's scope. */
   observe(observer: ProjectObserver): Effect.Effect<void, never, Scope.Scope>;
+  /** Bind the fallback, then each open project, in the order a new observer
+   *  is handed them; a reloaded document is handed the same. The caller
+   *  holds {@link withSelection}. */
+  replay<R>(
+    bind: (project: DesktopProject) => Effect.Effect<void, never, R>,
+  ): Effect.Effect<void, never, R>;
   /** A document reload replaces every binding at a fixed selection. */
   readonly withSelection: Semaphore.Semaphore['withPermit'];
   /** Make an open project the one the window shows, and remember it as such. */
@@ -348,6 +354,11 @@ export const openDesktopProjectRegistry = Effect.fn(
       yield* records.activate(active.roots.workspace);
     if (active !== state.active) yield* publish({ ...state, active });
   }, selectionLane.withPermit);
+  const replay: DesktopProjectRegistry['replay'] = (bind) =>
+    Effect.gen(function* () {
+      yield* bind(fallback);
+      for (const project of state.open) yield* bind(project);
+    });
   const registry: DesktopProjectRegistry = {
     get state() {
       return state;
@@ -357,12 +368,12 @@ export const openDesktopProjectRegistry = Effect.fn(
     slack: createBotSlack(yield* PubSub.sliding<void>(1)),
     remembered: Effect.map(records.read, ({ remembered }) => remembered),
     withSelection: selectionLane.withPermit,
+    replay,
     observe: (observer) =>
       Effect.acquireRelease(
         selectionLane.withPermit(
           Effect.gen(function* () {
-            yield* observer.bind(fallback);
-            for (const project of state.open) yield* observer.bind(project);
+            yield* replay(observer.bind);
             yield* observer.show(state);
             observers.add(observer);
           }),

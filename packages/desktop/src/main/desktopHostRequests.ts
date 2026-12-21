@@ -10,13 +10,14 @@
 
 import path from 'node:path';
 
-import { type Context, Effect } from 'effect';
+import { type Context, Effect, type Scope } from 'effect';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
-import { coordinateProjects } from '@texra/tools/CoordinateTool';
+import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
+import type { EditorCapabilities } from '@texra/tools/editorHost';
 import { finishedEditTitle } from '@ui/copy/toolEditPreview';
 import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
@@ -33,7 +34,9 @@ interface DesktopHostRequestsOptions {
   readonly services: Context.Context<
     | Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
     | Effect.Services<ReturnType<DesktopProjectRegistry['slack']['call']>>
+    | Effect.Services<ReturnType<typeof coordinateProjects<never, never>>>
   >;
+  readonly scope: Scope.Scope;
   readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
   project: DesktopProject;
@@ -59,6 +62,45 @@ export const createDesktopHostRequests = (
         hostFailure(show ? 'projects.show' : 'projects.open', cause),
       ),
     );
+  const coordinate: NonNullable<EditorCapabilities['coordinate']> = (request) =>
+    coordinateProjects(
+      project.session,
+      {
+        scope: options.scope,
+        sessions: () =>
+          options.projects.state.open.map(({ session }) => session),
+        active: () => options.projects.state.active.roots.workspace,
+        recent: Effect.sync(() => options.projects.state.recent),
+        remembered: options.projects.remembered,
+        slack: (caller, view, slackRequest) =>
+          options.projects.slack.call(
+            caller,
+            view,
+            slackRequest,
+            prompts.reviewBot,
+          ),
+        open,
+        close: (root, session, safe) =>
+          options.projects.close(root, (target) =>
+            Effect.gen(function* () {
+              if (target.session !== session)
+                return yield* new Rejected({
+                  reason: 'The project was reopened before confirmation.',
+                });
+              yield* prompts.checkProjectClean(target.key);
+              if (!safe())
+                return yield* new Rejected({
+                  reason: 'The project or its tasks changed before closure.',
+                });
+            }),
+          ),
+      },
+      (review, caller, view) =>
+        options.projects.slack
+          .review(caller, view, review, prompts.reviewBot)
+          .pipe(Effect.provideContext(options.services)),
+      request,
+    ).pipe(Effect.provideContext(options.services));
   return {
     notify: (level, message) => dialogs.notify(level, message, name),
     ask: (level, message, labels) => dialogs.ask(level, message, labels, name),
@@ -126,53 +168,7 @@ export const createDesktopHostRequests = (
       open: (root) => open(root, false),
       show: (root) => open(root, true),
     },
-    window: project.display.bot
-      ? {
-          coordinate: (request) =>
-            coordinateProjects(
-              project.session,
-              {
-                sessions: () =>
-                  options.projects.state.open.map(({ session }) => session),
-                active: () => options.projects.state.active.roots.workspace,
-                recent: () => options.projects.state.recent,
-                remembered: options.projects.remembered,
-                review: (caller, view, review) =>
-                  options.projects.slack.review(
-                    caller,
-                    view,
-                    review,
-                    prompts.reviewBot,
-                  ),
-                slack: (caller, view, request) =>
-                  options.projects.slack.call(
-                    caller,
-                    view,
-                    request,
-                    prompts.reviewBot,
-                  ),
-                open,
-                close: (root, session, safe) =>
-                  options.projects.close(root, (target) =>
-                    Effect.gen(function* () {
-                      if (target.session !== session)
-                        return yield* new Rejected({
-                          reason:
-                            'The project was reopened before confirmation.',
-                        });
-                      yield* prompts.checkProjectClean(target.key);
-                      if (!safe())
-                        return yield* new Rejected({
-                          reason:
-                            'The project or its tasks changed before closure.',
-                        });
-                    }),
-                  ),
-              },
-              request,
-            ).pipe(Effect.provideContext(options.services)),
-        }
-      : {},
+    window: project.display.bot ? { coordinate, slack: coordinate } : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,
