@@ -101,25 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Plugins, MCP and skills
 
-26. **An installed plugin's server name can be too long for the tool-name
-    grammar.** `mcpServersOf`
-    (`packages/harness/src/common/plugins/pluginManifest.ts`) names each
-    server `plugin_<plugin>_<server>` and now skips a joined name that
-    contains `__`, but validates only the two parts' length against
-    `ServerNameSchema`
-    (`packages/harness/src/common/plugins/mcpServers.ts`, at most 32
-    characters each). The joined name can reach 72 characters, and
-    `mcpToolName` (`packages/harness/src/tools/mcp/mcpServer.ts`) cuts a
-    name past 64 to 51 characters plus a hash, which for a long server part
-    drops the `__` after it, so the tool parses as no MCP tool at all
-    (`mcpServerOfToolName`,
-    `packages/harness/src/shared/tools/toolDisplayName.ts`). A plugin
-    agent's `mcp__<server>__*` and an exact declaration then miss the tool
-    (`expandDeclared`,
-    `packages/harness/src/agent/runtime/agentToolResolution.ts`), and the
-    transcript labels it by its raw name. Proposed: reject, at install and
-    with its reason, a server whose joined name leaves no room for a tool
-    name. Needs a decision: it rejects plugins that load today.
 27. **A native tool's output is not capped before it is stored.** An MCP
     tool's result text goes through `capToolResultText`
     (`packages/harness/src/tools/core/toolResultText.ts`) before it becomes

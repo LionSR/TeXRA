@@ -50,8 +50,10 @@ import {
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
 import {
+  MAX_TOOL_NAME_LENGTH,
   MCP_NAME_SEPARATOR,
   MCP_TOOL_PREFIX,
+  TOOL_NAME_HASH_LENGTH,
 } from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
@@ -80,10 +82,7 @@ const START_TIMEOUT = Duration.seconds(30);
  *  long an exited server's stderr may take to finish draining. */
 const STOP_TIMEOUT = Duration.seconds(2);
 const STDERR_TAIL_LIMIT = 2048;
-/** Function-name contract every provider accepts. */
-const MAX_TOOL_NAME_LENGTH = 64;
 const INVALID_NAME_CHARS = /[^A-Za-z0-9_-]/g;
-const NAME_HASH_LENGTH = 12;
 
 /** Credential-shaped variables stay out of a server's environment unless its
  *  config entry names them in `env`: the host app's provider keys must never
@@ -107,8 +106,8 @@ function mcpToolName(server: string, tool: string): string {
   const normalized = joined.replaceAll(INVALID_NAME_CHARS, '_');
   if (normalized === joined && normalized.length <= MAX_TOOL_NAME_LENGTH)
     return normalized;
-  const suffix = truncatedHexId(`${server}\0${tool}`, NAME_HASH_LENGTH);
-  return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - NAME_HASH_LENGTH - 1)}_${suffix}`;
+  const suffix = truncatedHexId(`${server}\0${tool}`, TOOL_NAME_HASH_LENGTH);
+  return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}_${suffix}`;
 }
 
 /** The environment every child starts from (`inheritedEnv`), minus
