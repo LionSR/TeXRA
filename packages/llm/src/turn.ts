@@ -292,7 +292,6 @@ export type ResolvedTurn = typeof ResolvedTurnSchema.Type;
 const IdentitySchema = Schema.Struct({
   providerResponseId: Schema.NonEmptyString,
   requestedOrigin: ModelOriginSchema,
-  returnedModel: Schema.NullOr(Schema.NonEmptyString),
 });
 
 /** A completed provider turn, not a completed agent execution. */

@@ -231,7 +231,6 @@ describe('canonical Google Interactions protocol', () => {
         assert(completed?.kind === 'completed');
         expect(completed.result).toMatchObject({
           providerResponseId: 'int_1',
-          returnedModel: 'gemini-3.8-flash',
           finishReason: 'tool-calls',
           usage: {
             inputTokens: 12,
