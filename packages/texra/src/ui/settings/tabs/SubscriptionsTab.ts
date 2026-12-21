@@ -6,15 +6,17 @@ import { customElement } from 'lit/decorators.js';
 import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { hostState } from '@ui/settings/settingsState';
 import { TexraSignalElement } from '@ui/litBase';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderIconActionButton } from '@ui/wa/actionButtons';
 import {
   renderSettingsRow,
   renderSettingsSectionHeading,
 } from '@ui/wa/settingsSection';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Side-effect imports - register the WA button component
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -57,16 +59,17 @@ export class SubscriptionsTab extends TexraSignalElement {
             const id = `cli-agent-${agent.id}`;
             const detailId = `${id}-detail`;
             return renderSettingsRow({
-              label: agent.name,
+              label: html`${waIcon(makerIcon(agent.id) ?? 'terminal')}
+              ${agent.name}`,
               labelFor: id,
               helpId: detailId,
-              help: html`<span class="cli-agent-detail"
-                >${agent.detail}${
-                  agent.enabled ? nothing : ' Its plugin is off.'
-                }</span
-              >`,
+              help: html`<span class="cli-agent-detail">${agent.detail}</span>`,
               control: html`<output id=${id} aria-describedby=${detailId}>
-                ${renderStatusBadge({ tone: 'success', label: 'Detected' })}
+                ${renderStatusBadge(
+                  agent.enabled
+                    ? { tone: 'success', label: 'On' }
+                    : { label: 'Off' },
+                )}
               </output>`,
             });
           })}
@@ -88,10 +91,10 @@ export class SubscriptionsTab extends TexraSignalElement {
           connected
             ? renderSettingsSectionHeading({
                 title: 'Subscriptions',
-                actions: renderLabeledActionButton({
+                actions: renderIconActionButton({
+                  id: 'refresh-usage',
                   icon: ACTION_ICON.refresh,
-                  text: 'Refresh usage',
-                  kind: 'secondary',
+                  label: 'Refresh usage',
                   onClick: () =>
                     postToHost({
                       command: SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE,

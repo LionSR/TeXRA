@@ -160,13 +160,13 @@ const SUBSCRIPTION_AUTH: SettingsHostState['subscriptionAuth'] = {
 const CLI_AGENTS: SettingsHostState['cliAgents'] = [
   {
     id: 'claude-code',
-    name: 'Claude Code CLI',
+    name: 'Claude Code',
     detail: 'Signed in as ada@example.com (Max 20x).',
     enabled: true,
   },
   {
     id: 'antigravity',
-    name: 'Google Antigravity CLI',
+    name: 'Antigravity',
     detail: 'Signed in as ada@example.com (Google OAuth).',
     enabled: false,
   },

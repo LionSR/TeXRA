@@ -1,5 +1,5 @@
 <script setup>
-// Settings → Plugins rows (mirrors the OpenAI Codex CLI / Claude Code CLI
+// Settings → Plugins rows (mirrors the Codex / Claude Code
 // rows). Two states stacked: a `Needs setup` row whose setup actions are
 // expanded (Install in terminal · Sign in), and a `Ready` row with its
 // settings summary. The contrast visualizes the
@@ -20,7 +20,7 @@ import StatusPill from './StatusPill.vue';
     <article class="ic-card">
       <header class="ic-head">
         <wa-icon class="ic-glyph" library="texra" name="robot"></wa-icon>
-        <span class="ic-title">OpenAI Codex CLI</span>
+        <span class="ic-title">Codex</span>
         <StatusPill variant="neutral" icon="circle-xmark" shape="pill"
           >Needs setup</StatusPill
         >
@@ -49,7 +49,7 @@ import StatusPill from './StatusPill.vue';
           library="texra"
           name="robot"
         ></wa-icon>
-        <span class="ic-title">Claude Code CLI</span>
+        <span class="ic-title">Claude Code</span>
         <StatusPill variant="success" icon="circle-check" shape="pill"
           >Ready</StatusPill
         >

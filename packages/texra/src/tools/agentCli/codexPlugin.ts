@@ -69,7 +69,7 @@ export const codex = texraPlugin({
   icons: CODEX_ICONS,
   terminalOutput: [codexCli.tool.definition.name],
   dashboard: {
-    name: 'OpenAI Codex CLI',
+    name: 'Codex',
     description:
       'OpenAI Codex agent runtime. Required by the Codex SDK for local code generation and analysis.',
     setup: {

@@ -124,6 +124,8 @@ export const ICON_NAMES = Object.freeze([
   'brand-minimax',
   'brand-moonshot',
   'brand-openai',
+  'brand-opencode',
+  'brand-orca',
   'brand-qwen',
   'brand-slack',
   'brand-xai',

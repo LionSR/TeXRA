@@ -86,26 +86,25 @@ test('the welcome page opens folders found in agent history', async ({
     KIMI_CODE_HOME: kimiHome,
     GROK_HOME: grokHome,
     XDG_DATA_HOME: data,
+    XDG_CONFIG_HOME: join(profile.home, '.config'),
   });
   const { page } = launched;
   const welcome = page.locator('welcome-page');
   await expect(welcome.getByRole('heading', { level: 1 })).toHaveText(
     'Welcome to TeXRA',
   );
-  await welcome.getByRole('button', { name: 'Open project settings' }).click();
-  const settings = page.locator('settings-app project-finder');
-  // Opening the settings page alone does not read local history.
-  await expect(settings.locator('.project')).toHaveCount(0);
-  await settings.getByRole('button', { name: 'Find my projects' }).click();
+  // The page alone does not read local history.
+  await expect(welcome.locator('.project')).toHaveCount(0);
+  await welcome.getByRole('button', { name: 'Find my projects' }).click();
 
   // The folder used in four sessions is checked to begin with.
-  await expect(settings.locator('#selectProjects')).toContainText(
+  await expect(welcome.locator('#selectProjects')).toContainText(
     '1 of 2 selected',
   );
-  const rows = settings.locator('.project');
+  const rows = welcome.locator('.project');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(basename(paper));
-  await expect(rows.nth(0)).toContainText('Claude Code, Codex');
+  await expect(rows.nth(0).locator('.sources wa-icon')).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('4 sessions');
   await expect(rows.nth(1)).toContainText(basename(notes));
   await page.screenshot({
@@ -113,7 +112,7 @@ test('the welcome page opens folders found in agent history', async ({
     animations: 'disabled',
   });
 
-  await settings.locator('#openProjects').click();
+  await welcome.locator('#openProjects').click();
   const rail = page.getByRole('region', { name: 'Open projects' });
   await expect(
     rail.getByRole('button', { name: basename(paper), exact: true }),
@@ -126,7 +125,9 @@ test('the welcome page opens folders found in agent history', async ({
   // The settings page scans again after onboarding. One folder can be in
   // several histories, while the project already open stays off the list.
   const work = join(profile.home, 'papers', 'wave equations');
+  const remote = join(profile.home, 'papers', 'on another machine');
   mkdirSync(work);
+  mkdirSync(remote);
   for (const [root, file, metadata] of [
     [kimiHome, 'state.json', { workDir: work }],
     [grokHome, 'summary.json', { info: { cwd: work } }],
@@ -155,13 +156,41 @@ test('the welcome page opens folders found in agent history', async ({
     .prepare('INSERT INTO session VALUES (?, ?, NULL)')
     .run(work, Date.now());
   index.close();
+  // Orca lists its projects itself: this one, and one on another machine.
+  const appData =
+    process.platform === 'darwin'
+      ? join(profile.home, 'Library', 'Application Support')
+      : join(profile.home, '.config');
+  const orcaProfile = join(appData, 'orca', 'profiles', 'local-default');
+  mkdirSync(orcaProfile, { recursive: true });
+  const orca = new DatabaseSync(join(orcaProfile, 'profile-state.db'));
+  orca.exec(
+    'CREATE TABLE profile_state_documents(domain, payload); CREATE TABLE profile_state_document_parts(domain, part_key, payload)',
+  );
+  const added = { path: work, addedAt: 1 };
+  orca.prepare("INSERT INTO profile_state_documents VALUES ('repos', ?)").run(
+    JSON.stringify([
+      { id: 'local', ...added },
+      { id: 'remote', ...added, path: remote, connectionId: 'ssh-1' },
+    ]),
+  );
+  orca
+    .prepare(
+      "INSERT INTO profile_state_document_parts VALUES ('worktreeMeta', ?, ?)",
+    )
+    .run(
+      JSON.stringify([`local::${work}`]),
+      JSON.stringify({ lastActivityAt: Date.now() }),
+    );
+  orca.close();
   await setSettingsTab(launched, 'projects');
+  const settings = page.locator('settings-app project-finder');
   await settings.getByRole('button', { name: 'Find my projects' }).click();
   await expect(settings.locator('.project')).toHaveCount(2);
   const merged = settings
     .locator('.project')
     .filter({ hasText: basename(work) });
-  await expect(merged).toContainText('Antigravity, Grok, Kimi Code, OpenCode');
+  await expect(merged.locator('.sources wa-icon')).toHaveCount(5);
   await expect(merged).toContainText('4 sessions');
   await page.screenshot({
     path: test.info().outputPath('settings-projects.png'),

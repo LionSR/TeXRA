@@ -55,7 +55,7 @@ export const antigravity = texraPlugin({
   icons: ANTIGRAVITY_ICONS,
   terminalOutput: [antigravityCli.tool.definition.name],
   dashboard: {
-    name: 'Google Antigravity CLI',
+    name: 'Antigravity',
     description:
       'Google Antigravity agent runtime, driven over the Agent Client Protocol. Runs on your own Google sign-in.',
     setup: {

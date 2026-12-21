@@ -331,13 +331,11 @@ export class ProgressApp extends LitElement {
           }
           ${
             embedded && run
-              ? renderLabeledActionButton({
+              ? renderIconActionButton({
                   id: 'shell-activity',
                   icon: ACTION_ICON.activity,
-                  text: 'Activity',
-                  tooltip: 'Outputs, agents, jobs, sources, and plan',
-                  kind: 'ghost',
-                  className: 'is-compact',
+                  label: 'Activity',
+                  tooltip: 'Activity: outputs, agents, jobs, sources, and plan',
                   pressed: this.activityOpen,
                   onClick: () => {
                     this.activityOpen = !this.activityOpen;

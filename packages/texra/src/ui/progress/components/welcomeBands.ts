@@ -130,7 +130,7 @@ export function renderBand(band: {
 export function renderRow(row: {
   readonly lead: TemplateResult;
   readonly name: string;
-  readonly detail?: string;
+  readonly detail?: string | TemplateResult;
   readonly end?: TemplateResult;
 }): TemplateResult {
   return html`<div class="row">

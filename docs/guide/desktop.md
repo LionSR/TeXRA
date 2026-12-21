@@ -33,7 +33,7 @@ On macOS, open the `.dmg`, drag **TeXRA** into **Applications**, and launch it. 
 
 On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, any Claude Code, Codex, or Antigravity CLI found on your computer, and **Run Setup Assistant**. The setup assistant checks model access and missing dependencies, asks before making changes, and helps you choose a first task.
 
-Choose **Open project settings** on the welcome page or go to **Settings → Projects**. Select **Find my projects** to search. TeXRA looks for local working folders in Claude Code, Codex, Antigravity, Kimi Code, Grok, and OpenCode session records. It groups matches by folder and skips projects already open. Review the paths, select the folders you want, and choose **Open**. This adds the projects to the sidebar without importing conversations. Use **Search again** to refresh the list.
+Choose **Find my projects** on the welcome page or under **Settings → Projects**. TeXRA looks for local working folders in Claude Code, Codex, Antigravity, Kimi Code, Grok, and OpenCode session records, and for the local projects you added to Orca. It groups matches by folder and skips projects already open. Review the paths, select the folders you want, and choose **Open**. This adds the projects to the sidebar without importing conversations. Use **Search again** to refresh the list.
 
 ### Shared with VS Code and CLI
 

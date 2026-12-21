@@ -25,6 +25,7 @@ import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import {
@@ -134,7 +135,8 @@ export class SubscriptionSection extends TexraSignalElement {
       <section id=${sectionId} aria-labelledby=${headingId}>
         ${renderSettingsSectionHeading({
           id: headingId,
-          title: copy.subscriptionLabel,
+          title: html`${waIcon(makerIcon(provider.providerId) ?? 'comments')}
+          ${copy.label}`,
           // An account row names the plan once there is one.
           description:
             accounts.length > 0 ? undefined : copy.connect.description,
