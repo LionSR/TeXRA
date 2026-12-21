@@ -114,11 +114,8 @@ export const modelSelectionListStyles: CSSResult = css`
   .model-row-icon {
     font-size: var(--font-size-xs);
     margin-inline-start: var(--wa-space-3xs);
-    color: var(--_icon-color, var(--color-text-secondary));
-  }
-
-  .model-row-icon--warning {
-    --_icon-color: var(--wa-color-list-warning-fg, var(--color-warning));
+    /* A warning mark is classed with its tone (statusMarkStyles). */
+    color: var(--tone-color, var(--color-text-secondary));
   }
 
   @container settings (max-width: 520px) {

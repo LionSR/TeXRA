@@ -295,9 +295,6 @@
   /* Buttons — niche tokens consumers still need. */
   --wa-color-button-hover: var(--desktop-color-accent-hover);
 
-  /* Lists — no native WA equivalent yet (#3690). */
-  --wa-color-list-warning-fg: var(--desktop-color-warning);
-
   /* Menus. */
   --wa-color-menu-background: var(--desktop-color-menu-background);
   --wa-color-menu-border: var(--desktop-color-menu-border);

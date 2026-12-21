@@ -104,9 +104,7 @@ export class ModelSelectionList extends TexraSignalElement {
         ? nothing
         : waIcon(icon, {
             className:
-              icon === 'key'
-                ? 'model-row-icon'
-                : 'model-row-icon model-row-icon--warning',
+              icon === 'key' ? 'model-row-icon' : 'model-row-icon tone-warning',
             label: title,
             title,
           });
@@ -139,7 +137,7 @@ export class ModelSelectionList extends TexraSignalElement {
           ${
             model.isExpensive
               ? waIcon(statusGlyph({ tone: 'warning' }), {
-                  className: 'model-row-icon model-row-icon--warning',
+                  className: 'model-row-icon tone-warning',
                   label: EXPENSIVE_MODEL_HINT,
                   title: EXPENSIVE_MODEL_HINT,
                 })
