@@ -19,8 +19,8 @@ const { element, step } = usePlay([1400, ...ANSWER.map(() => 90), 500]);
     <div class="text">
       <h1>Build agents that build agents.</h1>
       <p>
-        Worldline is a TypeScript library. You start one agent. It starts the
-        others, on the models you choose, and every step is saved.
+        Worldline is a TypeScript library built on Effect. You start one agent.
+        It starts the others, on the models you choose, and every step is saved.
       </p>
       <InstallLine command="npm install @texra-ai/worldline effect" />
       <p class="more">

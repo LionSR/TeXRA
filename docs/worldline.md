@@ -95,7 +95,24 @@ return judge.response;
 <div class="sheet pad"><ContextFigure /></div>
 </FeatureCard>
 
-<FeatureCard flip title="It runs TeXRA." text="The desktop app, the VS Code extension and the terminal are all built on it." link="/" more="See TeXRA" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
+<FeatureCard flip title="Built on Effect." text="Run agents side by side, set a deadline and handle each failure by name. The compiler checks all of it." link="https://effect.website" more="What Effect is" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<div class="sheet">
+
+```ts
+const answers = Effect.forEach(questions, ask, {
+  // Eight agents at once.
+  concurrency: 8,
+}).pipe(
+  Effect.timeout('1 hour'),
+  // The model is unknown, or has no key.
+  Effect.catchTag('LaunchRefused', (error) => Effect.logError(error.message)),
+);
+```
+
+</div>
+</FeatureCard>
+
+<FeatureCard title="It runs TeXRA." text="The desktop app, the VS Code extension and the terminal are all built on it." link="/" more="See TeXRA" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
 <AppShot name="script" :beats="4" alt="The TeXRA app running a script that starts three independent proofs, then has another model look for gaps." />
 </FeatureCard>
 
@@ -108,13 +125,12 @@ return judge.response;
 <ul class="links">
 <li><a href="/api/plugins-and-codemode#writing-custom-tools-definetool">Add a tool</a>One function with a typed input.</li>
 <li><a href="/api/durable-protocol#approvals-commands-and-resume-in-code">Ask before it acts</a>Approve each command and edit.</li>
-<li><a href="/api/durable-protocol">Resume or branch</a>After a crash, or from an earlier turn.</li>
 <li><a href="/api/views-and-transcripts">Show it live</a>Follow every agent from a browser.</li>
 <li><a href="https://github.com/LionSR/TeXRA/tree/main/packages/harness/example">Copy an example</a>Fourteen programs, no key needed.</li>
 </ul>
 
 <InstallLine command="npm install @texra-ai/worldline effect" />
 
-<p class="catch">It is version 0.x, so the API and the stored format can still change. It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later, and is written with <a href="https://effect.website">Effect</a>. Questions? <a href="mailto:contact@texra.ai">contact@texra.ai</a></p>
+<p class="catch">It is version 0.x, so the API and the stored format can still change. It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later. Questions? <a href="mailto:contact@texra.ai">contact@texra.ai</a></p>
 
 </section>
