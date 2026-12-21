@@ -14,7 +14,7 @@ import { ModelAvailabilityKindSchema } from '@texra-ai/worldline/schemas';
  * why it cannot run and the subscription that pays are the whole verdict,
  * and `MODEL_AVAILABILITY_STATUS` reads the kind.
  */
-export const ModelAvailabilityFieldsSchema = Schema.Struct({
+const ModelAvailabilityFieldsSchema = Schema.Struct({
   availability: ModelAvailabilityKindSchema,
   /** Why it cannot run now, worded as a run would fail; absent when it can. */
   unavailableReason: Schema.optional(Schema.String),

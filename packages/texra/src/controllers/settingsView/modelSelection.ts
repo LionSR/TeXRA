@@ -90,21 +90,14 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
       const option = rows[index];
       const row = catalog[index];
       if (!option || !row || !('config' in decided)) continue;
-      const name = decided.model;
       const config = decided.published;
 
       const { deprecated } = row;
       const item: ModelSelectionItem = {
-        name,
-        label: option.label,
-        routeLabel: option.routeLabel,
+        ...option,
         enabled: row.enabled,
         locked: row.locked,
-        contextWindow: option.context,
-        cost: option.cost,
         isExpensive: isExpensiveModel(config.outputPrice),
-        availability: option.availability,
-        usageRoute: option.usageRoute,
       };
 
       unsorted.push({
@@ -149,14 +142,14 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     const enabled = items.filter((item) => item.enabled);
     // The helper model runs whether or not it is enabled; keep it a choice
     // so the select is never blank.
-    const helper = enabled.some((item) => item.name === helperModel)
+    const helper = enabled.some((item) => item.value === helperModel)
       ? undefined
-      : (items.find((item) => item.name === helperModel) ?? {
-          name: helperModel,
+      : (items.find((item) => item.value === helperModel) ?? {
+          value: helperModel,
           label: helperModel,
         });
     const helperChoices = [...(helper ? [helper] : []), ...enabled].map(
-      ({ name, label }) => ({ name, label }),
+      ({ value, label }) => ({ value, label }),
     );
     return { groups, helperChoices, helperModel };
   },

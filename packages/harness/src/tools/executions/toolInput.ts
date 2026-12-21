@@ -49,7 +49,7 @@ const ViewActionSchema = Schema.Struct({
     'Read run data (returns immediately). Default action.',
   ),
 
-  view_range: optionalInput(
+  range: optionalInput(
     LineRangeSchema,
     'Line range [start, end] for paginating file and background-command output. Use offset and limit for conversation pagination.',
   ),

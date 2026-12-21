@@ -17,6 +17,7 @@ import {
   ancestorRuns,
   runViewOf,
   runBypasses,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { formatTaskDiagnostics } from '@ui/copy/taskDiagnostics';
@@ -427,8 +428,9 @@ export class RunHeader extends TexraElement {
   private renderRunElapsed(run: RunView): TemplateResult | typeof nothing {
     // The session view keeps a start only while the run works: no clock
     // otherwise.
-    if (run.runStartedAt === null) return nothing;
-    return html`<tool-timer .startTime=${run.runStartedAt}></tool-timer>`;
+    const startedAt = turnStartedAt(run);
+    if (startedAt === null) return nothing;
+    return html`<tool-timer .startTime=${startedAt}></tool-timer>`;
   }
 
   /** The path to this conversation, with a link to each ancestor.

@@ -7,6 +7,7 @@ import {
   formatResultCount,
   type RunView,
   topRuns,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
@@ -235,7 +236,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     const ended = yield* context.runSession.view.listingsFor([runId]).pipe(
       Stream.takeUntil((view) => {
         const run = runViewOf(view, runId);
-        return run === undefined || run.holder !== 'here';
+        return run === undefined || !isHeld(run);
       }),
       Stream.runDrain,
       Effect.timeout('10 seconds'),

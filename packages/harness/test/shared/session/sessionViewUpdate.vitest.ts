@@ -11,6 +11,7 @@ import { HashMap, Result, Schema } from 'effect';
 import { pendingCallOf } from '@shared/session/inFlight';
 import { runViewOf, transcriptOf } from '@shared/session/sessionView';
 import {
+  isHeld,
   isInterrupted,
   MESSAGE_TYPES,
   needsUser,
@@ -90,8 +91,8 @@ describe('session view update', () => {
     expect(runView(old, ROOT).rollup.open).toBe(2);
     expect(latest.listing.atCap.has(GRANDCHILD)).toBe(false);
     expect(
-      runView(updater.apply(tail(ended)).view, GRANDCHILD).outcome,
-    ).toBeNull();
+      runView(updater.apply(tail(ended)).view, GRANDCHILD).standing.kind,
+    ).not.toBe('ended');
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
@@ -99,10 +100,10 @@ describe('session view update', () => {
     const updater = makeSessionViewUpdater();
     const held = local(ALL_RUNS, scenario.requests);
     const withOwner = updater.apply([...scenario.pending, held]).view;
-    expect(runView(withOwner, CHILD).holder).toBe('here');
+    expect(isHeld(runView(withOwner, CHILD))).toBe(true);
     expect(runView(withOwner, CHILD).approval).toBe('own');
     expect(runView(withOwner, ROOT).approval).toBe('descendant');
-    expect(runView(withOwner, ROOT).holder).toBe('here');
+    expect(isHeld(runView(withOwner, ROOT))).toBe(true);
     // The path to the decision is forced open.
     expect(needsUser(runView(withOwner, ROOT))).toBe(true);
     expect(withOwner.listing.requests.map((r) => r.requestId)).toStrictEqual([
@@ -128,22 +129,19 @@ describe('session view update', () => {
     expect(returned.listing.rollup.waiting).toBe(1);
 
     // The same log with nobody holding the owner: every in-flight run is
-    // interrupted, never waiting. The phase stays running, nothing waits
-    // on a person (no process lists a request), and the interrupted path
-    // is forced open too.
+    // interrupted, never waiting. Nothing waits on a person (no process
+    // lists a request), and the interrupted path is forced open too.
     const interrupted = viewOf([...scenario.pending, nobody]);
     const child = runView(interrupted, CHILD);
     expect(isInterrupted(child)).toBe(true);
     expect(child.approval).toBe('none');
-    expect(child.position).toBe('running');
     expect(isInterrupted(runView(interrupted, ROOT))).toBe(true);
     expect(needsUser(runView(interrupted, ROOT))).toBe(true);
     expect(interrupted.listing.requests).toHaveLength(0);
     // A run with only its run.start (its process died before the first
     // activation) is non-terminal and ownerless: interrupted, and resumable.
-    expect(runView(interrupted, PROCESS).position).toBe('ready');
     expect(isInterrupted(runView(interrupted, PROCESS))).toBe(true);
-    expect(runView(withOwner, PROCESS).holder).toBe('here');
+    expect(isHeld(runView(withOwner, PROCESS))).toBe(true);
     // Each interrupted run waits on the user to resume it.
     expect(interrupted.listing.rollup).toStrictEqual({
       running: 0,
@@ -172,7 +170,7 @@ describe('session view update', () => {
     });
     const view = viewOf([...log.events.map(tail), nobody]);
     const idle = runView(view, ROOT);
-    expect(idle.position).toBe('waiting');
+    expect(idle.standing).toStrictEqual({ kind: 'waiting', held: false });
     expect(isInterrupted(idle)).toBe(false);
     expect(needsUser(idle)).toBe(false);
     expect(view.listing.rollup.waiting).toBe(0);
@@ -186,7 +184,7 @@ describe('session view update', () => {
     // Held here and idle, it is not running in the session's count either:
     // the rail and the task pill read the same count as a parent's rollup.
     const held = viewOf([...log.events.map(tail), alive]);
-    expect(runView(held, ROOT).holder).toBe('here');
+    expect(isHeld(runView(held, ROOT))).toBe(true);
     expect(held.listing.rollup).toStrictEqual({
       running: 0,
       waiting: 0,

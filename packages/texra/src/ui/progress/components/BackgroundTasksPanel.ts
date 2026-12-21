@@ -28,6 +28,7 @@ import {
   rollupOf,
   formatCompactDuration,
   truncateSummary,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { stageChildIds } from '@texra-ai/worldline/transcript';
 import type { RunSurface } from '@texra/shared/session/surface';
@@ -220,7 +221,8 @@ export class BackgroundTasksPanel extends TexraElement {
             ),
         (child) => {
           this.rows.push({ child, depth });
-          if (child.outcome !== null) outcomes[child.outcome] += 1;
+          const { standing } = child;
+          if (standing.kind === 'ended') outcomes[standing.outcome] += 1;
           if (child.approval !== 'none') approval = true;
           return this.side && child.identity.kind !== 'agent'
             ? rollupOf([])
@@ -381,9 +383,10 @@ function renderClock(child: RunView, nowMs: number): TemplateResult {
       >approval</span
     >`;
   }
-  if (child.runStartedAt !== null) {
+  const startedAt = turnStartedAt(child);
+  if (startedAt !== null) {
     return html`<span class="task-elapsed"
-      >${formatCompactDuration(nowMs - child.runStartedAt)}</span
+      >${formatCompactDuration(nowMs - startedAt)}</span
     >`;
   }
   return relativeTimestamp(

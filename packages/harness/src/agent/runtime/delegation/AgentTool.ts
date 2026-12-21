@@ -483,14 +483,12 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       config.model === model
         ? config.model
         : `${config.model} (overridden from ${model})`;
-    const approval =
-      decided.childApproval === 'inherit' ? 'user-approved' : 'auto-approved';
     return {
       ...executed(
         [
           `Subagent '${label}' launched. Result will be delivered automatically as a follow-up message when complete.`,
           `Run ID: ${runId}`,
-          `Approval: ${approval}. Model: ${shownModel}.`,
+          `Model: ${shownModel}.`,
           `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
           `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
         ].join('\n'),

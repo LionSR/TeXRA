@@ -65,13 +65,11 @@ function extractFrontmatter(
 export type SkillIssueSeverity = 'error' | 'warning';
 
 /**
- * What a reader branches on, where it does: `source_error` is a skill source
- * that is missing, not the expected kind, or unreadable (the CLI's usage
- * exit); `read_error` is a directory or file that could not be read, which
- * becomes a `source_error` when it is a required source's own path. Every
- * other issue says what it is in its message.
+ * What a reader branches on, where it does: `source_error` is a required
+ * skill source that is missing, not the expected kind, or unreadable (the
+ * CLI's usage exit). Every other issue says what it is in its message.
  */
-export type SkillIssueCode = 'source_error' | 'read_error';
+export type SkillIssueCode = 'source_error';
 
 /** A problem skill discovery found: its message, and the path it concerns
  *  when it names one. */
@@ -181,10 +179,12 @@ function normalizeSkillDescription(
  * Read one plugin command (`commands/<name>.md`, a Claude Code slash command)
  * as the skill its file name names: its frontmatter, when it has one, may
  * give a description, and otherwise its first line of text does. Never
- * fails, like {@link loadSkillDirectory}.
+ * fails, like {@link loadSkillDirectory}; a file that cannot be read is a
+ * `source_error` when the source is `required`.
  */
 export function loadCommandFile(
   file: string,
+  required: boolean,
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
   const directoryName = path.basename(file, '.md');
   return FileSystem.FileSystem.use((fs) => readNormalizedFile(fs, file)).pipe(
@@ -234,7 +234,10 @@ export function loadCommandFile(
     }),
     Effect.orElseSucceed((err): LoadedSkill => ({
       errors: [
-        issue('error', toErrorMessage(err), { path: file, code: 'read_error' }),
+        issue('error', toErrorMessage(err), {
+          path: file,
+          ...(required && { code: 'source_error' }),
+        }),
       ],
     })),
   );

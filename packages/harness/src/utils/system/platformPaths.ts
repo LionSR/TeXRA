@@ -35,11 +35,17 @@ export const IS_WINDOWS = process.platform === 'win32';
 export const envNameKey = (name: string): string =>
   IS_WINDOWS ? name.toUpperCase() : name;
 
-/** Whether `name` names the PATH variable, in any casing on every
- *  platform: {@link withExtendedPath} collapses every spelling into one key,
- *  so a spelling this missed would still reach the child's PATH. */
+/** Whether `name` names the PATH variable, in any casing on every platform,
+ *  so {@link withExtendedPath} collapses every spelling into one key. */
 export const isPathName = (name: string): boolean =>
   name.toLowerCase() === 'path';
+
+/** The PATH `env` names, in any casing: the last spelling when it holds
+ *  several, the override a caller merged over the platform's. */
+export const pathValue = (
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined =>
+  Object.entries(env).findLast(([name]) => isPathName(name))?.[1];
 
 /**
  * The directories an app adds to the PATH a command runs and resolves on:
@@ -171,17 +177,14 @@ export function withExtendedPath<T extends NodeJS.ProcessEnv>(
   env: T,
   appDirs: readonly string[],
 ): T {
-  // Every spelling present is collapsed into the first one, not just
-  // overwritten: a caller that merges its own `PATH` override onto a Windows
-  // `Path` arrives here already holding two, and writing one of them back
-  // would leave the other beside it — the very state this exists to prevent.
-  // The value taken is the last one merged, which is the override the caller
-  // meant; it is written under the first spelling, which is the platform's.
+  // A caller that merges its own `PATH` onto a Windows `Path` arrives with
+  // two: both collapse into the first (the platform's) spelling, valued by
+  // `pathValue`, so no shadowed spelling is left beside it.
   const keys = Object.keys(env).filter(isPathName);
   const key = keys[0] ?? 'PATH';
   const extended = {
     ...env,
-    [key]: extendEnvPath(env[keys.at(-1) ?? key], appDirs),
+    [key]: extendEnvPath(pathValue(env), appDirs),
   };
   for (const shadowed of keys.slice(1)) delete extended[shadowed];
   return extended;

@@ -44,7 +44,7 @@ import {
   type TranscriptSlot,
   type TranscriptWork,
 } from './transcriptState';
-import { standingAfter, type RunStanding } from './runRowReads';
+import { standingAfter, type LoopStanding } from './runRowReads';
 import type { TranscriptView } from './sessionView';
 
 /**
@@ -250,7 +250,7 @@ function closeText(
  */
 function closeWindow(
   d: TranscriptUpdate,
-  outcome: RunStanding['outcome'],
+  outcome: LoopStanding['outcome'],
 ): void {
   const { ix } = d;
   for (const slot of openSlots(ix)) {

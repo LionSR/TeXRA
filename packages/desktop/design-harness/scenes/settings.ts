@@ -115,21 +115,21 @@ const MODELS: ModelSelectionPage = {
       label: 'Anthropic',
       current: [
         {
-          name: 'model-large',
+          value: 'model-large',
           label: 'Model Large',
           enabled: true,
           locked: false,
-          contextWindow: '1M',
+          context: '1M',
           cost: '$5 / $25',
           isExpensive: true,
           availability: 'provider-key',
         },
         {
-          name: 'model-small',
+          value: 'model-small',
           label: 'Model Small',
           enabled: true,
           locked: false,
-          contextWindow: '200k',
+          context: '200k',
           cost: '$1 / $5',
           isExpensive: false,
           availability: 'provider-key',
@@ -139,8 +139,8 @@ const MODELS: ModelSelectionPage = {
     },
   ],
   helperChoices: [
-    { name: 'model-small', label: 'Model Small' },
-    { name: 'model-large', label: 'Model Large' },
+    { value: 'model-small', label: 'Model Small' },
+    { value: 'model-large', label: 'Model Large' },
   ],
   helperModel: 'model-small',
 };

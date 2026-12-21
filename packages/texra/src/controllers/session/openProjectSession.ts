@@ -16,6 +16,7 @@ import {
 } from '@texra-ai/worldline';
 import {
   type ConfigStore,
+  type JsonFileFailed,
   openNodeWorkspaceRoots,
   readHomeDirectory,
 } from '@texra-ai/worldline/node';
@@ -97,6 +98,10 @@ export const windowWorkingDirectory = (
           )(error).pipe(Effect.as(process.cwd())),
         ),
       );
+
+/** Why a project did not open: a config file could not be read, or its
+ *  session's store would not open. */
+export type ProjectOpenError = JsonFileFailed | SessionOpenError;
 
 /**
  * Open the roots of the project at `workspaceRoot` (undefined: a window with
@@ -201,9 +206,8 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
     const now = yield* Clock.currentTimeMillis;
     for (const [runId, run] of listing.runs) {
       if (
-        run.holder === 'none' &&
-        run.outcome === null &&
-        run.position === 'waiting' &&
+        run.standing.kind === 'waiting' &&
+        !run.standing.held &&
         run.queuedFollowUps.length > 0 &&
         run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
       ) {

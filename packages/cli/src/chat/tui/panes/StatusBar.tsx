@@ -8,6 +8,7 @@ import {
   isEmptyUsage,
   joinFacts,
   toErrorMessage,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
@@ -168,7 +169,9 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     [roots],
   );
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, quotaReads);
-  const runStartedAt = displayRun?.runStartedAt ?? undefined;
+  const runStartedAt = displayRun
+    ? (turnStartedAt(displayRun) ?? undefined)
+    : undefined;
   const now = useLiveNowMs(runStartedAt !== undefined, runStartedAt);
   const quota =
     quotaRead !== undefined && Exit.isSuccess(quotaRead)

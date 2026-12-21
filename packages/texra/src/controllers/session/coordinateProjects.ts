@@ -24,7 +24,9 @@ import {
   earliestNoteDue,
   heldRuns,
   isChildRun,
+  isHeld,
   isLive,
+  outcomeOf,
   toErrorMessage,
   runViewOf,
   runEndErrorMessage,
@@ -109,7 +111,8 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
 ) {
   const task = run.id;
   const selected = { runId: task, historyId, createdAt: run.createdAt };
-  const end = run.outcome === null ? null : yield* records.readRunEnd(selected);
+  const end =
+    run.standing.kind !== 'ended' ? null : yield* records.readRunEnd(selected);
   const reply = end
     ? end.error
       ? runEndErrorMessage(end.error)
@@ -123,8 +126,8 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
     latest.historyId !== historyId ||
     !current ||
     !sameTurn(current, run) ||
-    current.outcome !== run.outcome ||
-    (run.outcome !== null && !end)
+    outcomeOf(current) !== outcomeOf(run) ||
+    (run.standing.kind === 'ended' && !end)
   )
     return yield* new Rejected({
       reason:
@@ -241,7 +244,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     if (!sourceId || sourceId !== view.historyId) return;
     const run = runViewOf(view.listing, runId);
     // Launch keeps the child's origin even if its parent is no longer listed.
-    return run?.holder === 'here' &&
+    return run !== undefined &&
+      isHeld(run) &&
       !run.controlledElsewhere &&
       run.identity.kind === 'agent' &&
       (!run.identity.tool || runCodingAgent(run.identity) !== undefined) &&
@@ -363,7 +367,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         // A holder can appear before run.start. Only holders known to be
         // between turns with no outstanding question are safe to close.
         for (const [id, asking] of view.local)
-          if (asking || runViewOf(view, id)?.position !== 'waiting')
+          if (asking || runViewOf(view, id)?.standing.kind !== 'waiting')
             return false;
         return !Iterable.some(
           HashMap.values(view.runs),
@@ -531,9 +535,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
             return (
               !latest ||
               latest.createdAt !== run.createdAt ||
-              latest.holder !== 'here' ||
-              latest.outcome !== null ||
-              latest.position === 'waiting' ||
+              (latest.standing.kind !== 'created' &&
+                latest.standing.kind !== 'running') ||
               latest.approval === 'own' ||
               latest.rollup.waiting > 0
             );
@@ -579,7 +582,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         (next) =>
           !next ||
           !sameTask(next) ||
-          ((next.outcome !== null || next.position === 'waiting') &&
+          ((next.standing.kind === 'ended' ||
+            next.standing.kind === 'waiting') &&
             (!previous || !sameTurn(next, previous))),
       ),
       Stream.runHead,
@@ -601,7 +605,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
             view.historyId !== sourceId ||
             recipient?.createdAt !== caller.createdAt ||
             recipient.controlledElsewhere ||
-            recipient.outcome === 'cancelled' ||
+            outcomeOf(recipient) === 'cancelled' ||
             !sessions().includes(session) ||
             !sessions().includes(source)
           )
@@ -619,7 +623,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
                 'label',
                 'activation',
                 'turn',
-                'outcome',
+                'standing',
               ]),
             },
             output: { response: result.reply ?? '', files: result.files },

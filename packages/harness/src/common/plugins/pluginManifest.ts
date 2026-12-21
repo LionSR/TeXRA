@@ -25,7 +25,10 @@ import {
 
 // Local imports - common
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
-import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
+import {
+  MCP_NAME_SEPARATOR,
+  MCP_SERVER_NAME_MAX_LENGTH,
+} from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
@@ -410,6 +413,14 @@ const mcpServersOf = Effect.fn('mcpServersOf')(function* (
       if (serverName.includes(MCP_NAME_SEPARATOR)) {
         warnings.push(
           `MCP server "${server.name}" in ${where} is skipped: a plugin's server name must not start with "_".`,
+        );
+        continue;
+      }
+      // A longer one loses the separator after it when a long tool name is
+      // cut to fit, and that tool no longer parses as the server's.
+      if (serverName.length > MCP_SERVER_NAME_MAX_LENGTH) {
+        warnings.push(
+          `MCP server "${server.name}" in ${where} is skipped: its name as ${serverName} is longer than ${MCP_SERVER_NAME_MAX_LENGTH} characters, which leaves its tools no room in a tool name.`,
         );
         continue;
       }

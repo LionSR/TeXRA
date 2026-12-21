@@ -9,7 +9,7 @@
  * Only the cases the shell components dispatch are declared; each new
  * component adds its case here with its first dispatch.
  */
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
@@ -142,7 +142,11 @@ export const HostCommandSchema = Schema.Union([
    *  instruction among them; the host validates them and runs. */
   Schema.Struct({
     kind: Schema.Literal('launch'),
-    launch: LaunchSurfaceSchema,
+    // The form starts chats only; it shows its file lists only while open
+    // on a program's proposal, so a launch carries none of them.
+    launch: LaunchSurfaceSchema.mapFields(
+      Struct.omit(['inputFiles', 'contextFiles']),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal('polish'), text: Schema.String }),
   /** A pasted image, stored host-side; the outcome names the file the

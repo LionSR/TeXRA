@@ -26,8 +26,8 @@ export const TOOL_RESULT_TRUNCATION = Object.freeze({
  * around an explicit elision marker. Head is small (enough to name the
  * invoked engine/file); tail is large because compiler and build errors
  * cluster at the end of long logs. Every result passes it as the model reads
- * it; a tool whose output comes from outside the process also applies it
- * before the output is stored.
+ * it; a tool whose code the host did not write (`thirdPartyTool`) also has
+ * it applied before its result is stored.
  */
 export function capToolResultText(text: string): string {
   if (text.length <= MAX_TOOL_RESULT_TEXT_LENGTH) {

@@ -367,7 +367,7 @@ class StageList extends SignalWatcher(LitElement) {
         // Only a delivery to its parent can open the result.
         const delivered =
           job.parentId === this.run.id &&
-          job.outcome !== null &&
+          job.standing.kind === 'ended' &&
           (row.scriptDelivery || identity.kind === 'process');
         const preview = delivered && !job.resultPreview && job.latestLine;
         const historyId =

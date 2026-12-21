@@ -25,7 +25,7 @@ import {
 } from '@texra/shared/constants/latexToolchain';
 import {
   CliAgentSchema,
-  ModelAvailabilityFieldsSchema,
+  ModelOptionDataSchema,
 } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
@@ -126,24 +126,16 @@ const UpdateSettingsSnapshotMessageSchema = Schema.Union([
 
 // ==================== Model selection data schema ====================
 
-const { availability, usageRoute, routeLabel } =
-  ModelAvailabilityFieldsSchema.fields;
-
+/** A Models tab row: the model's picker row as `modelOptionsFrom` resolved
+ *  it, carried whole so the tab renders it as every picker does, and what
+ *  the tab adds to it. */
 const ModelSelectionItemSchema = Schema.Struct({
-  name: Schema.String,
-  label: Schema.String,
+  ...ModelOptionDataSchema.fields,
   enabled: Schema.Boolean,
   /** The one enabled model, which cannot be switched off. */
   locked: Schema.Boolean,
-  contextWindow: Schema.optional(Schema.String),
-  cost: Schema.optional(Schema.String),
   /** Whether this model's API pricing earns the premium warning (price-based). */
   isExpensive: Schema.Boolean,
-  // Resolved once by modelOptionsFrom and carried verbatim so the
-  // Models tab renders availability without re-deriving it at render time.
-  availability,
-  usageRoute,
-  routeLabel,
 });
 export type ModelSelectionItem = typeof ModelSelectionItemSchema.Type;
 
@@ -164,7 +156,7 @@ const ModelSelectionPageSchema = Schema.Struct({
    *  model itself when it is not one of them (TeXRA's default helper runs
    *  whether or not it is enabled). */
   helperChoices: Schema.Array(
-    Schema.Struct({ name: Schema.String, label: Schema.String }),
+    Schema.Struct({ value: Schema.String, label: Schema.String }),
   ),
   helperModel: Schema.String,
 });

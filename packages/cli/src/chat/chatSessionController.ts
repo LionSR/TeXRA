@@ -38,6 +38,8 @@ import {
   type RunId,
   acceptsFollowUp,
   toErrorMessage,
+  isHeld,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import {
@@ -276,8 +278,8 @@ export function createChatSessionController(
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
       if (rootRunId.get() !== runId) return Effect.void;
-      if (runViewOf(listing.get(), runId)?.outcome === RUN_OUTCOME.CANCELLED)
-        return Effect.void;
+      const run = runViewOf(listing.get(), runId);
+      if (run && outcomeOf(run) === RUN_OUTCOME.CANCELLED) return Effect.void;
       session.rootFailed(runId);
       return showFailure(error);
     });
@@ -322,7 +324,10 @@ export function createChatSessionController(
   /** Done once the chat's view shows `runId` held here. */
   const shownHeld = (runId: RunId): Effect.Effect<void> =>
     Effect.callback<void>((resume) => {
-      const shown = () => runViewOf(listing.get(), runId)?.holder === 'here';
+      const shown = () => {
+        const run = runViewOf(listing.get(), runId);
+        return run !== undefined && isHeld(run);
+      };
       if (shown()) return resume(Effect.void);
       const unsubscribe = subscribeToSignalChanges([listing], () => {
         if (shown()) resume(Effect.void);
@@ -505,7 +510,7 @@ export function createChatSessionController(
               return (
                 stored !== undefined &&
                 acceptsFollowUp(stored) &&
-                stored.holder === 'none' &&
+                !isHeld(stored) &&
                 stored.queuedFollowUps.length === 0
               );
             },
@@ -564,7 +569,7 @@ export function createChatSessionController(
   const stopRoot = (runId: RunId | null) => {
     const { listing, historyId } = runSession.view.current();
     const run = runViewOf(listing, runId);
-    if (!historyId || run?.holder !== 'here') return Effect.void;
+    if (!historyId || !run || !isHeld(run)) return Effect.void;
     return request({
       kind: 'run.stop',
       runId: run.id,
@@ -636,8 +641,8 @@ export function createChatSessionController(
     holdUntil: 'turn' | undefined,
   ) {
     if (!recipient || !historyId) return returned(SELECTED_TASK_GONE);
-    const { id: target, createdAt, holder } = recipient;
-    const wasHeld = holder === 'here';
+    const { id: target, createdAt } = recipient;
+    const wasHeld = isHeld(recipient);
     // The request and its presentation are one uninterruptible step: a
     // request that committed is always followed by its notice.
     return yield* Effect.uninterruptible(
@@ -774,8 +779,8 @@ export function createChatSessionController(
       const root = runViewOf(snapshot.listing, rootRunId.get());
       if (
         root !== undefined &&
-        (root.holder === 'here' ||
-          ((root.outcome === RUN_OUTCOME.CANCELLED ||
+        (isHeld(root) ||
+          ((outcomeOf(root) === RUN_OUTCOME.CANCELLED ||
             runCodingAgent(root.identity)) &&
             acceptsFollowUp(root)))
       )

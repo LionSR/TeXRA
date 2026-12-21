@@ -95,9 +95,8 @@ const DESCRIPTION_DEADLINE = '20 seconds';
  * interrupts it.
  *
  * Only a root run of a session that labels its runs ({@link LabelsRootRuns})
- * qualifies. A resumed run (`resumed`) is described only while it has no
- * `run.description` row, as when its process died before the helper
- * answered, so no run is described twice.
+ * qualifies, and only while it has no title: a launcher's own, or the
+ * one an earlier activation's helper wrote, so no run is described twice.
  * Uses the configured helper model, else the run's own, for a one-shot,
  * non-streaming call.
  * On success, commits the run's `run.description` row, which the session view
@@ -113,7 +112,6 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
   function* (
     runId: RunId,
     config: AgentConfig,
-    resumed: boolean,
   ): Effect.fn.Return<
     void,
     never,
@@ -130,11 +128,9 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
     yield* Effect.gen(function* () {
-      if (resumed) {
-        // A run already described, or one gone, keeps what it has.
-        const facts = yield* log.facts(runId);
-        if (facts === null || facts.title !== null) return;
-      }
+      // A run already described, or one gone, keeps what it has.
+      const facts = yield* log.facts(runId);
+      if (facts === null || facts.title !== null) return;
       const answered = yield* helperCall(
         roots,
         {
@@ -194,12 +190,12 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
  * ended, and could recreate a run another host deleted.
  */
 export const withSessionDescription =
-  (runId: RunId, config: AgentConfig, resumed: boolean) =>
+  (runId: RunId, config: AgentConfig) =>
   <A extends { readonly outcome: RunOutcome }, E, R>(
     flow: Effect.Effect<A, E, R>,
   ) =>
     Effect.acquireUseRelease(
-      Effect.forkChild(generateSessionDescription(runId, config, resumed)),
+      Effect.forkChild(generateSessionDescription(runId, config)),
       () => flow,
       (description, exit) =>
         (Exit.isSuccess(exit)

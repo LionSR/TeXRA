@@ -125,6 +125,11 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
   ].join('; ');
   return [
     `${name} (${enabled}, ${trust}): ${carries}`,
+    ...(plugin.code.length === 0
+      ? []
+      : [
+          `  cannot be enabled: it ships ${plugin.code.join(', ')}, which this build does not run`,
+        ]),
     ...nativeState(plugin, table),
   ].join('\n');
 };

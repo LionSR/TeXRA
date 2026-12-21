@@ -11,7 +11,7 @@ import {
   Exit,
   FileSystem,
   Path,
-  Queue,
+  PubSub,
   Scope,
   Stream,
 } from 'effect';
@@ -119,26 +119,13 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         post,
         onError: host.reportTerminalError,
       });
-      // A reconnect starts a new subscription. Tell it the current focus,
-      // never a focus the project had before the connection was lost.
       const now = () =>
         projects.state.active === project && host.window.isFocused();
-      let target: Queue.Enqueue<void> | undefined;
+      // Each focus the window gains while this project is shown.
+      const gained = yield* PubSub.unbounded<void>();
       const focus = () => {
-        if (target) Queue.offerUnsafe(target, undefined);
+        PubSub.publishUnsafe(gained, undefined);
       };
-      const gained = Stream.callback<void>((queue) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            target = queue;
-            if (now()) focus();
-          }),
-          () =>
-            Effect.sync(() => {
-              if (target === queue) target = undefined;
-            }),
-        ),
-      );
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
@@ -149,7 +136,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         workspaceRootsChanged: Stream.never,
         filesChanged: Stream.never,
         toolEdits: host.toolEditPreviewIn(project.roots),
-        focus: { now, gained },
+        focus: { now, gained: Stream.fromPubSub(gained) },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
           // Bot callbacks outlive an individual settings view; worker replies
