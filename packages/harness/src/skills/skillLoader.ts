@@ -73,14 +73,13 @@ export type SkillIssueSeverity = 'error' | 'warning';
  */
 export type SkillIssueCode = 'source_error' | 'read_error';
 
-/** A problem skill discovery found: its message, and the skill or path
- *  it concerns when it names one. */
+/** A problem skill discovery found: its message, and the path it concerns
+ *  when it names one. */
 export interface SkillLoadIssue {
   severity: SkillIssueSeverity;
   code?: SkillIssueCode;
   message: string;
   path?: string;
-  name?: string;
 }
 
 interface LoadedSkill {
@@ -91,7 +90,7 @@ interface LoadedSkill {
 export function issue(
   severity: SkillIssueSeverity,
   message: string,
-  options: { path?: string; name?: string; code?: SkillIssueCode } = {},
+  options: { path?: string; code?: SkillIssueCode } = {},
 ): SkillLoadIssue {
   return { severity, message, ...options };
 }
@@ -112,7 +111,7 @@ function normalizeSkillName(
         issue(
           'warning',
           `Skill name "${name}" does not match directory "${directoryName}"`,
-          { path: skillPath, name },
+          { path: skillPath },
         ),
       );
     }
@@ -147,7 +146,6 @@ function normalizeSkillName(
 function normalizeSkillDescription(
   rawDescription: unknown,
   skillPath: string,
-  name: string,
 ): { description?: string; errors: SkillLoadIssue[] } {
   const errors: SkillLoadIssue[] = [];
   const description =
@@ -157,10 +155,7 @@ function normalizeSkillDescription(
 
   if (!description) {
     errors.push(
-      issue('error', 'Skill description is required', {
-        path: skillPath,
-        name,
-      }),
+      issue('error', 'Skill description is required', { path: skillPath }),
     );
     return { errors };
   }
@@ -170,7 +165,7 @@ function normalizeSkillDescription(
       issue(
         'warning',
         `Skill description exceeds ${SKILL_DESCRIPTION_MAX_LENGTH} characters and was truncated`,
-        { path: skillPath, name },
+        { path: skillPath },
       ),
     );
     return {
@@ -207,12 +202,7 @@ export function loadCommandFile(
       if (!nameResult.name) return { errors: nameResult.errors };
       if (!body)
         return {
-          errors: [
-            issue('error', 'Command file is empty', {
-              path: file,
-              name: nameResult.name,
-            }),
-          ],
+          errors: [issue('error', 'Command file is empty', { path: file })],
         };
       const firstLine = body
         .split('\n')
@@ -221,7 +211,6 @@ export function loadCommandFile(
       const descriptionResult = normalizeSkillDescription(
         frontmatter.description ?? firstLine,
         file,
-        nameResult.name,
       );
       const errors = [...nameResult.errors, ...descriptionResult.errors];
       if (parsed !== undefined && Result.isFailure(parsed))
@@ -229,7 +218,7 @@ export function loadCommandFile(
           issue(
             'warning',
             `Ignoring the command's frontmatter: ${parsed.failure.message}`,
-            { path: file, name: nameResult.name },
+            { path: file },
           ),
         );
       if (!descriptionResult.description) return { errors };
@@ -293,7 +282,6 @@ export function loadSkillDirectory(
       const descriptionResult = normalizeSkillDescription(
         frontmatter.description,
         skillPath,
-        nameResult.name,
       );
       errors.push(...descriptionResult.errors);
       if (!descriptionResult.description) {
