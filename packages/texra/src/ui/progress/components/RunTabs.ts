@@ -103,9 +103,19 @@ class RunSections extends TexraElement {
         <slot name=${section} @slotchange=${this.countRows}></slot>
       `;
     });
-    // Without headings, tasks that need attention come first.
-    return html`${sections}<slot name="attention"></slot><slot></slot>`;
+    // Without headings, tasks that need attention come first, then the ones
+    // at work, so neither sinks below finished tasks in a long list.
+    return html`${sections}<slot name="attention"></slot
+      ><slot name="active"></slot><slot></slot>`;
   }
+}
+
+/** Where a list without headings puts a task; a finished one has no slot. */
+function unsectionedSlot(run: RunView): 'attention' | 'active' | undefined {
+  if (needsUser(run)) return 'attention';
+  return runSection(run) === 'running' || run.rollup.running > 0
+    ? 'active'
+    : undefined;
 }
 
 @customElement('run-tabs')
@@ -126,7 +136,7 @@ export class RunTabs extends TexraElement {
   /** Streams that need the user or are still running; `recent` is left
    *  out. */
   @property({ type: Boolean }) activeOnly = false;
-  /** Group headings (Running, Waiting for input, Interrupted, Recent). */
+  /** Group headings (Waiting for input, Running, Interrupted, Recent). */
   @property({ type: Boolean }) sections = false;
   /** The desktop project list shows conversations and offers Delete. */
   @property({ type: Boolean }) projectRail = false;
@@ -254,7 +264,7 @@ export class RunTabs extends TexraElement {
       (run) => run.id,
       (run) =>
         html`<div
-          slot=${this.sections ? runSection(run) : needsUser(run) ? 'attention' : nothing}
+          slot=${this.sections ? runSection(run) : (unsectionedSlot(run) ?? nothing)}
           class=${run.id === shown?.id ? 'run-node holds-shown' : 'run-node'}
         >
           ${this.renderNode(run)}

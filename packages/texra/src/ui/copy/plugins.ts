@@ -32,8 +32,6 @@ export function toolDependencyStatusLabel(
 
 /** The page's own copy. */
 export const PLUGINS_PAGE = Object.freeze({
-  description:
-    "Tools and agents from TeXRA's built-in plugins, installed Claude Code and Codex plugins, and your MCP servers.",
   add: 'Add plugin',
   recheck: 'Re-check',
   openMcpConfig: 'Open mcp.json',

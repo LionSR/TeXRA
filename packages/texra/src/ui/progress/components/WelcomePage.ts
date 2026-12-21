@@ -27,7 +27,6 @@ import {
   ONBOARDING_CHOICE_API_KEY,
   ONBOARDING_CHOICE_SKIP_LABEL,
   ONBOARDING_SETUP_HANDOFF,
-  ONBOARDING_WAYS,
   TEXRA_TAGLINE,
   WELCOME_TITLE,
 } from '@ui/copy/onboarding';
@@ -51,12 +50,12 @@ import {
 /**
  * The first-run page, shown in place of the New-task state until the
  * onboarding funnel is done: the model providers a run can use now, the ways
- * to connect one, the ways to get a project in (the folders other agents'
- * history names, a starter for a folder with no LaTeX files), and the step
- * that ends the funnel. The host owns every fact on it
- * (`HostSnapshot.onboarding`, `.setup`, `.foundProjects`,
- * `.banners.gettingStarted`); the page holds only which found folders are
- * checked and which lists are open.
+ * to connect one, the coding-agent CLIs found here, the ways to get a project
+ * in (the folders other agents' history names, a starter for a folder with no
+ * LaTeX files), and the step that ends the funnel. The host owns every fact
+ * on it (`HostSnapshot.onboarding`, `.setup`, `.cliAgents`, `.foundProjects`,
+ * `.banners.gettingStarted`); the page holds only whether the ways to connect
+ * a model are open.
  */
 @customElement('welcome-page')
 export class WelcomePage extends TexraElement {
@@ -74,13 +73,13 @@ export class WelcomePage extends TexraElement {
         box-sizing: border-box;
         max-width: 720px;
         margin-inline: auto;
-        padding: var(--wa-space-xl) var(--wa-space-l);
+        padding: var(--wa-space-l);
       }
 
       .mark {
         display: block;
         width: fit-content;
-        margin-bottom: var(--wa-space-m);
+        margin-bottom: var(--wa-space-s);
       }
 
       .mark svg {
@@ -99,7 +98,7 @@ export class WelcomePage extends TexraElement {
       }
 
       .bands {
-        margin-top: var(--wa-space-xl);
+        margin-top: var(--wa-space-l);
       }
 
       .ready {
@@ -116,7 +115,7 @@ export class WelcomePage extends TexraElement {
         justify-content: space-between;
         flex-wrap: wrap;
         gap: var(--wa-space-s);
-        margin-top: var(--wa-space-l);
+        margin-top: var(--wa-space-m);
       }
 
       .footer-end {
@@ -149,7 +148,7 @@ export class WelcomePage extends TexraElement {
     readonly id: string;
     readonly icon: IconName;
     readonly name: string;
-    readonly detail: string;
+    readonly detail?: string;
     readonly action: string;
     readonly primary: boolean;
     readonly onClick: () => void;
@@ -161,7 +160,7 @@ export class WelcomePage extends TexraElement {
       end: renderLabeledActionButton({
         id: way.id,
         text: way.action,
-        label: `${way.name}. ${way.detail}`,
+        label: [way.name, way.detail].filter(Boolean).join('. '),
         kind: way.primary ? 'primary' : 'secondary',
         onClick: way.onClick,
       }),
@@ -231,7 +230,6 @@ export class WelcomePage extends TexraElement {
               id: 'onboardingCodingPlans',
               icon: 'gem',
               name: plans.map((plan) => plan.displayName).join(' or '),
-              detail: 'Connect a coding plan with its API key',
               action: 'Set up',
               primary: false,
               onClick: () =>
@@ -264,14 +262,40 @@ export class WelcomePage extends TexraElement {
       ? renderRow({
           lead: waIcon(makerIcon(model.provider) ?? 'cube'),
           name: model.label,
-          detail: access,
-          end: renderToneLine('success', 'Ready', 'ready'),
+          end: renderToneLine('success', access, 'ready'),
         })
       : renderRow({
           lead: waIcon(statusGlyph({ tone: 'warning' })),
           name: model.label,
           end: html`<span class="caption">${access}</span>`,
         });
+  }
+
+  /** The coding-agent CLIs found on this machine, when any was. A task can
+   *  run on one once its plugin is on, which Settings owns. */
+  private renderCliAgents(): TemplateResult | typeof nothing {
+    const { cliAgents } = this.host;
+    if (cliAgents.length === 0) return nothing;
+    return renderBand({
+      id: 'welcome-cli-agents',
+      name: 'Detected CLIs',
+      rows: cliAgents.map((agent) =>
+        renderRow({
+          lead: waIcon('terminal'),
+          name: agent.name,
+          end: agent.enabled
+            ? renderToneLine('success', 'On', 'ready')
+            : renderLabeledActionButton({
+                id: `welcome-cli-${agent.id}`,
+                text: 'Turn on',
+                label: `Turn on ${agent.name} in Settings`,
+                kind: 'secondary',
+                onClick: () =>
+                  this.send({ kind: 'openSettings', target: 'plugins' }),
+              }),
+        }),
+      ),
+    });
   }
 
   /** The band of ways to get a project in: the folders other agents'
@@ -289,8 +313,6 @@ export class WelcomePage extends TexraElement {
           : renderRow({
               lead: waIcon(ACTION_ICON.search),
               name: 'Find my projects',
-              detail:
-                'Choose folders from your local agent history in Settings.',
               end: renderLabeledActionButton({
                 id: 'welcomeProjectSettings',
                 text: 'Open project settings',
@@ -314,7 +336,6 @@ export class WelcomePage extends TexraElement {
     if (this.host.onboarding === 'needs-credential') {
       return html`<div class="footer">
         <div class="footer-end">
-          <span class="caption">${ONBOARDING_WAYS}</span>
           ${renderLabeledActionButton({
             id: 'onboardingSkipButton',
             text: ONBOARDING_CHOICE_SKIP_LABEL,
@@ -335,14 +356,8 @@ export class WelcomePage extends TexraElement {
         ${renderLabeledActionButton({
           id: 'onboardingRunSetupButton',
           icon: 'rocket',
-          text:
-            this.host.foundProjects === null
-              ? commandCatalogById['texra.runSetupAssistant'].title
-              : 'Set up with Bot',
-          tooltip:
-            this.host.foundProjects === null
-              ? ONBOARDING_SETUP_HANDOFF
-              : 'Check model access and dependencies, then choose a first task.',
+          text: commandCatalogById['texra.runSetupAssistant'].title,
+          tooltip: ONBOARDING_SETUP_HANDOFF,
           kind: 'primary',
           onClick: () => this.onboarding('runSetup'),
         })}
@@ -356,7 +371,10 @@ export class WelcomePage extends TexraElement {
         <span class="mark">${unsafeSVG(TEXRA_MARK_SVG)}</span>
         <h1 id="welcome-title">${WELCOME_TITLE}</h1>
         <p class="tagline">${TEXRA_TAGLINE}</p>
-        <div class="bands">${this.renderModels()} ${this.renderProjects()}</div>
+        <div class="bands">
+          ${this.renderModels()} ${this.renderCliAgents()}
+          ${this.renderProjects()}
+        </div>
         ${this.renderFooter()}
       </section>
     </div>`;

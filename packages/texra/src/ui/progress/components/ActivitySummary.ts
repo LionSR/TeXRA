@@ -46,7 +46,8 @@ import './PlanView';
 
 /** A resource's icon says its type. */
 function resourceIcon({ kind, name }: ActivityResource): IconName {
-  if (kind === 'search' || kind === 'page') return 'globe';
+  if (kind === 'search') return 'magnifying-glass';
+  if (kind === 'page') return 'globe';
   const extension = getBasename(name).slice(getFileStem(name).length + 1);
   switch (extension.toLowerCase()) {
     case 'pdf':
@@ -85,10 +86,10 @@ export class ActivitySummary extends TexraSignalElement {
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: var(--wa-space-xs) var(--wa-space-xs) var(--wa-space-m);
+        padding: var(--wa-space-xs);
       }
       .sections > * + * {
-        margin-block-start: var(--wa-space-m);
+        margin-block-start: var(--wa-space-s);
       }
       .summary-row {
         text-decoration: none;

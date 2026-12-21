@@ -76,10 +76,13 @@ export class BackgroundTasksPanel extends TexraElement {
     css`
       :host {
         display: block;
+        --row-inset: var(--wa-space-xs);
       }
 
       :host(:not([side])) {
         margin-block-start: var(--wa-space-xs);
+        /* The card's body is inset already; rows line up with its heading. */
+        --row-inset: var(--wa-space-2xs);
       }
 
       .dispatch-summary {
@@ -112,7 +115,7 @@ export class BackgroundTasksPanel extends TexraElement {
       .task-row {
         ${buttonResetDeclarations}
         padding-inline-start: calc(
-          var(--wa-space-xs) + var(--tree-depth, 0) * var(--wa-space-m)
+          var(--row-inset) + var(--tree-depth, 0) * var(--wa-space-m)
         );
         text-align: start;
       }
@@ -123,7 +126,7 @@ export class BackgroundTasksPanel extends TexraElement {
         width: 100%;
         min-height: 1.75rem;
         padding-block: var(--wa-space-3xs);
-        padding-inline-end: var(--wa-space-xs);
+        padding-inline-end: var(--row-inset);
         border-radius: var(--border-radius);
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);

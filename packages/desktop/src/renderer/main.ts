@@ -44,7 +44,6 @@ import {
 } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { waSpinner } from '@ui/wa/spinner';
-import { TEXRA_TAGLINE } from '@ui/copy/onboarding';
 import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
 import { formatDesktopAccelerator } from '../shared/accelerators';
@@ -389,18 +388,6 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
           ${waIcon(desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER))}
         </div>
         <h1 class="page-title">What would you like to do?</h1>
-        <p>${TEXRA_TAGLINE}</p>
-        <ul class="desktop-empty-workspace-capabilities">
-          <li>
-            Derive results, check proofs, search literature, and edit LaTeX or
-            code.
-          </li>
-          <li>
-            It works on its own: runs commands, edits files, and shows what it
-            changed.
-          </li>
-          <li>Bring your own model keys or subscriptions.</li>
-        </ul>
         <p>
           Chat with ${BOT_NAME} here, or open a project to work with its files.
         </p>
@@ -600,6 +587,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                     onNewTask: returnToLauncher,
                     onBot: openBot,
                     onBotHistory: () => palette.showBotHistory(),
+                    onNextRequest: () => projectRail.showNextRequest(projects),
                     onOpenCommands: () => palette.open(),
                     onOpenFolder: () =>
                       postToMain({

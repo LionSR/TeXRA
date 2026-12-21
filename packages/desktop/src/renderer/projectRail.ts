@@ -1,6 +1,6 @@
 // What the project rail does across every open project: a row's `+` and `⋯`
-// actions, the Files toggle, and reopening a collapsed rail when a request
-// lands off screen.
+// actions, the Files toggle, showing the next waiting task, and reopening a
+// collapsed rail when a request lands off screen.
 
 import { postToMain } from './messageRoutes';
 import { shownRun } from '@texra/shared/session/surface';
@@ -53,6 +53,27 @@ export function createProjectRail(deps: {
           sessions.act(key, { kind: 'selectNew' });
           return;
       }
+    },
+
+    /** Show the next run with a pending request, in any open project: the
+     *  one after the run on screen, so repeated use visits each in turn. */
+    showNextRequest(projects: readonly RailProject[]): void {
+      const waiting = projects.flatMap(({ display, view }) =>
+        [...new Set(view.requests.map(({ runId }) => runId))].map((runId) => ({
+          key: display.key,
+          runId,
+        })),
+      );
+      const { active } = deps.shell();
+      const shownProject = projects.find(
+        ({ display }) => display.key === active,
+      );
+      const selected = shownProject && shownRun(shownProject.surface);
+      const shownAt = waiting.findIndex(
+        ({ key, runId }) => key === active && runId === selected,
+      );
+      const next = waiting[(shownAt + 1) % waiting.length];
+      if (next) sessions.act(next.key, { kind: 'select', runId: next.runId });
     },
 
     /**

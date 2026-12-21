@@ -269,11 +269,16 @@ export class ProgressApp extends LitElement {
   ): TemplateResult | typeof nothing {
     const embedded = this.placement === 'embedded';
     const origin = run && this.origins?.get(run.id);
+    // The list marks which task waits; while it is closed, its button says so.
+    const shownId = run?.id;
+    const elsewhere =
+      !surface.drawerOpen &&
+      view.requests.some(({ runId }) => runId !== shownId);
     const sessions = renderIconActionButtonParts({
       id: 'shell-sessions',
       icon: ACTION_ICON.tasks,
-      label: 'Tasks',
-      className: 'sessions-button',
+      label: elsewhere ? 'Tasks (waiting for input)' : 'Tasks',
+      className: `sessions-button ${elsewhere ? 'has-request' : ''}`,
       slot: 'start',
       pressed: surface.drawerOpen,
       onClick: this.toggleDrawer,

@@ -102,9 +102,7 @@ export class SlackTab extends TexraSignalElement {
               : connection
                 ? renderSettingsRow({
                     label: `Connected to ${connection.name}`,
-                    help: personal
-                      ? `Signed in as @${personal}.`
-                      : 'Messaging is connected.',
+                    help: personal ? `Signed in as @${personal}.` : undefined,
                     control: renderLabeledActionButton({
                       text: 'Disconnect',
                       kind: 'secondary',
@@ -117,7 +115,7 @@ export class SlackTab extends TexraSignalElement {
                   })
                 : renderSettingsRow({
                     label: 'Connect your workspace',
-                    help: 'Choose a Slack account in your browser. Each account can connect to one computer at a time.',
+                    help: 'Each account connects to one computer at a time.',
                     control: connect,
                   })
           }
@@ -126,7 +124,7 @@ export class SlackTab extends TexraSignalElement {
           ${renderSettingsSectionHeading({
             title: '@texra in Slack',
             description:
-              'DM @texra to continue your main conversation with Bot. In a channel, mention @texra once, then reply in the same thread.',
+              'DM @texra to continue your main conversation with Bot. In a channel, mention it once and reply in the thread.',
           })}
           ${renderSettingsSectionHeading({
             title: 'Personal Slack access',
@@ -137,7 +135,7 @@ export class SlackTab extends TexraSignalElement {
           ${renderSettingsSectionHeading({
             title: 'Delivery',
             description:
-              'Keep TeXRA Desktop running. TeXRA Cloud holds incoming messages until delivery or for 24 hours, whichever comes first. Work runs on this computer.',
+              'Work runs on this computer, so keep TeXRA Desktop running. TeXRA Cloud holds undelivered messages for 24 hours.',
           })}
         </div>
       </div>

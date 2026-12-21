@@ -23,7 +23,10 @@ import {
   PROBED_LATEX_TOOLS,
   type ProbedLatexTool,
 } from '@texra/shared/constants/latexToolchain';
-import { ModelAvailabilityFieldsSchema } from '@texra/shared/pickerOptions';
+import {
+  CliAgentSchema,
+  ModelAvailabilityFieldsSchema,
+} from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
 import {
@@ -264,24 +267,6 @@ const SubscriptionAuthPageSchema = Schema.Record(
 
 /** Each coding plan's usage; each entry's `plan` names its plan. */
 const SubscriptionUsagePageSchema = Schema.Array(PlanUsageSchema);
-
-/**
- * One coding-agent CLI found on this machine: a plugin that runs an external
- * agent a new task can start, whose availability probe found its CLI.
- */
-const CliAgentSchema = Schema.Struct({
-  /** The plugin's id, e.g. `claude-code`. */
-  id: Schema.String,
-  /** The plugin's name, as the Plugins page lists it. */
-  name: Schema.String,
-  /** Where the probe found the CLI and, when the plugin reports it, where
-   *  its sign-in comes from. */
-  detail: Schema.String,
-  /** Whether the plugin is switched on; a task cannot run on its agent
-   *  while it is off. */
-  enabled: Schema.Boolean,
-});
-export type CliAgent = typeof CliAgentSchema.Type;
 
 /** Outbound: the coding-agent CLIs found on this machine. */
 const CliAgentsPageSchema = Schema.Array(CliAgentSchema);

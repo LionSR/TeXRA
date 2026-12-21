@@ -54,7 +54,6 @@ import type {
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface ProjectBinding {
-  readonly runSetup: Effect.Effect<void, never, ProcessServices>;
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
@@ -80,7 +79,6 @@ export interface ProjectBindings {
 }
 
 interface ProjectBindingsOptions {
-  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   readonly host: DesktopWindowHost;
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
@@ -173,7 +171,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           project,
           projects,
           settings: options.settings,
-          runSetup: options.runSetup,
         }),
       });
       const { bridge, snapshot } = gui;
@@ -201,7 +198,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         bridge,
         port,
         terminals,
-        runSetup: gui.runSetup,
         focus,
       };
     });

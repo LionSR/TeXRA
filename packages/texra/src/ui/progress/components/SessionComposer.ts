@@ -200,6 +200,10 @@ export class SessionComposer extends TexraElement {
         align-items: center;
         gap: var(--wa-space-2xs);
         min-width: 0;
+        /* The first chip's label, not its fill, starts under the text. */
+        margin-inline-start: calc(
+          -1 * (var(--wa-space-xs) + var(--border-thin))
+        );
         /* Wrap the tools only when the model name would be unreadable. */
         flex: 1 1 9em;
       }

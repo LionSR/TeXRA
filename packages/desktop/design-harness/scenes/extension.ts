@@ -66,6 +66,16 @@ const NO_GRANTS: ApprovalGrants = Object.freeze({
 function host(): HostSnapshot {
   return {
     ...emptyHostSnapshot(PROJECT),
+    // The file tools' icons, as their plugin names them.
+    tools: {
+      icons: {
+        bash: 'terminal',
+        read_file: 'file',
+        edit_file: 'pencil',
+        grep: 'magnifying-glass',
+      },
+      terminalOutput: [],
+    },
     modelOptions: [
       {
         value: 'gemini-3.8-flash',
@@ -207,6 +217,17 @@ const SETUP_MODELS: HostSnapshot['setup']['models'] = [
   { provider: 'anthropic', label: 'Anthropic', availability: 'provider-key' },
 ];
 
+const CLI_AGENTS: HostSnapshot['cliAgents'] = [
+  { id: 'codex', name: 'OpenAI Codex CLI', detail: '', enabled: true },
+  { id: 'claude-code', name: 'Claude Code CLI', detail: '', enabled: false },
+  {
+    id: 'antigravity',
+    name: 'Google Antigravity CLI',
+    detail: '',
+    enabled: false,
+  },
+];
+
 function firstRunHost(
   onboarding: HostSnapshot['onboarding'],
   missingTools: MissingTool[] = [GHOSTSCRIPT],
@@ -215,6 +236,7 @@ function firstRunHost(
   return {
     ...base,
     onboarding,
+    cliAgents: CLI_AGENTS,
     setup:
       onboarding === 'needs-credential'
         ? { models: [], ready: false }

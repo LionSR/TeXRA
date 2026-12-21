@@ -64,8 +64,8 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
 const RUN_SECTIONS = Object.freeze({
-  running: RUN_STATUS.running,
   waiting: RUN_STATUS.waitingOnUser,
+  running: RUN_STATUS.running,
   interrupted: RUN_STATUS.interrupted,
   recent: Object.freeze({ word: 'Recent', tone: 'neutral' }),
 });
@@ -75,7 +75,8 @@ type RunSection = keyof typeof RUN_SECTIONS;
 /** The section a run list puts `run` in. */
 export function runSection(run: RunView): RunSection {
   if (isInterrupted(run)) return 'interrupted';
-  if (run.approval === 'own') return 'waiting';
+  // A request below the task waits on the person as its own does.
+  if (run.approval !== 'none') return 'waiting';
   return run.holder === 'here' && run.position !== 'ready'
     ? 'running'
     : 'recent';
