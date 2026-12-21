@@ -27,26 +27,6 @@ belonged to another sweep that evening.
    full path lets `config edit` pass `'reject'` and deletes the function.
 ### Runs, child runs and programs
 
-10. **A run offered `program` without `script` is told the programs by two
-    app plugins, and by nothing else.** The `theory` and `lean4` plugins
-    carry the same `prompt` rule, listing their own programs when `program`
-    is offered and `script` is not
-    (`packages/texra/src/tools/registry.ts`,
-    `packages/texra/src/tools/lean/plugin.ts`). The script tool lists every
-    program from its `describe`
-    (`packages/harness/src/tools/codemode/ScriptTool.ts`); the program tool
-    has none
-    (`packages/harness/src/agent/runtime/delegation/ProgramTool.ts`), so an
-    installed plugin's programs and the agent's own (`own:<name>`) are
-    named to such a run by nobody. Proposed: the program tool renders the
-    programs its step can start from its own `describe`, the script tool's
-    description stops listing them, and both plugins' `prompt` sections go.
-    `describedAtFreeze`
-    (`packages/harness/src/agent/runtime/loop/step.ts`) already leaves out
-    the script tool by name, so a `describe` on the program tool no longer
-    drops `program()` from the script's declared globals. It changes two
-    tools' descriptions and drops two prompt sections: a model-facing
-    change.
 11. **A background child's receipt says a person approved it when nobody
     was asked.** The receipt reads `Approval: user-approved` whenever the
     decision's `childApproval` is `inherit`
