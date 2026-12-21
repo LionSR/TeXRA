@@ -120,7 +120,7 @@ The `lean_loogle` tool queries [Loogle](https://loogle.lean-lang.org/) to search
 The diagnostics for this file look stale. Restart the Lean server for it.
 ```
 
-The `lean_file` tool restarts the language server's state for one file: it closes the file and opens it again, so Lean re-elaborates it and re-reads its imports. Use it when results look out of date.
+The `lean_file` tool restarts the language server's state for one file: it closes the file and opens it again, so Lean re-elaborates it and re-reads its imports. Edits to the file itself are picked up without it; use it when a file it imports has changed.
 
 ### <wa-icon library="texra" name="tools"></wa-icon> Manage the project
 
@@ -150,7 +150,7 @@ In VS Code, the setup assistant can run the Lean 4 extension's installers (insta
 
 **Lean shows "Needs setup" in VS Code even with the Lean 4 extension installed**: TeXRA's tools do not use the VS Code Lean 4 extension. Make sure `lake --version` works in a fresh login shell. The TeXRA service reads its `PATH` from your login shell when it starts, so after installing elan run `texra service restart` (see [the CLI guide](./texra-cli.md)) and reload the VS Code window.
 
-**Diagnostics look stale**: ask the agent to run `lean_file` on the file, or `lean_project` with `restart_server`. A missing Mathlib cache can also cause long stalls; run `fetch_cache`.
+**Diagnostics look stale**: if a file it imports changed, ask the agent to run `lean_file` on it, or `lean_project` with `restart_server`. A missing Mathlib cache can also cause long stalls; run `fetch_cache`.
 
 ## Next steps
 
