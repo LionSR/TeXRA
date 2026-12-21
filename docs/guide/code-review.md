@@ -158,9 +158,9 @@ The built-in defaults:
 | GLM       | `glm51`        |
 
 ::: warning Defaults the current CLI does not accept
-Of these short names the current CLI knows only `qwenplus`; it reports the others
-as `Model not found`. With any key but DashScope's, the
-review fails until the action's defaults are updated. Set `TEXRA_REVIEW_MODEL` to a current model such as `deepseek/deepseek-v4-pro`,
+The current CLI knows none of these short names and reports `Model not found`,
+so a review fails until the action's defaults are updated. Set
+`TEXRA_REVIEW_MODEL` to a current model such as `deepseek/deepseek-v4-pro`,
 or set `TEXRA_REVIEW_MODEL_DEFAULTS` to a map such as
 `{"xai":"xai/grok-4.7"}`, and pass the variable in the workflow file as
 described below. `texra models list --all` prints every model id and whether it

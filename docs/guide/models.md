@@ -34,7 +34,7 @@ Thinking and non-thinking variants of a model share a single entry. Outside pers
 | `anthropic/claude-haiku-5-5`  | Fast; `@none` for fastest responses              | $    | Fast   |
 
 Fable 5.2, Fable 5.1, Opus 5.6, Sonnet 5.6, Opus 5.5, and Sonnet 5.5 include the full 1M context window at standard pricing, with no opt-in or
-beta header required. Haiku 5.5 (`anthropic/claude-haiku-5-5`) also has a 1M context window, billed at $0.10 / $0.50 per 1M tokens up to 100K input tokens ($0.50 / $2.50 above 100K), with adaptive thinking on by default and `@none` to turn thinking off. Haiku 4.5, Opus 4.5, and Sonnet 4.5 use a 200K context window.
+beta header required. Haiku 5.5 (`anthropic/claude-haiku-5-5`) also has a 1M context window, billed at $0.10 / $0.50 per 1M tokens up to 100K input tokens ($0.50 / $2.50 above 100K), with adaptive thinking on by default and `@none` to turn thinking off.
 
 Claude Fable 5.2 (`anthropic/claude-fable-5-2`, $8 / $40 per 1M tokens) and Fable 5.1 (`anthropic/claude-fable-5-1`, $10 / $50) are Anthropic's most capable models. Thinking is always on (adaptive, with summarized reasoning), so they do not accept `@none`. Both support the full reasoning-effort range up to `@xhigh` and `@max`, and are eligible for context compaction in tool-use mode.
 
@@ -217,7 +217,7 @@ TeXRA shows the quota and reset times reported by ChatGPT replies. When no reply
 
 Under **Models → Subscriptions → Coding plans**, enter a Kimi Code or GLM key. When you have a Kimi Code key, TeXRA prefers it for models also available through Moonshot. Turn off **Use Kimi Code** to prefer Moonshot. For GLM, select your region and enable plan tracking only if the key is covered by a subscription. See [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 
-Under **Models → Models**, each provider’s list starts with the most recently released models. Models without a known release date appear last. Deprecated models have a separate list.
+Under **Models → Models**, each provider’s list starts with the most recently released models. Models without a known release date appear last.
 
 For ChatGPT subscriptions TeXRA uses each model's default input window. Adjust **Agents → Advanced → Compaction threshold** to control when TeXRA summarizes earlier messages. The default is 75% of the context limit. If your configuration sets `texra.chatgptCodex.contextWindowK`, that value still overrides the input window in thousands of tokens. Remove the entry to use the model default. The provider enforces the actual limit for your account.
 
