@@ -1703,7 +1703,8 @@ type RunDisplayCategory = 'task' | RunIdentity['kind'];
 
 The process client for one attempt under `withRequestTimeout`, where
 a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
-its requests.
+its requests, which go through the work's proxy policy (a project's `.env`
+proxy over the process's), as `web_fetch`'s do.
 
 ```ts
 const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>
