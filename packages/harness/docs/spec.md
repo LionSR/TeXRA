@@ -379,12 +379,13 @@ The private rows themselves are never sent to a renderer
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
 - `tools.offered` (folded: yes): The step's offered tools, skills, system
-  text, prompt context and script modules, when they changed
+  text and prompt context, when they changed
   (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`). The opening
   script declaration lists visible modules and launchable programs. Until
   compaction a change to those lists, including a revised program description,
-  reaches the model in a system message after the cached prefix. A change to
-  module source alone updates the pinned source without repeating its name.
+  reaches the model in a system message after the cached prefix. The step
+  reads module source for execution. The history keeps the listing the
+  model saw, with no copy of that source.
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
 
