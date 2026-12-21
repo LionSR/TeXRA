@@ -49,6 +49,7 @@ import {
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
+import { providerDisplayName } from '@texra-ai/llm';
 import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
@@ -66,7 +67,6 @@ import {
   listedTargetType,
   workspaceFiles,
 } from '@texra/common/files/workspaceFileListing';
-import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
   readSetupModels,
   setupLaunchModelOf,
@@ -357,20 +357,16 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           const launchModel = yield* setupLaunchModelOf(models);
           // A provider with no key is one of the page's ways to add a model,
           // not a row.
-          const shown = yield* Effect.forEach(
-            models.filter(
-              ({ option }) => option.availability !== 'missing-key',
-            ),
-            ({ provider, option }) =>
-              Effect.map(getProviderDisplayName(roots, provider), (label) => ({
-                provider,
-                label,
-                availability: option.availability,
-                ...(option.usageRoute !== undefined && {
-                  usageRoute: option.usageRoute,
-                }),
-              })),
-          );
+          const shown = models
+            .filter(({ option }) => option.availability !== 'missing-key')
+            .map(({ provider, option }) => ({
+              provider,
+              label: providerDisplayName(provider),
+              availability: option.availability,
+              ...(option.usageRoute !== undefined && {
+                usageRoute: option.usageRoute,
+              }),
+            }));
           return { setup: { models: shown, ready: launchModel !== null } };
         });
         // Keep the last good value of either field if only the other read

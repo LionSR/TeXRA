@@ -483,7 +483,6 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
             Effect.gen(function* () {
               yield* commitProviderKey(
                 tuiUi,
-                roots,
                 provider,
                 key,
                 CLI_PLAN_SWITCH_PLACE,

@@ -422,10 +422,10 @@ function countLines(text: string): number
 
 ## DASHSCOPE_REGION_SETTING
 
-Use the China region endpoint instead of the international one. Display name switches to "Bailian".
+Use the China region endpoint instead of the international one.
 
 ```ts
-const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }
+const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }
 ```
 
 ## decodingDefault
