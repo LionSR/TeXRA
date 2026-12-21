@@ -15,12 +15,18 @@ import {
   type ToolCard,
 } from '@shared/schemas';
 import {
+  asString,
+  asStringArray,
   executionsWaitTimeoutSeconds,
   lineRangeOf,
   TOOL_RESULT_METADATA_FIELDS,
   type toolCallOutput,
 } from '@shared/toolUse';
-import { executionsAction } from '@shared/tools/executionsDisplay';
+import {
+  executionsAction,
+  executionsPath,
+  executionsSql,
+} from '@shared/tools/executionsDisplay';
 import {
   isEditLikeToolName,
   type ToolDisplayKind,
@@ -40,15 +46,6 @@ import type {
 // ---------------------------------------------------------------------------
 
 type ToolOutput = ReturnType<typeof toolCallOutput>;
-
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
-function toStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.filter(Predicate.isString);
-}
 
 /**
  * What a call's child answered (`subagent`, `self`): the `response` of the run
@@ -169,7 +166,7 @@ function buildEditSections(
 function buildExecutionsSections(input: unknown): ToolSection[] {
   if (!Predicate.isObject(input)) return [];
   const sections: ToolSection[] = [];
-  const path = asString(input.path) ?? '';
+  const path = executionsPath(input);
   if (path) {
     sections.push({
       kind: 'file',
@@ -185,10 +182,12 @@ function buildExecutionsSections(input: unknown): ToolSection[] {
     sections.push(textSection('Action:', `wait (timeout: ${timeout}s)`));
   } else if (action === 'kill') {
     sections.push(textSection('Action:', 'kill'));
-  } else if (action === 'send' && typeof input.message === 'string') {
-    sections.push(textSection('Message:', input.message));
-  } else if (action === 'query' && typeof input.sql === 'string') {
-    sections.push(textSection('SQL:', input.sql));
+  } else if (action === 'send') {
+    const message = asString(input.message);
+    if (message !== undefined) sections.push(textSection('Message:', message));
+  } else if (action === 'query') {
+    const sql = executionsSql(input);
+    if (sql !== undefined) sections.push(textSection('SQL:', sql));
   }
 
   const viewRange = lineRangeOf(input.view_range);
@@ -249,9 +248,9 @@ function buildDelegationSections(
   if (instruction) sections.push(textSection('Instruction:', instruction));
 
   const groups = getProposalFileGroups({
-    inputFiles: toStringArray(input.inputFiles),
-    contextFiles: toStringArray(input.contextFiles),
-    mediaFiles: toStringArray(input.mediaFiles),
+    inputFiles: asStringArray(input.inputFiles),
+    contextFiles: asStringArray(input.contextFiles),
+    mediaFiles: asStringArray(input.mediaFiles),
   });
   if (groups.length)
     sections.push({ kind: 'fileGroups', label: 'Files:', groups });

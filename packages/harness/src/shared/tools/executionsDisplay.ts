@@ -3,6 +3,8 @@ import { Predicate } from 'effect';
 import type { RunView } from '@shared/session/sessionView';
 
 import {
+  asString,
+  asStringArray,
   EXECUTIONS_CURRENT_RUN,
   EXECUTIONS_DEFAULT_ACTION,
   EXECUTIONS_ROOT,
@@ -10,8 +12,19 @@ import {
 
 /** The executions action a call is performing, defaulted when absent or blank. */
 export function executionsAction(input: Record<string, unknown>): string {
-  const action = typeof input.action === 'string' ? input.action.trim() : '';
-  return action || EXECUTIONS_DEFAULT_ACTION;
+  return (asString(input.action) ?? '').trim() || EXECUTIONS_DEFAULT_ACTION;
+}
+
+/** The `path` an executions call names, or `''` when it names none. */
+export function executionsPath(input: Record<string, unknown>): string {
+  return asString(input.path) ?? '';
+}
+
+/** The SQL an executions `query` call carries, or undefined when it names none. */
+export function executionsSql(
+  input: Record<string, unknown>,
+): string | undefined {
+  return asString(input.sql);
 }
 
 /** The run a transcript can name when writing a row. */
@@ -26,8 +39,9 @@ interface RunPathTarget {
 }
 
 function runTargetFromPath(path: unknown): RunPathTarget | undefined {
-  if (typeof path !== 'string') return undefined;
-  const segments = path.split('/').filter(Boolean);
+  const value = asString(path);
+  if (value === undefined) return undefined;
+  const segments = value.split('/').filter(Boolean);
   if (segments[0] !== EXECUTIONS_ROOT || segments.length < 2) return undefined;
   if (segments[1] === EXECUTIONS_CURRENT_RUN) return undefined;
   return {
@@ -51,9 +65,9 @@ export function executionsSubagentSummary(
 ): string | undefined {
   if (!Predicate.isObject(input)) return undefined;
 
-  const listedIds = Array.isArray(input.ids)
-    ? input.ids.filter((id): id is string => typeof id === 'string' && !!id)
-    : [];
+  const listedIds = (asStringArray(input.ids) ?? []).filter(
+    (id) => id.length > 0,
+  );
   const pathTarget = runTargetFromPath(input.path);
   const targets: RunPathTarget[] = listedIds.map((id) => ({
     id,

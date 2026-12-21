@@ -9,18 +9,23 @@
 import { Predicate } from 'effect';
 
 import { EXECUTIONS_TOOL_NAME } from '@shared/schemas';
+import { asNonEmptyString } from '@shared/toolUse';
 
-import { executionsAction } from './executionsDisplay';
+import {
+  executionsAction,
+  executionsPath,
+  executionsSql,
+} from './executionsDisplay';
 import { normalizeToolName } from './toolDisplayName';
 import { toolDisplayKind } from './toolKind';
 
 function executionsInputPreview(input: Record<string, unknown>): string {
   const action = executionsAction(input);
-  if (action === 'query' && typeof input.sql === 'string') {
-    return `query: ${input.sql}`;
+  const sql = executionsSql(input);
+  if (action === 'query' && sql !== undefined) {
+    return `query: ${sql}`;
   }
-  const path = typeof input.path === 'string' ? input.path : '';
-  return `${action} ${path}`.trim();
+  return `${action} ${executionsPath(input)}`.trim();
 }
 
 /** Preview field for tools whose most useful "what is this call doing" text
@@ -47,10 +52,7 @@ const GENERIC_PREVIEW_INPUT_KEYS: readonly string[] = [
 /** The title a script call gives itself; absent or empty, it has none. */
 export const scriptTitle = (input: {
   readonly title?: unknown;
-}): string | undefined =>
-  typeof input.title === 'string' && input.title.length > 0
-    ? input.title
-    : undefined;
+}): string | undefined => asNonEmptyString(input.title);
 
 /** Derive a one-line preview of `input` for the named tool. The name is
  *  normalized here (`claude:Bash` -> `bash`), so hosts pass whatever name the
@@ -69,12 +71,12 @@ export function deriveToolInputPreview(
   if (toolDisplayKind(name) === 'script') return scriptTitle(input) ?? '';
   const key = TOOL_PREVIEW_INPUT_KEY[name];
   if (key) {
-    const value = input[key];
-    if (typeof value === 'string' && value) return value;
+    const value = asNonEmptyString(input[key]);
+    if (value !== undefined) return value;
   }
   for (const generic of GENERIC_PREVIEW_INPUT_KEYS) {
-    const value = input[generic];
-    if (typeof value === 'string' && value) return value;
+    const value = asNonEmptyString(input[generic]);
+    if (value !== undefined) return value;
   }
   return '';
 }
