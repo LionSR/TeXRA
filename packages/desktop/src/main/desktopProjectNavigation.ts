@@ -32,8 +32,7 @@ export function createProjectNavigation(options: {
   /** Open a folder as a project and show it. */
   const open = Effect.fn('desktop.openProjectAt')(function* (path: string) {
     const project = yield* projects.open(path);
-    if (project !== projects.state.active)
-      yield* projects.activate(project.roots.workspace);
+    yield* projects.activate(project.roots.workspace);
   });
 
   return {
@@ -41,8 +40,7 @@ export function createProjectNavigation(options: {
     openBot: Effect.gen(function* () {
       const project = yield* openBotProject(projects);
       const { run } = yield* botHome(project.session);
-      if (project !== projects.state.active)
-        yield* projects.activate(project.roots.workspace);
+      yield* projects.activate(project.roots.workspace);
       bindings
         .get(project.key)
         ?.bridge.surfaceAction({ kind: 'select', runId: run?.id ?? null });
@@ -50,8 +48,9 @@ export function createProjectNavigation(options: {
     select: (key: string) =>
       Effect.suspend(() => {
         const project = projectByKey(key);
-        if (!project || project === projects.state.active) return Effect.void;
-        return projects.activate(project.roots.workspace);
+        return project
+          ? projects.activate(project.roots.workspace)
+          : Effect.void;
       }),
     /** Show a run of a project, whichever project the window is showing. */
     reveal(key: string, runId: RunId) {

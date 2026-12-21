@@ -155,7 +155,8 @@ export interface DesktopProjectRegistry {
   ): Effect.Effect<void, never, R>;
   /** A document reload replaces every binding at a fixed selection. */
   readonly withSelection: Semaphore.Semaphore['withPermit'];
-  /** Make an open project the one the window shows, and remember it as such. */
+  /** Make an open project the one the window shows, and remember it as such;
+   *  the one shown already is left as it is. */
   activate(root: string | undefined): Effect.Effect<void, Error>;
   /**
    * Close an open project: forget it for the next launch (it joins the
@@ -350,9 +351,10 @@ export const openDesktopProjectRegistry = Effect.fn(
   }, Effect.uninterruptible);
   const activate = Effect.fn('activate')(function* (root: string | undefined) {
     const active = (root === undefined ? undefined : byRoot(root)) ?? fallback;
+    if (active === state.active) return;
     if (active.roots.workspace !== undefined)
       yield* records.activate(active.roots.workspace);
-    if (active !== state.active) yield* publish({ ...state, active });
+    yield* publish({ ...state, active });
   }, selectionLane.withPermit);
   const replay: DesktopProjectRegistry['replay'] = (bind) =>
     Effect.gen(function* () {

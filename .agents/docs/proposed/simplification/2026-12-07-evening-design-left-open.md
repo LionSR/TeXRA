@@ -138,14 +138,6 @@ belonged to another sweep that evening.
     (`packages/desktop/src/main/desktopProjects.ts`). Dropping `key` from
     the wire is a webview message change and touches the renderer. Saved
     project names are retired, so the display's name is the folder's.
-45. **Two spellings of "open a folder and show it" on the desktop.** The
-    welcome page's `projects.show`
-    (`packages/desktop/src/main/desktopHostRequests.ts`) opens and then
-    activates, rewriting the remembered selection even when the project is
-    already shown; `createProjectNavigation`'s `open`
-    (`packages/desktop/src/main/desktopProjectNavigation.ts`) skips the
-    activation then. One verb would do; it changes when the selection
-    record is written.
 46. **The desktop's focus port tells the service twice on subscribing.**
     Its `gained` stream
     (`packages/desktop/src/main/desktopProjectBindings.ts`) offers once
