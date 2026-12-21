@@ -101,16 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-34. **A forced tool choice is accepted or rejected in three places.**
-    `forcedToolChoice` answers the harness
-    (`packages/llm/src/api/configuration.ts`); Anthropic rejects by its
-    controls schema's `'auto'` literal (`packages/llm/src/turn.ts`, with a
-    generic "resolves to no supported turn" message); Responses rejects at
-    lowering (`packages/llm/src/api/openaiResponsesRequest.ts`, in
-    `resolveTurn` and again at each stream) with a message of its own. One
-    rejection in `resolveTurn` from the configuration's answer needs the
-    configuration passed to it. Decide first whether a stored turn's
-    re-lowering should keep its own check.
 35. **A missing total is derived on one protocol only.** Anthropic sums
     input and output into `totalTokens`
     (`packages/llm/src/api/anthropicMessages.ts`); Google and Responses

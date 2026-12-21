@@ -9299,6 +9299,20 @@
         }
       ],
       "reopenWhen": "A switch to a model that cannot take the history's images is seen failing in use, which makes the switch's acceptance check them."
+    },
+    {
+      "id": "LLM-forced-tool-choice-one-rejection",
+      "candidate": "one rejection of an unsupported forced tool choice in `resolveTurn`, from `forcedToolChoice`'s answer, instead of the Anthropic controls schema's `'auto'` literal and the Responses lowering's check",
+      "why": "Each rejection is part of its protocol's own controls check, not a separate rule: Anthropic's controls schema admits only `'auto'`, as it admits only the controls that protocol has, and Responses rejects in one condition with every other control its route does not take (`The prepared controls are unsupported by the selected route.`, `openaiResponsesRequest.ts`). `forcedToolChoice` is the answer the harness reads before it builds a turn. A check in `resolveTurn` would need the configuration passed to it and would restate, for one control, what each protocol's check already covers, including a stored turn's re-lowering.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/configuration.ts",
+          "symbol": "forcedToolChoice",
+          "signature": "export function forcedToolChoice(configuration: ModelConfiguration): boolean {…}"
+        }
+      ],
+      "reopenWhen": "A protocol's controls check stops covering the tool choice."
     }
   ]
 }
