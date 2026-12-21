@@ -11,7 +11,8 @@ history. Every item below was checked against the tree on 2026-12-15; the
 items about the validation scripts and the canned validation model went with
 that code (#15549). The 2026-12-17 run took the inline `toErrorMessage` in
 llm and moved the CLI's sign-out lines to the checked list. The 2026-12-18
-run took item 4 and the harness half of item 18, and added item 19.
+run took "cache only a success" and the harness half of the string order,
+and added the PATH spelling item.
 
 ## Open
 
@@ -39,14 +40,6 @@ run took item 4 and the harness half of item 18, and added item 19.
    script can write the path to `$GITHUB_OUTPUT`, as
    `scripts/release-version.mjs` does, and the workflow step goes. Only a
    release run confirms it.
-
-4. **"Cache only a success" was written three times.** Landed 2026-12-18:
-   `cachedOnSuccess` (`packages/harness/src/utils/core/cachedOnSuccess.ts`)
-   is read by the sandbox's compiled module, the MCP revision key and a run
-   handle's result. The desktop editor pane
-   (`packages/desktop/src/renderer/editorPane.ts`) writes the same rule for
-   its Monaco load; sharing it needs the helper on a public entry, for one
-   caller.
 
 ### Needs a decision: model access and subscriptions
 
@@ -82,28 +75,16 @@ run took item 4 and the harness half of item 18, and added item 19.
    and the harness exports its `envVar` on `/node`, which would become a
    re-export. Earlier runs declined it for that cost; it stays open as a
    decision about llm's surface.
-9. **The Responses continuation check passes the continuation's own origin
-   to `coveredPrefix`** (`responseInput`,
-   `packages/llm/src/api/openaiResponsesLower.ts`), which makes that
-   function's origin test always true, and then repeats the test itself
-   with `sameModelOrigin`. Google passes the binding's origin
-   (`packages/llm/src/api/googleInteractions.ts`). Passing the binding's
-   origin here changes what the prefix fingerprint hashes, from the stored
-   origin to the binding's, and `sameModelOrigin` compares only part of
-   `deployment`: if a binding ever differs from the stored origin in a field
-   that comparison ignores, a continuation accepted today would be
-   rejected. It needs a decision on whether the two are equal field for
-   field, and a live Responses run.
-10. **Each codec normalizes an input part's media type its own way**
-    (`packages/llm/src/api/anthropicMessages.ts`,
-    `packages/llm/src/api/googleInteractions.ts`,
-    `packages/llm/src/api/openaiResponsesCodec.ts`,
-    `packages/llm/src/api/openaiResponsesLower.ts` and `takesImageType` in
-    `packages/llm/src/protocol.ts`): lowercased in some, parameters dropped
-    in one, compared exactly for a PDF in another. The harness sends
-    lowercase types without parameters, so nothing is wrong today. One
-    normalizer on the part schema changes what the public schema accepts,
-    which is the decision.
+9. **Each codec normalizes an input part's media type its own way**
+   (`packages/llm/src/api/anthropicMessages.ts`,
+   `packages/llm/src/api/googleInteractions.ts`,
+   `packages/llm/src/api/openaiResponsesCodec.ts`,
+   `packages/llm/src/api/openaiResponsesLower.ts` and `takesImageType` in
+   `packages/llm/src/protocol.ts`): lowercased in some, parameters dropped
+   in one, compared exactly for a PDF in another. The harness sends
+   lowercase types without parameters, so nothing is wrong today. One
+   normalizer on the part schema changes what the public schema accepts,
+   which is the decision.
 
 ### Needs a decision: hosts and the app
 
@@ -161,19 +142,6 @@ run took item 4 and the harness half of item 18, and added item 19.
 
 ### Needs a decision: what a model reads
 
-17. **The programs a `program` call starts are listed by two plugin
-    prompts.** `packages/texra/src/tools/registry.ts` (theory) and
-    `packages/texra/src/tools/lean/plugin.ts` each write the same sentence
-    over their own table for a run offered `program` without `script`. The
-    harness already hands every tool's `describe` the programs and the
-    offered names, and the program tool
-    (`packages/harness/src/agent/runtime/delegation/ProgramTool.ts`) has no
-    `describe`. Moving the list there deletes both prompts and also lists
-    installed and own programs. It also removes the program tool from the
-    tools the script tool's description declares, since `describedAtFreeze`
-    (`packages/harness/src/agent/runtime/loop/step.ts`) leaves out every
-    tool that describes itself. The change is that filter and two prompts,
-    to review as the resolved prompt.
 18. **Strings are ordered by two rules.** Listings sort with `localeCompare`
     (locale- and ICU-dependent) in some places and `Order.String` (code
     units) in others. A run's workspace files

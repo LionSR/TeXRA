@@ -162,12 +162,6 @@ come first.
 
 ### Runs, delegation and the session view
 
-19. **A failed record read becomes a rejection twice.** `deriveContinuation`
-    (`packages/harness/src/agent/storage/continuation.ts`) and `rejectionFor`
-    (`packages/harness/src/agent/runtime/resumeRun.ts`) both branch on
-    `unusableRows`; only the first carries the cause on
-    `unusableCheckpoint`. One reader needs the call on whether a resume's
-    rejection carries it.
 20. **A run's tool calls are counted by two rules.** `RunState.toolCalls`
     (`packages/harness/src/shared/session/runFacts.ts`) counts results that
     were not skipped and feeds the awaiting `agent` card's progress phrase;
@@ -243,14 +237,7 @@ come first.
     (`packages/cli/src/runtime/models/enabledModels.ts`,
     `packages/texra/src/controllers/settingsView/modelSelection.ts`), over
     the one catalog, with two sort orders.
-29. **`packages/llm/src/errors.ts` also holds the plan catalog**
-    (`PLAN_ROUTES`, `PlanRoute`, `BillingRoute`) and the
-    background-operation identity (`RemoteOperationSchema`), because
-    `ModelError.quota` needs the plan route's schema. A plan module that
-    `errors.ts` imports would make each file say one thing. About eleven
-    import lines; do it with the change that makes a subscription plan one
-    table row, which rewrites the same table.
-30. **"Is this plan on?" has three deciders.** The harness decides it in
+29. **"Is this plan on?" has three deciders.** The harness decides it in
     `packages/harness/src/model/modelSettings.ts` (the `on` table behind
     `route.plans`). The app decides it again in `subscriptionOn`
     (`packages/texra/src/shared/model/subscriptionAuthStatus.ts`),
@@ -262,14 +249,14 @@ come first.
     "preferred · key required". Decision first: should a key plan without
     its key fail the bind, as a session plan without its sign-in does? The
     surfaces reading the harness's decided set is safe either way.
-31. **The ChatGPT account's model list is checked by the picker only**
+30. **The ChatGPT account's model list is checked by the picker only**
     (`packages/harness/src/model/computeModelOptions.ts`). A mid-run switch
     or a resume to a model the account does not list is accepted
     (`acceptSwitch`,
     `packages/harness/src/agent/runtime/modelAccess/routeDecision.ts`) and
     fails later with the vendor's words. Moving the check into the route
     decision adds a network read to bind and switch.
-32. **A billing route's name has three writers.** In
+31. **A billing route's name has three writers.** In
     `packages/texra/src/ui/copy/modelAccess.ts`, `PLAN_NAMES` reads a coding
     plan's preference title ("Kimi Code subscription") and `usageRouteBadge`
     its display name ("Kimi Code"), and the badge writes the ChatGPT
@@ -278,7 +265,7 @@ come first.
     label, so `texra models list` prints "chatgpt subscription". One name
     per route means choosing between the two Kimi names, and the
     tab-separated `models list` column is read by scripts.
-33. **Plan and key preference status is worded three ways.**
+32. **Plan and key preference status is worded three ways.**
     `packages/cli/src/runtime/models/modelAccessRoute.ts` ("On · sign in
     required"), `formatModelPreferenceLine` in
     `packages/cli/src/chat/tui/apiStatus.ts` ("preferred · sign in
@@ -286,7 +273,7 @@ come first.
     `packages/texra/src/ui/settings/components/profile/SubscriptionSection.ts`.
     So `/login` and `/login status` word one preference two ways. This is a
     copy decision.
-34. **OAuth expiry, transient statuses and revocation are decided per
+33. **OAuth expiry, transient statuses and revocation are decided per
     provider.** ChatGPT requires `expires_in` and ignores the token's `exp`;
     xAI defaults it and prefers `exp`
     (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`,
@@ -297,31 +284,26 @@ come first.
     `.agents/docs/refuted-candidates.json` records why xAI's default expiry
     stays in its own schema; the status and revocation rules are not
     covered there.
-35. **MiniMax sends a temperature on a thinking request**
+34. **MiniMax sends a temperature on a thinking request**
     (`packages/llm/src/api/responsesConfiguration.ts`), where every other
     row reads `controls.temperature`. It needs the provider's own answer.
-36. **The Claude Code launch prefers the environment's Anthropic key, the
+35. **The Claude Code launch prefers the environment's Anthropic key, the
     credential owner the stored one**
     (`packages/texra/src/tools/agentCli/claudeAgentConfig.ts`,
     `packages/llm/src/providers/credentials.ts`), and the status line
     reports the owner's answer.
-37. **An agent CLI turn's cost is decided outside `turnCost`, two ways.**
+36. **An agent CLI turn's cost is decided outside `turnCost`, two ways.**
     The Claude Code turn records the SDK's dollar figure whatever the
     credential (`packages/texra/src/tools/agentCli/claudeAgent.ts`); the
     Codex turn records zero always
     (`packages/texra/src/tools/agentCli/codex.ts`). Neither names a usage
     route. What a delegated CLI's spend reads under a subscription is a
     product call.
-38. Done. If the Codex stream throws or ends early, the error report keeps
-    the last completed turn's thread or the caller's explicit resume target.
-    Interrupting Codex 0.179.0 at `thread.started` left no transcript.
-    At `turn.started` the saved thread lacked the prompt. After
-    `turn.completed`, resuming the thread recovered the original prompt.
-39. **The `codex` description says it runs in the caller's working
+37. **The `codex` description says it runs in the caller's working
     directory**; a call that continues a thread keeps the thread's own,
     while `claude_code` passes the caller's on every call. One rule for
     both, stated in both descriptions, is a prompt change.
-40. **`texra setup` and the GUI's setup assistant start the same agent
+38. **`texra setup` and the GUI's setup assistant start the same agent
     differently.** The GUI (`packages/texra/src/controllers/session/openGuiWindow.ts`) picks a
     setup model and sends a first instruction; the terminal
     (`packages/cli/src/chat/tui/runChatTui.tsx`) uses the chat default and
@@ -445,9 +427,7 @@ come first.
     `packages/cli/src/chat/tui/state/subscribeApprovals.ts`) do not.
     Whether the terminal honours a choice made in a window is a product
     call.
-60. Done: `texra init` is removed, and with it the one setting write that
-    replaced the whole config file.
-61. **`texra run --input <dir>` lists LaTeX files by its own rule**
+60. **`texra run --input <dir>` lists LaTeX files by its own rule**
     (`packages/texra/src/controllers/session/taskFiles.ts`): it now skips
     the directories every listing skips (`build/`, `node_modules/`) and
     takes an extension in any case, but `workspaceFiles`
@@ -458,38 +438,12 @@ come first.
 
 ### The windowed hosts and the trace viewer
 
-62. **The extension registers `Sessions.closeAll` twice**
-    (`packages/extension/src/extension.ts`), and the second site's comment,
-    "registered last", is false: more scoped work is registered after it.
-    The second call closes sessions before the fibers forked earlier are
-    interrupted, so check the order before deleting it.
 63. **The desktop renderer guesses the platform** from `navigator.platform`
     (`packages/desktop/src/renderer/main.ts`) while the main process reads
     `process.platform` for the same accelerator glyphs. The preload can
     pass the main process's answer; that needs a new member on the preload
     bridge and a value for the design harness, which has no preload.
-64. **The exported trace page's inline document is named on both ends.**
-    `packages/texra/src/controllers/export/standaloneTraceHtml.ts` writes
-    `window.__TEXRA_TRACE__` and
-    `packages/trace-viewer/src/traceHostBridge.ts` declares and reads it; a
-    rename on one side breaks every exported page with no compile error. A
-    `declare global` cannot take a constant's name, so the fix is the
-    writer emitting a typed element the viewer reads
-    (`<script type="application/json" id=…>`) with the id shared. That
-    changes the exported page.
-65. **The trace viewer rebuilds the store's table of fact kinds.**
-    `readTraceFacts`
-    (`packages/harness/src/shared/schemas/traceDocument.ts`) hard-codes the
-    goal plugin's kinds and takes the app's retired list as a parameter,
-    and `packages/trace-viewer/src/traceDataSchema.ts` passes
-    `THEORY_RETIRED_FACT_KINDS` by hand, where a store reads every plugin's
-    `factKinds` and `retiredFactKinds`
-    (`packages/texra/src/tools/registry.ts`). They agree while theory is
-    the one plugin that retires a kind; a plugin's new live kind would read
-    as unavailable in the viewer. The fix is one app-level list the
-    registry exports. The viewer is a browser bundle, so check what
-    importing the registry pulls in, or give the table a browser-safe form.
-66. **Edits made outside TeXRA reach only the extension's launcher.** The
+64. **Edits made outside TeXRA reach only the extension's launcher.** The
     snapshot source
     (`packages/texra/src/controllers/session/hostSnapshotSource.ts`) follows
     `workspaceFilesWritten` for TeXRA's own writes on every host, and takes
@@ -503,7 +457,7 @@ come first.
     Linux, one inotify watch per directory, `.git` and dependency folders
     included. Decision: accept that cost, take a watcher backend with
     exclusions, or leave the desktop without one.
-67. **A sign-in prompt that cannot be shown is handled by each windowed
+65. **A sign-in prompt that cannot be shown is handled by each windowed
     host.** The presenter port
     (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
     gives `presentDeviceCode` an empty error channel, so each host reports
@@ -517,17 +471,17 @@ come first.
     already logs and shows on both hosts. Decision: a prompt that cannot be
     shown ends the sign-in instead of leaving the poll running. The empty
     channel was recorded as deliberate earlier, so this reverses it.
-68. **A file the settings view opens lands in another kind of tab** than
+66. **A file the settings view opens lands in another kind of tab** than
     one the window opens, in the extension:
     `packages/extension/src/settingsView/SettingsViewProvider.ts` opens a
     pinned text editor, while `openFile`
     (`packages/extension/src/progressView/openFile.ts`) runs `vscode.open`.
     On the extension, "open a folder" reveals it in its parent; on the
     desktop it opens the folder. Which one is meant is a product call.
-69. **A welcome-page sign-in while settings load** is rejected on the
+67. **A welcome-page sign-in while settings load** is rejected on the
     desktop (`packages/desktop/src/main/desktopHostRequests.ts`) and waited
     for in the extension (`packages/extension/src/extension.ts`).
-70. **A fatal error is headlined three ways.** The extension
+68. **A fatal error is headlined three ways.** The extension
     (`packages/extension/src/frontend/system/unhandledRejectionSurface.ts`),
     the desktop (`packages/desktop/src/main/fatalStartupError.ts`) and the
     CLI (`formatCrashReportLine`,
@@ -535,23 +489,14 @@ come first.
     not the headline, and what each does next differs (rethrow to Node,
     quit the app). Only the CLI links the issue tracker. This is a copy
     decision.
-71. **A desktop project's name has two owners.** The renderer stores a
-    rename in its shell state
-    (`packages/desktop/src/shared/desktopShellState.ts`) and overlays it on
-    the display (`packages/desktop/src/renderer/main.ts`); the window
-    title, notifications, dialogs and the new-task heading read the folder
-    name from `projectDisplayOf`
-    (`packages/texra/src/shared/session/hostSnapshot.ts`). A renamed
-    project is "Thesis" in the rail and `paper-v2` everywhere else. The
-    name belongs in main's project records, which moves where it is stored.
-72. **Two rules guard the desktop's `shell.openExternal`.**
+69. **Two rules guard the desktop's `shell.openExternal`.**
     `isAllowedExternalUrl`
     (`packages/desktop/src/main/desktopNavigationPolicy.ts`) allows a fixed
     set of hosts over https; the `OPEN_LINK` route
     (`packages/desktop/src/main/desktopWindow.ts`) allows any web address.
     A left click on an arXiv link opens it and a middle click is dropped.
     Which rule holds is a security call.
-73. **Whether the desktop window is dark is decided three times.** The
+70. **Whether the desktop window is dark is decided three times.** The
     renderer (`packages/desktop/src/renderer/main.ts`) treats a light
     high-contrast theme as light; `themeIsDark`
     (`packages/texra/src/ui/wa/waColorScheme.ts`) and the Monaco theme
@@ -559,11 +504,7 @@ come first.
     dark; main (`packages/desktop/src/main/desktopBrowserWindow.ts`) takes
     the renderer's answer and also computes its own. Not run under forced
     colors.
-74. **Two sample-project paths in the extension**
-    (`packages/extension/src/commands/system/sampleProjectCommands.ts`): an
-    existing `texra-sample` folder is opened when no folder is open and
-    rejected inside a workspace. Low value.
-75. **No screenshot covers the plan usage card.**
+71. **No screenshot covers the plan usage card.**
     `packages/desktop/tests/e2e/screenshots.spec.ts` shoots the
     subscription section; the usage card itself (`subscription-usage-row`,
     on a coding plan's key row) is in no screenshot.
@@ -589,17 +530,7 @@ come first.
     `packages/cli/src/runtime/platform/logSinks.ts`, and the row level in
     `packages/desktop/src/renderer/logsPane.ts`. They agree today; sharing
     means one more export on a public entry.
-79. **llm's `toErrorMessage` is shallow** (`packages/llm/src/errors.ts`):
-    an OAuth failure shows `fetch failed` without the cause the harness's
-    version (`packages/harness/src/utils/errors/errorMessage.ts`) would
-    show. llm sits below the harness and cannot import it, and the
-    harness's version is browser-safe on the schemas entry, so the cause
-    walk would move down into llm and llm's entry would have to stay
-    browser-safe.
-    `ERR-harness-error-text-from-llm` in
-    `.agents/docs/refuted-candidates.json` records the two helpers as kept
-    apart.
-80. **CRLF on a string is normalized inline** at about seven sites
+79. **CRLF on a string is normalized inline** at about seven sites
     (`packages/harness/src/tools/approval/toolEditApproval.ts`,
     `packages/texra/src/controllers/approval/ToolEditApprovalController.ts`,
     `packages/harness/src/tools/gitignore.ts`,
@@ -608,13 +539,7 @@ come first.
     display rule that also takes a lone CR
     (`packages/texra/src/shared/utils/lineEndings.ts`). Each is one
     `replaceAll`; a shared export is not clearly worth it.
-81. **Hashed ids outside `truncatedHexId`**: the service protocol's digest
-    (`digest12`, `packages/texra/src/controllers/server/protocol.ts`) and
-    the service paths' tag
-    (`packages/texra/src/controllers/server/discovery.ts`) slice their own
-    sha256. `truncatedHexId` is not on a public entry, and one more export
-    for two app sites was not worth it on its own.
-82. **`formatError`'s 500-character cap** has a few callers, while most
+80. **`formatError`'s 500-character cap** has a few callers, while most
     sites write `${prefix}: ${toErrorMessage(e)}` by hand without a cap.
     The choice is to delete the cap or to apply it where a notice renders.
 

@@ -32,21 +32,7 @@ owner-gated.
    over `HostCapabilitySchema.literals`, with a `notices` to `emit` special
    case. Routing it through `offeredMembers` keeps that special case, so
    it is a judgment call for an owner pass, not a mechanical third caller.
-2. **Two app sites spell a truncated sha256 by hand.**
-   `packages/texra/src/controllers/server/discovery.ts` takes the first 16
-   hex digits of a path's hash, and `digest12` in
-   `packages/texra/src/controllers/server/protocol.ts` the first 12 of a
-   value's JSON text. The harness owns `truncatedHexId` and `sha256Hex`
-   (`packages/harness/src/utils/core/idHash.ts`), but its `node` entry does
-   not export them. Routing the two sites there needs a new public SDK
-   export, which is the owner's call. The two sites are one readable line
-   each (`hash('sha256', …, 'hex').slice(0, n)`); adding `sha256Hex` and
-   `truncatedHexId` to the api-reported `/node` surface grows a published
-   contract to delete ~2 lines, which cuts against "exports are contracts,
-   default to file-local." So the owner decides whether the `/node` surface
-   should carry id-hashing primitives at all; absent that, the two sites
-   stay file-local. (2026-12-19: re-read, unchanged.)
-3. **The subscription device-code dialog is rendered by each GUI host.**
+2. **The subscription device-code dialog is rendered by each GUI host.**
    The fallback line, the copy-failure warning and the loopback-port error
    are shared. What remains duplicated between
    `packages/extension/src/frontend/auth/subscriptionSignIn.ts` and
@@ -56,14 +42,14 @@ owner-gated.
    primitive (one returns a label, the other the value). Collapsing them is
    worth doing only with a shared one-button GUI dialog helper, which the
    hosts do not have. Owner's call on whether that helper should exist.
-4. **A JavaScript lexer for a program file's header.** `readDeclarations`
+3. **A JavaScript lexer for a program file's header.** `readDeclarations`
    (`packages/harness/src/common/plugins/pluginPrograms.ts`, about 135
    lines) could be about 20 lines of `acorn`, already a transitive
    dependency. It would be a new dependency of the published SDK and
    changes the failure mode: a syntax error anywhere would reject a program
    whose header is fine, where the hand-written reader stops after two
    statements. Owner's call.
-5. **base64url, hex and CORS headers by hand in the Supabase functions**
+4. **base64url, hex and CORS headers by hand in the Supabase functions**
    (`supabase/functions/auth-device/crypto.ts`,
    `supabase/functions/_shared/cors.ts`). The standard encoding module and
    a CORS middleware cover them, but no Deno runs in an audit session, so
