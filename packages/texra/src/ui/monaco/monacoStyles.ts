@@ -64,7 +64,8 @@ export const monacoStyles = css`
   .monaco-menu-container {
     font-family: var(--font-family);
     font-size: var(--font-size-sm);
-    /* The listbox's radius: a floating surface rounds as wa-select's does. */
+    /* The listbox's radius: a floating surface rounds as wa-select's does.
+       The editor's hover keeps the tooltip radius, set below. */
     border-radius: var(--border-radius);
   }
 
