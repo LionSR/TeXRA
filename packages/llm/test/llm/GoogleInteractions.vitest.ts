@@ -125,6 +125,8 @@ describe('canonical Google Interactions protocol', () => {
             id: 'int_1',
             status: 'queued',
             model: 'gemini-returned',
+            // Unusable interim counts must not lose the running job.
+            usage: { total_input_tokens: -1 },
           }),
         );
         expect(yield* background.submit(turn)).toEqual({
@@ -349,20 +351,19 @@ describe('canonical Google Interactions protocol', () => {
   // fails without a resend, since an unchanged resend stops there again.
   it.effect('fails a turn stopped at the decode limit as not retryable', () =>
     Effect.gen(function* () {
+      const interaction = {
+        id: 'int_1',
+        status: 'requires_continuation',
+        continuation_token: 'synthetic-token',
+        usage: { total_tokens: 12 },
+      };
       fetchModel.mockImplementationOnce(async () =>
         response([
           {
             event_type: 'interaction.created',
             interaction: { id: 'int_1', status: 'in_progress' },
           },
-          {
-            event_type: 'interaction.completed',
-            interaction: {
-              id: 'int_1',
-              status: 'requires_continuation',
-              continuation_token: 'synthetic-token',
-            },
-          },
+          { event_type: 'interaction.completed', interaction },
         ]),
       );
       const configured = configuredModel();
@@ -372,10 +373,24 @@ describe('canonical Google Interactions protocol', () => {
         completedTurn(configured.streamTurn(turn)),
       );
       expect(fetchModel).toHaveBeenCalledTimes(1);
-      expect(failure).toMatchObject({
+      const stopped = {
         kind: 'provider-rejection',
         retryable: false,
         message: expect.stringContaining('decode limit'),
+        usage: { totalTokens: 12 },
+      };
+      expect(failure).toMatchObject(stopped);
+      fetchModel.mockImplementationOnce(async () => Response.json(interaction));
+      const background = yield* configured.prepareTurn({
+        ...REQUEST,
+        mode: 'background',
+      });
+      assert(configured.background && background.mode === 'background');
+      expect(
+        yield* Effect.flip(configured.background.submit(background)),
+      ).toMatchObject({
+        ...stopped,
+        operation: { providerResponseId: 'int_1' },
       });
     }),
   );

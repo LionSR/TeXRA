@@ -51,6 +51,11 @@ const CONFIG: OpenAIResponsesConfiguration = {
     serviceTier: 'fast',
   },
 };
+const BACKGROUND: OpenAIResponsesConfiguration = {
+  ...CONFIG,
+  background: true,
+  defaults: { ...CONFIG.defaults, store: true },
+};
 const REQUEST: TurnRequest = {
   messages: [
     { role: 'user', content: [{ kind: 'text', text: 'Compare two files.' }] },
@@ -589,35 +594,89 @@ describe('native OpenAI Responses protocol', () => {
         );
       }),
   );
+
+  // Retrieval replays the opening snapshot. Its provisional counts must
+  // neither lose the job at submission nor prevent reading its answer.
+  it.effect(
+    'keeps a running response through replay of invalid interim counts',
+    () =>
+      Effect.gen(function* () {
+        const opening = {
+          type: 'response.created',
+          response: snapshot([], {
+            status: 'in_progress',
+            usage: { input_tokens: -1, output_tokens: 0 },
+          }),
+        };
+        const fetch = vi
+          .fn<typeof globalThis.fetch>()
+          .mockResolvedValueOnce(response([opening]))
+          .mockResolvedValueOnce(
+            response([opening, ...events([MESSAGE]).slice(1)]),
+          );
+        const model = yield* modelWith(fetch, BACKGROUND);
+        const turn = yield* model.prepareTurn({
+          ...REQUEST,
+          mode: 'background',
+        });
+        assert(model.background && turn.mode === 'background');
+        const submission = yield* model.background.submit(turn);
+        assert(submission.kind === 'accepted');
+        expect(submission.operation.providerResponseId).toBe('resp_1');
+        const result = yield* completedTurn(
+          model.background.observe(turn, submission.operation, 10_000),
+        );
+        expect(result).toMatchObject({
+          providerResponseId: 'resp_1',
+          finishReason: 'stop',
+        });
+      }),
+  );
+
   it.effect(
     'does not repeat a response that failed on a policy, and repeats a server error',
     () =>
       Effect.gen(function* () {
-        const failure = (code: string) =>
-          Effect.gen(function* () {
-            const failed = snapshot([], {
+        for (const [code, retryable] of [
+          ['bio_policy', false],
+          ['server_error', true],
+        ] as const) {
+          const failed = {
+            type: 'response.failed',
+            response: snapshot([], {
               status: 'failed',
               error: { code, message: `failed: ${code}` },
-            });
-            const frames = [
-              ...events([]).slice(0, -1),
-              { type: 'response.failed', response: failed },
-            ];
-            const model = yield* modelWith(
-              vi
-                .fn<typeof globalThis.fetch>()
-                .mockResolvedValue(response(frames)),
-            );
-            const turn = yield* model.prepareTurn(REQUEST);
-            assert(turn.mode === 'foreground');
-            return yield* Effect.flip(completedTurn(model.streamTurn(turn)));
+              usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+            }),
+          };
+          const model = yield* modelWith(
+            vi
+              .fn<typeof globalThis.fetch>()
+              .mockResolvedValueOnce(
+                response([...events([]).slice(0, -1), failed]),
+              )
+              .mockResolvedValueOnce(response([failed])),
+            BACKGROUND,
+          );
+          const turn = yield* model.prepareTurn(REQUEST);
+          assert(turn.mode === 'foreground');
+          const verdict = { retryable, usage: { totalTokens: 12 } };
+          expect(
+            yield* Effect.flip(completedTurn(model.streamTurn(turn))),
+          ).toMatchObject(verdict);
+          const background = yield* model.prepareTurn({
+            ...REQUEST,
+            mode: 'background',
           });
-        expect(yield* failure('bio_policy')).toMatchObject({
-          retryable: false,
-        });
-        expect(yield* failure('server_error')).toMatchObject({
-          retryable: true,
-        });
+          assert(model.background && background.mode === 'background');
+          expect(
+            yield* Effect.flip(model.background.submit(background)),
+          ).toMatchObject({
+            ...verdict,
+            operation: { providerResponseId: 'resp_1' },
+            requestId: 'request_1',
+          });
+        }
       }),
   );
 

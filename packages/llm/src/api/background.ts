@@ -14,12 +14,12 @@ import {
 
 // Local imports - canonical model contract
 import { CountSchema, sameModelOrigin, type ModelOrigin } from '../protocol.js';
-import {
-  BackgroundSubmissionSchema,
-  type Model,
-  type ResolvedTurn,
-  type TurnEvent,
-  type TurnResult,
+import type {
+  BackgroundSubmission,
+  Model,
+  ResolvedTurn,
+  TurnEvent,
+  TurnResult,
 } from '../turn.js';
 import {
   fillModelError,
@@ -57,9 +57,18 @@ const filled =
   (error: ModelError): ModelError =>
     fillModelError(error, Ref.getUnsafe(learned));
 
+// A rejection fails the submit itself. Reading a finished reply can fail
+// too, but the provider has already done the work in that case.
+type Submission =
+  | Extract<BackgroundSubmission, { kind: 'accepted' }>
+  | {
+      readonly kind: 'completed';
+      readonly result: Effect.Effect<TurnResult, ModelError>;
+    };
+
 /**
  * The `background` member over one provider's wire. `submit` sends the turn
- * and returns its result when the work already finished; `observe` polls a
+ * and returns its receipt or an immediate result; `observe` polls a
  * snapshot (undefined while the work runs) or streams the events; `cancel`
  * returns the status the provider reports; `finalize` anchors a completed
  * result's continuation. Each records what it learns from the provider in
@@ -75,7 +84,7 @@ export function backgroundLifecycle<
   readonly submit: (
     turn: Extract<ResolvedTurn, { protocol: P; mode: 'background' }>,
     learned: Ref.Ref<Learned>,
-  ) => Effect.Effect<TurnResult | undefined, ModelError, Scope.Scope>;
+  ) => Effect.Effect<Submission, ModelError, Scope.Scope>;
   readonly observe:
     | {
         readonly poll: (
@@ -104,22 +113,24 @@ export function backgroundLifecycle<
   ) {
     const turn = yield* boundTurn(input, origin, 'background');
     const learned = yield* Ref.make<Learned>({});
-    return yield* Effect.scoped(wire.submit(turn, learned)).pipe(
-      Effect.flatMap((result) =>
-        result === undefined
-          ? Effect.map(Ref.get(learned), ({ operation }) =>
-              Schema.decodeUnknownSync(BackgroundSubmissionSchema)({
-                kind: 'accepted',
-                operation,
-              }),
-            )
-          : Effect.map(wire.finalize(turn, result), (completed) => ({
-              kind: 'completed' as const,
-              result: completed,
-            })),
-      ),
+    const submission = yield* Effect.scoped(wire.submit(turn, learned)).pipe(
       Effect.mapError(filled(learned)),
     );
+    if (submission.kind === 'accepted') return submission;
+    const result = yield* submission.result.pipe(
+      Effect.flatMap((result) => wire.finalize(turn, result)),
+      Effect.mapError(
+        (error) =>
+          new ModelError({
+            ...Ref.getUnsafe(learned),
+            ...error,
+            message: error.message,
+            cause: error.cause,
+            retryable: false,
+          }),
+      ),
+    );
+    return { kind: 'completed' as const, result };
   });
 
   const observe: NonNullable<Model['background']>['observe'] = (

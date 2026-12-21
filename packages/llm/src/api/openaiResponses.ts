@@ -2,15 +2,7 @@
 import { Buffer } from 'node:buffer';
 
 // Third-party imports
-import {
-  Effect,
-  Exit,
-  identity,
-  Ref,
-  type Scope,
-  Stream,
-  Struct,
-} from 'effect';
+import { Effect, Exit, identity, Ref, type Scope, Stream } from 'effect';
 import OpenAI from 'openai';
 
 // Local imports - canonical model contract
@@ -44,16 +36,13 @@ import {
 import {
   openaiFailure,
   responseEvents,
-  isRunningSnapshotEvent,
+  responseReceipt,
   sdkEvents,
-  terminalParts,
 } from './openaiResponsesCodec.js';
 import {
   decodeUploadedFile,
-  ResponseEventSchema,
-  ResponseSchema,
+  ResponseReceiptSchema,
 } from './openaiResponsesWire.js';
-import { assembleTurn } from './assembleTurn.js';
 import {
   authorized,
   bearerHeaders,
@@ -216,37 +205,17 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
         return yield* wireFail(
           'Background submission ended without acceptance evidence.',
         );
-      const { response, type } = yield* decodeWireOrFail(
-        ResponseEventSchema,
-        'Background acceptance is malformed.',
-        first.value,
-      );
-      yield* Ref.update(learned, (known) => ({
-        ...known,
-        operation: remoteOperation(origin, response.id),
-      }));
-      if (
-        (type === 'response.completed' && response.status === 'completed') ||
-        (type === 'response.incomplete' && response.status === 'incomplete')
-      )
-        return yield* completedTurn(
-          assembleTurn(Stream.make(yield* terminalParts(response, type)), {
-            origin,
-            provider: 'The model',
-          }),
-        );
-      if (
-        !isRunningSnapshotEvent(type) ||
-        !['queued', 'in_progress'].includes(response.status)
-      )
-        return yield* new ModelError({
-          kind: 'provider-rejection',
-          message:
-            response.error?.message ??
-            'The provider did not acknowledge background work.',
-          cause: response.error,
-        });
-      return undefined;
+      const { id, running, failure } = yield* responseReceipt(first.value);
+      const operation = remoteOperation(origin, id);
+      if (running) return { kind: 'accepted' as const, operation };
+      yield* Ref.update(learned, (known) => ({ ...known, operation }));
+      if (failure) return yield* failure;
+      return {
+        kind: 'completed' as const,
+        result: completedTurn(
+          responseEvents(Stream.make(first.value), origin, {}),
+        ),
+      };
     }),
     observe: {
       stream: (operation, learned) =>
@@ -302,9 +271,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
       const invalid =
         'Cancellation returned invalid response identity or status.';
       const parsed = yield* decodeWireOrFail(
-        ResponseSchema.mapFields(
-          Struct.pick(['id', 'object', 'model', 'status']),
-        ),
+        ResponseReceiptSchema.fields.response,
         invalid,
         reply.data,
       );
