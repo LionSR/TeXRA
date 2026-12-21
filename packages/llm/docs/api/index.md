@@ -951,6 +951,16 @@ no plan is on and the host names no endpoint.
 const OWN_KEY_ROUTE_FACTS: RouteFacts
 ```
 
+## persistentDeadlineExpired
+
+A persistent turn past its 24-hour deadline, whoever keeps it (the
+provider, which bills what it `usage` ran, or the agent): the turn
+cannot be sent again.
+
+```ts
+const persistentDeadlineExpired: (usage?: undefined | TurnUsage) => ModelError
+```
+
 ## PLAN_ROUTES
 
 The subscription plans a model can bill through instead of the caller's

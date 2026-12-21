@@ -101,14 +101,6 @@ renumbered.
     (`packages/cli/src/runtime/doctor.ts`,
     `packages/desktop/src/main/desktopAppLog.ts`), with the same result. Two
     callers.
-14. **The persistent deadline's expiry is one event with two error kinds
-    (2026-12-17).** The harness raises `invalid-request` when the deadline
-    it keeps passes (`packages/harness/src/agent/runtime/ModelInvoker.ts`);
-    the codec raises `provider-rejection` for the provider's
-    (`packages/llm/src/api/openaiResponsesCodec.ts`), with the same
-    sentence. Neither retries. One llm builder for both needs one kind
-    chosen, and `packages/harness/test/agent/runtime/RetryState.vitest.ts`
-    pins the text.
 15. **`firstPartyResponses` tests the provider inside a per-provider table
     (2026-12-17).** The `openai`, `xai` and `meta` rows of
     `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`)
