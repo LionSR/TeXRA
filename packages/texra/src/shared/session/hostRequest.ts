@@ -203,7 +203,6 @@ export const HostCommandSchema = Schema.Union([
   }),
   // The New-task state's banners and the welcome page (host-owned state,
   // HostSnapshot.banners, .onboarding, .setup and .foundProjects).
-  Schema.Struct({ kind: Schema.Literal('openKeyGuide') }),
   Schema.Struct({ kind: Schema.Literal('recheckDependencies') }),
   Schema.Struct({ kind: Schema.Literal('openInstallGuide') }),
   Schema.Struct({

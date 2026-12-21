@@ -208,7 +208,6 @@ export function createDesktopCommandPalette({
             @input=${handleFilterInput}
             @keydown=${handleFilterKeydown}
           ></wa-input>
-          <kbd class="desktop-command-palette-key">Esc</kbd>
         </div>
         <div
           class="desktop-command-palette-list"
@@ -288,12 +287,6 @@ export function createDesktopCommandPalette({
             `,
           )}
         </div>
-        <footer class="desktop-command-palette-footer">
-          <div class="desktop-command-palette-help" aria-hidden="true">
-            <span><kbd>↑↓</kbd> Navigate</span>
-            <span><kbd>↵</kbd> Select</span>
-          </div>
-        </footer>
       `,
       dialog,
     );

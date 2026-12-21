@@ -68,7 +68,7 @@ wa-dialog.desktop-overlay::part(body) {
 }
 
 .desktop-overlay-body {
-  padding: var(--wa-space-l);
+  padding: var(--wa-space-m);
 }
 
 /* The title and the close action share a row instead of floating at
@@ -78,7 +78,7 @@ wa-dialog.desktop-overlay::part(body) {
   grid-template-columns: minmax(0, 1fr) var(--control-size-s);
   align-items: center;
   column-gap: var(--wa-space-xs);
-  margin-bottom: var(--wa-space-m);
+  margin-bottom: var(--wa-space-s);
 }
 
 .desktop-overlay-title {
@@ -138,7 +138,7 @@ wa-dialog.desktop-review::part(body) {
 
 .desktop-prompt-form {
   display: grid;
-  gap: var(--wa-space-m);
+  gap: var(--wa-space-s);
 }
 
 .desktop-prompt-input {
@@ -228,7 +228,7 @@ wa-dialog.desktop-command-palette::part(dialog) {
 
 wa-dialog.desktop-command-palette::part(body) {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   max-height: inherit;
   padding: 0;
   overflow: hidden;
@@ -236,7 +236,7 @@ wa-dialog.desktop-command-palette::part(body) {
 
 .desktop-command-palette-search {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--wa-space-xs);
   min-height: 58px;
@@ -257,9 +257,7 @@ wa-input.desktop-command-palette-input {
   width: 100%;
 }
 
-.desktop-command-palette-key,
-kbd.desktop-command-palette-meta,
-.desktop-command-palette-help kbd {
+kbd.desktop-command-palette-meta {
   border: var(--border-thin) solid var(--border-hairline-strong);
   border-radius: var(--border-radius);
   background: var(--wa-color-surface-raised);
@@ -269,10 +267,6 @@ kbd.desktop-command-palette-meta,
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
-}
-
-.desktop-command-palette-key {
-  padding: var(--wa-space-3xs) var(--wa-space-2xs);
 }
 
 .desktop-command-palette-list {
@@ -384,40 +378,6 @@ span.desktop-command-palette-meta {
   max-width: min(18rem, 42vw);
 }
 
-.desktop-command-palette-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-xs);
-  min-height: 32px;
-  padding: var(--wa-space-2xs) var(--wa-space-s);
-  border-top: var(--border-thin) solid var(--border-hairline);
-  background: var(--color-bg-secondary);
-}
-
-.desktop-command-palette-help {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-s);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.desktop-command-palette-help span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--wa-space-3xs);
-}
-
-.desktop-command-palette-help kbd {
-  padding: var(--wa-space-3xs) var(--wa-space-2xs);
-}
-
-@media (max-width: 540px) {
-  .desktop-command-palette-footer {
-    display: none;
-  }
-}
-
 /* =====================================================================
    Startup and empty workspace
    --------------------------------------------------------------------- */
@@ -450,61 +410,27 @@ span.desktop-command-palette-meta {
   display: grid;
   min-height: 100%;
   place-items: center;
-  padding: var(--wa-space-3xl) var(--wa-space-l);
+  padding: var(--wa-space-l);
 }
 
 .desktop-empty-workspace-panel {
   max-width: 560px;
-  padding: var(--wa-space-2xl) var(--wa-space-xl);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--wa-border-radius-xl);
-  background: var(--color-bg-secondary);
   text-align: center;
 }
 
 .desktop-empty-workspace-panel h1 {
-  margin: 0 0 var(--wa-space-s);
+  margin: 0 0 var(--wa-space-2xs);
   color: var(--wa-color-text-normal);
 }
 
 .desktop-empty-workspace-panel p {
   margin: 0 0 var(--wa-space-m);
   color: var(--color-text-secondary);
-  font-size: var(--font-size-lg);
   line-height: var(--line-height-normal);
 }
 
 .shell-empty-icon {
-  margin: 0 auto var(--wa-space-m);
-}
-
-.desktop-empty-workspace-capabilities {
-  display: grid;
-  gap: var(--wa-space-xs);
-  max-width: 440px;
-  margin: 0 auto var(--wa-space-l);
-  padding: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size);
-  line-height: var(--line-height-normal);
-  list-style: none;
-  text-align: start;
-}
-
-.desktop-empty-workspace-capabilities li {
-  position: relative;
-  padding-inline-start: var(--wa-space-m);
-}
-
-.desktop-empty-workspace-capabilities li::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0.5em;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--wa-color-brand-fill-loud);
+  margin: 0 auto var(--wa-space-s);
 }
 
 .desktop-empty-workspace-actions {
@@ -525,7 +451,7 @@ span.desktop-command-palette-meta {
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: var(--wa-space-m);
+  padding: var(--wa-space-s);
   box-sizing: border-box;
   gap: var(--wa-space-s);
   overflow: hidden;

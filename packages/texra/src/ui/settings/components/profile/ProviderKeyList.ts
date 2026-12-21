@@ -156,23 +156,13 @@ export class ProviderKeyList extends TexraSignalElement {
   }
 
   private renderProviderSetting(setting: ProviderSetting): TemplateResult {
-    const { warning, link } = setting;
-    // The link follows the warning; a control with a link and no warning
-    // shows the link alone.
-    const note =
-      warning === undefined && link === undefined
-        ? nothing
-        : html`<span class="provider-setting-warning status-mark tone-warning"
-            >${warning ?? nothing}${
-              link
-                ? html` ${renderProviderLink(link.label, link.url)}`
-                : nothing
-            }</span
-          >`;
+    const { link } = setting;
 
     return renderSettingsToggleRow({
       label: setting.label,
-      description: html`${setting.description}${note}`,
+      description: html`${setting.description}${
+        link ? html` ${renderProviderLink(link.label, link.url)}` : nothing
+      }`,
       checked: setting.value,
       onChange: (checked) => postStateSetting(setting.key, checked),
     });
@@ -237,9 +227,8 @@ export class ProviderKeyList extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           title,
           description: plans
-            ? 'Use a Kimi Code key for Kimi. GLM uses the same key for the Coding Plan and pay-as-you-go requests.'
-            : 'Add a key from the provider’s developer console. Manage Kimi Code and GLM keys under Subscriptions.',
-          icon: ACTION_ICON.apiKey,
+            ? undefined
+            : 'Kimi Code and GLM keys are under Subscriptions.',
         })}
         ${
           statuses === undefined

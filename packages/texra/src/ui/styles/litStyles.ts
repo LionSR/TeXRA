@@ -103,23 +103,24 @@ export const designTokens: CSSResult = css`
     --layer-sticky: 1;
     --layer-pinned: 2;
 
-    /* State overlays. Every hover/active/selected state in the app is one of
-       these three translucent overlays on a background-color-only transition —
-       never a new hue, never a border, never movement. Translucency is what
-       makes one token correct on every surface in the ladder; the light and
-       dark alphas differ because the same alpha does not read as the same step
-       against paper-white and charcoal. */
-    --surface-hover: var(
-      --wa-surface-hover,
-      light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 15%))
+    /* State overlays. Hover and active are the text color at a low alpha on a
+       background-color-only transition: never a new hue, a border or
+       movement. Mixing from the ink keeps the overlay in the neutral family
+       of whatever theme it is on, and translucency makes one token correct
+       on every surface step. Selected is the host's accent tint. */
+    --surface-hover: color-mix(
+      in srgb,
+      var(--wa-color-text-normal) 6%,
+      transparent
     );
-    --surface-active: var(
-      --wa-surface-active,
-      light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 10%))
+    --surface-active: color-mix(
+      in srgb,
+      var(--wa-color-text-normal) 10%,
+      transparent
     );
     --surface-selected: var(
       --wa-surface-selected,
-      light-dark(rgb(0 0 0 / 9%), rgb(255 255 255 / 12%))
+      color-mix(in srgb, var(--wa-color-text-normal) 13%, transparent)
     );
 
     /* Floating surfaces: a menu, popover, listbox, tooltip or dialog. Each
@@ -139,10 +140,15 @@ export const designTokens: CSSResult = css`
     /* Seams. Alpha hairlines for the places a border is load-bearing (settings
        rows, code blocks, inputs); large regions separate by a background step
        instead. */
-    --border-hairline: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 8%));
-    --border-hairline-strong: light-dark(
-      rgb(0 0 0 / 15%),
-      rgb(255 255 255 / 13%)
+    --border-hairline: color-mix(
+      in srgb,
+      var(--wa-color-text-normal) 10%,
+      transparent
+    );
+    --border-hairline-strong: color-mix(
+      in srgb,
+      var(--wa-color-text-normal) 15%,
+      transparent
     );
 
     /* Control geometry, consumed by controlStyles.ts.
@@ -167,8 +173,16 @@ export const designTokens: CSSResult = css`
       --wa-field-focus-halo,
       0 0 0 1px var(--wa-color-focus)
     );
-    --control-fill: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 4%));
-    --control-fill-hover: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+    --control-fill: color-mix(
+      in srgb,
+      var(--wa-color-text-normal) 5%,
+      transparent
+    );
+    --control-fill-hover: color-mix(
+      in srgb,
+      var(--wa-color-text-normal) 9%,
+      transparent
+    );
     --row-height: var(--wa-row-height, 36px);
     --row-radius: var(--border-radius-medium);
     --row-padding: var(--wa-row-padding, 6px 10px);

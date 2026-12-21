@@ -48,7 +48,6 @@ export function createDesktopSettingsDialog(
     render(
       renderSettingsChoiceRow({
         label: 'Theme',
-        description: 'Match your OS or pick a fixed appearance.',
         value: hooks.getTheme(),
         choices: [
           { value: 'system', label: 'System' },

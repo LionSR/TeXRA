@@ -16,7 +16,6 @@ import {
 } from 'effect';
 import { app, Menu } from 'electron';
 
-import { Rejected } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import {
@@ -259,16 +258,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.
     settings: () => surface.settings(),
-    runSetup: Effect.gen(function* () {
-      yield* navigation.open(projects.botRoot);
-      const bot = projects.state.open.find((p) => p.display.bot);
-      const binding = bot && bindings.get(bot.key);
-      if (!binding)
-        return yield* new Rejected({
-          reason: 'Bot closed before setup started.',
-        });
-      yield* binding.runSetup;
-    }),
   });
   const surface: ProjectSurface = yield* openProjectSurface({
     host,

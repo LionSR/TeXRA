@@ -4,7 +4,10 @@ import { css } from 'lit';
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
 import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
-import { overlineDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  overlineDeclarations,
+  panelCollapsibleStyles,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
@@ -18,6 +21,7 @@ import { heroStyles } from './components/NewTaskHero';
  */
 export const progressAppStyles = css`
   ${noticeStyles}
+  ${panelCollapsibleStyles}
 
   .request-notice {
     ${readingColumnStyles}
@@ -96,10 +100,10 @@ export const progressAppStyles = css`
     --hero-heading-size: 28px;
     --hero-padding-inline: 0;
     box-sizing: border-box;
-    padding: var(--wa-space-xl) var(--wa-space-l) var(--wa-space-5xl);
+    padding: var(--wa-space-l) var(--wa-space-l) var(--wa-space-4xl);
   }
   :host([placement='embedded']) .hero-wrap {
-    padding-block: 0 var(--wa-space-l);
+    padding-block: 0 var(--wa-space-m);
   }
   :host([placement='embedded']) .header-main {
     padding-inline: var(--wa-space-l);
@@ -125,7 +129,7 @@ export const progressAppStyles = css`
     align-items: center;
     gap: var(--wa-space-3xs);
     min-width: 0;
-    padding: 0 var(--wa-space-2xs);
+    padding: 0 var(--wa-space-xs);
   }
 
   .shell-title {
@@ -185,6 +189,22 @@ export const progressAppStyles = css`
     border-bottom: var(--border-thin) solid var(--color-border);
   }
 
+  /* A task off screen waits for the person: its list's button is dotted. */
+  .sessions-button.has-request {
+    position: relative;
+  }
+  .sessions-button.has-request::after {
+    content: '';
+    position: absolute;
+    inset-block-start: var(--wa-space-3xs);
+    inset-inline-end: var(--wa-space-3xs);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-warning);
+    pointer-events: none;
+  }
+
   .shell.is-docked .shell-header {
     display: grid;
     grid-template-columns: var(--task-dock-width) minmax(0, 1fr);
@@ -220,15 +240,11 @@ export const progressAppStyles = css`
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
-    gap: var(--wa-space-m);
-    padding: var(--wa-space-l) var(--wa-space-xs);
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-m) var(--wa-space-xs);
   }
 
   ${heroStyles}
-
-  .context::part(base) {
-    border-radius: var(--border-radius-medium);
-  }
 
   .context-summary {
     display: inline-flex;
@@ -255,11 +271,11 @@ export const progressAppStyles = css`
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 0 var(--wa-space-2xs) var(--wa-space-3xs);
+    padding: 0 var(--wa-space-xs) var(--wa-space-3xs);
   }
 
   .active-label {
-    padding: 0 var(--wa-space-2xs) var(--wa-space-3xs);
+    padding: 0 0 var(--wa-space-3xs);
     ${overlineDeclarations}
   }
 

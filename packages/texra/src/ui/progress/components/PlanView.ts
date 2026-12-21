@@ -11,6 +11,7 @@ import { customElement, property } from 'lit/decorators.js';
 // Local imports - shared styles
 import type { Surface } from '@texra/shared/session/surface';
 import { TexraElement } from '@ui/litBase';
+import { activitySectionStyles } from './activitySection';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import type { RunId, Plan } from '@texra-ai/worldline/schemas';
 
@@ -29,18 +30,19 @@ const GROUP_KEY = 'plan';
 export class PlanView extends TexraElement {
   static override styles = [
     TexraElement.styles,
+    activitySectionStyles,
     css`
       :host {
         display: block;
       }
 
+      :host(:not([side])) {
+        margin-block-start: var(--wa-space-xs);
+      }
+
       .plan-body {
         max-height: 400px;
         overflow-y: auto;
-      }
-
-      :host([side]) {
-        margin-block-end: var(--wa-space-s);
       }
 
       :host([side]) .plan-body {
@@ -54,6 +56,10 @@ export class PlanView extends TexraElement {
         line-height: var(--line-height-normal);
         color: var(--color-text-secondary);
         padding: var(--wa-space-3xs) 0 var(--wa-space-2xs);
+      }
+
+      :host([side]) .plan-document {
+        padding-inline: var(--wa-space-xs);
       }
     `,
   ];
@@ -79,7 +85,7 @@ export class PlanView extends TexraElement {
     // prettier-ignore
     return html`
       <wa-details
-        class="panel-collapsible is-boxed"
+        class=${this.side ? 'activity-section' : 'panel-collapsible is-boxed'}
         summary="Plan"
         ?open=${open}
         @wa-show=${this.handleToggle}

@@ -29,7 +29,6 @@ import { statusGlyph } from '@ui/copy/runStatus';
 import {
   renderDisclosureToggle,
   renderSettingsRow,
-  renderSettingsSectionHeading,
 } from '@ui/wa/settingsSection';
 
 // Side-effect imports - register WA icon component
@@ -262,12 +261,6 @@ export class ModelSelectionList extends TexraSignalElement {
     const { groups = [], helperChoices = [] } = hostState.get().models ?? {};
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Model selection',
-          description:
-            'Choose which models agents can use and the model used for quick helper steps.',
-          icon: 'server',
-        })}
         ${this.renderHelperModelDropdown(helperChoices)}
         <div class="settings-disclosure-list">
           ${groups.map((group) => this.renderProviderGroup(group))}

@@ -16,6 +16,7 @@ import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
 import {
   AgentModelOptionSchema,
   ModelOptionDataSchema,
+  CliAgentSchema,
 } from '@texra/shared/pickerOptions';
 
 /** Open workspace folder offered as a run working directory. */
@@ -192,6 +193,8 @@ export const HostSnapshotSchema = Schema.Struct({
      *  is derived from. */
     ready: Schema.Boolean,
   }),
+  /** The coding-agent CLIs found on this machine, as Settings lists them. */
+  cliAgents: Schema.Array(CliAgentSchema),
   /** The folders other agents' history names; null on a host whose window
    *  cannot open another folder. */
   foundProjects: Schema.NullOr(FoundProjectsSchema),
@@ -215,6 +218,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
     },
     onboarding: 'done',
     setup: { models: [], ready: false },
+    cliAgents: [],
     foundProjects: null,
   };
 }

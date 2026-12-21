@@ -93,8 +93,7 @@ export const MOONSHOT_REGION_SETTING = {
   key: 'moonshot.useChina',
   schema: booleanWithDefault(true),
   title: 'Kimi/Moonshot China region',
-  description:
-    'Use the China endpoint instead of the international one. Enabled by default. Keys are platform-specific: a key from one region does not work on the other.',
+  description: 'Keys work only in the region that issued them. On by default.',
   slot: 'globalState',
 } as const satisfies RegionSettingRow;
 
@@ -103,8 +102,7 @@ export const DASHSCOPE_REGION_SETTING = {
   key: 'dashscope.useChina',
   schema: booleanWithDefault(false),
   title: 'Qwen China region (Bailian)',
-  description:
-    'Use the China region endpoint instead of the international one.',
+  description: 'Use the China endpoint instead of the international one.',
   slot: 'globalState',
 } as const satisfies RegionSettingRow;
 
@@ -114,7 +112,7 @@ export const MINIMAX_REGION_SETTING = {
   schema: booleanWithDefault(false),
   title: 'MiniMax China region',
   description:
-    'Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region.',
+    'Keys, Coding Plan keys included, work only in the region that issued them.',
   slot: 'globalState',
 } as const satisfies RegionSettingRow;
 
@@ -125,8 +123,7 @@ export const GLM_REGION_SETTING = {
   key: 'glm.useChina',
   schema: booleanWithDefault(true),
   title: 'GLM China region',
-  description:
-    'Use the China region endpoint instead of the international one. Enabled by default. API keys work with either endpoint.',
+  description: 'Keys work in either region. On by default.',
   slot: 'globalState',
 } as const satisfies RegionSettingRow;
 

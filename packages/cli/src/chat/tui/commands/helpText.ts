@@ -76,6 +76,5 @@ export function formatSlashCommandHelp(
     ...commandSections(commands),
     keyboardSection(shiftEnterNewline),
     'Typing while a response is running queues a follow-up.',
-    'Goal mode: press `r` on a plan to run it autonomously (commands auto-approved); press `a` to also auto-approve edits and agent work.',
   ].join('\n\n');
 }

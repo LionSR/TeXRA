@@ -59,9 +59,14 @@ export const settingsViewStyles: CSSResult[] = [
       display: flex;
       flex-wrap: wrap;
       gap: var(--wa-space-2xs);
-      margin-bottom: var(--wa-space-m);
+      margin-bottom: var(--wa-space-xs);
       padding-bottom: var(--wa-space-xs);
       border-bottom: var(--border-thin) solid var(--border-hairline);
+    }
+
+    /* The first label, not its fill, starts on the page's text edge. */
+    .settings-section-button:first-child {
+      margin-inline-start: calc(-1 * var(--wa-space-xs));
     }
 
     .settings-section-button::part(base) {
@@ -73,8 +78,9 @@ export const settingsViewStyles: CSSResult[] = [
       background: transparent;
     }
 
+    /* Neutral: the accent marks the page, one level up. */
     .settings-section-button[data-active='true']::part(base) {
-      background: var(--surface-selected);
+      background: var(--surface-active);
       color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-medium);
     }
@@ -132,11 +138,7 @@ export const settingsViewStyles: CSSResult[] = [
     }
 
     .settings-page-header {
-      margin-bottom: var(--wa-space-m);
-    }
-
-    .settings-page-header-copy {
-      min-width: 0;
+      margin-bottom: var(--wa-space-xs);
     }
 
     .settings-page-header h1 {
@@ -145,23 +147,11 @@ export const settingsViewStyles: CSSResult[] = [
       ${pageTitleDeclarations}
     }
 
-    .settings-page-header p {
-      margin: var(--wa-space-2xs) 0 0;
-      ${detailTextDeclarations}
-      line-height: var(--line-height-normal);
-      max-width: 65ch;
-      text-wrap: pretty;
-    }
-
     /* Desktop settings have enough room for a persistent section rail.
        Keeping the categories in one column leaves a stable reading edge. */
     :host([data-desktop-view]) .settings-container {
       display: grid;
       grid-template-columns: clamp(136px, 20%, 196px) minmax(0, 1fr);
-    }
-
-    :host([data-desktop-view]) {
-      --settings-section-icon-display: none;
     }
 
     :host([data-desktop-view]) .settings-navigation {
@@ -238,10 +228,6 @@ export const settingsViewStyles: CSSResult[] = [
 
       .settings-panel {
         padding: var(--wa-space-xs);
-      }
-
-      .settings-page-header {
-        padding-bottom: var(--wa-space-xs);
       }
     }
   `,

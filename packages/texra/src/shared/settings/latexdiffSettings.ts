@@ -49,8 +49,7 @@ export const LATEXDIFF_CHANGES_ONLY_SETTING = Object.freeze({
   key: 'latexdiff.changesOnly',
   schema: decodingDefault(Schema.Boolean, true),
   title: 'Only changed pages in diff PDFs',
-  description:
-    'Compile diff PDFs with only the pages that contain edits, instead of the full document.',
+  description: 'Leave out pages without edits.',
   slot: 'workspaceState',
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<boolean>);

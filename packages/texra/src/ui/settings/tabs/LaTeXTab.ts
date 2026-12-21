@@ -70,7 +70,6 @@ const COPY_INSTALL_COMMAND = 'Copy install command';
  *  command instead. */
 interface DependencyInfo {
   readonly key: LatexDependency | 'latexWorkshop';
-  readonly installedDesc: string;
   readonly missingDesc: string;
   /** The paths shown when installed, one line each: of the tools a line
    *  names, the first one found. */
@@ -80,27 +79,22 @@ interface DependencyInfo {
 const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'compiler',
-    installedDesc: 'pdflatex/latexmk detected on PATH.',
     missingDesc:
       'A TeX distribution (TeX Live, MacTeX, or MiKTeX) is required to compile LaTeX documents.',
     pathLines: [['pdflatex'], ['latexmk']],
   },
   {
     key: 'latexWorkshop',
-    installedDesc: `Provides ${LATEX_WORKSHOP_FEATURES}.`,
     missingDesc: `Required for ${LATEX_WORKSHOP_FEATURES}.`,
   },
   {
     key: 'latexdiff',
-    installedDesc: 'Enables visual comparison of LaTeX document revisions.',
     missingDesc:
       'Install via your TeX distribution to enable diff comparisons.',
     pathLines: [['latexdiff']],
   },
   {
     key: 'image',
-    installedDesc:
-      'Ghostscript + GraphicsMagick/ImageMagick detected for PDF-to-PNG conversion.',
     missingDesc:
       'Needed to generate PNG previews of compiled PDF pages. ' +
       'Requires Ghostscript and either GraphicsMagick or ImageMagick.',
@@ -203,9 +197,13 @@ export class LaTeXTab extends TexraSignalElement {
           })}
           <div class="dependency-info">
             <div class="dependency-name">${name}</div>
-            <div class="dependency-description">
-              ${installed ? dep.installedDesc : dep.missingDesc}
-            </div>
+            ${
+              installed
+                ? nothing
+                : html`<div class="dependency-description">
+                    ${dep.missingDesc}
+                  </div>`
+            }
             ${detectedPaths.map(
               (p) =>
                 html`<div class="dependency-path">
@@ -321,12 +319,6 @@ export class LaTeXTab extends TexraSignalElement {
 
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Dependencies',
-          description:
-            'TeXRA checks the local tools used for compilation, diffs, and document analysis.',
-          icon: 'box',
-        })}
         ${this.renderPrerequisiteHint()}
         ${dependencies.map((dep) => this.renderDependencyCard(dep))}
       </div>
@@ -345,9 +337,8 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-row">
         <div class="settings-row-text">
           <span class="settings-row-label">${info.name}</span>
-          <div class="setting-config-key">${info.key}</div>
-          <div class="setting-value">${value}</div>
           <span class="settings-row-help">${info.description}</span>
+          <div class="setting-config">${info.key}: ${value}</div>
         </div>
         <div class="settings-row-control">
           ${renderSetStatusIcon({
@@ -411,9 +402,6 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-section">
         ${renderSettingsSectionHeading({
           title: 'Recommended VS Code settings',
-          description:
-            'Keep generated files out of the VS Code sidebar and reduce noise during agent runs.',
-          icon: 'gear',
           actions: Object.values(recommended).every(Boolean)
             ? nothing
             : renderLabeledActionButton({
@@ -437,9 +425,6 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-section">
         ${renderSettingsSectionHeading({
           title: 'Edit previews',
-          description:
-            'How the latexdiff preview of a LaTeX edit awaiting approval is drawn.',
-          icon: 'bolt',
         })}
         ${renderStateSettingToggleRow(LATEXDIFF_CHANGES_ONLY_SETTING)}
         ${renderStateSettingChoiceRow(LATEXDIFF_MATH_MARKUP_SETTING)}
@@ -452,10 +437,6 @@ export class LaTeXTab extends TexraSignalElement {
   private renderReviewSettings(): TemplateResult {
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Review',
-          icon: 'wand-magic-sparkles',
-        })}
         ${renderStateSettingToggleRow(INLINE_CRITICISM_SETTING)}
       </div>
     `;

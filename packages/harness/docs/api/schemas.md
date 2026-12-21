@@ -73,7 +73,7 @@ const ActiveSkillSourceScopeSchema: Literals<readonly ["bundled", "user", "proje
 Whether agents receive the skills discovered from every source.
 
 ```ts
-const AGENT_SKILLS_ENABLED_SETTING: { readonly description: "Include enabled skills in agent prompts (off by default)."; readonly key: "skills.enabled"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Enable skills for agents"; }
+const AGENT_SKILLS_ENABLED_SETTING: { readonly description: "Include enabled skills in agent prompts."; readonly key: "skills.enabled"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Enable skills for agents"; }
 ```
 
 ## AgentConfig
@@ -336,7 +336,7 @@ const CHATGPT_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run supporte
 How many native child model conversations one session runs at once.
 
 ```ts
-const CHILD_RUN_CONCURRENCY_BUDGET_SETTING: { readonly description: "Maximum agents a task can run in parallel (0 uses your CPU count). Extra agents wait for a slot."; readonly key: "childRunConcurrencyBudget"; readonly schema: withDecodingDefault<Int, never>; readonly slot: "config"; readonly title: "Agents at once"; }
+const CHILD_RUN_CONCURRENCY_BUDGET_SETTING: { readonly description: "Agents a task can run in parallel. 0 uses your CPU count."; readonly key: "childRunConcurrencyBudget"; readonly schema: withDecodingDefault<Int, never>; readonly slot: "config"; readonly title: "Agents at once"; }
 ```
 
 ## childRuns
@@ -422,10 +422,10 @@ function countLines(text: string): number
 
 ## DASHSCOPE_REGION_SETTING
 
-Use the China region endpoint instead of the international one.
+Use the China endpoint instead of the international one.
 
 ```ts
-const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }
+const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China endpoint instead of the international one."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }
 ```
 
 ## decodingDefault
@@ -905,26 +905,26 @@ const GIT_AUTHOR_NAME_SETTING: { readonly description: "Author and committer nam
 
 ## GIT_MARK_COMMITS_SETTING
 
-Attribute agent-authored git commits to the agent commit author so they are distinguishable from your own commits.
+Commits agents make carry their own author, not you.
 
 ```ts
-const GIT_MARK_COMMITS_SETTING: { readonly description: "Attribute agent-authored git commits to the agent commit author so they are distinguishable from your own commits."; readonly key: "git.markCommits"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "repoState"; readonly title: "Mark agent commits"; }
+const GIT_MARK_COMMITS_SETTING: { readonly description: "Commits agents make carry their own author, not you."; readonly key: "git.markCommits"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "repoState"; readonly title: "Mark agent commits"; }
 ```
 
 ## GLM_CODING_PLAN_SETTING
 
-Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint).
+Track usage against your Coding Plan. Ignored with a custom endpoint.
 
 ```ts
-const GLM_CODING_PLAN_SETTING: { readonly description: "Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint)."; readonly key: "glm.codingPlan"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "GLM Coding Plan"; }
+const GLM_CODING_PLAN_SETTING: { readonly description: "Track usage against your Coding Plan. Ignored with a custom endpoint."; readonly key: "glm.codingPlan"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "GLM Coding Plan"; }
 ```
 
 ## GLM_REGION_SETTING
 
-Use the China region endpoint instead of the international one. Enabled by default. API keys work with either endpoint.
+Keys work in either region. On by default.
 
 ```ts
-const GLM_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Enabled by default. API keys work with either endpoint."; readonly key: "glm.useChina"; readonly provider: "glm"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "GLM China region"; }
+const GLM_REGION_SETTING: { readonly description: "Keys work in either region. On by default."; readonly key: "glm.useChina"; readonly provider: "glm"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "GLM China region"; }
 ```
 
 ## GOAL_MAX_COST_SETTING
@@ -964,10 +964,10 @@ const GoalResultSchema: Union<readonly [Struct<{ readonly claims: optionalKey<Co
 
 ## GOOGLE_INTERACTIONS_SERVER_STATE_SETTING
 
-Keep conversation state on Google's servers so each turn sends only new messages. Turn off to resend the full history each turn.
+Google's servers keep the conversation, so each turn sends only new messages.
 
 ```ts
-const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING: { readonly configTarget: "global"; readonly description: "Keep conversation state on Google's servers so each turn sends only new messages. Turn off to resend the full history each turn."; readonly key: "model.useGoogleInteractionsServerState"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Server-side conversation state"; }
+const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING: { readonly configTarget: "global"; readonly description: "Google's servers keep the conversation, so each turn sends only new messages."; readonly key: "model.useGoogleInteractionsServerState"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Server-side conversation state"; }
 ```
 
 ## HARNESS_INSTRUCTION_KEY
@@ -1189,10 +1189,10 @@ function joinFacts(
 
 ## KIMI_CODE_PREFER_SETTING
 
-Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set.
+Run Kimi K3 through Kimi Code when its API key is set.
 
 ```ts
-const KIMI_CODE_PREFER_SETTING: { readonly description: "Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set."; readonly key: "kimiCode.prefer"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Kimi Code subscription"; }
+const KIMI_CODE_PREFER_SETTING: { readonly description: "Run Kimi K3 through Kimi Code when its API key is set."; readonly key: "kimiCode.prefer"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Kimi Code subscription"; }
 ```
 
 ## LaunchApproval
@@ -1310,10 +1310,10 @@ const MessagePageSchema: Struct<{ readonly messages: $Array<Struct<{ readonly co
 
 ## MINIMAX_REGION_SETTING
 
-Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region.
+Keys, Coding Plan keys included, work only in the region that issued them.
 
 ```ts
-const MINIMAX_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region."; readonly key: "minimax.useChina"; readonly provider: "minimax"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "MiniMax China region"; }
+const MINIMAX_REGION_SETTING: { readonly description: "Keys, Coding Plan keys included, work only in the region that issued them."; readonly key: "minimax.useChina"; readonly provider: "minimax"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "MiniMax China region"; }
 ```
 
 ## MODEL_AVAILABILITY_STATUS
@@ -1342,7 +1342,7 @@ row to the global scope would hide (and block writes to) a workspace
 override the runtime honors.
 
 ```ts
-const MODEL_COMPACTION_THRESHOLD_SETTING: { readonly description: "Summarize earlier messages when a conversation reaches this percentage of the context limit (0 disables)."; readonly key: "model.compactionThresholdPercent"; readonly schema: withDecodingDefault<Number, never>; readonly slot: "config"; readonly title: "Compaction threshold"; }
+const MODEL_COMPACTION_THRESHOLD_SETTING: { readonly description: "Summarize earlier messages at this percentage of the context limit. 0 turns it off."; readonly key: "model.compactionThresholdPercent"; readonly schema: withDecodingDefault<Number, never>; readonly slot: "config"; readonly title: "Compaction threshold"; }
 ```
 
 ## MODEL_RETRY_MAX_ATTEMPTS_SETTING
@@ -1350,7 +1350,7 @@ const MODEL_COMPACTION_THRESHOLD_SETTING: { readonly description: "Summarize ear
 The number of automatic retries after the initial model request.
 
 ```ts
-const MODEL_RETRY_MAX_ATTEMPTS_SETTING: { readonly description: "Automatic retries after a failed model request (0–5). Interrupted requests retry when resumed."; readonly key: "model.retry.maxAttempts"; readonly schema: withDecodingDefault<Int, never>; readonly slot: "config"; readonly title: "Automatic retries"; }
+const MODEL_RETRY_MAX_ATTEMPTS_SETTING: { readonly description: "Retries after a failed model request, 0 to 5."; readonly key: "model.retry.maxAttempts"; readonly schema: withDecodingDefault<Int, never>; readonly slot: "config"; readonly title: "Automatic retries"; }
 ```
 
 ## ModelAvailabilityKind
@@ -1404,10 +1404,10 @@ function modelSelectionLabel(model: string): string
 
 ## MOONSHOT_REGION_SETTING
 
-Use the China endpoint instead of the international one. Enabled by default. Keys are platform-specific: a key from one region does not work on the other.
+Keys work only in the region that issued them. On by default.
 
 ```ts
-const MOONSHOT_REGION_SETTING: { readonly description: "Use the China endpoint instead of the international one. Enabled by default. Keys are platform-specific: a key from one region does not work on the other."; readonly key: "moonshot.useChina"; readonly provider: "moonshot"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Kimi/Moonshot China region"; }
+const MOONSHOT_REGION_SETTING: { readonly description: "Keys work only in the region that issued them. On by default."; readonly key: "moonshot.useChina"; readonly provider: "moonshot"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Kimi/Moonshot China region"; }
 ```
 
 ## needsUser
@@ -1467,10 +1467,10 @@ const OneBasedLineSchema: Int
 
 ## OPENAI_FAST_TIER_SETTING
 
-Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price).
+Faster responses at a higher per-token price, on supported models.
 
 ```ts
-const OPENAI_FAST_TIER_SETTING: { readonly configTarget: "global"; readonly description: "Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price)."; readonly key: "model.openaiFastTier"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Fast mode"; }
+const OPENAI_FAST_TIER_SETTING: { readonly configTarget: "global"; readonly description: "Faster responses at a higher per-token price, on supported models."; readonly key: "model.openaiFastTier"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Fast mode"; }
 ```
 
 ## outcomeOf
