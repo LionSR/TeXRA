@@ -444,9 +444,7 @@ test('appearance settings override the system and remember the choice', async ()
         shadowS: read('var(--wa-shadow-s)'),
         shadowM: read('var(--wa-shadow-m)'),
         shadowL: read('var(--wa-shadow-l)'),
-        dialogShadow: read(
-          'var(--desktop-shadow-lg), var(--surface-edge-highlight)',
-        ),
+        dialogShadow: read('var(--wa-shadow-l), var(--surface-edge-highlight)'),
         menuShadow: read('var(--wa-shadow-m), var(--surface-edge-highlight)'),
       };
       probe.remove();

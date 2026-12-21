@@ -123,7 +123,7 @@ test('Astra switches between persistent reasoning and a fixed effort in the comp
   const picker = page.locator('session-composer model-picker');
   const chip = picker.locator('#composer-model');
   await chip.click();
-  const persistent = picker.getByRole('radio', { name: 'Persistent (24h)' });
+  const persistent = picker.getByRole('button', { name: 'Persistent (24h)' });
   await expect(persistent).toHaveCount(0);
   const astra = picker.getByRole('option', { name: 'GPT-6.3 Astra' });
   await expect(astra.locator('.choice-maker')).toHaveAttribute(
@@ -138,12 +138,12 @@ test('Astra switches between persistent reasoning and a fixed effort in the comp
   await expect(picker.locator('[role=listbox]')).toBeHidden();
   await chip.click();
   await persistent.click();
-  await expect(persistent).toHaveAttribute('aria-checked', 'true');
+  await expect(persistent).toHaveAttribute('aria-pressed', 'true');
   await expect(chip).toContainText('Persistent (24h)');
   await page.screenshot({
     path: test.info().outputPath('persistent-reasoning.png'),
   });
-  await picker.getByRole('radio', { name: 'High', exact: true }).click();
+  await picker.getByRole('button', { name: 'High', exact: true }).click();
   await expect(chip).toContainText('High');
   await expect(chip).not.toContainText('Persistent');
 });

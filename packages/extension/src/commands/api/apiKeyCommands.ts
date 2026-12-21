@@ -3,7 +3,7 @@ import { Effect, Stream } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
-import type { ApiKeyProviderId } from '@texra-ai/llm';
+import { type ApiKeyProviderId, providerDisplayName } from '@texra-ai/llm';
 import {
   withLogChannel,
   type SettingsStores,
@@ -18,10 +18,7 @@ import {
   providerKeyRows,
   removeProviderKey,
 } from '@texra/controllers/settingsView/providerKeyActions';
-import {
-  getProviderDisplayName,
-  getProviderKeyUrl,
-} from '@texra/model/providerPresentation';
+import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import { credentialOriginLabel, PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 
 const CHANNEL = 'ApiKeyCommands';
@@ -115,17 +112,13 @@ export const setApiKey = Effect.fn('setApiKey')(function* (
   if (!target) return;
 
   const keyUrl = yield* getProviderKeyUrl(stores, target);
-  const apiKey = yield* promptForApiKey(
-    yield* getProviderDisplayName(stores, target),
-    keyUrl,
-  );
+  const apiKey = yield* promptForApiKey(providerDisplayName(target), keyUrl);
   if (!apiKey) return;
 
   // The same write the settings view's Profile tab makes, so the two
   // surfaces cannot drift apart on messaging.
   yield* commitProviderKey(
     vscodeUi,
-    stores,
     target,
     apiKey,
     'TeXRA Settings → Models → API keys',
@@ -150,7 +143,7 @@ export const removeApiKey = Effect.fn('removeApiKey')(function* (
     return;
   }
 
-  yield* removeProviderKey(vscodeUi, stores, provider).pipe(
+  yield* removeProviderKey(vscodeUi, provider).pipe(
     Effect.catchTag('ProviderKeyActionFailed', (error) =>
       showLoggedErrorMessage(error.message, error.cause),
     ),

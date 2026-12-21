@@ -54,7 +54,7 @@ import {
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/popoverPanelStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderChipTrigger } from '@ui/wa/actionButtons';
 import { handleFilterListKey } from '@ui/wa/keyActivation';
 import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -100,40 +100,10 @@ function modelChoices(
   return { current: own, choices: [own, ...listed] };
 }
 
-/** A composer chip's trigger, shared with the composer's other chips. */
-export const chipTriggerStyles = css`
-  .chip-trigger {
-    flex: none;
-    max-width: 100%;
-  }
-  .chip-trigger::part(label) {
-    min-width: 0;
-  }
-  .chip-trigger::part(base) {
-    gap: var(--wa-space-2xs);
-    padding-inline: var(--wa-space-xs);
-    font-size: var(--font-size-sm);
-    border-radius: var(--field-radius);
-  }
-  .chip-trigger wa-icon {
-    flex: none;
-    font-size: var(--font-size-sm);
-  }
-  .chip-trigger::part(caret) {
-    flex: none;
-  }
-  .chip-label {
-    display: block;
-    max-width: 22ch;
-    ${truncateDeclarations}
-  }
-`;
-
 @customElement('model-picker')
 export class ModelPicker extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    chipTriggerStyles,
     popoverPanelStyles,
     css`
       :host {
@@ -232,7 +202,7 @@ export class ModelPicker extends TexraElement {
       .level:hover {
         background: var(--surface-hover);
       }
-      .level[aria-checked='true'] {
+      .level[aria-pressed='true'] {
         background: var(--wa-color-surface-raised);
         color: var(--wa-color-text-normal);
         font-weight: var(--font-weight-medium);
@@ -350,7 +320,9 @@ export class ModelPicker extends TexraElement {
     </button>`;
   }
 
-  /** The selected model's levels, where its route offers a choice. */
+  /** The selected model's levels, where its route offers a choice: up to
+   *  seven, more than a segmented group holds, so each is a toggle button
+   *  in its own tab stop, the one in effect pressed. */
   private renderLevels(
     current: ModelChoice,
     sent: ReasoningPick | undefined,
@@ -358,14 +330,13 @@ export class ModelPicker extends TexraElement {
     const efforts = current.row?.efforts;
     if (efforts === undefined) return nothing;
     return html`<div class="foot">
-      <div class="levels" role="radiogroup" aria-label="Reasoning level">
+      <div class="levels" role="group" aria-label="Reasoning level">
         ${reasoningPicks(efforts).map(
           (pick) =>
             html`<button
               type="button"
-              role="radio"
               class="level"
-              aria-checked=${pick === sent}
+              aria-pressed=${pick === sent}
               title=${
                 pick === 'persistent' ? persistentHint(current.row) : nothing
               }
@@ -386,17 +357,15 @@ export class ModelPicker extends TexraElement {
     const shown = this.filtered(choices);
     const sent = effectiveReasoningPick(this.selected, current.row?.efforts);
     const chip = modelChipFacts(this.selected, current.row);
+    const trigger = renderChipTrigger({
+      id: 'composer-model',
+      title: 'Model',
+      label: chip.label,
+      // prettier-ignore
+      text: html`${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.mode === undefined ? nothing : html` <span class="chip-effort">${chip.mode}</span>`}`,
+    });
     return html`
-      ${renderLabeledActionButton({
-        id: 'composer-model',
-        kind: 'ghost',
-        className: 'chip-trigger is-compact',
-        // prettier-ignore
-        text: html`<span class="chip-label">${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.mode === undefined ? nothing : html` <span class="chip-effort">${chip.mode}</span>`}</span>`,
-        label: `Model: ${chip.label}`,
-        tooltip: 'Model',
-        caret: true,
-      })}
+      ${trigger.button}${trigger.tooltip}
       <wa-popover
         for="composer-model"
         placement="top-start"

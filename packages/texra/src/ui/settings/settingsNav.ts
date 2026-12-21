@@ -11,6 +11,7 @@ import {
   type SettingsTabPanelName,
 } from '@texra/shared/settingsView/settingsTarget';
 import type { IconName } from '@ui/wa/iconNames';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 
 interface SettingsSectionEntry {
@@ -40,7 +41,7 @@ const SETTINGS_TAB_METADATA: {
 } = {
   projects: {
     group: 'Preferences',
-    icon: 'folder-open',
+    icon: ACTION_ICON.openProject,
     label: 'Projects',
     description:
       'Open existing folders in TeXRA. Your conversations stay in their original apps.',

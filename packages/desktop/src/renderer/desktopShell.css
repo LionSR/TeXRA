@@ -162,18 +162,19 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   .shell-project-mark {
   visibility: hidden;
 }
+/* Centred over the toggle it stands in for, in either direction. */
 .shell-project-mark {
   position: absolute;
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset: 0;
+  margin: auto;
   pointer-events: none;
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 1.45rem;
-  height: 1.45rem;
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
   border-radius: var(--border-radius);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   line-height: 1;
   background: light-dark(
