@@ -1,8 +1,8 @@
 # TeXRA
 
-TeXRA is an open-source AI theorist for the desktop, VS Code and the terminal.
-Describe a problem in plain words. The assistant works through the derivation,
-checks it in Wolfram or Lean 4, and edits your LaTeX files.
+TeXRA is an open-source workspace for theoretical research, on the desktop, in
+VS Code and in the terminal. Describe a problem in plain words and pick the
+model you prefer. TeXRA gives it your files, Wolfram, Lean 4 and LaTeX.
 
 <TaskHero />
 

@@ -47,14 +47,10 @@ async function copyCli() {
 
 <template>
   <div class="lh">
-    <h1 class="lh-headline">
-      An AI theorist for<br />
-      the problem you care about.
-    </h1>
+    <h1 class="lh-headline">Research with any model.</h1>
     <p class="lh-tagline">
-      TeXRA works through derivations, checks them in Wolfram and Lean&nbsp;4,
-      and edits your paper. Open source, on your desktop, in your editor and in
-      the terminal.
+      TeXRA is an open-source workspace for theory. Bring a problem and the
+      model you prefer.
     </p>
 
     <div class="lh-actions" @keydown.esc="installOpen = false">
@@ -149,6 +145,7 @@ async function copyCli() {
   border: none;
 }
 .lh-tagline {
+  text-wrap: balance;
   max-width: 640px;
   margin: 0 auto 1.75rem;
   font-size: 1.05rem;

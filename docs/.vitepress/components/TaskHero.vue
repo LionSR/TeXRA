@@ -118,7 +118,9 @@ const projects = [
           </p>
         </div>
         <div class="th-composer">
-          <span>Follow-up</span>
+          <span class="th-model"
+            >Opus 5.5 <wa-icon library="texra" name="chevron-down"></wa-icon
+          ></span>
           <span class="th-send"
             ><wa-icon library="texra" name="arrow-up"></wa-icon
           ></span>
@@ -344,7 +346,7 @@ const projects = [
 }
 .th-composer {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   margin-top: var(--mk-space-20);
   padding: var(--mk-space-10) var(--mk-space-10) var(--mk-space-10)
@@ -352,6 +354,12 @@ const projects = [
   color: var(--mk-text-faint);
   border: 1px solid var(--mk-border-soft);
   border-radius: var(--mk-radius-2xl);
+}
+.th-model {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mk-space-6);
+  color: var(--mk-text-dim);
 }
 .th-send {
   display: inline-flex;

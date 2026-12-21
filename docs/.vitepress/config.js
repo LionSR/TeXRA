@@ -113,7 +113,7 @@ const baseConfig = {
   title: 'TeXRA',
   base,
   description:
-    'An open-source AI theorist for the desktop, your editor and the terminal. It works through derivations, checks them in Wolfram and Lean 4, and edits your paper.',
+    'An open-source workspace for theoretical research with any model, on the desktop, in your editor and in the terminal.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',
