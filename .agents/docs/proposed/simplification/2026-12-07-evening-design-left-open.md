@@ -99,23 +99,6 @@ belonged to another sweep that evening.
     a rejection a person gave with feedback. Decide whether the latest line
     should be the header preview and the stage's error the row's; then
     there is one reading of each and the second `toolCallTexts` goes.
-### Model options and llm
-
-38. **A session failure rides inside a `ModelError` and is taken out
-    again.** A subscription token read that fails inside a request becomes
-    llm's `authentication` `ModelError` whose `cause` is the route's
-    `RouteUnavailable` (`inRequest`,
-    `packages/harness/src/agent/runtime/modelAccess/credentials.ts`), and
-    `routeFailureOf`
-    (`packages/harness/src/agent/runtime/modelAccess/failureInfo.ts`)
-    unwraps it for the run's verdict. The carrier exists because
-    `SessionToken.current` must fail with `ModelError`
-    (`packages/llm/src/node.ts`). Proposed: `SessionToken` is generic over
-    its caller's failure and llm's transport passes a token failure through
-    untouched, so the wrap and the unwrap go. It changes a public llm
-    contract and the Responses transport's renewal path, which wants its
-    own change with a WebSocket and an HTTP run.
-
 ### Settings
 
 39. **`ConfigProvider.inspect` serves one reader, which restates a scope
