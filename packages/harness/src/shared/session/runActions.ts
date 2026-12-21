@@ -8,7 +8,12 @@ import {
   type RunAction,
 } from '@shared/schemas';
 
-import { hasSavedSteps, isInterrupted, type RunView } from './sessionView';
+import {
+  hasSavedSteps,
+  isHeld,
+  isInterrupted,
+  type RunView,
+} from './sessionView';
 
 /** Opening the run's folder, exporting its conversation, copying its
  *  diagnostics: what any run offers, a fresh list per run so no two views
@@ -35,9 +40,7 @@ export function runActions(
   run: Pick<
     RunView,
     | 'controlledElsewhere'
-    | 'holder'
-    | 'outcome'
-    | 'position'
+    | 'standing'
     | 'turn'
     | 'identity'
     | 'program'
@@ -46,7 +49,7 @@ export function runActions(
   >,
 ): RunAction[] {
   if (run.controlledElsewhere) return inspectActions();
-  if (run.holder === 'here') {
+  if (isHeld(run)) {
     const agent = run.identity.kind === 'agent';
     // Nothing to compact while its first activation has taken no loop step.
     const compact = agent && !run.program && hasSavedSteps(run);
@@ -60,7 +63,7 @@ export function runActions(
     ];
   }
   const actions: RunAction[] = ['delete', 'rename'];
-  const ended = run.outcome !== null;
+  const ended = run.standing.kind === 'ended';
   // An external agent's conversation continues by a message, not a resume.
   if (
     isLoopDriven(run.identity) &&
@@ -105,11 +108,11 @@ const forkable = (
 
 /** Why a run no longer takes `action`: the rejection every handler words. */
 export function runActionRejection(
-  run: Pick<RunView, 'holder' | 'label'>,
+  run: Pick<RunView, 'standing' | 'label'>,
   action: RunAction,
 ): string {
   const what = ACTION_LABEL[action];
-  if (run.holder === 'here')
+  if (isHeld(run))
     return `${what} is not available while “${run.label}” is running; stop it first.`;
   return `${what} is not available for “${run.label}” in its current state.`;
 }

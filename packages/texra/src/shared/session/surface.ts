@@ -589,7 +589,7 @@ export function isRunUnseen(
   surface: Pick<Surface, 'runs'>,
   run: RunView,
 ): boolean {
-  if (isChildRun(run) || run.outcome === null) return false;
+  if (isChildRun(run) || run.standing.kind !== 'ended') return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
 }

@@ -8,6 +8,7 @@ import {
   formatCompactDuration,
   formatCostUsd,
   formatResultCount,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
 import {
@@ -509,7 +510,7 @@ export function buildStatusBarDisplay(
   const { now, transientNotice: notice } = input;
   const active = run != null && isWorking(run);
   // A turn with no start time yet shows no clock and no spin frame.
-  const startedAt = active ? (run.runStartedAt ?? undefined) : undefined;
+  const startedAt = active ? (turnStartedAt(run) ?? undefined) : undefined;
   const ctrlCAction: CtrlCAction = !input.canStop
     ? 'exit'
     : isChildRun(run)

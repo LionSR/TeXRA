@@ -23,6 +23,7 @@ import { generateRunId } from '@shared/schemas';
 import { FakeHost } from '@test/support/testKernel';
 import { runStart } from '@test/support/sessionRows';
 import {
+  isHeld,
   runViewOf,
   APPROVAL_POLICY_SETTING,
 } from '@texra-ai/worldline/schemas';
@@ -92,7 +93,10 @@ export const holdTestRun = (
         ),
     );
     yield* Context.get(session, SessionViewAccess).reader.listings.pipe(
-      Stream.takeUntil((view) => runViewOf(view, runId)?.holder === 'here'),
+      Stream.takeUntil((view) => {
+        const run = runViewOf(view, runId);
+        return run !== undefined && isHeld(run);
+      }),
       Stream.runDrain,
     );
   });

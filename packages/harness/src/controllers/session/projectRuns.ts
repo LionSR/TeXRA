@@ -24,6 +24,7 @@ import {
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   earliestNoteDue,
+  isHeld,
   requireRun,
   runStatusKey,
   type ProjectRun,
@@ -128,7 +129,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
     for (const id of view.listing.order) {
       if (active && !id.startsWith(prefix)) continue;
       const run = requireRun(view.listing, id);
-      const live = run.holder === 'here';
+      const live = isHeld(run);
       if (live) remaining -= 1;
       const noteDue = earliestNoteDue(run);
       runs.push({

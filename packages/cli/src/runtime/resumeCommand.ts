@@ -100,6 +100,6 @@ export function oneShotResumeNotice(
   run: RunSetup,
   approvalPolicy: ApprovalPolicy | undefined,
 ): string | undefined {
-  if (run.takesFollowUps || run.outcome === null) return undefined;
+  if (run.takesFollowUps || run.standing.kind !== 'ended') return undefined;
   return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { approvalPolicy, fork: true })}\`.`;
 }

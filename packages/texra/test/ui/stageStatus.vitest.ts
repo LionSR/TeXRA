@@ -8,7 +8,7 @@ describe('stageStatus', () => {
   it('reads an open stage of an interrupted run as interrupted', () => {
     const status = stageStatus(
       { end: null },
-      { holder: 'none', outcome: null, position: 'running' },
+      { standing: { kind: 'interrupted' } },
     );
     expect(status.word).toBe('Interrupted');
   });

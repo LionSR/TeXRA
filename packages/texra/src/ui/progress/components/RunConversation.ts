@@ -15,7 +15,7 @@ import type {
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import { acceptsFollowUp, runNoun } from '@texra-ai/worldline/schemas';
+import { acceptsFollowUp, isHeld, runNoun } from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -61,8 +61,7 @@ export class RunConversation extends LitElement {
     const chat = !process && !run.program;
     // A program in progress has no reply line. A blocked one still
     // explains who can continue it, as a chat would.
-    const dock =
-      !process && (chat || run.holder !== 'here' || run.controlledElsewhere);
+    const dock = !process && (chat || !isHeld(run) || run.controlledElsewhere);
 
     return html`
       <div class="conversation-content">
@@ -183,7 +182,7 @@ export class RunConversation extends LitElement {
       // prettier-ignore
       return html`<div class="conversation-ended" role="status">This task is ${TASK_OPEN_ELSEWHERE}. Close it there to continue here.</div>`;
     let explanation = `${runStatus(run).word}.`;
-    if (run.holder === 'here')
+    if (isHeld(run))
       explanation = `You cannot send follow-up messages to this ${runNoun(run)}.`;
     else if (run.actions.includes('resume'))
       explanation += ' Resume to continue.';

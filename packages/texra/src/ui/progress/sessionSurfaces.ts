@@ -341,7 +341,11 @@ export function createSessionSurfaces(
           // nearest agent. Choose it before subscribing or revealing any pane.
           if (options.onDesktopSelect) {
             const job = runViewOf(view.listing, shownRun(next));
-            if (job && job.identity.kind !== 'agent' && job.outcome !== null) {
+            if (
+              job &&
+              job.identity.kind !== 'agent' &&
+              job.standing.kind === 'ended'
+            ) {
               const agent = agentAncestors(view.listing, job).next().value;
               if (agent)
                 next = applySurfaceAction(next, {

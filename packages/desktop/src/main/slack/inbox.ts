@@ -21,6 +21,7 @@ import {
   acceptsFollowUp,
   headExcerpt,
   isRunId,
+  outcomeOf,
   runViewOf,
   topRuns,
   transcriptOf,
@@ -171,20 +172,21 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         // A message sent after Stop can wake the run. Until it does,
         // the listing still shows the outcome of the previous turn.
         const queued = run.queuedFollowUps.find((q) => q.followUpId === event);
+        const outcome = outcomeOf(run);
         if (
           !turn &&
           !queued?.interrupted &&
-          (!run.outcome || run.messageSource?.deliveryId !== event)
+          (!outcome || run.messageSource?.deliveryId !== event)
         )
           return true;
         if (
           !turn?.continued &&
           (queued?.interrupted ||
-            run.outcome === 'cancelled' ||
-            run.outcome === 'failed')
+            outcome === 'cancelled' ||
+            outcome === 'failed')
         ) {
           return yield* finish(
-            run.outcome === 'failed'
+            outcome === 'failed'
               ? 'The task failed. Open it in TeXRA for details.'
               : 'The task was stopped.',
           );
@@ -205,7 +207,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
             run.queuedFollowUps.some((q) => q.due === undefined))
         )
           return true;
-        if (!turn?.continued && !run.outcome && run.position !== 'waiting')
+        if (!turn?.continued && !outcome && run.standing.kind !== 'waiting')
           return true;
         const text = turn?.text;
         const files = yield* outputFiles(

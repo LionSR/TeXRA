@@ -129,7 +129,7 @@ export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(
     session.heldIds(),
-    (id) => runViewOf(view, id)?.position !== 'waiting',
+    (id) => runViewOf(view, id)?.standing.kind !== 'waiting',
   );
 };
 

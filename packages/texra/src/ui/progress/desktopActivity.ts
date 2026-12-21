@@ -100,7 +100,7 @@ export function* desktopChildren(
     if (child.identity.kind === 'agent') {
       yield child;
     } else {
-      if (child.outcome === null) yield child;
+      if (child.standing.kind !== 'ended') yield child;
       yield* desktopChildren(view, child);
     }
   }

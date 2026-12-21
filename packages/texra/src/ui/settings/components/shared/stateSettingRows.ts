@@ -57,10 +57,10 @@ export function renderStateSettingToggleRow(
   row: SettingRow<boolean>,
   options: { readonly disabled?: boolean } = {},
 ): TemplateResult {
-  const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
   return renderSettingsToggleRow({
-    label: entry.title,
-    description: entry.description,
+    label: row.title,
+    description: row.description,
+    // The signal refuses a row with no settings-view placement.
     checked: settingSignal(row).get(),
     disabled: options.disabled,
     onChange: (checked) => postStateSetting(row.key, checked),

@@ -4084,7 +4084,7 @@
         {
           "file": "packages/harness/src/shared/session/runRowReads.ts",
           "symbol": "standingAfter",
-          "signature": "export function standingAfter(row: SessionRow): | (RunStanding & { readonly closesWindow: boolean; }) | null {…}"
+          "signature": "export function standingAfter(row: SessionRow): | (LoopStanding & { readonly closesWindow: boolean; }) | null {…}"
         }
       ]
     },
@@ -7623,7 +7623,7 @@
         {
           "file": "packages/harness/src/controllers/session/projectRuns.ts",
           "symbol": "projectRuns",
-          "signature": "const live = run.holder === 'here';"
+          "signature": "const live = isHeld(run);"
         }
       ],
       "reopenWhen": "a machine reader of the record needs only working children."

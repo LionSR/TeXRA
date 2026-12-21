@@ -227,7 +227,9 @@ const runGoal = (session: LocalSession, opening: string) =>
       Stream.map(({ listing: view }) => {
         const parent = runViewOf(view, conversation.runId);
         if (!parent?.queuedFollowUps.length) return undefined;
-        return childRuns(view, parent).find((run) => run.outcome !== null);
+        return childRuns(view, parent).find(
+          (run) => run.standing.kind === 'ended',
+        );
       }),
       Stream.filter((run) => run !== undefined),
       Stream.runHead,

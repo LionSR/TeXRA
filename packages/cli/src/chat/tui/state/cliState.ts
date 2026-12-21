@@ -14,6 +14,7 @@ import {
   inRunTree,
   type SessionListing,
   heldRuns,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import type { SelectItem } from '@cli/tui/ui/Select';
@@ -171,7 +172,7 @@ function inChat(
   root: RunId | undefined,
   run: RunView | undefined,
 ): boolean {
-  return run?.holder === 'here' || inRunTree(view, run, root);
+  return (run !== undefined && isHeld(run)) || inRunTree(view, run, root);
 }
 
 /** Decisions in this conversation or on another run the terminal holds. */
@@ -258,7 +259,7 @@ function listSessions(): SessionList {
     )
       detached.push(run);
   };
-  if (root && root.holder !== 'here') start(root);
+  if (root && !isHeld(root)) start(root);
   for (const held of heldRuns(view)) start(held);
   roots.sort(compareByNewestCreationTime);
   roots.push(...detached.sort(compareByNewestCreationTime));
