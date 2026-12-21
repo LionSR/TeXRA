@@ -173,10 +173,10 @@ describe('CLI config values a row rejects', () => {
   });
 });
 
-describe('CLI color/no-input flag wiring', () => {
-  it('--no-input forces headless mode and leaves the approval policy alone', async () => {
+describe('CLI --print wiring', () => {
+  it('--print forces headless mode and leaves the approval policy alone', async () => {
     const context = await cliContext({
-      // stdin is a TTY, so without --no-input this would be interactive.
+      // stdin is a TTY, so without --print this would be interactive.
       ambient: {
         isCi: false,
         stdinIsTty: true,
@@ -186,7 +186,7 @@ describe('CLI color/no-input flag wiring', () => {
         stdoutColorEnabled: true,
         stderrColorEnabled: true,
       },
-      globalArgs: { cwd: tmpdir(), noInput: true },
+      globalArgs: { cwd: tmpdir(), print: true },
     });
     expect(context.mode).toBe('headless');
     expect(context.approvalPolicy).toBe('yolo');

@@ -144,6 +144,8 @@ export function shownFailureText({
  */
 export function errorRowText({ summary, details, failure }: ErrorRow): {
   readonly summary: string;
+  /** Why the request failed, when the summary does not say it. */
+  readonly reason: string | undefined;
   readonly detailText: TranscriptText;
 } {
   const plain =
@@ -152,6 +154,10 @@ export function errorRowText({ summary, details, failure }: ErrorRow): {
     failure !== undefined && text === plain ? modelFailureText(failure) : text;
   return {
     summary: worded(summary.full),
+    reason:
+      failure === undefined || summary.full === plain
+        ? undefined
+        : modelFailureText(failure),
     detailText: transcriptText(
       details
         .map(

@@ -439,7 +439,11 @@ export async function runChat(
 
   const revision = signal(0);
   const scrollback = {
-    processFacts: { cwd: context.cwd, version: context.version },
+    processFacts: {
+      cwd: context.cwd,
+      version: context.version,
+      approvalPolicy: getApprovalPolicy,
+    },
     revision,
   };
   const restartScrollback = () => revision.set(revision.get() + 1);

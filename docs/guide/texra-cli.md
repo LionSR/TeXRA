@@ -493,7 +493,7 @@ How `texra resume` handles each kind of run:
 
 - **Interactive chats:** Reopens in the interactive chat UI ready for your next message. Without a TTY, it exits with a usage error directing non-interactive callers to `texra run`.
 - **One-shot `texra run` tasks:** If stopped mid-turn, resumes in chat to finish that turn. Once ended, `texra resume` exits with code 2 and suggests `texra history show <id>` or `texra resume <id> --fork`.
-- **Program runs:** Resumes headlessly under the original execution ID and applies `--print`, `--output-format`, and `--no-input`.
+- **Program runs:** Resumes headlessly under the original execution ID and applies `--print` and `--output-format`.
 - **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it). A program started by `texra run` resumes under the Auto-approve it was started with.
 - **In-chat commands:** Inside `texra chat`, `/resume` lists recent tasks by title, `/resume <id>` continues one, `/resume all` continues every interrupted task, and `/rename <title>` renames the focused task. A missing or malformed ID exits with code 2.
 
@@ -531,7 +531,7 @@ texra tasks stop <id>                              # stop a running task
 
 You can shorten any `<id>` to a unique prefix. A connected client that starts or resumes a task controls its conversation and subtasks until it exits or the task ends. Other clients can watch. They cannot send messages, change models, answer approvals or stop that task. A one-shot command such as `texra tasks start` releases control when the command exits.
 
-Multiple terminals can attach to the same task; `attach` is read-only, so answer pending approvals in `texra chat` via `/tasks`. Per-command approval settings (`--approval-policy`, `TEXRA_APPROVAL_POLICY`) apply only to that task and set `ask` or `yolo` for it. With `--no-input`, the task follows the same approval policy without prompting.
+Multiple terminals can attach to the same task; `attach` is read-only, so answer pending approvals in `texra chat` via `/tasks`. Per-command approval settings (`--approval-policy`, `TEXRA_APPROVAL_POLICY`) apply only to that task and set `ask` or `yolo` for it.
 
 Manage the service directly:
 
