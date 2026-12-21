@@ -106,8 +106,6 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       orElse: () =>
         Effect.fail(
           new OAuthNetworkError({
-            // The wording `AbortSignal.timeout` produced, so the message the
-            // provider error carries is unchanged.
             message: `${networkErrorMessage}: The operation was aborted due to timeout`,
             cause: undefined,
           }),

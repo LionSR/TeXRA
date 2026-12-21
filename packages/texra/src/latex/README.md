@@ -28,8 +28,7 @@ The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
   `latexToolchain.ts` (the one probe over the tools the
   `@texra/shared/constants/latexToolchain` catalog lists, and the tools the
   dependency banner names as missing).
-- **Parsing**: `latexParsingUtils.ts` (comment stripping, the packages and
-  class a file loads);
+- **Parsing**: `latexParsingUtils.ts` (comment stripping);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
   the editor's inline decorations, over the brace-balanced macro scanner in
   `braceBalancedMacro.ts`).

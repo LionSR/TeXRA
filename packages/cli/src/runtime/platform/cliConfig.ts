@@ -24,10 +24,6 @@ import {
   TEXRA_SETTINGS,
 } from '@texra/shared/settings/texraSettings';
 
-// Local imports - tools
-
-// Local imports - utilities
-
 /** The `texra.*` command sections: `texra.chat` and `texra.run`. */
 const COMMAND_SECTIONS = {
   chat: CLI_CHAT_SETTING,

@@ -140,7 +140,7 @@ const MESSAGE_HANDLERS: {
 } = {
   accepted: (state, accepted) => Result.succeed({ ...state, accepted }),
   // A retirement of an operation the state does not hold (its `accepted`
-  // row skipped as an earlier build's) retires nothing.
+  // row skipped as unreadable) retires nothing.
   retired: (state, p) =>
     Result.succeed(
       Equal.equals(state.accepted?.invocation, p.invocation)

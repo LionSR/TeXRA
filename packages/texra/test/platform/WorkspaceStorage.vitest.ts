@@ -42,8 +42,7 @@ describe('workspace storage defaults', () => {
     expect(storageIdOf(root, undefined)).toMatch(/^no-workspace-[0-9a-f]{8}$/);
   });
 
-  // Regression pin: a malformed project config used to fail CLI startup
-  // outright. Every host now opens it as an empty view, loudly, and never
+  // A malformed project config must not fail startup: every host opens it as an empty view, loudly, and never
   // moves the workspace config to a second home.
   it.effect(
     'warns and refuses writes when the project config is malformed',

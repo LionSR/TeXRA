@@ -11,8 +11,7 @@ import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyAc
 import { HARNESS_APP } from '@test/support/FakePlatform';
 
 describe('provider key actions', () => {
-  // Regression pin: the placeholder guard used to live only in the CLI, so the
-  // graphical hosts happily wrote `sk-xxxxxx` into the secret store.
+  // Failure mode: a host writes `sk-xxxxxx` into the secret store.
   it.effect('reports a placeholder key instead of storing it', () =>
     Effect.gen(function* () {
       const secrets = new FakeSecrets();
@@ -29,8 +28,8 @@ describe('provider key actions', () => {
     }),
   );
 
-  // Regression pin: only the terminal's `/key` said what a coding plan's key
-  // changes; `/config`, the VS Code command and the settings page did not.
+  // Failure mode: a host stores a coding plan's key without saying what it
+  // changes.
   it.effect("names a coding plan's switch where the host shows it", () =>
     Effect.gen(function* () {
       const { dialogs } = createFakeUIHosts();

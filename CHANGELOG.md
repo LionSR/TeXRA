@@ -8,6 +8,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **TeX is no longer looked for in retired install folders.** `MiKTeX 2.9`
+  folders and macOS's `/usr/texbin` are not searched; add such a folder to
+  `PATH` if you still use one. Audio files are transcribed with OpenAI's
+  `gpt-transcribe` in place of `gpt-4o-transcribe`.
+
 - **`--no-input` is gone.** It did exactly what `--print` does; use
   `--print`. `CI=1` and piped input still turn prompts off on their own.
 
