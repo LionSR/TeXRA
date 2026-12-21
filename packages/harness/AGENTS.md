@@ -1,152 +1,194 @@
 # Harness package guidelines
 
 Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
-`packages/harness` (`@texra-ai/worldline`).
-
-## Directory organization
-
-- `packages/harness/src/common/` holds host-neutral, cross-cutting logic with domain meaning (errors, parsing, plugins, storage). Check a module's dependencies before using it from browser code.
-- `packages/harness/src/utils/` is host-agnostic, not browser-safe: an import added to a module in the closure of the `./schemas` or `./transcript` entry must stay browser-safe. `utils/core/` has the browser-safe path basics (`pathBasics.ts`) and the Node path rules (`pathCore.ts`), the backoff delays (`backoffSchedule.ts`), HTTP status reads, hashing (`idHash.ts`), and `withPerKeyLane` (`perKeyQueue.ts`).
-- `packages/harness/src/platform/` defines the host ports and the process runtime types. Each host's composition root builds one `ManagedRuntime` over `processLayer()` and opens and closes sessions through its `Sessions`; the internal session map behind it (`SessionMap`, `packages/harness/src/controllers/session/sessionLayer.ts`) is read by `Sessions` and the test kernel alone.
-- Hosts and the app hold a session as the public `Session` (`packages/harness/src/effect/sessions.ts`): its view, a run's records (`records.readSetup(run)` and the other `records` methods), the run listing and deletion, its starts, resumes and requests, all typed; `Sessions.open` gives the `LocalSession` this process holds, which adds the runs it is running (`held`), an activation's result (`runResult`) and its notices (`emit`). A window of the background service holds a plain `Session` the service answers (`packages/texra/src/controllers/server/serviceSession.ts`). Inside the harness a session is its owners, each its own service (`SessionServices`, `packages/harness/src/agent/runtime/rootLaunch.ts`, composed in `packages/harness/src/controllers/session/sessionOwners.ts`), which its runs, requests and the SDK read from context; a host never names them.
+`packages/harness` (`@texra-ai/worldline`). The directory map is
+[`src/README.md`](../../src/README.md), and the runtime's module map is
+[`packages/harness/src/agent/runtime/README.md`](src/agent/runtime/README.md).
 
 ## Layer order
 
-[The layer check](../../scripts/check-import-boundaries.mjs) defines the ordered
-source directories and runs in `npm run gate:invariants`. Imports and
-re-exports between directories point to a lower layer. The check covers static
-imports and exports, import types, TypeScript import assignments and dynamic
-imports with a literal specifier. Files within a directory may depend on one another.
-The public package entries at the source root assemble the underlying layers.
+`scripts/check-import-boundaries.mjs` defines the ordered source directories
+and runs in `npm run gate:invariants`: an import between directories points to a
+lower layer, and `agent/` and `tools/` are the one pair that may use each other.
+Lint also refuses runtime import cycles.
 
-Logging and ambient types form the foundation. Utilities support shared wire
-contracts, schemas, session rows and folds. The common layer holds storage
-layout, parsing and errors. The platform ports support model capabilities and
-skill discovery. The run runtime and tool engine use each other (`agent/`
-and `tools/` are the single cross-directory exception). Controllers compose
-the session stores and the SDK exposes `Sessions` and `processLayer`.
-
-The lint gate checks all source packages for runtime import cycles.
-Tools submit messages to the session's inbox. The inbox commits each send
-in order. The session checks for input after a send and again when a run
-releases its id (`inputResumes`). The registry owns the fibers
-and knows nothing of messages or report recipients. Keep the plugin-facing
-catalog service with the table contracts so loading the authoring surface
-does not load its native loader.
+- `utils/` is host-agnostic, not browser-safe. A module in the closure of the
+  `./schemas` or `./transcript` entry must stay browser-safe.
+- `shared/` holds wire contracts and UI-shared message types and takes no new
+  `@agent/*` import.
+- Hosts and the app hold a session as the public `Session` or `LocalSession`
+  (`packages/harness/src/effect/sessions.ts`) and never name the services
+  behind it.
 
 ## Configuration, storage, and workspace files
 
-- **Raw config paths.** Read with `config.get(path)` on the `ConfigProvider` the caller holds (a tool call's `call.roots.config`, a run's `SessionRoots` config, or a host command's `session.roots.config`) and write with its `update(...)`. There is no `updateConfig`/`watchConfig` helper and no change-notification API.
-- **Catalog settings.** Nearly every setting is declared in the settings catalog by its owner: the harness's rows in `packages/harness/src/shared/state/stateSettings.ts` (the provider rows in `providerSettings.ts` beside it), TeXRA's in `packages/texra/src/shared/settings/texraSettings.ts`, and a plugin's in its own settings module, listed in TeXRA's rows. Each config provider carries its catalog (`ConfigProvider.catalog`: TeXRA's hosts pass `TEXRA_SETTINGS.catalog`, which the process layer's `settings` also takes; an embedder builds one with `settingsCatalog({ namespace, rows })` from `@texra-ai/worldline/schemas` and hands it to `nodePlatform({ settings })`); there is no process-wide catalog.
-  - Keys in code are relative to the catalog's `namespace` (`'memory.enabled'`); the catalog's `storedKey` adds the namespace where a key is stored (the config providers, `jsonConfigProvider.ts`, and the state stores, `appStateStore.ts`) or shown as a config file spells it, so TeXRA's stored keys read `texra.memory.enabled`. Code that reads a stored key back (a config file's keys) looks it up once with `byStoredKey`.
-  - Read and write a setting with `Settings` (`packages/harness/src/shared/config/settings.ts`: `Settings.get(stores, ROW)`, `.set`, `.reset`), which validates. A row is a value (`SettingRow<A>`, an object literal `satisfies SettingRow<A>`), and it is the handle: its schema types the value, so a reader names no key and no type, and its bounds are its schema's. A generic UI passes the row it iterates and gets `unknown`; a stored key read back from a file is looked up once with `catalog.byStoredKey`. Every row carries its `title` and `description`. Where TeXRA shows a row (its placement: `category`, `surfaces`) and what a write entails (`invalidatesModelOptions`) are the app's, declared on TeXRA's rows and, for the harness's rows, in `packages/texra/src/shared/settings/settingSurfaces.ts`, whose `HARNESS_ROW_SURFACES` is total over the harness's rows (`HarnessRowKey`; `null` for a row no UI shows); the harness reads none of it. A row's `invalidatesModelOptions` is applied by the write path a person drives (`applyStateSettingUpdate`, below), never by `Settings.set`. `stores` are the settings slots the caller holds (a `WorkspaceRoots` is a `SettingsStores`); there is no ambient reader.
-  - Which scope answers for a key is the config provider's rule (`projectValue`, `jsonConfigProvider.ts`): a `configTarget: 'global'` or `'local'` row ignores the project file, except that a `projectMayOptOut` row (telemetry) takes a project's opt-out but never its opt-in. `Settings` reads every row through `config.get` and restates no scope rule.
-  - A write reachable from a settings UI (extension/desktop `UPDATE_STATE_SETTING`, CLI `/config`) goes through `applyStateSettingUpdate` (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which adds the open-workspace guard and announces the row's write consequences (`modelAccessChanged` for an `invalidatesModelOptions` row, `approvalPolicyChanged`); its callers add only their own feedback and repaint.
-- **Files.** Inside Effect, use the rooted services (`WorkspaceFs` and `StorageFs` in `@platform/rootedFs`), which refuse a path escaping their root. Workspace path math is pure in the root (`@utils/files/workspaceFS`); outside Effect, every run-directory helper in `@common/storage/storageLayout` takes the storage root as its first parameter. Nothing in `@utils/files` or `@common/storage` resolves a root on its own.
-- Pasted images: names from `@texra/shared/utils/pastedImageName`, paths from `@texra/utils/files/pastedImageUtils` (keeps Node filesystem code out of browser bundles).
-- In the app, discover files with `workspaceFiles` or `workspacePaths` in `packages/texra/src/common/files/workspaceFileListing.ts`. Use `sortedPaths` when the caller needs the full list.
+- **Raw config paths.** Read with `config.get(path)` on the `ConfigProvider` the
+  caller holds and write with its `update(...)`. There is no change-notification
+  API.
+- **Catalog settings.** A setting is a row declared by its owner: the harness's
+  in `packages/harness/src/shared/state/stateSettings.ts` (provider rows in
+  `providerSettings.ts` beside it), TeXRA's in
+  `packages/texra/src/shared/settings/texraSettings.ts`, a plugin's in its own
+  settings module.
+  - Read and write with `Settings.get(stores, ROW)` / `.set` / `.reset`
+    (`packages/harness/src/shared/config/settings.ts`), passing the row, never
+    its key. `stores` are the slots the caller holds; there is no ambient reader.
+  - Keys in code are relative to the catalog's `namespace`; the catalog's
+    `storedKey` adds it where a key is stored or shown. Look a stored key up
+    once with `byStoredKey`.
+  - Every row carries a `title` and `description`. Where TeXRA shows a harness
+    row is the app's fact, in
+    `packages/texra/src/shared/settings/settingSurfaces.ts`.
+  - The config provider alone decides which scope answers for a key: a
+    `configTarget: 'global'` or `'local'` row ignores the project file, except
+    that a `projectMayOptOut` row takes a project's opt-out, never its opt-in.
+  - A write reachable from a settings UI goes through `applyStateSettingUpdate`
+    (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which
+    guards the open workspace and announces the write's consequences.
+- **Files.** Inside Effect, use the rooted services (`WorkspaceFs` and
+  `StorageFs` in `@platform/rootedFs`), which refuse a path escaping their root.
+  Outside it, the helpers in `@utils/files/workspaceFS` and
+  `@common/storage/storageLayout` take the root as an argument. In the app,
+  discover files with `workspaceFiles` or `workspacePaths`
+  (`packages/texra/src/common/files/workspaceFileListing.ts`).
 
 ## Agent execution
 
-- There are no agent files and no agent catalog. A chat run carries what it is on its `AgentConfig` (`packages/harness/src/shared/schemas/agentConfig.ts`): its `system` text, the `tools` it declares and its display `label`, so a resume reads nothing else. It names no temperature: its model samples at its own. A start names them (`StartRequestSchema`), and so does a `subagent` call; the one name a call resolves is an installed plugin's agent (`<plugin>:<name>`, `packages/harness/src/agent/runtime/delegation/pluginAgents.ts`), read once at the call into the child's config. `validateLaunch` (`packages/harness/src/agent/runtime/AgentLaunchContext.ts`) only checks the declared tools against the table and the model.
-- Launch a root run with `session.start` (`packages/harness/src/effect/sessionPrograms.ts`): it mints the `runId` when the input names none and runs `rootRun` (`packages/harness/src/agent/runtime/rootLaunch.ts`), which registers the run through `RunRegistry.start`; the registry refuses a launch on a session that is closing. Which options a start takes, and when one belongs on the agent config instead, is stated on `StartOptionsSchema` (`packages/harness/src/shared/session/runtimeRequest.ts`). A persisted run resumes through `resumeRun`. `executeAgent` is the one run program, fresh (with its registration) or resumed; it is the `Launch` (`open`, `run`, `end`) that a fiber `RunRegistry.start` forks runs, so only a caller that owns the `runId` reaches it (a resume, or a child's launch, `packages/harness/src/agent/runtime/delegation/childLaunch.ts`). Every child is a run that ends: a native child runs one cycle under `executeAgent` and a process child (a background command, an agent CLI's turn) runs one turn under `launchProcessChild` (`packages/harness/src/agent/runtime/processRun.ts`); the child's `run.end` transaction queues its report on the input of each run it worked for (`reportRecipients`, `packages/harness/src/shared/session/runRowReads.ts`: the runs whose messages it took since its last end, and its parent until its first end or when nobody asked), and a later message to it is a resume. Attach presentation and approval behavior to the session's `Interactions` (`attachInteractions`).
-- A new provider is data, not a handler class; the `helperModel` path binds through the same route. Routes and API-key credentials in `packages/harness/src/agent/runtime/modelAccess/` are generic over `ApiKeyProviderId`, so a key provider adds nothing there. The places it touches, all but the first compile-enforced:
-  1. An llm-zoo release with the `ModelProvider` value and its models (capabilities and prices live there; `turnCost` reads them), then the exact `llm-zoo` pin in `packages/llm/package.json`. Not enforced.
-  2. Its `MANIFEST` entry in `packages/llm/src/providers/providerPlugins.ts` (its `AssertNever` gate): its protocol (`turnProtocol`, which `BACKEND_PROTOCOLS` lists), its default endpoint and its key shapes (`keyPatterns`, which log redaction and the CLI's credential check read).
-  3. Its row in `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`), where its quirks go; a provider on a new protocol is a `CONFIGURE` case in `api/configuration.ts` instead.
-  4. The stored provider list `MODEL_PROVIDERS` (`shared/schemas/runInput.ts`), which `ModelBackendSchema` (same file, checked in `routeDecision.ts`) and `model/reasoningLevel.ts` both read. A run's `binding.backend` is stored as a string and read as written, so removing a provider from the list bumps no row version: a run bound to it stays readable, and its next bind is refused by name (`decideRoute`).
-  5. A regional provider's region toggle in `shared/state/providerSettings.ts` (gated in `model/modelSettings.ts`; every backend's endpoint row there is built from `BACKEND_PROTOCOLS`, and placed with the others in `packages/texra/src/shared/settings/settingSurfaces.ts`); the region toggle's placement there (`HARNESS_ROW_SURFACES` is total over the harness's rows).
-  6. The app's key page (`KEY_PAGES`, `packages/texra/src/shared/model/keyPages.ts`) and setup probe model (`SETUP_MODEL_BY_PROVIDER`, `packages/texra/src/model/setupModelDefaults.ts`); the Models tab's source order is `API_KEY_PROVIDER_IDS` itself.
-
-  A quirk outside the request (the MiniMax reasoning rule in `controlsOf`, `packages/llm/src/models/reasoningChoice.ts`) is not enforced.
-
-- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`PlanRouteSchema` and `BillingRouteSchema`, beside the table) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route); its usage record is keyed by `PlanRouteSchema` (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). Whether llm also owns the sign-in id is an open decision (`.agents/docs/proposed/simplification/owner-decisions.md`; the design, d54e7c5:.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md).
+- A chat run carries what it is on its `AgentConfig`
+  (`packages/harness/src/shared/schemas/agentConfig.ts`): its `system` text,
+  `tools` and `label`, so a resume reads nothing else. Which options a start
+  takes is stated on `StartOptionsSchema`
+  (`packages/harness/src/shared/session/runtimeRequest.ts`).
+- Launch a root run with `session.start`, and resume a stored one with
+  `session.resume`. Only a caller that owns the `runId` reaches `executeAgent`.
+- Every child is a run that ends. Its `run.end` transaction queues its report on
+  the input of each run it worked for, and a later message to it is a resume.
+- Attach presentation and approval behavior to the session's `Interactions`.
+- A new provider or subscription plan is data, not a handler class:
+  `docs/dev/adding-a-model-provider.md` lists what each one touches.
 
 ## Run loop architecture
 
-A run is one Effect program in `packages/harness/src/agent/runtime/loop/`, with no cursor and no graph:
+A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
+(`runToolUse` in `loop/runLoop.ts`), with no cursor and no graph.
 
-- **One program**: `runToolUse` (`loop/runLoop.ts`; a response's calls in `loop/toolUseDispatch.ts`, one call's rows in `loop/toolCall.ts`, their order in `loop/callLanes.ts`, a script's calls in `loop/scriptCalls.ts`). A plugin's program (`Plugin.programs`) runs it on a generated two-line script that imports the program's module and calls its default export (`script.kind: 'program'`, `runtime/programRun.ts`). A site asks a script run's facts through the predicates in `shared/schemas/runRecords.ts`, never the raw field: `runsScript` (its one response is its script call: no prompt, no skills, one cycle, nothing to fork), `programOf` (a program), `programOrigin` (where its program comes from, listed, installed or own, which decides its tools, whether the runs it starts stand approved, and how the files it hands them resolve) and `backgroundScriptOf` (a background script, whose end is a script delivery). `loop/rows.ts` builds every draft the loop appends; `runtime/run/tools.ts` reads a response's tool calls and stamps their dispatch facts.
-- **State is row data.** The loop holds no copy of the conversation: it continues from the `RunState` (`packages/harness/src/shared/session/runState.ts`) that `RunCell.append` (`shared/session/runHistory.ts`) returns, so live and resume are one function.
-- **Services come from context**: `AgentRun` (`runtime/run/AgentRun.ts`) and `ModelInvoker` (the only caller of the `packages/llm` `Model`), provided once at the `executeAgent` boundary; the session's own services (`SessionServices`: its `RunHistory`, `RunRegistry`, log, view and the rest) from the fiber `RunRegistry.start` forks, whose context the session layer captured. No services bag.
-- **A run's input queue is its own.** A run opens its follow-up reader in its own scope (`claimFollowUps`, `runtime/FollowUps.ts`). A launch hands its run nothing of the launcher's context but its `LaunchKeys`, and a queue taken from the session's context would not be the run's.
-  - A scheduled note (the `wake` tool, `packages/harness/src/tools/WakeTool.ts`) is a row of that queue (`FollowUpSender` `self`). The inbox checks the limit and the user's Stop in the transaction that queues it. Stop drops pending notes. A run that ends after its cycle cannot set one.
-  - Only the run's reader delivers a note, once and no earlier than its due time. When a project reopens, the host may resume a conversation between turns to wait if all its pending input consists of future notes. An overdue note waits for the next continuation.
-  - The reader keeps a person's `/compact` and model switch in memory until its loop takes them (`FollowUpReader`). A loop waiting for input takes them at once. Exiting first drops them. A switch on a run with no reader here writes its `run.config`, which its next resume binds.
-- **Write points are the contract**: the request context's blobs before a billed request leaves the process, and an accepted background operation's `accepted` row before it is observed; the `response` row before any tool dispatches; `tool.intent`, naming the call alone, as each call's body starts (after hooks, guard and approval); `tool.result` before the loop continues; a `run.position` for every wait, and the `run.end` for every end. Every fact the loop branches on is a row field the run state reads; no row restates loop state.
-- **Hooks leave no row.** An installed plugin's hook runs when the loop reaches its point (`loop/hooks.ts`), and what it said is kept in memory for that point: a call's context until the call's delivery, a Stop hook's block for the activation (`stop_hook_active`). After a restart a point whose effect had not committed runs its hooks again, as in Codex and opencode.
-- **Two loops, one per kind of call.** A turn's is `ModelInvoker.invoke`: its attempts and their failures live in memory, as Codex and opencode keep them, and it decides what follows a failure (`retry`, `unchain`, `stop`). Automatic resends wait out the provider's `retryAfterMs`, else a backoff each call counts for itself (`resend.ts`; nothing is shared between calls), within the binding's budget; past it the turn ends failed, the failure logged and carried by the outcome, and nothing of it written. A resume sends the turn anew unless the provider accepted a background operation. The `accepted` row names the request and a resume observes the operation until a response or retirement. A direct answer names the request in its own `response` row. A call off the rows (a compaction summary, a helper call) is `callModel` (`run/modelCall.ts`): `Effect.retry` with the same backoff while llm says the request can succeed, no row written; a summary's usage rides the `context.edit` that lands it. Provider SDK retries stay disabled.
-- **Requests are a closed set, held in memory.** The kinds a run asks a person are the harness's own (`RequestPayloadSchema`, `packages/harness/src/shared/schemas/request.ts`), each with the answers it takes in `REQUEST_ANSWERS`; a plugin opens none of its own. Every request blocks the call that opened it, and one decision answers it and lets that waiting call go on. A waiting request lives in the session's approvals (`SessionApprovals.ask`, `packages/harness/src/agent/runtime/runGrants.ts`), listed in the view's local snapshot beside the runs held here, and is never written, as in Codex and opencode: its outcome is the call's `tool.result`, and only a grant stays durable (`approval.policy`). A run that stops or a process that exits takes its requests with it; after a restart the call asks again only if it runs again, and an answer for a request nothing waits on is rejected.
-- **Interruption is the fiber's.** A durable append is uninterruptible; there is no `AbortSignal` threading inside the loop.
-- **Lifecycle.** `RunRegistry.register` claims one id and starts one fiber in the session's context. The fiber owns the scope in which it opens the run and commits its registration or activation. `RunRegistry.start` returns the opening's answer. A tool awaiting a child keeps the claim until the child finishes. If interrupted, the tool can release only that fiber, even if a later activation uses the same id.
-  Every exit after opening reaches `endRun` (`AgentRunLifecycle.ts`). Its transaction commits `run.end` and the report deliveries together (`endRunRows` in `agent/storage/runLifecycle.ts`). A write failure fails the fiber and leaves the run interrupted on the next open.
-  A stop records `run.stop` before interrupting the fiber. Its reason is `user`, `released` by an awaiting call, or `cap` for a spending limit. A stop during opening rejects the launch and ends any rows the opening committed. With no holder, the stop and cancelled end commit together. Closing the session interrupts every fiber (`RunRegistry.interruptAll`). A run with no explicit stop stays unfinished and resumes from its rows through `resumeRun`. The loop only executes.
+- **State is row data.** The loop holds no copy of the conversation: it
+  continues from the `RunState` that `RunCell.append` returns, so live and
+  resume are one function. Every fact the loop branches on is a row field; no
+  row restates loop state. Ask a script run's facts through the predicates in
+  `packages/harness/src/shared/schemas/runRecords.ts`, never the raw field.
+- **Services come from context**, provided once at the `executeAgent` boundary
+  or captured by the session layer. No services bag.
+- **Write points are the contract.** The request context's blobs commit before a
+  billed request leaves the process; an accepted background operation's
+  `accepted` row before it is observed; the `response` row before any tool
+  dispatches; `tool.intent`, naming the call alone, as each call's body starts
+  (after hooks, guard and approval); `tool.result` before the loop continues; a
+  `run.position` for every wait; a `run.end` for every end.
+- **A run's input queue is its own.** It opens its follow-up reader in its own
+  scope (`claimFollowUps`), and a launch hands it nothing of the launcher's
+  context but its `LaunchKeys`. Only the run's reader delivers a scheduled note,
+  once and no earlier than its due time.
+- **Model calls retry in memory.** A turn's attempts live in
+  `ModelInvoker.invoke`, a call off the rows in `callModel`
+  (`runtime/run/modelCall.ts`). A failed attempt writes nothing, and a resume
+  sends the turn anew unless the provider accepted a background operation.
+  Provider SDK retries stay disabled.
+- **Hooks leave no row.** After a restart, a point whose effect had not
+  committed runs its hooks again.
+- **Requests are a closed set, held in memory.** The kinds a run asks a person
+  are the harness's own (`packages/harness/src/shared/schemas/request.ts`); a
+  plugin opens none. A request blocks the call that opened it and is never
+  written: its outcome is the call's `tool.result`, and only a grant is durable
+  (`approval.policy`).
+- **Interruption is the fiber's.** A durable append is uninterruptible, and no
+  `AbortSignal` is threaded inside the loop. A stop records `run.stop` before
+  interrupting. Every exit after opening reaches `endRun`, whose transaction
+  commits `run.end` and the report deliveries together. A run with no explicit
+  stop stays unfinished and resumes from its rows.
 
 ## Plugin table
 
-The plugins a run sees are the app's listed plugins (`processLayer`'s
-`plugins`, validated once by `toolTable`) and the native plugins the
-process loaded (`harness.mjs`, `tools/nativePlugins.ts`). Native plugins
-load once per process from the installed plugins enabled and trusted when
-a launch or step first reads the table (`toolCatalogLayer`, `tools/liveTools.ts`).
-The process owns the load even if every reader stops. It imports each
-entry from its own copy of the plugin under `<global storage>/plugins/.native`
-(`copyPlugin`, `common/plugins/pluginDigest.ts`), so later edits leave
-the loaded code alone. Shutdown stops the loader and releases the layers
-before deleting the copies. The next load removes copies that a killed
-process left behind.
-Its process layer comes up and is held for the life of the process, and the
-ones that came up are judged against the table once (`withNatives`). One
-whose import, value, `provides` check, layer or place in the table fails is
-withheld with its reason, which every step's warnings give; nothing stands
-in for it. Trusting, enabling, disabling or editing a native plugin later
-takes effect at the next process start, and listing, installing or
-reviewing one runs none of its code. A plugin's layers are `RcMap` entries
-keyed by its id (`LayerKey`); a native plugin's session layer comes up in
-each step before the step offers anything of it, and one that does not is
-left out of that step. `ToolRegistry` holds the listed table until a launch
-or step loads tools. A native plugin contributes no row kinds, switch,
-probe, external agents or injected tools. An external agent runs with its
-own tools, so its turn checks the listed owner and borrows just that
-plugin's layers without loading installed plugins or their MCP servers.
+The plugins a run sees are the app's listed ones (`processLayer`'s `plugins`)
+and the native ones the process loaded
+(`packages/harness/src/tools/nativePlugins.ts`).
 
-The host decides how a native tool runs, not its definition: the loader
-(`hostRun`, `tools/nativePlugins.ts`) gives each the gate and deadline an
-MCP server's tool has (`tools/thirdPartyTool.ts`), so every call asks under
-the session's approval policy through the loop's one guard, and however it
-ends but by interruption it ends that call alone, its error naming the
-plugin. A native tool's recorded revision is the trust digest its process
-loaded it at, part of its identity (`sameIdentity`): a resumed step held to
-its record offers it only while that digest is loaded, and a resume runs no
-started call again: it ends with its outcome unknown. Trusting a native
-module is a person's own answer whatever the policy, and so is enabling
-again one a person trusted and then disabled: `plugin_manager` opens that
-request, a `pluginTrust` request (what the plugin is, where, what it
-contributes and whether it carries native code). Only a person can answer
-a request to trust native code (`answererOf` in `agent/runtime/requests.ts`
-sets `answeredBy: 'person'`). If no person can be asked, it is denied.
+- Native plugins load once per process, from their own copy, when the table is
+  first read. Trusting, enabling, disabling or editing one takes effect at the
+  next process start, and listing, installing or reviewing one runs none of its
+  code. One that fails to load is withheld with its reason in every step's
+  warnings; nothing stands in for it.
+- A native plugin contributes no row kinds, switch, probe, external agents or
+  injected tools. The host, not its definition, decides how its tool runs: every
+  call has the gate and deadline of an MCP server's tool.
+- A resumed step offers a native tool only while the trust digest it recorded is
+  loaded. A resume runs no started call again: it ends with its outcome unknown.
+- Only a person can trust native code, whatever the approval policy, and that
+  includes enabling again one they disabled. If no person can be asked, it is
+  denied.
 
 ## Event channels and cards
 
-- Facts a run's trace emits extend `AgentEvent` and reach the session log through `runEventDraft` and the log's `publish`. Facts the session authors (lifecycle, status, approvals) extend `SessionRow` (`packages/harness/src/shared/schemas/sessionEvent.ts`) and commit through the log's `transact` (`SessionLogShape`, `packages/harness/src/shared/session/sessionLog.ts`). No `bus.emit` from a VS Code-free zone and no new subscribe surface (`.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`); `emitAppSignal(...)` stays within its documented scope.
-- **One publisher.** Every write to a session's event table is a job of `SessionEvents` (`transact`, `detach`, `removeRun`), run where it is called as one uninterrupted turn: the driver is synchronous and a job awaits nothing, so commit order is call order and no job waits behind another. A job that awaits (a file read, another fiber, a timer) breaks that; there is no queue to put it in. The publisher also holds the text its runs stream between those rows (`packages/harness/src/shared/session/liveText.ts`): a stream's event extends it through `streamText`, the publisher's other synchronous door, and the job that commits the row a text ends at drops it in the same turn. No second holder of that text, and no reader of the committed rows that edits it. What this process knows that no row says (the runs held here, the requests waiting on a person) is held there too: its owner states it whole through `setLocal`. The rows of its newest commits are held there as well (`since`), so a reader takes rows, text and local facts in one synchronous step, where they agree; one signal (`changed`) says any of them changed, and what the publisher no longer keeps is read from the store. No queue of batches per reader, and no second way to learn of a commit.
-- **A tool card is its call's rows.** The row that issues a call opens its card and the call's `tool.result` closes it: a display read shows a `response` (each of its calls), a script run's `handed-down` call and a script's `script.call` as the card's `tool.start`, with the input the call was given and the card its tool states for it (read off the process's tool table), and the result as its `tool.end` (`callCard`, `packages/harness/src/controllers/session/rowReader.ts`), live and cold alike. So a response's cards open with it, a script's call's as it starts (its `script.call` commits with the call's first row), and the loop stores no card row: a call's `tool.intent` names the call alone. A stage is a script's calls. A run and a turn are not stages; their rows bound them. A script's stage writes no row: each call's card names the `script` card that issued it (`stageId`), and the transcript projects the stage from that card, open from its first call's card until the script card closes. A stage still open at its run's end closes when the transcript applies that `run.end`, its one closer there; an open stage of a run nobody drives reads as interrupted. What a tool prints while running is transient text on the card id (`ToolContext.emit` → `stream.chunk`), never a row. No tool-side start card, durable progress row, or second append path.
-- **A model's text is its response row.** Its thinking and answer stream live (`stream.start`, `stream.chunk`, `stream.end`, carried on the publisher's live text, never rows) into the transcript rows named by the response's id (`responseStreamId`); a display read shows the committed `model.message` response as a `response` row that fills them (`responseRow`, `packages/harness/src/controllers/session/rowReader.ts`), live and cold alike. An attempt that fails mid-stream stores nothing of what it streamed. A diagnostic is `Effect.logDebug` (the process log), never a row.
+- Facts a run's trace emits extend `AgentEvent` and reach the log through
+  `runEventDraft`. Facts the session authors extend `SessionRow` and commit
+  through the log's `transact`
+  (`packages/harness/src/shared/session/sessionLog.ts`). No `bus.emit` from a VS
+  Code-free zone and no new subscribe surface; `emitAppSignal(...)` carries only
+  app-lifecycle signals, not run or session progress.
+- **One publisher.** Every write to a session's event table is a job of
+  `SessionEvents`, run where it is called as one synchronous turn, so commit
+  order is call order. A job awaits nothing: a file read, another fiber or a
+  timer inside one breaks that. The publisher also holds the live text, the
+  local facts and the newest rows, so a reader takes them in one step where they
+  agree. Add no second holder of that text, no queue per reader and no second
+  way to learn of a commit.
+- **A tool card is its call's rows.** The row that issues a call opens its card
+  and the call's `tool.result` closes it, live and cold alike
+  (`packages/harness/src/controllers/session/rowReader.ts`). A stage is a
+  script's calls, projected from the `script` card that issued them. What a tool
+  prints while running is transient text on the card id (`ToolContext.emit`). No
+  tool-side start card, durable progress row or second append path.
+- **A model's text is its response row.** It streams live into the transcript
+  rows the committed response fills, and an attempt that fails mid-stream stores
+  nothing. A diagnostic is `Effect.logDebug`, never a row.
 
 ## Storage format
 
-`storeSchema.ts` (`packages/harness/src/controllers/session/`) holds two DDL lists, each with its own stamp: a project store's (`PROJECT_SCHEMA`: the event tables, the projections and the project's current values) and the global store's (`GLOBAL_SCHEMA`: current values and the input history, no event table). It stamps every store file (`<namespace>.project-v1.db` for a project and `<namespace>.db` for global settings: the settings catalog's namespace, served as `AppNamespace`, names it and the app's variables, so the harness spells no product) with its schema version and gives the schema to an unstamped file. A store stamped with another schema fails the open unchanged: a newer build's, or an earlier one this build has no step from (there is no migration; a column or table changes only with a stamp bump, and the message says to move the file away). A file SQLite reports damaged is renamed aside and a fresh store opened. The store checks nothing about the filesystem it is on. Row kinds carry their own versions (`packages/harness/src/shared/schemas/rowVersions.ts`), read only by the row codec (`rowCodec.ts`). A stored row this build cannot read (a kind it lacks, another version, a shape that does not decode) is skipped with a warning, and its run reads and resumes from the rest: nothing refuses a conversation, and nothing converts a stored row. Bump a kind's version when an older build's row would read wrong; delete a kind outright. The one rejection left is a store stamped with another schema.
+`packages/harness/src/controllers/session/storeSchema.ts` holds two DDL lists,
+each with its own stamp: a project store's (`PROJECT_SCHEMA`) and the global
+store's (`GLOBAL_SCHEMA`).
+
+- A table or column changes only with a stamp bump. A store with another stamp
+  fails the open unchanged; there is no migration.
+- Row kinds carry their own versions
+  (`packages/harness/src/shared/schemas/rowVersions.ts`), read only by the row
+  codec. A row this build cannot read is skipped with a warning, and its run
+  reads and resumes from the rest. Bump a kind's version when an older build's
+  row would read wrong; delete a kind outright.
+- A file SQLite reports damaged is renamed aside and a fresh store opened.
 
 ## Core quality
 
-In the core (`CORE` in `oxlint.config.mts`), `any` (an error repo-wide), `!` (an error in every package's source and in the test suites, `src/test-kernel` and `packages/*/test`), an asserted object literal, `new Promise`, `.then(` and a stray `Effect.run*` are oxlint errors. `scripts/check-api-report.mjs` (in `gate:invariants`) fails when `config/api-reports/` or the API reference in `packages/{harness,llm}/docs/api/` differs from the package exports; `npm run docgen` regenerates both, so a public-surface or TSDoc edit lands with its diff. A merge keeps the branch's copy of those files (the `api-report` driver in `.gitattributes`, which `pnpm install` registers through `scripts/git-merge-drivers.mjs`), so after merging `main` run `npm run docgen` before committing; GitHub's own conflict check does not run the driver.
-
-`npm run report:fix-churn` prints the month's fix commits by scope and area; an area over ten re-asks its rulings in the next design pass, with those fixes as the evidence (its answer may be the same).
+`npm run gate:invariants` fails when `config/api-reports/` or the API reference
+in `packages/{harness,llm}/docs/api/` differs from the package exports, so a
+public-surface or TSDoc edit lands with the diff of `npm run docgen`. A merge
+keeps the branch's copy of those files: after merging `main`, run
+`npm run docgen` before committing.
 
 ## Tool input schemas
 
 The nullable-optional rule is in root `AGENTS.md` "Effect Schema Patterns".
 
-- **A tool with commands is a `Schema.Union` of tagged structs**, each branch written for itself. `convertToolSchema` (`packages/harness/src/tools/core/toolSchema.ts`) alone shows it to the model as one object: the discriminator's literals as an `enum`, each other field labelled with the commands that take it, and every field not every branch requires nullable. Dispatch decodes with the union. OpenAI-compatible providers fill other commands' fields with `null`, and a `Schema.Struct` ignores undeclared keys, so never add a check that rejects unknown keys to a branch.
-- A union-branch field with a default uses `nullishWithDefault` (`packages/harness/src/tools/core/inputSchema.ts`): `withDecodingDefault` alone lets an explicit `null` through.
-- **Design for the model's first call.** A parameter with an obvious default is optional, with the default applied at dispatch; a required parameter models routinely omit is a tool bug. When a description enumerates dispatch behavior, keep it in step with the dispatch table.
+- **A tool with commands is a `Schema.Union` of tagged structs**, each branch
+  written for itself. `convertToolSchema`
+  (`packages/harness/src/tools/core/toolSchema.ts`) shows it to the model as one
+  object, and dispatch decodes with the union. OpenAI-compatible providers fill
+  other commands' fields with `null`, so never add a check that rejects unknown
+  keys to a branch.
+- A union-branch field with a default uses `nullishWithDefault`
+  (`packages/harness/src/tools/core/inputSchema.ts`): `withDecodingDefault`
+  alone lets an explicit `null` through.
+- **Design for the model's first call.** A parameter with an obvious default is
+  optional, with the default applied at dispatch; a required parameter models
+  routinely omit is a tool bug. Keep a description that enumerates dispatch
+  behavior in step with the dispatch table.
