@@ -411,7 +411,7 @@ export const databaseLayer = (
       // A deletion marker closes its run and stays its last row until collected.
       const pendingDeletions = `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
         WHERE e.type = 'run.removed'`;
-      // The third column of each named aggregate is its first wanted seq.
+      // The second column of each named aggregate is its first wanted seq.
       // A run can have gained at most as many rows as the entire store.
       // Seek at most that far back on its sequence index, then check
       // the exact commit boundary. Read both counts in this snapshot.
