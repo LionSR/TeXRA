@@ -129,12 +129,6 @@ and added the PATH spelling item.
     `--wa-editor-font-size`, fallback 12. Both take the font family from
     `resolveXtermTheme` (`packages/texra/src/ui/wa/xtermTheme.ts`); the size
     could join it once one source is chosen.
-16. **The background service compares `ifCurrent` as JSON text** (the
-    `state.set` handler in `packages/texra/src/controllers/server/service.ts`).
-    Two equal values whose keys were written in a different order read as
-    changed. `isDeepStrictEqual` ignores key order but tells
-    `{ a: undefined }` from `{}`, which the JSON text does not. Decide which
-    of the two a stored value can hold before switching.
 
 ### Needs a decision: what a model reads
 
@@ -161,6 +155,7 @@ and added the PATH spelling item.
     (`packages/cli/src/runtime/models/enabledModels.ts`) and the signed-in
     accounts (`packages/llm/src/oauth/SubscriptionOAuthCoordinator.ts`).
     Whether those stay in locale order is the remaining decision.
+
 ## Checked and left
 
 ### Harness and llm
