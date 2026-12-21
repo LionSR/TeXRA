@@ -8,7 +8,7 @@ export const WORKSPACE_DIFF_SUFFIX = '_diff';
 
 /**
  * Directories that never hold a source the user works on: build output,
- * package and environment trees. Every listing and every bulk operation
+ * package and environment trees. Every listing
  * skips them, so each list below starts from this one. Lowercase; a
  * directory name is compared case-insensitively.
  */
@@ -75,20 +75,9 @@ export const FILE_HANDLING_RULES = Object.freeze({
       'draft',
       'miscellaneous',
     ]),
-    /** Skipped by formatting a whole workspace: figures and notes are not
-     *  LaTeX sources to rewrite. */
-    bulkOperationDirectories: Object.freeze([
-      ...MANAGED_DIRECTORIES,
-      'figs',
-      'figures',
-      'media',
-      'medias',
-      'notes',
-    ]),
     keywords: Object.freeze([
       'makefile',
       'template',
-      '_thinking',
       // A latexdiff output is never a source to list.
       WORKSPACE_DIFF_SUFFIX,
       'draw',

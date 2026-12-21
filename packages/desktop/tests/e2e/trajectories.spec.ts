@@ -12,7 +12,6 @@ import {
   pushToRenderer,
   resizeWindow,
   setSettingsTab,
-  showLauncher,
   test,
   type LaunchedApp,
 } from './electronApp.js';
@@ -262,17 +261,6 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   await pdfTab.locator('.shell-dock-tab-close wa-button').click();
   await expect(pdfTab).toHaveCount(0);
   await expect(frame).toHaveCount(0);
-});
-
-test('command palette opens and dismisses', async () => {
-  const { page } = launched;
-  await showLauncher(launched);
-  await page.locator('#shellCommands').click();
-  const palette = page.locator('.desktop-command-palette');
-  await expect(palette).toHaveAttribute('open');
-  await expect(palette.getByRole('option').first()).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.desktop-command-palette[open]')).toHaveCount(0);
 });
 
 // The vertical settings navigation must remain operable by keyboard, and

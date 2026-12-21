@@ -24,8 +24,8 @@ type BackgroundTurn = Extract<ResolvedTurn, { mode: 'background' }>;
 type Background = NonNullable<Model['background']>;
 
 /**
- * How long accepted background work is observed after its submission, as
- * the retired poller allowed. The deadline is absolute and recorded with the
+ * How long accepted background work is observed after its submission.
+ * The deadline is absolute and recorded with the
  * `accepted` row: a resume observes under the original one, never a fresh one.
  */
 const BACKGROUND_MAX_DURATION_MS = 3 * 60 * 60 * 1000;

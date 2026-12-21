@@ -3,8 +3,7 @@
  *
  * Single token system: --wa-* tokens are the ONLY tokens consumer code
  * references. They are sourced directly from the host's --vscode-* variables
- * exposed by the VS Code webview iframe. There is no --texra-* shim layer
- * and consumers never reference --vscode-* directly.
+ * exposed by the VS Code webview iframe. Consumers never reference --vscode-* directly.
  *
  * Niche palette tokens with no clean WA semantic equivalent (terminal ansi,
  * symbol icons, charts, git decoration, debug tokens, diff editor, etc.) are

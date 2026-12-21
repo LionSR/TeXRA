@@ -618,10 +618,8 @@ const placeSourceFiles = Effect.fn('arxivProcessor.placeSourceFiles')(
       );
     }
 
-    // Rename to main.tex and move to paper root. The facade's `rename`
-    // refused to clobber an existing target (its platform provider threw
-    // `EEXIST`), while the standard library's `rename` is node's, which
-    // overwrites silently — so the existence check is spelled out here. A dangling
+    // Rename to main.tex and move to paper root. Node's
+    // `rename` overwrites silently, so an existing target is checked for first. A dangling
     // `main.tex` symlink names an entry too, and must block the rename
     // rather than be replaced by a regular file.
     const targetPath = path.join(paperDirFull, 'main.tex');

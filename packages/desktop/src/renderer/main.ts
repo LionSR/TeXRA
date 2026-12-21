@@ -184,11 +184,7 @@ function applyTheme(): void {
  *  motion or when the theme did not change. */
 function transitionTheme(previous: ReturnType<typeof currentTheme>): void {
   const next = currentTheme();
-  if (
-    previous === next ||
-    reducedMotion.matches ||
-    typeof document.startViewTransition !== 'function'
-  ) {
+  if (previous === next || reducedMotion.matches) {
     applyTheme();
     return;
   }

@@ -139,9 +139,8 @@ const withHttp = <A>(
   );
 
 /**
- * Start a coordinator program on its own fiber, synchronously — the old
- * Promise surface began its work at the call site, and these interleavings
- * depend on that: the fiber must be parked (or queued) before the test's next
+ * Start a coordinator program on its own fiber, synchronously:
+ * these interleavings need the fiber waiting (or queued) before the test's next
  * statement runs.
  */
 const forkNow = <A>(

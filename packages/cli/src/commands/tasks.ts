@@ -105,7 +105,7 @@ function taskLine(task: ProjectRun): string {
   // A title is a model's or a person's text: one line of it, no control
   // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
-  // After the project, so the columns a script reads stay where they were.
+  // After the project, so the columns a script reads never shift.
   const due = noteDueLabel(task.noteDue);
   return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})${due ? `  ${due}` : ''}`;
 }

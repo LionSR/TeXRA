@@ -20,27 +20,26 @@ const HYPERLINK_TERMS = new Set(['xterm-kitty', 'xterm-ghostty', 'wezterm']);
  * to honor it; `FORCE_HYPERLINK` overrides the guess (0/false/no/off and an
  * empty value turn it off, anything else turns it on).
  */
-export function supportsTerminalHyperlinks(
-  env: (key: string) => string | undefined = cliEnvValue,
-): boolean {
-  const force = env('FORCE_HYPERLINK');
+export function supportsTerminalHyperlinks(): boolean {
+  const force = cliEnvValue('FORCE_HYPERLINK');
   if (force !== undefined) {
     return !['', '0', 'false', 'no', 'off'].includes(
       force.trim().toLowerCase(),
     );
   }
-  if (env('CI') !== undefined || env('NETLIFY') !== undefined) return false;
-  const term = env('TERM');
+  if (cliEnvValue('CI') !== undefined || cliEnvValue('NETLIFY') !== undefined)
+    return false;
+  const term = cliEnvValue('TERM');
   if (term === 'dumb') return false;
-  const termProgram = env('TERM_PROGRAM');
+  const termProgram = cliEnvValue('TERM_PROGRAM');
   if (
     (termProgram !== undefined && HYPERLINK_TERM_PROGRAMS.has(termProgram)) ||
-    env('LC_TERMINAL') === 'iTerm2' ||
-    env('KITTY_WINDOW_ID') !== undefined ||
-    env('WT_SESSION') !== undefined ||
+    cliEnvValue('LC_TERMINAL') === 'iTerm2' ||
+    cliEnvValue('KITTY_WINDOW_ID') !== undefined ||
+    cliEnvValue('WT_SESSION') !== undefined ||
     (term !== undefined && HYPERLINK_TERMS.has(term))
   )
     return true;
-  const vteVersion = env('VTE_VERSION');
+  const vteVersion = cliEnvValue('VTE_VERSION');
   return vteVersion !== undefined && Number.parseInt(vteVersion, 10) >= 5000;
 }

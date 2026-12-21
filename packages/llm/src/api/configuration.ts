@@ -101,7 +101,7 @@ const CONFIGURE: {
         // (and background execution becomes reachable); off, every round
         // resends the full transcript and nothing is retained.
         store: options.serverState,
-        // Interactions names no level above `high`.
+        // A level Interactions does not name is sent as `high`.
         thinkingLevel: Schema.is(ThinkingLevelSchema)(effort) ? effort : 'high',
       },
     };
@@ -224,7 +224,7 @@ export function forcedToolChoice(configuration: ModelConfiguration): boolean {
 
 /**
  * Whether the binding serves Responses over its persistent WebSocket: the
- * caller's opt-in, on OpenAI's own API endpoint (a per-model or dashboard
+ * caller's opt-in, on OpenAI's own API endpoint (a user's own
  * endpoint may not speak it, and the ChatGPT plan's requests are HTTP
  * streams), and never for turns that go out as background work.
  */

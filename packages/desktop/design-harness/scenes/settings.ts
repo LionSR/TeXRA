@@ -1,6 +1,6 @@
 // Settings scenes: the real settings view, fed the messages its host posts.
 // The Plugins page lists one fixture row of each kind; General › Approval
-// holds the approval policy the Tools page used to. The Git page shows the
+// holds the approval policy. The Git page shows the
 // identity fields under their toggle, and the two Models pages one provider
 // with an endpoint and a switch and one group of models under the helper
 // model's row. The Subscriptions page shows one account in use with its

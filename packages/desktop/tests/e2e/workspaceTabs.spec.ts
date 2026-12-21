@@ -205,8 +205,7 @@ test('splits in both directions, keeps the explorer and agent, and restores the 
   await page.keyboard.press('Home');
   await page.keyboard.press('Shift+ArrowRight');
   await expect(selection).toBeVisible();
-  // Main's file-refresh fix must survive the dock migration: reactivating a
-  // cached clean document reads external edits into the existing model.
+  // Reactivating a cached clean document reads external edits into the existing model.
   writeFileSync(
     join(launched.profile.workspaceRoot, 'first.ts'),
     'export const firstDocument = true; // external update\n',

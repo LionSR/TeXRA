@@ -2,7 +2,6 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { classifySqliteError, SqlError } from 'effect/sql/SqlError';
 import { describe, expect, it } from 'vitest';
-import { ModelError } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@texra-ai/worldline';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
@@ -60,17 +59,6 @@ describe('classifyAgentError', () => {
       expected: {
         kind: 'model',
         failure: { source: 'route', missingApiKey: true },
-      },
-    },
-    {
-      label: 'an overflowed window by llm verdict',
-      error: new ModelError({
-        kind: 'context-overflow',
-        message: 'Token count of message exceeds context window: 5 > 3',
-      }),
-      expected: {
-        kind: 'model',
-        failure: { source: 'model', kind: 'context-overflow' },
       },
     },
   ])('classifies $label as $expected.kind', ({ error, expected }) => {

@@ -29,8 +29,7 @@ export async function makeTempDir(
 }
 
 /**
- * Returns a `tempDirs` registry for `makeTempDir` and registers the `afterEach` that empties it — the declaration form of the
- * registry-plus-cleanup-hook pair every suite used to hand-write. Call it once
+ * Returns a `tempDirs` registry for `makeTempDir` and registers the `afterEach` that empties it. Call it once
  * at module scope, or inside a `describe` when the registry is suite-local.
  */
 export function useTempDirs(): string[] {
