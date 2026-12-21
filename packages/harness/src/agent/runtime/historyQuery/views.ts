@@ -11,7 +11,7 @@
 import { HashMap } from 'effect';
 import { runIdentityName, type DisplayRow, type RunId } from '@shared/schemas';
 import {
-  runStatusWord,
+  outcomeOf,
   runViewOf,
   type RunView,
   type SessionView,
@@ -357,8 +357,8 @@ export function runWrites(
           model: cutText(run.model),
           description: cutText(run.description),
           started_at: new Date(run.launchedAt).toISOString(),
-          status: cutText(runStatusWord(run)),
-          outcome: cutText(run.outcome),
+          status: cutText(run.standing.kind),
+          outcome: cutText(outcomeOf(run)),
           cost: run.usage.cost,
           input_tokens: run.usage.inputTokens,
           output_tokens: run.usage.outputTokens,

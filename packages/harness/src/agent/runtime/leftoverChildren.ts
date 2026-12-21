@@ -36,7 +36,7 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
     for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
       if (registry.get(id) !== undefined) continue;
       const child = requireRun(view, id);
-      if (child.outcome === null) below.push(child);
+      if (child.standing.kind !== 'ended') below.push(child);
       if (!child.rollup.open) continue;
       for (const next of child.childIds.toReversed()) pending.push(next);
     }

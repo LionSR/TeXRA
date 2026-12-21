@@ -41,7 +41,8 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(
       run1.view,
-      (view) => runViewOf(view.listing, run1.runId)?.position === 'waiting',
+      (view) =>
+        runViewOf(view.listing, run1.runId)?.standing.kind === 'waiting',
     ),
   );
 
@@ -82,7 +83,7 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(session.view.listingsFor([forkedRunId]), (view) => {
       const fork = runViewOf(view, forkedRunId);
-      return fork?.position === 'waiting' && fork.forkPoint !== forkedAt;
+      return fork?.standing.kind === 'waiting' && fork.forkPoint !== forkedAt;
     }),
   );
 
@@ -97,7 +98,8 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(
       resumed.view,
-      (view) => runViewOf(view.listing, run1.runId)?.position === 'waiting',
+      (view) =>
+        runViewOf(view.listing, run1.runId)?.standing.kind === 'waiting',
     ),
   );
   // The first handle still reads its own activation, and its read ends

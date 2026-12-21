@@ -30,10 +30,10 @@ export function activeAgents(view: SessionListing, parent: RunId) {
     )
       continue;
     count += 1;
-    const running = child.position === 'running';
+    const running = child.standing.kind === 'running';
     if (
       !first ||
-      (running !== (first.position === 'running')
+      (running !== (first.standing.kind === 'running')
         ? running
         : compareByNewestCreationTime(child, first) < 0)
     )
@@ -44,15 +44,15 @@ export function activeAgents(view: SessionListing, parent: RunId) {
 
 /**
  * One held child on the `run.children` record, from the session view's own
- * row, idle between turns included. The status is where the view says its
- * loop stands (`ready` before the child's `run.activate` is applied, `waiting`
+ * row, idle between turns included. The status is where the view says it
+ * stands (`ready` before the child's `run.activate` is applied, `waiting`
  * between turns), not a launcher's optimistic reading of it.
  */
 function childRow(child: RunView) {
   return {
     childRunId: child.id,
     identity: child.identity,
-    status: child.position,
+    status: child.standing.kind === 'created' ? 'ready' : child.standing.kind,
   };
 }
 

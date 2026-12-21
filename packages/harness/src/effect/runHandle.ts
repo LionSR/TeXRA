@@ -74,7 +74,8 @@ export const runView = Effect.fnUntraced(function* (
               level.cursor >= activation && level.subscriptions.has(runId),
           ),
           Stream.takeUntil(
-            (level) => runViewOf(level.listing, runId)?.outcome != null,
+            (level) =>
+              runViewOf(level.listing, runId)?.standing.kind === 'ended',
           ),
         );
       }),

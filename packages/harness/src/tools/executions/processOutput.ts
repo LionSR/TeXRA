@@ -131,7 +131,7 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
   // command finished, and a run whose owner is gone reads as interrupted rather
   // than as one that recorded how it ended.
   const lead =
-    run.outcome !== null
+    run.standing.kind === 'ended'
       ? 'finished:'
       : (describeRunNotice(run) ??
         `still running: re-read for more output, or use action='wait' on /executions/${runId} to block until it finishes;`);

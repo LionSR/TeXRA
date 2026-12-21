@@ -48,6 +48,7 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
 import {
+  isHeld,
   runViewOf,
   childRuns,
   type RunView,
@@ -471,7 +472,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
     const run = runViewOf(initial, id);
     if (runs.get(id) === undefined) {
       if (!run) return yield* runNotFound(id);
-    } else if (run?.outcome == null) {
+    } else if (run?.standing.kind !== 'ended') {
       // A local launch may not have published its first row yet.
       pending.set(id, run);
     }
@@ -495,8 +496,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
           before !== after &&
           (before?.activation !== after?.activation ||
             before?.forkPoint !== after?.forkPoint ||
-            before?.position !== after?.position ||
-            before?.outcome !== after?.outcome)
+            before?.standing.kind !== after?.standing.kind)
         )
           return true;
         active ||= runs.get(id) !== undefined;
@@ -540,7 +540,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
     lines.push(
       '',
       'Script:',
-      JSON.stringify(scriptCallsView(calls, run.holder === 'here'), null, 2),
+      JSON.stringify(scriptCallsView(calls, isHeld(run)), null, 2),
     );
   }
 

@@ -12,7 +12,7 @@
 import { type RunIdentity } from '@shared/schemas';
 import {
   isInterrupted,
-  runStatusWord,
+  outcomeOf,
   type RunView,
 } from '@shared/session/sessionView';
 import { formatUtcSecond } from '@utils/text/stringUtils';
@@ -40,14 +40,14 @@ export function runDisplayCategory(run: RunView): RunDisplayCategory {
 
 /**
  * What may be said about a run's status, in the session view's own words: how
- * it ended or its status word (`runStatusWord`), plus the clause naming the fact that forbids a terminal
+ * it ended or the kind of its standing, plus the clause naming the fact that forbids a terminal
  * reading — interrupted (nobody owns it and nothing recorded how it ended),
  * held by another process, or unreadable. "No handle in this process" is never
  * on its own a reason to call a run finished, and the session view is what
  * knows the difference.
  */
 export function formatRunStatus(run: RunView): string {
-  const word = run.outcome ?? runStatusWord(run);
+  const word = outcomeOf(run) ?? run.standing.kind;
   const notice = describeRunNotice(run);
   return notice === null ? word : `${word}: ${notice}`;
 }

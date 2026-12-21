@@ -25,6 +25,7 @@ import {
   type RuntimeCommand,
   type ApprovalPolicy,
   toErrorMessage,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import {
@@ -302,7 +303,7 @@ export async function runChat(
         ? [bypass(true)]
         : []),
       ...(leaving ? [bypass(false)] : []),
-      ...(policy !== 'yolo' && run.holder === 'here'
+      ...(policy !== 'yolo' && isHeld(run)
         ? [{ field: 'limit' as const, runId: run.id, limit: policy }]
         : []),
     ];
@@ -449,7 +450,7 @@ export async function runChat(
     const isRunPending = !session.canStartRootRun();
 
     if (
-      (isRunPending && activeRun?.position !== 'waiting') ||
+      (isRunPending && activeRun?.standing.kind !== 'waiting') ||
       (activeRun != null && isWorking(activeRun))
     ) {
       setTransientNotice(

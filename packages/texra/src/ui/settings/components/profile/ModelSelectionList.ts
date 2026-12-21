@@ -119,13 +119,13 @@ export class ModelSelectionList extends TexraSignalElement {
             const { checked } = e.target;
             postToHost({
               command: SETTINGS_VIEW_COMMANDS.SET_MODEL_ENABLED,
-              modelName: model.name,
+              modelName: model.value,
               enabled: checked,
             });
           }}
         >
           <bdi class="model-name" dir="auto">${model.label}</bdi>
-          <bdi class="model-shortname" dir="auto">(${model.name})</bdi>
+          <bdi class="model-shortname" dir="auto">(${model.value})</bdi>
           ${
             model.routeLabel
               ? html`<span class="model-route"
@@ -145,11 +145,7 @@ export class ModelSelectionList extends TexraSignalElement {
           }
         </wa-switch>
         <span class="model-metadata">
-          ${
-            model.contextWindow
-              ? html`<span>${model.contextWindow}</span>`
-              : nothing
-          }
+          ${model.context ? html`<span>${model.context}</span>` : nothing}
           ${model.cost ? html`<span>${model.cost}</span>` : nothing}
         </span>
       </div>
@@ -252,8 +248,8 @@ export class ModelSelectionList extends TexraSignalElement {
           <span slot="hint" class="visually-hidden">${description}</span>
           ${helperChoices.map(
             (m) => html`
-              <wa-option value=${m.name}>
-                ${m.label === m.name ? m.name : `${m.label} (${m.name})`}
+              <wa-option value=${m.value}>
+                ${m.label === m.value ? m.value : `${m.label} (${m.value})`}
               </wa-option>
             `,
           )}
