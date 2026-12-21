@@ -10,17 +10,13 @@ import { ReasoningEffort, type ModelConfig } from 'llm-zoo';
 
 import { invalidRequest, ModelError, PLAN_ROUTES } from '../errors.js';
 import { routeConfig } from '../models/modelRoute.js';
-import {
-  chooseReasoning,
-  reasoningOnRoute,
-} from '../models/reasoningChoice.js';
+import { chooseReasoning, wireReasoning } from '../models/reasoningChoice.js';
 import { BACKEND_PROTOCOLS } from '../providers/providerPlugins.js';
 import {
   onOpenAiEndpoint,
   responsesConfiguration,
 } from './responsesConfiguration.js';
 import {
-  type AnthropicMessagesConfiguration,
   type ConfigurationOf,
   type ModelConfiguration,
   ThinkingLevelSchema,
@@ -58,26 +54,10 @@ export interface Facts {
     /** Null where the request takes no temperature: the route then sends none. */
     readonly temperature: number | null;
   };
-  /** The effort values the route accepts on the wire (see {@link reasoningOnRoute}). */
+  /** The effort values the route accepts on the wire (see {@link wireReasoning}). */
   readonly acceptedEfforts: readonly ReasoningEffort[];
-  /** The effort the route sends for the bind's reasoning (see {@link reasoningOnRoute}). */
+  /** The effort the route sends for the bind's reasoning (see {@link wireReasoning}). */
   readonly effort: ReasoningEffort | null;
-}
-
-/** Anthropic's thinking: off, adaptive, or a budget of half the output where the model takes one. */
-function anthropicThinking(
-  config: ModelConfig,
-  choice: Options['reasoning'],
-  maxOutputTokens: number,
-): AnthropicMessagesConfiguration['defaults']['thinking'] {
-  if (!choice.thinking) return { mode: 'disabled' };
-  if (!config.reasoning?.budget)
-    return { mode: 'adaptive', display: 'summarized' };
-  return {
-    mode: 'enabled',
-    budgetTokens: Math.max(1024, Math.floor(maxOutputTokens / 2)),
-    display: 'summarized',
-  };
 }
 
 /**
@@ -88,22 +68,23 @@ function anthropicThinking(
 const CONFIGURE: {
   readonly [P in HttpProtocol]: (facts: Facts) => ConfigurationOf<P>;
 } = {
-  'anthropic-messages': ({ base, config, controls, options }) => {
+  'anthropic-messages': ({ base, controls, options }) => {
     const choice = options.reasoning;
     return {
       ...base,
       protocol: 'anthropic-messages',
-      supportsSystemMessages: config.capabilities.supportsIntermDevMsgs,
       defaults: {
         maxOutputTokens: controls.maxOutputTokens,
-        thinking: anthropicThinking(config, choice, controls.maxOutputTokens),
+        thinking: choice.thinking
+          ? { mode: 'adaptive', display: 'summarized' }
+          : { mode: 'disabled' },
         // Anthropic has no `none` or `minimal`: off is the thinking switch.
         effort:
           choice.effort === ReasoningEffort.NONE ||
           choice.effort === ReasoningEffort.MINIMAL
             ? null
             : choice.effort,
-        cache: config.capabilities.supportsPromptCaching ? '5m' : 'disabled',
+        cache: '5m',
       },
     };
   },
@@ -120,8 +101,7 @@ const CONFIGURE: {
         // (and background execution becomes reachable); off, every round
         // resends the full transcript and nothing is retained.
         store: options.serverState,
-        // A Gemini model without levels (2.5, budget-controlled) keeps the
-        // level this route has always sent.
+        // A level Interactions does not name is sent as `high`.
         thinkingLevel: Schema.is(ThinkingLevelSchema)(effort) ? effort : 'high',
       },
     };
@@ -191,7 +171,7 @@ export function configurationFor(spec: BindSpec): Result.Result<
     route.kind === 'api-key'
       ? [route.provider, route.kind]
       : [PLAN_ROUTES[route.plan].provider, route.plan];
-  const onRoute = reasoningOnRoute(config, route);
+  const onRoute = wireReasoning(config);
   const configuration = CONFIGURE[protocol]({
     options,
     route,
@@ -244,7 +224,7 @@ export function forcedToolChoice(configuration: ModelConfiguration): boolean {
 
 /**
  * Whether the binding serves Responses over its persistent WebSocket: the
- * caller's opt-in, on OpenAI's own API endpoint (a per-model or dashboard
+ * caller's opt-in, on OpenAI's own API endpoint (a user's own
  * endpoint may not speak it, and the ChatGPT plan's requests are HTTP
  * streams), and never for turns that go out as background work.
  */

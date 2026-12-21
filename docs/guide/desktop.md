@@ -5,9 +5,11 @@ import { DESKTOP_RELEASE } from '../.vitepress/downloads.js';
 
 # Desktop
 
-TeXRA Desktop keeps several projects open in one window. It has a Bot that works across them, and it can take requests from Slack. You do not need VS Code.
+Run all your projects from one window, and from your phone through Slack.
 
 <DesktopDownloadCard />
+
+<AppShot name="society" :beats="5" :width="1240" :height="690" alt="The desktop app: projects on the left, a task with its groups of agents in the middle, and their activity on the right." />
 
 ## Install
 
@@ -18,7 +20,7 @@ TeXRA Desktop keeps several projects open in one window. It has a Bot that works
 
 Older versions are on the <a :href="DESKTOP_RELEASE.releasePageUrl" target="_blank" rel="noopener">releases page</a>. To compile papers, also install [LaTeX](./installation.md).
 
-On first launch, [connect a model](./models.md). Then choose **Run Setup Assistant** for guided setup, or open a project folder and start working.
+On first launch, [connect a model](./models.md), open a folder and [ask your first question](./quick-start.md). **Run Setup Assistant** can guide you.
 
 ## Projects and layout {#layout-and-projects}
 
@@ -41,9 +43,11 @@ The window is made of panes: Agent, Files, Editor, PDF, Review, Terminal and Log
 
 ## Bot
 
-**Bot** in the sidebar is a conversation outside any single project. Ask it which tasks are running or waiting, have it start work in a project, or have it send a message to an existing task. For example:
+One conversation for all your projects. Ask Bot what is running, have it start work, or have it pass on a message:
 
-> Which of my projects are waiting for me? In the tensor-notes project, start a task that checks the signs in Appendix B.
+```text
+Which of my projects are waiting for me? In the tensor-notes project, start a task that checks the signs in Appendix B.
+```
 
 Before Bot opens or closes a project, starts a task or messages one, it shows you the project and the text. Nothing happens until you confirm. The task then runs in that project, with its own files and history.
 

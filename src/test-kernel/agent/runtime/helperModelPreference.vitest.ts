@@ -21,7 +21,7 @@ layer(texraHosted, { excludeTestServices: true })(
       () =>
         Effect.gen(function* () {
           const capture = yield* captureLogEntries;
-          const selected = 'anthropic/claude-sonnet-4-6';
+          const selected = 'anthropic/claude-sonnet-5-6';
           const model = yield* servableHelperModel(
             (yield* FakeHost).roots,
             selected,

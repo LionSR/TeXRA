@@ -77,7 +77,7 @@ export function createDesktopShortcutRegistry(
 
   // Let the focused editor, terminal, or form handle its own keys first.
   // In particular, Cmd/Ctrl+K can begin an editor chord and Ctrl+J is terminal
-  // input; a capturing application listener used to steal both.
+  // input; a capturing application listener would steal both.
   view?.addEventListener('keydown', handleKeydown);
 
   return {

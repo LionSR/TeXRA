@@ -2,7 +2,7 @@
  * Browser-safe entry of `@texra-ai/llm`: the turn contract, model and provider
  * catalogs, route decisions, reasoning selection, turn cost, and `ModelError`.
  *
- * > **Guide:** Read [Model Layer (`@texra-ai/llm`)](/api/model-layer) for how
+ * > **Guide:** Read [Models](/api/model-layer) for how
  * > catalog selection, route resolution, `prepareTurn` / `streamTurn`, and
  * > `ModelError` work together.
  *
@@ -89,12 +89,11 @@ export {
   DEFAULT_MODEL_CAPABILITIES,
   EFFORT_SCALE,
   hint,
-  MODEL_CONFIGS,
-  MODELS,
   ModelProvider,
   ReasoningEffort,
   requestRates,
 } from 'llm-zoo';
+export { MODEL_CONFIGS } from './models/catalog.js';
 export type { ModelConfig, ModelRef, ReasoningMode } from 'llm-zoo';
 export { ReasoningEffortSchema } from 'llm-zoo/schemas';
 
@@ -143,15 +142,11 @@ export {
 } from './models/modelSelection.js';
 export type { SelectedModel } from './models/modelSelection.js';
 export {
-  codexBackendModelId,
   decideModelRoute,
   CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW,
   isClaudeCodeModel,
   isCodexModel,
-  isUnservedModel,
-  kimiCodeServing,
   OWN_KEY_ROUTE_FACTS,
-  resolveModelSource,
   routeConfig,
 } from './models/modelRoute.js';
 export type {
@@ -165,7 +160,7 @@ export {
   chooseReasoning,
   nearestEffort,
   ReasoningChoiceError,
-  reasoningOnRoute,
+  wireReasoning,
 } from './models/reasoningChoice.js';
 export type {
   ChooseReasoningOptions,

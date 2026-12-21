@@ -4,20 +4,18 @@
  * Both CLIs name their model the way every TeXRA setting does, as an llm-zoo
  * selection string (`provider/id[@effort]`), and both send the effort the one
  * reasoning policy chooses: the call's own level, else the model string's,
- * else the policy default, snapped to a level the model (and the route, when
- * it reports one) accepts.
+ * else the policy default, snapped to a level the model accepts.
  */
 import { Effect, Result, Schema } from 'effect';
 
 import {
   chooseReasoning,
-  type ChooseReasoningOptions,
   MODEL_CONFIGS,
   type ModelConfig,
   type ModelRef,
   type ReasoningChoice,
   ReasoningEffort,
-  reasoningOnRoute,
+  wireReasoning,
   type SelectedModel,
   selectModel,
 } from '@texra-ai/llm';
@@ -45,36 +43,34 @@ export interface AgentCliModelRule {
   /** The CLI as the user knows it, e.g. `Claude Code`. */
   readonly cli: string;
   readonly eligible: (config: ModelConfig) => boolean;
-  /** What an eligible model is, e.g. `a non-retired Anthropic model`. */
+  /** What an eligible model is, e.g. `an Anthropic model`. */
   readonly requirement: string;
 }
 
-/** The models `rule` accepts that are not deprecated, by reference, in
+/** The models `rule` accepts, by reference, in
  *  registry order: what the CLI tool's `model` input lists. */
 export const listedAgentCliModels = (
   rule: AgentCliModelRule,
 ): readonly ModelRef[] =>
   Object.freeze(
     Object.values(MODEL_CONFIGS)
-      .filter((config) => rule.eligible(config) && config.deprecated !== true)
+      .filter(rule.eligible)
       .map((config) => config.ref),
   );
 
 /** What a picker offers for a CLI's registry models, newest first: each
- *  model with the levels `takes` keeps of those its route accepts, and the
+ *  model with the levels `takes` keeps of those it accepts, and the
  *  level a launch that names none sends. */
 export function agentCliModelOptions(
   models: readonly ModelRef[],
-  takes: (config: ModelConfig, level: ReasoningEffort) => boolean,
+  takes: (level: ReasoningEffort) => boolean,
 ): AgentModelOption[] {
   return models
     .map((ref) => MODEL_CONFIGS[ref])
     .toSorted((a, b) => modelReleaseDate(b).localeCompare(modelReleaseDate(a)))
     .flatMap((config) => {
-      const levels = reasoningOnRoute(config).acceptedEfforts.filter((level) =>
-        takes(config, level),
-      );
-      const choice = chooseReasoning(config, {}, { routeEfforts: levels });
+      const levels = wireReasoning(config).acceptedEfforts.filter(takes);
+      const choice = chooseReasoning(config);
       if (Result.isFailure(choice)) return [];
       return {
         value: config.ref,
@@ -121,19 +117,15 @@ export function selectAgentCliModel(
 
 /**
  * The effort to send for a selection: `effort` (the call's own level)
- * overrides the model string's, and `routeEfforts` are the levels the route
- * reports it accepts.
+ * overrides the model string's.
  */
 export function agentCliReasoning(
   selection: SelectedModel,
   effort: AgentCliEffort | undefined,
-  routeEfforts?: ChooseReasoningOptions['routeEfforts'],
 ): Effect.Effect<AgentCliModel, ToolError> {
   const request =
     effort === undefined ? selection.request : { ...selection.request, effort };
-  return Effect.fromResult(
-    chooseReasoning(selection.config, request, { routeEfforts }),
-  ).pipe(
+  return Effect.fromResult(chooseReasoning(selection.config, request)).pipe(
     Effect.mapError((error) => new ToolError(error.message, { cause: error })),
     Effect.map((choice) => {
       const sent = Schema.decodeUnknownResult(AgentCliEffortSchema)(

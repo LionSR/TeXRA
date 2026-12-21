@@ -9,7 +9,6 @@ import { Effect, Schema } from 'effect';
 
 import {
   hint,
-  kimiCodeServing,
   modelConfig,
   type ModelConfig,
   providerDisplayName,
@@ -51,9 +50,8 @@ function formatCost(
 
 /**
  * Price-based "fast first response" hint: models strictly under $1/M input
- * are small, fast, cheap variants that make a reasonable first try. Pricing
- * is the one source of truth, which avoids the substring-match foot-guns of
- * earlier name-based versions (matching `gemini*`, `minimax*` by accident).
+ * are small, fast, cheap variants that make a reasonable first try. The price
+ * decides, never the name.
  * Capable mid-range models (Sonnet at $3/M) are deliberately not "fast" in
  * this latency sense.
  */
@@ -151,7 +149,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
         };
   // The row's identity stays the base model; the badge names the route.
   const routeLabel =
-    kimiCodeServing(config) === 'with-plan'
+    config.kimiSubscription === true
       ? `Via ${providerDisplayName(source)}`
       : undefined;
   // The row ships the verdict (its kind, why it cannot run, and the

@@ -2,7 +2,7 @@
 import { Effect, Predicate, Result, Schema } from 'effect';
 
 // Local imports - platform
-import { modelConfig, MODELS } from '@texra-ai/llm';
+import { MODEL_CONFIGS, modelConfig } from '@texra-ai/llm';
 import { mcpConfigPathOf, readMcpConfig } from '@texra-ai/worldline/host';
 import {
   Settings,
@@ -23,10 +23,6 @@ import {
   CLI_RUN_SETTING,
   TEXRA_SETTINGS,
 } from '@texra/shared/settings/texraSettings';
-
-// Local imports - tools
-
-// Local imports - utilities
 
 /** The `texra.*` command sections: `texra.chat` and `texra.run`. */
 const COMMAND_SECTIONS = {
@@ -65,7 +61,7 @@ export function resolveKnownCliModelId(model: string): string | undefined {
   if (modelConfig(trimmed)) return trimmed;
 
   const lower = trimmed.toLowerCase();
-  const ids = MODELS;
+  const ids = Object.keys(MODEL_CONFIGS);
   const exactIdMatch = ids.find((id) => id.toLowerCase() === lower);
   if (exactIdMatch) return exactIdMatch;
 

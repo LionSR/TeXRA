@@ -9,6 +9,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **TeX is no longer looked for in retired install folders.** `MiKTeX 2.9`
+  folders and macOS's `/usr/texbin` are not searched; add such a folder to
+  `PATH` if you still use one. Audio files are transcribed with OpenAI's
+  `gpt-transcribe` in place of `gpt-4o-transcribe`.
+
+- **`--no-input` is gone.** It did exactly what `--print` does; use
+  `--print`. `CI=1` and piped input still turn prompts off on their own.
+
 - **Auto-approved Claude Code agents run in Claude Code's auto mode.**
   Under **Auto-approve** or an all-agent-work grant, a `claude_code` agent
   no longer skips every permission check: Claude Code's classifier runs what
@@ -395,6 +403,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **Longer turns and a steadier assistant, on every model.** A turn with tools
+  may now write up to 128,000 tokens where the model allows it (it was half
+  the model's limit, so 64,000 on Claude and GPT), so thinking at high effort
+  no longer cuts a long turn short. The assistant's instructions now ask it to
+  keep to what you asked and list other work at the end, check each result
+  once unless a mistake would be costly, search narrowly, say what it plans
+  before long work, and weigh what other agents report by its evidence.
+
 - **Talk to Bot in Slack.** Connect your workspace in TeXRA
   Desktop under **Settings → Slack**. Message **@texra** or mention it
   in a channel. A direct message continues your main conversation in
@@ -522,15 +538,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   in to it again, and **Remove** forgets it; both are in the row's **⋯**
   menu. TeXRA never switches accounts by itself. Under each ChatGPT
   account, Settings shows the usage windows its replies reported since
-  <<<<<<< HEAD
   TeXRA started, with a link to ChatGPT's usage page. Before an account's
   first reply, TeXRA asks the Codex CLI for its limits when Codex is
   installed and signed in to the same account. Sign in again once
-  \=======
-  TeXRA started, with a link to ChatGPT's usage page. Sign in again once
-
-> > > > > > > origin/main
-> > > > > > > after updating: sessions stored by earlier previews are not read.
+  after updating: sessions stored by earlier previews are not read.
 
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a
@@ -545,8 +556,8 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **Subscription access.** TeXRA checks which models your signed-in ChatGPT
   account offers. Grok sign-in uses a device code, and disconnecting asks
   xAI to revoke the token.
-- **Model catalog.** MiniMax M4, GLM 5.4 and Kimi K3.1 Pro Highspeed are
-  available.
+- **Model catalog.** Gemini Helium, MiniMax M4 and MiniMax M4 Highspeed,
+  GLM 5.4 and Kimi K3.1 Pro Highspeed are available.
 
 - **A background service runs your tasks.** On macOS and Linux the desktop
   app, VS Code windows and `texra chat` run their tasks in one per-user
@@ -655,9 +666,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   provider you set up, and Sonnet 5.6 runs Claude Code subagents. Anthropic
   requires 30-day data retention for Opus 5.6: if your organization uses zero
   data retention, turn on Opus 5.5 in **Settings → Models** instead.
+- **Older models are gone.** TeXRA lists only the models their vendors still
+  recommend. A chat, setting or script that names a removed one asks you to
+  choose another; `texra models list --all` prints the current ids.
 - **Models.** Claude Sonnet 5.5, Claude Haiku 5.5 and GPT-6.1 Sol (the
-  default for new chats) are added; models their vendors shut
-  down show as retired. **OpenAI fast mode** sends requests on the fast tier
+  default for new chats) are added. **OpenAI fast mode** sends requests on the fast tier
   at its prices. The Codex subagent's model is a setting (default GPT-6.1
   Sol). Long Claude conversations on Anthropic's own API send only the new
   messages after the first request, which shortens the wait for the first
@@ -703,6 +716,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   type and suggests a mistyped flag or subcommand.
 
 ### Bug Fixes
+
+- **Lean diagnostics follow your edits.** After a `.lean` file changed, Lean
+  could keep reporting on the text it first opened. Every check now reads
+  the file as it is on disk. Refresh a file by hand only when one it
+  imports has changed.
 
 - **Long Claude conversations continue after compaction.** The newest Claude
   models refuse earlier thinking once the conversation before it changes, as
@@ -815,6 +833,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   name or email resets it to the default.
 - **Desktop.** A file list on a stalled network mount no longer freezes the
   editor tree, and the selected session row is readable.
+- **Terminal chat says what it is doing.** The header says whether the chat
+  asks before it runs commands or approves them. A mistyped command such as
+  `/exitt` is asked about instead of run as the closest one. A failed model
+  request shows its reason under the headline. A machine without Lean no
+  longer gets a list of missing Lean tools before the first reply.
 - **Terminal chat.** Slash-command results no longer read as the model
   speaking, `/` forms span the terminal width, the edit approval card opens
   on the edit, and an Esc number chord no longer types its number.

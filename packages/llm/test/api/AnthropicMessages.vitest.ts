@@ -21,7 +21,6 @@ const CONFIG: AnthropicMessagesConfiguration = {
     endpoint: 'https://synthetic.invalid',
     credentialScope: 'account-a',
   },
-  supportsSystemMessages: false,
   defaults: {
     maxOutputTokens: 8192,
     thinking: { mode: 'adaptive', display: 'summarized' },

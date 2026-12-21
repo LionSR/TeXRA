@@ -1,53 +1,49 @@
 # Research
 
-Ask in a conversation: find a paper, check an integral, run a simulation. The assistant picks the tools.
+Ask a question and get the evidence with the answer. The assistant searches, computes and checks with the tools on your computer.
+
+## Check a derivation
+
+```text
+Check equation (12) numerically for N = 4 to 12 with exact diagonalization. Save the script and tell me the largest deviation.
+```
 
 ## Find papers
 
-```
-Find papers that prove area laws for gapped 1D systems. Open each arXiv
-abstract page and give me the title, authors, and arXiv ID.
-```
-
-- `web_search` queries DuckDuckGo Instant Answers. It works best for named topics and often returns nothing for a narrow research question.
-- `web_fetch` opens a public URL and returns its text. It reads web pages and text files, not PDFs.
-
-There is no dedicated literature database, so give a starting point when you have one: an arXiv ID, a DOI, or a paper whose references to follow. To discuss a PDF, put it in the project and choose a model that accepts PDFs.
-
-In VS Code, **Download arXiv Source** in the Command Palette unpacks a paper's LaTeX source into `References/` or the project root. Elsewhere, ask the assistant to download it with a shell command.
-
-## Use Zotero
-
-The assistant can search your library, export BibTeX or BibLaTeX, and add items.
-
-1. Keep Zotero running on the same machine as TeXRA.
-2. Install [Better BibTeX](https://retorque.re/zotero-better-bibtex/) for search and export. Adding items works without it.
-3. Turn on **Enable skills for agents** under **Settings → Agents → Skills**. It is off by default, and the Zotero instructions are a skill.
-
-```
-Find Vidal's 2007 entanglement renormalization paper in my Zotero library and
-add its BibTeX entry to refs.bib.
+```text
+Find papers that prove area laws for gapped 1D systems. Open each arXiv abstract page and give me the title, authors, and arXiv ID.
 ```
 
-New items go into the collection selected in the Zotero window. To name a default bibliography for the assistant, set `texra.bib.defaultPath` in [`.texra/config.json`](./configuration.md).
+Give it a starting point when you have one: an arXiv ID, a DOI, or a paper whose references to follow. Its web search is best for named topics and can miss narrow ones, and there is no literature database.
+
+To discuss a paper, put the PDF in your project and choose a model that reads PDFs. For its LaTeX source, ask the assistant to download it, or run **Download arXiv Source** from the Command Palette in VS Code.
 
 ## Compute
 
-The assistant writes and runs code in your shell, with the Python, packages, and other programs installed on your machine.
+The assistant writes and runs code with the Python, packages and programs you have installed.
 
+For Wolfram Language, install the [Wolfram Engine](https://www.wolfram.com/engine/) and put `wolframscript` on your `PATH`. **Settings → Plugins → Wolfram Language** shows whether TeXRA found it.
+
+## Use Zotero
+
+```text
+Find Vidal's 2007 entanglement renormalization paper in my Zotero library and add its BibTeX entry to refs.bib.
 ```
-Check equation (12) numerically for N = 4 to 12 with exact diagonalization.
-Save the script and tell me the largest deviation.
-```
 
-For Wolfram Language, install the [Wolfram Engine](https://www.wolfram.com/engine/) and put `wolframscript` on your `PATH`. **Settings → Plugins → Wolfram Language** shows whether TeXRA found it. For formal proofs, see [Lean 4](./lean.md).
+1. Keep Zotero running on the same computer.
+2. Install [Better BibTeX](https://retorque.re/zotero-better-bibtex/) for search and export. You do not need it to add items.
+3. Turn on **Enable skills for agents** under **Settings → Agents → Skills**.
 
-## What is checked
+New items go into the collection selected in Zotero. To name a default bibliography, set `texra.bib.defaultPath` in the [settings file](./configuration.md).
 
-The assistant is told to verify derivations independently, test limiting cases, and check citations against real metadata. These are instructions to a model, not guarantees. Review the evidence yourself:
+## What to check yourself {#what-is-checked}
 
-- **Citation:** open the page or Zotero entry it came from. TeXRA does not validate references.
-- **Numerical check:** read the script and its output. It covers only the cases that were run.
-- **Symbolic result:** check the assumptions in the code, such as signs, domains, and branch cuts.
-- **Lean proof:** check that the formal statement says what you mean, and [confirm the proof](./lean.md#confirm-a-proof).
-- **Prose argument:** read it. A second model can find errors, but its agreement is not a proof.
+The assistant is told to verify its work, but a model can still be wrong. Look at the evidence:
+
+- **Citation:** open the page or Zotero entry it came from.
+- **Numerics:** read the script. It covers only the cases it ran.
+- **Algebra:** check the assumptions, such as signs, domains and branch cuts.
+- **Lean proof:** check that the statement says what you mean, then [confirm the proof](./lean.md#confirm-a-proof).
+- **Argument in words:** read it. A second model finds errors, but its agreement is not a proof.
+
+**Next:** [put several agents on the question](./agents.md), or [prove it in Lean](./lean.md).

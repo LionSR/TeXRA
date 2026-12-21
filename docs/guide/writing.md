@@ -1,41 +1,27 @@
 # Writing
 
-Ask the assistant to edit your LaTeX files, compile them, compare versions and draw figures. It works on the files in your project with the TeX tools installed on your computer.
-
-## Edit a draft
-
-Name the file, the change you want and what must stay the same:
+Revise a paper without losing a single equation. The assistant edits your LaTeX files, compiles them and shows you what changed.
 
 ```text
-Polish section 2 of main.tex for clarity and flow. Keep every equation, label
-and citation as it is. Compile when you are done and show me a latexdiff
-against the last commit.
+Polish section 2 of main.tex for clarity and flow. Keep every equation, label and citation as it is. Compile when you are done and show me a latexdiff against the last commit.
 ```
 
-From a script:
-
-```bash
-texra run --instruction "Proofread paper.tex: fix typos, grammar and LaTeX syntax only. Then compile it."
-```
+## Get the edit you want {#edit-a-draft}
 
 - **Commit first.** Edits go straight into your files. Inspect them with `git diff` and undo them with `git restore`.
 - **Set the scope.** "Proofread", "tighten the prose" and "expand the derivation of (12)" ask for different amounts of change.
 - **Say what to preserve.** Name the macros, notation, theorem numbering or sections that must not change. Put rules that always apply in [`AGENTS.md`](./customizing.md).
 - **Ask for a check.** For example: "Compare the result with the original and revert anything I did not ask for."
 
-To get comments without a rewrite, ask for the `annotate` program. See [Agents](./agents.md).
+To get comments without a rewrite, ask for the [`annotate` program](./agents.md#programs).
 
 ## Compare two versions
-
-Ask for the comparison you need. The assistant runs `latexdiff` and compiles the result:
 
 ```text
 Show me a latexdiff PDF of main.tex against the last commit.
 ```
 
-```text
-Write the latexdiff from old.tex to new.tex into diff.tex and compile it.
-```
+It can also compare two files: give it both names.
 
 ### Preview an edit before you approve it
 
@@ -50,11 +36,8 @@ In VS Code, [LaTeX Workshop](#set-up-latex) builds and shows these PDFs. The des
 
 ## Figures
 
-The assistant can open the images and PDFs your document includes, so you can refer to them by name:
-
 ```text
-Look at figures/phase-diagram.pdf and check its caption and the discussion in
-section 4 against it.
+Look at figures/phase-diagram.pdf and check its caption and the discussion in section 4 against it.
 ```
 
 ### Draw with TikZ
@@ -62,9 +45,7 @@ section 4 against it.
 Describe the figure, and name an existing one if the style should match:
 
 ```text
-Draw a TikZ figure of the renormalization group flow described in section 3, in
-the style of figures/flow.tex. Compile it on its own, look at the PDF and fix
-any overlapping labels.
+Draw a TikZ figure of the renormalization group flow described in section 3, in the style of figures/flow.tex. Compile it on its own, look at the PDF and fix any overlapping labels.
 ```
 
 Choose a model that accepts images, so that it can check the rendered figure.
@@ -134,3 +115,5 @@ texra doctor
 In VS Code, install [LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop) to build and view PDFs, including the edit previews. To keep build files in a `build/` folder, select **Apply all** under **Settings → LaTeX → VS Code settings**.
 
 Without a local TeX distribution, you can still edit here and compile in [Overleaf](#overleaf).
+
+**Next:** [put rules for your paper in `AGENTS.md`](./customizing.md), or [ask several agents to referee it](./agents.md).

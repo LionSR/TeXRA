@@ -1,6 +1,12 @@
 # Troubleshooting
 
-If you have the terminal app, start with `texra doctor`. It reports what is missing and how to fix it.
+Start here, if you have the terminal app. It reports what is missing and how to fix it:
+
+```bash
+texra doctor
+```
+
+Still stuck? Write to [contact@texra.ai](mailto:contact@texra.ai) or [report a problem](#report-a-problem).
 
 ## No model is available
 

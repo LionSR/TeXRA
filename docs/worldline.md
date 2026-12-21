@@ -1,107 +1,52 @@
 ---
-title: Worldline
-description: The TypeScript runtime for societies of agents. Built for recursive collective intelligence, with many models.
+layout: home
+title: 'Worldline: build agents that build agents'
+titleTemplate: false
+description: A TypeScript library for agents that start other agents, on any model, with every step saved.
 ---
 
-# Worldline
+<script setup>
+import FeatureCard from './.vitepress/components/FeatureCard.vue';
+import InstallLine from './.vitepress/components/InstallLine.vue';
+import SdkHero from './.vitepress/components/SdkHero.vue';
+</script>
 
-The TypeScript runtime for societies of agents. It runs TeXRA.
-
-Worldline gives an agent a programming language, not a list of tools. It writes the team
-it needs as a script, picks the best model for each part, and every agent it starts can
-do the same. Agents message each other, share files and notes, and check each other. Every
-step is saved as it happens.
-
-```bash
-npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effect/sql-sqlite-node
-```
-
-## The agent writes the program
-
-With `script`, the model is sent one tool. Everything else, including other agents,
-is a function it can call. Here each problem gets a fresh agent, and a second agent
-checks the result:
-
-```js
-const { judge } = await import('builtIn:goal');
-const problems = ['problems/01.md', 'problems/02.md', 'problems/03.md'];
-
-return await Promise.all(
-  problems.map(async (file) => {
-    const objective = `Solve ${file} and write the solution beside it.`;
-    const work = await self(objective, { fork: false });
-    const { claims } = await judge(objective, {
-      report: work.response,
-    });
-    const solved = claims.every(({ status }) => status === 'verified');
-    return { file, solved, claims };
-  }),
-);
-```
-
-<ContextFigure />
-
-Calling tools one at a time fills the conversation, and each request sends every earlier
-result again. A script keeps the results and returns only the answer. Each agent it
-starts can run on a different model and write scripts of its own, at any depth.
-
-## It can study its own work
-
-Every run, tool call and model call is a row the agent can query. This asks what each
-model finished, and what it cost:
-
-```js
-return await tools.executions({
-  path: '/executions',
-  action: 'query',
-  sql: 'SELECT model, outcome, SUM(cost) FROM runs GROUP BY model, outcome',
-});
-```
-
-It can also replace old messages in its context with a short note, while the full record
-stays in the database. A script that works can be saved as a program, and later runs in
-the project start it by name.
-
-## Resume it or branch it
-
-<RunFigure />
-
-Model answers, tool results and child agents are saved in one SQLite file. After a
-crash, a run continues without repeating finished work. Fork a finished turn to try
-another approach, and the original stays as it was.
-[The durable protocol](/api/durable-protocol) says exactly what is kept.
-
-## You own the rest
-
-- **Plugins.** Files, shell, web, memory and goals are plugins. Swap them, or
-  [write your own](/api/plugins-and-codemode).
-- **Models.** Use any model that [`@texra-ai/llm`](/api/model-layer) reaches.
-- **Live views.** A browser can [read the session](/api/views-and-transcripts) as it
-  runs.
-
-## Start
+<SdkHero>
 
 ```ts
-import { Effect } from 'effect';
-import { Sessions } from '@texra-ai/worldline';
-import { nodePlatform } from '@texra-ai/worldline/node';
+import { Effect, Stream } from 'effect';
+import { responseText, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
+import { nodePlatform } from '@texra-ai/worldline/node';
+import { settingsCatalog } from '@texra-ai/worldline/schemas';
 
 const platform = nodePlatform({
-  storageDir: './.agent-storage',
-  workspaceDir: process.cwd(),
+  storageDir: './.agents',
+  settings: settingsCatalog({
+    namespace: 'my-app',
+    rows: [],
+    curatedModels: [
+      // The models its agents may use.
+      'anthropic/claude-sonnet-5-5',
+      'openai/gpt-6.2-sol',
+    ],
+  }),
 });
 
 const program = Effect.gen(function* () {
   const sessions = yield* Sessions;
-  const session = yield* sessions.open(platform.roots, { persistent: true });
-  const run = yield* session.start({
-    label: 'reader',
-    system: 'Read closely. Quote the line behind every claim.',
-    tools: ['script', 'read_file', 'grep'],
-    instruction: 'What does notes.md assume without proof?',
-    model: 'anthropic/claude-sonnet-5-6',
+  const session = yield* sessions.open(platform.roots, {
+    persistent: true,
   });
+  const run = yield* session.start({
+    system: 'You are a mathematician. Check your work.',
+    tools: ['script'],
+    instruction: 'Is n² + n + 41 always prime?',
+    model: 'anthropic/claude-sonnet-5-5',
+  });
+  yield* Stream.runForEach(responseText(run.events), (text) =>
+    Effect.sync(() => process.stdout.write(text)),
+  );
   return yield* run.result;
 }).pipe(
   Effect.scoped,
@@ -109,22 +54,85 @@ const program = Effect.gen(function* () {
     Sessions.layer({
       platform,
       plugins: harnessBuiltins,
-      client: { name: 'Example App', id: 'example-app' },
+      client: { name: 'My app', id: 'my-app' },
     }),
   ),
 );
 
-const end = await Effect.runPromise(program);
-console.log(end.outcome);
+const { outcome } = await Effect.runPromise(program);
+console.log(`\n${outcome}`);
 ```
 
-Set the provider's key, here `ANTHROPIC_API_KEY`. Commands and edits run without
-asking unless you set `approval: 'ask'` and attach a handler.
+<template #script>
 
-Worldline needs Node.js 22.22.2 or later in 22.x, or 24.15 or later, and uses
-[Effect](https://effect.website) 4. It is 0.x, so the API and stored format can still
-change. One process at a time can open a project's store.
+```js
+const routes = ['prove it', 'refute it', 'compute it'];
 
-[API reference](/api/harness/) ·
-[Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) ·
-[Source](https://github.com/LionSR/TeXRA/tree/main/packages/harness) (Apache 2.0)
+// Three agents that cannot see each other.
+const reports = await Promise.all(
+  routes.map((route) =>
+    self(`Is n² + n + 41 always prime? Try to ${route}.`, {
+      fork: false,
+    }),
+  ),
+);
+
+// A different model compares them.
+const all = reports.map((r) => r.response).join('\n');
+const judge = await self(`Which of these holds?\n${all}`, {
+  fork: false,
+  model: 'openai/gpt-6.2-sol',
+});
+return judge.response;
+```
+
+</template>
+</SdkHero>
+
+<div class="cards">
+
+<FeatureCard title="It reads only the answer." text="Results stay in the script, so a hundred calls do not fill the conversation." link="/api/plugins-and-codemode#codemode-script-and-tool-discovery" more="How scripts work" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<div class="sheet pad"><ContextFigure /></div>
+</FeatureCard>
+
+<FeatureCard flip title="Built on Effect." text="Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed." link="https://effect.website" more="What Effect is" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<div class="sheet">
+
+```ts
+const answers = Effect.forEach(questions, ask, {
+  // Eight agents at once.
+  concurrency: 8,
+}).pipe(
+  Effect.timeout('1 hour'),
+  Effect.catchTag('LaunchRefused', (error) =>
+    // The model is unknown, or has no key.
+    Effect.logError(error.message),
+  ),
+);
+```
+
+</div>
+</FeatureCard>
+
+<FeatureCard title="It runs TeXRA." text="The desktop app, the VS Code extension and the terminal are all built on it." link="/" more="See TeXRA" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
+<AppShot name="script" :beats="4" alt="The TeXRA app running a script that starts three independent proofs, then has another model look for gaps." />
+</FeatureCard>
+
+</div>
+
+<section class="lead">
+
+## Make it yours.
+
+<ul class="links">
+<li><a href="/api/plugins-and-codemode#writing-custom-tools-definetool">Add a tool</a>One function with a typed input.</li>
+<li><a href="/api/durable-protocol#approvals-commands-and-resume-in-code">Ask before it acts</a>Approve each command and edit.</li>
+<li><a href="/api/views-and-transcripts">Show it live</a>Follow every agent from a browser.</li>
+<li><a href="https://github.com/LionSR/TeXRA/tree/main/packages/harness/example">Copy an example</a>Fourteen programs, no key needed.</li>
+</ul>
+
+<InstallLine command="npm install @texra-ai/worldline effect" />
+
+<p class="catch">It is version 0.x, so the API and the stored format can still change. It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later. Questions? <a href="mailto:contact@texra.ai">contact@texra.ai</a></p>
+
+</section>

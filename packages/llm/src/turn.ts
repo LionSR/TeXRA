@@ -70,16 +70,11 @@ const AnthropicThinkingSchema = Schema.Union([
     mode: Schema.Literal('adaptive'),
     display: Schema.Literal('summarized'),
   }),
-  Schema.Struct({
-    mode: Schema.Literal('enabled'),
-    budgetTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1024)),
-    display: Schema.Literal('summarized'),
-  }),
 ]);
 const EffortSchema = Schema.NullOr(
   ReasoningEffortLevelSchema.pick(['low', 'medium', 'high', 'xhigh', 'max']),
 );
-const CacheSchema = Schema.Literals(['disabled', '5m']);
+const CacheSchema = Schema.Literal('5m');
 
 /** The protocol each provider's own usage report belongs to. */
 const PROVIDER_USAGE_PROTOCOL = Object.freeze({
@@ -197,8 +192,6 @@ export type ModelConfiguration =
     })
   | (Binding & {
       readonly protocol: 'anthropic-messages';
-      /** The model takes mid-conversation `role: "system"` messages. */
-      readonly supportsSystemMessages: boolean;
       readonly defaults: Omit<
         typeof AnthropicControlsSchema.Type,
         'toolChoice'

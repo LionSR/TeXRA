@@ -9,7 +9,7 @@ For a diff under `packages/cli/`, also load the **texra-cli** skill: the TUI has
 The full zone list lives in `AGENTS.md` → "Separation of concerns: VS Code coupling". Run these greps on the diff:
 
 - **`grep -nE "from ['\"]vscode['\"]"`** in every VS Code-free zone (root `AGENTS.md`). Any hit is a finding.
-- **New `from '@agent/*'` imports in `packages/harness/src/shared/`** → finding. `packages/harness/src/shared/` is for wire contracts and UI-shared message types; host-neutral orchestration belongs under `packages/harness/src/controllers/`.
+- **New `from '@agent/*'` imports in `packages/harness/src/shared/`** → finding. `packages/harness/src/shared/` is for wire contracts and UI-shared message types; host-neutral app orchestration belongs under `packages/texra/src/controllers/`.
 - **Direct `vscode.workspace.getConfiguration` / `workspace.fs` / `secrets`** in agnostic code → finding. There is no ambient platform object: configuration is the `ConfigProvider` on the `WorkspaceRoots` the caller holds, files are Effect's own `FileSystem` through the rooted `WorkspaceFs`/`StorageFs` views (`@platform/rootedFs`), and secrets are the `Secrets` service. There is no `platform()` locator to reach for. Note: `Settings` (`packages/harness/src/shared/config/settings.ts`) is host-neutral (VS Code-free) and is called directly from agnostic code too, not only VS Code-allowed code.
 - **`instanceof vscode.FileSystemError`** → `meansAbsent(err)` from `@utils/files/fsEntryExists` (`@texra-ai/worldline/node` outside the harness).
 - **`vscode.FileType.File` / `.Directory`** → the Effect `FileSystem`'s `stat(...).type === 'File'` / `'Directory'`.
@@ -22,7 +22,7 @@ The full zone list lives in `AGENTS.md` → "Separation of concerns: VS Code cou
 Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compatibility and format retirement"). Greps for the diff:
 
 - **Tool input schemas using `Schema.optional(S)`** instead of `Schema.optional(Schema.NullOr(S))` (breaks DeepSeek/Kimi/etc. structured output). At use sites, check for `=== undefined` (should be `== null`).
-- **A second schema library**: any `zod` import, `z.`, or `Data.TaggedError` (errors are `Schema.TaggedError`).
+- **A second schema library**: any `zod` import, `z.`, or a new `Data.TaggedError` (errors are `Schema.TaggedError`).
 - **`Result` read by hand** (`Result.isSuccess(r) ? r.success : fallback` for a display default) → `catchDecoding` on the field, or on the whole view-state schema for an all-or-nothing fallback; on persisted data see §15. Inside Effect code, `decodeUnknownEffect` and the typed `SchemaError`, never `decodeUnknownSync` in a `try`.
 - **`Schema.declare<T>()` without a comment** justifying why a real schema isn't possible; `Schema.Top` as a public parameter type where the value type is known (use `Schema.Codec<T>` or a generic).
 - **`withDecodingDefault` vs `withDecodingDefaultType` vs `catchDecoding`** misuse: the first substitutes _before_ decoding (the stored form); the second fills a missing field with a decoded value; the third recovers from a decoding failure. Wrong choice silently corrupts state.
@@ -35,7 +35,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 - **A side effect before its row**: a model request before the blobs of its context, an accepted background operation observed before its `accepted` row, a tool dispatched before its `response` row commits, a tool body that starts before its `tool.intent` (or an intent committed before the guard and approval, which turns a crash there into a false "did it run?"), a wait without a `run.position`, a fact the loop branches on held only in memory instead of on the row that records it.
 - **Lifecycle leak**: agent init/finalize logic appearing inside the loops. `executeAgent` / `AgentRunLifecycle` own lifecycle; the loops execute and fail typed.
 - **A retry outside the one retry loop** (a `p-retry` around a model call, a provider SDK retry re-enabled, a hand-rolled prompt loop) → a turn retries in `ModelInvoker.invoke` (`packages/harness/src/agent/runtime/ModelInvoker.ts`), in memory, a call off the rows in `callModel` (`packages/harness/src/agent/runtime/run/modelCall.ts`).
-- **Plain `console.log` or untagged `logger.info` in agent flows** → use `AgentTrace` (`@agent/trace`) for grouped, tool-use-aware channels; log elsewhere with `Effect.log*` on a channel named by `withLogChannel` (`@logger/effectLog`).
+- **Plain `console.log` or an `Effect.log*` with no channel in agent flows** → use `AgentTrace` (`@agent/trace`) for grouped, tool-use-aware channels; log elsewhere with `Effect.log*` on a channel named by `withLogChannel` (`@logger/effectLog`).
 - **Log payloads built by string interpolation** (file lists, missing outputs, latexdiff results, usage stats) → pass via the structured `data` argument so the progress view can render them.
 - **A command that starts a run without `session.start`** → must launch via `session.start` (`packages/harness/src/effect/sessionPrograms.ts`, which runs `rootRun`) so the run gets a `runId`, is registered in storage, and session filters and resume actions stay coherent. `executeAgent` is correct only when the caller already owns the `runId` (subagent dispatch, resume paths); a resume goes through `resumeRun`, which runs `executeAgent` without a registration.
 
@@ -59,7 +59,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 
 ## 6. Error handling and logging
 
-- **Ad-hoc `vscode.window.showErrorMessage`** → `showLoggedErrorMessage` / `showLoggedMessageWithDocs` from `packages/extension/src/frontend/ui/errorHandlingUtils.ts`.
+- **Ad-hoc `vscode.window.showErrorMessage`** → `showLoggedErrorMessage` / `showLoggedMessage` from `packages/extension/src/frontend/ui/errorHandlingUtils.ts`.
 - **Swallowed errors** (`catch {}` / `catch (_) {}`) without a comment explaining why.
 - **Hand-rolled `instanceof Error` narrowing** → `toErrorMessage` / `ensureError` (`@utils/errors/errorMessage`).
 
@@ -94,7 +94,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 ## 11. Compatibility and exhaustiveness
 
 - **New legacy readers, aliases, migrations, or dual-format unions** → finding. 1.0 keeps no compat with earlier persisted data, config shapes, YAML fields, or flags; only external export formats and wire protocols normalize old input (`AGENTS.md` → "Compatibility and format retirement").
-- **Provider-handler `switch` over a discriminated union** → default branch should `assertNever` / `satisfies never` so adding a provider compile-fails.
+- **Provider-handler `switch` over a discriminated union** → default branch should end in `satisfies never` so adding a provider compile-fails.
 
 ## 12. Modern TypeScript (ES2022 target, ES2024 library)
 
@@ -116,18 +116,18 @@ PRs pitched as reductions often grow production code. Apply these whenever a PR 
 
 - **Build implies delete in the same PR.** A new port/facade/projector/strategy/template-method merges only if it deletes the path it replaces in that same PR. Deferral is allowed only with a ledger row **and** a concrete removal-trigger issue that is a merge-blocker for the next stage.
 - **No leapfrogging a migration.** A staged migration may not merge stage N+1 scaffolding while stage N's deletion issue is still open.
-- **Net-positive-LOC "reductions" need a reason.** Reject a PR titled `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` that grows LoC unless it (a) deletes an old path, (b) collapses to a genuine ≥2-caller helper, or (c) trades LoC for a type-safety win the repo rules require (e.g. a discriminated union with `assertNever`). The PR body must state the actual `git diff --stat origin/main` net LoC and justify any positive number.
+- **Net-positive-LOC "reductions" need a reason.** Reject a PR titled `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` that grows LoC unless it (a) deletes an old path, (b) collapses to a genuine ≥2-caller helper, or (c) trades LoC for a type-safety win the repo rules require (e.g. a discriminated union checked with `satisfies never`). The PR body must state the actual `git diff --stat origin/main` net LoC and justify any positive number.
 - **No trivial-identity or single-caller extractions.** Grep the caller count before approving any new shared helper — one caller is not DRY. Extends `AGENTS.md` → "Discouraged factory patterns".
 - **Don't reward activity.** A program/migration that opens more follow-up issues than it retires pauses further building until its tail closes.
 
 ## 14. Fewer-elements rulings
 
-These rules (R1, R5-R8) are owned here. On conflict, #6951's single-ownership section wins. Correctness and security fixes are exempt from sequencing, never from these checks.
+These rules (R1, R5-R8) are owned here. Correctness and security fixes are exempt from sequencing, never from these checks.
 
 - **No dual-system resting state (R1).** A code-to-code shim/projection/dual-write/alias merges only if the PR that deletes it is already open and cited in the PR body. Persisted-data read shims get no exception under 1.0 (§11).
 - **Churn-class ban (R5).** Reject reflow/reformat of files the PR does not functionally touch (check: files in the diff with only whitespace/formatting hunks). Reject styles/file splits without net element accounting. Single-caller extractions remain banned (§13).
 - **Net-element accounting (R6).** A `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR body must report constructs added vs deleted (files from diffstat; exported symbols via `^[+-]export` over the diff; class/interface/enum declarations likewise) alongside net LoC. Positive element delta without a stated, staged reason is a merge blocker.
-- **Test budget (R7).** New test file only when the product module has no existing suite (one suite per module, path-mirrored under `src/test-kernel/`; or one suite per named cross-module scenario, stated in the PR body); otherwise extend. ≥4 structurally identical cases use `test.each`.
+- **Test budget (R7).** New test file only when the product module has no existing suite (one suite per module, in its package's `test/`, or path-mirrored under `src/test-kernel/` when it composes several packages; or one suite per named cross-module scenario, stated in the PR body); otherwise extend. ≥4 structurally identical cases use `test.each`.
 - **Consumer-grep before emitter deletion (R8).** A PR deleting or re-routing an emit path states the grepped subscriber count for every affected key in its body. Missing count on a deletion PR is a merge blocker: a missed live `bus.on` consumer breaks `main` silently.
 - **Template enforcement.** Reject any `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR whose body is missing the `## Net elements (R6)` or `## Consumer counts (R8)` sections from `.github/PULL_REQUEST_TEMPLATE.md` — letter-level compliance, not just spirit.
 
@@ -135,7 +135,7 @@ These rules (R1, R5-R8) are owned here. On conflict, #6951's single-ownership se
 
 Masking catch sites concentrate in silent decoding defaults on persisted data, per-call-site "best-effort" re-derivation, and defaulted reads feeding destructive rewrites. On persisted data this section **overrides** §2's `catchDecoding` idiom. End-state companion: "Catch budget" in [`.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`](../../../../.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md). Apply whenever a diff adds `catch`, `.catch(`, a `catchDecoding`, a `resolve*`/`derive*`/`infer*`/`ensure*`/`fallback*` function, or a `??`/`||`/try-else chain over data sources.
 
-**Taxonomy.** Every new catch/fallback/resolver must classify, stated in the PR or self-evident at the site. Legitimate: **L1** boundary guard (host command/entry handler, run-lifecycle/listener fan-out, process exit); **L2** cleanup (`finally`, dispose-on-error, saga compensation); **L3** documented best-effort side write (comment required, never run-critical); **L4** provider/IO boundary with a single classifier (`normalizeProviderError`, `classifyAgentError`); **L5** decide-once precedence owner (`decideRunModel`, `deriveResumability`). Masking (flag): **M1** catch-and-continue in core logic; **M2** silent swallow; **M3** silent decoding default on persisted/parsed data; **M4** fallback chain with no decided owner; **M5** re-derive resolver; **M6** defensive wrapper around code that cannot throw.
+**Taxonomy.** Every new catch/fallback/resolver must classify, stated in the PR or self-evident at the site. Legitimate: **L1** boundary guard (host command/entry handler, run-lifecycle/listener fan-out, process exit); **L2** cleanup (`finally`, dispose-on-error, saga compensation); **L3** documented best-effort side write (comment required, never run-critical); **L4** provider/IO boundary with a single classifier (`normalizeProviderError`, `classifyAgentError`); **L5** decide-once precedence owner (`decideRunModel`). Masking (flag): **M1** catch-and-continue in core logic; **M2** silent swallow; **M3** silent decoding default on persisted/parsed data; **M4** fallback chain with no decided owner; **M5** re-derive resolver; **M6** defensive wrapper around code that cannot throw.
 
 - **`catch {}` / `.catch(() => {})` without a best-effort comment is a blocker.** Grep the diff for `catch {`, `catch (_`, `.catch(() =>`. The comment must say why failure is safe to ignore and why it cannot hide a programming error.
 - **New `catchDecoding` default on persisted or user-authored data is a blocker**. A malformed present value must fail: propagate the parse failure and surface it with its cause. Defaults are only for genuinely absent data or explicitly non-authoritative view state.
@@ -143,7 +143,7 @@ Masking catch sites concentrate in silent decoding defaults on persisted data, p
 - **A catch defaulting a persisted read must distinguish `meansAbsent` from everything else.** ENOENT/ENOTDIR→default is fine; EACCES/corrupt-JSON→default is masking. Grep new catch blocks returning `{}`/`[]`/`null`/`''` for the missing absence predicate, and for an inline `reason._tag === 'NotFound'` that should be `meansAbsent`.
 - **New `resolve*`/`derive*`/`infer*`/`fallback*` over an already-decided fact needs a justification in the PR body** for why it cannot read the fact from its one owner; if the fact exists upstream or can be carried as data, carry it.
 - **A `??`/`||`/try-else chain over >2 sources needs a named single owner** (one function/table owns the precedence; consumers take its output). Display defaults (`?? 'unknown'`) exempt.
-- **No downgrade below `warn` on a resume/persisted-state read failure.** `logger.debug` in a catch that changes run behavior (fresh start, dropped history, zeroed usage) is a blocker.
+- **No downgrade below `warn` on a resume/persisted-state read failure.** `Effect.logDebug` in a catch that changes run behavior (fresh start, dropped history, zeroed usage) is a blocker.
 - **Fire-and-forget writes get exactly one logging rejection owner.** A chain-keep-alive `.catch(() => {})` on a write queue is legal only paired with one shared observer that logs the rejection.
 - **Cleaner-solutions menu** (the fix names which it uses): decode-at-entry (a schema at the boundary, canonical thereafter); decide-once-carry-as-data; result types (`{ok}|{error}`) in core with one throw boundary; define-errors-out-of-existence (make the invalid state unrepresentable); loud read (warn + surface the cause); single classifier boundary; delete-the-guard (let it crash to an existing L1/L4 boundary).
 
@@ -152,7 +152,7 @@ Masking catch sites concentrate in silent decoding defaults on persisted data, p
 The rules live in `AGENTS.md` → "Design guardrails" and "Effect"; check for them, don't restate them in review comments.
 
 - **New exports need a consumer in the same PR.** `rg "exportedSymbol" packages/` for any newly exported symbol; zero outside hits is a finding. Search every package, not just the defining one — a harness export consumed only from another package through an alias (e.g. `@shared`, `@utils`, `@agent`) is still live. Sharpens §8's "dead exports" grep from a cleanup pass into a pre-merge gate.
-- **No undocumented convenience barrels.** A new or modified index/barrel re-export file is a finding unless it documents a real external public surface, its consumers, and its door policy (precedent: the trace events SDK contract).
+- **No undocumented convenience barrels.** A new or modified index/barrel re-export file is a finding unless it documents a real external public surface and its consumers.
 - **Shared mutable literals must be frozen or factory-made.** A module-level object that a function returns or that crosses a boundary needs `as const` plus `Object.freeze` (deep-freeze, or a factory, for literals with nested objects/arrays or `Map`/`Set` — a shallow freeze doesn't stop those from mutating), or a factory returning a fresh object per call, not a bare shared literal.
 - **Fixture rule of three.** Same literal test setup block 3+ times in one file → file-local helper; setup shared across suites → `src/test-kernel/support/`.
 - **Local fakes need justification.** A local fake for a platform port that already has a shared fake in `src/test-kernel/support/` needs a one-line comment naming the capability gap.

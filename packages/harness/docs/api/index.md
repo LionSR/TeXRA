@@ -5,7 +5,7 @@
 `@texra-ai/worldline`: run an agent from a Node program, stated in Effect.
 
 > **Guide:** Read [Architecture](/api/) and
-> [Durable Protocol & Recovery](/api/durable-protocol) for how the runtime
+> [Saved runs, resume and approvals](/api/durable-protocol) for how the runtime
 > works and how to embed it.
 
 What an embedder needs to know, in order:
@@ -952,9 +952,8 @@ interface WorkspaceRoots {
    * `AGENTS.md` a workspace without one falls back to) are found in it.
    */
   readonly storageRoot: string;
-  /** Application-owned storage for this project's state. Custom hosts must
-   * keep this separate from storage directories of earlier releases;
-   * session services use this exact root without importing previous state. */
+  /** Application-owned storage for this project's state: session services
+   * use this exact root. */
   readonly storage: string;
   /**
    * Cross-workspace global storage root. Process-wide by construction — every

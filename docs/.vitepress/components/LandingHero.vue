@@ -13,7 +13,7 @@ import AppShot from './AppShot.vue';
         Open a new research direction with many models.
       </h1>
       <p class="lh-tagline">
-        Recursive collective intelligence: a society of models on a problem too
+        TeXRA is a research app where AI models work as a team, on problems too
         hard for any one of them.
       </p>
 
@@ -39,8 +39,9 @@ import AppShot from './AppShot.vue';
         </a>
       </div>
       <p class="lh-more">
-        or use it in <a :href="withBase('/guide/vscode')">VS Code</a>, the
-        <a :href="withBase('/guide/texra-cli')">terminal</a>, or on
+        Free and open source. Also for
+        <a :href="withBase('/guide/vscode')">VS Code</a>, the
+        <a :href="withBase('/guide/texra-cli')">terminal</a> and
         <a :href="withBase('/guide/desktop')">Linux</a>
       </p>
     </div>
@@ -54,8 +55,12 @@ import AppShot from './AppShot.vue';
       alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents that started agents of their own. One group proved the easy case, one found the main argument wrong, and a new group starts on a new idea."
     />
     <p>
-      An illustration: ten thousand agents on an unsolved problem in physics,
-      the Yang–Mills mass gap. Below it, the app on an example task.
+      OpenAI reports
+      <a
+        href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html"
+        >10,000 agents on Navier–Stokes</a
+      >. Above, an illustration of that many on the Yang–Mills mass gap, and the
+      app on an example task.
     </p>
   </div>
 </template>
@@ -80,6 +85,10 @@ import AppShot from './AppShot.vue';
 }
 .lh-text {
   position: relative;
+  pointer-events: none;
+}
+.lh-text a {
+  pointer-events: auto;
 }
 .lh-app {
   position: relative;

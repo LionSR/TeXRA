@@ -2,8 +2,7 @@
  * Shared OAuth2 form-encoded token operations (authorization_code + refresh).
  *
  * Declarative: providers declare an {@link OAuthFormEndpoint} and call the
- * two programs. No factory-built client objects. Device flows stay provider-
- * specific (OpenAI custom JSON vs RFC 8628) and run their own programs over
+ * two programs. A device flow is its provider's own program over
  * `oauthRequest.ts`.
  */
 // Third-party imports

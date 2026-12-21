@@ -82,3 +82,68 @@
   vertical-align: middle;
   margin: 0 0.25rem 0.35rem 0;
 }
+
+/* Every page opens with one large sentence that says what the reader can do. */
+.vp-doc h1 {
+  font-size: clamp(2rem, 4vw, 2.6rem);
+  font-weight: 550;
+  line-height: 1.15;
+  letter-spacing: -0.028em;
+}
+.VPDoc .vp-doc h1 + p {
+  margin: 1rem 0 1.5rem;
+  font-size: 1.2rem;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+  text-wrap: pretty;
+}
+.VPDoc .vp-doc h2 {
+  padding-top: 0;
+  margin-top: 3rem;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  border-top: 0;
+}
+.VPDoc .shot {
+  margin: 1.75rem 0;
+}
+
+/* The papers on the work page. */
+.vp-doc .works {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 2rem 0 3rem;
+}
+.vp-doc .works a {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+}
+.vp-doc .works b {
+  display: block;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+.vp-doc .works img {
+  border-radius: 6px;
+  transition: translate 0.25s var(--tx-ease);
+}
+.vp-doc .works a:hover img {
+  translate: 0 -4px;
+}
+@media (max-width: 640px) {
+  .vp-doc .works {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Text to paste, such as a request to an agent, wraps like prose. */
+.vp-doc .language-text code {
+  white-space: pre-wrap;
+}
+.vp-doc .language-text .lang {
+  display: none;
+}

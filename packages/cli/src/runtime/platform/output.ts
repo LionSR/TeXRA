@@ -100,7 +100,7 @@ export function writeCliResult(
  * {@link emitCliResult}, with the **text** branch (only) routed through
  * `$PAGER` when stdout is an interactive TTY and the context is not headless —
  * for list commands that can exceed a screen. It is a strict no-op on non-TTY
- * or headless contexts (`--print`, `--no-input`, piped / `--output-format
+ * or headless contexts (`--print`, piped / `--output-format
  * json|ndjson`), so scriptable byte output is unchanged. JSON/NDJSON are never
  * paged.
  */

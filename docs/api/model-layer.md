@@ -1,24 +1,10 @@
-# Model Layer (`@texra-ai/llm`)
+# Models
+
+Call models from ten providers through one interface. You can use `@texra-ai/llm` alone, without agents.
 
 [`@texra-ai/llm`](./llm/) owns the model catalog (over `llm-zoo`), the provider catalog, route and endpoint decisions, OAuth subscription sign-in flows, and a single [`Model`](./llm/#model) turn contract over three HTTP wire protocols (`anthropic-messages`, `openai-responses`, and `google-interactions`).
 
-## Scope and boundaries
-
-- **Zero repo dependencies and zero ambient state.** `@texra-ai/llm` imports nothing from `@texra-ai/worldline`, reads no settings stores, calls no `Effect.run*`, and creates no `AbortController`s outside Effect fiber interruption. Configuration arrives as values ([`RouteFacts`](./llm/#routefacts), [`BindSpec`](./llm/node#bindspec)), and credentials arrive through [`CredentialStore`](./llm/#credentialstore).
-- **Single-turn streaming contract.** A `Model` prepares and streams a single turn (`prepareTurn` → `streamTurn`). Conversation state, tool execution, retries, and persistence belong to [`@texra-ai/worldline`](./harness/).
-- **No internal retries.** Vendor SDK retries are disabled. Every failure is classified into [`ModelError`](./llm/#modelerror) (`kind`, `retryable`, `retryAfterMs`, `quota`, `status`) so the caller controls retry policy.
-- **Explicit failure on unsupported input.** Unsupported controls, media parts, or provider-hosted tool blocks fail in `prepareTurn` or stream decoding with `ModelError` rather than being silently dropped.
-
-## Entries
-
-| Entry                                  | Environment  | Exports                                                                                                                                                                               |
-| -------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[`@texra-ai/llm`](./llm/)**          | Browser-safe | `Model`, `TurnRequest`, `ResolvedTurn`, `TurnEvent`, `TurnResult`, `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `chooseReasoning`, `turnCost`, `CredentialStore` |
-| **[`@texra-ai/llm/node`](./llm/node)** | Node.js      | `bindModel(spec)`, `BindSpec`, `Binding`, and `SubscriptionAccounts` (ChatGPT and Grok OAuth and device-code sign-in managers)                                                        |
-
-`bindModel` loads its protocol module on demand (`import('./api/<protocol>.js')`), so a process only loads the SDK of the provider it binds, and the published `.d.ts` files never expose vendor SDK types.
-
-## Running a turn (`01-llm-turn.ts`)
+## Run one turn
 
 From [`packages/harness/example/01-llm-turn.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/01-llm-turn.ts):
 
@@ -33,7 +19,7 @@ import {
 } from '@texra-ai/llm';
 import { bindModel } from '@texra-ai/llm/node';
 
-const selected = selectModel('anthropic/claude-sonnet-5-6');
+const selected = selectModel('anthropic/claude-sonnet-5-5');
 if (!selected) throw new Error('Unknown model.');
 
 const route = decideModelRoute(selected.config, OWN_KEY_ROUTE_FACTS);
@@ -89,3 +75,19 @@ Every failure from `bindModel`, `prepareTurn`, or `streamTurn` is a [`ModelError
 | `status`, `requestId`, `responseId`, `model` | HTTP status and provider trace identifiers when a reply was received.                                                                                                                                 |
 
 [`ModelErrorFields`](./llm/#modelerrorfields) types these fields as plain data for persistence and IPC.
+
+## Scope and boundaries
+
+- **Zero repo dependencies and zero ambient state.** `@texra-ai/llm` imports nothing from `@texra-ai/worldline`, reads no settings stores, calls no `Effect.run*`, and creates no `AbortController`s outside Effect fiber interruption. Configuration arrives as values ([`RouteFacts`](./llm/#routefacts), [`BindSpec`](./llm/node#bindspec)), and credentials arrive through [`CredentialStore`](./llm/#credentialstore).
+- **Single-turn streaming contract.** A `Model` prepares and streams a single turn (`prepareTurn` → `streamTurn`). Conversation state, tool execution, retries, and persistence belong to [`@texra-ai/worldline`](./harness/).
+- **No internal retries.** Vendor SDK retries are disabled. Every failure is classified into [`ModelError`](./llm/#modelerror) (`kind`, `retryable`, `retryAfterMs`, `quota`, `status`) so the caller controls retry policy.
+- **Explicit failure on unsupported input.** Unsupported controls, media parts, or provider-hosted tool blocks fail in `prepareTurn` or stream decoding with `ModelError` rather than being silently dropped.
+
+## Entries
+
+| Entry                                  | Environment  | Exports                                                                                                                                                                               |
+| -------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[`@texra-ai/llm`](./llm/)**          | Browser-safe | `Model`, `TurnRequest`, `ResolvedTurn`, `TurnEvent`, `TurnResult`, `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `chooseReasoning`, `turnCost`, `CredentialStore` |
+| **[`@texra-ai/llm/node`](./llm/node)** | Node.js      | `bindModel(spec)`, `BindSpec`, `Binding`, and `SubscriptionAccounts` (ChatGPT and Grok OAuth and device-code sign-in managers)                                                        |
+
+`bindModel` loads its protocol module on demand (`import('./api/<protocol>.js')`), so a process only loads the SDK of the provider it binds, and the published `.d.ts` files never expose vendor SDK types.

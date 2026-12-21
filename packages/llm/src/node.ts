@@ -2,7 +2,7 @@
  * Node.js entry of `@texra-ai/llm`: binding a catalog model to its wire
  * protocol (`bindModel`) and running subscription OAuth sign-in flows.
  *
- * > **Guide:** Read [Model Layer (`@texra-ai/llm`)](/api/model-layer) for a
+ * > **Guide:** Read [Models](/api/model-layer) for a
  * > complete `selectModel` $\to$ `bindModel` $\to$ `prepareTurn` $\to$
  * > `streamTurn` example.
  *

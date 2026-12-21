@@ -23,7 +23,7 @@ const CONFIG = Schema.decodeUnknownSync(AgentConfigSchema)({
   label: 'assistant',
   system: 'Help with the task you are given, using your tools.',
   tools: ['read_file'],
-  model: 'openai/gpt-5.6-sol',
+  model: 'openai/gpt-6.2-sol',
   instruction: 'One answer.',
 });
 

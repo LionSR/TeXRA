@@ -6,8 +6,8 @@ import SocietyField from './SocietyField.vue';
 defineProps({
   title: { type: String, required: true },
   text: { type: String, required: true },
-  link: { type: String, required: true },
-  more: { type: String, required: true },
+  link: String,
+  more: String,
   flip: Boolean,
   /** The part of the scene behind the demo. */
   view: { type: Object, required: true },
@@ -19,7 +19,8 @@ defineProps({
     <div class="say">
       <h3>{{ title }}</h3>
       <p>{{ text }}</p>
-      <a :href="withBase(link)">{{ more }} →</a>
+      <slot name="aside" />
+      <a v-if="link" :href="withBase(link)">{{ more }} →</a>
     </div>
     <div class="frame">
       <SocietyField backdrop v-bind="view" />

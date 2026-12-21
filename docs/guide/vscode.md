@@ -1,6 +1,6 @@
 # VS Code
 
-The TeXRA extension runs tasks beside your editor and shows proposed edits as VS Code diffs. [Install it](./installation.md) first. It needs VS Code 1.125 or later.
+Work with agents beside your editor, and review their edits as VS Code diffs. [Install the extension](./installation.md#vs-code) first.
 
 ## Open TeXRA
 
@@ -12,7 +12,9 @@ If no model is connected, the view shows the welcome page. [Connect a model](./m
 
 Choose **New task**, choose a model, and describe what you want:
 
-> Check the proof of Lemma 3 in `main.tex`. List any missing hypotheses before you change anything.
+```text
+Check the proof of Lemma 3 in `main.tex`. List any missing hypotheses before you change anything.
+```
 
 Press `Enter` to start and `Shift+Enter` for a new line. You can paste images or attach files. While a task runs, send another message to redirect it.
 
@@ -27,6 +29,8 @@ For more room, choose **Open Tasks in Editor** below the list. Double-click a ta
 A panel below the conversation shows tokens, cost including subtasks, and how full the model's context is. When the context is nearly full, choose **Compact conversation** from the task's **⋯** menu, or start a new task.
 
 ## Review changes
+
+<AppShot name="approve" :beats="1" :height="470" alt="A task waiting for approval to run latexmk, with Approve, Reject and Add a note." />
 
 By default, TeXRA edits files and runs commands without asking. To decide each time, set **Settings → General → Approval** to **Ask**. TeXRA then shows a card before each edit or command:
 
@@ -59,3 +63,5 @@ On macOS and Linux, tasks continue after you close VS Code. If a task says it is
 | Start the task or send the message | `Cmd+Option+E` | `Ctrl+Alt+E`   |
 
 The Command Palette also has, under **TeXRA**: Open Tasks in Editor, Open Settings, Run Setup Assistant, Set API Key, Sign In with ChatGPT Subscription, Download arXiv Source, and Clone Overleaf/ShareLaTeX Project.
+
+**Next:** [start many agents at once](./agents.md), or see [Troubleshooting](./troubleshooting.md) if something is wrong.

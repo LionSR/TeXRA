@@ -6,7 +6,7 @@ The plugin authoring surface for `@texra-ai/worldline`: what a tool or a
 plugin is written with. The built-in plugins are
 [`@texra-ai/worldline/builtins`](./builtins).
 
-> **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
+> **Guide:** Read [Tools, plugins and scripts](/api/plugins-and-codemode) for
 > how to author tools and plugins, how step-pinned catalogs work, and how the
 > `script` (Codemode) sandbox runs.
 
@@ -777,11 +777,10 @@ interface FactKind {
 ## FactKinds
 
 The plugin fact kinds a store reads, by `plugin/kind`: each kind's
-current version and schema, or `retired` for one its plugin retired
-(`Plugin.retiredFactKinds`).
+current version and schema.
 
 ```ts
-type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
+type FactKinds = Readonly<Record<FactName, FactKind>>;
 ```
 
 ## formatRunStatus
@@ -1301,10 +1300,6 @@ interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
-  /** The kinds it wrote before this build deleted them: a stored or
-   *  imported row of one is an earlier build's, never a newer build's kind
-   *  read unavailable. */
-  readonly retiredFactKinds?: readonly Pick<FactKind, 'plugin' | 'kind'>[];
   /** Script module sources by name, imported as `builtIn:<name>`. */
   readonly scriptModules?: Readonly<Record<string, string>>;
   /** Those of its `scriptModules` a person or a model starts by name
@@ -2263,9 +2258,8 @@ interface ToolTable {
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
   /** The programs the plugins register, by name (`Plugin.programs`). */
   readonly programs: ReadonlyMap<string, Program>;
-  /** The row kinds the plugins own and retired, by `plugin/kind`
-   *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
-   *  in this process reads. A native plugin owns none. */
+  /** The row kinds the plugins own, by `plugin/kind`
+   *  (`Plugin.factKinds`): what a store opened in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
   /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed

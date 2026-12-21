@@ -81,12 +81,7 @@ export function commandDirs(): readonly string[] {
   const platform = process.platform;
 
   if (platform === 'darwin') {
-    dirs.push(
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      '/Library/TeX/texbin',
-      '/usr/texbin',
-    );
+    dirs.push('/opt/homebrew/bin', '/usr/local/bin', '/Library/TeX/texbin');
     // MiKTeX on macOS: app bundle and default symlink targets
     dirs.push('/Applications/MiKTeX Console.app/Contents/bin');
     pushHomeBinDirs(dirs);
@@ -94,10 +89,7 @@ export function commandDirs(): readonly string[] {
     dirs.push(
       'C:\\Program Files\\MiKTeX\\miktex\\bin\\x64',
       'C:\\Program Files\\MiKTeX\\miktex\\bin',
-      'C:\\Program Files\\MiKTeX 2.9\\miktex\\bin\\x64',
-      'C:\\Program Files\\MiKTeX 2.9\\miktex\\bin',
       'C:\\Program Files (x86)\\MiKTeX\\miktex\\bin',
-      'C:\\Program Files (x86)\\MiKTeX 2.9\\miktex\\bin',
       // Strawberry Perl (recommended Perl distribution for Windows)
       'C:\\Strawberry\\perl\\bin',
       // Git for Windows. Its installer offers "Use Git from Git Bash only",
@@ -110,12 +102,8 @@ export function commandDirs(): readonly string[] {
       'C:\\Program Files (x86)\\Git\\cmd',
     );
 
-    // Ghostscript installs under a version-stamped directory. This was six
-    // hardcoded 9.54-9.56 paths, so a current 10.x install was invisible unless
-    // it was already on PATH. Descending sort keeps the previous preference
-    // order among 9.x releases (9.56 before 9.55 before 9.54) and treats 10.x as
-    // a fallback, since "gs9" sorts above "gs1" -- any installed version works,
-    // so the ordering is a preference, not a correctness requirement.
+    // Ghostscript installs under a version-stamped directory. Any installed
+    // version works, so the order among them does not matter.
     for (const programFiles of ['C:/Program Files', 'C:/Program Files (x86)']) {
       dirs.push(...globDescending(`${programFiles}/gs/*/bin`));
     }
@@ -127,19 +115,9 @@ export function commandDirs(): readonly string[] {
       : localAppDataFallback;
     if (localAppData) {
       dirs.push(
-        // Modern MiKTeX per-user install
+        // MiKTeX per-user install
         path.join(localAppData, 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64'),
         path.join(localAppData, 'Programs', 'MiKTeX', 'miktex', 'bin'),
-        // Legacy MiKTeX 2.9 per-user install
-        path.join(
-          localAppData,
-          'Programs',
-          'MiKTeX 2.9',
-          'miktex',
-          'bin',
-          'x64',
-        ),
-        path.join(localAppData, 'Programs', 'MiKTeX 2.9', 'miktex', 'bin'),
         // MiKTeX installed directly under LOCALAPPDATA (without Programs)
         path.join(localAppData, 'MiKTeX', 'miktex', 'bin', 'x64'),
         path.join(localAppData, 'MiKTeX', 'miktex', 'bin'),

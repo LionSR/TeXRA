@@ -10,6 +10,7 @@ import {
 } from '@desktop/renderer/desktopShell.js';
 import {
   MESSAGE_TYPES,
+  type PendingRequest,
   type RunId,
   RunIdSchema,
   type SessionView,
@@ -179,11 +180,23 @@ class Story {
       }
     return this;
   }
+  private readonly requests: PendingRequest[] = [];
+  /** A command that waits for an answer. */
+  approve(n: number, command: string): this {
+    if (this.told)
+      this.requests.push({
+        runId: id(n),
+        requestId: `req-${n}`,
+        payload: { kind: 'bash', data: { command } },
+        answeredBy: 'bash',
+      });
+    return this;
+  }
   view(): SessionView {
     return viewOf([
       subscribe(id(1)),
       ...this.log.events.map(tail),
-      local([...this.here]),
+      local([...this.here], this.requests),
     ]);
   }
 }
@@ -212,7 +225,12 @@ function appFrame(
   story: Story,
   shown: number,
   model: [string, string],
-  size: { width: number; height: number; rail?: readonly RailProject[] },
+  size: {
+    width: number;
+    height: number;
+    rail?: readonly RailProject[];
+    activity?: boolean;
+  },
 ): TemplateResult {
   const view = story.view();
   const surface: Surface = applySurfaceAction(emptySurface(PROJECT.key), {
@@ -268,7 +286,7 @@ function appFrame(
       .snapshots=${signal(view)}
       .surface=${surface}
       .host=${host(...model)}
-      .activityOpen=${true}
+      .activityOpen=${size.activity ?? true}
       placement="embedded"
       @surface-action=${(event: CustomEvent<SurfaceAction>) => {
         const app = event.currentTarget as HTMLElement & { surface: Surface };
@@ -375,7 +393,10 @@ function script(): TemplateResult {
         'const review = await self(',
         "  'Find every gap:\\n' +",
         "    proofs.map((p) => p.response).join('\\n'),",
-        "  { model: 'anthropic/claude-opus-5-6' },",
+        '  {',
+        '    fork: false,',
+        "    model: 'anthropic/claude-opus-5-6',",
+        '  },',
         ');',
         'return review.response;',
       ].join('\n'),
@@ -398,111 +419,210 @@ function script(): TemplateResult {
   return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
 }
 
-function goal(): TemplateResult {
+function tidy(): TemplateResult {
   const story = new Story()
-    .next(65)
-    .start(1, 'Finish the notes', GPT)
+    .next(95)
+    .start(1, 'Tidy up the paper', GPT)
     .ask(
       1,
-      'Keep going until every lemma in notes.tex has a complete proof and the file compiles.',
+      'The paper is getting long. Tidy it up: merge, shorten and delete. Every result must still hold.',
     )
-    .start(2, 'Goal', GPT, { parent: 1, kind: 'script' })
-    .start(3, 'Round 1', GPT, { parent: 2 })
-    .next(38)
-    .end(3)
-    .start(4, 'Judge', GPT, { parent: 2 })
-    .next(30)
-    .end(4)
-    .start(5, 'Round 2', GPT, { parent: 2 })
-    .next(3)
-    .end(5)
-    .start(6, 'Judge', GPT, { parent: 2 })
+    .next(94)
+    .say(
+      1,
+      'One agent on each kind of clutter, and a last one to recheck it all.',
+    )
+    .start(2, 'Merge repeated lemmas', OPUS, { parent: 1 })
+    .start(3, 'Find a shorter main proof', GPT, { parent: 1 })
+    .start(4, 'One notation throughout', GEMINI, { parent: 1 })
+    .start(5, 'Delete dead ends', DEEPSEEK, { parent: 1 })
+    .start(6, 'Simplify the Lean code', GPT, { parent: 1 })
+    .next(50)
+    .end(4, 5)
+    .next(20)
+    .end(2, 3, 6)
+    .start(7, 'Recheck every result', OPUS, { parent: 1 })
     .next(1)
-    .end(6, 2)
+    .end(7)
     .say(
       1,
       [
-        'The goal is met after two rounds. Round 1 said it was done, and the judge sent it back.',
+        'The paper is a third of its length, and it **proves more**: two lemmas merged into a stronger one.',
         '',
-        '| Requirement | Round 1 | Round 2 |',
+        '| | Before | After |',
         '| --- | --- | --- |',
-        '| Lemma 1 is proved | verified | verified |',
-        '| Lemma 2 is proved | verified | verified |',
-        '| Lemma 3 is proved | **failed**: a case was missing | verified |',
-        '| No proof is left as a sketch | **failed** | verified |',
-        '| notes.tex compiles | verified | verified |',
+        '| Pages | 61 | **23** |',
+        '| Lemmas | 48 | **19** |',
+        '| Main proof | 9 pages | **2 pages** |',
+        '| Lines of Lean | 6,140 | **2,310** |',
+        '',
+        'Lean accepts all 19 lemmas and the main theorem.',
       ].join('\n'),
     )
     .end(1);
-  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], { ...CARD, activity: false });
 }
 
-function agents(): TemplateResult {
+/** A command waiting for an answer under the Ask policy. */
+function approve(): TemplateResult {
   const story = new Story()
-    .next(22)
-    .start(1, 'Test the conjecture', GPT)
-    .ask(
-      1,
-      'Test the conjecture numerically. Use Codex for the simulation, Claude Code to review it, and Antigravity for the plots.',
-    )
-    .next(21)
-    .tool(
-      1,
-      'codex',
-      {
-        prompt:
-          'Write the simulation in simulate.py and run it for sizes 8 to 64.',
-      },
-      'Launched Codex',
-    )
-    .start(2, 'codex', 'openai/gpt-6.2-sol', {
-      parent: 1,
-      agent: 'codex',
-      task: 'Codex: write the simulation',
-    })
-    .next(12)
-    .tool(
-      1,
-      'claude_code',
-      {
-        prompt:
-          'Review simulate.py. Look for errors that would fake the result.',
-      },
-      'Launched Claude Code',
-    )
-    .start(3, 'claude_code', OPUS, {
-      parent: 1,
-      agent: 'claude_code',
-      task: 'Claude Code: review it',
-    })
-    .start(4, 'Kimi: estimate it by hand', KIMI, { parent: 1 })
-    .end(2)
-    .next(5)
-    .tool(
-      1,
-      'antigravity',
-      { prompt: 'Plot the results with error bars in figures/scaling.pdf.' },
-      'Launched Antigravity',
-    )
-    .start(5, 'antigravity', GEMINI, {
-      parent: 1,
-      agent: 'antigravity',
-      task: 'Antigravity: plot the results',
-    })
-    .end(3, 4)
+    .next(2)
+    .start(1, 'Check Appendix B', OPUS)
+    .ask(1, 'Check the signs in Appendix B, then compile.')
     .next(1)
-    .end(5)
     .say(
       1,
-      'The conjecture survives up to size 64. Claude Code found one bug in Codex’s random numbers, and the plot is from the corrected run. The estimate by hand agrees.',
+      'Equation (B.7) has the wrong sign: the boundary term changes sign when you integrate by parts. I corrected it and the two equations that use it. Next, I will compile the paper.',
+    )
+    .approve(1, 'latexmk -pdf main.tex');
+  return appFrame(story, 1, [OPUS, 'Opus 5.6'], {
+    ...CARD,
+    height: 470,
+    activity: false,
+  });
+}
+
+/** The quick start's question. */
+function first(): TemplateResult {
+  const story = new Story()
+    .next(4)
+    .start(1, 'Always prime?', GPT)
+    .ask(
+      1,
+      'Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other’s work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.',
+    )
+    .next(3)
+    .start(2, 'Prove it', GPT, { parent: 1 })
+    .start(3, 'Refute it', GPT, { parent: 1 })
+    .start(4, 'Compute it', GPT, { parent: 1 })
+    .next(2)
+    .end(3, 4)
+    .next(1)
+    .end(2)
+    .say(
+      1,
+      [
+        '**No.** It first fails at n = 40, where it is 1681 = 41 × 41.',
+        '',
+        '- **Prove it:** found no proof.',
+        '- **Refute it:** n² + n + 41 = n(n + 1) + 41, so at n = 40 it is 40 × 41 + 41 = 41².',
+        '- **Compute it:** prime for every n from 0 to 39, and not at 40.',
+      ].join('\n'),
     )
     .end(1);
-  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], { ...CARD, height: 470 });
+}
+
+/** A proof that Lean accepts. */
+function lean(): TemplateResult {
+  const story = new Story()
+    .next(6)
+    .start(1, 'Prove oddSum_eq_sq', GPT)
+    .ask(
+      1,
+      'Prove oddSum_eq_sq in Proofs/Basic.lean: the first n odd numbers add up to n².',
+    )
+    .next(2)
+    .tool(
+      1,
+      'lean_diagnostics',
+      { path: 'Proofs/Basic.lean' },
+      'No errors or warnings.',
+    )
+    .next(1)
+    .say(
+      1,
+      [
+        'Proved, by induction on `n`. Lean accepts the file, with no `sorry`.',
+        '',
+        '```lean',
+        'theorem oddSum_eq_sq (n : ℕ) :',
+        '    ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by',
+        '  induction n with',
+        '  | zero => simp',
+        '  | succ n ih => rw [Finset.sum_range_succ, ih]; ring',
+        '```',
+      ].join('\n'),
+    )
+    .end(1);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], {
+    ...CARD,
+    height: 460,
+    activity: false,
+  });
+}
+
+/** The welcome page as models are connected and coding agents turned on. */
+function agents(): TemplateResult {
+  const view = emptyView();
+  const model = (provider: string, label: string) => ({
+    provider,
+    label,
+    availability: 'provider-key' as const,
+  });
+  const on = (n: number) => n < step;
+  return html`<div
+    class="h-desktop"
+    id="frame"
+    style="width:780px;height:600px;border:0;grid-template-columns:minmax(0,1fr)"
+  >
+    <progress-app
+      style="min-width:0;min-height:0;height:100%"
+      .view=${view}
+      .snapshots=${signal(view)}
+      .surface=${applySurfaceAction(emptySurface(PROJECT.key), { kind: 'selectNew' })}
+      .host=${
+        {
+          ...emptyHostSnapshot(PROJECT),
+          onboarding: 'setup',
+          cliAgents: [
+            {
+              id: 'codex',
+              name: 'OpenAI Codex CLI',
+              detail: '',
+              enabled: on(1),
+            },
+            {
+              id: 'claude-code',
+              name: 'Claude Code CLI',
+              detail: '',
+              enabled: on(2),
+            },
+            {
+              id: 'antigravity',
+              name: 'Google Antigravity CLI',
+              detail: '',
+              enabled: on(3),
+            },
+          ],
+          setup: {
+            ready: true,
+            models: [
+              {
+                provider: 'openai',
+                label: 'OpenAI',
+                availability: 'subscription-access',
+                usageRoute: 'chatgpt-subscription',
+              },
+              model('anthropic', 'Anthropic'),
+              model('google', 'Google'),
+              model('deepseek', 'DeepSeek'),
+              model('moonshot', 'Moonshot'),
+            ],
+          },
+        } satisfies HostSnapshot
+      }
+      placement="embedded"
+    ></progress-app>
+  </div>`;
 }
 
 export const siteScenes: Record<string, () => TemplateResult> = {
   'site-society': society,
   'site-script': script,
-  'site-goal': goal,
+  'site-tidy': tidy,
   'site-agents': agents,
+  'site-approve': approve,
+  'site-lean': lean,
+  'site-first': first,
 };

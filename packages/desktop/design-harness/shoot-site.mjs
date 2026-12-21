@@ -1,22 +1,36 @@
 // Takes the website's pictures of the app (docs/public/app) from the `site-*`
 // scenes, light and dark, one per beat: with the harness's Vite server
-// running, node design-harness/shoot-site.mjs
+// running, node design-harness/shoot-site.mjs [scene…]
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const out = resolve(import.meta.dirname, '../../../docs/public/app');
 mkdirSync(out, { recursive: true });
-// How many beats each scene has, and the rows to open in it, in order.
+// How many beats each scene has, the rows to open in it, in order, and, where
+// they are not the usual ones, its scene, its only step and its height.
 const SCENES = {
   society: { beats: 5, open: [/Show \d+ more/] },
   script: { beats: 4, open: ['Worked for', 'Three proofs, one judge'] },
-  goal: { beats: 5 },
-  agents: { beats: 5, open: ['Worked for', 'Used 3 tools'] },
+  tidy: { beats: 5 },
+  agents: { beats: 4 },
+  approve: { beats: 1, step: 9 },
+  first: { beats: 4 },
+  lean: { beats: 1, step: 9 },
+  subscriptions: {
+    beats: 1,
+    scene: 'settings-subscriptions',
+    height: 470,
+  },
 };
+const only = process.argv.slice(2);
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL });
 
-async function shoot(name, { beats, open = [] }, colorScheme) {
+async function shoot(
+  name,
+  { beats, open = [], scene = `site-${name}`, step: fixed, height },
+  colorScheme,
+) {
   const page = await browser.newPage({
     viewport: { width: 1300, height: 800 },
     deviceScaleFactor: 2,
@@ -27,9 +41,12 @@ async function shoot(name, { beats, open = [] }, colorScheme) {
   await page.clock.setFixedTime(10_000_000);
   page.on('pageerror', (e) => console.error(name, e.message));
   for (let step = 1; step <= beats; step++) {
-    await page.goto(`http://localhost:5178/?scene=site-${name}&step=${step}`, {
-      waitUntil: 'networkidle',
-    });
+    await page.goto(
+      `http://localhost:5178/?scene=${scene}&step=${fixed ?? step}`,
+      {
+        waitUntil: 'networkidle',
+      },
+    );
     await page.locator('#frame').waitFor({ timeout: 8000 });
     await page.waitForTimeout(500);
     for (const text of open) {
@@ -39,7 +56,10 @@ async function shoot(name, { beats, open = [] }, colorScheme) {
     }
     await page.mouse.move(0, 0);
     await page.waitForTimeout(500);
-    const png = await page.locator('#frame').screenshot();
+    const box = await page.locator('#frame').boundingBox();
+    const png = await page.screenshot({
+      clip: { ...box, height: height ?? box.height },
+    });
     const webp = await page.evaluate(async (data) => {
       const image = await createImageBitmap(
         await (await fetch(`data:image/png;base64,${data}`)).blob(),
@@ -61,8 +81,10 @@ async function shoot(name, { beats, open = [] }, colorScheme) {
 }
 
 await Promise.all(
-  Object.entries(SCENES).flatMap(([name, scene]) =>
-    ['light', 'dark'].map((scheme) => shoot(name, scene, scheme)),
-  ),
+  Object.entries(SCENES)
+    .filter(([name]) => !only.length || only.includes(name))
+    .flatMap(([name, scene]) =>
+      ['light', 'dark'].map((scheme) => shoot(name, scene, scheme)),
+    ),
 );
 await browser.close();

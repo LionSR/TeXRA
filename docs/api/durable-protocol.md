@@ -1,4 +1,6 @@
-# Durable Protocol & Recovery
+# Saved runs, resume and approvals
+
+Stop a run at any point and continue it later, even after a crash. Every model answer, tool result and approval is saved as it happens, so finished work is not repeated.
 
 A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the append-only rows committed to its session database (`<namespace>.project-v1.db`: `harness.project-v1.db` by default, `texra.project-v1.db` in TeXRA). If a process exits or crashes mid-run, the next process that opens the storage root lists the run as interrupted, and `session.resume(runId)` continues it from its last write point.
 

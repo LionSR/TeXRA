@@ -4,11 +4,10 @@ import { Effect } from 'effect';
 // Local imports
 import {
   API_KEY_PROVIDER_IDS,
+  MODEL_CONFIGS,
   providerDisplayName,
-  resolveModelSource,
 } from '@texra-ai/llm';
 import {
-  enableableModels,
   getEnabledModels,
   getHelperModelName,
   modelOptionsFor,
@@ -35,9 +34,9 @@ export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
   /** The enabled models, in stored order. */
   const enabled = yield* getEnabledModels(stores);
   const enabledSet = new Set(enabled);
-  const rows = enableableModels().map((config) => {
+  const rows = Object.values(MODEL_CONFIGS).map((config) => {
     const isEnabled = enabledSet.has(config.ref);
-    const provider = resolveModelSource(config);
+    const provider = config.provider;
     return {
       ref: config.ref,
       label: config.label,
@@ -46,7 +45,6 @@ export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
       provider,
       /** The provider's name as a person reads it. */
       providerLabel: providerDisplayName(provider),
-      deprecated: config.deprecated ?? false,
       enabled: isEnabled,
       // The harness refuses to switch off the last enabled model.
       locked: isEnabled && enabledSet.size === 1,
@@ -82,7 +80,6 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
 
     const unsorted: {
       readonly provider: string;
-      readonly deprecated: boolean;
       readonly item: ModelSelectionItem;
       readonly released: string;
     }[] = [];
@@ -92,7 +89,6 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
       if (!option || !row || !('config' in decided)) continue;
       const config = decided.published;
 
-      const { deprecated } = row;
       const item: ModelSelectionItem = {
         ...option,
         enabled: row.enabled,
@@ -102,7 +98,6 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
 
       unsorted.push({
         provider: row.provider,
-        deprecated,
         item,
         released: modelReleaseDate(config),
       });
@@ -128,12 +123,7 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
           {
             provider,
             label: providerDisplayName(provider),
-            current: inSource
-              .filter((row) => !row.deprecated)
-              .map((row) => row.item),
-            deprecated: inSource
-              .filter((row) => row.deprecated)
-              .map((row) => row.item),
+            models: inSource.map((row) => row.item),
           },
         ];
       },

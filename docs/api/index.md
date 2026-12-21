@@ -1,12 +1,98 @@
-# Architecture
+# Get started
 
-To install Worldline and run a first agent, start with [Worldline](/worldline).
+Run your first agent in about two minutes.
 
-[`@texra-ai/worldline`](./harness/) and [`@texra-ai/llm`](./llm/) are TeXRA's runtime packages, written in [Effect](https://effect.website). The VS Code extension, desktop app, and CLI are hosts over these two packages.
+## 1. Install
 
-> **0.x:** Both packages are versioned independently of the TeXRA app and may change in any `0.x` minor release.
+```bash
+npm install @texra-ai/worldline effect
+export ANTHROPIC_API_KEY=...
+export OPENAI_API_KEY=...
+```
 
-## Design rules
+You need Node.js 22.22.2 or later in 22.x, or 24.15 or later, and `"type": "module"` in your `package.json`.
+
+## 2. Save this as `start.ts`
+
+```ts
+import { Effect, Stream } from 'effect';
+import { responseText, Sessions } from '@texra-ai/worldline';
+import { harnessBuiltins } from '@texra-ai/worldline/builtins';
+import { nodePlatform } from '@texra-ai/worldline/node';
+import { settingsCatalog } from '@texra-ai/worldline/schemas';
+
+const platform = nodePlatform({
+  storageDir: './.agents',
+  settings: settingsCatalog({
+    namespace: 'my-app',
+    rows: [],
+    curatedModels: [
+      // The models its agents may use.
+      'anthropic/claude-sonnet-5-5',
+      'openai/gpt-6.2-sol',
+    ],
+  }),
+});
+
+const program = Effect.gen(function* () {
+  const sessions = yield* Sessions;
+  const session = yield* sessions.open(platform.roots, {
+    persistent: true,
+  });
+  const run = yield* session.start({
+    system: 'You are a mathematician. Check your work.',
+    tools: ['script'],
+    instruction: 'Is n² + n + 41 always prime?',
+    model: 'anthropic/claude-sonnet-5-5',
+  });
+  yield* Stream.runForEach(responseText(run.events), (text) =>
+    Effect.sync(() => process.stdout.write(text)),
+  );
+  return yield* run.result;
+}).pipe(
+  Effect.scoped,
+  Effect.provide(
+    Sessions.layer({
+      platform,
+      plugins: harnessBuiltins,
+      client: { name: 'My app', id: 'my-app' },
+    }),
+  ),
+);
+
+const { outcome } = await Effect.runPromise(program);
+console.log(`\n${outcome}`);
+```
+
+## 3. Run it
+
+```bash
+node start.ts
+```
+
+The agent can write a script that starts more agents. The answer prints as it arrives, and every step is saved in `./.agents`.
+
+::: warning
+Agents run commands and edit files without asking, if you give them those tools. To review each one, set `approval: 'ask'` and [attach a handler](./durable-protocol#approvals-commands-and-resume-in-code).
+:::
+
+## 4. Make it yours
+
+| I want to                     | Read                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Give agents my own tool       | [Write a tool](./plugins-and-codemode#writing-custom-tools-definetool)                                 |
+| Let agents start agents       | [Scripts](./plugins-and-codemode#codemode-script-and-tool-discovery)                                   |
+| Approve what they do          | [Approvals](./durable-protocol#approvals-commands-and-resume-in-code)                                  |
+| Resume or branch a run        | [Saved runs](./durable-protocol)                                                                       |
+| Show agents live in a browser | [Live views](./views-and-transcripts)                                                                  |
+| Call a model without an agent | [Models](./model-layer)                                                                                |
+| Copy a complete program       | [Fourteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example), no key needed |
+
+Questions? Open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues) or write to [contact@texra.ai](mailto:contact@texra.ai).
+
+## How it works
+
+[`@texra-ai/worldline`](./harness/) runs agents and [`@texra-ai/llm`](./llm/) talks to models. Both are written in [Effect](https://effect.website), and TeXRA's desktop app, VS Code extension and terminal are built on them. They are version 0.x, so any minor release can change the API.
 
 ### 1. The SQLite log is the execution state
 
@@ -47,7 +133,7 @@ Third-party plugins are reviewed and trusted before they load. The harness reads
 
 The loop, the store and its single writer, requests, retries and model access are not plugins. They implement rules 1 to 3, so a plugin can add a tool but cannot change when the tool's result is recorded or whether a crashed run resumes.
 
-## Handles: `Sessions`, `Session`, and `Run`
+### Handles: `Sessions`, `Session`, and `Run`
 
 | Handle                                                                          | Scope                | Operations                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,18 +141,18 @@ The loop, the store and its single writer, requests, retries and model access ar
 | **[`Session`](./harness/#session) / [`LocalSession`](./harness/#localsession)** | Project storage root | `start(input)`, `resume(runId, input?)`, `request(runtimeCommand)`, `attach({ approve })`, `view.current()`, `view.changes`, `view.subscribe(set)`, `view.watch(subscription)`, `view.read(runIds)`, `listRuns(query?)`, `records`, `deleteRuns(target)`; a `LocalSession` adds `runResult(runId, activation)`, `held`, `view.head()`, `view.eventBatches(from)`, `storeMovedAside`, `emit`, `drained`. |
 | **[`Run`](./harness/#run)**                                                     | One run              | `runId`, `activation`, `events` (`Stream<AgentEvent, RunFailure>`, readable any number of times), `view` (`Stream<SessionView>`), `result` (`Effect<RunEnd, RunFailure>`). Stop a run with the `run.stop` request.                                                                                                                                                                                      |
 
-## Package entries
+### Package entries
 
 Exports are split by runtime environment so browser and webview bundles never pull in Node.js built-ins or vendor SDKs:
 
-| Entry                                                    | Environment  | Contents                                                                                                                                           | Guide & Reference                                                                  |
-| -------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [`@texra-ai/worldline`](./harness/)                      | Any (Effect) | `Sessions`, `Session`, `LocalSession`, `Run`, and tagged errors for embedders                                                                      | [Durable Protocol](./durable-protocol) · [Reference](./harness/)                   |
-| [`@texra-ai/worldline/schemas`](./harness/schemas)       | Browser-safe | Effect Schemas, `SessionView` / `RunView` / `TranscriptView` types, view queries, `RuntimeCommandSchema`, approval policies, `TraceDocumentSchema` | [Views & Transcripts](./views-and-transcripts) · [Reference](./harness/schemas)    |
-| [`@texra-ai/worldline/transcript`](./harness/transcript) | Browser-safe | `openSessionView`, `WatchSession`, `TranscriptRow`, `ToolRowModel` sections, `rowHeadline`, `transcriptText`, `elideText`                          | [Views & Transcripts](./views-and-transcripts) · [Reference](./harness/transcript) |
-| [`@texra-ai/worldline/builtins`](./harness/builtins)     | Any (Effect) | `harnessBuiltins` (`codemode`, `fileOps`, `goal`, `memoryWorkflow`, `multiAgent`, `web`)                                                           | [Plugins & Codemode](./plugins-and-codemode) · [Reference](./harness/builtins)     |
-| [`@texra-ai/worldline/plugins`](./harness/plugins)       | Any (Effect) | `defineTool`, `definePlugin`, `ToolContext`, `launchProcessChild`, `Settings`, `WorkspaceFs`, `Secrets`, edit approvals                            | [Plugins & Codemode](./plugins-and-codemode) · [Reference](./harness/plugins)      |
-| [`@texra-ai/worldline/node`](./harness/node)             | Node.js      | `nodePlatform(options)`, workspace roots, SQLite database handles, command execution, binary probing, atomic file writes                           | [Reference](./harness/node)                                                        |
-| [`@texra-ai/worldline/host`](./harness/host)             | Node.js      | `processLayer`, program launches, skills, installed plugins, and model options for full application hosts (no stability guarantee)                 | [Reference](./harness/host)                                                        |
-| [`@texra-ai/llm`](./llm/)                                | Browser-safe | `Model` (`prepareTurn`, `streamTurn`), `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `turnCost`                                | [Model Layer](./model-layer) · [Reference](./llm/)                                 |
-| [`@texra-ai/llm/node`](./llm/node)                       | Node.js      | `bindModel(spec)` and subscription OAuth flows (`codex`, `xai`)                                                                                    | [Model Layer](./model-layer) · [Reference](./llm/node)                             |
+| Entry                                                    | Environment  | Contents                                                                                                                                           | Guide & Reference                                                             |
+| -------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [`@texra-ai/worldline`](./harness/)                      | Any (Effect) | `Sessions`, `Session`, `LocalSession`, `Run`, and tagged errors for embedders                                                                      | [Saved runs](./durable-protocol) · [Reference](./harness/)                    |
+| [`@texra-ai/worldline/schemas`](./harness/schemas)       | Browser-safe | Effect Schemas, `SessionView` / `RunView` / `TranscriptView` types, view queries, `RuntimeCommandSchema`, approval policies, `TraceDocumentSchema` | [Live views](./views-and-transcripts) · [Reference](./harness/schemas)        |
+| [`@texra-ai/worldline/transcript`](./harness/transcript) | Browser-safe | `openSessionView`, `WatchSession`, `TranscriptRow`, `ToolRowModel` sections, `rowHeadline`, `transcriptText`, `elideText`                          | [Live views](./views-and-transcripts) · [Reference](./harness/transcript)     |
+| [`@texra-ai/worldline/builtins`](./harness/builtins)     | Any (Effect) | `harnessBuiltins` (`codemode`, `fileOps`, `goal`, `memoryWorkflow`, `multiAgent`, `web`)                                                           | [Tools and scripts](./plugins-and-codemode) · [Reference](./harness/builtins) |
+| [`@texra-ai/worldline/plugins`](./harness/plugins)       | Any (Effect) | `defineTool`, `definePlugin`, `ToolContext`, `launchProcessChild`, `Settings`, `WorkspaceFs`, `Secrets`, edit approvals                            | [Tools and scripts](./plugins-and-codemode) · [Reference](./harness/plugins)  |
+| [`@texra-ai/worldline/node`](./harness/node)             | Node.js      | `nodePlatform(options)`, workspace roots, SQLite database handles, command execution, binary probing, atomic file writes                           | [Reference](./harness/node)                                                   |
+| [`@texra-ai/worldline/host`](./harness/host)             | Node.js      | `processLayer`, program launches, skills, installed plugins, and model options for full application hosts (no stability guarantee)                 | [Reference](./harness/host)                                                   |
+| [`@texra-ai/llm`](./llm/)                                | Browser-safe | `Model` (`prepareTurn`, `streamTurn`), `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `turnCost`                                | [Models](./model-layer) · [Reference](./llm/)                                 |
+| [`@texra-ai/llm/node`](./llm/node)                       | Node.js      | `bindModel(spec)` and subscription OAuth flows (`codex`, `xai`)                                                                                    | [Models](./model-layer) · [Reference](./llm/node)                             |

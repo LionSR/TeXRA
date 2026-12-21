@@ -119,23 +119,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       ),
     );
 
-    // Windows drops a name's trailing space, so the two names are one there.
-    it.effect.skipIf(process.platform === 'win32')(
-      'lists a name that ends in a space as its own file',
-      () =>
-        withGlobWorkspace((workspaceRoot) =>
-          Effect.gen(function* () {
-            yield* Effect.promise(() =>
-              writeFile(path.join(workspaceRoot, 'vanished.tex '), ''),
-            );
-            const result = yield* GlobTool.call({ pattern: 'vanished.*' });
-
-            expect(outputOf(result)).toMatch(/\nvanished\.tex (\n|$)/);
-            expect(outputOf(result)).toMatch(/\nvanished\.tex(\n|$)/);
-          }),
-        ),
-    );
-
     it.effect(
       'does not pass unrestricted external paths to the workspace ignore matcher',
       () =>

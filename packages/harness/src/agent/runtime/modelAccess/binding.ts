@@ -36,8 +36,12 @@ import { decideRoute, type RouteDecision } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';
 
-/** Tool-use runs keep output headroom for context growth. */
-const TOOL_USE_MAX_OUTPUT_FACTOR = 0.5;
+/**
+ * The most output a tool-use turn asks for. Thinking counts toward it, so a
+ * lower limit cuts a long turn short; some models take their whole window as
+ * output, which would leave no room for the conversation.
+ */
+const TOOL_USE_MAX_OUTPUT_TOKENS = 128_000;
 
 /** What a binding carries out: the request, as decided over one settings read. */
 interface BindPlan {
@@ -131,10 +135,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     options: {
       maxOutputTokens: request.textOnly
         ? requested.maxOutputTokens
-        : Math.max(
-            1,
-            Math.floor(requested.maxOutputTokens * TOOL_USE_MAX_OUTPUT_FACTOR),
-          ),
+        : Math.min(requested.maxOutputTokens, TOOL_USE_MAX_OUTPUT_TOKENS),
       ...(request.temperature !== undefined && {
         temperature: request.temperature,
       }),

@@ -11,7 +11,7 @@ import type { MEMORY_FILE_TOOLS } from '@agent/memory/memoryLayout';
 import { AgentTool } from '@agent/runtime/delegation/AgentTool';
 import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
 import { TaskTool } from '@agent/runtime/delegation/TaskTool';
-import { GOAL_PLAN_KIND, GOAL_RETIRED_FACT_KINDS } from '@shared/schemas';
+import { GOAL_PLAN_KIND } from '@shared/schemas';
 import type { CanonicalToolDisplayName } from '@shared/tools/toolKind';
 import { BashTool } from '@tools/bash';
 import { ContextTool } from '@tools/codemode/ContextTool';
@@ -105,7 +105,6 @@ export const goal: Plugin = definePlugin({
   id: 'goal',
   tools: [PlanTool],
   factKinds: [GOAL_PLAN_KIND],
-  retiredFactKinds: GOAL_RETIRED_FACT_KINDS,
   scriptModules: { goal: GOAL_MODULE },
   // A goal is a script whose rounds are `self()`.
   requires: ['codemode'],

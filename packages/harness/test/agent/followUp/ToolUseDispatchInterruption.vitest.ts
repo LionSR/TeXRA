@@ -89,8 +89,7 @@ function executedTool(name: string) {
  *
  * An assistant turn persisted with N tool_use blocks and fewer than N
  * tool_result entries is unresumable: providers with strict pairing (and
- * OpenAI's response chaining) refuse the next request. The retired engine
- * defended this by synthesizing cancelled results at the interrupt. The
+ * OpenAI's response chaining) refuse the next request. The
  * run history defends it by construction: a response that requested tools enters
  * the conversation only through the delivering `append`, which carries the
  * complete tool group, so an interrupt mid-dispatch leaves no assistant tool

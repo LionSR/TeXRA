@@ -17,7 +17,7 @@ Stable releases follow the steps below; a preview (`X.Y.Z-preview.N`) follows
 
 ## Steps
 
-1. **Changelog.** Move `[Unreleased]` content into a new
+1. **Changelog.** Move the `## Unreleased` content into a new
    dated `## [X.Y.Z] - YYYY-MM-DD` section, folding in anything that
    accumulated since a prior draft that never shipped. Commit it and push
    to `main`. The release also promises the
@@ -180,11 +180,11 @@ Procedure:
 1. Set the manifests and commit to `main`:
    `node scripts/bump-workspace-version.mjs --version X.Y.Z-preview.N` (or
    `--from vX.Y.Z-preview.(N-1)` to increment the previous one). The
-   changelog keeps its `[Unreleased]` section; previews do not get a dated
+   changelog keeps its `## Unreleased` section; previews do not get a dated
    entry.
 2. Tag both off that commit and push, as for a stable release.
 3. Create both GitHub Releases with `--prerelease`; the notes are the current
-   `[Unreleased]` section:
+   `## Unreleased` section:
 
    ```bash
    gh release create vX.Y.Z-preview.N --prerelease --title vX.Y.Z-preview.N --notes-file <notes>
@@ -245,6 +245,14 @@ Verify on a throwaway tag before the first real preview of a train:
   created previously but the workflow never ran, re-running
   `gh release create` reuses the existing tag — pass no `--target` (an explicit
   `--target` on a tag that already has a commit 422s).
+
+- **Installing a build of `main` as the desktop app.** The signing identity
+  exists only as repository secrets, so a local package is not signed. Dispatch
+  `desktop-package.yml` on `main` with `run_desktop_installers` and
+  `require_desktop_signing` true and publishing off, download the macOS
+  artifact, check it with `stapler validate` and `spctl -a -vv`, then move the
+  installed app aside and copy the new one in. macOS refuses edits inside the
+  installed bundle.
 
 ## Changelog content rules
 

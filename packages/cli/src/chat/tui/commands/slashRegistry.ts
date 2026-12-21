@@ -88,10 +88,9 @@ export interface SlashCommands {
   /**
    * Commands matching `prefix`, case-insensitively and in listed order.
    * Prefix matches (on name or alias) win; when there are none, falls back to
-   * substring matches (`/odel` still finds `/model`), and finally to the
-   * closest typo suggestion (`/hlp` → `/help`) so the palette recovers from
-   * mistypes instead of going blank. The fallback tiers are for the palette,
-   * where the user sees the match before Enter runs it.
+   * substring matches (`/odel` still finds `/model`). A mistyped name matches
+   * nothing: Enter runs the highlighted command, and `/exitt` must be asked
+   * about ({@link suggest}), not run as `/exit`.
    */
   readonly match: (prefix: string) => readonly SlashCommand[];
   /**
@@ -201,11 +200,7 @@ export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
       const prefixMatches = prefix(query);
       if (prefixMatches.length > 0 || !lower) return prefixMatches;
 
-      const substringMatches = matching((name) => name.includes(lower));
-      if (substringMatches.length > 0) return substringMatches;
-
-      const suggestion = suggest(lower);
-      return suggestion ? [suggestion] : [];
+      return matching((name) => name.includes(lower));
     },
     suggest,
     findRedacted,
