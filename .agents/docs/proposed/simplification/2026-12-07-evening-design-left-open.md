@@ -99,21 +99,6 @@ belonged to another sweep that evening.
     a rejection a person gave with feedback. Decide whether the latest line
     should be the header preview and the stage's error the row's; then
     there is one reading of each and the second `toolCallTexts` goes.
-### Plugins, MCP and skills
-
-29. **A step's skill catalog filters non-pinned tool plugins after
-    discovery.** The step's catalog
-    (`packages/harness/src/skills/runtimeSkills.ts`) reads every tool
-    plugin's bundled skills as on and drops those of plugins the step did
-    not pin afterwards, while the session-wide read takes a switched-off
-    plugin's sources after every source that is on, so its skills never
-    take a name. Two tool plugins shipping a bundled skill of the same name
-    are the one case where the two disagree: in a step the first plugin's
-    copy takes the name even when only the second is pinned, and the step
-    lists neither. Reading the step's non-contributors as switched off
-    (`DisabledSkills.plugins`) makes the rules one, at the cost of a
-    precedence change in that case.
-
 ### Model options and llm
 
 30. **Two launch-model choosers with different rules.** `chooseLaunchModel`
