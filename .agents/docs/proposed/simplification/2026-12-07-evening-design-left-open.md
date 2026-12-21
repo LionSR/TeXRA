@@ -101,13 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-30. **Two launch-model choosers with different rules.** `chooseLaunchModel`
-    (`packages/texra/src/model/modelOptions.ts`) matches a candidate to a
-    row by its exact value and reads a row for every unlisted candidate;
-    `selectAvailableDelegationModel`
-    (`packages/harness/src/agent/runtime/delegation/delegationAvailability.ts`)
-    matches by model reference and reads only the parent's. One owner needs
-    a decision on which rule a delegation takes.
 31. **`ModelSettings.kimiCodeKey` exists so the option read can seed a key
     status it already read.**
     (`packages/harness/src/model/modelSettings.ts`, read by `decideVerdicts`

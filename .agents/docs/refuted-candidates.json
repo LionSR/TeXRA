@@ -9242,6 +9242,25 @@
         }
       ],
       "reopenWhen": "A tool call's rows carry its effective time limit for another reader."
+    },
+    {
+      "id": "OWN-one-launch-model-chooser",
+      "candidate": "one owner for the launch-model choice: the app's `chooseLaunchModel` and the harness's `selectAvailableDelegationModel` merged",
+      "why": "The decision is already one function, `decideRunModel`, which both call over their candidates. What differs follows from the inputs: a delegation's requested and parent models may carry an `@effort` suffix, so it matches by model reference and reads a row only for the parent its embedder named; a launch's candidates are picker values, matched exactly, and it returns the rows and the runnable list its host shows. The harness cannot import the app's chooser, and the app's one caller (the desktop's Slack inbox) wants the rows the delegation path does not build.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/model/modelOptions.ts",
+          "symbol": "chooseLaunchModel",
+          "signature": "export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* ( stores: SettingsStores, candidates: readonly RunModelCandidate[], ) {…});"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "selectAvailableDelegationModel",
+          "signature": "export const selectAvailableDelegationModel = Effect.fn( 'selectAvailableDelegationModel', )(function* (input: { readonly requestedModel?: string | null; readonly parentModel: string; readonly settings: SettingsStores; }) {…});"
+        }
+      ],
+      "reopenWhen": "A launch's candidates carry an effort suffix, or a delegation needs the picker's rows."
     }
   ]
 }
