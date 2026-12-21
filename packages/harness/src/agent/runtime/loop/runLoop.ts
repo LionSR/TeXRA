@@ -24,6 +24,8 @@
  * (`results.final`).
  */
 
+import * as path from 'node:path';
+
 import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
@@ -333,8 +335,13 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 run.config.mediaFiles.length
                   ? Effect.try({
                       try: () =>
+                        // Relative to the directory the run works in, as
+                        // its tools read its input files.
                         run.config.mediaFiles.map((p) =>
-                          sourceLocationUnder(roots, p),
+                          sourceLocationUnder(
+                            roots,
+                            run.cwd === undefined ? p : path.resolve(run.cwd, p),
+                          ),
                         ),
                       catch: (cause) =>
                         new LaunchRefused({
