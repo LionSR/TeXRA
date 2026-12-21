@@ -7,6 +7,10 @@ description: The TypeScript runtime for agents that write programs. Built for re
 
 The TypeScript runtime for agents that write programs. It runs TeXRA.
 
+Worldline is for work that one model in one conversation cannot finish. An agent writes
+the team it needs as a script and picks a model for each part. Worldline saves every
+step as it happens.
+
 ```bash
 npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effect/sql-sqlite-node
 ```
@@ -36,11 +40,14 @@ return await Promise.all(
 
 <ContextFigure />
 
-Each agent can run on a different model and write scripts of its own.
+Calling tools one at a time fills the conversation, and each request sends every earlier
+result again. A script keeps the results and returns only the answer. Each agent it
+starts can run on a different model and write scripts of its own, at any depth.
 
 ## It can study its own work
 
-Every run, tool call and model call is a row the agent can query:
+Every run, tool call and model call is a row the agent can query. This asks what each
+model finished, and what it cost:
 
 ```js
 return await tools.executions({
@@ -50,12 +57,17 @@ return await tools.executions({
 });
 ```
 
-It can also shorten its own context, and save a script as a program for later runs.
+It can also replace old messages in its context with a short note, while the full record
+stays in the database. A script that works can be saved as a program, and later runs in
+the project start it by name.
 
 ## Resume it or branch it
 
 <RunFigure />
 
+Model answers, tool results and child agents are saved in one SQLite file. After a
+crash, a run continues without repeating finished work. Fork a finished turn to try
+another approach, and the original stays as it was.
 [The durable protocol](/api/durable-protocol) says exactly what is kept.
 
 ## You own the rest

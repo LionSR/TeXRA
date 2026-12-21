@@ -28,7 +28,7 @@ An open-source workspace for theory, on the desktop, in VS Code, and in the term
 
 ---
 
-Recursive collective intelligence for research. Models start other models, check each other, and build on what they find.
+Recursive collective intelligence for research. Each model does what it is best at, starts others, and has its work checked.
 
 - **Many models.** Claude, GPT, Gemini, Grok, DeepSeek and others can work on one problem. Each agent can run on a different model, with an API key or a subscription you already have.
 - **Agents start agents.** An agent splits its work among others, and they can split it again. Scripts run them in parallel over problems, files or parameters.

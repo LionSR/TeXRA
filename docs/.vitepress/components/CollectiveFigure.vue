@@ -5,11 +5,36 @@ const lane = (x0, from, to, x1) =>
   `M${x0} ${from}C${x0 + 45} ${from} ${x0 + 25} ${to} ${x0 + 70} ${to}H${x1 - 70}C${x1 - 25} ${to} ${x1 - 45} ${from} ${x1} ${from}`;
 
 const lanes = [
-  { d: lane(130, 200, 50, 560), tone: 'a', name: 'Claude', at: [206, 40] },
-  { d: lane(130, 200, 120, 560), tone: 'b', name: 'GPT', at: [206, 110] },
-  { d: lane(130, 200, 300, 560), tone: 'c', name: 'Gemini', at: [206, 290] },
-  { d: lane(270, 300, 250, 480), tone: 'a', name: 'Claude', at: [345, 240] },
-  { d: lane(270, 300, 350, 480), tone: 'd', name: 'DeepSeek', at: [345, 340] },
+  {
+    d: lane(130, 200, 50, 560),
+    tone: 'a',
+    name: 'Claude · Lean',
+    at: [206, 40],
+  },
+  {
+    d: lane(130, 200, 120, 560),
+    tone: 'c',
+    name: 'Gemini · writing',
+    at: [206, 110],
+  },
+  {
+    d: lane(130, 200, 300, 560),
+    tone: 'b',
+    name: 'GPT · math',
+    at: [168, 324],
+  },
+  {
+    d: lane(270, 300, 250, 480),
+    tone: 'b',
+    name: 'GPT · case 1',
+    at: [335, 240],
+  },
+  {
+    d: lane(270, 300, 350, 480),
+    tone: 'd',
+    name: 'DeepSeek · case 2',
+    at: [320, 372],
+  },
   {
     d: lane(610, 200, 120, 790),
     tone: 'main',
@@ -46,10 +71,10 @@ const steps = [
     <svg
       viewBox="0 0 1080 420"
       role="img"
-      aria-label="An agent splits a problem among Claude, GPT and Gemini. Gemini splits its part again. The results are combined, a separate checker finds a failure, it is fixed, and a second check passes."
+      aria-label="An agent gives the math to GPT, the writing to Gemini and the Lean proof to Claude. GPT splits its part into two cases. The results are combined, a separate checker finds a failure, it is fixed, and a second check passes."
     >
       <g class="guides">
-        <path v-for="s in steps" :key="s.text" :d="`M${s.x} 20V378`" />
+        <path v-for="s in steps" :key="s.text" :d="`M${s.x} 20V385`" />
       </g>
       <path
         class="lane main"
@@ -97,7 +122,7 @@ const steps = [
         :key="s.text"
         class="step"
         :x="s.x"
-        y="402"
+        y="408"
         text-anchor="middle"
       >
         {{ s.text }}

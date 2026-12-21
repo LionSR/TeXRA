@@ -8,8 +8,8 @@ import TaskHero from './TaskHero.vue';
   <div class="lh">
     <h1 class="lh-headline">Open a new research direction with many models.</h1>
     <p class="lh-tagline">
-      Recursive collective intelligence for research. Models start other models,
-      check each other, and build on what they find.
+      Recursive collective intelligence for research. Each model does what it is
+      best at, starts others, and has its work checked.
     </p>
 
     <div class="lh-actions">
