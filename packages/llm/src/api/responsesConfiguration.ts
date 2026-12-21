@@ -6,7 +6,6 @@
 import { absurd, Number as Num } from 'effect';
 import { ModelProvider } from 'llm-zoo';
 
-import { codexBackendModelId } from '../models/modelRoute.js';
 import {
   type BACKEND_PROTOCOLS,
   type BackendProviderId,
@@ -95,7 +94,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
       // token reaches no Files API either.
       return {
         ...base,
-        requestedModel: codexBackendModelId(config),
+        requestedModel: config.id,
         protocol: 'openai-responses',
         background: false,
         // The plan's backend takes no input files.
@@ -128,7 +127,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
   // control; a chained request reuses the stored instructions.
   const xai = config.provider === ModelProvider.XAI;
   // Only a GPT-family model is submitted in the background; another model on
-  // this case (OpenAI's o3 and chat-latest, Meta's) streams in the foreground.
+  // this case (OpenAI's chat-latest, Meta's) streams in the foreground.
   // llm-zoo carries no capability for background mode, so the id decides.
   return {
     ...base,
@@ -204,8 +203,7 @@ const RESPONSES_ROUTES: {
       temperature: facts.controls.temperature,
       reasoning: effortOnly(facts.effort),
     }),
-  // Kimi fixes its sampling. Its `thinking` switch is not part of this
-  // request shape, so `@none` is refused by the reasoning choice.
+  // Kimi fixes its sampling.
   moonshot: (facts) =>
     vendorRoute(facts, {
       supportsForcedToolChoice: false,
@@ -224,16 +222,15 @@ const RESPONSES_ROUTES: {
           : Math.min(1, facts.controls.temperature),
       reasoning: effortOnly(facts.effort),
     }),
-  // DashScope stores by default; Qwen keeps its own thinking default.
+  // DashScope stores by default; `none` turns thinking off.
   dashscope: (facts) =>
     vendorRoute(facts, {
       supportsForcedToolChoice: false,
       stores: true,
       temperature: facts.controls.temperature,
-      reasoning: null,
+      reasoning: effortOnly(facts.effort),
     }),
-  // MiniMax reasons only when asked, and omits the field otherwise; its
-  // temperature range is (0, 1].
+  // `none` turns thinking off. MiniMax's temperature range is (0, 1].
   minimax: (facts) => {
     const { options } = facts;
     return vendorRoute(facts, {
@@ -243,7 +240,7 @@ const RESPONSES_ROUTES: {
         options.temperature === undefined
           ? null
           : Num.clamp(options.temperature, { minimum: 0.01, maximum: 1 }),
-      reasoning: options.reasoning.thinking ? effortOnly(facts.effort) : null,
+      reasoning: effortOnly(facts.effort),
     });
   },
 };

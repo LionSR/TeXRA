@@ -2,7 +2,7 @@
  * CLI projection of the enabled-models catalog. The selection itself
  * (`MODEL_SELECTION_KEY.key`) is owned by the harness —
  * `getEnabledModels` reads it, `setModelEnabled` writes it and enforces the
- * "at least one enabled" and "never enable an unserved model" invariants for
+ * "at least one enabled" and "never enable a model the catalog lacks" invariants for
  * every host, and the app's `enableableModelRows` is the catalog every host
  * lists. This module only resolves CLI argument spellings and orders the
  * rows `texra models enabled` and the `/models` form print.

@@ -93,7 +93,7 @@ const CodexInputSchema = Schema.Struct({
   ),
   effort: optionalInput(
     AgentCliEffortSchema,
-    "Reasoning effort. Overrides the model's @effort suffix. Levels unsupported by the model or installed Codex CLI fall back to the nearest supported level.",
+    "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
   thread_id: optionalInput(
     Schema.String,
@@ -595,7 +595,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   env: ToolEnv,
   mcp: AgentMcp | undefined,
 ) {
-  const { codex, codexPath } = yield* openCodexClient(mcp);
+  const codex = yield* openCodexClient(mcp);
   const threadId = namedThread(input.thread_id);
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
@@ -603,7 +603,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
     env.workingDirectory || threadId === undefined
       ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
-  const run = yield* codexRun(codexPath, input);
+  const run = yield* codexRun(input);
   if (run.note) {
     yield* Effect.logInfo(run.note).pipe(withLogChannel(CODEX_AGENT_NAME));
   }

@@ -113,7 +113,7 @@ const MODELS: ModelSelectionPage = {
     {
       provider: 'anthropic',
       label: 'Anthropic',
-      current: [
+      models: [
         {
           value: 'model-large',
           label: 'Model Large',
@@ -135,7 +135,6 @@ const MODELS: ModelSelectionPage = {
           availability: 'provider-key',
         },
       ],
-      deprecated: [],
     },
   ],
   helperChoices: [

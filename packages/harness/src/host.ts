@@ -76,7 +76,6 @@ export {
 // The models a host offers: each visible model's option, the models a person
 // can enable, the enabled list and its writer, run-model precedence, the reasoning policy, the helper model.
 export {
-  enableableModels,
   getEnabledModels,
   modelPickerChanges,
   modelOptionsFor,

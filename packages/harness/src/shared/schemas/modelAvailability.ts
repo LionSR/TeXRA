@@ -11,17 +11,14 @@ export const ModelAvailabilityKindSchema = Schema.Literals([
   // The provider's key is stored, or may be, but the secret store could not
   // be read: not a missing key, so never worded as one.
   'key-unreadable',
-  'retired',
-  // Only OpenRouter or GitHub Copilot serves the model, and TeXRA calls
-  // neither.
+  // The signed-in ChatGPT account does not list the model.
   'unserved',
   // Access through the user's own subscription session (ChatGPT, Grok):
   // which one is the option's `usageRoute`.
   'subscription-access',
   'needs-sign-in',
   'session-unreadable',
-  // The model id survives in a host's enabled-models list but the live
-  // registry no longer describes it, so nothing can route a request for it.
+  // The model id is stored, but the catalog no longer has it.
   'unknown-model',
 ]);
 /** Why a model option can or cannot run. */
@@ -46,7 +43,6 @@ export const MODEL_AVAILABILITY_STATUS = {
   'subscription-access': { available: true },
   'needs-sign-in': { available: false },
   'session-unreadable': { available: false },
-  retired: { available: false },
   unserved: { available: false },
   'unknown-model': { available: false },
 } as const satisfies Record<

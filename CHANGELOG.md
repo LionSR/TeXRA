@@ -654,9 +654,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   provider you set up, and Sonnet 5.6 runs Claude Code subagents. Anthropic
   requires 30-day data retention for Opus 5.6: if your organization uses zero
   data retention, turn on Opus 5.5 in **Settings → Models** instead.
+- **Older models are gone.** TeXRA lists only the models their vendors still
+  recommend. A chat, setting or script that names a removed one asks you to
+  choose another; `texra models list --all` prints the current ids.
 - **Models.** Claude Sonnet 5.5, Claude Haiku 5.5 and GPT-6.1 Sol (the
-  default for new chats) are added; models their vendors shut
-  down show as retired. **OpenAI fast mode** sends requests on the fast tier
+  default for new chats) are added. **OpenAI fast mode** sends requests on the fast tier
   at its prices. The Codex subagent's model is a setting (default GPT-6.1
   Sol). Long Claude conversations on Anthropic's own API send only the new
   messages after the first request, which shortens the wait for the first

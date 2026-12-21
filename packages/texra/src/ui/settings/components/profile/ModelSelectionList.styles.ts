@@ -81,24 +81,6 @@ export const modelSelectionListStyles: CSSResult = css`
     ${captionDeclarations}
   }
 
-  /* The kit's disclosure row, in the quieter type of a secondary list. */
-  .deprecated-toggle {
-    color: var(--color-text-secondary);
-  }
-
-  .deprecated-toggle:hover {
-    color: var(--wa-color-text-normal);
-  }
-
-  .deprecated-toggle wa-button {
-    font-size: var(--font-size-sm);
-  }
-
-  .deprecated-models {
-    border-top: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
-  }
-
   /* Unavailable model rows (no usable credential) */
   /* No row-level dim. At 0.5 on top of an already-translucent secondary text
      token this composited to 1.91:1, and it also dimmed .model-metadata,

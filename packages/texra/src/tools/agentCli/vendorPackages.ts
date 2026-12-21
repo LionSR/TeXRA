@@ -174,7 +174,7 @@ interface ResolveBinaryConfig {
   /**
    * Locate the binary inside a resolved platform-package directory, returning
    * its path if present or `undefined`. Codex nests the binary under
-   * `vendor/<triple>/bin/` (older packages: `vendor/<triple>/codex/`) and may
+   * `vendor/<triple>/bin/` and may
    * follow a nested package through {@link resolvePackageDir}; Claude places
    * it directly in the package dir.
    */
