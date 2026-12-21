@@ -228,7 +228,7 @@ wa-dialog.desktop-command-palette::part(dialog) {
 
 wa-dialog.desktop-command-palette::part(body) {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   max-height: inherit;
   padding: 0;
   overflow: hidden;
@@ -236,7 +236,7 @@ wa-dialog.desktop-command-palette::part(body) {
 
 .desktop-command-palette-search {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--wa-space-xs);
   min-height: 58px;
@@ -257,9 +257,7 @@ wa-input.desktop-command-palette-input {
   width: 100%;
 }
 
-.desktop-command-palette-key,
-kbd.desktop-command-palette-meta,
-.desktop-command-palette-help kbd {
+kbd.desktop-command-palette-meta {
   border: var(--border-thin) solid var(--border-hairline-strong);
   border-radius: var(--border-radius);
   background: var(--wa-color-surface-raised);
@@ -269,10 +267,6 @@ kbd.desktop-command-palette-meta,
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
-}
-
-.desktop-command-palette-key {
-  padding: var(--wa-space-3xs) var(--wa-space-2xs);
 }
 
 .desktop-command-palette-list {
@@ -382,40 +376,6 @@ span.desktop-command-palette-meta {
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   max-width: min(18rem, 42vw);
-}
-
-.desktop-command-palette-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-xs);
-  min-height: 32px;
-  padding: var(--wa-space-2xs) var(--wa-space-s);
-  border-top: var(--border-thin) solid var(--border-hairline);
-  background: var(--color-bg-secondary);
-}
-
-.desktop-command-palette-help {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-s);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.desktop-command-palette-help span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--wa-space-3xs);
-}
-
-.desktop-command-palette-help kbd {
-  padding: var(--wa-space-3xs) var(--wa-space-2xs);
-}
-
-@media (max-width: 540px) {
-  .desktop-command-palette-footer {
-    display: none;
-  }
 }
 
 /* =====================================================================

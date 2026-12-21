@@ -1,7 +1,7 @@
 // Third-party imports
 import type { Signal } from '@lit-labs/signals';
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 
 // Local imports - session
@@ -25,11 +25,9 @@ import {
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 
 // Local imports - presentation
-import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraSignalElement } from '@ui/litBase';
 import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
-import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import type { IconName } from '@ui/wa/iconNames';
 import { iconGlyph } from '@ui/wa/webAwesomeIcons';
@@ -46,27 +44,30 @@ import { delegateKeyActivation } from './composedPath';
 import './BackgroundTasksPanel';
 import './PlanView';
 
-/** The compact type column distinguishes a workspace document from an
- * attachment or a search. Short extensions also disambiguate cut-off names. */
-function resourceLabel(
-  kind: ActivityResource['kind'],
-  name: string,
-): { icon: IconName; type: string } {
-  if (kind === 'search') return { icon: 'globe', type: 'Web search' };
-  if (kind === 'page') return { icon: 'globe', type: 'Web page' };
-  const extension = getBasename(name)
-    .slice(getFileStem(name).length + 1)
-    .toLowerCase();
-  if (extension === 'pdf') return { icon: 'file-pdf', type: 'PDF' };
-  if (['csv', 'tsv', 'xlsx', 'xls'].includes(extension))
-    return { icon: 'table-columns', type: 'Sheet' };
-  if (['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif'].includes(extension))
-    return { icon: 'image', type: 'Image' };
-  if (extension === 'zip') return { icon: 'box-archive', type: 'File' };
-  return {
-    icon: 'file-lines',
-    type: extension && extension.length <= 5 ? extension.toUpperCase() : 'File',
-  };
+/** A resource's icon says its type. */
+function resourceIcon({ kind, name }: ActivityResource): IconName {
+  if (kind === 'search' || kind === 'page') return 'globe';
+  const extension = getBasename(name).slice(getFileStem(name).length + 1);
+  switch (extension.toLowerCase()) {
+    case 'pdf':
+      return 'file-pdf';
+    case 'csv':
+    case 'tsv':
+    case 'xlsx':
+    case 'xls':
+      return 'table-columns';
+    case 'png':
+    case 'jpg':
+    case 'jpeg':
+    case 'svg':
+    case 'webp':
+    case 'gif':
+      return 'image';
+    case 'zip':
+      return 'box-archive';
+    default:
+      return 'file-lines';
+  }
 }
 
 /** Desktop's activity drawer. Files follow the selected transcript; jobs
@@ -80,23 +81,11 @@ export class ActivitySummary extends TexraSignalElement {
       :host {
         ${fillColumnDeclarations}
       }
-      header {
-        display: flex;
-        align-items: center;
-        gap: var(--wa-space-2xs);
-        padding: var(--wa-space-s) var(--wa-space-m);
-      }
-      h2 {
-        flex: 1;
-        margin: 0;
-        font-size: var(--font-size-reading);
-        font-weight: var(--font-weight-semibold);
-      }
       .sections {
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 0 var(--wa-space-xs) var(--wa-space-m);
+        padding: var(--wa-space-xs) var(--wa-space-xs) var(--wa-space-m);
       }
       .sections > * + * {
         margin-block-start: var(--wa-space-m);
@@ -104,11 +93,12 @@ export class ActivitySummary extends TexraSignalElement {
       .summary-row {
         text-decoration: none;
       }
-      .resource-name {
+      .resource-name,
+      .resource-folder {
         ${truncateDeclarations}
       }
-      .resource-full {
-        overflow-wrap: anywhere;
+      .resource-folder {
+        max-width: 12ch;
       }
       .summary-row .icon-glyph {
         color: var(--color-text-secondary);
@@ -119,8 +109,6 @@ export class ActivitySummary extends TexraSignalElement {
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) controls!: Surface['runs'];
-  @property({ attribute: false }) close!: () => void;
-  @state() private detailed = false;
 
   override render() {
     const view = this.snapshots.get();
@@ -129,9 +117,9 @@ export class ActivitySummary extends TexraSignalElement {
     const transcript = transcriptOf(view, this.run.id);
     // Streaming text changes neither a file's path nor a call's outcome.
     const base = transcript && transcriptTail(transcript).base;
-    const { run, detailed } = this;
+    const { run } = this;
     const controls = this.controls.get(run.id);
-    return guard([base, view.listing, run, this.controls, detailed], () => {
+    return guard([base, view.listing, run, this.controls], () => {
       const owner =
         run.identity.kind === 'agent'
           ? run
@@ -154,28 +142,6 @@ export class ActivitySummary extends TexraSignalElement {
             html`${rows.slice(0, limit).map((row) => this.renderResource(row))}`,
         );
       return html`
-        <header>
-          <h2>Summary</h2>
-          ${
-            work || outputs.length || sources.length
-              ? renderIconActionButton({
-                  id: 'activity-details',
-                  icon: 'list-ul',
-                  label: detailed ? 'Hide details' : 'Show details',
-                  pressed: detailed,
-                  onClick: () => {
-                    this.detailed = !detailed;
-                  },
-                })
-              : nothing
-          }
-          ${renderIconActionButton({
-            id: 'activity-close',
-            icon: ACTION_ICON.dismiss,
-            label: 'Close activity',
-            onClick: this.close,
-          })}
-        </header>
         <div
           class="sections"
           @click=${this.openFile}
@@ -186,7 +152,6 @@ export class ActivitySummary extends TexraSignalElement {
             work
               ? html`<background-tasks-panel
                   side
-                  ?detailed=${detailed}
                   .activity=${{ owner, view: view.listing }}
                   .controls=${this.controls.get(owner.id)}
                   .selected=${run.id}
@@ -201,18 +166,19 @@ export class ActivitySummary extends TexraSignalElement {
     });
   }
 
-  private renderResource({ kind, name }: ActivityResource): TemplateResult {
+  private renderResource(resource: ActivityResource): TemplateResult {
+    const { kind, name } = resource;
+    const file = kind === 'file';
     const web = kind === 'search' || kind === 'page';
-    const label = web || this.detailed ? name : getBasename(name);
-    const { icon, type } = resourceLabel(kind, name);
+    const label = web ? name : getBasename(name);
+    // Two files of one name are told apart by the folder they are in.
+    const folder = file && getBasename(name.slice(0, -label.length - 1));
     const content = html`
-      ${iconGlyph(icon)}
-      <bdi class=${this.detailed ? 'resource-full' : 'resource-name'}
-        >${label || type}</bdi
-      >
-      ${label ? html`<span class="summary-meta">${type}</span>` : nothing}
+      ${iconGlyph(resourceIcon(resource))}
+      <bdi class="resource-name">${label || (web ? 'Web search' : 'File')}</bdi>
+      ${folder ? html`<bdi class="summary-meta resource-folder">${folder}</bdi>` : nothing}
     `;
-    return kind === 'file'
+    return file
       ? buildFileLinkSpan(name, content, { className: 'summary-row' })
       : html`<div class="summary-row" title=${name}>${content}</div>`;
   }

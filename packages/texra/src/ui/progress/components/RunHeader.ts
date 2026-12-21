@@ -47,7 +47,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
-import { windowAction } from '../windowAction';
+import { shellActions } from '../windowAction';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
 import type {
@@ -62,7 +62,7 @@ import type {
  * shell slots its own controls around it (the Sessions button at `start`,
  * New task at `end`), so a run never shows two rows of chrome: path and
  * title, status, time, an active run grant, Stop, and one menu holding the
- * run's actions, the shell's window items, and last, Delete task.
+ * run's actions, the shell's items, and last, Delete task.
  */
 @customElement('run-header')
 export class RunHeader extends TexraElement {
@@ -127,7 +127,10 @@ export class RunHeader extends TexraElement {
         font-size: var(--font-size-xs);
       }
 
-      .status-label,
+      .status-label {
+        flex: 0 1 auto;
+        ${truncateDeclarations}
+      }
       tool-timer {
         flex: 0 0 auto;
         white-space: nowrap;
@@ -147,12 +150,6 @@ export class RunHeader extends TexraElement {
         flex-shrink: 0;
         font-size: var(--font-size-xs);
         color: var(--tone-color);
-      }
-
-      .menu-status {
-        padding: var(--wa-space-2xs) var(--wa-space-s) var(--wa-space-3xs);
-        ${captionDeclarations}
-        white-space: nowrap;
       }
 
       /* The ancestors path, root first, capped at 40% of the row; laid out
@@ -349,7 +346,6 @@ export class RunHeader extends TexraElement {
           items: this.forks
             ? this.menuItems(run, this.forks.get(run.id) ?? [])
             : [],
-          header: html`<div class="menu-status">${status.word}</div>`,
         })}
       </div>
     `;
@@ -416,7 +412,7 @@ export class RunHeader extends TexraElement {
           void this.copyDiagnostics.copy(formatTaskDiagnostics(run)),
       });
     if (this.placement !== 'embedded')
-      items.push(windowAction(this.placement, this));
+      items.push(...shellActions(this.placement, this));
     if (actions.includes('delete'))
       items.push({
         icon: ACTION_ICON.delete,

@@ -72,7 +72,7 @@ import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
 import type { ConversationOrigin, SessionSurface } from './sessionSurfaces';
-import { windowAction } from './windowAction';
+import { shellActions } from './windowAction';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type {
   SessionListing,
@@ -122,11 +122,6 @@ export class ProgressApp extends LitElement {
   }
 
   @state() private activityOpen = false;
-
-  private closeActivity = (): void => {
-    this.activityOpen = false;
-    this.renderRoot.querySelector<HTMLElement>('#shell-activity')?.focus();
-  };
 
   // A restored drawer must wait for the editor width. A wide editor
   // already has the list alongside the conversation.
@@ -231,7 +226,6 @@ export class ProgressApp extends LitElement {
                     .snapshots=${this.snapshots}
                     .run=${run}
                     .controls=${surface.runs}
-                    .close=${this.closeActivity}
                   ></activity-summary>
                 </aside>`
               : nothing
@@ -292,19 +286,10 @@ export class ProgressApp extends LitElement {
       slot: 'end',
       onClick: this.selectNew,
     });
-    const settingsCommand = commandCatalogById['texra.showDashboard'];
-    const settings = renderIconActionButtonParts({
-      id: 'shell-settings',
-      icon: ACTION_ICON.settings,
-      label: settingsCommand.shortTitle ?? settingsCommand.title,
-      slot: 'end',
-      onClick: () =>
-        this.dispatchEvent(SessionUiEvents.host({ kind: 'openSettings' })),
-    });
-    // New task and Settings end the row unless the host's chrome has
-    // them. Docked wide, the dock's column + 1fr: the dock names the project.
+    // New task ends a task's row unless the host's chrome has it. Docked
+    // wide, the dock's column + 1fr: the dock names the project.
     const start = embedded ? [] : [sessions];
-    const end = embedded ? [] : [newTask, settings];
+    const end = embedded ? [] : [newTask];
     return html`
       <header class="shell-header">
         <div class="header-dock">
@@ -337,7 +322,6 @@ export class ProgressApp extends LitElement {
               : html`${start.map((b) => [b.button, b.tooltip])}
                   <span class="shell-title header-main-title">New task</span>
                   <span class="spacer"></span>
-                  ${end.map((b) => [b.button, b.tooltip])}
                   ${this.renderOverflow()}`
           }
           ${
@@ -362,12 +346,12 @@ export class ProgressApp extends LitElement {
     `;
   }
 
-  /** The New-task state's menu: the window items alone. */
+  /** The New-task state's menu: the shell's items alone. */
   private renderOverflow(): TemplateResult | typeof nothing {
     if (this.placement === 'embedded') return nothing;
     return renderActionMenu({
       trigger: { id: 'shell-more', icon: ACTION_ICON.more, label: 'More' },
-      items: [windowAction(this.placement, this)],
+      items: shellActions(this.placement, this),
     });
   }
 
@@ -478,7 +462,7 @@ export class ProgressApp extends LitElement {
           ${this.renderEditingHero(view, surface) ?? this.renderHero(host)}
           ${
             documentPass
-              ? html`<wa-details class="context" open>
+              ? html`<wa-details class="panel-collapsible" open>
                   <span slot="summary" class="context-summary"
                     >${waIcon('file')} Documents and attachments
                     <span class="context-files"

@@ -442,6 +442,7 @@ export const buttonStyles: CSSResult = css`
     background: var(--surface-active);
   }
 
+  .btn-ghost[aria-pressed='true']::part(base),
   .action-icon-button[aria-pressed='true']::part(base) {
     background: var(--surface-selected);
     color: var(--wa-color-text-normal);

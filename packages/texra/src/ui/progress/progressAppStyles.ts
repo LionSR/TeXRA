@@ -4,7 +4,10 @@ import { css } from 'lit';
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
 import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
-import { overlineDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  overlineDeclarations,
+  panelCollapsibleStyles,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
@@ -18,6 +21,7 @@ import { heroStyles } from './components/NewTaskHero';
  */
 export const progressAppStyles = css`
   ${noticeStyles}
+  ${panelCollapsibleStyles}
 
   .request-notice {
     ${readingColumnStyles}
@@ -225,10 +229,6 @@ export const progressAppStyles = css`
   }
 
   ${heroStyles}
-
-  .context::part(base) {
-    border-radius: var(--border-radius-medium);
-  }
 
   .context-summary {
     display: inline-flex;

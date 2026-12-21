@@ -737,11 +737,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             level: request.level,
           });
           return done;
-        case 'openKeyGuide':
-          yield* host.openExternal(
-            texraGuideUrl('installation', 'setting-up-api-keys'),
-          );
-          return done;
         case 'openInstallGuide':
           // Every dependency the banner lists installs from the one guide
           // page.

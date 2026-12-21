@@ -418,14 +418,12 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     'Review the derivation',
     'Verify the eigenvalues',
   ]);
-  await expect(
-    activity.getByRole('heading', { name: 'Summary' }),
-  ).toBeVisible();
-  await activity.getByRole('button', { name: 'Show details' }).click();
-  const summary = activity.locator('.dispatch-summary');
-  await expect(summary).not.toContainText('command');
-  await expect(summary).toContainText('1 completed');
-  await expect(activity).toContainText('The identity holds.');
+  await expect(activity).not.toContainText('command');
+  // A row's hint says what the narrow panel has no room for.
+  await expect(activity.locator('.task-row').first()).toHaveAttribute(
+    'title',
+    /The identity holds\./,
+  );
   await activity
     .getByRole('listitem', { name: /Review the derivation/ })
     .click();
@@ -623,7 +621,7 @@ test('Activity separates outputs from sources and opens the selected file', asyn
   await expect(page.locator('.shell-dock-tab[data-kind="pdf"]')).toContainText(
     'appendix.pdf',
   );
-  await activity.getByRole('button', { name: 'Close activity' }).click();
+  await page.locator('#shell-activity').click();
   await expect(activity).toBeHidden();
 });
 
