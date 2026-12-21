@@ -43,18 +43,6 @@ belonged to another sweep that evening.
     `packages/harness/src/utils/system/appNamespace.ts`), which leaves
     today's store unread beside the new one. It needs the owner's call on
     whether those stores may be left behind before 1.0 freezes the format.
-16. **A damaged `run.start` is read as a made-up one.** `bareStart`
-    (`packages/harness/src/controllers/session/rowReader.ts`) answers a
-    `run.start` that does not decode with a synthesized row (`identity:
-    { kind: 'agent', agent: 'unknown' }`, no parent, no grants) so its run
-    still lists, and the run is also marked damaged. The listing then shows
-    values no row holds. Proposed: the view lists a run the reader found
-    unopenable from the damage record alone
-    (`ExistenceReconciliation.unreadable`) and `bareStart` goes. That moves
-    the existence of an unreadable run into the view's update
-    (`packages/harness/src/shared/session/sessionViewUpdate.ts`), which
-    creates a run only from its `run.start`, so it needs a pass over the
-    view's run construction and the hosts' run cards first.
 17. **`Session.view.read`'s run argument has no production reader of the
     transcript it adds.** Its callers read listing facts or a status notice
     (`packages/harness/src/tools/ExecutionsTool.ts`); the request gate

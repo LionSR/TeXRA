@@ -9237,6 +9237,20 @@
         }
       ],
       "reopenWhen": "A third in-band wait takes the call's time limit."
+    },
+    {
+      "id": "STORE-unreadable-run-from-damage-record",
+      "candidate": "listing a run whose `run.start` does not decode from the reader's damage record (`ExistenceReconciliation.unreadable`) and deleting `bareStart`",
+      "why": "The view's update creates a run from its `run.start` alone (`sessionViewUpdate.ts`), live and cold, and every host's run card reads a run built that way. Listing an unreadable run from the damage record gives the view a second constructor for one damaged-row case, read by the update and by every card, where `bareStart` is one function in the reader that keeps the one rule. Its placeholder values (`agent: 'unknown'`, no parent, no grants) are never read as a record (`BARE_START`), and the run is marked damaged beside them.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/rowReader.ts",
+          "symbol": "bareStart",
+          "signature": "function bareStart( row: ReturnType<typeof readSqlRow>, ): (SessionRow & { [BARE_START]: true }) | null {…}"
+        }
+      ],
+      "reopenWhen": "The view gains a run constructor that does not need a `run.start` for another reason."
     }
   ]
 }
