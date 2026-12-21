@@ -77,16 +77,6 @@ export class BackgroundTasksPanel extends TexraElement {
         display: block;
       }
 
-      wa-details.dispatch::part(base) {
-        border-radius: var(--border-radius-large);
-      }
-      wa-details.dispatch::part(header) {
-        padding: var(--wa-space-xs) var(--wa-space-s);
-      }
-      wa-details.dispatch::part(content) {
-        padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
-      }
-
       .dispatch-summary {
         display: inline-flex;
         flex-wrap: wrap;
@@ -318,7 +308,7 @@ export class BackgroundTasksPanel extends TexraElement {
     const open = this.controls?.disclosures.get(DISPATCH_GROUP_KEY) !== false;
     return html`
       <wa-details
-        class="dispatch"
+        class="panel-collapsible"
         ?open=${open}
         @wa-show=${this.handleToggle}
         @wa-hide=${this.handleToggle}
