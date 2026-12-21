@@ -138,13 +138,6 @@ belonged to another sweep that evening.
     (`packages/desktop/src/main/desktopProjects.ts`). Dropping `key` from
     the wire is a webview message change and touches the renderer. Saved
     project names are retired, so the display's name is the folder's.
-44. **A launch request carries file lists it drops.** `host.request`'s
-    `launch` sends the whole `LaunchSurfaceSchema`
-    (`packages/texra/src/shared/session/hostRequest.ts`), and the launch
-    overwrites its input and context files with empty lists
-    (`packages/texra/src/controllers/session/surfaceLaunch.ts`): the form
-    shows them only while open on a proposal. Narrowing the request is a
-    wire change and needs the proposal path read first.
 45. **Two spellings of "open a folder and show it" on the desktop.** The
     welcome page's `projects.show`
     (`packages/desktop/src/main/desktopHostRequests.ts`) opens and then
