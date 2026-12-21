@@ -28,6 +28,7 @@ import {
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import { entryAgent } from '@texra/agent/entryAgent';
+import { Bot } from '@texra/tools/CoordinateTool';
 import { generatePastedImageName } from '@texra/shared/utils/pastedImageName';
 import { savePastedImageBuffer } from '@texra/utils/files/pastedImageUtils';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
@@ -552,7 +553,7 @@ const receive = Effect.fn('slack.receive')(function* (
         messageSource,
       });
     } else {
-      const agent = entryAgent(BOT_NAME);
+      const agent = Bot.launch(entryAgent(BOT_NAME));
       const config = yield* decodeLaunchConfig({
         ...agent,
         system: direct
