@@ -408,8 +408,16 @@ export const externalAgentRun = (
         },
         takesFollowUps: true,
       });
-      prompt = config.instruction;
-      logUserMessage(logger, config.displayInstruction ?? prompt);
+      // An agent CLI is sent no media: it reads the attached files by path.
+      prompt =
+        config.mediaFiles.length === 0
+          ? config.instruction
+          : [
+              config.instruction,
+              'Attached files, to read from disk:',
+              ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
+            ].join('\n');
+      logUserMessage(logger, config.displayInstruction ?? config.instruction);
     } else {
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,

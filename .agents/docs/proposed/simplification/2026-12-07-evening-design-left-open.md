@@ -475,9 +475,8 @@ belonged to another sweep that evening.
     from the shell's own state. Main stores the same record again beside
     the roots it is derived from
     (`packages/desktop/src/main/desktopProjects.ts`). Dropping `key` from
-    the wire is a webview message change and touches the renderer. Take it
-    together with the decision on where a saved project name lives, which
-    the layer audit left open.
+    the wire is a webview message change and touches the renderer. Saved
+    project names are retired, so the display's name is the folder's.
 44. **A launch request carries file lists it drops.** `host.request`'s
     `launch` sends the whole `LaunchSurfaceSchema`
     (`packages/texra/src/shared/session/hostRequest.ts`), and the launch

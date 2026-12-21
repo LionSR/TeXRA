@@ -20,6 +20,7 @@ import {
 } from 'effect';
 import {
   ModelError,
+  persistentDeadlineExpired,
   type TurnEvent,
   type TurnRequest,
   type TurnResult,
@@ -361,11 +362,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           deadline !== undefined &&
           (yield* Clock.currentTimeMillis) >= deadline
         )
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message: 'The 24-hour persistent reasoning deadline expired.',
-            retryable: false,
-          });
+          return yield* persistentDeadlineExpired();
         const mode = bound.model.background ? 'background' : 'foreground';
         yield* saveDebug(state.messages, 'messages', invocation, bound);
         // What the window leaves a foreground request (`outputBudget`); a

@@ -38,7 +38,6 @@ import {
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import { HostFailed, type Dialogs } from '@texra/hosts/uiHosts';
-import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
   previewLatex,
@@ -155,8 +154,6 @@ interface ToolEditPreview {
 export interface ToolEditApprovalHost {
   /** Open the host's diff view, or bring it back after the user closed it. */
   showDiff(preview: ToolEditPreview): PreviewCall<void>;
-  /** Open the proposed copy in the host's plain file viewer. */
-  openProposed(proposedPath: string): PreviewCall<void>;
   /** Proposed content including edits the user made in the host's view. */
   readProposedContent(proposedPath: string): PreviewCall<string>;
   /**
@@ -279,18 +276,6 @@ export class ToolEditApprovalController {
             );
           case 'previewProposed':
           case 'showLatexdiff':
-            if (
-              payload.action === 'previewProposed' &&
-              !isLatexFile(entry.preview.request.path)
-            ) {
-              return Effect.uninterruptible(
-                entry.preview.stage.pipe(
-                  Effect.flatMap(({ proposedPath }) =>
-                    this.options.host.openProposed(proposedPath),
-                  ),
-                ),
-              );
-            }
             return previewLatex(
               entry,
               payload.action,

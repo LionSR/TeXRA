@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 109
+Exports: 110
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -71,6 +71,7 @@ Exports: 109
 - `MODELS` — `const MODELS: (ModelRef)[]`
 - `nearestEffort` — `function nearestEffort: (accepted: readonly ReasoningEffort[], wanted: ReasoningEffort) => ReasoningEffort | undefined`
 - `OWN_KEY_ROUTE_FACTS` — `const OWN_KEY_ROUTE_FACTS: RouteFacts`
+- `persistentDeadlineExpired` — `const persistentDeadlineExpired: (usage?: undefined | TurnUsage) => ModelError`
 - `PLAN_ROUTES` — `const PLAN_ROUTES: Readonly<{ 'chatgpt-subscription': Readonly<{ credential: "session"; provider: "openai"; }>; 'glm-coding-plan-subscription': Readonly<{ credential: "key"; provider: "glm"; }>; 'kimi-code-subscription': Readonly<{ credential: "key"; provider: "kimiCode"; }>; 'xai-subscription': Readonly<{ credential: "session"; provider: "xai"; }>; }>`
 - `PlanRoute` — `type PlanRoute = keyof typeof PLAN_ROUTES; ≡ "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription"`
 - `PlanRouteSchema` — `const PlanRouteSchema: Literals<(PlanRoute)[]>`

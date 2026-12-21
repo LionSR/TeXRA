@@ -24,6 +24,7 @@ import {
   earliestNoteDue,
   heldRuns,
   isChildRun,
+  isLive,
   toErrorMessage,
   runViewOf,
   runEndErrorMessage,
@@ -53,7 +54,6 @@ import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { BotReview } from '@texra/shared/session/botReview';
 import { projectName } from '@texra/shared/session/hostSnapshot';
-import { runSection } from '@ui/copy/runStatus';
 import {
   Bot,
   type CoordinateRequestSchema,
@@ -61,10 +61,6 @@ import {
   type TaskInput,
 } from '@texra/tools/CoordinateTool';
 
-const activeRun = (run: RunView) => {
-  const section = runSection(run);
-  return section === 'running' || section === 'waiting';
-};
 const recentFirst = (a: RunView, b: RunView) =>
   b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt;
 // Pages share an order only while they read the same immutable run map.
@@ -75,13 +71,13 @@ const projectTasks = Function.memoize((listing: SessionListing) => {
   // Only a locally held subtask can be active. A project with many finished
   // subtasks need only visit its top-level tasks and current holders.
   const children = [...heldRuns(listing)].filter(
-    (run) => isChildRun(run) && activeRun(run),
+    (run) => isChildRun(run) && isLive(run),
   );
   const all =
     listing.order.length + children.length === HashMap.size(listing.runs)
       ? recentRuns(listing.runs)
       : topRuns(listing).concat(children).sort(recentFirst);
-  return { all, recent: all.filter((run, i) => i < 20 || activeRun(run)) };
+  return { all, recent: all.filter((run, i) => i < 20 || isLive(run)) };
 });
 const summary = (run: RunView) => ({
   task: run.id,

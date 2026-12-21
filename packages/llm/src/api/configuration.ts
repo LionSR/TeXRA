@@ -6,7 +6,7 @@
  * caller never spells a wire field.
  */
 import { Result, Schema } from 'effect';
-import { ModelProvider, ReasoningEffort, type ModelConfig } from 'llm-zoo';
+import { ReasoningEffort, type ModelConfig } from 'llm-zoo';
 
 import { invalidRequest, ModelError, PLAN_ROUTES } from '../errors.js';
 import { routeConfig } from '../models/modelRoute.js';
@@ -182,14 +182,9 @@ export function configurationFor(spec: BindSpec): Result.Result<
     background: false,
     ...spec.options,
   };
-  // A request that does not think is sampled at the caller's temperature,
-  // except on an OpenAI reasoning model, which refuses a temperature even at
-  // effort `none`.
-  const sampled =
-    !options.reasoning.thinking &&
-    !(
-      config.provider === ModelProvider.OPENAI && config.reasoning !== undefined
-    );
+  // A request that does not think is sampled at the caller's temperature;
+  // a route that refuses one says so in its own configuration.
+  const sampled = !options.reasoning.thinking;
   // A session's scope is named by its plan, a key's by its kind: the name a
   // stored turn's deployment carries, so a continuation still matches it.
   const [credentialProvider, credentialName] =

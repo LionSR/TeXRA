@@ -8,7 +8,7 @@ import {
   TurnProtocolSchema,
   TurnUsageSchema,
 } from './protocol.js';
-import type { ModelOrigin } from './protocol.js';
+import type { ModelOrigin, TurnUsage } from './protocol.js';
 import type { ApiKeyProviderId } from './providers/providerPlugins.js';
 
 // Local imports - canonical messages
@@ -193,6 +193,16 @@ export class ModelError extends Schema.TaggedError<ModelError>()('ModelError', {
  *  settings or its credential cannot make a turn on the bound route. */
 export const invalidRequest = (message: string, cause?: unknown): ModelError =>
   new ModelError({ kind: 'invalid-request', message, cause });
+
+/** A persistent turn past its 24-hour deadline, whoever keeps it (the
+ *  provider, which bills what it `usage` ran, or the agent): the turn
+ *  cannot be sent again. */
+export const persistentDeadlineExpired = (usage?: TurnUsage): ModelError =>
+  new ModelError({
+    kind: 'invalid-request',
+    message: 'The 24-hour persistent reasoning deadline expired.',
+    usage,
+  });
 
 /**
  * A `ModelError` completed with what an outer scope knows. A field the error
