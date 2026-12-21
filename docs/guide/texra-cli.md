@@ -1,16 +1,18 @@
 # Terminal
 
-`texra` runs TeXRA in a terminal: as an interactive chat, or as a single command you can use in scripts and over SSH.
-
-## Install
-
-You need Node.js 22.22.2 or later in the 22 series, or 24.15 or later.
+Everything TeXRA does, in your terminal, your scripts and over SSH.
 
 ```bash
 npm install -g @texra-ai/cli@preview
+cd ~/papers/spectral-gaps
+texra
 ```
 
-Or, with Homebrew on macOS or Linux:
+Then ask for what you want, and name files as you would to a colleague.
+
+## Install
+
+You need Node.js 22.22.2 or later in the 22 series, or 24.15 or later. On macOS or Linux you can use Homebrew instead:
 
 ```bash
 brew install texra-ai/tap/texra
@@ -18,7 +20,7 @@ brew install texra-ai/tap/texra
 
 Run `texra doctor` to check your setup, or `texra setup` for guided setup in a chat. `texra chat` checks for updates once a day. Set `TEXRA_NO_UPDATE_CHECK=1` to turn this off.
 
-## Authentication
+## Connect a model {#authentication}
 
 There is no TeXRA account. Connect a model in one of these ways:
 
@@ -30,14 +32,7 @@ There is no TeXRA account. Connect a model in one of these ways:
 
 ## Chat
 
-Go to your project and start:
-
-```bash
-cd ~/papers/spectral-gaps
-texra
-```
-
-This is the same as `texra chat`. Ask for what you want and refer to files by name. Useful options:
+`texra` is short for `texra chat`. Useful options:
 
 ```bash
 texra chat --model <model>          # choose the model for this task
@@ -48,41 +43,9 @@ texra --cwd ~/papers/other-project  # use another folder
 
 By default TeXRA edits files and runs commands without asking. With `ask`, press `y` to approve a request, `a` to approve that kind for the rest of the task, or `Esc` to reject it.
 
-### Slash commands
+Type `/help` for every command, or see the [reference](#slash-commands) below.
 
-| Command               | What it does                                        |
-| --------------------- | --------------------------------------------------- |
-| `/help`               | Show commands and keys                              |
-| `/clear`              | Start a new task                                    |
-| `/model`, `/effort`   | Choose the model or its reasoning effort            |
-| `/models`             | Choose which models appear in the list              |
-| `/key`, `/login`      | Add an API key or sign in to a subscription         |
-| `/approval`           | Change the approval policy                          |
-| `/status`             | Show the current task's state                       |
-| `/plan`               | Show the current plan                               |
-| `/resume`             | Open an earlier task                                |
-| `/tasks`              | Watch and answer background tasks from all projects |
-| `/compact`            | Shorten the conversation to free context            |
-| `/fork`               | Continue in a new task with the same history        |
-| `/rename <title>`     | Rename the task                                     |
-| `/plugins`, `/skills` | Manage [plugins and skills](./customizing.md)       |
-| `/config`             | Open settings                                       |
-| `/exit`               | Leave the chat                                      |
-
-### Keys
-
-| Key         | What it does                                                 |
-| ----------- | ------------------------------------------------------------ |
-| `Enter`     | Send. During a response, the agent reads it at its next step |
-| `Shift-Tab` | Send a message to be read when the current response ends     |
-| `Ctrl-J`    | New line                                                     |
-| `↑`, `↓`    | Earlier messages. `Ctrl-R` searches them                     |
-| `Ctrl-T`    | Read the full transcript                                     |
-| `Tab`       | List the task's agents                                       |
-| `Esc`       | Close a panel, or go back to the parent agent                |
-| `Ctrl-C`    | Stop the response, or exit when nothing is running           |
-
-## Running one instruction
+## Run one instruction {#running-one-instruction}
 
 `texra run` does one piece of work, prints the reply and exits:
 
@@ -176,3 +139,39 @@ texra run --output-format json --instruction "Summarize main.tex" | jq -r .outpu
 | `124`        | The operation was cancelled                  |
 | `130`        | Interrupted or stopped                       |
 | `129`, `143` | The terminal closed, or TeXRA was terminated |
+
+## Chat reference
+
+### Slash commands
+
+| Command               | What it does                                        |
+| --------------------- | --------------------------------------------------- |
+| `/help`               | Show commands and keys                              |
+| `/clear`              | Start a new task                                    |
+| `/model`, `/effort`   | Choose the model or its reasoning effort            |
+| `/models`             | Choose which models appear in the list              |
+| `/key`, `/login`      | Add an API key or sign in to a subscription         |
+| `/approval`           | Change the approval policy                          |
+| `/status`             | Show the current task's state                       |
+| `/plan`               | Show the current plan                               |
+| `/resume`             | Open an earlier task                                |
+| `/tasks`              | Watch and answer background tasks from all projects |
+| `/compact`            | Shorten the conversation to free context            |
+| `/fork`               | Continue in a new task with the same history        |
+| `/rename <title>`     | Rename the task                                     |
+| `/plugins`, `/skills` | Manage [plugins and skills](./customizing.md)       |
+| `/config`             | Open settings                                       |
+| `/exit`               | Leave the chat                                      |
+
+### Keys
+
+| Key         | What it does                                                 |
+| ----------- | ------------------------------------------------------------ |
+| `Enter`     | Send. During a response, the agent reads it at its next step |
+| `Shift-Tab` | Send a message to be read when the current response ends     |
+| `Ctrl-J`    | New line                                                     |
+| `↑`, `↓`    | Earlier messages. `Ctrl-R` searches them                     |
+| `Ctrl-T`    | Read the full transcript                                     |
+| `Tab`       | List the task's agents                                       |
+| `Esc`       | Close a panel, or go back to the parent agent                |
+| `Ctrl-C`    | Stop the response, or exit when nothing is running           |

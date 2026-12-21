@@ -1,10 +1,26 @@
 # Settings
 
-The desktop app, the VS Code extension and the terminal share one set of settings.
+Change a setting once and all three apps follow it.
 
 - **Desktop app:** open **Settings…** from the app menu on macOS, or from **File** on Linux.
 - **VS Code:** run **TeXRA: Open Settings** from the Command Palette. TeXRA adds nothing to VS Code's own Settings editor.
 - **Terminal:** run `texra config`, or type `/config` in a chat. `texra config show` prints the current values.
+
+Most people need only one: whether agents ask before they act.
+
+<AppShot name="approve" :beats="1" :height="470" alt="A task waiting for approval to run latexmk, with Approve, Reject and Add a note." />
+
+## Approval
+
+By default, the assistant runs shell commands and edits files without asking (**Auto-approve**). Choose **Ask** to review each command and edit first.
+
+- **For a project:** open **Settings → General → Approval**, or use `/config`. The choice is saved for you, outside the project folder.
+- **For every project:** add `"texra.approvalPolicy": "ask"` to your user file. A choice made for one project wins.
+- **For one terminal chat:** start it with `texra chat --approval-policy ask`, or type `/approval ask`.
+
+When you allow all further requests from an approval card, that lasts for that task only. Trusting a plugin's native code always needs your answer.
+
+`texra run` never asks: it approves every command and edit, whatever your policy. Run it only where that is acceptable.
 
 ## Settings files
 
@@ -49,18 +65,6 @@ Because a project file can arrive with a cloned repository, it cannot set your a
 | Usage logging                    | `texra.telemetry.enabled`                | `true`                  | User; a project can only turn it off |
 
 Write `texra.model` as `provider/id`; see [Models](./models.md). API keys never go in these files; see [Connect a model](./installation.md#setting-up-api-keys). For rules the assistant should follow, use [`AGENTS.md`](./customizing.md).
-
-## Approval
-
-By default, the assistant runs shell commands and edits files without asking (**Auto-approve**). Choose **Ask** to review each command and edit first.
-
-- **For a project:** open **Settings → General → Approval**, or use `/config`. The choice is saved for you, outside the project folder.
-- **For every project:** add `"texra.approvalPolicy": "ask"` to your user file. A choice made for one project wins.
-- **For one terminal chat:** start it with `texra chat --approval-policy ask`, or type `/approval ask`.
-
-When you allow all further requests from an approval card, that lasts for that task only. Trusting a plugin's native code always needs your answer.
-
-`texra run` never asks: it approves every command and edit, whatever your policy. Run it only where that is acceptable.
 
 ## Usage logging
 

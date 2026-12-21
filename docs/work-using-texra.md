@@ -1,6 +1,12 @@
-# Work produced with TeXRA
+# Made with TeXRA
 
-A non-exhaustive list of public projects and papers that used TeXRA. To add yours, open an issue or a pull request on the [TeXRA repository](https://github.com/LionSR/TeXRA). For open problems and other AI-assisted research, see [Delphi.science](https://delphi.science).
+Papers, proofs and code that researchers made with TeXRA. Yours can be next: find an open problem on [Delphi.science](https://delphi.science).
+
+<div class="works">
+<a href="https://arxiv.org/abs/2607.07857"><img src="/work/tnlean.webp" alt="First page of the paper on formalizing tensor network theory" /><b>Tensor networks, in Lean</b>A 227,000-line Lean library.</a>
+<a href="https://arxiv.org/abs/2510.20728"><img src="/work/codes.webp" alt="First page of the paper on quantum codes" /><b>New quantum codes</b>14,116 codes, certified in Lean.</a>
+<a href="https://arxiv.org/abs/2506.06214"><img src="/work/physics.webp" alt="First page of the paper on language agents in physics" /><b>Agents for physics</b>The position paper behind TeXRA.</a>
+</div>
 
 ## Projects
 
@@ -29,3 +35,7 @@ A non-exhaustive list of public projects and papers that used TeXRA. To add your
 - [**Quantum computer architecture with ions in tweezer arrays**](https://arxiv.org/abs/2606.27249),
   Benjamin F. Schiffer, Christopher Monroe, Peter Zoller, and J. Ignacio Cirac
   (2026).
+
+## Add yours
+
+Open a pull request on the [TeXRA repository](https://github.com/LionSR/TeXRA), or write to [contact@texra.ai](mailto:contact@texra.ai).

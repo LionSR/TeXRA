@@ -13,11 +13,6 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
 <LandingHero />
 
-<section class="lead">
-  <h2>The hardest problems need a society.</h2>
-  <p>OpenAI reports <a href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html">10,000 agents on Navier–Stokes</a>. Build your own, from every model.</p>
-</section>
-
 <div class="cards">
 
 <FeatureCard title="It writes its own team." text="Recursive collective intelligence: an agent starts agents, and each of them can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
@@ -33,6 +28,24 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 <AppShot name="tidy" :beats="5" alt="The app after tidying a paper: from 61 pages to 23 and from 48 lemmas to 19, with every result rechecked in Lean." />
 </FeatureCard>
 
+<FeatureCard flip title="Build your own." text="TeXRA runs on Worldline, a TypeScript library for agents that start other agents." link="/worldline" more="See the SDK" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
+<div class="sheet">
+
+```ts
+const program = Effect.gen(function* () {
+  const run = yield* session.start({
+    system: 'You are a mathematician. Check your work.',
+    tools: ['script'],
+    instruction: 'Is n² + n + 41 always prime?',
+    model: 'anthropic/claude-sonnet-5-5',
+  });
+  return yield* run.result;
+});
+```
+
+</div>
+</FeatureCard>
+
 </div>
 
 <section class="lead made">
@@ -45,72 +58,3 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 </FloatingWork>
 
 </section>
-
-<style>
-.VPHome section {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 3.5rem 1.5rem 0;
-}
-.VPHome section h2 {
-  margin: 0 0 0.75rem;
-  padding: 0;
-  border: 0;
-  font-size: 1.5rem;
-  font-weight: 550;
-  line-height: 1.3;
-}
-.VPHome section p {
-  max-width: 44rem;
-  margin: 0;
-  line-height: 1.65;
-  color: var(--vp-c-text-2);
-}
-.VPHome .lead {
-  padding-top: 6rem;
-  text-align: center;
-}
-.VPHome .lead h2 {
-  font-size: clamp(1.8rem, 4vw, 2.6rem);
-  letter-spacing: -0.02em;
-}
-.VPHome .lead p {
-  margin: 0 auto;
-  font-size: 1.1rem;
-}
-.VPHome .cards {
-  display: grid;
-  gap: 2rem;
-  max-width: 1128px;
-  margin: 0 auto;
-  padding: 3rem 1.5rem 1.5rem;
-}
-.VPHome .cards section {
-  max-width: none;
-  margin: 0;
-  padding: 14px;
-}
-.VPHome .cards section p {
-  max-width: none;
-}
-.VPHome .made {
-  width: 100vw;
-  max-width: none;
-  margin-left: calc(50% - 50vw);
-  padding-bottom: 5rem;
-  overflow: hidden;
-}
-.VPHome .start {
-  display: inline-block;
-  padding: 0.7rem 1.5rem;
-  font-weight: 600;
-  color: var(--vp-c-bg);
-  text-decoration: none;
-  background: var(--vp-c-text-1);
-  border-radius: 999px;
-}
-.VPHome .lead p + p {
-  margin-top: 1rem;
-  font-size: 0.95rem;
-}
-</style>

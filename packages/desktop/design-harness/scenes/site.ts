@@ -10,6 +10,7 @@ import {
 } from '@desktop/renderer/desktopShell.js';
 import {
   MESSAGE_TYPES,
+  type PendingRequest,
   type RunId,
   RunIdSchema,
   type SessionView,
@@ -179,11 +180,23 @@ class Story {
       }
     return this;
   }
+  private readonly requests: PendingRequest[] = [];
+  /** A command that waits for an answer. */
+  approve(n: number, command: string): this {
+    if (this.told)
+      this.requests.push({
+        runId: id(n),
+        requestId: `req-${n}`,
+        payload: { kind: 'bash', data: { command } },
+        answeredBy: 'bash',
+      });
+    return this;
+  }
   view(): SessionView {
     return viewOf([
       subscribe(id(1)),
       ...this.log.events.map(tail),
-      local([...this.here]),
+      local([...this.here], this.requests),
     ]);
   }
 }
@@ -380,7 +393,10 @@ function script(): TemplateResult {
         'const review = await self(',
         "  'Find every gap:\\n' +",
         "    proofs.map((p) => p.response).join('\\n'),",
-        "  { model: 'anthropic/claude-opus-5-6' },",
+        '  {',
+        '    fork: false,',
+        "    model: 'anthropic/claude-opus-5-6',",
+        '  },',
         ');',
         'return review.response;',
       ].join('\n'),
@@ -445,6 +461,95 @@ function tidy(): TemplateResult {
     )
     .end(1);
   return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], { ...CARD, activity: false });
+}
+
+/** A command waiting for an answer under the Ask policy. */
+function approve(): TemplateResult {
+  const story = new Story()
+    .next(2)
+    .start(1, 'Check Appendix B', OPUS)
+    .ask(1, 'Check the signs in Appendix B, then compile.')
+    .next(1)
+    .say(
+      1,
+      'Equation (B.7) has the wrong sign: the boundary term changes sign when you integrate by parts. I corrected it and the two equations that use it. Next, I will compile the paper.',
+    )
+    .approve(1, 'latexmk -pdf main.tex');
+  return appFrame(story, 1, [OPUS, 'Opus 5.6'], {
+    ...CARD,
+    height: 470,
+    activity: false,
+  });
+}
+
+/** The quick start's question. */
+function first(): TemplateResult {
+  const story = new Story()
+    .next(4)
+    .start(1, 'Always prime?', GPT)
+    .ask(
+      1,
+      'Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other’s work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.',
+    )
+    .next(3)
+    .start(2, 'Prove it', GPT, { parent: 1 })
+    .start(3, 'Refute it', GPT, { parent: 1 })
+    .start(4, 'Compute it', GPT, { parent: 1 })
+    .next(2)
+    .end(3, 4)
+    .next(1)
+    .end(2)
+    .say(
+      1,
+      [
+        '**No.** It first fails at n = 40, where it is 1681 = 41 × 41.',
+        '',
+        '- **Prove it:** found no proof.',
+        '- **Refute it:** n² + n + 41 = n(n + 1) + 41, so at n = 40 it is 40 × 41 + 41 = 41².',
+        '- **Compute it:** prime for every n from 0 to 39, and not at 40.',
+      ].join('\n'),
+    )
+    .end(1);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], { ...CARD, height: 470 });
+}
+
+/** A proof that Lean accepts. */
+function lean(): TemplateResult {
+  const story = new Story()
+    .next(6)
+    .start(1, 'Prove oddSum_eq_sq', GPT)
+    .ask(
+      1,
+      'Prove oddSum_eq_sq in Proofs/Basic.lean: the first n odd numbers add up to n².',
+    )
+    .next(2)
+    .tool(
+      1,
+      'lean_diagnostics',
+      { path: 'Proofs/Basic.lean' },
+      'No errors or warnings.',
+    )
+    .next(1)
+    .say(
+      1,
+      [
+        'Proved, by induction on `n`. Lean accepts the file, with no `sorry`.',
+        '',
+        '```lean',
+        'theorem oddSum_eq_sq (n : ℕ) :',
+        '    ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by',
+        '  induction n with',
+        '  | zero => simp',
+        '  | succ n ih => rw [Finset.sum_range_succ, ih]; ring',
+        '```',
+      ].join('\n'),
+    )
+    .end(1);
+  return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], {
+    ...CARD,
+    height: 460,
+    activity: false,
+  });
 }
 
 /** The welcome page as models are connected and coding agents turned on. */
@@ -517,4 +622,7 @@ export const siteScenes: Record<string, () => TemplateResult> = {
   'site-script': script,
   'site-tidy': tidy,
   'site-agents': agents,
+  'site-approve': approve,
+  'site-lean': lean,
+  'site-first': first,
 };

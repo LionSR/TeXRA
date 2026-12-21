@@ -3,6 +3,8 @@
 // owner's trademark, shown only to name that owner.
 import { MAKER_MARKS } from '../../../packages/texra/src/ui/wa/makerMarks';
 
+defineProps({ /** One centered line instead of two columns. */ row: Boolean });
+
 const MAKERS = {
   GPT: 'openai',
   Claude: 'claude',
@@ -18,7 +20,7 @@ const MAKERS = {
 </script>
 
 <template>
-  <ul class="makers">
+  <ul class="makers" :class="{ row }">
     <li v-for="(mark, name) in MAKERS" :key="name">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path fill-rule="evenodd" :d="MAKER_MARKS[`brand-${mark}`]" />
@@ -36,6 +38,15 @@ const MAKERS = {
   padding: 0;
   margin: 0 0 1.25rem;
   list-style: none;
+}
+.makers.row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  justify-content: center;
+  max-width: 1080px;
+  margin: 3rem auto 0;
 }
 .makers li {
   display: flex;

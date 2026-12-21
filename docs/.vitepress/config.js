@@ -10,18 +10,18 @@ const base = '/';
 // root-level work page, which would otherwise render with no sidebar.
 const apiSidebar = [
   {
-    text: 'Guide',
+    text: 'Worldline',
     items: [
-      { text: 'Worldline', link: '/worldline' },
-      { text: 'Architecture', link: '/api/' },
-      { text: 'Durable Protocol', link: '/api/durable-protocol' },
-      { text: 'Views & Transcripts', link: '/api/views-and-transcripts' },
-      { text: 'Plugins & Codemode', link: '/api/plugins-and-codemode' },
-      { text: 'Model Layer (@texra-ai/llm)', link: '/api/model-layer' },
+      { text: 'Overview', link: '/worldline' },
+      { text: 'Get started', link: '/api/' },
+      { text: 'Saved runs and approvals', link: '/api/durable-protocol' },
+      { text: 'Live views', link: '/api/views-and-transcripts' },
+      { text: 'Tools and scripts', link: '/api/plugins-and-codemode' },
+      { text: 'Models', link: '/api/model-layer' },
     ],
   },
   {
-    text: '@texra-ai/worldline Reference',
+    text: '@texra-ai/worldline reference',
     items: [
       { text: 'worldline', link: '/api/harness/' },
       { text: 'worldline/schemas', link: '/api/harness/schemas' },
@@ -33,7 +33,7 @@ const apiSidebar = [
     ],
   },
   {
-    text: '@texra-ai/llm Reference',
+    text: '@texra-ai/llm reference',
     items: [
       { text: 'llm', link: '/api/llm/' },
       { text: 'llm/node', link: '/api/llm/node' },
@@ -129,7 +129,6 @@ const baseConfig = {
     sidebar: {
       '/guide/': guideSidebar,
       '/work-using-texra': guideSidebar,
-      '/worldline': apiSidebar,
       '/api/': apiSidebar,
     },
     socialLinks: [{ icon: 'github', link: 'https://github.com/LionSR/TeXRA' }],

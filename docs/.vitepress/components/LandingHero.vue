@@ -55,8 +55,12 @@ import AppShot from './AppShot.vue';
       alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents that started agents of their own. One group proved the easy case, one found the main argument wrong, and a new group starts on a new idea."
     />
     <p>
-      An illustration: ten thousand agents on an unsolved problem in physics,
-      the Yang–Mills mass gap. Below it, the app on an example task.
+      OpenAI reports
+      <a
+        href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html"
+        >10,000 agents on Navier–Stokes</a
+      >. Above, an illustration of that many on the Yang–Mills mass gap, and the
+      app on an example task.
     </p>
   </div>
 </template>

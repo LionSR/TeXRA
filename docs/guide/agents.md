@@ -1,39 +1,36 @@
 # Agents
 
-You talk to one assistant. Describe the task and name the files. The assistant
-does the work itself, or splits it among helper agents and programs and checks
-what they return. You do not have to pick a mode.
+Describe the problem to one assistant. It starts other agents, on different models, and checks what they return.
 
-## Helper agents
+```text
+Check every derivation in the appendices. Use one agent per appendix, and a second agent to recheck anything the first one flags.
+```
 
-Helpers suit work that divides into independent parts, such as checking each
-section of a paper or testing a conjecture in several ways. The assistant
-usually decides this, and you can ask for it:
+<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
 
-> Check every derivation in the appendices. Use one helper per appendix, and a
-> second helper to recheck anything the first one flags.
+You do not have to ask for agents: the assistant starts them when the work divides into parts. Each one gets its own instructions and tools, and does not see your conversation. Select it under your task to read its work.
 
-Each helper gets its own instructions and only the tools the assistant gives
-it. It does not see your conversation. It appears under your task with its own
-transcript, and its result goes back to the assistant.
+## Large teams
 
-Under **Auto-approve**, the default, helpers work without asking. Under
-**Ask**, a helper starts without asking, and its shell commands and file edits
-ask you. The policy is in **Settings → General → Approval**, or `/approval` in
-the terminal.
+For a hard problem or a whole direction, ask for groups. The assistant starts a lead for
+each group, and each lead starts its own members:
 
-For work that should be a conversation of its own, ask for a new task. It joins
-your task list, keeps running if you stop the first one, and its answer stays
-there for you.
+```text
+Work on this conjecture with six groups: literature, two different proof strategies, numerics, Lean, and one that tries to refute everything. Give each a lead that starts as many agents as it needs. Keep what is established in one shared file, and have the refuting group check a result before it goes in.
+```
 
-To keep the assistant from starting helpers, programs and tasks, turn off
-**Multi-Agent Workflow** under **Settings → Plugins**, or in `/plugins`.
+- **They can talk.** Any agent can send a message to another one in the project. It is
+  read after the current turn. Agents with the file tools can also share files.
+- **They can use different models**, so each group gets the one that suits its work.
+- **Set a spending cap first.** A large team can use a lot of tokens in a short time. See
+  [Spending limits](#spending-limits).
 
 ## Scripts
 
-When the steps are known in advance, the assistant writes a short JavaScript
-script that runs helpers in parallel and combines their results. You can ask
-for one, and read its source in the transcript. For example:
+For many agents at once, the assistant writes a short JavaScript program that
+starts them and combines their results. Only the answer returns to the
+conversation, which saves tokens. You can ask for one, and read it in the
+transcript:
 
 ```js
 const files = ['sections/bulk.tex', 'sections/boundary.tex'];
@@ -63,26 +60,10 @@ A script can run in the background while the assistant continues. If a script
 stops partway, ask the assistant to run it again. Helpers that finished are
 reused when their prompt, options and files have not changed.
 
-## Large teams
-
-For a hard problem or a whole direction, ask for groups. The assistant starts a lead for
-each group, and each lead starts its own members:
-
-> Work on this conjecture with six groups: literature, two different proof strategies,
-> numerics, Lean, and one that tries to refute everything. Give each a lead that starts
-> as many agents as it needs. Keep what is established in one shared file, and have the
-> refuting group check a result before it goes in.
-
-- **They can talk.** Any agent can send a message to another one in the project. It is
-  read after the current turn. Agents with the file tools can also share files.
-- **They can use different models**, so each group gets the one that suits its work.
-- **Set a spending cap first.** A large team can use a lot of tokens in a short time. See
-  [Spending limits](#spending-limits).
-
 ## Goals
 
-A goal keeps the assistant working in rounds until a condition you can check is
-met.
+Set a goal and let it run. The assistant works in rounds until a condition you
+can check is met, and a fresh agent checks the claim.
 
 1. Set the approval policy to **Ask**. Under **Auto-approve**, a plan is
    accepted without showing you the card that starts a goal.
@@ -135,6 +116,12 @@ In `\criticize`, severity runs from 0 (checked and correct) and 1 (cosmetic) to
 For the Lean programs, see [Lean](./lean.md). To write your own, see
 [Customizing](./customizing.md#your-own-programs).
 
+## Control what agents do
+
+- **Ask first:** under **Auto-approve**, the default, agents work without asking. Under **Ask**, their commands and file edits wait for you. Change it in **Settings → General → Approval**, or with `/approval` in the terminal.
+- **Separate conversation:** ask for a new task. It joins your task list and keeps running if you stop the first one.
+- **No helpers:** turn off **Multi-Agent Workflow** under **Settings → Plugins**, or in `/plugins`.
+
 ## Spending limits
 
 - **Helpers and programs:** ask for a cap in your message, such as "spend at
@@ -155,7 +142,9 @@ For the Lean programs, see [Lean](./lean.md). To write your own, see
 The assistant can schedule its own next turn, for example to look at a cluster
 job in two hours:
 
-> Check the job again at 18:00. If it has finished, plot the results.
+```text
+Check the job again at 18:00. If it has finished, plot the results.
+```
 
 The note waits with your queued messages, where you can cancel it. The
 conversation has to stay open in a running TeXRA. If it is closed when the time

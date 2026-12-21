@@ -1,8 +1,8 @@
 # GitHub code review
 
-The [TeXRA GitHub Action](https://github.com/texra-ai/texra-action) reviews pull requests in your repository. It runs on GitHub's runners with your own provider API key, and posts a review with comments on the changed lines.
+Get every pull request reviewed, with comments on the lines that need work. The [TeXRA GitHub Action](https://github.com/texra-ai/texra-action) runs on GitHub with your own API key.
 
-## Set it up
+## Set it up in three steps {#set-it-up}
 
 1. Install the [TeXRA GitHub App](https://github.com/apps/texra-ai) on the repository. Reviews are posted as `texra-ai[bot]`.
 2. Add a provider API key as a repository secret under **Settings → Secrets and variables → Actions**, or with `gh secret set DEEPSEEK_API_KEY`.

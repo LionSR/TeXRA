@@ -1,4 +1,6 @@
-# Views, Transcripts & Renderers
+# Live views
+
+Show what every agent is doing, live, in a browser, an editor or a terminal. Your UI reads one snapshot and never talks to a model.
 
 [`@texra-ai/worldline/schemas`](./harness/schemas) and [`@texra-ai/worldline/transcript`](./harness/transcript) are browser-safe subpaths (zero Node.js built-ins or vendor SDK imports) that project committed session rows and live stream chunks into read-only [`SessionView`](./harness/schemas#sessionview) snapshots and [`TranscriptRow`](./harness/transcript#transcriptrow) items for the CLI TUI, VS Code webviews, desktop renderer, and static trace viewer.
 

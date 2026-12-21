@@ -1,7 +1,17 @@
 # Customizing
 
-Start with `AGENTS.md`, which covers most needs. Add the rest when you find
-yourself repeating instructions.
+Say something once, and every agent follows it. Put this in a file called
+`AGENTS.md` at the top of your project:
+
+```markdown
+- Metric signature is (-,+,+,+), and we set ħ = c = 1.
+- Use the macros in macros.tex. Do not define new ones.
+- Build with `latexmk -pdf main.tex`.
+- Never edit files in data/.
+```
+
+That covers most needs. Add the rest when you find yourself repeating
+instructions.
 
 | You want                                       | Use                                     |
 | :--------------------------------------------- | :-------------------------------------- |
@@ -14,17 +24,7 @@ yourself repeating instructions.
 
 ## AGENTS.md {#agents-md}
 
-Put an `AGENTS.md` file in the top folder of your project. Every conversation
-and helper agent gets it in full:
-
-```markdown
-- Metric signature is (-,+,+,+), and we set ħ = c = 1.
-- Use the macros in macros.tex. Do not define new ones.
-- Build with `latexmk -pdf main.tex`.
-- Never edit files in data/.
-```
-
-For rules that apply to all your projects, use `~/.texra/AGENTS.md`. TeXRA
+Every conversation and helper agent gets the file in full. For rules that apply to all your projects, use `~/.texra/AGENTS.md`. TeXRA
 reads both, and the project's file wins where they disagree.
 
 ## Memory

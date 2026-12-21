@@ -1,19 +1,8 @@
-# Plugins, Tools & Codemode
+# Tools, plugins and scripts
+
+Give agents your own tools, and let them write scripts that start other agents. The built-in tools are plugins too, so you can replace any of them.
 
 File operations, shell execution, web search, run history, goal loops, multi-agent delegation, and QuickJS orchestration are implemented as plugins in [`@texra-ai/worldline/builtins`](./harness/builtins); custom plugins are built with [`@texra-ai/worldline/plugins`](./harness/plugins).
-
-## Built-in plugins (`harnessBuiltins`)
-
-Pass [`harnessBuiltins`](./harness/builtins#harnessbuiltins) (or a subset) plus your own plugins to `Sessions.layer({ platform, plugins, client })`:
-
-| Export                                                | Plugin ID           | Contributions                                                                                                                                                                                                                       |
-| ----------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`codemode`](./harness/builtins#codemode)             | `'codemode'`        | `script` (sandboxed QuickJS execution), `self()` (a script's call that runs the current agent again as a child), and `context` (reads and edits the run's own model view); a script also has `searchTools` / `describeTool`.        |
-| [`fileOps`](./harness/builtins#fileops)               | `'file-ops'`        | `read_file`, `edit_file`, `write_file`, `glob`, `grep`, and `bash`.                                                                                                                                                                 |
-| [`multiAgent`](./harness/builtins#multiagent)         | `'multi-agent'`     | `subagent` for awaited or background child runs, `program` for a registered program, and `task` for a new top-level run.                                                                                                            |
-| [`web`](./harness/builtins#web)                       | `'web'`             | Local `web_search` and `web_fetch` tools.                                                                                                                                                                                           |
-| [`memoryWorkflow`](./harness/builtins#memoryworkflow) | `'memory-workflow'` | `executions` (past and running runs), `wake` (continue this run at a later time), `plugin_manager`, and `resources` (time, models, quotas, spend). An agent's memory is no tool: its notes are files its file tools read and write. |
-| [`goal`](./harness/builtins#goal)                     | `'goal'`            | `plan` tool and the default goal strategy, the script module `builtIn:goal` (requires `codemode`).                                                                                                                                  |
 
 ## Writing custom tools (`defineTool`)
 
@@ -66,6 +55,35 @@ export const countEquationsTool = defineTool({
 
 Pass run-scoped tools directly to `session.start({ runTools: [countEquationsTool], ... })` (and pass the same `runTools` array to `session.resume`), or register them process-wide in a plugin with [`definePlugin`](./harness/plugins#defineplugin).
 
+## Codemode (`script`) and tool discovery
+
+The [`codemode`](./harness/builtins#codemode) plugin exposes the `script` tool, which executes an `async` JavaScript body inside a QuickJS worker thread:
+
+```js
+const matches = await tools.grep({ pattern: 'Theorem 3', path: 'sections/' });
+const [proofCheck, proseReview] = await Promise.all([
+  subagent('Check every step of the proof of Theorem 3.', {
+    label: 'proof-check',
+    system: 'Verify each mathematical step and report any gaps.',
+    tools: ['read_file', 'grep'],
+  }),
+  subagent(
+    'Tighten the exposition around Theorem 3 without changing the math.',
+    {
+      label: 'prose-review',
+      system:
+        'Suggest concise wording improvements while preserving all claims.',
+      tools: ['read_file'],
+    },
+  ),
+]);
+return { matches: matches.output, proofCheck, proseReview };
+```
+
+- **Standard tool pipeline per nested call**: every `await tools.<name>(...)` or `await subagent(...)` inside `script` goes through the same schema validation, workspace path guard, approval prompt, `tool.intent`, and `tool.result` rows as a direct model tool call.
+- **Crashes**: a script is not run again after a crash. On `session.resume(runId)`, a `script` call the dead process cut short settles as outcome unknown, as an interrupted call does in Codex and opencode; the calls it finished keep their results, the ones it left running settle the same way, and the model decides what to run again.
+- **On-demand tool discovery**: scripts can search the pinned tool catalog with `searchTools(query)` and inspect a tool's parameter schema with `describeTool(name)`.
+
 ## Packaging plugins (`definePlugin`)
 
 ```ts
@@ -109,31 +127,15 @@ Follow [`ToolCatalog.enabled`](./harness/plugins#toolcatalogshape) for the curre
 
 An installed plugin's native `harness.mjs` loads once per process. Restart the process to change which native entries are loaded. The native entry's `provides` header cannot declare external agents.
 
-## Codemode (`script`) and tool discovery
+## Built-in plugins (`harnessBuiltins`)
 
-The [`codemode`](./harness/builtins#codemode) plugin exposes the `script` tool, which executes an `async` JavaScript body inside a QuickJS worker thread:
+Pass [`harnessBuiltins`](./harness/builtins#harnessbuiltins) (or a subset) plus your own plugins to `Sessions.layer({ platform, plugins, client })`:
 
-```js
-const matches = await tools.grep({ pattern: 'Theorem 3', path: 'sections/' });
-const [proofCheck, proseReview] = await Promise.all([
-  subagent('Check every step of the proof of Theorem 3.', {
-    label: 'proof-check',
-    system: 'Verify each mathematical step and report any gaps.',
-    tools: ['read_file', 'grep'],
-  }),
-  subagent(
-    'Tighten the exposition around Theorem 3 without changing the math.',
-    {
-      label: 'prose-review',
-      system:
-        'Suggest concise wording improvements while preserving all claims.',
-      tools: ['read_file'],
-    },
-  ),
-]);
-return { matches: matches.output, proofCheck, proseReview };
-```
-
-- **Standard tool pipeline per nested call**: every `await tools.<name>(...)` or `await subagent(...)` inside `script` goes through the same schema validation, workspace path guard, approval prompt, `tool.intent`, and `tool.result` rows as a direct model tool call.
-- **Crashes**: a script is not run again after a crash. On `session.resume(runId)`, a `script` call the dead process cut short settles as outcome unknown, as an interrupted call does in Codex and opencode; the calls it finished keep their results, the ones it left running settle the same way, and the model decides what to run again.
-- **On-demand tool discovery**: scripts can search the pinned tool catalog with `searchTools(query)` and inspect a tool's parameter schema with `describeTool(name)`.
+| Export                                                | Plugin ID           | Contributions                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`codemode`](./harness/builtins#codemode)             | `'codemode'`        | `script` (sandboxed QuickJS execution), `self()` (a script's call that runs the current agent again as a child), and `context` (reads and edits the run's own model view); a script also has `searchTools` / `describeTool`.        |
+| [`fileOps`](./harness/builtins#fileops)               | `'file-ops'`        | `read_file`, `edit_file`, `write_file`, `glob`, `grep`, and `bash`.                                                                                                                                                                 |
+| [`multiAgent`](./harness/builtins#multiagent)         | `'multi-agent'`     | `subagent` for awaited or background child runs, `program` for a registered program, and `task` for a new top-level run.                                                                                                            |
+| [`web`](./harness/builtins#web)                       | `'web'`             | Local `web_search` and `web_fetch` tools.                                                                                                                                                                                           |
+| [`memoryWorkflow`](./harness/builtins#memoryworkflow) | `'memory-workflow'` | `executions` (past and running runs), `wake` (continue this run at a later time), `plugin_manager`, and `resources` (time, models, quotas, spend). An agent's memory is no tool: its notes are files its file tools read and write. |
+| [`goal`](./harness/builtins#goal)                     | `'goal'`            | `plan` tool and the default goal strategy, the script module `builtIn:goal` (requires `codemode`).                                                                                                                                  |

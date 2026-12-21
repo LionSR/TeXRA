@@ -5,7 +5,7 @@
 `@texra-ai/worldline`: run an agent from a Node program, stated in Effect.
 
 > **Guide:** Read [Architecture](/api/) and
-> [Durable Protocol & Recovery](/api/durable-protocol) for how the runtime
+> [Saved runs, resume and approvals](/api/durable-protocol) for how the runtime
 > works and how to embed it.
 
 What an embedder needs to know, in order:

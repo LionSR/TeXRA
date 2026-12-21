@@ -1,7 +1,15 @@
 # Models
 
-Use any model from these providers. You choose one for each task, and helper agents
-can use different ones.
+Use the best model for each part of the work. Connect a provider once, and every agent can use its models.
+
+<AppShot name="subscriptions" :beats="1" :width="900" :height="470" alt="The Models page in Settings, with a ChatGPT subscription in use and how much of it is left." />
+
+## Connect a provider
+
+Open **Settings → Models**.
+
+- **You have a subscription:** sign in to ChatGPT or Grok under **Subscriptions**, or enter your Kimi Code or GLM key under **Coding plans**. In a terminal, run `texra auth chatgpt login` or `texra auth grok login`.
+- **You have an API key:** add it under **API keys**, or put it in the project's [`.env` file](./installation.md#setting-up-api-keys).
 
 | Provider  | API key | Subscription    |
 | --------- | :-----: | --------------- |
@@ -16,67 +24,34 @@ can use different ones.
 | MiniMax   |   Yes   | Coding Plan     |
 | Meta      |   Yes   |                 |
 
-The model list changes often, so it is in the app and not on this page. The model
-picker shows each model's context window and price. In a terminal, run
-`texra models list`.
+You can also use your Codex, Claude Code or Antigravity sign-in through [their own apps](./agents.md#coding-agents).
 
-Anthropic keeps Opus 5.6 requests for 30 days. If your organization uses zero data
-retention, it refuses them, so choose Opus 5.5 or Sonnet 5.6.
+## Choose a model
 
-## Add a key
-
-Open **Settings → Models → API keys**, find your provider and select **Set API key**.
-You can also put the key in a `.env` file in your project or in your shell:
+Pick one under the message box. The picker shows each model's context window and price. In a terminal:
 
 ```bash
-ANTHROPIC_API_KEY=...
-OPENAI_API_KEY=...
-```
-
-Saved keys are stored in `~/.texra/secrets/`, which only your user account can read.
-The desktop app, VS Code and the terminal share them.
-
-Moonshot, DashScope, MiniMax and GLM have separate keys for China and for other
-countries. If a key is rejected, check the region switch in that provider's row.
-
-## Use a subscription
-
-Under **Settings → Models → Subscriptions**:
-
-- **ChatGPT or Grok:** sign in. In a terminal, run `texra auth chatgpt login` or
-  `texra auth grok login`. The plan then pays for the models it includes, even if you
-  also have a key. To pay with the key, turn on **Use an API key instead**.
-- **Kimi Code or GLM Coding Plan:** enter the plan's key under **Coding plans**.
-
-You can add more than one account to a plan. New tasks use the one marked **In use**.
-TeXRA does not switch accounts for you when one reaches its limit.
-
-## Choose a model for a task
-
-No single model does everything best. As of December 2026, we use GPT for mathematics and Gemini for
-writing. Ask the assistant to give each part of a task to the model that does it best,
-and try new models on your own work as they come out.
-
-Pick it in the composer. In a terminal, add `--model`:
-
-```bash
+texra models list
 texra chat --model openai/gpt-6.2-sol
 ```
 
-A model is written `provider/model`. Add `@` and an effort level to choose how much it
-reasons, for example `deepseek/deepseek-flash@high`. The levels depend on the model.
-`@none` turns thinking off where the model allows it.
+No model is best at everything. As of December 2026, we use GPT for mathematics and Gemini for writing. You can say so in the task:
 
-During a conversation you can change to another model from the same provider. To use a
-different provider, start a new task.
-
-To set the terminal's default for one project, add it to `.texra/config.json`:
-
-```json
-{ "texra.model": "openai/gpt-6.2-sol" }
+```text
+Use GPT for the proofs and Gemini to write them up. Have Claude look for gaps.
 ```
 
-## Choose which models appear
+Add `@` and a level to set how much a model reasons, for example `deepseek/deepseek-flash@high`. The levels depend on the model, and `@none` turns reasoning off where that is possible.
 
-Turn models on or off under **Settings → Models → Models**. The same page sets the
-helper model, a small model TeXRA uses for short background jobs.
+In a conversation, you can switch to another model from the same provider. For a different provider, start a new task.
+
+## Details
+
+- **Which plan pays:** a ChatGPT or Grok plan pays for the models it includes, even if you also have a key. To pay with the key, turn on **Use an API key instead**.
+- **Several accounts:** new tasks use the one marked **In use**. TeXRA does not switch when it reaches its limit.
+- **China and international keys:** Moonshot, DashScope, MiniMax and GLM issue separate keys. If a key is rejected, check the region switch in that provider's row.
+- **Zero data retention:** Anthropic keeps Opus 5.6 requests for 30 days and refuses them from organizations with zero data retention. Use Opus 5.5 or Sonnet 5.6 there.
+- **Shorter picker:** turn models on or off under **Settings → Models → Models**. The same page sets the helper model, a small one for short background jobs.
+- **Default in the terminal:** add `{ "texra.model": "openai/gpt-6.2-sol" }` to `.texra/config.json`.
+
+**Next:** [put several models on one problem](./agents.md).

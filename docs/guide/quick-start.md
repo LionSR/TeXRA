@@ -1,74 +1,45 @@
 # Quick start
 
-Run a first task on a LaTeX file. It takes about five minutes. If TeXRA is not
-installed yet, start with [Installation](./installation.md).
+Watch several agents settle one question. It takes about five minutes, once TeXRA is [installed and connected to a model](./installation.md).
 
-::: tip Prefer to be guided?
-Run **TeXRA: Run Setup Assistant** in VS Code, choose **Run Setup Assistant** in the
-desktop app, or run `texra setup` in a terminal. It connects a model, checks your
-tools and helps you with a first task.
-:::
+## 1. Ask
 
-## Add a key or connect a subscription
+Open any folder in the desktop app or VS Code, choose **New task**, and paste this:
 
-Use whichever model access you already have:
-
-- **API key**: paste it under **Settings → Models → API keys**, or set it in a
-  project `.env` file or your shell.
-- **ChatGPT or Grok**: sign in under **Settings → Models → Subscriptions**, or run
-  `texra auth chatgpt login` or `texra auth grok login`.
-- **Kimi Code or GLM Coding Plan**: enter the plan's key in the **Coding plans**
-  section of the same page.
-
-You can add more later and choose a model for each task. See [Models](./models.md).
-
-## Get a file
-
-Use a draft of your own, or create a small one:
-
-```sh
-cat > draft.tex <<'EOF'
-\documentclass{article}
-\begin{document}
-The proposed method achieves significant improvements over the baseline,
-which is something that is very important for the field, and we will
-demonstrate this in the following sections through various experiments.
-\end{document}
-EOF
+```text
+Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other's work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.
 ```
 
-## Start the task
+In a terminal, run `texra` in the folder and paste the same text.
 
-In the desktop app or VS Code, open the folder, start a **New task**, pick a model
-and write:
+## 2. Watch
 
+The agents appear under your task. Select one to read what it is doing.
+
+<AppShot name="first" :beats="4" :height="470" alt="The question about n² + n + 41 in the app: one agent proves, one refutes, one computes, and the answer is that it fails at n = 40." />
+
+You should get a clear answer: it fails at n = 40, where the value is 1681 = 41 × 41.
+
+## 3. Push back
+
+Send another message, while it works or after:
+
+```text
+Which n below 1000 give primes? Plot how the share changes with n.
 ```
-Polish draft.tex: tighten the prose. Preserve all math and citations.
+
+## 4. Use your own files
+
+Name a file and say what must not change:
+
+```text
+Check every derivation in main.tex. Fix sign errors, and keep the notation and citations as they are. List what you changed.
 ```
 
-In a terminal, run `texra chat` for a conversation, or a single task:
+By default the assistant edits files and runs commands without asking. To approve each one, set **Settings → General → Approval** to **Ask**. Commit your files first, so that `git diff` shows every change and you can undo it.
 
-```bash
-texra run --instruction "Polish draft.tex: tighten the prose. Preserve all math and citations." --print
-```
+## Next
 
-There is no agent to choose. One assistant does the work and hands large parts to
-helper agents.
-
-## Review the result
-
-The assistant edits `draft.tex` in place. By default it does not stop to ask; set
-**Settings → General → Approval** to **Ask** to review each edit and command
-first. Either way, the conversation shows every edit as a diff, and `git diff`
-shows the total. Ask for a `latexdiff` PDF to see the changes in the typeset
-document.
-
-The task stays in your history. You can continue it from the desktop app, VS Code
-or a terminal.
-
-## Next steps
-
-- [Agents](./agents.md): set a goal, or split work across many agents
-- [Research](./research-tools.md) and [Lean 4](./lean.md)
-- [Writing](./writing.md)
-- [Customizing](./customizing.md): rules for your project
+- [Put more agents on it](./agents.md), or set a goal and let them run
+- [Prove it in Lean](./lean.md)
+- [Give your project its own rules](./customizing.md)
