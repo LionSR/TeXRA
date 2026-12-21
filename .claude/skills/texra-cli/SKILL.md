@@ -30,7 +30,7 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   region, and never reprint root `<Static>` items unless the repaint starts from
   a known origin — dedupe by the entry's own stable id, not a stream-scoped key.
   The chat's one `Scrollback` record (`panes/staticTranscriptRing.ts`) prints
-  the session view's `settledRows` prefix in its own order and moves to a new
+  the session view's finished rows in its own order and moves to a new
   `origin` for anything that is not an append; `ChatScrollback.restart` is the one
   way to ask for a reprint (`/clear`, a terminal resume). Focused child streams are separate
   viewports that temporarily select the child as the `<Static>` scrollback

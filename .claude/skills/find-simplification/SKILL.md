@@ -36,7 +36,7 @@ A strong simplification removes, folds, or demotes something real and has clear 
 - Hand-rolled code reimplementing a Node builtin at the repo's engine floor (ES2022 target, ES2024 library; see "Code style" in `AGENTS.md`) or an _existing_ root dependency — hand-rolled serialized async work that Effect concurrency or `withPerKeyLane` already covers is the canonical case (`chain = chain.then(...)` chains and new `p-queue` use are banned).
 - The simplified behavior may differ slightly, but the new behavior is still reasonable and easier to explain.
 
-Thin candidates are not enough: deleting one typo, a single `knip` run's raw output, reformatting, or "this looks complex" without call-site proof.
+Thin candidates are not enough: deleting one typo, an unused-export tool's raw output, reformatting, or "this looks complex" without call-site proof.
 
 ## Survey Broadly
 
@@ -77,7 +77,7 @@ Use `rg` first: the exact symbol, `.name(` and `name(`, command IDs and config k
 Reject or downgrade a candidate when:
 
 - A production caller exists and the simplification would be a feature decision rather than a cleanup.
-- The design is explicitly justified by a dated note in `.agents/docs/implemented/`, a ratchet, or a hard-won rule in `AGENTS.md`/the review checklist, and the new evidence does not beat that reason. Proposed notes are not current authority.
+- The design is explicitly justified by a dated note in `.agents/docs/implemented/` or a hard-won rule in `AGENTS.md`/the review checklist, and the new evidence does not beat that reason. Proposed notes are not current authority.
 - The removal would force unrelated churn without actually reducing the public API or required behavior (churn-class ban, checklist §14 R5).
 - The idea is correct but tiny — batch it with related finds in one proposal or issue instead of standing alone.
 

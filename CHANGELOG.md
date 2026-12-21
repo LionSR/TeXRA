@@ -521,15 +521,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   in to it again, and **Remove** forgets it; both are in the row's **⋯**
   menu. TeXRA never switches accounts by itself. Under each ChatGPT
   account, Settings shows the usage windows its replies reported since
-  <<<<<<< HEAD
   TeXRA started, with a link to ChatGPT's usage page. Before an account's
   first reply, TeXRA asks the Codex CLI for its limits when Codex is
   installed and signed in to the same account. Sign in again once
-  \=======
-  TeXRA started, with a link to ChatGPT's usage page. Sign in again once
-
-> > > > > > > origin/main
-> > > > > > > after updating: sessions stored by earlier previews are not read.
+  after updating: sessions stored by earlier previews are not read.
 
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a
@@ -704,6 +699,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   type and suggests a mistyped flag or subcommand.
 
 ### Bug Fixes
+
+- **Lean diagnostics follow your edits.** After a `.lean` file changed, Lean
+  could keep reporting on the text it first opened. Every check now reads
+  the file as it is on disk. Refresh a file by hand only when one it
+  imports has changed.
 
 - **Long Claude conversations continue after compaction.** The newest Claude
   models refuse earlier thinking once the conversation before it changes, as
