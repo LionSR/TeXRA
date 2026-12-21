@@ -8,7 +8,7 @@ finding was one recurring kind of duplication: a declaration written out at
 each call site when it has, or should have, one owner. The CLI flag, tool
 input field, usage-error and component base class instances have landed, and
 the plugin tools two other items named are gone. This note keeps what is
-left, all of it in the web UI's styles, and the candidates it declined.
+left, all of it in the web UI's styles.
 
 ## Open
 
@@ -37,24 +37,3 @@ unattended run cannot do.
      desktop's light DOM (`truncateStyles`, `overlineStyles`); the Lit
      components could adopt those classes in place of interpolating the
      declarations, which changes their templates and their selectors.
-
-## Checked and left
-
-- **One attention follower for both GUI hosts**
-  (`packages/extension/src/progressView/ProgressViewProvider.ts`,
-  `packages/desktop/src/main/desktopAttention.ts`): the two loops share only
-  the pairing of each view with the one before it over `attentionOf`. The
-  desktop follows many projects, dismisses per project and sums one badge;
-  the extension reveals the first arrival and chimes a completed task. A
-  shared helper needs a port as wide as the two bodies, and which finished
-  run a host announces is a product decision.
-- **A `whenAlive` helper for the desktop's `!window.isDestroyed()` guards**
-  (`packages/desktop/src/main/`): each guard does something different, so a
-  helper would cover only some of them.
-- **Moving `fileFlag` beside `modelFlag`**: it is used in one file
-  (`packages/cli/src/commands/run.ts`), so moving it is an extraction for one
-  caller.
-- **`optionalInput` for an optional tool-input field with no description**:
-  the helper (`packages/harness/src/tools/core/inputSchema.ts`) is for the
-  described case, and where the description sits changes the JSON Schema the
-  model sees, so a field annotated on its inner schema keeps its raw form.

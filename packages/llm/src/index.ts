@@ -71,6 +71,7 @@ export {
   ModelError,
   ModelErrorFieldsSchema,
   isAuthFailureStatus,
+  persistentDeadlineExpired,
   BillingRouteSchema,
   PLAN_ROUTES,
   PlanRouteSchema,

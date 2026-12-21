@@ -569,6 +569,34 @@ export const buttonStyles: CSSResult = css`
     background: var(--wa-color-brand-fill-loud);
     color: var(--wa-color-brand-on-loud);
   }
+
+  /* A composer chip: a compact ghost trigger whose label truncates
+     (renderChipTrigger in wa/actionButtons.ts). */
+  .chip-trigger {
+    flex: none;
+    max-width: 100%;
+  }
+  .chip-trigger::part(label) {
+    min-width: 0;
+  }
+  .chip-trigger::part(base) {
+    gap: var(--wa-space-2xs);
+    padding-inline: var(--wa-space-xs);
+    font-size: var(--font-size-sm);
+    border-radius: var(--field-radius);
+  }
+  .chip-trigger wa-icon {
+    flex: none;
+    font-size: var(--font-size-sm);
+  }
+  .chip-trigger::part(caret) {
+    flex: none;
+  }
+  .chip-label {
+    display: block;
+    max-width: 22ch;
+    ${truncateDeclarations}
+  }
 `;
 
 /**

@@ -115,8 +115,7 @@ and added the PATH spelling item.
     (`packages/extension/src/frontend/vscode/vscodeEditor.ts`). The owner
     shows an editor that is already visible in its own column, where the
     copy opens in the active one, and its failure reads differently; both
-    want a yes first. The tool-edit approval's `openProposed` shows an
-    in-memory copy, not a file, and is not part of this.
+    want a yes first.
 14. **`defaultNodeStorageRoot`**
     (`packages/texra/src/platform/defaults/nodeStorage.ts`) calls
     `os.homedir()` bare, the last caller outside `readHomeDirectory`

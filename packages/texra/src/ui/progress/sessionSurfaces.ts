@@ -161,8 +161,7 @@ export function createSessionSurfaces(
       next.launch !== previous.launch ||
       shownRun(next) !== shownRun(previous) ||
       next.requestDrafts !== previous.requestDrafts ||
-      next.drawerOpen !== previous.drawerOpen ||
-      next.projectName !== previous.projectName
+      next.drawerOpen !== previous.drawerOpen
     )
       options.storage.update(`surface:${entry.key}`, persistSurface(next));
     if (next.runs !== previous.runs) {
@@ -365,7 +364,6 @@ export function createSessionSurfaces(
         const refresh =
           changed ||
           host !== snapshot ||
-          surface.projectName !== next.projectName ||
           surface.runs !== next.runs ||
           surface.search !== next.search ||
           shownRun(surface) !== shownRun(next);

@@ -182,7 +182,6 @@
   /* Lists — no native WA equivalent yet (#3690). */
   --wa-color-list-active-bg: var(--vscode-list-activeSelectionBackground);
   --wa-color-list-active-fg: var(--vscode-list-activeSelectionForeground);
-  --wa-color-list-warning-fg: var(--vscode-list-warningForeground);
 
   /* Menus. */
   --wa-color-menu-background: var(--vscode-menu-background);

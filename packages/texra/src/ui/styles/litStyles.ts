@@ -172,6 +172,12 @@ export const designTokens: CSSResult = css`
     --row-height: var(--wa-row-height, 36px);
     --row-radius: var(--border-radius-medium);
     --row-padding: var(--wa-row-padding, 6px 10px);
+    /* One reading measure for the transcript, its requests and notices, and
+       the gutter beside it. A view sets the --wa-* input on its host (the
+       embedded conversation, a narrow one); every shadow root under it
+       reads the same pair. */
+    --conversation-width: var(--wa-conversation-width, 760px);
+    --conversation-gutter: var(--wa-conversation-gutter, var(--wa-space-m));
     /* One density contract for content panels, independent of their contents. */
     --panel-padding-inline: var(--wa-space-s);
     --panel-padding-block: var(--wa-space-xs);

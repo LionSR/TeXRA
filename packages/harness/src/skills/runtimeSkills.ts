@@ -30,7 +30,7 @@ import {
   type SourcedSkill,
 } from './loadSkills';
 
-import { skillTiers, type SkillSourceCall } from './skillSources';
+import { interopHomes, skillTiers, type SkillSourceCall } from './skillSources';
 import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
@@ -105,6 +105,7 @@ const skillSources = Effect.fn('skills.sources')(function* (
           additionalPaths: additionalPaths ?? host.additionalPaths,
           cwd: roots.workspace,
           home,
+          agentHomes: yield* interopHomes(home),
           storageRoot: roots.storageRoot,
           plugins,
         });

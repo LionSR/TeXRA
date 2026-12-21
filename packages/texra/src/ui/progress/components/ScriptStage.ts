@@ -30,7 +30,10 @@ import {
   scriptCallSummary,
 } from '@ui/copy/scriptStage';
 import { designTokens } from '@ui/styles';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  overlineDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import {
   buildDetailsCard,
@@ -60,9 +63,10 @@ const scriptStageStyles = css`
     color: var(--wa-color-text-normal);
   }
 
+  /* A group heading, as the task list's are. */
   .section {
     padding: var(--wa-space-xs) var(--wa-space-2xs) var(--wa-space-3xs);
-    ${captionDeclarations}
+    ${overlineDeclarations}
   }
 
   .summary {

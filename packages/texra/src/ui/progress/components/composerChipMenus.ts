@@ -63,7 +63,7 @@ export function launcherChipMenus(
     );
     menus.push({
       id: 'composer-root',
-      icon: 'folder-open',
+      icon: 'folder',
       label: root?.label ?? host.workspaceRoots[0].label,
       title: WORKING_DIRECTORY_LABEL,
       ...actionMenu(

@@ -24,6 +24,8 @@
  * (`results.final`).
  */
 
+import * as path from 'node:path';
+
 import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
@@ -31,6 +33,7 @@ import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
 import { ensureError } from '@utils/errors/errorMessage';
+import { normalizeFilePath } from '@utils/core/pathBasics';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import type {
@@ -333,8 +336,16 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 run.config.mediaFiles.length
                   ? Effect.try({
                       try: () =>
+                        // Relative to the directory the run works in, as
+                        // its tools read its input files, with either
+                        // separator.
                         run.config.mediaFiles.map((p) =>
-                          sourceLocationUnder(roots, p),
+                          sourceLocationUnder(
+                            roots,
+                            run.cwd === undefined
+                              ? p
+                              : path.resolve(run.cwd, normalizeFilePath(p)),
+                          ),
                         ),
                       catch: (cause) =>
                         new LaunchRefused({

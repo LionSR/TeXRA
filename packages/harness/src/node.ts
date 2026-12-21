@@ -73,9 +73,10 @@ export {
   type ExecuteCommandBaseOptions,
 } from '@utils/system/execUtils';
 // The PATH any other child gets, extended with the directories an app adds;
-// the home directory, logged at warn where none resolves; and whether a
-// process id is running.
+// the home directory, logged at warn where none resolves, and another agent
+// tool's home folder under it; and whether a process id is running.
 export {
+  agentHome,
   CommandDirs,
   commandPath,
   existsAtAbsolute,

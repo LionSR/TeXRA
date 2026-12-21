@@ -1,6 +1,9 @@
 import * as path from 'node:path';
 
+import { Effect } from 'effect';
+
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import { agentHome } from '@utils/system/platformPaths';
 
 import type { SkillSource, SkillSourceTier } from './loadSkills';
 
@@ -40,6 +43,18 @@ const INTEROP_SKILL_DIRS = Object.freeze([
   '.gemini',
 ] as const);
 
+type InteropSkillDir = (typeof INTEROP_SKILL_DIRS)[number];
+
+/** Each other agent tool's home folder: under `home`, or where the tool's
+ *  own variable names it. */
+export const interopHomes = (home: string) =>
+  Effect.all({
+    '.agents': Effect.succeed(path.join(home, '.agents')),
+    '.claude': agentHome('CLAUDE_CONFIG_DIR', '.claude', home),
+    '.codex': agentHome('CODEX_HOME', '.codex', home),
+    '.gemini': Effect.succeed(path.join(home, '.gemini')),
+  } satisfies Record<InteropSkillDir, Effect.Effect<string>>);
+
 /** What one discovery reads its sources from: the host's data, the
  *  session's folders and the installed plugins that load. */
 export interface SkillSourceCall {
@@ -53,16 +68,21 @@ export interface SkillSourceCall {
    *  no project skills (its home is not a project). */
   readonly cwd: string | undefined;
   readonly home: string;
+  /** Each other agent tool's home folder (`interopHomes`). */
+  readonly agentHomes: Readonly<Record<InteropSkillDir, string>>;
   /** The storage root the host opened; its `skills/` holds the user's own. */
   readonly storageRoot: string;
   /** The installed plugins that load: enabled, and trusted as they are. */
   readonly plugins: readonly LoadablePlugin[];
 }
 
-function interopRoots(base: string, scopeLabel: string): SkillSource[] {
+function interopRoots(
+  folderOf: (dir: InteropSkillDir) => string,
+  scopeLabel: string,
+): SkillSource[] {
   return INTEROP_SKILL_DIRS.map((dir) => ({
     scope: 'interop',
-    path: path.join(base, dir, 'skills'),
+    path: path.join(folderOf(dir), 'skills'),
     label: `${dir} ${scopeLabel}`,
   }));
 }
@@ -117,7 +137,12 @@ export function skillTiers(call: SkillSourceCall): SkillSourceTier[] {
               },
             ],
     },
-    { sources: cwd === undefined ? [] : interopRoots(cwd, 'project') },
+    {
+      sources:
+        cwd === undefined
+          ? []
+          : interopRoots((dir) => path.join(cwd, dir), 'project'),
+    },
     {
       sources: [
         {
@@ -144,7 +169,7 @@ export function skillTiers(call: SkillSourceCall): SkillSourceTier[] {
         ];
       }),
     },
-    { sources: interopRoots(home, 'user') },
+    { sources: interopRoots((dir) => call.agentHomes[dir], 'user') },
     {
       pooled: true,
       sources: [

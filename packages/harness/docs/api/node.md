@@ -31,6 +31,16 @@ Node.js platform implementation and host building blocks for
   name where the log entries go, and
   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
 
+## agentHome
+
+Another agent tool's home folder: where its variable names it
+(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …), a leading `~` read as `home` as
+the agents read it, else `folder` under `home`.
+
+```ts
+const agentHome: (variable: string, folder: string, home: string) => Effect<string, never, never>
+```
+
 ## AppNamespace
 
 The settings catalog's namespace, as the process serves it.
