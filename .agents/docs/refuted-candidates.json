@@ -9280,6 +9280,25 @@
         }
       ],
       "reopenWhen": "A second codec needs a taken image's type as a literal."
+    },
+    {
+      "id": "RUN-history-image-asked-again-after-switch",
+      "candidate": "asking again, after a model switch, whether the new model's protocol takes each image the history holds, and replacing a refused one in the request (`providerMessages.ts`)",
+      "why": "Confirmed on main: `providerMessages` resolves every stored media part to bytes as it is, and the codec of a protocol that does not take one (an animated GIF on a still-GIF protocol, a HEIC off Google) refuses the request as `invalid-request` before it leaves, naming why, so the turn fails loudly rather than sending something wrong. Replacing the part in the request would make the sent messages differ from the rows, which the recorded-request check compares them with, so the fix does not belong in that file; where it would belong is the switch's own acceptance (`acceptSwitch`), a product rule for which switches a conversation with images allows.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/providerMessages.ts",
+          "symbol": "providerMessages",
+          "signature": "export const providerMessages = <E>( { messages, messageStats }: Pick<RunState, 'messages' | 'messageStats'>, read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>, prefix?: readonly ProviderMessage[], ): Effect.Effect<readonly ProviderMessage[], E> => {…}"
+        },
+        {
+          "file": "packages/llm/src/protocol.ts",
+          "symbol": "takesImageInput",
+          "signature": "export const takesImageInput = ( protocol: typeof TurnProtocolSchema.Type, image: { readonly mimeType: string; readonly base64: string }, ): boolean => {…}"
+        }
+      ],
+      "reopenWhen": "A switch to a model that cannot take the history's images is seen failing in use, which makes the switch's acceptance check them."
     }
   ]
 }

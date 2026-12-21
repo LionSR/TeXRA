@@ -101,12 +101,6 @@ belonged to another sweep that evening.
     there is one reading of each and the second `toolCallTexts` goes.
 ### Model options and llm
 
-33. **An image the history holds is not asked about again after a model
-    switch** (the media handling in
-    `packages/harness/src/agent/runtime/providerMessages.ts`). Replacing a
-    part there would no longer match its rows for the recorded request
-    check, so it is not a clean fix in that file. The file has changed
-    since the item was recorded; confirm the behavior before taking it.
 34. **A forced tool choice is accepted or rejected in three places.**
     `forcedToolChoice` answers the harness
     (`packages/llm/src/api/configuration.ts`); Anthropic rejects by its
