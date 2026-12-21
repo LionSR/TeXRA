@@ -156,6 +156,12 @@ export type CellError =
   | DatabaseWriteFailed
   | DatabaseReadFailed;
 
+/** A batch ready to write, or the rows a synchronous database read selects
+ *  inside the publisher transaction. Do all external work before appending. */
+export type RunBatch =
+  | readonly RunHistoryDraft[]
+  | Effect.Effect<readonly RunHistoryDraft[], DatabaseReadFailed>;
+
 /**
  * One run's state holder and the writer of the run's own rows: the opening,
  * every step, tool result and delivery, the input it consumes, a
@@ -200,9 +206,7 @@ export interface RunCell {
    *   keys them by `callId`.
    */
   readonly append: (
-    rows:
-      | readonly RunHistoryDraft[]
-      | ((state: RunState) => readonly RunHistoryDraft[]),
+    rows: RunBatch | ((state: RunState) => readonly RunHistoryDraft[]),
     alongside?: Alongside,
   ) => Effect.Effect<RunState, CellError>;
 }

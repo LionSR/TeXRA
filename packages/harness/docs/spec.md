@@ -498,7 +498,10 @@ also read by `applyRunRows`.
   after this pause can start the run automatically.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or dropped unread (a wake note cancelled
-  or ended by a stop). A person's `/compact` and model switch are no rows: the
+  or ended by a stop). A wake stays cancellable until its message commits.
+  That transaction delivers only selected items still pending. If none
+  remain, the selection adds no message and starts no turn.
+  A person's `/compact` and model switch are no rows: the
   loop that runs the run holds them in memory until it takes them
   (`agent/followUp/FollowUpReader.ts#FollowUpReader`), and a switch of a run
   nobody runs is its `run.config`.

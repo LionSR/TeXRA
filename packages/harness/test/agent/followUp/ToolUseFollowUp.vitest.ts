@@ -5,7 +5,7 @@
  */
 import { layer } from '@effect/vitest';
 import { Context, Effect, Exit, Fiber, Scheduler, Schema } from 'effect';
-import { expect } from 'vitest';
+import { assert, expect } from 'vitest';
 
 import {
   AgentConfigSchema,
@@ -14,11 +14,16 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
 import { FollowUpReader, needsWake } from '@agent/followUp/FollowUpReader';
+import { openToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
-import { startedRun } from '@test/support/scriptedRunLayers';
+import {
+  scriptedModel,
+  startedRun,
+  toolUseLoopLayer,
+} from '@test/support/scriptedRunLayers';
 import { runStart } from '@test/support/sessionRows';
 import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import {
@@ -195,6 +200,44 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           yield* inbox.cancelWake(runId, '0');
           expect((yield* send('c')).status).toBe('sent');
         }),
+    );
+
+    // A person cancelled a note after the reader selected it with a
+    // correction. The next request still included both.
+    it.effect('delivers only the messages still pending at commit', () =>
+      Effect.gen(function* () {
+        const session = yield* isolatedTestSession();
+        const runId = yield* startedRun(session);
+        yield* holdTestRun(session, runId);
+        yield* Effect.gen(function* () {
+          const { cell, followUps } = yield* openToolUse();
+          const inbox = yield* Inbox;
+          yield* inbox.submit(runId, {
+            text: 'reminder',
+            from: { kind: 'self', due: 1 },
+            deliveryId: 'reminder',
+          });
+          yield* inbox.submit(runId, user('correction'));
+          const batch = (yield* followUps.reader.read).batch('turn');
+          assert(batch && batch.followUps.length === 2);
+          yield* inbox.cancelWake(runId, 'reminder');
+          yield* inbox.submit(runId, user('later'));
+          const state = yield* followUps.consume(cell, batch);
+          expect(state.messages.at(-1)).toEqual({
+            role: 'user',
+            content: [{ kind: 'text', text: 'correction' }],
+          });
+          expect(yield* taken(followUps.reader)).toEqual(['later']);
+        }).pipe(
+          Effect.provide(
+            toolUseLoopLayer({
+              runId,
+              session,
+              model: scriptedModel([]).model,
+            }),
+          ),
+        );
+      }),
     );
 
     it.effect('admits a replayed child delivery at most once', () =>

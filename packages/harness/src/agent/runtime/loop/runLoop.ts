@@ -422,8 +422,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     lastError = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
-    const begins = state.at === 'turn.ready' || state.at === 'waiting';
-    if (begins) {
+    if (state.at === 'turn.ready') {
       state = yield* cell.append([
         positionRow(runId, { ...state, turn: state.turn + 1 }, 'turn.begin'),
       ]);
@@ -574,7 +573,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           yield* applyPendingModelSwitch(cell, followUps.reader.takeModel());
           continue;
         }
-        yield* followUps.consume(cell, batch);
+        // The last selected note may have been cancelled before the write.
+        if ((yield* followUps.consume(cell, batch)).at === 'waiting') continue;
       }
       const turn: RunExit = yield* runTurn(cell);
       state = turn.state;
