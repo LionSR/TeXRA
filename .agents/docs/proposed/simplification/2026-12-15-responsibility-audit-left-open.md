@@ -16,203 +16,8 @@ Every item is one rule with two or more deciders that give different
 answers for some input. Within a topic, the items that need no decision
 come first.
 
-### Paths, files and the workspace
-
-1. **A root run's attached files resolve against the workspace**, while a
-   delegated call's now resolve against the caller's working directory
-   (`handedPath`,
-   `packages/harness/src/agent/runtime/delegation/inputFields.ts`). The
-   loop reads `run.config.mediaFiles` with `sourceLocationUnder`
-   (`packages/harness/src/agent/runtime/loop/runLoop.ts`), and a
-   follow-up's media with `pathToLocationIn`
-   (`packages/harness/src/agent/runtime/run/mediaInput.ts`), both against
-   `roots.workspace`. A host that starts a run with a working directory and
-   a relative media path attaches the main checkout's copy. Decision: the
-   hosts send absolute paths (then the schema says so and a relative one is
-   rejected), or the loop reads against `run.cwd`.
-2. **Lean's file-URI decoder keeps `fileURLToPath`** (`fileUriToPath`,
-   `packages/texra/src/tools/lean/direct/leanServer.ts`), where the hosts
-   decode a `file:` URL with `filePathOfFileUrl`. Its result is compared
-   with paths in native form, so the comparison has to be normalized before
-   it moves to the shared decoder (forward slashes).
-3. **`executions` validates a run-relative path beside `runEntryUnder`**
-   (`assertNoParentTraversal`,
-   `packages/harness/src/tools/pathResolution.ts`, one caller in
-   `packages/harness/src/tools/ExecutionsTool.ts`). The owner
-   (`packages/harness/src/common/storage/storageLayout.ts`) also rejects a
-   symlinked entry, and the executions read follows the workspace-mirror
-   links today. Decision: should `executions` reject a linked entry, when
-   `listRunGeneratedFiles` lists them?
-4. **Two answers to "is this path inside the workspace".** `relativeToRoot`
-   (`packages/harness/src/utils/system/nodeWorkspace.ts`) answers inside
-   when the typed spelling or the resolved spelling is inside; it underlies
-   `workspaceRelativePath` and `pathToLocationIn`. `resolveToolPath`
-   (`packages/harness/src/tools/pathResolution.ts`) answers outside when
-   the resolved path leaves the root. Through a symlink to `/etc`, the drop
-   planner and the task's files
-   (`packages/texra/src/controllers/session/taskFiles.ts`) accept a file
-   the tools treat as external. Which answer holds is a security call.
-5. **A file that may not exist is located two ways, and a dangling link
-   reads as present.** `canonicalizePath`
-   (`packages/harness/src/utils/files/canonicalPath.ts`) follows a dangling
-   link, while the write lane's `realPathOf`
-   (`packages/harness/src/utils/files/fileWriteLane.ts`) climbs to the
-   parent, so a write through such a link takes another lane. The edit and
-   attach paths ask "is the file there" with `lstat`
-   (`entryExists`, `packages/harness/src/utils/files/fsEntryExists.ts`,
-   read by `packages/harness/src/tools/fileEditFlow.ts`,
-   `packages/harness/src/tools/approval/approvedWrite.ts` and
-   `packages/harness/src/tools/attachments.ts`) and then read through the
-   link, so a dangling link reads as present and fails as not found.
-   Decision: whether an agent's write goes through a dangling link.
-6. **A PreToolUse hook's absolute `file_path` is computed by hand**
-   (`packages/harness/src/agent/runtime/loop/hooks.ts`: `path.resolve` over
-   the run's working directory, or `''` with none). `resolveToolPath`
-   follows a symlink out of the root and fails with no root; the hook sees
-   the lexical path. Decision: should a hook see the physical path? Claude
-   Code shows the lexical one.
-7. **A workspace has two identity keys.** `canonicalizeWorkspaceRoot`
-   (`packages/harness/src/utils/system/nodeWorkspace.ts`, which keeps the
-   case as typed) keys sessions, desktop projects and the service's
-   sessions. `storageIdentity`
-   (`packages/harness/src/platform/defaults/workspaceStorage.ts`, which
-   uses the native realpath, lower case on Windows) keys the storage
-   directory. On a case-insensitive volume, `~/Paper` and `~/paper` are two
-   sessions over one store. The fix derives one key from `storageIdentity`.
-   It is not reproduced, and it changes the desktop's project records.
-8. **Whether the filesystem ignores case is decided two ways.**
-   `packages/texra/src/housekeeping/artifactFiles.ts` says Windows and
-   macOS;
-   `packages/extension/src/frontend/system/unhandledRejectionSurface.ts`
-   says Windows only. Whether macOS counts is the call.
-
-### What a tool returns to the model
-
-9. **`grep` names files in ripgrep's spelling.** Every other file tool
-   shows `ToolPathResolution.display`
-   (`packages/harness/src/tools/pathResolution.ts`); `grep`
-   (`packages/harness/src/tools/grep.ts`) prints ripgrep's lines, so a
-   match reads `./sub/a.txt` where `glob` says `sub/a.txt`, and an
-   absolute path when the call's directory is not the workspace. Rewriting
-   the prefix needs `--null` or `--json` output, which changes how the
-   lines are counted and paged.
-10. **`web_search` and Loogle ignore a project's `.env` proxy.**
-    `scopedOkClient` (`packages/harness/src/tools/timeouts.ts`) uses the
-    process dispatcher; `web_fetch`
-    (`packages/harness/src/tools/web/WebFetchTool.ts`) builds `proxyAgent`
-    from the project environment.
-11. **"This text was cut" has two spellings left outside the rule.** A text
-    a model or a log reads carries `elidedNote`'s
-    `[... N characters elided ...]`
-    (`packages/harness/src/utils/text/appendTail.ts`), and a one-line
-    preview ends with `…`. The log sink's annotation cap
-    (`packages/harness/src/logger/logSink.ts`, `… [truncated]`) cannot
-    import the text helpers under the layer order: the note moves below the
-    logger, or the cap above it. The subagent follow-up
-    (`packages/harness/src/shared/subagentFollowup.ts`) cuts a child's
-    response by lines and says where the rest is; it moves only with a
-    decision on whether lines or characters are the unit there.
-12. **`glob` and `grep` cover different files.** `glob` applies the
-    harness's ignore files only and lists dot-entries
-    (`packages/harness/src/tools/gitignore.ts`). `grep` passes the same
-    files to ripgrep but leaves its defaults on, so it skips dot-entries
-    and applies nested `.gitignore`, `.ignore` and `.rgignore` files.
-    `.github/workflows/ci.yml` is listed by one and not searched by the
-    other. Decision: which direction wins. It is one flag either way.
-13. **Which files `read_file` attaches and which attachments a model
-    receives are decided apart.** `getAttachmentConfig`
-    (`packages/harness/src/tools/ReadTool.ts`) attaches office documents,
-    and `storedMediaPart`
-    (`packages/harness/src/agent/runtime/run/mediaInput.ts`) has no branch
-    for them, so the result says the document was attached and the model
-    gets a note that it takes none. Audio is the reverse: `read_file`
-    decodes it as text, where `storedMediaPart` would deliver it. The
-    executions file read decodes a PDF or an image as text. The set belongs
-    beside `storedMediaPart`. It changes what a model reads, and whether an
-    office document is extracted or rejected is a product call.
-14. **`web_fetch` never asks whether the body is text**: a PDF or an image
-    is decoded as UTF-8 and returned, where `read_file` returns an
-    attachment for the same bytes. Which media types it rejects, or
-    attaches, is the call.
-15. **A path stated to the model is escaped three ways.** The workspace
-    lines (`packages/harness/src/agent/prompt/workspaceInfo.ts`) use
-    `escapeTextStrict`, a skill's activation block and the child delivery
-    (`packages/harness/src/skills/runtimeSkills.ts`,
-    `packages/harness/src/agent/runtime/childDelivery.ts`) use
-    `escapeText`, and the skill catalog line and the memory folder
-    attribute (`packages/harness/src/agent/memory/memoryLayout.ts`) are
-    raw. A project under `R&D/` reads `R&amp;D` in one block and `R&D` in
-    the next, and a tool takes its input literally. Raw everywhere or
-    escaped everywhere is the decision.
-16. **Two dollar formats reach a model.** `formatCostUsd` (three decimals)
-    reports a child's cost, and `formatSpendUsd`
-    (`packages/harness/src/agent/runtime/spendCap.ts`, four significant
-    digits) reports the cap, so $0.0004 reads "$0.000" in one and "$0.0004"
-    in the other. Which format wins changes model-facing text.
-17. **A program's run is `task` in the `executions` listing and `agent` in
-    the history query's `runs.kind`**
-    (`packages/harness/src/agent/runtime/historyQuery/views.ts`). Changing
-    either changes a documented model-facing contract.
-18. **`update_config` writes a setting past `applyStateSettingUpdate`**
-    (`packages/texra/src/tools/setup/ConfigTools.ts`,
-    `packages/texra/src/controllers/settingsView/stateSettingWrite.ts`): no
-    open-folder guard, and it spells the `texra.` namespace beside
-    `config.catalog.namespace`, which the same file reads. The owner takes
-    no `target`, so one of the two changes shape first.
-
 ### Runs, delegation and the session view
 
-20. **A run's tool calls are counted by two rules.** `RunState.toolCalls`
-    (`packages/harness/src/shared/session/runFacts.ts`) counts results that
-    were not skipped and feeds the awaiting `agent` card's progress phrase;
-    `RunView.toolCalls`
-    (`packages/harness/src/shared/session/sessionViewUpdate.ts`) counts
-    finished transcript rows and feeds the terminal's subagent list. A call
-    cut short by the run's end, or a skipped call that opened a card, is in
-    one count only. Whether such a call counts is the decision.
-21. **A child run's duration has two clocks.** The script card
-    (`packages/harness/src/shared/transcript/scriptStage.ts`) measures from
-    first launch to last row; the delivery
-    (`packages/harness/src/agent/runtime/deliveryEnvelope.ts`) reports the
-    last activation with `formatWallTime`. A child resumed an hour later
-    reads 1h on one and seconds on the other.
-22. **An estimate becomes tokens two ways.** `rangeOf`
-    (`packages/harness/src/agent/runtime/run/compaction.ts`) scales the
-    character estimate by the provider's last count; `contextTokens`
-    (`packages/harness/src/agent/runtime/run/contextTokens.ts`) and the
-    `context` tool use it raw after an edit. Keeping the last counted ratio
-    on the run state is a design change to the state.
-23. **What a delegated child is called has four deciders.** The `label`
-    input (`packages/harness/src/agent/runtime/delegation/inputFields.ts`)
-    is documented as "its card's title and its run's name". The runtime
-    (`packages/harness/src/agent/runtime/delegation/AgentTool.ts`) names a
-    program's run after the program and a plugin agent's after
-    `<plugin>:<name>`, ignoring `label`; `self()`
-    (`packages/harness/src/tools/codemode/SelfTool.ts`) uses the parent's
-    label. The script card
-    (`packages/harness/src/shared/transcript/scriptStage.ts`) shows `label`
-    first, the tool card
-    (`packages/harness/src/shared/transcript/toolRowSections.ts`) shows the
-    program's name or `label ?? agentName`, and the in-flight preview
-    (`packages/harness/src/shared/tools/toolInputPreview.ts`) has no
-    `agentName` case, so an unlabelled plugin-agent call previews its
-    prompt. Decision: either `label` names the run for every child kind, or
-    the field's description says it titles the card only. One name function
-    under the three display sites follows from that answer, not before it.
-24. **An ended one-shot run reads as "can continue" in the run listing**
-    (`continuationOf`, `packages/harness/src/agent/storage/continuation.ts`,
-    through `continuesFromRows` in
-    `packages/harness/src/shared/session/runActions.ts`). `texra resume`
-    rejects the same run (`oneShotResumeNotice`,
-    `packages/cli/src/runtime/resumeCommand.ts`), and the follow-up gate
-    rejects its messages
-    (`packages/harness/src/agent/followUp/ToolUseFollowUp.ts`). The fix
-    reads `takesFollowUps` in `continuesFromRows`. That changes when the
-    harness resumes a run: an interrupted headless run, and a report queued
-    to one. It needs a decision on what resuming an ended one-shot run
-    means. (`.agents/docs/refuted-candidates.json` records why the listing
-    keeps `continuesFromRows` and does not read the view's actions; this
-    item changes the rule, not its reader.)
 25. **Whether a run counts as running has two answers.** The harness's
     `isLive` (`packages/harness/src/shared/session/sessionView.ts`), which
     every count reads, excludes a held run idle between turns. The app's
@@ -230,32 +35,10 @@ come first.
 
 ### Models, plans, credentials and cost
 
-27. **A missing Anthropic cache count is unknown in the usage and zero in
-    the cost** (`packages/llm/src/api/anthropicMessages.ts`,
-    `packages/llm/src/models/turnCost.ts`).
 28. **The list of models a person can enable is ordered twice**
     (`packages/cli/src/runtime/models/enabledModels.ts`,
     `packages/texra/src/controllers/settingsView/modelSelection.ts`), over
     the one catalog, with two sort orders.
-29. **"Is this plan on?" has three deciders.** The harness decides it in
-    `packages/harness/src/model/modelSettings.ts` (the `on` table behind
-    `route.plans`). The app decides it again in `subscriptionOn`
-    (`packages/texra/src/shared/model/subscriptionAuthStatus.ts`),
-    `readModelAccessStatus`
-    (`packages/texra/src/controllers/modelAccess/modelAccessPreference.ts`)
-    and `packages/texra/src/model/setupCredentialAccess.ts`. With the Kimi
-    Code preference on and its key removed, the harness treats the plan as
-    off and bills the per-token Moonshot key, while `/login` shows
-    "preferred · key required". Decision first: should a key plan without
-    its key fail the bind, as a session plan without its sign-in does? The
-    surfaces reading the harness's decided set is safe either way.
-30. **The ChatGPT account's model list is checked by the picker only**
-    (`packages/harness/src/model/computeModelOptions.ts`). A mid-run switch
-    or a resume to a model the account does not list is accepted
-    (`acceptSwitch`,
-    `packages/harness/src/agent/runtime/modelAccess/routeDecision.ts`) and
-    fails later with the vendor's words. Moving the check into the route
-    decision adds a network read to bind and switch.
 31. **A billing route's name has three writers.** In
     `packages/texra/src/ui/copy/modelAccess.ts`, `PLAN_NAMES` reads a coding
     plan's preference title ("Kimi Code subscription") and `usageRouteBadge`
@@ -273,36 +56,6 @@ come first.
     `packages/texra/src/ui/settings/components/profile/SubscriptionSection.ts`.
     So `/login` and `/login status` word one preference two ways. This is a
     copy decision.
-33. **OAuth expiry, transient statuses and revocation are decided per
-    provider.** ChatGPT requires `expires_in` and ignores the token's `exp`;
-    xAI defaults it and prefers `exp`
-    (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`,
-    `packages/llm/src/oauth/xai/xaiProvider.ts`). `oauthTokenErrorKind`
-    (`packages/llm/src/oauth/oauthRequest.ts`) calls a 404 transient while
-    the revocation retry asks `isRetryableStatus`. Revocation is written
-    twice, with a retry and 30 s for ChatGPT and no retry and 5 s for Grok.
-    `.agents/docs/refuted-candidates.json` records why xAI's default expiry
-    stays in its own schema; the status and revocation rules are not
-    covered there.
-34. **MiniMax sends a temperature on a thinking request**
-    (`packages/llm/src/api/responsesConfiguration.ts`), where every other
-    row reads `controls.temperature`. It needs the provider's own answer.
-35. **The Claude Code launch prefers the environment's Anthropic key, the
-    credential owner the stored one**
-    (`packages/texra/src/tools/agentCli/claudeAgentConfig.ts`,
-    `packages/llm/src/providers/credentials.ts`), and the status line
-    reports the owner's answer.
-36. **An agent CLI turn's cost is decided outside `turnCost`, two ways.**
-    The Claude Code turn records the SDK's dollar figure whatever the
-    credential (`packages/texra/src/tools/agentCli/claudeAgent.ts`); the
-    Codex turn records zero always
-    (`packages/texra/src/tools/agentCli/codex.ts`). Neither names a usage
-    route. What a delegated CLI's spend reads under a subscription is a
-    product call.
-37. **The `codex` description says it runs in the caller's working
-    directory**; a call that continues a thread keeps the thread's own,
-    while `claude_code` passes the caller's on every call. One rule for
-    both, stated in both descriptions, is a prompt change.
 38. **`texra setup` and the GUI's setup assistant start the same agent
     differently.** The GUI (`packages/texra/src/controllers/session/openGuiWindow.ts`) picks a
     setup model and sends a first instruction; the terminal
@@ -311,42 +64,11 @@ come first.
 
 ### Plugins, skills, hooks and child processes
 
-41. **`CLAUDE_CONFIG_DIR` and `CODEX_HOME` move the session history read,
-    not the skill folders**
-    (`packages/texra/src/controllers/onboarding/agentHistoryProjects.ts`,
-    `packages/harness/src/skills/skillSources.ts`).
-42. **`ENTRY_TOOLS` names the entry agent's tools by hand**
-    (`packages/texra/src/agent/entryAgent.ts`); a renamed tool drops out of
-    the entry agent silently.
-43. **How long an exited child's pipes are waited for differs.** A hook
-    passes `drainGrace`
-    (`packages/harness/src/common/plugins/pluginHooks.ts`) to `runProcess`
-    (`packages/harness/src/utils/system/execUtils.ts`); a command and git
-    wait for the pipes, so a command that exits 0 while a process it
-    started still holds its output is not read as failed. One bounded wait
-    for all three would change that answer.
-44. **A credential-looking variable name is three patterns**: the MCP
-    spawn's (`packages/harness/src/tools/mcp/mcpServer.ts`) and the two in
-    `packages/harness/src/logger/redaction.ts`. Sharing the wider one
-    redacts more log text, which is a call.
-45. **An outside file is pinned by content for a hook and by size and mtime
-    for an MCP server**
-    (`packages/harness/src/common/plugins/pluginHooks.ts`,
-    `packages/harness/src/common/plugins/pluginDigest.ts`). Which rule wins
-    is a security call.
 46. **`texra plugin list` names a plugin and its contents by hand**
     (`formatPluginList`, `packages/cli/src/commands/plugin.ts`) beside
     `pluginRowName` and `pluginRowSummary`
     (`packages/texra/src/ui/copy/plugins.ts`), which the GUI and `/plugins`
     read. It shows zero counts and other nouns. Scripts may read its text.
-47. **`TEXRA_DESKTOP_HEADLESS` accepts only `1`**
-    (`packages/desktop/src/main/desktopPresentation.ts`), where `envFlag`
-    (`packages/harness/src/utils/system/envFlags.ts`) also takes `true`. It
-    is read synchronously at module load, and `envFlag` is an Effect whose
-    value rule (`isEnvFlagValueOn`) is file-local, so the rule would have
-    to be exported in a synchronous form. Serving the flag from the
-    desktop's runtime is recorded as rejected in
-    `.agents/docs/refuted-candidates.json`.
 
 ### The terminal
 
@@ -443,34 +165,6 @@ come first.
     `process.platform` for the same accelerator glyphs. The preload can
     pass the main process's answer; that needs a new member on the preload
     bridge and a value for the design harness, which has no preload.
-64. **Edits made outside TeXRA reach only the extension's launcher.** The
-    snapshot source
-    (`packages/texra/src/controllers/session/hostSnapshotSource.ts`) follows
-    `workspaceFilesWritten` for TeXRA's own writes on every host, and takes
-    a host's `filesChanged` stream for the rest. The extension binds its VS
-    Code watcher
-    (`packages/extension/src/progressView/ProgressViewProvider.ts`); the
-    desktop binds `Stream.never`
-    (`packages/desktop/src/main/desktopProjectBindings.ts`), so a file made
-    by a terminal command is missing from its launcher until the project is
-    reopened. An Effect `FileSystem.watch` of the whole project holds, on
-    Linux, one inotify watch per directory, `.git` and dependency folders
-    included. Decision: accept that cost, take a watcher backend with
-    exclusions, or leave the desktop without one.
-65. **A sign-in prompt that cannot be shown is handled by each windowed
-    host.** The presenter port
-    (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
-    gives `presentDeviceCode` an empty error channel, so each host reports
-    its own failure. The extension
-    (`packages/extension/src/frontend/auth/subscriptionSignIn.ts`) logs it
-    and shows a toast; the desktop (`reportPresentation`,
-    `packages/desktop/src/main/desktopSettingsIpc.ts`) shows a dialog and
-    logs nothing. Proposed: the presenters fail with an error, `signIn`
-    races a device-code presenter's failure against the poll and ends the
-    sign-in with `SubscriptionSignInFailed`, which the settings body
-    already logs and shows on both hosts. Decision: a prompt that cannot be
-    shown ends the sign-in instead of leaving the poll running. The empty
-    channel was recorded as deliberate earlier, so this reverses it.
 66. **A file the settings view opens lands in another kind of tab** than
     one the window opens, in the extension:
     `packages/extension/src/settingsView/SettingsViewProvider.ts` opens a
@@ -478,9 +172,6 @@ come first.
     (`packages/extension/src/progressView/openFile.ts`) runs `vscode.open`.
     On the extension, "open a folder" reveals it in its parent; on the
     desktop it opens the folder. Which one is meant is a product call.
-67. **A welcome-page sign-in while settings load** is rejected on the
-    desktop (`packages/desktop/src/main/desktopHostRequests.ts`) and waited
-    for in the extension (`packages/extension/src/extension.ts`).
 68. **A fatal error is headlined three ways.** The extension
     (`packages/extension/src/frontend/system/unhandledRejectionSurface.ts`),
     the desktop (`packages/desktop/src/main/fatalStartupError.ts`) and the
@@ -489,13 +180,6 @@ come first.
     not the headline, and what each does next differs (rethrow to Node,
     quit the app). Only the CLI links the issue tracker. This is a copy
     decision.
-69. **Two rules guard the desktop's `shell.openExternal`.**
-    `isAllowedExternalUrl`
-    (`packages/desktop/src/main/desktopNavigationPolicy.ts`) allows a fixed
-    set of hosts over https; the `OPEN_LINK` route
-    (`packages/desktop/src/main/desktopWindow.ts`) allows any web address.
-    A left click on an arXiv link opens it and a middle click is dropped.
-    Which rule holds is a security call.
 70. **Whether the desktop window is dark is decided three times.** The
     renderer (`packages/desktop/src/renderer/main.ts`) treats a light
     high-contrast theme as light; `themeIsDark`
@@ -508,176 +192,3 @@ come first.
     `packages/desktop/tests/e2e/screenshots.spec.ts` shoots the
     subscription section; the usage card itself (`subscription-usage-row`,
     on a coding plan's key row) is in no screenshot.
-
-### LaTeX
-
-76. **Preview cleanup looks beside the source and in `build/`**
-    (`packages/texra/src/housekeeping/artifactFiles.ts`); the extension
-    builds where LaTeX Workshop's `outDir` says
-    (`packages/extension/src/frontend/latex/openBuild.ts`), so another
-    `outDir` keeps every preview's files. The host that builds should hand
-    its output directory to the cleanup.
-77. **The `\criticize` confidence scale is worded twice for a model**
-    (`packages/texra/src/tools/theory/programs/annotate.js`,
-    `packages/texra/src/tools/DiagnosticsTool.ts`), and `annotate.js`
-    carries its own brace scanner and `.tex`-only test.
-
-### Logging, errors and small text rules
-
-78. **A log entry's level is mapped to an Effect severity in three
-    tables**: `ENTRY_LEVEL` (`packages/harness/src/logger/logSink.ts`), its
-    inverse `ENTRY_LOG_LEVEL` in
-    `packages/cli/src/runtime/platform/logSinks.ts`, and the row level in
-    `packages/desktop/src/renderer/logsPane.ts`. They agree today; sharing
-    means one more export on a public entry.
-79. **CRLF on a string is normalized inline** at about seven sites
-    (`packages/harness/src/tools/approval/toolEditApproval.ts`,
-    `packages/texra/src/controllers/approval/ToolEditApprovalController.ts`,
-    `packages/harness/src/tools/gitignore.ts`,
-    `packages/harness/src/common/parsing/frontmatterFence.ts`,
-    `packages/harness/src/utils/files/fsDurability.ts`, …), beside the
-    display rule that also takes a lone CR
-    (`packages/texra/src/shared/utils/lineEndings.ts`). Each is one
-    `replaceAll`; a shared export is not clearly worth it.
-80. **`formatError`'s 500-character cap** has a few callers, while most
-    sites write `${prefix}: ${toErrorMessage(e)}` by hand without a cap.
-    The choice is to delete the cap or to apply it where a notice renders.
-
-### Build, packaging and aliases
-
-83. **Harness aliases share names with app directories**: `@model/*` and
-    `@controllers/*` (`tsconfig.json`) sit beside
-    `packages/texra/src/model` and `packages/texra/src/controllers`.
-    Renaming the harness's `controllers/` to what it holds (the session
-    store) is the step.
-84. **Which SDK entries are browser-safe is written beside `exports`**: a
-    denylist in `oxlint.config.mts`, an allowlist in
-    `packages/harness/scripts/validate-artifacts.mjs` and the entry files
-    of `CORE`. A new subpath is in none of them, and the llm root entry,
-    which the webviews import, is browser-built nowhere.
-85. **The extension's webview list is written at six sites**
-    (`packages/extension/vite.config.mts`, three scripts of
-    `packages/extension/package.json`, `scripts/verify-vsix-contents.mjs`,
-    `scripts/extension-package-utils.mjs`,
-    `scripts/verify-extension-package-invariants.mjs`). An entry added to
-    the Vite config alone is never built.
-86. **The SDK pair is packed by two routines**
-    (`packages/harness/scripts/publish-npm.mjs`,
-    `packages/harness/scripts/example-packed.mjs`), and the release job
-    packs three times, so the tarball the example tests is not the one
-    published. It is the publish path: it needs a dry run.
-
-## Checked and left
-
-- **The CLI's own project open**
-  (`packages/cli/src/runtime/platform/initPlatform.ts`) beside
-  `openProjectRoots`: its config stores are open before the runtime exists,
-  and it needs both sessions lazily. What it restates is one conditional,
-  which goes when a project stops having a service session and a local one.
-- **llm's `no-api-key` route as `unserved`**
-  (`packages/llm/src/models/modelRoute.ts`): no catalog model reaches it,
-  but `isUnservedModel` would then disagree with the route, and the catalog
-  test in `src/test-kernel/model/ComputeModelOptions.vitest.ts` reads the
-  kind to catch exactly that entry.
-- **`texra config show` and `/config` each read the settings rows**
-  (`packages/cli/src/commands/config.ts`): four lines in each, with a
-  different key spelling for each reader.
-- **`pathToLocationIn`'s separator check**: it agrees with `escapesRoot` on
-  every input, and has one caller.
-- **Resuming a run with no saved configuration**: the app's rejection is
-  `readRelaunchSetup`
-  (`packages/texra/src/controllers/session/runActionPolicy.ts`); the
-  harness's decision does not reject a run for a missing configuration
-  alone, so the app's check is not a second copy of it.
-- **The trust review's skill count**
-  (`packages/harness/src/common/plugins/pluginManifest.ts`) counts
-  `SKILL.md` files where the loader drops invalid ones: the loader is above
-  the manifest's layer, so the count cannot ask it without moving the
-  validity rule down.
-- **The sign-in presenters' failed "copy link"**
-  (`packages/desktop/src/main/desktopSignInPresenters.ts`): the desktop
-  opens the browser first, so its different answer follows from the host.
-- **The device-code sign-in text**: both windowed hosts read
-  `SIGN_IN_PROMPT.deviceCodeSteps`; the terminal prints the complete URL
-  because it has no button to carry it.
-- **`turnText` in the history query**: the query reads a looser decoded row
-  type than `TurnResult`, so calling the owner needs a wider parameter for
-  one caller.
-- **A user's own MCP server named `_db`**: `mcp___db__tool` splits at the
-  right `__`, so `ServerNameSchema` keeps allowing a leading `_`; only a
-  plugin's composed name was wrong, and that is fixed.
-- **`texra run`'s "N agents" line**
-  (`packages/cli/src/runtime/headless/runProgressRenderer.ts`) counts only
-  live agent children, since it names the first one: a different fact from
-  the rollup.
-- **Lean's `lake` spawn**
-  (`packages/texra/src/tools/lean/direct/leanServer.ts`): elan installs
-  `lake.exe`, which Node finds without the shim lookup, so `argvCommand`
-  stays internal to the harness.
-- **`START_TIMEOUT` / `STOP_TIMEOUT`** in the MCP server and the background
-  service client: same names, different processes and budgets.
-- **`os.homedir()` in `defaultNodeStorageRoot`**
-  (`packages/texra/src/platform/defaults/nodeStorage.ts`): the process has
-  no global store without a home, so the throw is the right failure.
-- **One builder for the line that says how to check on a background run**
-  (`packages/harness/src/agent/runtime/delegation/AgentTool.ts`,
-  `packages/harness/src/agent/runtime/delegation/TaskTool.ts`,
-  `packages/harness/src/tools/bash.ts`,
-  `packages/harness/src/tools/codemode/backgroundScript.ts`): the four
-  sentences name different things to read; what they share is the path.
-- **A parent-traversal test by segment in
-  `packages/texra/src/utils/system/binaryResolver.ts`**: its callers pass
-  tool names from the app's own tables.
-- **A shared `import.meta.url` shim** for `scripts/code-sandbox-worker.mjs`
-  and `packages/extension/esbuild.config.mjs`: the extension's banner
-  carries two other statements, so the shared part is one line.
-- **The Effect plugin on `packages/harness/tsconfig.example.json`**: it
-  compiles under the settings a consumer of the packed package has.
-- **A second owner for `launchNotice`**: only the extension has a view that
-  can fail to reveal, so the toast stays there and reads the app's label.
-- **The Pro mode chip** beside `modelSelectionLabel`: three `=== 'pro'`
-  tests, each one line, and the chips show the effective effort where the
-  label shows the named one.
-- **`Sha256Schema` for the MCP revision key**
-  (`packages/harness/src/common/plugins/mcpServers.ts`): the pattern is the
-  same, but the schema is documented as a content address and the key is
-  random bytes.
-- **`projectRuns` ordering by `launchedAt`**
-  (`packages/harness/src/controllers/session/projectRuns.ts`): it merges several
-  projects' runs, and a commit ordinal orders only within one session.
-- **One stream for "model routing changed"** in the terminal and the host
-  snapshot: one subscribes before it forks its followers and the other is a
-  cold stream; the shared predicate is already `routedApiKeyProvider`.
-- **The desktop log line's schema in the renderer**
-  (`DesktopLogLineSchema`, `packages/desktop/src/renderer/logsPane.ts`): it
-  decodes a file read back, where a line from another writer is expected;
-  the writer's type is not a decoder. The desktop's console-level table
-  (`packages/desktop/src/main/desktopAppLog.ts`) maps console methods, a
-  different fact from the severity tables.
-- **Ranking a startup resume's model as `history`**: tried and reverted.
-  The resume runs the stored run on its recorded model, so the announced
-  fallback never reached the invocation. The explicit rejection at startup
-  is the honest answer.
-- **`texra models list --all` lists unserved models**: it is an access
-  listing that says why each model cannot run, not the list a person
-  enables from.
-- **A relative plugin source**: `texra plugin install` and `/plugins add`
-  agree, since the CLI's workspace root is its working directory; the
-  settings page's home-directory fallback is a GUI fact.
-- **`sameIdentity` in the harness and in llm**: only the name is shared;
-  one compares an offered tool, the other a provider part.
-- **`formatConversation` in the CLI and in the harness**: the node
-  rendering is already shared (`formatConversationMessage`); each caller
-  composes its own output.
-- **`cloneOverleafProject` in the extension and the app**: the command
-  prompts and presents over the app's one clone program.
-- **One CLI presentation map** for
-  `packages/cli/src/runtime/headless/cliPresentationHost.ts` and the TUI's
-  `presentInTranscript`: every sentence already comes from one function,
-  and what differs is the sink, so a shared map would only forward.
-- **The MCP server's secret filter**
-  (`packages/harness/src/tools/mcp/mcpServer.ts`) passes a project `.env`
-  approval policy that `inheritedEnv` withholds from every other child. It
-  matters only when the server is itself a harness process; the three
-  child environments otherwise stay as
-  `.agents/docs/refuted-candidates.json` records them.
