@@ -108,14 +108,6 @@ and added the PATH spelling item.
     into `openGuiWindow` is one change with the desktop reporting focus
     twice on subscribe, which the evening design audit holds open; take
     both together.
-13. **The settings view opens a file in an editor its own way.**
-    `showDocument` in
-    `packages/extension/src/settingsView/SettingsViewProvider.ts` calls
-    `showTextDocument` beside `openFileInEditor`
-    (`packages/extension/src/frontend/vscode/vscodeEditor.ts`). The owner
-    shows an editor that is already visible in its own column, where the
-    copy opens in the active one, and its failure reads differently; both
-    want a yes first.
 15. **xterm's font size is read two ways.** The desktop terminal pane
     (`packages/desktop/src/renderer/terminalPane.ts`) reads the body's
     computed size, fallback 14; the progress view's terminal output
