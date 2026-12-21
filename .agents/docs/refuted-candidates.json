@@ -9181,6 +9181,25 @@
           "signature": "const readFile = Effect.fn('ExecutionsTool.readFile')(function* ( runId: RunId, filePath: string, viewRange?: LineRange, ) {…}"
         }
       ]
+    },
+    {
+      "id": "APP-surface-action-from-host-schema",
+      "candidate": "deriving `SurfaceAction`'s host-initiated cases from the wire's `HostSurfaceActionSchema`",
+      "why": "The two no longer spell the same cases: the wire's `draft` case is gone (a fork's draft rides `selectOnArrival`), `select` on the surface carries a transcript link's `target` the host never sends, and the surface's `selectOnArrival` draft is a `FollowUpDraft` with its `created` commit, which the wire's draft lacks. Only `selectNew` and `launch` are the same one-line shapes, and the root already passes a host action to `dispatch` as a `SurfaceAction`, so the compiler checks the wire cases against the union today. Deriving them would trade two one-line cases for an `Extract` plus two `Struct.assign`s.",
+      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/session/sessionFrames.ts",
+          "symbol": "HostSurfaceActionSchema",
+          "signature": "const HostSurfaceActionSchema = Schema.Union([ Schema.Struct({ kind: Schema.Literal('selectNew') }), Schema.Struct({ kind: Schema.Literal('select'), runId: Schema.NullOr(RunIdSchema), }), Schema.Struct({ kind: Schema.Literal('selectOnArrival'), runId: RunIdSchema, cursor: CommitOrdinalSchema, draft: Schema.optional(…), }), Schema.Struct({ kind: Schema.Literal('showSessions'), runId: RunIdSchema }), Schema.Struct({ kind: Schema.Literal('submit') }), Schema.Struct({ kind: Schema.Literal('launch'), patch: LaunchPatchSchema }), ]);"
+        },
+        {
+          "file": "packages/texra/src/shared/session/surface.ts",
+          "symbol": "SurfaceAction",
+          "signature": "export type SurfaceAction = | { readonly kind: 'select'; readonly runId: RunId | null; readonly target?: TaskCommand['target']; } | { readonly kind: 'selectOnArrival'; readonly runId: RunId; readonly cursor: CommitOrdinal; readonly draft?: FollowUpDraft; } | { readonly kind: 'selectNew' } | …"
+        }
+      ],
+      "reopenWhen": "The surface's `select` and `selectOnArrival` cases carry exactly the wire's fields."
     }
   ]
 }

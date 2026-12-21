@@ -25,14 +25,6 @@ belonged to another sweep that evening.
    its own `CliUsageError`, because the `'reject'` message names only the
    leaf command (`texra edit`). Giving `selectCliCommand` the command's
    full path lets `config edit` pass `'reject'` and deletes the function.
-4. **The host-initiated surface actions are declared twice.** The
-   `SurfaceAction` union (`packages/texra/src/shared/session/surface.ts`)
-   and the wire's `HostSurfaceActionSchema`
-   (`packages/texra/src/shared/session/sessionFrames.ts`) both spell
-   `select`, `selectOnArrival`, `selectNew`, `draft` and `launch`, with
-   different shapes for `draft`; the renderer's root maps one onto the
-   other. Deriving the union's host cases from the schema moves code in
-   `packages/texra/src/ui/progress/sessionSurfaces.ts`.
 5. **The setup launch model is read twice.** The snapshot source works out
    the launch model and keeps only whether one exists (`setupLaunchModelOf`
    in `packages/texra/src/controllers/session/hostSnapshotSource.ts`); Run
