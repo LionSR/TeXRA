@@ -12,7 +12,7 @@ model you prefer. TeXRA gives it your files, Wolfram, Lean 4 and LaTeX.
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the CLI.
 2. [**Connect a model**](./installation.md#setting-up-api-keys) with an API key or a subscription.
-3. [**Run a first task**](./first-run.md) on one of your own files.
+3. [**Run a first task**](./quick-start.md) on one of your own files.
 
 The three apps share your settings, credentials and task history. On macOS and
 Linux, a task you start in one keeps running after you close it, and you can

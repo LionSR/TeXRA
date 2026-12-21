@@ -226,6 +226,5 @@ The Tasks view is your main debugging tool in VS Code. See the [Tasks view guide
 
 ## Next steps
 
-- [Best practices](/guide/best-practices): prompting, model selection, and workflow guidance
 - [Configuration](/guide/configuration): settings and configuration reference
 - [The assistant and programs](/guide/programs): built-in programs and chat tasks

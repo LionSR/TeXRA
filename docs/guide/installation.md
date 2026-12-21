@@ -328,4 +328,4 @@ If an issue persists, check the [troubleshooting guide](/guide/troubleshooting) 
 
 ## Next steps
 
-See [First run](./first-run.md) or the [Quick start guide](/guide/quick-start) to run your first task.
+Run your first task with the [Quick start](./quick-start.md).

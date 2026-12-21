@@ -4,8 +4,8 @@
 
 # TeXRA
 
-**Derive it, check it, prove it.**<br />
-Open-source AI theorist for VS Code, Cursor, Windsurf, and Antigravity.
+**Research with any model.**<br />
+An open-source workspace for theory, in VS Code, Cursor, Windsurf, and Antigravity.
 
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-latest-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -19,13 +19,12 @@ Open-source AI theorist for VS Code, Cursor, Windsurf, and Antigravity.
 
 ---
 
-TeXRA connects frontier models inside your editor to Wolfram and Python, a live
-Lean 4 server with Loogle, Zotero, LaTeX compilation with `latexdiff`
-PDFs, and parallel multi-agent scripts. Every document edit arrives as a diff
-you inspect line by line.
+Bring a problem and the model you prefer. TeXRA gives it your files, Wolfram and
+Python, a live Lean 4 server, Zotero and LaTeX, and shows each edit as a diff.
 
-Apache 2.0, with no TeXRA account. Bring your own API keys or provider
-subscriptions; model calls go straight from your machine to the provider.
+Use an API key or a subscription you already have, and choose a model
+for each task. Model calls go straight from your machine to the provider. There is no
+TeXRA account.
 
 ## Quick start
 

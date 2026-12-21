@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "An open-source AI theorist for LaTeX, derivations, and Lean 4.",
+  "description": "Research with any model: an open-source workspace for theory, LaTeX, and Lean 4.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {

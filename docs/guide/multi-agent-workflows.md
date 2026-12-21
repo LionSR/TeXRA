@@ -198,5 +198,4 @@ retries it.
 ## Next steps
 
 - [The assistant and programs](./programs.md): the programs a script can start
-- [Programs: how they work](./agent-architecture.md): what one program does
 - [Agent integrations](./agent-integrations.md): Codex, Claude Code and MCP servers

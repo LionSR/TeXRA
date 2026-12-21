@@ -77,7 +77,7 @@ accepted by the same command.
 
 ### 2. Edit locally with TeXRA in VS Code
 
-Open `your-local-folder` in VS Code and work with the assistant and its programs as usual. Optionally use LaTeX Workshop for local PDF previews ([LaTeX compilation setup](./latex-compilation.md)).
+Open `your-local-folder` in VS Code and work with the assistant and its programs as usual. Optionally use LaTeX Workshop for local PDF previews ([LaTeX compilation setup](./latex-tools.md)).
 
 <OverleafEditActions />
 
@@ -115,5 +115,4 @@ git commit -m "Refine methodology section with TeXRA"
 
 ## Next steps
 
-- [Best practices](./best-practices.md): prompting, model selection, and workflow guidance.
-- [LaTeX Diff](./latex-diff.md): change comparison in detail.
+- [LaTeX Diff](./latex-tools.md#compare-two-versions): change comparison in detail.

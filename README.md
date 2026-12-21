@@ -8,8 +8,8 @@
 
 # TeXRA
 
-**Derive it, check it, prove it.**<br />
-Open-source AI theorist for the desktop, VS Code, and the terminal.
+**Research with any model.**<br />
+An open-source workspace for theory, on the desktop, in VS Code, and in the terminal.
 
 [![Desktop](https://img.shields.io/badge/Desktop-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true)
 [![npm version](https://img.shields.io/badge/CLI-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=cli-v&expanded=true)
@@ -28,34 +28,19 @@ Open-source AI theorist for the desktop, VS Code, and the terminal.
 
 ---
 
-TeXRA connects frontier models to the tools theoretical research depends on:
-Wolfram and Python, a live Lean 4 server with Loogle, Zotero, LaTeX
-compilation with `latexdiff` PDFs, and parallel multi-agent scripts.
+Bring a problem and the model you prefer. TeXRA gives it your files, Wolfram and
+Python, a live Lean 4 server, Zotero and LaTeX.
 
-**TeXRA 1.0** ships as a standalone Desktop App, a VS Code extension (also
-Cursor, Windsurf, and Antigravity), and a terminal CLI over one SQLite-backed
-Effect runtime. Apache 2.0, no TeXRA account: bring your own API keys or
-subscriptions, and requests go straight from your machine to the provider.
-
-## Why researchers use TeXRA
-
-- **Tools in the loop.** Check derivations in Wolfram and Python, type-check
-  proofs against a live Lean 4 server, cite real papers from Zotero and the web,
-  and inspect every LaTeX edit as a line-by-line diff or compiled `latexdiff`
-  PDF.
-- **One assistant, parallel scripts, autonomous goals.** Describe the problem
-  and files; there is no agent menu. For large jobs, the assistant writes sandboxed
-  JavaScript to fan out helper agents in parallel, hands coding to Codex, Claude
-  Code, or Antigravity, or runs multi-round goals checked by an independent judge.
-- **Built for multi-hour problems.** Tasks persist to SQLite, resume after a
-  crash without repeating finished work, and fork at any turn. On macOS and
-  Linux a background service keeps a task alive across Desktop, VS Code, and
-  the CLI. In the desktop app, **Activity** shows the plan, helper agents, and
-  scripts for the open conversation, and **Bot** reviews tasks across
-  open projects.
-- **Tailored to your project.** Add rules in `AGENTS.md`, Markdown memory,
-  `SKILL.md` skills, and Claude Code, Codex, or Antigravity plugins (including
-  MCP servers and custom programs).
+- **Any model.** Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax
+  and Muse, with an API key or a subscription you already have. Choose
+  one for each task, or for each helper agent.
+- **One assistant.** Say what you want in plain words. It works in your files,
+  shows each edit as a diff, and splits large jobs across helper agents.
+- **Long work.** Tasks survive a crash and can be forked at any turn. On macOS
+  and Linux they keep running after you close the window.
+- **Your setup.** Add rules in `AGENTS.md`, notes, skills, plugins and MCP
+  servers. There is no TeXRA account, and model requests go straight from your
+  machine to the provider.
 
 ## Install
 

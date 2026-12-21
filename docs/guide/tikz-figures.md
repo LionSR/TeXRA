@@ -131,6 +131,5 @@ When a figure does not build, find the matching failure mode and work through it
 
 ## Next steps
 
-- [LaTeX Diff](./latex-diff.md): compare document versions including figures
+- [LaTeX Diff](./latex-tools.md#compare-two-versions): compare document versions including figures
 - [LaTeX Tools](./latex-tools.md): the full set of LaTeX tools TeXRA integrates with
-- [Best practices](./best-practices.md): general tips for working with TeXRA

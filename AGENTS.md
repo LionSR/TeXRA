@@ -1,6 +1,6 @@
 # TeXRA repository guide
 
-TeXRA is an AI theorist that helps academics with writing, research, and
+TeXRA is a workspace for research with any model: it helps academics with writing, research, and
 document processing using LLMs. It ships as a VS Code extension, an Electron
 desktop app, and a terminal CLI (`texra`): three hosts over one host-agnostic
 core. This file holds the rules every change needs and what the tree won't tell

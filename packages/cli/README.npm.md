@@ -3,9 +3,9 @@
 [![npm version](https://img.shields.io/badge/CLI-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=cli-v&expanded=true)
 [![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads)](https://www.npmjs.com/package/@texra-ai/cli)
 
-TeXRA in your terminal — an open-source AI theorist for derivations, Lean 4
-proofs, LaTeX editing, and multi-agent research workflows. Apache 2.0, using
-your own model API keys or provider subscriptions.
+Research with any model, in your terminal. TeXRA is an open-source workspace for
+derivations, Lean 4 proofs and LaTeX. Use an API key or a subscription you
+already have.
 
 ## Install
 

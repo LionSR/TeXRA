@@ -1,4 +1,6 @@
 // .vitepress/config.js
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { withMermaid } from 'vitepress-plugin-mermaid';
 import { srcExclude } from './publicDocs.js';
 
@@ -40,74 +42,67 @@ const apiSidebar = [
 
 const guideSidebar = [
   {
-    text: 'Getting Started',
+    text: 'Start',
     items: [
       { text: 'Introduction', link: '/guide/' },
       { text: 'Installation', link: '/guide/installation' },
-      { text: 'First Run', link: '/guide/first-run' },
-      { text: 'Quick Start', link: '/guide/quick-start' },
-    ],
-  },
-  {
-    text: 'Assistant and programs',
-    items: [
-      { text: 'The assistant and programs', link: '/guide/programs' },
-      {
-        text: 'How programs work',
-        link: '/guide/agent-architecture',
-      },
-      { text: 'Customizing TeXRA', link: '/guide/customizing' },
-      {
-        text: 'Multi-agent workflows',
-        link: '/guide/multi-agent-workflows',
-      },
-      { text: 'Memory', link: '/guide/memory' },
+      { text: 'Quick start', link: '/guide/quick-start' },
       { text: 'Models', link: '/guide/models' },
     ],
   },
   {
-    text: 'Workflows',
+    text: 'Work',
     items: [
-      { text: 'Polish a Draft', link: '/guide/workflows/polish-a-draft' },
-      { text: 'LaTeX Diff', link: '/guide/latex-diff' },
-      { text: 'Research Tools', link: '/guide/research-tools' },
-      { text: 'Lean 4 Proofs', link: '/guide/lean' },
-      { text: 'LaTeX Tools', link: '/guide/latex-tools' },
-      {
-        text: 'Working with Figures',
-        link: '/guide/working-with-figures',
-      },
-      { text: 'TikZ Figures', link: '/guide/tikz-figures' },
+      { text: 'Research tools', link: '/guide/research-tools' },
+      { text: 'Lean 4 proofs', link: '/guide/lean' },
+      { text: 'Polish a draft', link: '/guide/workflows/polish-a-draft' },
+      { text: 'LaTeX', link: '/guide/latex-tools' },
+      { text: 'Figures', link: '/guide/working-with-figures' },
+      { text: 'TikZ figures', link: '/guide/tikz-figures' },
+      { text: 'Overleaf', link: '/guide/working-with-overleaf' },
     ],
   },
   {
-    text: 'Integrations',
+    text: 'Assistant',
     items: [
-      {
-        text: 'Working with Overleaf',
-        link: '/guide/working-with-overleaf',
-      },
-      { text: 'TeXRA CLI', link: '/guide/texra-cli' },
-      { text: 'Desktop App', link: '/guide/desktop' },
-      { text: 'Code Review', link: '/guide/code-review' },
-      { text: 'Agent Integrations', link: '/guide/agent-integrations' },
-      { text: 'File Management', link: '/guide/file-management' },
+      { text: 'Assistant and programs', link: '/guide/programs' },
+      { text: 'Multi-agent workflows', link: '/guide/multi-agent-workflows' },
+      { text: 'Coding agents', link: '/guide/agent-integrations' },
+      { text: 'Customizing', link: '/guide/customizing' },
+      { text: 'Memory', link: '/guide/memory' },
+    ],
+  },
+  {
+    text: 'Apps',
+    items: [
+      { text: 'Desktop', link: '/guide/desktop' },
+      { text: 'Terminal', link: '/guide/texra-cli' },
       { text: 'Tasks view', link: '/guide/progress-board' },
+      { text: 'GitHub code review', link: '/guide/code-review' },
     ],
   },
   {
     text: 'Reference',
     items: [
       { text: 'Configuration', link: '/guide/configuration' },
-      { text: 'LaTeX Compilation', link: '/guide/latex-compilation' },
-      { text: 'Best Practices', link: '/guide/best-practices' },
+      { text: 'Files', link: '/guide/file-management' },
       { text: 'Troubleshooting', link: '/guide/troubleshooting' },
-      { text: 'Acknowledgments', link: '/guide/acknowledgments' },
-      { text: 'Open Source Projects', link: '/guide/open-source' },
-      { text: 'Work produced with TeXRA', link: '/work-using-texra' },
+      { text: 'Open source', link: '/guide/open-source' },
+      { text: 'Citation', link: '/guide/acknowledgments' },
     ],
   },
 ];
+
+// Pages that were merged into another. Released apps and other sites still link
+// to the old addresses, and GitHub Pages serves only files.
+const movedPages = {
+  'guide/first-run': '/guide/quick-start',
+  'guide/best-practices': '/guide/workflows/polish-a-draft',
+  'guide/latex-diff': '/guide/latex-tools',
+  'guide/latex-compilation': '/guide/latex-tools',
+  'guide/agent-architecture': '/guide/programs',
+  'guide/custom-agents': '/guide/customizing',
+};
 
 const baseConfig = {
   title: 'TeXRA',
@@ -174,6 +169,14 @@ const baseConfig = {
   // The public/internal docs boundary lives in ./publicDocs.js (single source
   // of truth, shared with the scripts/check-root-docs.mjs CI gate).
   srcExclude,
+  buildEnd: async ({ outDir }) => {
+    for (const [from, to] of Object.entries(movedPages)) {
+      await writeFile(
+        join(outDir, `${from}.html`),
+        `<!doctype html><title>TeXRA</title><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${to}"><a href="${to}">This page has moved.</a>`,
+      );
+    }
+  },
   vite: {
     vue: {
       template: {

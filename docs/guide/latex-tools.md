@@ -4,51 +4,67 @@ import TikzDepsHero from '../.vitepress/components/TikzDepsHero.vue';
 import DoctorSliceHero from '../.vitepress/components/DoctorSliceHero.vue';
 </script>
 
-# LaTeX tools
+# LaTeX
 
-TeXRA uses a dedicated command-line utility (`latexdiff`) and built-in extractors to compute diffs and read figures instead of performing those operations with a language model.
+The assistant compiles your document, compares versions with `latexdiff` and
+renders figures, using the TeX distribution on your computer.
 
-## Overview
+## Set up LaTeX
 
-| Task                                                                      | Underlying tool |
-| ------------------------------------------------------------------------- | --------------- |
-| <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison | `latexdiff`     |
-| <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction   | Built-in        |
-| <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math  | `wolframscript` |
+Install a TeX distribution for your platform:
 
-All are configured from **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) or **Settings → LaTeX** (<wa-icon library="texra" name="file-code"></wa-icon>), where each tool shows its status.
+- **Windows**: MiKTeX or TeX Live
+- **macOS**: TeX Live (`brew install texlive`) or MacTeX
+- **Linux**: TeX Live (`texlive-full` via your package manager)
 
-<ToolStatusPanel />
-
-<p class="hero-caption">In Settings → LaTeX → Dependencies, detected tools display a green checkmark, while missing tools display a <strong>Not found</strong> badge and a <strong>Setup guide</strong> link. In Settings → Plugins, plugins display either <strong>Ready</strong> or <strong>Needs setup</strong>, along with an <strong>Install in terminal</strong> or <strong>Open install page</strong> button when available.</p>
-
-You can check the same toolchain status from the terminal with `texra doctor`:
+Make sure `latexmk` (preferred) or `pdflatex` is on your `PATH`. Run `texra doctor` to check the toolchain:
 
 <DoctorSliceHero
   :rows="[
     { state: 'pass', name: 'LaTeX latexmk', message: 'LaTeX build orchestration' },
-    {
-      state: 'warn',
-      name: 'LaTeX latexdiff',
-      message: 'latexdiff was not found on PATH.',
-      hint: 'Install latexdiff: sudo apt-get install -y latexdiff (requires Perl).',
-    },
+    { state: 'pass', name: 'LaTeX pdflatex', message: 'PDFLaTeX compiler' },
+    { state: 'pass', name: 'LaTeX bibtex', message: 'BibTeX bibliography processing' },
+    { state: 'pass', name: 'LaTeX latexdiff', message: 'LaTeX diff generation' },
   ]"
 />
 
-## <wa-icon library="texra" name="diff-single"></wa-icon> Version comparison with `latexdiff`
+<p class="hero-caption">The LaTeX section of <code>texra doctor</code> verifies that each binary is on <code>PATH</code>. The same check applies to both extension and CLI users.</p>
 
-`latexdiff` produces a compiled PDF comparing two versions of a `.tex` document, with additions underlined in blue and deletions struck through in red. TeXRA displays a `latexdiff` preview for pending `.tex` edits, and the assistant runs `latexdiff` in the shell when you request a comparison against another file or a Git commit. See the [LaTeX Diff guide](./latex-diff.md) for both.
+**Settings → LaTeX → Dependencies** shows the same tools:
 
-## <wa-icon library="texra" name="file-media"></wa-icon> Figure extraction
+<ToolStatusPanel />
 
-TeXRA extracts figures from your LaTeX source so vision-capable models can inspect them.
+<p class="hero-caption">Detected tools show a green checkmark. Missing ones show <strong>Not found</strong> and a <strong>Setup guide</strong> link.</p>
 
-### Standard figures
+## Compare two versions
 
-An agent opens a figure file with `read_file`, which returns it as an attachment. See the [figures guide](./working-with-figures.md).
+Describe the comparison you want in chat. The assistant runs `latexdiff` (or `latexdiff-vc` against a Git
+commit) in the shell and compiles the output:
 
-### TikZ figures
+```
+Write the latexdiff from old.tex to new.tex into diff.tex and compile it.
+```
+
+```
+Show me a latexdiff PDF of main.tex against the last commit.
+```
+
+Run a formatter (`latexindent` or `tex-fmt`) on both versions first so
+consistent indentation and line breaks prevent `latexdiff` from flagging
+whitespace changes.
+
+### Edit previews
+
+When a `.tex` file edit is pending approval, TeXRA can display it as a compiled
+`latexdiff` PDF. Two settings under **Settings → LaTeX** configure this
+preview:
+
+- **Math markup in diffs** (`texra.latexdiff.mathMarkup`): how changes
+  inside math environments are marked.
+- **Only changed pages in diff PDFs** (`texra.latexdiff.changesOnly`): include
+  only pages that contain changes.
+
+## Render TikZ figures
 
 The assistant copies a `tikzpicture` into a standalone document, compiles it in the shell and reads the PDF. For a model without native PDF support, reading a PDF rasterizes it with Ghostscript plus GraphicsMagick or ImageMagick. The Plugins page does not list these; **Settings → LaTeX → Dependencies** shows a **TeX Distribution** row (`pdflatex`/`latexmk`) and an **Image Processing** row (Ghostscript + GraphicsMagick/ImageMagick), each with a setup guide when it is missing. `texra doctor` reports the compiler rows (`latexmk`, `pdflatex`) but not the image tools:
 
@@ -56,19 +72,17 @@ The assistant copies a `tikzpicture` into a standalone document, compiles it in 
 
 <p class="hero-caption">Rendering a TikZ figure requires a LaTeX compiler and, for rasterization, Ghostscript with GraphicsMagick or ImageMagick. Here <strong>Image Processing</strong> is marked <strong>Not found</strong>; select its <strong>Setup guide</strong> for installation instructions.</p>
 
-See the [TikZ figures guide](./tikz-figures.md) for workflows and the [installation guide](./installation.md) for dependency setup.
+See [TikZ figures](./tikz-figures.md) for drawing and checking them.
 
-## <wa-icon library="texra" name="symbol-operator"></wa-icon> Symbolic math with Wolfram
+## With LaTeX Workshop
 
-Agents run Wolfram Language code through `wolframscript` in the shell (`wolframscript -code '...'` or `wolframscript -file`) to verify calculations or perform symbolic algebra. It is not LaTeX-specific, but it is useful for validating mathematical content in papers and derivations.
+In VS Code, TeXRA uses the
+[LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop)
+extension to build and preview when it is installed.
 
-The **Wolfram Language** switch under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) starts on. It requires a local [Wolfram Engine](https://www.wolfram.com/engine/) installation. Turn the switch off and the assistant is no longer told to run `wolframscript`.
+To keep auxiliary build files (`.aux`, `.log`, `.pdf`) out of your source directory, open **Settings → LaTeX → VS Code settings** and click **Apply all** under **Recommended VS Code settings**. This sets **LaTeX Output Directory** (`latex-workshop.latex.outDir`) to `%DIR%/build/` and adds `build/` to **Explorer Auto-Reveal Exclude**. You can also set `Latex-workshop: Latex: Out Dir` to `%DIR%/build/` directly in VS Code Settings (`Ctrl+,` / `Cmd+,`).
 
-For compile and diff settings, see the [configuration guide](./configuration.md).
+## Without a local TeX distribution
 
-## Next steps
-
-- [TikZ figures](./tikz-figures.md): advanced TikZ workflows
-- [LaTeX Diff](./latex-diff.md): version comparison in detail
-- [Research tools](./research-tools.md): Zotero and web search
-- [Agent integrations](./agent-integrations.md): configuring the Codex and Claude Code integrations
+Compile in [Overleaf](./working-with-overleaf.md) instead, and sync your files
+through Git.

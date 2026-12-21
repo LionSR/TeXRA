@@ -157,4 +157,4 @@ ln -s /path/to/Dropbox/texra-projects/ProjectName/History /path/to/local/Project
 ## Next steps
 
 - [Research tools](/guide/research-tools): how TeXRA uses external tools
-- [LaTeX Diff](/guide/latex-diff): how to compare document versions
+- [LaTeX Diff](/guide/latex-tools#compare-two-versions): how to compare document versions

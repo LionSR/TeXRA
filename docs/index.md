@@ -8,7 +8,7 @@ titleTemplate: false
 
 <section>
   <h2>Any model</h2>
-  <p>Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax and Muse. Use an API key or a subscription you already have, and <a href="/guide/models">switch when a better one arrives</a>.</p>
+  <p>Claude, GPT, Gemini, Grok, DeepSeek, Kimi, Qwen, GLM, MiniMax and Muse. Use an API key or a subscription you already have, and <a href="/guide/models">choose a model for each task</a>.</p>
 </section>
 
 <section>

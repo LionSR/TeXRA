@@ -114,7 +114,7 @@ const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (
 
 const rootCommand = Command.make('texra', ROOT_CONFIG, startChatOrHelp).pipe(
   Command.withDescription(
-    `TeXRA CLI — your AI theorist in the terminal. Learn more: ${TEXRA_SITE_URL}`,
+    `TeXRA CLI: research with any model, in the terminal. Learn more: ${TEXRA_SITE_URL}`,
   ),
   Command.withSubcommands([
     chatCommand,

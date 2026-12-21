@@ -26,6 +26,13 @@ preview and requests approval for each edit according to your
 
 ## Getting a careful result
 
+- **Name the section and the goal.** Instead of "make this better", write
+  "tighten the methodology section: remove hedging and redundant transitions".
+- **Say what to preserve.** Name the macros, labels, theorem numbering and
+  sections that must not change. Put lasting rules in
+  [`AGENTS.md`](../customizing.md).
+- **Finish the mathematics first.** Edit the prose once the claims and equations
+  are settled.
 - **Commit first.** Edits are written directly to your files; use `git diff` to
   inspect them and `git checkout` to revert them.
 - **Specify the scope of edits.** "Proofread" limits changes to wording and
@@ -43,4 +50,4 @@ preview and requests approval for each edit according to your
 
 - [The assistant and programs](../programs.md): `annotate` reviews a draft
   without rewriting it
-- [LaTeX diff](../latex-diff.md): generating and previewing `latexdiff` PDFs
+- [LaTeX](../latex-tools.md#compare-two-versions): generating and previewing `latexdiff` PDFs

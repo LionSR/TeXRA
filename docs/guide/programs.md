@@ -42,11 +42,32 @@ The assistant can start programs only while the **Multi-Agent Workflow**
 plugin is on (**Settings → Plugins**, or `/plugins` in the terminal chat). It
 is on by default.
 
-## LaTeX programs
+## How a program runs
 
-Both programs modify project files directly using the same file tools as the
-assistant. Changes are written in place rather than staged for separate
-approval; review them in your editor or with `git diff`.
+1. **Helper agent execution.** The program launches a helper agent with a
+   system prompt, task-specific tools (file and shell tools, plus Lean tools
+   for Lean programs), your instruction, and the target file names. The helper
+   reads and edits your project files directly until it finishes. You can
+   monitor progress in the [Tasks view](./progress-board.md).
+2. **Programmatic verification.** Each program checks the modified files in
+   code:
+   - `annotate` compares each file against its initial contents and flags any
+     change other than added `\criticize{}` comments.
+   - `prove` and `lean-simplify` check the files with Lean for errors, `sorry`
+     placeholders, and new axioms.
+   - `blueprint` runs `leanblueprint web` and `leanblueprint checkdecls`.
+3. **Combined result.** The program returns the verification results alongside
+   the helper agent's reply, explicitly reporting unfinished work regardless of
+   what the helper's summary claims.
+
+`transcribe` and `lean-search` run a single helper agent and return its reply
+directly.
+
+Programs modify your project files directly without staging changes in run
+storage or requiring an accept step. Review the changes in your editor or with
+`git diff`, and commit beforehand if you want to revert large changes easily.
+
+## LaTeX programs
 
 | Program      | What it does                                                                                            | What the instruction specifies                                                                                  |
 | :----------- | :------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
@@ -123,7 +144,6 @@ loaded; see [Customizing TeXRA](./customizing.md).
 
 ## Next steps
 
-- [Programs: how they work](./agent-architecture.md): checks and run storage
 - [Multi-agent workflows](./multi-agent-workflows.md): helper agents and scripts
 - [Research tools](./research-tools.md): literature and computation
 - [Models](./models.md): choosing a model
