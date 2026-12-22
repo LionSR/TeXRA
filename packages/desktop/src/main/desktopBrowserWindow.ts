@@ -1,9 +1,12 @@
 // The Electron shell window of the desktop: its chrome, its first-paint
 // presentation and its content. Nothing here knows a project or a session.
 
+import { randomBytes } from 'node:crypto';
+
 import { Effect } from 'effect';
 import { app, BrowserWindow, nativeTheme } from 'electron';
 import type { DesktopThemePreference } from '../shared/desktopShellMessages.js';
+import { SCRIPT_NONCE_ARGUMENT } from '../shared/hostBridgeChannels.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 
 // Match the palette values in `@ui/styles/standalonePalette.css`
@@ -51,6 +54,10 @@ export function syncDesktopWindowTheme(
   if (process.platform !== 'darwin')
     window.setTitleBarOverlay(titleBarOverlayOptions(dark));
 }
+
+/** The nonce the page's content policy lets an inline script run under, new
+ *  for each start of the app. The preload hands it to the page. */
+export const SCRIPT_NONCE = randomBytes(24).toString('base64url');
 
 /** The window, owned by the scope it opens in. It is already destroyed once
  *  the user closed it; a close that comes from the scope (a failed open, the
@@ -103,6 +110,7 @@ export const openDesktopBrowserWindow = (options: {
           offscreen: DESKTOP_HEADLESS,
           backgroundThrottling: !DESKTOP_HEADLESS,
           preload: options.preload,
+          additionalArguments: [`${SCRIPT_NONCE_ARGUMENT}${SCRIPT_NONCE}`],
           contextIsolation: true,
           nodeIntegration: false,
           sandbox: true,

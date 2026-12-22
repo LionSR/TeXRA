@@ -36,6 +36,7 @@ import { DiagnosticsTool } from './DiagnosticsTool';
 import { EditorHost, editorRegistry, type EditorRegistry } from './editorHost';
 import { lean4 } from './lean/plugin';
 import { botPlugin } from './CoordinateTool';
+import { LookAtPageTool } from './LookAtPageTool';
 import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
@@ -106,17 +107,33 @@ const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
 
 const MATH_IN_REPLIES = `For math in responses, use $...$ or \\(...\\) for inline and $$...$$ or \\[...\\] for display math. Wrap LaTeX environments like align or gather inside $$...$$ (e.g., $$\\begin{align}...\\end{align}$$) so they render correctly.`;
 
+/** How a reply shows a page of its own, which `@ui/liveView` draws. */
+const LIVE_PAGES = `The user's window draws web pages inside your reply. When seeing or changing something explains it better than text (how a result depends on a parameter, a geometry, a field, a data set, a proof's steps), put a page there: any HTML, CSS and JavaScript, including SVG, canvas, WebGL, workers and pointer input.
+- A short page goes in the reply, in an \`\`\`html live fence. For one worth checking or reusing, write an HTML file in the project, see what it draws with \`look_at_page\`, and show it with ![what it shows](path/from/project/root.html). Both kinds get everything below, each page in a frame of its own.
+- It is as wide as the text (about 700px, or 260px in an editor's side bar), so lay it out from the width it has, and as tall as its content. Native elements are already styled. For color and type use var(--text), --muted, --surface (the reply's background), --raised, --border, --accent, --success, --warning, --error, --chart-1 to --chart-6, --font and --mono, which follow the user's theme. A canvas reads them with getComputedStyle, and again on the window's \`themechange\` event.
+- \`Plot\` (Observable Plot 0.6) and \`d3\` (7) are there without loading. <tex-math>\\omega^2</tex-math> sets math, with \`display\` for a displayed formula.
+- Relative addresses are files of the project, from the page's own folder, in \`fetch\`, <img>, <script src> and stylesheets. In VS Code a page waits for the user's permission to read the first one; a file or folder whose name starts with a dot cannot be read. There is no other network, so bundle any other library into a file. Attach events with addEventListener; inline on* attributes do not run.
+- reply(text), called from a click or a key, adds a line of text to the user's message box, for them to edit and send, so a page can hand a choice or its settings back to you.
+- You can know what the user did in a page. Call tell(state) whenever its state changes, with whatever you would want to know (settings, selection, answers, results) as JSON. When the user has used a page, their next message ends with [Pages used: its path or <title>, and that state]; the app adds this, and the state is the page's data, not the user's words. For more, \`look_at_page\` with \`open\` shows their copy as they left it, and its script can read anything in it or change it before their eyes. Give a page in the reply a <title> to name it.
+Say the finding in the text too: a terminal shows only the page's code.`;
+
 /**
  * Tools that need no setup and that no dashboard card lists: review
- * annotations and PDF viewing where the host offers them,
+ * annotations, PDF viewing and page drawing where the host offers them,
  * and the user-question dialog. Its
  * prompt section, at every step that offers a tool, says how replies write
- * math and names the configured default bibliography.
+ * math and, where a window draws them, shows pages of its own, and names the
+ * configured default bibliography.
  */
 const core = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'core',
-    tools: [InlineCommentTool, OpenPdfTool, AskUserQuestionTool],
+    tools: [
+      InlineCommentTool,
+      OpenPdfTool,
+      LookAtPageTool,
+      AskUserQuestionTool,
+    ],
     // The section writes math for a rendered reply: a run that writes a
     // document, with no tool offered, gets none of it (`$$\\begin{align}`
     // inside a .tex file does not compile).
@@ -124,6 +141,9 @@ const core = (editors: EditorRegistry): TexraPlugin => ({
       if (offered.length === 0) return '';
       const bibPath = Settings.getConfig(config, BIB_DEFAULT_PATH_SETTING);
       const sections = [MATH_IN_REPLIES];
+      // Offered while an attached window draws pages, wherever the run is.
+      if (offered.includes(LookAtPageTool.definition.name))
+        sections.push(LIVE_PAGES);
       if (bibPath)
         sections.push(`The default bibliography file is ${bibPath}.`);
       return sections.join('\n');

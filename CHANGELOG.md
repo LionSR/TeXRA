@@ -136,6 +136,11 @@ Everything below is relative to 0.40.10.
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by
   name.
+- **Answers you can work with.** An answer can hold a live page: a curve that follows
+  a slider, a surface you turn, a data set you filter. The assistant looks at what it
+  drew before it answers, and your next message tells it which pages you used and how
+  you left them. A page reads the project's files, in VS Code once you allow it, and
+  loads nothing from the web.
 
 #### Tasks
 
