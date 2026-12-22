@@ -31,10 +31,11 @@
 import { type Context, Hono } from '@hono/hono';
 import { customAlphabet } from 'nanoid';
 import { parseApprovalDecision } from './approvalRequest.ts';
-import { randomBase64Url, sha256Hex } from './crypto.ts';
+import { randomBase64Url } from './crypto.ts';
 import { mintGoTrueSession, sessionResponseBody } from './goTrueSession.ts';
 import { AuthUnavailable, authenticateJwt } from '../_shared/auth.ts';
 import { getCorsHeaders, handleCors } from '../_shared/cors.ts';
+import { sha256Hex } from '../_shared/crypto.ts';
 import {
   adminClient,
   SUPABASE_ANON_KEY,
