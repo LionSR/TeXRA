@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: 'TeXRA: An AI Theorist for Mathematics, Physics, and Computer Science'
+title: 'TeXRA: An Open-Source Workspace for Theoretical Research'
 message: 'If TeXRA helped with your research or manuscript, please cite this repository and the ICML 2026 position paper.'
 type: software
 authors:

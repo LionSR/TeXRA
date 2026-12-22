@@ -1,6 +1,6 @@
 # Agents
 
-Describe the problem to one assistant. It starts other agents, on different models, and checks what they return.
+Use more than one agent to check a claim independently, or to cover more ground than one conversation can.
 
 ```text
 Check every derivation in the appendices. Use one agent per appendix, and a second agent to recheck anything the first one flags.

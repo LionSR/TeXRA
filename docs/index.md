@@ -1,6 +1,6 @@
 ---
 layout: home
-title: 'TeXRA: open a new research direction with many models'
+title: 'TeXRA: open a new research direction'
 titleTemplate: false
 ---
 
@@ -15,11 +15,11 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
 <div class="cards">
 
-<FeatureCard title="It writes its own team." text="Recursive collective intelligence: an agent starts agents, and each of them can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<FeatureCard title="It tries to prove itself wrong." text="Three attempts that cannot see each other, then a different model looks for the gap." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
 <AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
 </FeatureCard>
 
-<FeatureCard flip title="Use every agent you have." text="Codex, Claude Code and Antigravity, in one team with every model." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<FeatureCard flip title="Bring what you already pay for." text="A ChatGPT or Grok plan, your API keys, and your own Codex, Claude Code or Antigravity." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
 <template #aside><MakerLogos /></template>
 <AppShot name="agents" :beats="4" :height="600" alt="The app's welcome page with models from five providers connected and Codex, Claude Code and Antigravity turned on." />
 </FeatureCard>
@@ -28,7 +28,7 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 <AppShot name="tidy" :beats="5" alt="The app after tidying a paper: from 61 pages to 23 and from 48 lemmas to 19, with every result rechecked in Lean." />
 </FeatureCard>
 
-<FeatureCard flip title="Build your own." text="TeXRA runs on Worldline, a TypeScript library for agents that start other agents." link="/worldline" more="See the SDK" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
+<FeatureCard flip title="Build your own." text="TeXRA runs on Worldline, a TypeScript library for agent work that outlives a crash." link="/worldline" more="See the SDK" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
 <div class="sheet">
 
 ```ts

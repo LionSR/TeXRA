@@ -30,14 +30,18 @@ To report a bug or contribute, open an issue or a pull request in the project's 
 
 ## Citation
 
-If TeXRA helped your research, please cite the position paper behind it:
+If TeXRA helped your research, please cite the position paper behind it. The arXiv version is titled _Can Theoretical Physics Research Benefit from Language Agents?_
 
 ```bibtex
 @inproceedings{lu2026theoretical,
-  title     = {Can Theoretical Physics Research Benefit from Language Agents?},
-  author    = {Lu, Sirui and Jin, Zhijing and Zhang, Terry Jingchen and Kos, Pavel and Cirac, J. Ignacio and Sch{\"o}lkopf, Bernhard},
-  booktitle = {International Conference on Machine Learning (ICML)},
+  title     = {Position: {LLM} for Physics Research Requires Domain-Specialized Training and Tooling},
+  author    = {Lu, Sirui and Jin, Zhijing and Zhang, Terry Jingchen and Kos, Pavel and Cirac, Juan Ignacio and Sch{\"o}lkopf, Bernhard},
+  booktitle = {Proceedings of the 43rd International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {306},
+  pages     = {171388--171407},
   year      = {2026},
+  url       = {https://proceedings.mlr.press/v306/lu26av.html},
   eprint    = {2506.06214},
   archivePrefix = {arXiv}
 }

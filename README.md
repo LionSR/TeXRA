@@ -8,8 +8,8 @@
 
 # TeXRA
 
-**Open a new research direction with many models.**<br />
-An open-source workspace for theory, on the desktop, in VS Code, and in the terminal.
+**Open a new research direction.**<br />
+An open-source workspace for theory: derive, compute and prove in Lean, on the desktop, in VS Code and in the terminal.
 
 [![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -28,23 +28,27 @@ An open-source workspace for theory, on the desktop, in VS Code, and in the term
 
 </div>
 
-Some problems are too hard for one model in one conversation. TeXRA puts a
-society of models on them. You describe the problem, and the assistant builds
-the team.
+Any chatbot will give you a proof. The hard part is knowing whether it is right.
+TeXRA works on your problem in your own files, and leaves you something you can
+check: a proof Lean accepts, a script you can run again, a derivation redone by
+an agent that never saw the first one.
 
-- **It writes its own team.** The assistant writes a short script that starts
-  other agents in parallel, and each of them can do the same.
-- **Use every agent you have.** Claude, GPT, Gemini, Grok, DeepSeek and others
-  work on one task, next to Codex, Claude Code and Antigravity.
-- **It can check its own work.** A script can start a new agent, without the
-  conversation that did the work, to check the result and send back what fails.
-- **Work adds up.** Agents keep notes and write programs that later tasks can
-  use. Every task is saved, so you can resume it after a crash or fork it to try
-  another route.
+It has already been used for a
+[227,000-line Lean library](https://arxiv.org/abs/2607.07857) of tensor-network
+theory and for [14,116 quantum codes](https://arxiv.org/abs/2510.20728)
+certified in Lean.
 
-It works in your own files, with Python, Wolfram, a live Lean 4 server, Zotero
-and LaTeX. There is no TeXRA account: bring an API key or a subscription you
-already have, and model requests go straight from your machine to the provider.
+- **It tries to prove itself wrong.** Prove, refute and compute at the same
+  time, then have a different model look for the gap.
+- **It works with the tools of the field.** A live Lean 4 server, Python,
+  Wolfram, Zotero and LaTeX, on files you keep.
+- **It stays on a problem.** Every task is saved. Leave it running, come back
+  after a crash, or fork it to try another route.
+- **It learns your project.** Notation, conventions and what is already settled
+  stay in notes and programs that later tasks use.
+- **It has no lock-in.** There is no TeXRA account. Use API keys, a subscription
+  you already pay for, or your own Codex, Claude Code or Antigravity. Requests
+  go straight from your machine to the provider.
 
 ## Install
 
@@ -99,8 +103,9 @@ Guides: [Agents and scripts](https://texra.ai/guide/agents) ·
   with Gaussian and non-Gaussian states, in JAX.
 - **[Co-Designing Quantum Codes with Transversal Diagonal Gates](https://arxiv.org/abs/2510.20728):**
   codes found with multi-agent systems.
-- **[Can Theoretical Physics Research Benefit from Language Agents?](https://arxiv.org/abs/2506.06214)**
-  (ICML 2026): the position paper behind TeXRA.
+- **[Can Theoretical Physics Research Benefit from Language Agents?](https://arxiv.org/abs/2506.06214):**
+  the position paper behind TeXRA, published at
+  [ICML 2026](https://proceedings.mlr.press/v306/lu26av.html).
 
 [All papers and projects](https://texra.ai/work-using-texra). To add yours, open
 an issue or a pull request.
@@ -111,7 +116,7 @@ TeXRA runs on two TypeScript libraries, written in Effect 4, that you can use in
 your own app:
 
 - **[Worldline](packages/harness/README.md)** (`@texra-ai/worldline`): write long
-  agent work as a program that is recorded, resumed and forked. It has 14
+  agent work as a program that is recorded, resumed and forked. It has 13
   runnable [examples](packages/harness/example/README.md).
 - **[`@texra-ai/llm`](packages/llm/README.md):** one typed model interface over
   ten providers.

@@ -1,10 +1,14 @@
 # TeXRA repository guide
 
-TeXRA helps academics with writing, research and document processing using
-LLMs. It ships as a VS Code extension, an Electron desktop app and a terminal
-CLI (`texra`): three hosts over one host-agnostic core. This file holds the
-rules every change needs and what the tree won't tell you. `CLAUDE.md` only
-imports it.
+TeXRA is a workspace for theoretical research: agents derive, compute, prove in
+Lean and write, in the researcher's own files, and what they deliver should be
+checkable. It ships as a desktop app (Electron), a VS Code extension and a
+terminal CLI (`texra`): three hosts over one host-agnostic core. How to describe
+the product in copy: `docs/README.md`.
+
+This file holds what is particular to this repository. It leaves out what any
+good engineer would do anyway; keep it that way when you edit it. `CLAUDE.md`
+only imports it.
 
 Read the nested guide before working in its subtree:
 
@@ -50,9 +54,7 @@ suite runs nightly on `main` (`.github/workflows/nightly.yml`).
 `gh workflow run Nightly --ref <branch>` runs them on a branch whose risk is a
 platform or a host.
 
-Commits use [Conventional Commits](https://www.conventionalcommits.org) with a
-present-tense summary under 72 characters. If the pre-commit hook reformats a
-file, stage the output and commit again. Changes land on `main` through one PR
+Commits use Conventional Commits, with a summary under 72 characters. Changes land on `main` through one PR
 per change; a `refactor:` / `simplify:` / `consolidate` / `dedupe` / `extract`
 PR fills the `## Net elements (R6)` and `## Consumer counts (R8)` sections of
 `.github/PULL_REQUEST_TEMPLATE.md`.
@@ -78,11 +80,8 @@ under the released contracts.
   scholarly document.
 - SQLite is the authoritative store for persistent application state. Research
   files stay ordinary files; JSON is for configuration, interchange and export.
-- Asynchronous logic is Effect services, layers, scoped resources, typed errors
-  and structured concurrency, run only at the host, tool and SDK boundaries.
+- Asynchronous logic is Effect, run only at the host, tool and SDK boundaries.
   Pure computation stays plain TypeScript.
-- Check what Effect, SQLite, Node and the host APIs already provide before
-  writing infrastructure.
 
 ### Compatibility and format retirement
 
@@ -152,7 +151,6 @@ import it.
   `ToolContext.env.roots`, `WorkspaceFs`). There is no ambient fallback.
 - Use `meansAbsent` (`packages/harness/src/utils/files/fsEntryExists.ts`) for
   "nothing is there".
-- Return errors to the caller; the command or frontend layer shows the message.
 
 ## Agent system
 
@@ -186,11 +184,9 @@ the final resolved prompt, with representative behavior checks.
 Effect is v4; v3 material often differs. Check the installed sources in
 `node_modules/effect` instead of guessing.
 
-- **Context.** Prefer `yield*`-ing the services you need. When a context must
-  travel, forward it only through `Context.pick(A, B)(ctx)`: re-providing the
-  whole fiber context shadows more specific provisions inside. A service with a
-  sensible default is a `Context.Reference`; one every caller must provide is a
-  `Context.Service`.
+- **Context.** When a context must travel, forward it only through
+  `Context.pick(A, B)(ctx)`: re-providing the whole fiber context shadows more
+  specific provisions inside.
 - **An Effect that is never run fails silently.** `await effect`, and an Effect
   returned into a `() => void` slot, compile and do nothing. A `runFork` fiber
   that fails prints nothing, so handle its whole error type:
@@ -201,15 +197,14 @@ Effect is v4; v3 material often differs. Check the installed sources in
   `acquireUseRelease` ignores a timeout outside it. `restore(Effect.void)` inside
   `uninterruptibleMask` is where a pending cancel takes effect, not dead code.
 - **Serialize async work through Effect**, or `withPerKeyLane` for one at a time
-  per key, never a hand-written promise chain. Release resources on success,
-  failure and interruption.
+  per key, never a hand-written promise chain.
 - **A failure is a tagged error**, never `unknown` or a plain `Error`. A tool
   fails with `ToolError`; elsewhere use the subsystem's tagged error, or add one
   `Schema.TaggedError` per subsystem, not per call site. Convert a foreign
   rejection in the `catch` of `Effect.try` / `Effect.tryPromise`, with its own
   message and the original as `cause`; the thunk form hides the message.
-- **Surface each error once** and let it propagate to that handler.
-  `@common/errors/*` classifies; `@utils/errors/errorMessage` narrows `unknown`.
+- `@common/errors/*` classifies an error; `@utils/errors/errorMessage` narrows
+  `unknown`.
 - **Logging** is `Effect.log*` with `withLogChannel`, structured payloads as
   `Effect.annotateLogs({ data })`. Agent flows log through `AgentTrace`.
 - Fix `gate:effect` diagnostics in the code; where a rule is wrong for one line,
@@ -221,15 +216,11 @@ Schemas are Effect Schema and the single source of truth; do not add Zod.
 Normalize external input once at the boundary; downstream code never branches
 on format version.
 
-- Derive types with `typeof S.Type` and `typeof S.Encoded`. Use
-  `Schema.declare` only for an external SDK type, with a comment saying why.
+- `Schema.declare` is only for an external SDK type, with a comment saying why.
 - Take a schema parameter as `Schema.Codec<T, unknown>` when it decodes unknown
   input, never `Schema.Top`.
-- Decode with `decodeUnknownEffect` in Effect code, `decodeUnknownResult` at a
-  sync boundary that handles failure, and `decodeUnknownSync` where failure is
-  a defect.
-- `optional(S)` is absent or `undefined`, `optionalKey(S)` absent only,
-  `NullOr(S)` adds `null`. Normalize a database null to `undefined`.
+- `decodeUnknownSync` is only for input whose failure is a defect. Normalize a
+  database null to `undefined`.
 - Structs ignore undeclared keys; refuse them with
   `{ onExcessProperty: 'error' }` at the one site that must.
 - An `.annotate({ description })` after `decodeTo` or a default misses the JSON
@@ -250,17 +241,16 @@ with `== null`. Numbers are `Schema.Finite` or `Schema.Int`, never
 
 ## Design guardrails
 
-Write the fewest lines that do the job, in shapes that keep working as data
-grows: content addressing, a version per record kind, projections rebuilt from
-history. Build nothing speculative. Trust data from code you control and
-validate only at real boundaries.
+Build nothing speculative; trust data from code you control and validate only at
+real boundaries. Beyond that, these are the mistakes made here most often:
 
-- **Find the design problem** (Ousterhout, _A Philosophy of Software Design_).
-  Aim for the structure you would have designed with the change in mind: deep
-  modules, one owner per fact and decision, a general core that takes the app's
-  vocabulary as data, complexity pulled down into the module that owns it. When
-  a hotspot is too complex, look for the duplicated fact or misplaced owner
-  behind it; never split a file mechanically.
+- **Splitting a hotspot mechanically.** Look for the duplicated fact or
+  misplaced owner behind it. One owner per fact and decision; the general core
+  takes the app's vocabulary as data.
+- **Storing what can be derived.** Prefer content addressing, a version per
+  record kind, and projections rebuilt from history. A constant or derivable
+  column, an option whose value the code already knows, and an error kind that
+  nothing branches on are the same mistake.
 - **Flattening abstraction layers.** No method or module that only forwards.
   Inline a wrapper that only creates state, runs a program and interprets
   results. Import from the defining module: no re-export shims, and an index
@@ -271,10 +261,6 @@ validate only at real boundaries.
   facades and template methods delete what they replace in the same PR.
 - **Exports are contracts.** Default to file-local; a new export needs a
   consumer in the same PR.
-- **No option for a special case.** When the right value follows from a fact the
-  code holds, compute it there and add no knob, flag, mode or override. A table
-  column that is constant or derivable is the same mistake, and so is an error
-  kind or reason literal that nothing branches on.
 - **Silent degradation is a defect.** A fallback that masks a failure logs the
   cause at `warn` and surfaces it, or does not exist. Accepted exceptions: §15
   of `.claude/skills/code-review/references/review-checklist.md`.
@@ -289,8 +275,8 @@ validate only at real boundaries.
 
 ### Plain names and comments
 
-Name things for what they do in ordinary programming English, and write
-comments for a reader who has read the code but none of the planning docs.
+Use ordinary programming English, and comment for a reader who knows none of the
+planning docs.
 
 | Avoid                       | Write instead                                     |
 | --------------------------- | ------------------------------------------------- |
@@ -328,8 +314,7 @@ oxlint and oxfmt check what they can. Beyond them:
   imports are top-level `import type`.
 - Group imports by source under a comment (`// Third-party imports`,
   `// Local imports - component`).
-- PascalCase for service singletons, camelCase for function namespaces,
-  `UPPER_SNAKE_CASE` for constants. JSDoc on public APIs.
+- PascalCase for service singletons, camelCase for function namespaces.
 - ES2022 target with the ES2024 library: use the modern form (`.at()`,
   `Object.hasOwn()`, `.toSorted()`, `.findLast()`, `for...of` with `.entries()`)
   and the `node:` prefix. Index loops stay where the index is the point:

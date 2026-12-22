@@ -14,7 +14,7 @@
   },
   "author": "TeXRA Team",
   "license": "Apache-2.0",
-  "description": "Documentation for TeXRA: open a new research direction with many models",
+  "description": "Documentation for TeXRA: open a new research direction",
   "devDependencies": {
     "vitepress": "^2.0.0-alpha.18"
   },

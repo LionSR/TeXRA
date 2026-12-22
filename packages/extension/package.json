@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "Open a new research direction with many models. Agents that work as a team on derivations, Lean 4 proofs and LaTeX.",
+  "description": "Open a new research direction. Agents for theory that derive, compute, prove in Lean 4 and write LaTeX, in your own files.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {
@@ -290,9 +290,11 @@
   "keywords": [
     "latex",
     "tex",
-    "academic",
-    "writing",
     "research",
+    "mathematics",
+    "physics",
+    "theorem proving",
+    "Lean 4",
     "agent",
     "llm",
     "AI",

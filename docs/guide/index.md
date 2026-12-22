@@ -1,6 +1,6 @@
 # TeXRA
 
-TeXRA is a research app where AI models work as a team. Give it a hard problem and it starts as many agents as the problem needs.
+TeXRA is a workspace for theory. It derives, computes and proves in Lean, in your own files, and leaves you something you can check: a proof Lean accepts, a script you can run again, or a derivation redone from scratch.
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the terminal app.
 2. [**Connect a model**](./installation.md#setting-up-api-keys) with an API key or a subscription.

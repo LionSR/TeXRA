@@ -4,8 +4,8 @@
 
 # TeXRA
 
-**Open a new research direction with many models.**<br />
-Give it a hard problem and it starts as many agents as the problem needs, in VS Code, Cursor, Windsurf and Antigravity.
+**Open a new research direction.**<br />
+Agents for theory that derive, compute and prove in Lean, and leave you something you can check. In VS Code, Cursor, Windsurf and Antigravity.
 
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -31,11 +31,12 @@ By default TeXRA edits files and runs commands without asking. To approve each o
 
 ## What it does
 
-- **Agents start agents.** Each one can use a different model: Claude, GPT, Gemini, Grok, DeepSeek and more. [Agents](https://texra.ai/guide/agents)
-- **It can check its own work.** Ask for a new agent to check the result, and what fails goes back. [Long tasks](https://texra.ai/guide/agents#long-tasks)
-- **It uses your tools.** Python, Wolfram, Zotero and a live [Lean 4](https://texra.ai/guide/lean) server, on your own files.
+- **It proves things.** A live [Lean 4](https://texra.ai/guide/lean) server shows it errors and goals while it works, until Lean accepts the proof.
+- **It tries to prove itself wrong.** Ask for independent attempts, then a different model to look for the gap. [Agents](https://texra.ai/guide/agents)
+- **It computes.** Python, Wolfram and what else you have installed, with scripts you can read and run again. [Research](https://texra.ai/guide/research-tools)
 - **You see each edit.** Open any change as a VS Code diff, or as a PDF with the changes marked. [Review changes](https://texra.ai/guide/vscode#review-changes)
-- **Nothing is lost.** Resume a task after a crash, or fork it to try another route.
+- **Long work keeps going.** On macOS and Linux it continues after you close the window. Resume a task, or fork it to try another route.
+- **Bring any model.** API keys, a ChatGPT or Grok plan, or your own Codex, Claude Code and Antigravity. [Models](https://texra.ai/guide/models)
 
 There is no TeXRA account. Requests go straight from your computer to the model provider.
 

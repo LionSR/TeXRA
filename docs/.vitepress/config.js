@@ -83,7 +83,7 @@ export default {
   title: 'TeXRA',
   base,
   description:
-    'Open a new research direction with many models. Give TeXRA a hard problem and it starts as many agents as the problem needs.',
+    'Open a new research direction. TeXRA derives, computes and proves in Lean, and leaves you something you can check.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',

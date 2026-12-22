@@ -9,12 +9,10 @@ import AppShot from './AppShot.vue';
   <div class="lh">
     <SocietyField />
     <div class="lh-text">
-      <h1 class="lh-headline">
-        Open a new research direction with many models.
-      </h1>
+      <h1 class="lh-headline">Open a new research direction.</h1>
       <p class="lh-tagline">
-        TeXRA is a research app where AI models work as a team, on problems too
-        hard for any one of them.
+        TeXRA is made for theory. It derives, computes and proves in Lean, and
+        leaves you something you can check.
       </p>
 
       <div class="lh-actions">

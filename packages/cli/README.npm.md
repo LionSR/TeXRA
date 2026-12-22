@@ -1,6 +1,6 @@
 # TeXRA in the terminal
 
-**Open a new research direction with many models.** Give it a hard problem and it starts as many agents as the problem needs.
+**Open a new research direction.** TeXRA derives, computes and proves in Lean, in your own files, and leaves you something you can check.
 
 ```sh
 npm install -g @texra-ai/cli@preview

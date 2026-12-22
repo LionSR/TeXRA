@@ -5,10 +5,11 @@ Changes in TeXRA 1.0 and later. Earlier versions are in the
 
 ## Unreleased
 
-TeXRA 1.0 is about many models working on one problem.
+TeXRA 1.0 is a workspace for theory: it stays on a hard problem and leaves you
+something you can check.
 
-- **Agents start agents.** The assistant writes a script that starts others, on
-  any model you have.
+- **It can check itself.** The assistant writes a script that tries several
+  routes at once, on any model you have, and has another agent look for the gap.
 - **Tasks keep running** after you close the window, and continue after a crash.
 - **Codex, Claude Code and Antigravity** can take a task, with their own
   sign-in.
