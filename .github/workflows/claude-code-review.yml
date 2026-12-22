@@ -125,26 +125,19 @@ jobs:
         if: always() && steps.claude-review.outcome != 'skipped'
         uses: ./.trusted-actions/.github/actions/report-denied-tools
 
-      - name: Check for Claude quota errors and post comment
+      # The review step may fail so that the denied-tools report runs; the
+      # failure is reported here and fails the job.
+      - name: Report a review that did not finish
         if: |
           steps.provider-token.outputs.skip != 'true' &&
           steps.claude-review.outcome != 'success'
         uses: actions/github-script@v9
         with:
           script: |
+            core.setFailed('Claude did not finish this review (outcome: ${{ steps.claude-review.outcome }}).');
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '⏳ Claude quota exhausted or rate limit reached. Add the `re-review` label to retry the review.\n\n(If this persists, please check the [Claude Code action logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}))'
+              body: 'Claude did not finish this review. See the [action log](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}); add the `re-review` label to start another.'
             });
-
-      - name: Fail when Claude review did not complete
-        if: |
-          steps.provider-token.outputs.skip != 'true' &&
-          steps.claude-review.outcome != 'success'
-        env:
-          CLAUDE_REVIEW_OUTCOME: ${{ steps.claude-review.outcome }}
-        run: |
-          echo "::error::Claude code review did not complete (outcome: $CLAUDE_REVIEW_OUTCOME)."
-          exit 1

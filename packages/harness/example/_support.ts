@@ -13,7 +13,7 @@
  * supplied, the harness's own transport carries the requests, and the
  * provider's API key comes from its usual environment variable.
  */
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
