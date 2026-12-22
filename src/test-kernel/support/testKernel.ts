@@ -56,10 +56,7 @@ import {
   ToolCatalog,
   type StateStore,
 } from '@texra-ai/worldline/plugins';
-import {
-  attachInteractions,
-  Interactions,
-} from '@agent/runtime/HostInteractions';
+import { Interactions } from '@agent/runtime/HostInteractions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
@@ -400,9 +397,6 @@ export const isolatedTestSession = (
     );
     const handle = yield* sessionHandleOf(session);
     if (interactions !== undefined)
-      yield* attachInteractions(
-        Context.get(handle, Interactions),
-        interactions,
-      );
+      yield* Context.get(handle, Interactions).attach(interactions);
     return handle;
   });

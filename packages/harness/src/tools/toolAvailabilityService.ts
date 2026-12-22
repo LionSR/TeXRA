@@ -8,7 +8,7 @@
  * resolver, a composition root's type or a test harness's stand-in, loads
  * none of that graph.
  */
-import { Context, type Effect, type Scope, type SubscriptionRef } from 'effect';
+import { Context, Effect, type Scope, SubscriptionRef } from 'effect';
 
 import type { ToolProbeInputs } from './toolProbes';
 import type { ToolDependencyStatus } from '@shared/schemas';
@@ -59,4 +59,17 @@ export class ToolAvailability extends Context.Service<
       roots: ToolProbeInputs,
     ) => Effect.Effect<void, never, Scope.Scope>;
   }
->()('@texra-ai/worldline/tools/ToolAvailability') {}
+>()('@texra-ai/worldline/tools/ToolAvailability') {
+  /** The plugins whose dependency the last probe for `workspace` found
+   *  missing. Before a probe has answered for it, nothing is withheld. */
+  static readonly missing = (workspace: string | undefined) =>
+    Effect.gen(function* () {
+      const { results } = yield* ToolAvailability;
+      const probed = (yield* SubscriptionRef.get(results)).get(workspace) ?? [];
+      return new Set(
+        probed.flatMap(({ id, status }) =>
+          status === 'not-found' ? [id] : [],
+        ),
+      );
+    });
+}

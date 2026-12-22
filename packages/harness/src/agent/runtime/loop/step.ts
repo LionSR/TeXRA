@@ -79,9 +79,8 @@ import {
   loadRuntimeSkillCatalog,
   type SkillCatalogEntry,
 } from '@skills/runtimeSkills';
-import { readDisabledTools } from '@shared/state/disabledTools';
 import type { SessionTools } from '@tools/sessionTools';
-import { ToolRegistry } from '@tools/toolTable';
+import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
@@ -193,10 +192,9 @@ const openStep = Effect.fn('Step.open')(function* (
     const grants = programGrants(run.config);
     const off = grants.appAuthored
       ? Effect.succeed(new Set<string>())
-      : readDisabledTools(roots.globalState);
+      : switchedOff(yield* ToolRegistry, roots.globalState);
     const pinned = yield* (yield* ProjectTools).pin(off, run.toolInputs.held);
     const promptsUnavailable = yield* approvalPromptsUnavailable(run);
-    // The step resolves against the table it read, as its calls do.
     const resolved = yield* resolveStepTools(
       pinned.entries,
       {
@@ -211,7 +209,7 @@ const openStep = Effect.fn('Step.open')(function* (
           !grants.startsApproved && promptsUnavailable,
       },
       recorded,
-    ).pipe(Effect.provideService(ToolRegistry, pinned.table));
+    );
     const { registry } = resolved;
     // The programs the project's agent wrote for itself, as their files
     // read now: a file written during one step is a program at the next.

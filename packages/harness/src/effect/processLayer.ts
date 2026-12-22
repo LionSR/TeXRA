@@ -63,8 +63,7 @@ import type { SettingsCatalog } from '@shared/state/stateSettings';
 import { UsageLog } from '@shared/usageLog';
 import { HostSkillSources } from '@skills/runtimeSkills';
 import type { HostSkillOptions } from '@skills/skillSources';
-import { ToolCatalogOwner } from '@tools/liveTools';
-import { pluginCatalogLayer } from '@tools/pluginCatalog';
+import { toolCatalogLayer, type ToolCatalogOwner } from '@tools/liveTools';
 import type { Plugin } from '@tools/plugins';
 import {
   seedDisabledToolDefaults,
@@ -253,8 +252,7 @@ export class Sessions extends Context.Service<
  *
  * A plugin list the harness cannot compose (the defects `toolTable`
  * refuses: an id that is not lowercase letters, digits and dashes, an id or
- * tool name listed twice, a switch on a plugin with no availability probe,
- * a `requires` naming a plugin not listed, two script modules of one name,
+ * tool name listed twice, a `requires` naming a plugin not listed, two script modules of one name,
  * a program that is not one of its plugin's script modules) fails the build with {@link PluginsRefused} before
  * anything is built, so the error names the plugin rather than failing
  * the first session open. A global store the process builds itself is
@@ -330,7 +328,7 @@ function processServicesLayer(
   const appState =
     options.appState ??
     seeded(globalAppStateLayer(globalStorage, settings), options.plugins);
-  const catalog = pluginCatalogLayer(
+  const catalog = toolCatalogLayer(
     table,
     mcpConfigPathOf(storageRoot),
     nativeCopiesDir(globalStorage),

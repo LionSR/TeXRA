@@ -10,7 +10,6 @@ import {
   type Scope,
   Stream,
   Struct,
-  SubscriptionRef,
   Path,
 } from 'effect';
 import { multiAgent } from '@texra-ai/worldline/builtins';
@@ -293,12 +292,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   const owner = agent && codingAgent(agent)?.id;
   const plugins = yield* ToolRegistry;
   const catalog = yield* ToolCatalog;
-  const availability = yield* ToolAvailability;
   const enabled = Effect.fnUntraced(function* (project: string) {
     const off = yield* catalog.disabled;
-    const checks = (yield* SubscriptionRef.get(availability.results)).get(
-      project,
-    );
+    const missing = yield* ToolAvailability.missing(project);
     if (off.has(Bot.id) || (owner && off.has(owner)))
       return yield* new Rejected({
         reason: 'The Bot or agent plugin was turned off.',
@@ -314,9 +310,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       (plugin) =>
         !off.has(plugin.id) &&
         !plugins.natives.some((native) => native.plugin.id === plugin.id) &&
-        !checks?.some(
-          (check) => check.id === plugin.id && check.status === 'not-found',
-        ),
+        !missing.has(plugin.id),
     );
     return {
       agents: [

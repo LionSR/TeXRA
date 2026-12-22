@@ -109,7 +109,7 @@ export {
 // git: the reads of a repository, under one timeout and never failing, and
 // the one runner of a command that changes something, under the machine git
 // environment (no helper-invoking key, no terminal prompt).
-export { gitRepositoryName, machineGit } from '@utils/system/git';
+export { machineGit } from '@utils/system/git';
 // The file reads `FileSystem` has no form for: crash-safe replace, existence
 // with a path under a file read as absent, text with a leading BOM kept and
 // line endings normalized and written back in the file's own line endings, a listing that types each entry from its dirent

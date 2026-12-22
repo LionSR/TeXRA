@@ -19,7 +19,6 @@ import {
 } from 'effect';
 
 import {
-  attachInteractions,
   Interactions,
   type HostInteractions,
 } from '@agent/runtime/HostInteractions';
@@ -178,7 +177,7 @@ export const attachHost = Effect.fn('attachHost')(function* (
   host: SessionHost,
 ): Effect.fn.Return<void, never, Scope.Scope> {
   const interactions = Context.get(session, Interactions);
-  yield* attachInteractions(interactions, overlay(host));
+  yield* interactions.attach(overlay(host));
   if (!answers(host)) return;
   // The session detaches its host as it closes: the answerer ends then, and
   // closing its scope interrupts every prompt still out, so none decides

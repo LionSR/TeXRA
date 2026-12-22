@@ -170,22 +170,26 @@ export function presenterOn(host: HostInteractions): Notices {
 }
 
 /**
- * A session's presentation host. One host at a time attaches
- * ({@link attachInteractions}). Notices raised while none presents (none
- * attached, or one without `emit`) wait in `notices` for the next host that
- * does.
+ * A session's presentation host. One host at a time attaches. Notices
+ * raised while none presents (none attached, or one without `emit`) wait for
+ * the next host that does.
  */
 interface SessionInteractions extends Notices {
   /** The attached host, while one is. */
   readonly host: SubscriptionRef.SubscriptionRef<
     Option.Option<HostInteractions>
   >;
-  readonly notices: Queue.Queue<PresentationProgram>;
-  /** One at a time: a notice shown or queued, and a host attaching with
-   *  its replay. So a notice raised while a host attaches is shown after
-   *  the older ones that host is being handed, not among them. */
-  readonly turn: Semaphore.Semaphore;
   readonly approvalPromptsUnavailable: boolean;
+  /**
+   * Attach `host` as the session's host for the caller's scope, once the
+   * notices that waited for one are replayed to it. A session has one host
+   * at a time: attaching a second while one is attached is a defect. A
+   * closed session attaches nothing. What the host itself holds is its
+   * owner's to close.
+   */
+  readonly attach: (
+    host: HostInteractions,
+  ) => Effect.Effect<void, never, Scope.Scope>;
 }
 
 /** The session's presentation host ({@link SessionInteractions}): the
@@ -211,13 +215,14 @@ export class Interactions extends Context.Service<
         Effect.andThen(Queue.shutdown(notices)),
       ),
     );
+    // One at a time: a notice shown or queued, and a host attaching with
+    // its replay. So a notice raised while a host attaches is shown after
+    // the older ones that host is being handed, not among them.
     const turn = yield* Semaphore.make(1);
     const attachedNow = () =>
       Option.getOrUndefined(SubscriptionRef.getUnsafe(host));
     return {
       host,
-      notices,
-      turn,
       get approvalPromptsUnavailable() {
         const attached = attachedNow();
         return attached === undefined
@@ -240,54 +245,39 @@ export class Interactions extends Context.Service<
               ).pipe(withLogChannel(CHANNEL))
             : Effect.void;
         }).pipe(turn.withPermits(1)),
+      attach: (attaching) =>
+        Effect.acquireRelease(
+          Effect.gen(function* () {
+            if (notices.state._tag === 'Done') return;
+            if (attachedNow() !== undefined)
+              return yield* Effect.die(
+                new Error(
+                  'A host is already attached to this session; a session has one host at a time.',
+                ),
+              );
+            yield* SubscriptionRef.set(host, Option.some(attaching));
+            if (!isPresenter(attaching)) return;
+            yield* Effect.forEach(
+              yield* Queue.clear(notices),
+              (notice) =>
+                presentLogged(
+                  notice,
+                  attaching,
+                  'Failed to replay a session presentation notice',
+                ),
+              { discard: true },
+            );
+          }).pipe(turn.withPermits(1)),
+          () =>
+            SubscriptionRef.update(host, (current) =>
+              Option.isSome(current) && current.value === attaching
+                ? Option.none()
+                : current,
+            ),
+        ).pipe(Effect.asVoid),
     };
   });
 }
-
-/**
- * Attach `attached` as the session's host for the caller's scope, once the
- * notices queued while no host presented are replayed to it. A session has
- * one host at a time: attaching a second while one is attached is a defect.
- * A closed session attaches nothing. What the host itself holds is its
- * owner's to close.
- */
-export const attachInteractions = (
-  interactions: SessionInteractions,
-  attached: HostInteractions,
-): Effect.Effect<void, never, Scope.Scope> =>
-  Effect.acquireRelease(
-    Effect.gen(function* () {
-      if (interactions.notices.state._tag === 'Done') return;
-      const took = yield* SubscriptionRef.modify(interactions.host, (current) =>
-        Option.isSome(current)
-          ? [false, current]
-          : [true, Option.some(attached)],
-      );
-      if (!took)
-        return yield* Effect.die(
-          new Error(
-            'A host is already attached to this session; a session has one host at a time.',
-          ),
-        );
-      if (!isPresenter(attached)) return;
-      yield* Effect.forEach(
-        yield* Queue.clear(interactions.notices),
-        (notice) =>
-          presentLogged(
-            notice,
-            attached,
-            'Failed to replay a session presentation notice',
-          ),
-        { discard: true },
-      );
-    }).pipe(interactions.turn.withPermits(1)),
-    () =>
-      SubscriptionRef.update(interactions.host, (current) =>
-        Option.isSome(current) && current.value === attached
-          ? Option.none()
-          : current,
-      ),
-  ).pipe(Effect.asVoid);
 
 /**
  * Present a classified failure on a host: the missing-key instruction, in

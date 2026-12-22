@@ -21,7 +21,6 @@ import {
   ScopedRef,
   Context,
   Schema,
-  Stream,
 } from 'effect';
 import { assert, describe, expect, vi } from 'vitest';
 
@@ -101,20 +100,10 @@ require('node:readline')
 
 /** The tool table over the MCP config in `dir`, read through the node FileSystem. */
 const mcpToolTableLayer = (dir: string) =>
-  Layer.unwrap(
-    FileSystem.FileSystem.useSync((fs) =>
-      toolCatalogLayer(toolTable([]), {
-        loader: mcpPluginLoader(
-          fs,
-          path.join(dir, 'mcp.json'),
-          TEST_REVISION_KEY,
-        ),
-        // No plugin is installed and none is switched.
-        installed: Effect.succeed({ plugins: [], warnings: [] }),
-        nativeCopies: path.join(dir, 'native'),
-        switches: Stream.succeed(new Set<string>()),
-      }),
-    ),
+  toolCatalogLayer(
+    toolTable([]),
+    path.join(dir, 'mcp.json'),
+    path.join(dir, 'native'),
   ).pipe(Layer.provide(nodePlatformLayer));
 
 /** The tools a run declaring the fixture server is offered: its first step

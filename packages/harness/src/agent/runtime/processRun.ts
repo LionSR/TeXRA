@@ -20,15 +20,7 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import {
-  Clock,
-  Context,
-  Effect,
-  Exit,
-  Option,
-  Schema,
-  SubscriptionRef,
-} from 'effect';
+import { Clock, Context, Effect, Exit, Option, Schema } from 'effect';
 import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
@@ -53,10 +45,9 @@ import type { PluginError } from '@common/plugins/pluginManifest';
 import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
-import { registeredAgent, ToolRegistry } from '@tools/toolTable';
+import { registeredAgent, switchedOff, ToolRegistry } from '@tools/toolTable';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { convertToolSchema } from '@tools/core/toolSchema';
-import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
@@ -98,7 +89,7 @@ import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
 import { callRequests, workAutoApproved } from './requests';
-import { HostCapabilities } from './agentToolResolution';
+import { asksApproval, HostCapabilities } from './agentToolResolution';
 import { PlanQuotas } from './modelAccess/planQuotas';
 import { Interactions } from './HostInteractions';
 import { PeerSessions } from './peerSessions';
@@ -483,7 +474,6 @@ const externalTools = Effect.fn('externalTools')(function* (
   const runScope = yield* Effect.scope;
   const requests = yield* callRequests(runId);
   const interactions = yield* Interactions;
-  const { results } = yield* ToolAvailability;
   const shared = Context.pick(
     ToolRegistry,
     ToolAvailability,
@@ -500,7 +490,7 @@ const externalTools = Effect.fn('externalTools')(function* (
     WorkspaceFs,
     StorageFs,
   )(yield* Effect.context<AgentRunServices>());
-  const disabled = readDisabledTools(roots.globalState);
+  const disabled = switchedOff(table, roots.globalState);
   const off = yield* disabled;
   const contributors = [...table.entries.values()].flatMap((plugin) => {
     const tools = plugin.externalTools?.filter(({ definition }) =>
@@ -547,8 +537,7 @@ const externalTools = Effect.fn('externalTools')(function* (
         return {
           plugin,
           available: () =>
-            (!tool.requiresApproval ||
-              !interactions.approvalPromptsUnavailable) &&
+            !(asksApproval(tool) && interactions.approvalPromptsUnavailable) &&
             (tool.hostCapability === undefined ||
               host?.of(roots.storage).has(tool.hostCapability) === true),
           exposed: { name, description, inputSchema, call },
@@ -558,16 +547,12 @@ const externalTools = Effect.fn('externalTools')(function* (
   ).pipe(Effect.map((groups) => groups.flat()));
   const tools: ExternalTurn['tools'] = Effect.gen(function* () {
     const off = yield* disabled;
-    const checks = (yield* SubscriptionRef.get(results)).get(roots.workspace);
+    const missing = yield* ToolAvailability.missing(roots.workspace);
     const active = off.has(agent)
       ? []
       : entries.filter(
           ({ plugin, available }) =>
-            !off.has(plugin.id) &&
-            available() &&
-            !checks?.some(
-              (check) => check.id === plugin.id && check.status === 'not-found',
-            ),
+            !off.has(plugin.id) && !missing.has(plugin.id) && available(),
         );
     const definitions = active.map(({ exposed }) => exposed);
     const sections = yield* stepInstructions(
@@ -577,7 +562,7 @@ const externalTools = Effect.fn('externalTools')(function* (
       { offered: definitions.map(({ name }) => name), config: roots.config },
     );
     return { definitions, instructions: Object.values(sections).join('\n') };
-  });
+  }).pipe(Effect.provide(shared));
   // @effect-diagnostics-next-line returnEffectInGen:off -- each turn runs this effect for its offered tools
   return tools;
 });
