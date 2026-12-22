@@ -4,11 +4,10 @@ import type { Theme } from '@texra/shared/ipc';
  * the document root, mirroring the host theme.
  *
  * Detection sources (in priority order):
- *   1. VS Code injects <body data-vscode-theme-kind="vscode-dark|vscode-light|
- *      vscode-high-contrast"> and adds vscode-* classes to <body>. We watch
- *      both attribute and class changes via MutationObserver.
- *   2. Desktop renderer (Electron) calls applyDesktopTheme() which also adds a
- *      vscode-<kind> class to <body>; the same observer picks that up.
+ *   1. VS Code sets <body data-vscode-theme-kind="vscode-<kind>">, watched
+ *      with a MutationObserver. Its body classes do not decide: a light
+ *      high-contrast theme carries the dark one's class as well.
+ *   2. The desktop renderer sets the same attribute (`applyHostBodyTheme`).
  *   3. Fallback: prefers-color-scheme media query.
  *
  * The observer also keeps the html class in sync if the host swaps themes
@@ -26,36 +25,20 @@ const THEME_KINDS = [
   'light',
   'dark',
   'high-contrast',
+  'high-contrast-light',
 ] as const satisfies readonly Theme[];
 
 /** Every `vscode-<kind>` body class, derived from THEME_KINDS.
- *  `applyHostBodyTheme` strips these on re-apply and `isDarkTheme` below
- *  classifies body classes against this same list. */
+ *  `applyHostBodyTheme` strips these on re-apply. */
 export const THEME_CLASSES: readonly string[] = Object.freeze(
   THEME_KINDS.map((kind) => `vscode-${kind}`),
 );
 
-/**
- * Convert a `Theme` kind to whether it should render as dark.
- * 'high-contrast' is treated as dark (matches the desktop theme tokens
- * and VS Code's dark-on-dark default for high-contrast themes).
- */
+/** Whether a `Theme` kind renders as dark. 'high-contrast' is VS Code's name
+ *  for the dark one. */
 export function themeIsDark(theme: Theme): boolean {
   return theme === 'dark' || theme === 'high-contrast';
 }
-
-const DARK_BODY_CLASSES: readonly string[] = THEME_KINDS.filter(
-  themeIsDark,
-).map((kind) => `vscode-${kind}`);
-
-const LIGHT_BODY_CLASSES: readonly string[] = [
-  ...THEME_KINDS.filter((kind) => !themeIsDark(kind)).map(
-    (kind) => `vscode-${kind}`,
-  ),
-  // VS Code's special light high-contrast class, not derivable from
-  // THEME_KINDS (it is a theme variant, not a kind).
-  'vscode-high-contrast-light',
-];
 
 interface SchemeNotifyState {
   readonly listeners: Set<() => void>;
@@ -100,25 +83,10 @@ export function onWaColorSchemeChange(listener: () => void): () => void {
 }
 
 function isDarkTheme(): boolean {
-  const body = document.body;
-  if (body) {
-    if (DARK_BODY_CLASSES.some((name) => body.classList.contains(name))) {
-      return true;
-    }
-    if (LIGHT_BODY_CLASSES.some((name) => body.classList.contains(name))) {
-      return false;
-    }
-    // data-vscode-theme-kind carries the kind with or without the 'vscode-'
-    // prefix; strip it and classify through the shared mapping. Unknown kinds
-    // fall out as non-dark, matching the retired hand-rolled DARK_THEME_KINDS.
-    const kind = body.dataset.vscodeThemeKind;
-    if (kind) {
-      const bare = kind.startsWith('vscode-')
-        ? kind.slice('vscode-'.length)
-        : kind;
-      const theme = THEME_KINDS.find((known) => known === bare);
-      return theme !== undefined && themeIsDark(theme);
-    }
+  const kind = document.body?.dataset.vscodeThemeKind;
+  if (kind) {
+    const theme = THEME_KINDS.find((known) => `vscode-${known}` === kind);
+    return theme !== undefined && themeIsDark(theme);
   }
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
@@ -163,7 +131,7 @@ export function applyInitialWaColorScheme(): void {
     syncWaClass();
     observer?.observe(document.body, {
       attributes: true,
-      attributeFilter: ['class', 'data-vscode-theme-kind'],
+      attributeFilter: ['data-vscode-theme-kind'],
     });
   };
   start();

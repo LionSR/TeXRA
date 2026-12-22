@@ -23,6 +23,10 @@ import {
 } from '@cli/schemas/cliOutput';
 
 import { CliExitCode } from './exitCodes';
+import {
+  FATAL_ERROR_HEADLINE,
+  FATAL_ERROR_REPORT_LINE,
+} from '@ui/copy/fatalError';
 
 const closed = { stdout: false, stderr: false };
 
@@ -157,9 +161,9 @@ class CliEntryCrashed extends Schema.TaggedError<CliEntryCrashed>()(
 /**
  * A process entry's one run: `body` answers the exit code. Whatever it throws
  * is an unexpected crash, since usage errors and classified run failures end
- * in an exit code inside it: the crash is worded on stderr under `label`,
- * followed by `reportLine`'s line when it has one, and the process exits with
- * the agent-error code.
+ * in an exit code inside it: the crash is worded on stderr, under `label` or,
+ * when `isBug` says so, as every host words a fatal error, and the process
+ * exits with the agent-error code.
  *
  * The process owns its diagnostic sink from here: the harness's console
  * fallback sends DEBUG and INFO to stdout, where under `--output-format
@@ -171,7 +175,7 @@ class CliEntryCrashed extends Schema.TaggedError<CliEntryCrashed>()(
 export function runCliEntry(
   label: string,
   body: () => Promise<number>,
-  reportLine?: (error: unknown) => string | undefined,
+  isBug?: (error: unknown) => boolean,
 ): Effect.Effect<void> {
   return Effect.tryPromise({
     try: async () => {
@@ -183,9 +187,10 @@ export function runCliEntry(
   }).pipe(
     Effect.catch(({ cause: error }) =>
       Effect.sync(() => {
-        writeTextStderr(`${label} failed: ${toErrorMessage(error)}`);
-        const line = reportLine?.(error);
-        if (line) writeTextStderr(line);
+        const bug = isBug?.(error) ?? false;
+        const headline = bug ? FATAL_ERROR_HEADLINE : `${label} failed`;
+        writeTextStderr(`${headline}: ${toErrorMessage(error)}`);
+        if (bug) writeTextStderr(FATAL_ERROR_REPORT_LINE);
         process.exitCode = CliExitCode.AgentError;
       }),
     ),

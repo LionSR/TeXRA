@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld(HOST_BRIDGE_API_KEY, {
   filePath: (file) => webUtils.getPathForFile(file),
 } satisfies HostBridgeApi);
 contextBridge.exposeInMainWorld(DESKTOP_PUSHES_API_KEY, {
+  platform: process.platform,
   onMessage: receiveFromMain(ELECTRON_WEBVIEW_PUSH_CHANNEL),
 } satisfies DesktopPushesApi);
 

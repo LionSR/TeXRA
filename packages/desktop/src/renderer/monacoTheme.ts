@@ -29,7 +29,7 @@ export function applyMonacoTheme(
   target: HTMLElement,
 ): string {
   const base = monacoThemeForHostTheme(theme);
-  if (base === 'hc-black') {
+  if (base === 'hc-black' || base === 'hc-light') {
     monaco.editor.setTheme(base);
     return base;
   }

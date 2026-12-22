@@ -61,7 +61,10 @@ import {
 } from './desktopIpcTypes.js';
 import { createDesktopLogIpc } from './desktopLogIpc.js';
 import { buildDesktopMenuTemplate } from './desktopMenuTemplate.js';
-import { installDesktopNavigationPolicy } from './desktopNavigationPolicy.js';
+import {
+  installDesktopNavigationPolicy,
+  opensInBrowser,
+} from './desktopNavigationPolicy.js';
 import {
   openProjectBindings,
   type ProjectBindings,
@@ -406,16 +409,12 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       ),
     },
     {
-      // The page checked the scheme; it is checked again here, where the
-      // address is handed to the operating system.
       [DESKTOP_SHELL_COMMANDS.OPEN_LINK]: parsedRoute(
         DesktopOpenLinkMessageSchema,
-        ({ url }) => {
-          const protocol = URL.parse(url)?.protocol;
-          return protocol === 'http:' || protocol === 'https:'
+        ({ url }) =>
+          opensInBrowser(url)
             ? Effect.sync(() => host.openExternalInBackground(url))
-            : dropped(`a link that is not a web address: ${url}`);
-        },
+            : dropped(`a link the browser may not open: ${url}`),
       ),
       [DESKTOP_SHELL_COMMANDS.SET_THEME]: parsedRoute(
         DesktopSetThemeMessageSchema,

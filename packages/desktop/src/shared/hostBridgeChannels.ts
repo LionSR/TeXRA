@@ -13,12 +13,17 @@ export const SESSION_WIRE_API_KEY = '__texraDesktopSessionWire';
 
 /** The preload delivers pushes in order, including ones sent before the
  *  renderer connected. Each channel has one listener. */
-export interface DesktopPushesApi {
+interface PushChannel {
   onMessage(listener: (message: unknown) => void): void;
 }
 
+export interface DesktopPushesApi extends PushChannel {
+  /** The main process's `process.platform`. */
+  readonly platform: string;
+}
+
 /** The renderer's end of the session channel: a pipe, no decoding. */
-export interface SessionWireApi extends DesktopPushesApi {
+export interface SessionWireApi extends PushChannel {
   post(message: unknown): void;
 }
 

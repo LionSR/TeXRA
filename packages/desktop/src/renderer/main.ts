@@ -44,10 +44,12 @@ import {
 } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { waSpinner } from '@ui/wa/spinner';
+import { themeIsDark } from '@ui/wa/waColorScheme';
+import { FATAL_ERROR_HEADLINE } from '@ui/copy/fatalError';
 import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
 import { formatDesktopAccelerator } from '../shared/accelerators';
-import type { OsPlatform } from '@texra/shared/osPlatform';
+import { osPlatformOf } from '@texra/shared/osPlatform';
 import { type Shell } from './shell';
 
 import {
@@ -156,7 +158,11 @@ const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 const forcedColors = window.matchMedia('(forced-colors: active)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function currentTheme() {
-  if (forcedColors.matches) return DESKTOP_THEME_KIND.HIGH_CONTRAST;
+  // Forced colors follow the system's polarity, whatever the preference.
+  if (forcedColors.matches)
+    return darkScheme.matches
+      ? DESKTOP_THEME_KIND.HIGH_CONTRAST
+      : DESKTOP_THEME_KIND.HIGH_CONTRAST_LIGHT;
   const dark =
     themePreference === 'dark' ||
     (themePreference === 'system' && darkScheme.matches);
@@ -164,18 +170,16 @@ function currentTheme() {
 }
 function applyTheme(): void {
   const theme = currentTheme();
-  const forced = forcedColors.matches;
-  const dark = forced ? darkScheme.matches : theme !== DESKTOP_THEME_KIND.LIGHT;
+  const dark = themeIsDark(theme);
   // light-dark() tokens and native form controls must follow the chosen
   // appearance even when it differs from the operating system. Under forced
-  // colors, follow the OS polarity and hand nativeTheme back to `system` so
-  // light high-contrast themes never inherit dark window chrome.
+  // colors, hand nativeTheme back to `system`.
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   applyHostBodyTheme(theme);
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
   postToMain({
     command: DESKTOP_SHELL_COMMANDS.SET_THEME,
-    preference: forced ? 'system' : themePreference,
+    preference: forcedColors.matches ? 'system' : themePreference,
     dark,
   });
 }
@@ -231,6 +235,7 @@ function setShell(next: Shell): void {
 // webview runtime; the rail, the conversation shell, the palette, and the
 // chrome read those three records and nothing else.
 const sessionWire = resolveSessionWire();
+const desktopPushes = resolveDesktopPushes();
 const projectSessions = createSessionSurfaces({
   storage: rendererState,
   post: sessionWire.post,
@@ -269,21 +274,14 @@ const railProjects = (): RailProject[] =>
     return [{ display, view, surface, origins }];
   });
 
-// The renderer has no Node types by design, so the platform is read from the
-// navigator, and an inconclusive one takes the non-mac branch.
-const rendererPlatform = ((): OsPlatform => {
-  const platform = window.navigator.platform.toLowerCase();
-  if (platform.includes('mac')) return 'darwin';
-  if (platform.includes('win')) return 'win32';
-  return 'linux';
-})();
-document.body.dataset.desktopPlatform = rendererPlatform;
+const platform = osPlatformOf(desktopPushes.platform);
+document.body.dataset.desktopPlatform = platform;
 // The palette button's tooltip quotes the command catalog's name verbatim
 // (the same source the palette reads), with its shortcut.
-const paletteShortcut = desktopCommandPaletteShortcut(rendererPlatform);
+const paletteShortcut = desktopCommandPaletteShortcut(platform);
 const paletteAccelerator = formatDesktopAccelerator(
   paletteShortcut.accelerator,
-  rendererPlatform,
+  platform,
 );
 const commandsTitle = paletteAccelerator
   ? `${paletteShortcut.label} - ${paletteAccelerator}`
@@ -689,7 +687,7 @@ function rerenderShell(): void {
 function reportRuntimeFailure(error: unknown): void {
   console.error('TeXRA desktop renderer failure', error);
   const shouldReload = window.confirm(
-    `TeXRA encountered an unexpected error.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
+    `${FATAL_ERROR_HEADLINE}.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
   );
   if (shouldReload) window.location.reload();
 }
@@ -738,7 +736,7 @@ const shortcuts = createDesktopShortcutRegistry({
   document,
   actions: desktopRendererCommandActions,
   openCommands: () => palette.open(),
-  platform: rendererPlatform,
+  platform,
 });
 const palette = createDesktopCommandPalette({
   document,
@@ -779,7 +777,7 @@ const palette = createDesktopCommandPalette({
         };
       });
   },
-  platform: rendererPlatform,
+  platform,
 });
 document.body.append(palette.element);
 
@@ -941,7 +939,7 @@ const routeMessage = createMessageRoutes({
     if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
-resolveDesktopPushes().onMessage(routeMessage);
+desktopPushes.onMessage(routeMessage);
 
 // =============================================================================
 // Shell events: the identity translation of host-bridge messages
@@ -964,14 +962,13 @@ function sessionOf(event: Event): string | undefined {
 
 projectSessions.listen(appRoot, sessionOf);
 
-// A web link in a message opens in the user's browser. Left to the window
-// it would be a navigation, which the window refuses for every host but its
-// own allowed few, so the click would do nothing.
-appRoot.addEventListener('click', (event) => {
+// A clicked web link opens in the user's browser. Left to the window it
+// would be a navigation, which the window refuses, so the click would do
+// nothing. (A middle click asks for a window instead, which main answers.)
+document.addEventListener('click', (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   const link = getComposedPathElement(event, 'a', HTMLAnchorElement);
-  if (!link || !getComposedPathElement(event, '.markdown-content', HTMLElement))
-    return;
+  if (!link) return;
   const url = URL.parse(link.href);
   if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return;
   event.preventDefault();
