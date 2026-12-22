@@ -59,7 +59,6 @@ import {
   SCRIPT_TOOL_NAME,
   sameIdentity,
   type OfferedTool,
-  type ToolDefinition,
 } from '@shared/schemas';
 import { Settings } from '@shared/config/settings';
 import {
@@ -111,7 +110,6 @@ export interface StepToolInputs {
  *  and the identity and visibility it checks on a resume. */
 export interface StepTool {
   readonly tool: ToolEntry['tool'];
-  readonly definition: ToolDefinition;
   readonly declaration: ToolEntry['declaration'];
   readonly offer: OfferedTool;
 }
@@ -262,7 +260,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   ) =>
     registry.set(name, {
       tool,
-      definition: tool.definition,
       declaration,
       offer: { name, ...identity, sent },
     });

@@ -358,7 +358,7 @@ export class ProgressApp extends LitElement {
         })}
       </div>
       <run-tabs
-        sections
+        list="sections"
         .view=${view}
         .runs=${surface.runs}
         .selected=${shownRun(surface)}
@@ -477,8 +477,7 @@ export class ProgressApp extends LitElement {
             ? html`<section class="active-now" aria-label="Active now">
                 <div class="active-label">Active now</div>
                 <run-tabs
-                  activeOnly
-                  topLevelOnly
+                  list="active"
                   .view=${view}
                   .runs=${surface.runs}
                   .search=${surface.search}

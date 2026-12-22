@@ -89,8 +89,9 @@ type Coordinate = (
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
   readonly coordinate?: Coordinate;
-  /** Use the connected member's Slack access. */
-  readonly slack?: Coordinate;
+  /** Whether `coordinate` also takes requests that use the connected
+   *  member's Slack access. */
+  readonly slack?: true;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,

@@ -83,9 +83,8 @@ type StatusBarFitPolicy = 'drop' | 'truncate' | 'keep';
 
 interface StatusBarSegment {
   readonly text: string;
-  /** An explicit colour; without one, `dim` paints the terminal's dim. */
+  /** The text's colour; without one, it is dim. */
   readonly color?: StatusBarColor;
-  readonly dim?: boolean;
   /** Set on a badge: its background. */
   readonly badgeColor?: StatusBarColor;
   /** Its row in `STATUS_BAR_SLOTS`: how and when it yields. */
@@ -184,7 +183,7 @@ function subscriptionQuotaSegment(
   return {
     text: `${planUsageName(usage)} ${used}`,
     compactText: used,
-    ...(tone === undefined ? { dim: true } : { color: TONE_PAINT[tone].color }),
+    color: tone && TONE_PAINT[tone].color,
     slot: 'subscriptionQuota',
   };
 }
@@ -211,7 +210,7 @@ function contextGaugeSegment(
     compactText: `${roundedContextPercent(contextState.utilizationPercent)}%`,
     // A window with room left stays dim: the bar calls attention only once
     // it is getting full, in its tone's colour.
-    ...(tone === 'success' ? { dim: true } : { color: TONE_PAINT[tone].color }),
+    color: tone === 'success' ? undefined : TONE_PAINT[tone].color,
   };
 }
 
@@ -224,7 +223,6 @@ function runCostSegment(
   if (cost <= 0) return undefined;
   return {
     text: formatCostUsd(cost),
-    dim: true,
     slot: 'runCost',
   };
 }
@@ -447,10 +445,7 @@ function resolveStatusBarBindings(
   input: StatusBarChrome,
   ctrlCAction: CtrlCAction,
 ): StatusBarDisplay['bindings'] {
-  if (
-    input.transientNotice?.kind === 'exit' &&
-    input.transientNotice.resumeCommand
-  ) {
+  if (input.transientNotice?.resumeCommand) {
     return `${TASK_ACTIONS.resumeHint} ${input.transientNotice.resumeCommand}`;
   }
 
@@ -516,27 +511,25 @@ export function buildStatusBarDisplay(
           ? undefined
           : {
               text: `${spinPrefix}${statusLabel}`,
-              dim: true,
               slot: 'chrome',
             }
         : active
           ? {
               text: `${spinPrefix}${statusLabel}${elapsed === undefined ? '' : ` ${elapsed}`}`,
               compactText: elapsed === undefined ? 'run' : `run ${elapsed}`,
-              dim: true,
               slot: 'liveness',
             }
           : undefined,
       notice === undefined && elapsed !== undefined
-        ? { text: elapsed, dim: true, slot: 'elapsed' }
+        ? { text: elapsed, slot: 'elapsed' }
         : undefined,
       // Routine activity, not caution: these sit onscreen for whole turns,
       // and painting them yellow trains the eye to ignore the color that
       // also announces auto-approval bypasses and quota exhaustion.
       run?.compactingActive === true
-        ? { text: 'compacting…', dim: true, slot: 'compacting' }
+        ? { text: 'compacting…', slot: 'compacting' }
         : run?.thinkingActive === true
-          ? { text: 'thinking…', dim: true, slot: 'thinking' }
+          ? { text: 'thinking…', slot: 'thinking' }
           : undefined,
       notice === undefined
         ? undefined
@@ -557,7 +550,6 @@ export function buildStatusBarDisplay(
         : {
             text: input.modelChip.label,
             compactText: input.modelChip.compact,
-            dim: true,
             slot: 'modelChip',
           },
       input.modelAccess === 'probeFailed'
@@ -573,7 +565,7 @@ export function buildStatusBarDisplay(
       // conversation.
       input.visiting === undefined
         ? undefined
-        : { text: input.visiting, dim: true, slot: 'location' },
+        : { text: input.visiting, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),
       runCostSegment(run),
       queuedCount > 0
@@ -587,7 +579,6 @@ export function buildStatusBarDisplay(
         ? {
             text: counts,
             compactText: nestedCountsCompact(started),
-            dim: true,
             slot: 'activeSubagent',
           }
         : undefined,
@@ -595,7 +586,6 @@ export function buildStatusBarDisplay(
         ? {
             text: sectionCountLabel('running', String(running)),
             compactText: `${running} ${NESTED_AGENT.compactLiveSuffix}`,
-            dim: true,
             slot: 'activeSubagent',
           }
         : undefined,

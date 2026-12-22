@@ -236,7 +236,7 @@ function projectSection(
               .runs=${project.surface.runs}
               .selected=${shownRun(project.surface)}
               .search=${project.surface.search}
-              projectRail
+              list="rail"
             ></run-tabs>
           </div>`
         : nothing

@@ -24,6 +24,7 @@ import { endRun } from '@agent/runtime/AgentRunLifecycle';
 import { type RunReport } from '@agent/runtime/childDelivery';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
+import { SessionRoots } from '@platform/rootedFs';
 import { SessionLog } from '@shared/session/runHistory';
 import { startAwaited } from '@test/support/runHandleFixtures';
 import {
@@ -56,6 +57,7 @@ const lifecycleFixture = (agent = 'test-agent') =>
   Effect.flatMap(testSessionHandle, (session) => {
     const runId = generateRunId();
     const ctx = testLaunch(runId, {
+      env: { roots: Context.get(session, SessionRoots), cwd: undefined },
       config: Schema.decodeUnknownSync(AgentConfigSchema)({
         label: agent,
         model: 'test-model',

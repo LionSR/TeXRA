@@ -96,7 +96,6 @@ export function toolUseTurn(runId: RunId) {
     outputTokens: 5,
     cost: 0.25,
     cachedInputTokens: 4,
-    cacheMissInputTokens: 6,
   } as const;
   const append: HistoryDraft<'model.message'> = {
     type: 'model.message',

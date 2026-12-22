@@ -69,7 +69,6 @@ export function modelAccessContribution(): {
         }
       },
       {
-        completion: 'busy',
         busyTitle: (value) => {
           switch (value.kind) {
             case 'access':

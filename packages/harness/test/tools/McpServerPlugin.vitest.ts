@@ -30,6 +30,7 @@ import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { ProjectTools, stepFor } from '@agent/runtime/loop/step';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionRoots } from '@platform/rootedFs';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { nativeToolTestLayer, noStep } from '@test/support/nativeToolTestLayer';
@@ -128,6 +129,7 @@ const openFixtureStep = (session: Context.Context<SessionServices>) =>
     const run = testAgentRun(
       {
         runId: Schema.decodeSync(RunIdSchema)(crypto.randomUUID()),
+        env: { roots: Context.get(session, SessionRoots), cwd: undefined },
         logger: { ...noopTrace, warn: (message) => warnings.push(message) },
         model: yield* ScopedRef.make(() =>
           testBinding(scriptedModel([textTurn('')]).model),

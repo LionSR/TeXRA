@@ -1721,20 +1721,6 @@
       "reopenWhen": "the hosts' control scales agree, or a row is seen out of step with its neighbouring controls on one host."
     },
     {
-      "id": "UI-dependency-uses-merged-at-writer",
-      "candidate": "one missing-tool entry per use at the writer (`missingDependencyTools`), so the dependency banner drops its `new Set` over `usedFor`",
-      "why": "Each entry is one missing tool with its own name and install steps, and two tools can share a use: Ghostscript is needed together with an image tool, not instead of one. Merging per use would turn an entry into several \"or\" groups and change `MissingToolSchema` for a sentence; listing the distinct uses of the missing tools is the banner's own phrasing, not a repair of duplicated data.",
-      "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-render-repairs-left-open.md",
-      "symbols": [
-        {
-          "file": "packages/texra/src/shared/session/hostSnapshot.ts",
-          "symbol": "MissingToolSchema",
-          "signature": "const MissingToolSchema = Schema.Struct({…});"
-        }
-      ],
-      "reopenWhen": "a second reader of the missing tools needs them grouped by use."
-    },
-    {
       "id": "UI-hand-built-settings-rows-onto-helper",
       "candidate": "the recommended LaTeX setting row (`renderSettingCard`) and the subscription account row moving onto `renderSettingsRow`, with a template label or the key and value passed as help",
       "why": "`renderSettingsRow` hides its label and help from assistive technology when the control names itself and is not described by them. The LaTeX row's controls are a status mark and an Apply or Reset button that do not name the setting, and the account row's label is a live region holding the status; on the helper both would be read by nobody. Passing the key and value as help also sets them in the help's type.",
@@ -4271,7 +4257,7 @@
         {
           "file": "packages/harness/src/agent/runtime/childDelivery.ts",
           "symbol": "RunReport",
-          "signature": "export type RunReport = Pick<RunEnd, 'outcome' | 'output'> & { readonly failure?: RunEndError; };"
+          "signature": "export type RunReport = Pick<RunEnd, 'outcome' | 'output' | 'error'>;"
         }
       ]
     },
@@ -5829,8 +5815,8 @@
       "symbols": [
         {
           "file": "packages/texra/src/tools/agentCli/agentCliModel.ts",
-          "symbol": "agentCliReasoning",
-          "signature": "export function agentCliReasoning( selection: SelectedModel, effort: AgentCliEffort | undefined, routeEfforts?: ChooseReasoningOptions['routeEfforts'], ): Effect.Effect<AgentCliModel, ToolError> {…}"
+          "symbol": "agentCliRun",
+          "signature": "export const agentCliRun = Effect.fn('agentCliModel.agentCliRun')(function* ( input: { readonly model?: string | null; readonly effort?: AgentCliEffort | null; }, rule: AgentCliModelRule, ): Effect.fn.Return<AgentCliRun, ToolError> {…})"
         }
       ],
       "reopenWhen": "a person reports an agent CLI child running at a level other than the one they chose for it"
@@ -6951,18 +6937,13 @@
     {
       "id": "UI-latex-tool-purpose-one-table",
       "candidate": "one description per LaTeX dependency read by the settings view's dependency cards, `texra doctor`'s rows and the dependency banner",
-      "why": "The three tables have different units and grammar: a card is a dependency group (the compiler covers pdflatex and latexmk) with an installed and a missing sentence, a doctor row is one tool's noun phrase ('PDFLaTeX compiler'), and the banner completes \"TeXRA can't …\" for the image tools only. One table would still need a column per form, so it removes no element and rewords two surfaces.",
+      "why": "The three wordings have different units and grammar: a card is a dependency group (the compiler covers pdflatex and latexmk) with an installed and a missing sentence, a doctor row is one tool's noun phrase ('PDFLaTeX compiler'), and the banner completes \"TeXRA can't …\" for the image tools only. One table would still need a column per form, so it removes no element and rewords two surfaces.",
       "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-12-one-interaction-left-open.md#open",
       "symbols": [
         {
           "file": "packages/texra/src/ui/settings/tabs/LaTeXTab.ts",
           "symbol": "DEPENDENCIES",
           "signature": "const DEPENDENCIES: DependencyInfo[]"
-        },
-        {
-          "file": "packages/texra/src/shared/constants/latexToolchain.ts",
-          "symbol": "DEPENDENCY_USE",
-          "signature": "export const DEPENDENCY_USE: Readonly<Record<CoreEntry['name'] | ImageLatexTool, string>>"
         }
       ]
     },

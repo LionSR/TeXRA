@@ -118,8 +118,12 @@ export const openScript = Effect.fn('toolUse.scriptDoor')(function* (
   return {
     catalog: [...step.registry.values()]
       .filter(({ offer }) => offer.name !== fact.toolName)
-      .map(({ definition, offer, tool }) => ({
-        definition,
+      .map(({ declaration, offer, tool }) => ({
+        // As the step declared it: a tool may describe itself per step.
+        definition: {
+          ...tool.definition,
+          description: declaration.description,
+        },
         plugin: offer.plugin,
         ...(tool.scriptGlobal !== undefined && {
           positional: tool.scriptGlobal.positional,

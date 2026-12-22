@@ -88,7 +88,7 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import { parseWorkingDirectory } from './AgentLaunchContext';
+import { launchEnv } from './AgentLaunchContext';
 import { followUpText, openingRequest } from './messageText';
 import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
@@ -372,7 +372,6 @@ export const externalAgentRun = (
   Effect.gen(function* () {
     const { agent, config } = entry;
     const log = yield* SessionLog;
-    const roots = yield* SessionRoots;
     const target =
       entry.kind === 'resume'
         ? externalAgentOf(agent)
@@ -390,15 +389,8 @@ export const externalAgentRun = (
     // share additional tools. Opening this turn loads no project MCP
     // configuration, installed plugin or script.
     const services = yield* (yield* ProjectTools).services(registered.owner);
-    const workingDirectory = yield* Effect.fromResult(
-      parseWorkingDirectory(config.workingDirectory),
-    );
+    const env = yield* launchEnv(config);
     const logger = new TraceEmitter((event) => log.publish(runId, event));
-    const env = {
-      roots,
-      workingDirectory,
-      cwd: workingDirectory ?? roots.workspace,
-    };
     const tools = yield* externalTools(
       config.tools,
       runId,
@@ -411,7 +403,7 @@ export const externalAgentRun = (
     if (entry.kind === 'fresh') {
       // Read before the run is registered: a skill that is not enabled
       // refuses the launch and leaves no run behind.
-      const request = yield* openingRequest(config, roots);
+      const request = yield* openingRequest(config, env.roots);
       activation = yield* registerRun(runId, config, {
         ...entry.registration,
         identity: {

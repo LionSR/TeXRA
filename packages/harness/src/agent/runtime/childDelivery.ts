@@ -22,7 +22,6 @@ import {
   runEndErrorMessage,
   type ChildRunDelivery,
   type RunEnd,
-  type RunEndError,
   type RunId,
   type RunStopReason,
 } from '@shared/schemas';
@@ -43,12 +42,10 @@ const contextLines = (workingDirectory: string | undefined): string[] =>
 
 /**
  * A run's report to its lifecycle, not an end: what it answered and edited,
- * and `failure`, the model failure its turn ended on, which the `run.end` row
+ * and `error`, the model failure its turn ended on, which the `run.end` row
  * records and a failed child's delivery words.
  */
-export type RunReport = Pick<RunEnd, 'outcome' | 'output'> & {
-  readonly failure?: RunEndError;
-};
+export type RunReport = Pick<RunEnd, 'outcome' | 'output' | 'error'>;
 
 /**
  * What the end of a child that did not complete tells the run it worked
@@ -101,17 +98,15 @@ export const childEndReport = Effect.fn('childEndReport')(
         runId,
         script.title,
         report.outcome,
-        report.failure === undefined
-          ? null
-          : runEndErrorMessage(report.failure),
+        report.error === undefined ? null : runEndErrorMessage(report.error),
         stop,
-        ctx.startedAt,
+        wallTimeMs,
       );
     const delivery = {
       family: DELIVERY_FAMILY.agent,
       runId,
       wallTimeMs,
-      lines: contextLines(ctx.workingDirectory),
+      lines: contextLines(ctx.env.workingDirectory),
     };
     const agent = { name: DELIVERY_ATTRIBUTE.agent, value: config.label };
     switch (report.outcome) {
@@ -120,7 +115,7 @@ export const childEndReport = Effect.fn('childEndReport')(
         const message = yield* unfinishedChildMessage(
           runId,
           config.label,
-          { outcome: report.outcome, error: report.failure },
+          report,
           stop,
         );
         return message === null

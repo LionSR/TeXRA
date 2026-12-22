@@ -182,11 +182,9 @@ function sidebar(
  *  the folder leave them. */
 const GHOSTSCRIPT: MissingTool = {
   labels: ['gs'],
-  usedFor: 'turn PDF figures into images',
 };
 const IMAGE_TOOLS: MissingTool = {
   labels: ['GraphicsMagick', 'ImageMagick'],
-  usedFor: 'turn PDF figures into images',
 };
 
 function firstRun(

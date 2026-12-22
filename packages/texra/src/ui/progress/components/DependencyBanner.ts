@@ -41,7 +41,6 @@ export class DependencyBanner extends TexraElement {
     const tools = this.missingTools;
     // The names to list: tools that satisfy one requirement as a choice.
     const groups = tools.map((tool) => formatWordList(tool.labels, 'or'));
-    const uses = [...new Set(tools.map((tool) => tool.usedFor))];
     const single = groups.length === 1 ? groups[0] : undefined;
     // One tool: its name is plain text and Install guide opens the guide.
     // Several: each name is its own install-guide link ("a and b",
@@ -65,7 +64,7 @@ export class DependencyBanner extends TexraElement {
       tone: 'warning',
       role: 'status',
       body: html`${names} ${single ? "isn't" : "aren't"} installed, so TeXRA
-      can't ${formatWordList(uses, 'or')}.`,
+      can't turn PDF figures into images.`,
       actions: html`
         ${
           single
