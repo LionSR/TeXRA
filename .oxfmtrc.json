@@ -5,7 +5,6 @@
   "sortPackageJson": false,
   "ignorePatterns": [
     "pnpm-lock.yaml",
-    "packages/cli/.texra-validate-run/",
     "packages/extension/resources/traceViewer/",
     ".claude/"
   ]

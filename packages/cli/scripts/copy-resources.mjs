@@ -1,43 +1,16 @@
-/* global console, process */
+import { existsSync } from 'node:fs';
 import { cp, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-const packageDir = path.resolve(import.meta.dirname, '..');
-const source = path.resolve(packageDir, '../extension/resources');
-const targetInput = process.env.TEXRA_CLI_RESOURCES_OUTDIR?.trim();
-const target = targetInput
-  ? path.resolve(packageDir, targetInput)
-  : path.resolve(packageDir, 'dist/resources');
-const runtimeResourceEntries = ['plugins'];
-
-// Built (not checked-in) assets: only present once packages/trace-viewer's
-// own build has run (normally guaranteed by this package's own `build`
-// script — see package.json — before this copy step). Kept optional here
-// too as a defensive fallback for anyone invoking copy-resources.mjs in
-// isolation, so a missing prerequisite build warns instead of failing the
-// whole resource copy.
-const optionalRuntimeResourceEntries = ['traceViewer'];
-
-async function copyEntry(entry, { optional = false } = {}) {
-  try {
-    await cp(path.join(source, entry), path.join(target, entry), {
-      recursive: true,
-    });
-  } catch (err) {
-    if (optional && err.code === 'ENOENT') {
-      console.warn(
-        `[copy-resources] skipping "${entry}": not built yet (${path.join(source, entry)})`,
-      );
-      return;
-    }
-    throw err;
-  }
-}
+const source = path.resolve(import.meta.dirname, '../../extension/resources');
+const target = path.resolve(import.meta.dirname, '../dist/resources');
+const copy = (entry) =>
+  cp(path.join(source, entry), path.join(target, entry), { recursive: true });
 
 await rm(target, { recursive: true, force: true });
-await Promise.all([
-  ...runtimeResourceEntries.map((entry) => copyEntry(entry)),
-  ...optionalRuntimeResourceEntries.map((entry) =>
-    copyEntry(entry, { optional: true }),
-  ),
-]);
+await copy('plugins');
+// The trace viewer is built, not checked in. This package's `build` script
+// builds it first; the journeys copy resources without it.
+if (existsSync(path.join(source, 'traceViewer'))) await copy('traceViewer');
+else
+  console.warn('[copy-resources] skipping "traceViewer": it is not built yet');

@@ -388,7 +388,7 @@ export default defineConfig({
       rules: { 'import/no-cycle': 'error' },
     },
     {
-      files: ['**/*.{ts,tsx,mts}'],
+      files: ['**/*.{ts,tsx,mts,js,mjs,cjs}'],
       rules: {
         eqeqeq: ['error', 'always', { null: 'ignore' }],
         'no-throw-literal': 'error',
@@ -409,13 +409,18 @@ export default defineConfig({
       },
     },
     {
-      // The CLI's validators run only on the nightly, so a name a merge
-      // dropped would otherwise first fail there.
-      files: ['packages/cli/scripts/**/*.mjs'],
+      // No type check reads a script, and many run only on the nightly or in
+      // a release, where a name nothing defines would first fail.
+      files: ['**/*.{mjs,cjs}'],
       env: { node: true, es2024: true },
       rules: {
         'no-undef': 'error',
       },
+    },
+    {
+      // Scripts that also hand functions to a page to evaluate.
+      files: ['packages/desktop/design-harness/shoot-site.mjs'],
+      env: { browser: true },
     },
     {
       files: REALM.flatMap(globs),
