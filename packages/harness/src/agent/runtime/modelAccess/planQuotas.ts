@@ -23,6 +23,7 @@ import {
   Duration,
   Effect,
   Layer,
+  type Redacted,
   Struct,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -107,10 +108,13 @@ interface Reading {
 /** The plan a Codex CLI's account is on. */
 const CODEX_PLAN = 'chatgpt-subscription' satisfies ReplyPlanRoute;
 
-/** One cached endpoint answer: the plan and the platform its key is for. */
+/** What one cached endpoint answer is for: the plan, its platform, and the
+ *  key asked with. Projects can hold different keys, and a new one is
+ *  another account's. */
 interface EndpointKey {
   readonly route: EndpointPlanRoute;
   readonly region: ProviderRegion;
+  readonly key: Redacted.Redacted;
 }
 
 /** The platform `route`'s key belongs to: its provider's region toggle, or
@@ -171,11 +175,10 @@ export interface PlanQuotasShape {
     never,
     SubscriptionAccounts
   >;
-  /** Drop `route`'s cached and in-flight answers (every plan's when
-   *  omitted), so the next read asks: after its key or account changed, or
-   *  a person's refresh. A reader already waiting still gets its answer,
+  /** Drop every cached and in-flight answer, so the next read asks: a
+   *  person's refresh. A reader already waiting still gets its answer,
    *  which is not cached. */
-  readonly invalidate: (route?: PlanRoute) => Effect.Effect<void>;
+  readonly invalidate: Effect.Effect<void>;
   /** `fetch` for requests billed to `plan` through `account`, the session
    *  account a binding is pinned to: when the plan's replies state its
    *  quota, each reply's word is recorded for that account as it arrives;
@@ -280,12 +283,23 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         });
         const read: PlanQuotasShape['read'] = (route, stores) => {
           if (isEndpointPlan(route))
-            return planRegion(route, stores).pipe(
-              Effect.matchCauseEffect({
-                onFailure: (cause) =>
-                  failed(route, 'request_failed', Cause.squash(cause)),
-                onSuccess: (region) => Cache.get(cache, { route, region }),
-              }),
+            return Effect.gen(function* () {
+              const region = yield* planRegion(route, stores);
+              const { value: key } = yield* apiKey(
+                yield* Secrets,
+                PLAN_ROUTES[route].provider,
+              );
+              return key === undefined
+                ? {
+                    state: 'failed' as const,
+                    at: yield* Clock.currentTimeMillis,
+                    reason: 'missing_credentials' as const,
+                  }
+                : yield* Cache.get(cache, { route, region, key });
+            }).pipe(
+              Effect.catchCause((cause) =>
+                failed(route, 'request_failed', Cause.squash(cause)),
+              ),
             );
           if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
           return Effect.map(
@@ -296,7 +310,6 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
                 : { state: 'unobserved' },
           );
         };
-        const invalidateCodex = Cache.invalidateAll(codex);
         return PlanQuotas.of({
           read,
           codexCli: Effect.fnUntraced(function* (binary) {
@@ -321,13 +334,10 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             Struct.keys(PLAN_QUOTA_SOURCES).filter(isReplyPlan),
             (plan) => replies(plan, ({ accounts }) => accounts),
           ).pipe(Effect.map((plans) => plans.flat())),
-          invalidate: Effect.fn('PlanQuotas.invalidate')(function* (route) {
-            if (route === undefined || isReplyPlan(route))
-              yield* invalidateCodex;
-            for (const key of [...(yield* Cache.keys(cache))])
-              if (route === undefined || key.route === route)
-                yield* Cache.invalidate(cache, key);
-          }),
+          invalidate: Effect.andThen(
+            Cache.invalidateAll(codex),
+            Cache.invalidateAll(cache),
+          ),
           observing: (plan, account, fetch) => {
             if (plan === null || account === undefined || !isReplyPlan(plan))
               return fetch;
@@ -428,32 +438,16 @@ const failed = (route: PlanRoute, reason: PlanQuotaFailure, error: unknown) =>
     } satisfies PlanQuota;
   });
 
-/** Ask a coding plan's endpoint with the key `Secrets` holds. */
+/** Ask a coding plan's endpoint with the key. */
 const askEndpoint = ({
   route,
   region,
-}: EndpointKey): Effect.Effect<
-  PlanQuota,
-  never,
-  HttpClient.HttpClient | Secrets
-> =>
-  Effect.flatMap(Secrets, (secrets) =>
-    apiKey(secrets, PLAN_ROUTES[route].provider),
-  ).pipe(
-    Effect.flatMap(({ value }) =>
-      value === undefined
-        ? Effect.succeed(null)
-        : fetchPlanUsage(route, region, value),
-    ),
+  key,
+}: EndpointKey): Effect.Effect<PlanQuota, never, HttpClient.HttpClient> =>
+  fetchPlanUsage(route, region, key).pipe(
     Effect.flatMap(
       Effect.fnUntraced(function* (usage) {
         const at = yield* Clock.currentTimeMillis;
-        if (usage === null)
-          return {
-            state: 'failed',
-            at,
-            reason: 'missing_credentials',
-          } satisfies PlanQuota;
         if (usage.windows.length === 0)
           return yield* failed(
             route,
