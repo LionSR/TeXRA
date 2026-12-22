@@ -140,7 +140,7 @@ On macOS and Linux, tasks continue after you close the terminal:
 
 ```bash
 texra tasks start --instruction "Check every citation in main.tex"  # prints an id
-texra tasks list                                  # all projects, * means running
+texra tasks list                                  # all projects, * = open in the service
 texra tasks attach <id>                           # watch; Ctrl-C detaches
 texra tasks send <id> "Start with section 4"
 texra tasks stop <id>                             # can be resumed later
