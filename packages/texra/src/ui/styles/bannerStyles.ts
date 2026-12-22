@@ -72,7 +72,7 @@ export const settingsBannerStyles: CSSResult = css`
 
   .settings-banner-layout {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--wa-space-s);
     min-width: 0;
@@ -100,25 +100,13 @@ export const settingsBannerStyles: CSSResult = css`
     line-height: var(--line-height-normal);
   }
 
+  /* Under the text, whatever the width: an install command is longer than
+     the room beside it. */
   .settings-banner-actions {
+    grid-column: 2;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
     gap: var(--wa-space-2xs);
     min-width: 0;
-  }
-
-  @container settings (max-width: 720px) {
-    .settings-banner-layout {
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: start;
-    }
-
-    .settings-banner-actions {
-      grid-column: 2;
-      width: 100%;
-      justify-content: flex-start;
-      max-width: none;
-    }
   }
 `;
