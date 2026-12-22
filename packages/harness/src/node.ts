@@ -27,6 +27,9 @@
  * - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
  *   name where the log entries go, and
  *   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * hosts share, and it changes with them.
  */
 // The default platform of an SDK embedder.
 export {
@@ -81,7 +84,6 @@ export {
   CommandDirs,
   commandPath,
   existsAtAbsolute,
-  expandHome,
   homeDirectory,
   HomeDirectoryUnresolved,
   IS_WINDOWS,

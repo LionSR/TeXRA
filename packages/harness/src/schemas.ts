@@ -21,6 +21,9 @@
  * - **Settings & trace export**: [`settingsCatalog`](#settingscatalog),
  *   the harness's setting rows ([`SettingRow`](#settingrow), each a
  *   [`StateKey`](#statekey)), [`TraceDocumentSchema`](#tracedocumentschema).
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * views read, and it changes with them.
  */
 export { PROJECT_STORE_FORMAT } from '@utils/system/appNamespace';
 export type {

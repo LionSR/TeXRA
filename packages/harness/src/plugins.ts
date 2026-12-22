@@ -43,5 +43,8 @@
  *   [`ProcessPluginLayer`](#processpluginlayer),
  *   [`SessionPluginLayer`](#sessionpluginlayer), [`PluginHold`](#pluginhold),
  *   [`FactKind`](#factkind), and [`Program`](#program).
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * plugins use, and it changes with them.
  */
 export * from '@tools/pluginSurface';
