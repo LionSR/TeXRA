@@ -14,11 +14,7 @@ import {
   formatResultCount,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
-import {
-  pluginTrustAsk,
-  proposalAsk,
-  REQUEST_ASK,
-} from '@ui/copy/requestCards';
+import { requestAsk } from '@ui/copy/requestCards';
 import {
   runStatusLabel,
   WAITING_ON_USER,
@@ -66,26 +62,10 @@ export function scriptCallLook(call: ScriptCallView): StatusLook {
 /** What a row says before its answer, in one line. */
 function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
   if (detail.kind === 'error') return detail.text;
-  if (detail.kind !== 'request')
-    return detail.kind === 'notRun'
-      ? 'The task ended before this call started.'
-      : 'Stopped with the task.';
-  // The ask its card leads with, in the card's words.
-  const { payload } = detail;
-  switch (payload.kind) {
-    case 'bash':
-      return `${REQUEST_ASK.command}: ${payload.data.command}`;
-    case 'toolEdit':
-      return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
-    case 'proposal':
-      return proposalAsk(payload.data);
-    case 'userQuestion':
-      return REQUEST_ASK.questions(payload.data.questions.length);
-    case 'pluginTrust':
-      return pluginTrustAsk(payload.data);
-    default:
-      return payload satisfies never;
-  }
+  if (detail.kind === 'request') return requestAsk(detail.payload);
+  return detail.kind === 'notRun'
+    ? 'The task ended before this call started.'
+    : 'Stopped with the task.';
 }
 
 /** A row's one line: its `detail`, else its answer. */

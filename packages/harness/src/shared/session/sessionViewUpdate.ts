@@ -39,6 +39,7 @@ import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { followUpDisplay, isRemovable } from '@shared/subagentFollowup';
+import { messageSender } from '@shared/transcript/projectTranscriptRow';
 import { ownCopy, turnRegression } from './runRows';
 import {
   NO_RUN_ROWS,
@@ -73,6 +74,7 @@ import {
 } from './sessionView';
 import type { RunRows } from './runRowsShape';
 import type {
+  QueuedMessage,
   SessionListing,
   SessionView,
   RunStanding,
@@ -514,10 +516,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
 // ---------------------------------------------------------------------------
 
 /** Pending display entries, indexed by delivery id in insertion order. */
-type PendingQueue = Map<
-  string,
-  { commit: number; message: RunView['queuedFollowUps'][number] }
->;
+type PendingQueue = Map<string, { commit: number; message: QueuedMessage }>;
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
@@ -915,14 +914,20 @@ function applyRunEvent(
       const queue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued') {
-        const { content } = event;
+        const { content, holdUntil } = event;
+        const { from } = content;
+        const sender = messageSender(from, u.state.lookupRun);
+        const { media, skills } = 'text' in content ? content : {};
         queue.set(followUpId, {
           commit: event.commit,
           message: {
             followUpId,
             text: followUpDisplay(content),
-            ...('text' in content &&
-              content.from.kind === 'self' && { due: content.from.due }),
+            ...(sender && { sender }),
+            ...(media?.length && { media }),
+            ...(skills?.length && { skills }),
+            ...(from.kind === 'self' && { due: from.due }),
+            ...(holdUntil && { holdUntil }),
             ...(isRemovable(content) && { removable: true as const }),
           },
         });

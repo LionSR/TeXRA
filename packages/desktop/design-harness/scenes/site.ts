@@ -65,20 +65,22 @@ class Story {
     return this.beat <= step;
   }
 
+  /** A run asked for `task`. A child goes by its `name`, unique in the story
+   *  as `nameChild` makes it; `tool` is the coding agent that runs it. */
   start(
     n: number,
-    label: string,
+    task: string,
     model: string,
     {
       parent,
-      agent = 'assistant',
+      tool,
+      name = tool ?? 'assistant',
       kind = 'agent',
-      task = label,
     }: {
       parent?: number;
-      agent?: string;
+      tool?: string;
+      name?: string;
       kind?: 'agent' | 'script';
-      task?: string;
     } = {},
   ): this {
     if (!this.told) return this;
@@ -88,10 +90,8 @@ class Story {
       maxCostUsd: null,
       identity:
         kind === 'script'
-          ? { kind, title: label }
-          : agent === 'assistant'
-            ? { kind, agent }
-            : { kind, agent, tool: agent },
+          ? { kind, title: task }
+          : { kind, agent: name, ...(tool !== undefined && { tool }) },
       parent: parent === undefined ? null : this.log.parent(id(parent)),
       provenance: null,
       takesFollowUps: parent === undefined,
@@ -100,7 +100,7 @@ class Story {
     this.log.emit(run, this.at, {
       type: 'run.config',
       config: {
-        label,
+        label: name,
         model,
         assignment: task,
         program: null,
@@ -111,7 +111,7 @@ class Story {
       this.log.emit(run, this.at, {
         type: 'run.description',
         by: 'user',
-        description: label,
+        description: task,
       });
     this.log.emit(run, this.at, { type: 'run.activate' });
     this.log.emit(run, this.at, {
@@ -317,23 +317,20 @@ function society(): TemplateResult {
       1,
       'I split the work into groups. Each has a lead that starts its own agents, and what is established goes into `progress.tex`.',
     )
-    .start(2, 'Read everything', DEEPSEEK, { parent: 1 })
-    .start(3, 'Papers before 2000', DEEPSEEK, { parent: 2 })
-    .start(4, 'Papers since 2000', KIMI, { parent: 2 })
-    .start(5, 'Easy case', GPT, { parent: 1 })
-    .start(6, 'GPT: first proof', GPT, { parent: 5 })
-    .start(7, 'Grok: second proof', GROK, { parent: 5 })
+    .start(2, 'Everything known', DEEPSEEK, { parent: 1, name: 'Reading' })
+    .start(3, 'Papers before 2000', DEEPSEEK, { parent: 2, name: 'DeepSeek' })
+    .start(4, 'Papers since 2000', KIMI, { parent: 2, name: 'Kimi' })
+    .start(5, 'Two separate proofs', GPT, { parent: 1, name: 'Easy case' })
+    .start(6, 'First proof', GPT, { parent: 5, name: 'GPT' })
+    .start(7, 'Second proof', GROK, { parent: 5, name: 'Grok' })
     .next(150)
-    .start(8, 'Hard case', GPT, { parent: 1 })
-    .start(9, 'GPT: attempt 1', GPT, { parent: 8 })
-    .start(10, 'Grok: attempt 2', GROK, { parent: 8 })
-    .start(11, 'Gemini: attempt 3', GEMINI, { parent: 8 })
-    .start(12, 'Prove us wrong', GROK, { parent: 1 })
-    .start(13, 'Grok: find a counterexample', GROK, { parent: 12 })
-    .start(14, 'Claude Code: small cases', OPUS, {
-      parent: 12,
-      agent: 'claude_code',
-    })
+    .start(8, 'Three attempts', GPT, { parent: 1, name: 'Hard case' })
+    .start(9, 'Head on', GPT, { parent: 8, name: 'GPT 2' })
+    .start(10, 'By contradiction', GROK, { parent: 8, name: 'Grok 2' })
+    .start(11, 'By symmetry', GEMINI, { parent: 8, name: 'Gemini' })
+    .start(12, 'Prove us wrong', GROK, { parent: 1, name: 'Doubt' })
+    .start(13, 'Find a counterexample', GROK, { parent: 12, name: 'Grok 3' })
+    .start(14, 'Test small cases', OPUS, { parent: 12, tool: 'claude_code' })
     .end(3, 4, 2)
     .tool(
       1,
@@ -349,12 +346,13 @@ function society(): TemplateResult {
     )
     .end(9, 14, 12)
     .next(1)
-    .start(15, 'A new idea', GPT, { parent: 1 })
-    .start(16, 'GPT: the first step', GPT, { parent: 15 })
-    .start(17, 'Grok: try to break it', GROK, { parent: 15 })
-    .start(18, 'Claude Code: check it', OPUS, {
+    .start(15, 'From the other side', GPT, { parent: 1, name: 'New idea' })
+    .start(16, 'Prove the first step', GPT, { parent: 15, name: 'GPT 3' })
+    .start(17, 'Try to break it', GROK, { parent: 15, name: 'Grok 4' })
+    .start(18, 'Check it numerically', OPUS, {
       parent: 15,
-      agent: 'claude_code',
+      tool: 'claude_code',
+      name: 'claude_code 2',
     })
     .say(
       1,
@@ -403,29 +401,28 @@ function script(): TemplateResult {
         'const ask = (label, model, prompt) =>',
         '  self(prompt, { fork: false, label, model });',
         'const [proof] = await Promise.all([',
-        "  ask('GPT: prove it',",
-        "    'openai/gpt-6.2-sol', 'Prove it.'),",
-        "  ask('Grok: refute it',",
-        "    'xai/grok-4.7', 'Refute it.'),",
+        "  ask('GPT', 'openai/gpt-6.2-sol',",
+        "    'Prove it.'),",
+        "  ask('Grok', 'xai/grok-4.7',",
+        "    'Refute it.'),",
         ']);',
         '',
         '// Then Grok reads what GPT wrote.',
-        "const review = await ask('Grok: find the gap',",
-        "  'xai/grok-4.7',",
+        "const review = await ask('Grok', 'xai/grok-4.7',",
         "  'Find every gap:\\n' + proof.response);",
         'return review.response;',
       ].join('\n'),
     })
-    .start(2, 'Claude Code: small cases', OPUS, {
+    .start(2, 'Test Conjecture 2 up to n = 12.', OPUS, {
       parent: 1,
-      agent: 'claude_code',
+      tool: 'claude_code',
     })
     .start(3, 'GPT proves, Grok refutes', GPT, { parent: 1, kind: 'script' })
-    .start(4, 'GPT: prove it', GPT, { parent: 3 })
-    .start(5, 'Grok: refute it', GROK, { parent: 3 })
+    .start(4, 'Prove it.', GPT, { parent: 3, name: 'GPT' })
+    .start(5, 'Refute it.', GROK, { parent: 3, name: 'Grok' })
     .next(4)
     .end(4, 5)
-    .start(6, 'Grok: find the gap', GROK, { parent: 3 })
+    .start(6, 'Find every gap.', GROK, { parent: 3, name: 'Grok 2' })
     .next(1)
     .answer(1, 'script', 'One gap: step 3 needs n > 2.')
     .end(6, 3, 2)
@@ -450,16 +447,16 @@ function tidy(): TemplateResult {
       1,
       'One agent on each kind of clutter, and a last one to recheck it all.',
     )
-    .start(2, 'Merge repeated lemmas', OPUS, { parent: 1 })
-    .start(3, 'Find a shorter main proof', GPT, { parent: 1 })
-    .start(4, 'One notation throughout', GEMINI, { parent: 1 })
-    .start(5, 'Delete dead ends', DEEPSEEK, { parent: 1 })
-    .start(6, 'Simplify the Lean code', GPT, { parent: 1 })
+    .start(2, 'Merge repeated lemmas', OPUS, { parent: 1, name: 'Vega' })
+    .start(3, 'Find a shorter main proof', GPT, { parent: 1, name: 'Rigel' })
+    .start(4, 'One notation throughout', GEMINI, { parent: 1, name: 'Altair' })
+    .start(5, 'Delete dead ends', DEEPSEEK, { parent: 1, name: 'Deneb' })
+    .start(6, 'Simplify the Lean code', GPT, { parent: 1, name: 'Antares' })
     .next(50)
     .end(4, 5)
     .next(20)
     .end(2, 3, 6)
-    .start(7, 'Recheck every result', OPUS, { parent: 1 })
+    .start(7, 'Recheck every result', OPUS, { parent: 1, name: 'Spica' })
     .next(1)
     .end(7)
     .say(
@@ -510,9 +507,9 @@ function first(): TemplateResult {
       'Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other’s work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.',
     )
     .next(3)
-    .start(2, 'Prove it', GPT, { parent: 1 })
-    .start(3, 'Refute it', GPT, { parent: 1 })
-    .start(4, 'Compute it', GPT, { parent: 1 })
+    .start(2, 'Prove it', GPT, { parent: 1, name: 'Prover' })
+    .start(3, 'Refute it', GPT, { parent: 1, name: 'Refuter' })
+    .start(4, 'Compute it', GPT, { parent: 1, name: 'Calculator' })
     .next(2)
     .end(3, 4)
     .next(1)
@@ -522,9 +519,9 @@ function first(): TemplateResult {
       [
         '**No.** It first fails at n = 40, where it is 1681 = 41 × 41.',
         '',
-        '- **Prove it:** found no proof.',
-        '- **Refute it:** n² + n + 41 = n(n + 1) + 41, so at n = 40 it is 40 × 41 + 41 = 41².',
-        '- **Compute it:** prime for every n from 0 to 39, and not at 40.',
+        '- **Prover:** found no proof.',
+        '- **Refuter:** n² + n + 41 = n(n + 1) + 41, so at n = 40 it is 40 × 41 + 41 = 41².',
+        '- **Calculator:** prime for every n from 0 to 39, and not at 40.',
       ].join('\n'),
     )
     .end(1);

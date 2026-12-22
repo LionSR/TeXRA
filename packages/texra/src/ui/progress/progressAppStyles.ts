@@ -71,12 +71,6 @@ export const progressAppStyles = css`
   :host([placement='embedded']) .shell-header {
     border-bottom: 0;
   }
-  /* One readable column, as the wide editor tab has: the host's window
-     is wide and a launcher stretched edge to edge reads as packed. */
-  :host([placement='embedded']) .reading > .empty {
-    width: min(var(--conversation-width), 100%);
-    margin: 0 auto;
-  }
   /* The embedded new task is one centred group: hero, attachments and
      composer together, not the hero at the top and the composer across an
      empty page at the bottom. */
@@ -86,8 +80,24 @@ export const progressAppStyles = css`
     --hero-align: start;
     --hero-text-align: start;
     --hero-padding-inline: 0;
+    /* One readable column, as the wide editor tab has: the host's window is
+       wide and a launcher stretched edge to edge reads as packed. The pane
+       still scrolls at its own edge. */
+    --column-inset: calc((100% - var(--conversation-width)) / 2);
     box-sizing: border-box;
-    padding: var(--wa-space-l) var(--wa-space-l) var(--wa-space-4xl);
+    padding: var(--wa-space-l)
+      max(var(--wa-space-l), var(--column-inset) + var(--wa-space-l))
+      var(--wa-space-4xl);
+    scrollbar-width: thin;
+  }
+  /* With past tasks under the composer the page reads from the top, so the
+     composer keeps its place from one project to the next. */
+  :host([placement='embedded']) .empty:has(project-overview) {
+    justify-content: start;
+    padding-top: 8vh;
+  }
+  project-overview {
+    padding-block: var(--wa-space-xl);
   }
   :host([placement='embedded']) .hero-wrap {
     padding-block: 0 var(--wa-space-m);

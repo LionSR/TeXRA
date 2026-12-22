@@ -47,7 +47,8 @@ import { statusMark } from '@ui/wa/statusIcons';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { dispatchSummary } from '@ui/copy/nestedRuns';
+import { agentNameBeside, dispatchSummary } from '@ui/copy/nestedRuns';
+import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import { relativeTimestamp } from '../formatters/timestampUtils';
 import {
   activitySectionStyles,
@@ -139,12 +140,36 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--tone-color);
       }
 
+      /* One cell of the side panel's row, and part of the wide row's line. */
+      .task-text {
+        display: contents;
+      }
+      :host([side]) .task-text {
+        display: flex;
+        align-items: baseline;
+        gap: var(--wa-space-xs);
+        min-width: 0;
+      }
+
       .task-name {
         flex: 0 1 auto;
         min-width: 0;
         max-width: min(14rem, 45%);
         ${truncateDeclarations}
         font-weight: var(--font-weight-medium);
+      }
+
+      /* The agent's name, as messages between agents give it. */
+      .task-agent {
+        flex: 0 0 auto;
+        max-width: 10rem;
+        ${truncateDeclarations}
+        ${captionDeclarations}
+      }
+
+      .task-queued {
+        flex-shrink: 0;
+        ${captionDeclarations}
       }
 
       .task-latest {
@@ -170,6 +195,7 @@ export class BackgroundTasksPanel extends TexraElement {
       }
 
       :host([side]) .task-name {
+        flex-grow: 1;
         max-width: none;
         font-weight: var(--font-weight-normal);
       }
@@ -306,13 +332,19 @@ export class BackgroundTasksPanel extends TexraElement {
     const latest =
       child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
     const detail = latest === child.title ? '' : latest;
-    const hint = joinFacts([child.title, status.word, detail]);
+    const name = agentNameBeside(child);
+    const queued = queuedInputLabel(child, this.side ? 'narrow' : 'long');
+    const hint = joinFacts([name, child.title, status.word, queued, detail]);
     const indent = styleMap({ '--tree-depth': String(depth) });
     const meta = renderClock(child, now);
     const rowClass = this.side ? 'task-row summary-row' : 'task-row';
     const description = html`
       ${statusMark(status, 'task-icon')}
-      <span class="task-name">${child.title}</span>
+      <span class="task-text">
+        ${name === undefined ? nothing : html`<span class="task-agent">${name}</span>`}
+        <span class="task-name">${child.title}</span>
+        ${queued ? html`<span class="task-queued">${queued}</span>` : nothing}
+      </span>
       ${detail && !this.side ? html`<span class="task-latest">${detail}</span>` : nothing}
     `;
     // Open a job to answer its request or inspect an interrupted run.
@@ -347,7 +379,7 @@ export class BackgroundTasksPanel extends TexraElement {
         role="listitem"
         class="${rowClass} focus-ring-inset tone-${status.tone}"
         style=${indent}
-        aria-label=${`Open ${child.title}: ${status.word}`}
+        aria-label=${`Open ${joinFacts([name, child.title])}: ${status.word}`}
         aria-current=${String(current)}
         title=${hint}
         @click=${() =>

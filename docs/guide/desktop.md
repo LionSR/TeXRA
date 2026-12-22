@@ -26,13 +26,15 @@ On first launch, [connect a model](./models.md), open a folder and [ask your fir
 
 A project is a folder. Choose **+** beside **Projects** to open one. The sidebar marks the projects that are waiting for you.
 
+Choose the name of the project you are in to see which tasks wait for you, which are running, and how the latest ones ended. Search finds a past task in any open project.
+
 Open files, a terminal or the logs from a pane's **⋯** menu. PDFs and diffs open in their own pane when you select one. Each project remembers its layout.
 
 ::: details Shortcuts
 
 | Action              | macOS          | Linux, Windows  |
 | ------------------- | -------------- | --------------- |
-| Search all commands | `Cmd+K`        | `Ctrl+K`        |
+| Search              | `Cmd+K`        | `Ctrl+K`        |
 | New task            | `Cmd+Shift+F6` | `Ctrl+Shift+F6` |
 | Open project folder | `Cmd+O`        | `Ctrl+O`        |
 | Save                | `Cmd+S`        | `Ctrl+S`        |

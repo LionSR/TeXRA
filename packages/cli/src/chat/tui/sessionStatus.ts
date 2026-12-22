@@ -13,13 +13,16 @@ import { usageCostLabel } from '@ui/copy/modelAccess';
 import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
 import { runStatus } from '@ui/copy/runStatus';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
+import { queuedMessageLine } from '@ui/copy/queuedMessages';
 
+import { safeTerminalText } from '../../runtime/terminal/terminalText';
 import {
   formatResumeCommand,
   type ResumeInvocation,
 } from '../../runtime/resumeCommand';
 import type {
   ApprovalPolicy,
+  QueuedMessage,
   RunView,
   SessionListing,
 } from '@texra-ai/worldline/schemas';
@@ -61,7 +64,9 @@ function costStatusLines(
   ];
 }
 
-function queuedMessageStatusLines(messages: readonly string[]): string[] {
+function queuedMessageStatusLines(
+  messages: readonly QueuedMessage[],
+): string[] {
   if (messages.length === 0) return [];
 
   return [
@@ -69,7 +74,7 @@ function queuedMessageStatusLines(messages: readonly string[]): string[] {
     ...messages.map(
       (message, index) =>
         `${index + 1}. ${truncateSummary(
-          message,
+          safeTerminalText(queuedMessageLine(message)),
           QUEUED_MESSAGE_STATUS_LENGTH,
         )}`,
     ),
@@ -122,8 +127,6 @@ export function formatCliSessionStatus(
           )}`,
         ]
       : []),
-    ...queuedMessageStatusLines(
-      (run?.queuedFollowUps ?? []).map((followUp) => followUp.text),
-    ),
+    ...queuedMessageStatusLines(run?.queuedFollowUps ?? []),
   ].join('\n');
 }

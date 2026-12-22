@@ -30,7 +30,9 @@ import {
   scriptStages,
   type ScriptStageView,
   type TimelineEntry,
+  type MessageSender,
   type TranscriptRow,
+  type UserRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type {
@@ -38,6 +40,7 @@ import type {
   SessionSurface,
 } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
+import { senderRun } from '@ui/copy/messageSender';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
 import {
@@ -66,7 +69,11 @@ import {
   fileLinkTarget,
 } from '../formatters/htmlBuilders';
 import { renderOpenDiff } from '../formatters/logFormatters/toolFormatters/toolSections';
-import { formatReceivedMessageTemplate } from '../formatters/logFormatters/messageFormatters';
+import {
+  formatMessageBetween,
+  formatReceivedMessage,
+  type MessageRuns,
+} from '../formatters/logFormatters/messageFormatters';
 
 // Local imports - progress view styles
 import { logStyles } from '../styles/logStyles';
@@ -353,68 +360,11 @@ class StageList extends SignalWatcher(LitElement) {
    * a fresh copy of the same record.
    */
   private renderLogEntry(row: TranscriptRow) {
-    const read = this.readJobResult;
-    if (row.kind === 'user' && row.sender?.kind === 'run') {
-      const { sender } = row;
-      const job = runViewOf(this.listing, sender.runId);
-      if (!job || job.createdAt !== sender.createdAt)
-        return guard([row, false], () =>
-          formatReceivedMessageTemplate(row, sender),
-        );
-      if (read && job.identity.kind !== 'agent') {
-        const { id, createdAt, identity } = job;
-        // A script may also send instructions to an agent it starts.
-        // Only a delivery to its parent can open the result.
-        const delivered =
-          job.parentId === this.run.id &&
-          job.standing.kind === 'ended' &&
-          (row.scriptDelivery || identity.kind === 'process');
-        const preview = delivered && !job.resultPreview && job.latestLine;
-        const historyId =
-          delivered && job.resultPreview
-            ? this.snapshots.get()?.historyId
-            : undefined;
-        return guard([row, read, historyId, preview], () =>
-          formatReceivedMessageTemplate(
-            row,
-            sender,
-            historyId
-              ? () => {
-                  const result = read({ runId: id, historyId, createdAt });
-                  return html`<pre>${watch(result)}</pre>`;
-                }
-              : preview && !row.text.full.includes(preview)
-                ? () => html`<pre>${preview}</pre>`
-                : undefined,
-          ),
-        );
-      }
-      const historyId = this.snapshots.get()?.historyId;
-      return guard(
-        [
-          row,
-          historyId,
-          job.label,
-          job.title,
-          this.run.label,
-          this.run.title,
-          this.bot,
-        ],
-        () =>
-          formatReceivedMessageTemplate(
-            row,
-            sender,
-            historyId
-              ? {
-                  from: job,
-                  to: this.run,
-                  historyId,
-                  bot: this.bot,
-                }
-              : undefined,
-          ),
-      );
-    }
+    if (row.kind === 'user' && row.sender?.kind === 'run')
+      return this.renderReceivedMessage(row, row.sender);
+    // A script's send is a row under its script, and keeps its card there.
+    const sent = isScriptCall(row) ? undefined : this.renderSentMessage(row);
+    if (sent) return sent;
     if (
       (row.kind === 'tool' && row.model.status === 'in_progress') ||
       ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming)
@@ -423,6 +373,82 @@ class StageList extends SignalWatcher(LitElement) {
     }
     const origin = row.kind === 'user' ? this.origin : undefined;
     return guard([row, origin], () => formatLogEntry(row, this.tools, origin));
+  }
+
+  /** A message another run sent this one. It links to its sender while that
+   *  still exists, and a finished job's opens to the job's result. */
+  private renderReceivedMessage(row: UserRow, sender: MessageSender) {
+    const text = row.text.full;
+    const from = senderRun(this.listing, sender);
+    const historyId = this.snapshots.get()?.historyId;
+    const read = this.readJobResult;
+    if (from && read && from.identity.kind !== 'agent') {
+      // A script may also send instructions to an agent it starts.
+      // Only a delivery to its parent can open the result.
+      const { id: runId, createdAt, resultPreview, latestLine } = from;
+      const delivered =
+        from.parentId === this.run.id &&
+        from.standing.kind === 'ended' &&
+        (row.scriptDelivery || from.identity.kind === 'process');
+      const stored = delivered && resultPreview ? historyId : undefined;
+      const preview = delivered && !resultPreview && latestLine;
+      let result: (() => TemplateResult) | undefined;
+      if (stored)
+        result = () => {
+          const lines = read({ runId, historyId: stored, createdAt });
+          return html`<pre>${watch(lines)}</pre>`;
+        };
+      else if (preview && !text.includes(preview))
+        result = () => html`<pre>${preview}</pre>`;
+      return guard([row, read, stored, preview], () =>
+        formatReceivedMessage(text, sender, result),
+      );
+    }
+    return from && historyId
+      ? this.renderMessageBetween(row, text, {
+          from,
+          to: this.run,
+          opens: 'from',
+          historyId,
+        })
+      : guard([row], () => formatReceivedMessage(text, sender));
+  }
+
+  /** A message this run sent, reading as it does where it arrived; undefined
+   *  for any other row, and for a message that went nowhere or to a run since
+   *  removed, which has only its tool card. */
+  private renderSentMessage(row: TranscriptRow) {
+    if (
+      row.kind !== 'tool' ||
+      row.model.sent === undefined ||
+      row.model.status !== 'completed'
+    )
+      return undefined;
+    const { to: id, text } = row.model.sent;
+    const to = runViewOf(this.listing, id);
+    const historyId = this.snapshots.get()?.historyId;
+    return to && historyId
+      ? this.renderMessageBetween(row, text, {
+          from: this.run,
+          to,
+          opens: 'to',
+          historyId,
+        })
+      : undefined;
+  }
+
+  /** Painted again only when the row changes or either run is renamed. */
+  private renderMessageBetween(
+    row: TranscriptRow,
+    text: string,
+    runs: Omit<MessageRuns, 'bot'>,
+  ) {
+    const { from, to, historyId } = runs;
+    const { bot } = this;
+    return guard(
+      [row, historyId, from.label, from.title, to.label, to.title, bot],
+      () => formatMessageBetween(row.id, text, { ...runs, bot }),
+    );
   }
 
   /** One item of the layout; the key names its kind, since a script's
@@ -573,8 +599,9 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** The stage's calls stay behind a collapsed disclosure. Once shown, each
-   *  is a one-line row from the shared model; calls with a destination open it. */
+  /** The stage's calls stay behind a collapsed disclosure, except that the
+   *  messages it sent other agents stay in view. Once shown, each call is a
+   *  one-line row from the shared model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -638,9 +665,14 @@ class StageList extends SignalWatcher(LitElement) {
         }
       </wa-details>
       ${repeat(
-        node.rows.filter((row) => !isScriptCall(row)),
+        node.rows.filter(
+          (row) => !isScriptCall(row) || row.model.sent !== undefined,
+        ),
         (row) => row.id,
-        (row) => this.renderLogEntry(row),
+        (row) =>
+          isScriptCall(row)
+            ? this.renderSentMessage(row)
+            : this.renderLogEntry(row),
       )}
     `;
   }

@@ -1,10 +1,11 @@
 /**
  * A session's history query store: the model's SQL runs against a separate
  * in-memory database that holds the session's runs, as the view has them,
- * and their call facts (each model request and each tool call), all as of
- * the first view that applied the commit the query was asked at. The tables
- * are `views.ts`'s, each cell filled from a decoded value, so nothing a
- * statement names reaches the session database or a stored row's encoding.
+ * and their call facts (each model request, each tool call and each message
+ * sent to a run), all as of the first view that applied the commit the query
+ * was asked at. The tables are `views.ts`'s, each cell filled from a decoded
+ * value, so nothing a statement names reaches the session database or a
+ * stored row's encoding.
  *
  * The store is a child process (`childSource.ts`), started on the first
  * query and closed with the session's scope. Each query first feeds it the
@@ -28,6 +29,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { withLogChannel } from '@logger/effectLog';
 import {
+  followUpKind,
   readsSkipped,
   type DispatchFacts,
   type InvocationRef,
@@ -38,6 +40,7 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { followUpDisplay } from '@shared/subagentFollowup';
 
 import {
   failedStep,
@@ -187,9 +190,9 @@ function toolCall(
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
 
-/** The writes one call row makes, from its decoded
- *  payload; `calls` places each issued call. */
-function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
+/** The writes one row makes, from its decoded payload; `calls` places each
+ *  issued call. */
+function rowWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
   const runId = row.aggregateId;
   const at = new Date(row.at).toISOString();
   if (row.type === 'model.message') return modelWrites(calls, runId, row, at);
@@ -240,7 +243,38 @@ function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
       },
     ];
   }
-  throw new Error(`Unexpected call row ${row.type}`);
+  if (row.type === 'followup.queued') {
+    const { followUpId, content } = row;
+    const { from } = content;
+    return [
+      {
+        statement: 'message',
+        params: {
+          message_id: followUpId,
+          sender_id: from.kind === 'run' ? from.runId : null,
+          recipient_id: runId,
+          kind: followUpKind(content),
+          text: cutText(followUpDisplay(content)),
+          sent_at: at,
+        },
+      },
+    ];
+  }
+  if (row.type === 'followup.consumed') {
+    const dropped = row.disposition === 'dropped';
+    return [
+      {
+        statement: 'messageTaken',
+        params: {
+          status: dropped ? 'dropped' : 'read',
+          read_at: dropped ? null : at,
+          recipient_id: runId,
+          message_id: row.followUpId,
+        },
+      },
+    ];
+  }
+  throw new Error(`Unexpected history row ${row.type}`);
 }
 
 /** The session's history query (`executions` `query`): one read over the
@@ -305,10 +339,11 @@ export class HistoryQuery extends Context.Service<
           store,
           previous && log.recentRows(from, cursor),
         );
-        const calls = from === cursor ? Stream.empty : log.calls(from, cursor);
+        const calls =
+          from === cursor ? Stream.empty : log.queryRows(from, cursor);
         yield* calls.pipe(
           Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
-          Stream.map((row) => callWrites(store.calls, row)),
+          Stream.map((row) => rowWrites(store.calls, row)),
           Stream.flattenIterable,
           Stream.prepend(changes.removals),
           Stream.concat(Stream.fromIterable(changes.updates())),

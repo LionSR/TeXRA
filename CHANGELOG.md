@@ -115,8 +115,11 @@ Everything below is relative to 0.40.10.
   everything that agent starts.
 - **It comes back by itself.** Ask it to check a job at 18:00, and the task continues
   then, with no window open on macOS and Linux.
-- **Any agent can message another in the project**, and a message you send is read at
-  the agent's next step. You can take back one it has not read.
+- **Agents have names**: the label they were given, or a star's name such as Vega.
+  Any agent can message another in the project, and the message appears in both
+  conversations as "Vega → reviewer".
+- **A message you send is read at the agent's next step.** Until then you can edit or
+  cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by
   name.
 
@@ -127,6 +130,9 @@ Everything below is relative to 0.40.10.
   turn it off. On Windows each app runs its own tasks.
 - **Resume, fork, rename, run again.** Interrupted tasks are listed, and nothing
   restarts by itself. Fork a task from its end or from any message you sent.
+- **Each project has a page of its own** in the desktop app: which tasks wait for you,
+  which are running and how the latest ended. Search finds past tasks in every open
+  project.
 - **History takes several times less disk**, and `texra doctor --prune-storage`
   removes what deleted projects left.
 

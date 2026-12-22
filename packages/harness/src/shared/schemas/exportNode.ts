@@ -26,7 +26,7 @@ const UserPartSchema = Schema.Union([
   }),
 ]);
 
-const MessageSenderSchema = Schema.Union([
+export const MessageSenderSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('run'),
     runId: RunIdSchema,

@@ -66,6 +66,7 @@ import './components/NewTaskHero';
 import './components/LaunchAttachments';
 import './components/SessionDrawer';
 import './components/FileSelectGroup';
+import './components/ProjectOverview';
 import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
@@ -108,11 +109,13 @@ export class ProgressApp extends LitElement {
   >;
 
   private readJobResult?: SessionSurface['readJobResult'];
+  private readLatestReply?: SessionSurface['readLatestReply'];
 
   /** Show `session` as its records stand now, or nothing without one. A
    *  host's root calls this on every change of its sessions. */
   showSession(session: SessionSurface | undefined): void {
     this.readJobResult = session?.readJobResult;
+    this.readLatestReply = session?.readLatestReply;
     this.view = session?.view$.get() ?? null;
     this.surface = session?.surface$.get() ?? null;
     this.host = session?.host$.get() ?? null;
@@ -493,6 +496,16 @@ export class ProgressApp extends LitElement {
             .host=${host}
           ></session-composer
         ></launch-attachments>
+        ${
+          // Beside its own task list an editor needs no second one.
+          this.placement === 'embedded' && view.order.length > 0
+            ? html`<project-overview
+                .view=${view}
+                .historyId=${this.snapshots.get()?.historyId}
+                .readLatestReply=${this.readLatestReply}
+              ></project-overview>`
+            : nothing
+        }
       </div>
     `;
   }

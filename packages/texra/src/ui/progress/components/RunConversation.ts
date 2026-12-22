@@ -128,6 +128,7 @@ export class RunConversation extends LitElement {
                         html`<session-composer
                           .run=${run}
                           .parent=${this.parent}
+                          .snapshots=${this.snapshots}
                           .surface=${surface}
                           .host=${host}
                         ></session-composer>`,

@@ -20,6 +20,7 @@ import {
   ScopedRef,
 } from 'effect';
 
+import { nameChild } from '@agent/runtime/agentNames';
 import { forkSeed } from '@agent/runtime/forkRun';
 import {
   inRunSession,
@@ -136,9 +137,7 @@ const runSelf = Effect.fn('self.call')(function* (
     return yield* new ToolError(
       'A fork continues this conversation in its working directory: call self() with `fork: false` to work in `working_directory`.',
     );
-  const name = config.label;
   const outputSchema = yield* childOutputSchema(input.schema);
-  const notify = printSubagentProgress(name, call.emit);
 
   // A model the call names is chosen as `subagent()` chooses one: it runs, or
   // the call fails. None named, the child runs on the conversation's.
@@ -149,6 +148,7 @@ const runSelf = Effect.fn('self.call')(function* (
     input.working_directory,
   );
   if (unusable) return unusable;
+  const name = yield* nameChild(run.runId, input.label);
   const limited = yield* countLaunch(script, name);
   if (limited !== null) return limited;
   const runId = generateRunId();
@@ -191,10 +191,11 @@ const runSelf = Effect.fn('self.call')(function* (
             toolScope: record.toolScope ?? 'topLevel',
           },
           {
+            name,
             ...(forked !== null && { seed: forked.seed(runId, task) }),
             maxCostUsd: input.maxCostUsd,
           },
-          notify,
+          printSubagentProgress(name, call.emit),
         ),
       );
     }),

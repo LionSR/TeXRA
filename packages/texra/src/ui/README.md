@@ -153,7 +153,9 @@ A filled control has an outline only in high contrast.
   inputs. Shadows belong to overlays. Panel seams are square.
 - Hover changes the color and never moves the control. Selection is
   `--surface-selected` plus a weight, underline or indicator.
-- The left rail owns project and task history. Agent, Files, Terminal, editors,
+- The left rail owns project and task history. A project's New-task page says what
+  has been happening there, and Search finds a past task in any open project; both
+  order and group tasks by `copy/taskHistory.ts`. Agent, Files, Terminal, editors,
   previews, review and logs are tabs in a grid that Dockview owns and saves per
   project. Where they open is a starting position, not a fixed region. A new task
   reveals Agent without replacing the others. Moving a tab keeps its content's

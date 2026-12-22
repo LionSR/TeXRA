@@ -225,9 +225,10 @@ export interface RunReads {
     readonly calls: readonly ScriptCallCard[];
     readonly files: readonly string[];
   }>;
-  /** Rows that issue or update model and tool calls across all runs,
-   *  in commit order, after `from` and through `through`. */
-  readonly calls: (
+  /** What the history query lists: rows that issue or update model and tool
+   *  calls and rows that queue or take messages, across all runs, in commit
+   *  order, after `from` and through `through`. */
+  readonly queryRows: (
     from: CommitOrdinal,
     through: CommitOrdinal,
   ) => Stream.Stream<SessionRow, DatabaseReadFailed>;

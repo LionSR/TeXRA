@@ -24,10 +24,11 @@ export const runTabStyles = css`
 
   .tab-container {
     display: var(--run-tab-layout, flex);
-    /* The chevron's column stays open without one, so times line up. */
+    /* The status, the title, a chevron where there is one, and the time,
+       whose place the menu takes. */
     grid-template-columns:
       var(--run-tab-status-width) minmax(0, 1fr)
-      var(--height-control-compact) auto;
+      auto minmax(var(--run-tab-time-width), auto);
     align-items: center;
     position: relative;
     width: 100%;
@@ -70,6 +71,22 @@ export const runTabStyles = css`
     line-height: var(--line-height-normal);
     min-width: 0;
     overflow-x: hidden;
+  }
+
+  /* In the grid the whole row selects its task; the chevron and the menu
+     stand above that. */
+  :host([projectrail]) .tab {
+    padding-inline-end: 0;
+  }
+  :host([projectrail]) .tab::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .tab-expand,
+  .tab-actions {
+    position: relative;
+    z-index: 1;
   }
 
   .tab-header {
@@ -200,16 +217,22 @@ export const runTabStyles = css`
     ${captionDeclarations}
   }
 
-  /* The desktop project list shows the time beside the task title, and the
-     row's menu in its place once the row is pointed at or focused. */
+  /* The desktop project list ends a row with its time, and with its menu
+     instead once the row is pointed at or focused. The time keeps its
+     width, so the title stays as it was. */
   .tab-container:has(.tab-actions):is(:hover, :focus-within) .tab-time {
-    display: none;
+    visibility: hidden;
+  }
+  @media (hover: none) {
+    .tab-container:has(.tab-actions) .tab-time {
+      visibility: hidden;
+    }
   }
   .tab-time {
-    min-inline-size: var(--height-control-compact);
+    grid-column: 4;
+    grid-row: 1;
     text-align: end;
     white-space: nowrap;
-    flex-shrink: 0;
     ${captionDeclarations}
     font-variant-numeric: tabular-nums;
   }
@@ -252,6 +275,7 @@ export const runTabStyles = css`
     /* Last in the row wherever a list puts the status and the chevron. */
     grid-column: 4;
     grid-row: 1;
+    justify-self: end;
     display: block;
     width: var(--height-control-compact);
     height: var(--height-control-compact);
@@ -300,12 +324,23 @@ export const runTabStyles = css`
     max-width: 16ch;
   }
 
-  /* A run's name is unbounded length (a model writes a child's) — truncate rather than crowd
-     out the worktree chip/timestamp/model sharing this row. */
-  .tab-meta .agent-name {
+  /* A run's name is unbounded length (a model writes a child's), so it is cut
+     rather than crowd out what shares its line. */
+  .agent-name {
     flex-shrink: 1;
     min-width: 0;
     ${truncateDeclarations}
+  }
+  .tab-header .agent-name {
+    flex-shrink: 0;
+    max-width: 45%;
+    margin-inline-end: var(--wa-space-2xs);
+    ${captionDeclarations}
+  }
+
+  /* One fact a line. */
+  .tab-details {
+    white-space: pre-line;
   }
 
   @media (forced-colors: active) {

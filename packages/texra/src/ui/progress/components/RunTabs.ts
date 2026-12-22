@@ -7,7 +7,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { when } from 'lit/directives/when.js';
@@ -24,10 +24,12 @@ import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { RUN_LIST_SECTIONS, runSection } from '@ui/copy/runStatus';
+import { isAtWork } from '@ui/copy/taskHistory';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { TexraElement } from '@ui/litBase';
 
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { matchesQuery } from '@ui/wa/listInteraction';
 import { runTabsContainerStyles } from './RunTabsContainer.styles';
@@ -118,6 +120,10 @@ function unsectionedSlot(run: RunView): 'attention' | 'active' | undefined {
     : undefined;
 }
 
+/** Recent tasks a project lists before "Show more", so one project's history
+ *  does not push the next project off the rail. */
+const RECENT_SHOWN = 8;
+
 @customElement('run-tabs')
 export class RunTabs extends TexraElement {
   static override styles = [TexraElement.styles, runTabsContainerStyles];
@@ -136,6 +142,8 @@ export class RunTabs extends TexraElement {
    *  top-level rows alone, `recent` left out. `rail`: the desktop project
    *  list, which shows conversations and offers Delete. */
   @property() list!: 'sections' | 'active' | 'rail';
+
+  @state() private showAll = false;
 
   private readonly ticker = new TickerController(this, 30_000);
 
@@ -255,8 +263,23 @@ export class RunTabs extends TexraElement {
       listed = listed.filter((run) => runSection(run) !== 'recent');
     if (search)
       listed = listed.filter((run) => this.matchesSearch(run, search));
+    // The task on screen, one with news and one with work or a question open
+    // stay in view wherever they stand.
+    let recent = 0;
+    const preview =
+      this.list === 'rail' && !search
+        ? listed.filter(
+            (run) =>
+              needsUser(run) ||
+              isAtWork(run) ||
+              run.id === shown?.id ||
+              isRunUnseen(this, run) ||
+              ++recent <= RECENT_SHOWN,
+          )
+        : listed;
+    const more = listed.length - preview.length;
     const rows = repeat(
-      listed,
+      this.showAll ? listed : preview,
       (run) => run.id,
       (run) =>
         html`<div
@@ -271,6 +294,17 @@ export class RunTabs extends TexraElement {
       <div class="tabs">
         <div class="tabs-content">
           <div><run-sections>${rows}</run-sections></div>
+          ${when(more > 0, () =>
+            renderLabeledActionButton({
+              kind: 'ghost',
+              className: 'show-more is-compact',
+              text: this.showAll ? 'Show less' : `Show ${more} more`,
+              expanded: this.showAll,
+              onClick: () => {
+                this.showAll = !this.showAll;
+              },
+            }),
+          )}
           ${when(view.order.length === 0, () =>
             renderEmptyState({
               icon: ACTION_ICON.tasks,

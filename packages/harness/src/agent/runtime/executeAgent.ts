@@ -54,14 +54,14 @@ export interface ExecuteAgentOptions extends AgentRunLayerInput {
    *  resumed, from the `run.start` its resume read, less a parent the
    *  store no longer lists. What the run is and whether it takes messages
    *  follow from its config and its place, so a launch site's
-   *  registration leaves them out. */
+   *  registration leaves them out. A child's launch names it (`nameChild`). */
   readonly entry:
     | {
         readonly kind: 'fresh';
         readonly registration: Omit<
           RegisterRunOptions,
           'takesFollowUps' | 'identity'
-        >;
+        > & { readonly name?: string };
       }
     | {
         readonly kind: 'resume';
@@ -75,13 +75,16 @@ export interface ExecuteAgentOptions extends AgentRunLayerInput {
 }
 
 /** What a run this program drives is (`run.start.identity`), read from its
- *  config: a background script's run is that script, any other the agent
- *  its label names. A process run, which this program does not drive,
- *  names its own at its launch. */
-const identityOf = (config: AgentConfig): RunIdentity => {
+ *  config: a background script's run is that script, any other an agent,
+ *  under the name its launch gave it or else its label. A process run, which
+ *  this program does not drive, names its own at its launch. */
+const identityOf = (
+  config: AgentConfig,
+  name: string = config.label,
+): RunIdentity => {
   const script = backgroundScriptOf(config);
   return script === null
-    ? { kind: 'agent', agent: config.label }
+    ? { kind: 'agent', agent: name }
     : { kind: 'script', title: script.title };
 };
 
@@ -161,7 +164,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
       : yield* Effect.map(
           registrationRows(runId, {
             ...entry.registration,
-            identity: identityOf(config),
+            identity: identityOf(config, entry.registration.name),
             takesFollowUps: !oneShot,
           }),
           ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({

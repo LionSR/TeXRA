@@ -12,17 +12,20 @@ import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   ListedMessageSourceSchema,
+  ActivatedSkillsSchema,
   isPlainAgentIdentity,
   CardStageIdSchema,
   RunIdSchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
+  MessageSenderSchema,
   PendingRequestSchema,
   RunActionSchema,
   RunIdentitySchema,
   RunOutcomeSchema,
   RunPositionSchema,
   StageSchema,
+  StoredMediaSchema,
   TokenUsageStatsSchema,
   type RunId,
   RUN_OUTCOME,
@@ -86,22 +89,29 @@ const TranscriptViewSchema = Schema.Struct({
 /** A stream's transcript slice: what hosts paint. */
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
 
-/** A run's queued follow-ups as a composer lists them (`followUpDisplay`):
- *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
- *  note the run wrote itself for a later time (the `wake` tool): the time,
- *  in epoch milliseconds, from which the run reads it. Every other entry
- *  is read at the run's next step. `removable` is on one a person can take
- *  back while it waits (`followUp.remove`). */
-const QueuedFollowUpsSchema = Schema.Array(
-  Schema.Struct({
-    followUpId: Schema.String,
-    text: Schema.String,
-    /** Still in the queue when the run was stopped or failed. */
-    interrupted: Schema.optionalKey(Schema.Literal(true)),
-    due: Schema.optionalKey(Schema.Int),
-    removable: Schema.optionalKey(Schema.Literal(true)),
-  }),
-);
+/** One message waiting for its run, as every host lists it. The run reads it
+ *  at its next step, except as `due`, `holdUntil` and `interrupted` say. */
+const QueuedMessageSchema = Schema.Struct({
+  followUpId: Schema.String,
+  /** The message as its transcript row will show it (`followUpDisplay`). */
+  text: Schema.String,
+  /** Who sent it; absent on a person's own message, as on that row. */
+  sender: Schema.optionalKey(MessageSenderSchema),
+  /** What a person attached to it, and the skills they activated with it. */
+  media: Schema.optionalKey(Schema.Array(StoredMediaSchema)),
+  skills: Schema.optionalKey(ActivatedSkillsSchema),
+  /** The time, in epoch milliseconds, from which the run reads a note it
+   *  wrote itself (the `wake` tool). */
+  due: Schema.optionalKey(Schema.Int),
+  /** Read when the run's current turn ends, not at its next step. */
+  holdUntil: Schema.optionalKey(Schema.Literal('turn')),
+  /** Still in the queue when the run was stopped or failed. */
+  interrupted: Schema.optionalKey(Schema.Literal(true)),
+  /** A person can take it back while it waits (`followUp.remove`). */
+  removable: Schema.optionalKey(Schema.Literal(true)),
+});
+/** One message waiting for its run. */
+export type QueuedMessage = ReadonlyDeep<typeof QueuedMessageSchema.Type>;
 
 /** When a run continues with nobody asking: the earliest time among the
  *  notes it wrote itself for later (`wake`), in epoch milliseconds;
@@ -171,8 +181,9 @@ const RunViewSchema = Schema.Struct({
   turn: Schema.NullOr(NonNegativeIntSchema),
   /** `run.start.takesFollowUps`. */
   takesFollowUps: Schema.Boolean,
-  /** Its untaken messages; empty when none. */
-  queuedFollowUps: QueuedFollowUpsSchema,
+  /** The messages it has yet to read, in the order they were sent, each
+   *  under its own `followUpId`. */
+  queuedFollowUps: Schema.Array(QueuedMessageSchema),
   /** Its own approval grants (`RunRows.grants`): what it decided, never
    *  what it inherits (`resolveBypass` reads the ancestry). */
   grants: ApprovalGrantsSchema,
