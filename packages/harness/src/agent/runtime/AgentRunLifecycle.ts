@@ -12,6 +12,7 @@ import { logSdkError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
   RUN_LIFECYCLE_CHANNEL,
+  type AwayRecipient,
   type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
@@ -115,15 +116,20 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
 const reportAway = Effect.fn('reportAway')(function* (
   runId: RunId,
   delivery: ChildRunDelivery,
-  recipients: readonly { readonly id: RunId; readonly project: string }[],
+  recipients: readonly AwayRecipient[],
 ) {
   if (recipients.length === 0) return;
   const { workspace = '' } = yield* SessionRoots;
   const label =
     runViewOf(yield* (yield* SessionViewAccess).latest, runId)?.label ?? runId;
-  yield* Effect.forEach(recipients, ({ id, project }) =>
+  yield* Effect.forEach(recipients, ({ id, project, uid }) =>
     Effect.gen(function* () {
       const peer = yield* openProject(project);
+      const views = Context.get(peer, SessionViewAccess);
+      yield* views.latest;
+      const asker = views.record(id)?.start;
+      if (asker?.uid !== uid)
+        return yield* new ToolError('The run that asked was removed.');
       const result = yield* Context.get(peer, Inbox)
         .submit(id, {
           delivery,

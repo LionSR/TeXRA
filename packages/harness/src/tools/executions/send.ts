@@ -36,7 +36,8 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   target: RunId,
   message: string,
 ) {
-  const own = yield* (yield* SessionViewAccess).latest;
+  const views = yield* SessionViewAccess;
+  const own = yield* views.latest;
   const label = runViewOf(own, caller)?.label ?? caller;
   const project = yield* projectOfRun(target);
   const across = project !== undefined;
@@ -95,7 +96,14 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
         // The transcript links the sender by identity and truncates its own
         // preview. Preserve the whole message when the reader expands it.
         displayText: message,
-        from: { kind: 'run', runId: caller, elsewhere },
+        // Its answer goes back to this run alone, not to a later one that
+        // took its id. Within the project the inbox reads the identity.
+        from: {
+          kind: 'run',
+          runId: caller,
+          uid: views.record(caller)?.start?.uid,
+          elsewhere,
+        },
       },
       { target: { historyId, createdAt: recipient.createdAt } },
     );
