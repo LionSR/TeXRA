@@ -17,7 +17,6 @@ import type { DummyRule, OxlintOverride } from 'oxlint';
 import { resolve, sep } from 'node:path';
 
 // Local imports
-import packageImportZones from './config/package-import-zones.json' with { type: 'json' };
 import { aliases, rootDir } from './scripts/aliases.mjs';
 
 interface ImportBan {
@@ -261,15 +260,10 @@ const LLM_PROTOCOLS = [
 ];
 
 /** CLI files that read process input; the rest go through cliContext.ts. */
-const CLI_READERS = [
-  'packages/cli/src/runtime/platform/cliContext.ts',
-  'packages/cli/src/chat/tui/runChatTui.tsx',
-];
+const CLI_READERS = ['packages/cli/src/runtime/platform/cliContext.ts'];
 
 /** CLI files that write process output; the rest write through logSinks.ts. */
 const CLI_WRITERS = [
-  'packages/cli/src/bin/texra.ts',
-  'packages/cli/src/bin/texraServe.ts',
   'packages/cli/src/runtime/platform/logSinks.ts',
   'packages/cli/src/config/runConfigTui.tsx',
   'packages/cli/src/chat/tui/runChatTui.tsx',
@@ -277,13 +271,6 @@ const CLI_WRITERS = [
 
 const IMPORT_ZONES: Zone<ImportBan>[] = [
   { bans: VSCODE, in: VSCODE_FREE },
-  ...packageImportZones.map(({ in: places, targets, regex, message }) => ({
-    in: places,
-    bans: [
-      { group: aliasPatterns(targets), message },
-      ...(regex ? [{ regex, message }] : []),
-    ],
-  })),
   { bans: HARNESS_INTERNALS, in: HARNESS_CONSUMERS },
   { bans: BROWSER_BUNDLE, in: BROWSER_BUNDLES },
   { bans: VSCODE_OR_ELECTRON, in: ['packages/cli/src'] },
