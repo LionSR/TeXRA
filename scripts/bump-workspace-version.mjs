@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import process from 'node:process';
 import { parseArgs as parseNodeArgs } from 'node:util';
 
-import { readJson } from './extension-package-utils.mjs';
 import {
   formatVersion,
   nextTrainMinor,
@@ -131,7 +130,7 @@ function main() {
   const mismatches = [];
 
   for (const manifestPath of MANIFEST_PATHS) {
-    const manifest = readJson(manifestPath);
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
     if (args.check) {
       if (manifest.version !== newVersion) {

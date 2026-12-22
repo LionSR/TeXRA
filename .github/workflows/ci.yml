@@ -134,10 +134,8 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
 
-      # React Compiler smoke, formatting, then every tsconfig. Formatting
-      # remains a CI gate instead of an auto-committing workflow: the
-      # pre-commit hook formats staged files locally, avoiding a bot push and
-      # its token, retrigger, cancellation, and branch-race complexity.
+      # Formatting is a check here, not an auto-committing workflow: the
+      # pre-commit hook formats staged files locally, which needs no bot push.
       - name: Check types and formatting
         run: pnpm run gate:typecheck
 
