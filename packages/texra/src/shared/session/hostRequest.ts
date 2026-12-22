@@ -60,6 +60,11 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('readJobResult'),
     run: SelectedRunSchema,
   }),
+  /** The opening of a task's newest answer, for a list of tasks. */
+  Schema.Struct({
+    kind: Schema.Literal('readLatestReply'),
+    run: SelectedRunSchema,
+  }),
   /** Continue a finished run on the session that holds it. */
   Schema.Struct({ kind: Schema.Literal('resume'), ...runScoped }),
   /** The launch form, opened on a finished run's setup (Run again…). */

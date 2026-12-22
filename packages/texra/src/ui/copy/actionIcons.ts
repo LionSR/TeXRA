@@ -19,6 +19,8 @@ export const ACTION_ICON = Object.freeze({
   delete: 'trash',
   /** Close a surface, dismiss a notice or remove an entry from a list. */
   dismiss: 'xmark',
+  /** Change what is written before it is sent or approved. */
+  edit: 'pencil',
   export: 'file-export',
   /** Fork a task, open one of its forks, or say what a fork was cut from. */
   fork: 'code-branch',

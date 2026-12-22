@@ -470,11 +470,24 @@ relative to 0.40.10.
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
 
-- **You can take back a queued message.** Every message you queued has an ✕ in
-  the desktop app and VS Code, and so does a wake-up the assistant arranged. In
-  the terminal, `↑` in an empty input brings the newest one back to edit, and
-  `Ctrl-C` returns all of them when it stops the response. A wake-up is listed
-  there without a control: ask the assistant to cancel it.
+- **Agents have names, and you can follow what they tell each other.** An
+  agent the assistant starts goes by the label it was given, numbered when two
+  would share one ("reviewer 2"), or by a star's name such as Vega when it was
+  given none. Activity, the agent list, a script's card and the conversation's
+  header show the name beside what the agent was asked. A queued message says
+  who sent it, and a message between two agents appears in both conversations
+  as "Vega → reviewer", with a link to the other one. The assistant can also
+  look up which messages were sent and whether they were read.
+
+- **You can edit or cancel a queued message.** In the desktop app and VS Code,
+  every message you queued has Edit, which returns it to the input with its
+  images, and Cancel; a wake-up the assistant arranged can be cancelled there
+  too. In the terminal, `↑` in an empty input brings the newest one back to
+  edit, and `Ctrl-C` returns all of them when it stops the response. A wake-up
+  is listed there without a control: ask the assistant to cancel it. The queue
+  reads as the conversation will, opens a long message in place, and says when
+  one is not read at the next step: when the turn ends, when a wake-up is due,
+  or once you continue a stopped task.
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
   turn later. Listing the pending ones and cancelling one that is no
@@ -673,6 +686,19 @@ relative to 0.40.10.
   tasks listed under it; a task that needs you in another project raises a
   notification; **Switch Project** is in the command palette, and File ›
   Open Recent reopens closed projects.
+- **Each project has a page that says what has been happening.** New Task in
+  the desktop app, or the name of the project you are in, shows under the
+  input which tasks wait for you and what they ask, which are running and with
+  which agents, and how the latest ones ended, by day. Choose a row to open
+  the task.
+- **Past tasks are easier to find.** Search in the desktop app finds the
+  tasks of every open project beside the commands, grouped by day, and offers
+  the latest before you type; Bot's history is grouped the same way. The
+  sidebar shows a project's 8 latest finished tasks until you choose **Show
+  more**, puts an agent's name before what it is doing, and gives how long ago
+  each task ran as "4h" or "3d".
+- **Formulas are set properly** in a message you sent and in the text of a
+  proposed task, where a fraction used to come out as its parts in a row.
 - **Messages land sooner.** A message typed while a run works is read at its
   next model request; in the terminal chat, Shift-Tab holds one for the end
   of the turn. A message sent after stopping a tool is answered first, and a

@@ -33,6 +33,7 @@ import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { statusMark } from '@ui/wa/statusIcons';
 import { iconGlyph } from '@ui/wa/webAwesomeIcons';
 import {
+  agentNameBeside,
   NESTED_AGENT,
   nestedCountsLabel,
   nestedRollupLabel,
@@ -168,23 +169,20 @@ export class RunTab extends LitElement {
     const folder =
       run.workingDirectory &&
       (getBasename(run.workingDirectory) || run.workingDirectory);
+    const agentName = agentNameBeside(run);
+    // An agent another task started is told apart by its name.
+    const leadingName = run.parentId ? agentName : undefined;
+    const queued = queuedInputLabel(run);
     const tooltip = [
-      joinFacts([
-        run.label,
-        `Status: ${status.word}`,
-        rollup,
-        model && `Model: ${model}`,
-        folder && `Worktree: ${folder}`,
-      ]),
-      run.title !== run.label && run.title,
+      run.title,
+      joinFacts([agentName, `Status: ${status.word}`, rollup, queued]),
+      joinFacts([model && `Model: ${model}`, folder && `Worktree: ${folder}`]),
       notice,
       lastSeen && `Last activity ${lastSeen}`,
     ]
       .filter(Boolean)
       .join('\n');
     const noun = runNoun(run);
-    const metaAgentName =
-      kind === 'agent' && run.description ? run.label : undefined;
     // The rail keeps the rollup in the tooltip. A tree row shows the
     // counts when its children are collapsed.
     const showRollup = !projectRail && rollup !== '' && !this.expanded;
@@ -306,12 +304,14 @@ export class RunTab extends LitElement {
                   : nothing
               }
               ${
-                mark
-                  ? iconGlyph(mark, {
-                      className: 'tab-maker',
-                      title: model ?? undefined,
-                    })
-                  : nothing
+                leadingName
+                  ? html`<span class="agent-name">${leadingName}</span>`
+                  : mark
+                    ? iconGlyph(mark, {
+                        className: 'tab-maker',
+                        title: model ?? undefined,
+                      })
+                    : nothing
               }
               <span id="run-tab-title" class="tab-title"
                 >${
@@ -322,24 +322,21 @@ export class RunTab extends LitElement {
                     : nothing
                 }${runTitle}</span
               >
-              ${projectRail ? relativeTimestamp(run.lastTimestamp, this.age, 'tab-time') : nothing}
               ${
                 showRollup
                   ? html`<span class="tab-rollup">${rollup}</span>`
                   : nothing
               }
               ${
-                !projectRail && run.queuedFollowUps.length > 0
-                  ? html`<span class="tab-rollup"
-                      >${queuedInputLabel(run.queuedFollowUps)}</span
-                    >`
+                !projectRail && queued
+                  ? html`<span class="tab-rollup">${queued}</span>`
                   : nothing
               }
             </div>
             ${
               decorator
                 ? html`<div id="run-tab-meta" class="tab-meta">
-                      ${metaAgentName ? html`<span class="agent-name">${metaAgentName}</span>` : nothing}
+                      ${agentName && !leadingName ? html`<span class="agent-name">${agentName}</span>` : nothing}
                       ${
                         folder
                           ? html`<span id="worktree-branch" class="worktree">
@@ -356,8 +353,8 @@ export class RunTab extends LitElement {
                 : nothing
             }
           </button>
-          ${hints && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>` : nothing}
-          ${hints && showStatus ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
+          ${hints && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64"><span class="tab-details">${tooltip}</span></wa-tooltip>` : nothing}
+          ${hints && showStatus && !projectRail ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
         </div>
         <span
           id="run-tab-status"
@@ -366,6 +363,7 @@ export class RunTab extends LitElement {
           aria-label=${showStatus ? status.word : nothing}
           >${showStatus ? statusMark(status, 'tab-status-icon') : nothing}${!projectRail && run.approval !== 'none' ? html`<span class="tab-status-label">${status.word}</span>` : nothing}</span
         >
+        ${projectRail ? relativeTimestamp(run.lastTimestamp, this.age, 'tab-time', 'compact') : nothing}
         ${allHints && decorator && folder ? html`<wa-tooltip for="worktree-branch">Worktree: <bdi dir="auto">${folder}</bdi></wa-tooltip>` : nothing}
         ${allHints && decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
         ${

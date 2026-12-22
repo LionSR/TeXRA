@@ -100,8 +100,8 @@ function changedFiles(
   return Array.from(files, ([path, edits]) => ({ path, edits }));
 }
 
-/** A call still open keeps its own line, with its timer and live output,
- *  and an edit keeps its diff in view. */
+/** A call still open keeps its own line, with its timer and live output, an
+ *  edit keeps its diff in view, and a message to another agent its words. */
 const joinsRun = (entry: Entry): entry is { kind: 'row'; row: RunRow } =>
   entry.kind === 'row' &&
   !isEdit(entry.row) &&
@@ -109,6 +109,7 @@ const joinsRun = (entry: Entry): entry is { kind: 'row'; row: RunRow } =>
     (entry.row.kind === 'thinking' && !entry.row.streaming) ||
     (entry.row.kind === 'tool' &&
       entry.row.model.status !== 'in_progress' &&
+      entry.row.model.sent === undefined &&
       entry.row.model.userInstruction === undefined));
 
 /** Collapse each stretch of two or more calls into one run. */

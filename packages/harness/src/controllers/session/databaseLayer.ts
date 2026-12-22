@@ -266,7 +266,12 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
 // The end itself distinguishes an uncharged activation from a removed one.
 const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
 const readOrdinal = Schema.decodeUnknownSync(NonNegativeIntSchema);
-const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
+const QUERY_ROW_TYPES = JSON.stringify([
+  ...CARD_ROW_TYPES,
+  'tool.intent',
+  'followup.queued',
+  'followup.consumed',
+] satisfies SessionRow['type'][]);
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
 const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
@@ -589,14 +594,14 @@ export const databaseLayer = (
       );
       const reads: RunReads = {
         movedAside,
-        calls: (from, through) =>
+        queryRows: (from, through) =>
           Stream.paginate(from, (after) =>
             snapshot(
               Effect.gen(function* () {
                 const page = yield* exec(CALL_PAGE, [
                   after,
                   through,
-                  CALL_READ_TYPES,
+                  QUERY_ROW_TYPES,
                 ]);
                 // A row the decoder skipped still advances the page.
                 const last = page.at(-1);

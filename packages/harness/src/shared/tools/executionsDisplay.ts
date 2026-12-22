@@ -1,5 +1,6 @@
 import { Predicate } from 'effect';
 
+import { isRunId, type RunId } from '@shared/schemas';
 import type { RunView } from '@shared/session/sessionView';
 
 import {
@@ -18,6 +19,25 @@ export function executionsAction(input: Record<string, unknown>): string {
 /** The `path` an executions call names, or `''` when it names none. */
 export function executionsPath(input: Record<string, unknown>): string {
   return asString(input.path) ?? '';
+}
+
+/** A message one run sent another, as its `send` call names them. */
+export interface SentMessage {
+  /** The run it is addressed to. */
+  readonly to: RunId;
+  readonly text: string;
+}
+
+/** The message an executions `send` call carries, or undefined for any other
+ *  action and for a call that names no run or no message. */
+export function executionsMessage(
+  input: Record<string, unknown>,
+): SentMessage | undefined {
+  const to = runTargetFromPath(input.path)?.id;
+  const text = asString(input.message);
+  return executionsAction(input) === 'send' && isRunId(to) && text
+    ? { to, text }
+    : undefined;
 }
 
 /** The SQL an executions `query` call carries, or undefined when it names none. */

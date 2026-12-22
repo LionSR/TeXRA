@@ -6,6 +6,7 @@ import { Equal, Schema } from 'effect';
 import {
   decodingDefault,
   formatResultCount,
+  joinFacts,
   needsUser,
   topRuns,
   selectedRunOf,
@@ -31,7 +32,9 @@ import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
-import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
+import { ageOf, formatRelativeTime } from '@ui/copy/format';
+import { RUN_SECTIONS, statusGlyph } from '@ui/copy/runStatus';
+import { compareTasks, taskHeading, taskSection } from '@ui/copy/taskHistory';
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
 import {
@@ -46,7 +49,6 @@ import {
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { waSpinner } from '@ui/wa/spinner';
 import { themeIsDark } from '@ui/wa/waColorScheme';
-import { RUN_SECTIONS, runSection } from '@ui/copy/runStatus';
 import { FATAL_ERROR_HEADLINE } from '@ui/copy/fatalError';
 import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
@@ -588,7 +590,11 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                         command: DESKTOP_PROJECT_COMMANDS.OPEN_RECENT,
                         root,
                       }),
-                    onSelectProject: selectProject,
+                    // The name of the project on screen leads to its page.
+                    onSelectProject: (key) =>
+                      key === shell.active
+                        ? projectSessions.act(key, { kind: 'selectNew' })
+                        : selectProject(key),
                     onToggleProject: (key) =>
                       setShell({
                         ...shell,
@@ -740,45 +746,43 @@ const shortcuts = createDesktopShortcutRegistry({
 const palette = createDesktopCommandPalette({
   document,
   actions: desktopRendererCommandActions,
-  botHistory: () => {
-    const bot = railProjects().find(({ display }) => display.bot);
-    if (!bot) return [];
-    const { surface, view, origins } = bot;
-    const { session: key } = surface;
-    const historyId = projectSessions.get(key)?.view$.get().historyId;
-    return topRuns(view)
-      .toSorted(
-        (a, b) =>
-          Number(needsUser(b)) - Number(needsUser(a)) ||
-          b.lastTimestamp - a.lastTimestamp,
-      )
-      .map((run) => {
-        const origin = origins?.get(run.id);
-        const section = runSection(run);
-        return {
-          id: run.id,
-          label: run.title,
-          category:
-            section === 'waiting' || section === 'interrupted'
-              ? RUN_SECTIONS[section].word
-              : 'Bot history',
-          icon: origin?.icon ?? BOT_ICON,
-          detail: [
-            origin?.label ?? run.messageSource?.service ?? run.modelLabel,
-            formatShortDateTime(run.lastTimestamp),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          run: () =>
-            projectSessions.act(key, {
-              kind: 'select',
-              runId: run.id,
-              target: historyId
-                ? { historyId, createdAt: run.createdAt }
-                : undefined,
-            }),
-        };
-      });
+  tasks: (only) => {
+    const now = Date.now();
+    return railProjects()
+      .filter(({ display }) => only !== 'bot' || display.bot)
+      .flatMap(({ display, surface: { session }, view, origins }) => {
+        const historyId = projectSessions.get(session)?.view$.get().historyId;
+        return topRuns(view).map((run) => ({
+          run,
+          display,
+          session,
+          origin: origins?.get(run.id),
+          target: historyId
+            ? { historyId, createdAt: run.createdAt }
+            : undefined,
+        }));
+      })
+      .toSorted((a, b) => compareTasks(a.run, b.run))
+      .map(({ run, display, session, origin, target }) => ({
+        id: run.id,
+        label: run.title,
+        category: taskHeading(run, now),
+        icon: needsUser(run)
+          ? statusGlyph(RUN_SECTIONS[taskSection(run)])
+          : (origin?.icon ?? (display.bot ? BOT_ICON : 'comment')),
+        detail: joinFacts([
+          origin?.label ??
+            run.messageSource?.service ??
+            (only === 'bot' ? run.modelLabel : display.name),
+          formatRelativeTime(ageOf(run.lastTimestamp, now), 'compact'),
+        ]),
+        run: () =>
+          projectSessions.act(session, {
+            kind: 'select',
+            runId: run.id,
+            target,
+          }),
+      }));
   },
   platform,
 });

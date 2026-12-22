@@ -30,7 +30,7 @@ import {
   type SessionView,
   type RunView,
   type RuntimeCommand,
-  type StoredMediaSchema,
+  type StoredMedia,
 } from '@texra-ai/worldline/schemas';
 
 import { modelRefOf } from '@texra-ai/llm';
@@ -38,15 +38,12 @@ import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
 import { UserQuestionEntrySchema } from './userQuestionAnswer';
+import { imageChips, renumberImageChips } from '../utils/pastedImageName';
 import {
   changedRunIds,
   type CommitOrdinal,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from './hostSnapshot';
-import {
-  imageChips,
-  renumberImageChips,
-} from '@texra/shared/utils/pastedImageName';
 
 /** The fields of a run's config that say what chat it is. */
 const CHAT_FIELDS = ['label', 'system', 'tools', 'toolScope'] as const;
@@ -164,7 +161,7 @@ type DraftImage =
       readonly path: string | null;
       readonly preview: string;
     }
-  | (typeof StoredMediaSchema.Type & { readonly reference: string });
+  | (StoredMedia & { readonly reference: string });
 
 /** A message in progress, for one run or in the launcher. A run's draft
  *  persists only its `text`. */
@@ -174,6 +171,21 @@ export interface FollowUpDraft {
   /** A fork can arrive ahead of its listing, even if another run has
    *  since been selected. Only a view at this commit can prune its draft. */
   readonly created?: CommitOrdinal;
+}
+
+/** A sent message as a composer takes it back: its text, with a reference to
+ *  each attachment it did not mention. */
+export function messageDraft(text: string, media: readonly StoredMedia[] = []) {
+  // A literal such as [Image #1] can precede the real attachment. Only the
+  // attachment identifies its reference in the message.
+  const images = media.map((item) => ({
+    ...item,
+    reference: item.reference ?? `[${item.name}]`,
+  }));
+  const missing = images
+    .map(({ reference }) => reference)
+    .filter((reference) => !text.includes(reference));
+  return { text: [text, ...missing].filter(Boolean).join(' '), images };
 }
 
 export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
@@ -222,10 +234,14 @@ export interface RunSurface {
 }
 
 type TaskCommand = Extract<RuntimeCommand, { kind: 'run.stop' | 'run.delete' }>;
-/** A menu can outlive the task it was rendered for. */
+type RemoveCommand = Extract<RuntimeCommand, { kind: 'followUp.remove' }>;
 export type SurfaceCommand =
-  | Exclude<RuntimeCommand, TaskCommand>
-  | (TaskCommand & { readonly createdAt: CommitOrdinal });
+  | Exclude<RuntimeCommand, TaskCommand | RemoveCommand>
+  /** A menu can outlive the task it was rendered for. */
+  | (TaskCommand & { readonly createdAt: CommitOrdinal })
+  /** The composer takes the message back as `draft` once it has left the
+   *  queue; without one, the message is dropped. */
+  | (RemoveCommand & { readonly draft?: FollowUpDraft });
 
 /** What a host says when the task a request names has left its view. */
 export const SELECTED_TASK_GONE = 'The selected task is no longer available.';
@@ -236,6 +252,8 @@ export function commandFromView(
   view: SessionView,
   command: SurfaceCommand,
 ): RuntimeCommand | Rejected {
+  if (command.kind === 'followUp.remove')
+    return Struct.omit(command, ['draft']);
   if (
     (command.kind !== 'run.stop' && command.kind !== 'run.delete') ||
     command.target

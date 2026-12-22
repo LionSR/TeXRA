@@ -20,6 +20,7 @@ import {
   type HostOutcome,
 } from '@texra/shared/session/sessionFrames';
 import {
+  appendDraft,
   applySurfaceAction,
   canSend,
   clearLaunched,
@@ -63,7 +64,6 @@ import {
   transcriptOf,
   type SelectedRunSchema,
   type OutcomeSchema,
-  type RuntimeCommand,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 
@@ -89,6 +89,11 @@ export interface SessionSurface extends Pick<
   /** A delivered job's answer. The disclosure alone holds its text. */
   readonly readJobResult: (
     job: typeof SelectedRunSchema.Type,
+  ) => Signal.State<string>;
+  /** The opening of a task's newest answer; empty until it is read, and for
+   *  a task with none. */
+  readonly readLatestReply: (
+    task: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
   /** A picture named by a project path or a stored media item. */
   readonly readImage: (
@@ -229,6 +234,23 @@ export function createSessionSurfaces(
       string,
       { cursor: number; image: Signal.State<ProjectImage> }
     >();
+    const readText = (request: HostCommand, loading: string) => {
+      const text = signal(loading);
+      session.run(
+        session.hostRequest(request).pipe(
+          Effect.match({
+            onFailure: (error) => text.set(requestErrorText(error)),
+            onSuccess: (answer) =>
+              text.set(
+                answer.kind === 'text'
+                  ? answer.text
+                  : 'No result was returned.',
+              ),
+          }),
+        ),
+      );
+      return text;
+    };
     const entry: Held = {
       ...session,
       key,
@@ -274,23 +296,9 @@ export function createSessionSurfaces(
         );
         return image;
       },
-      readJobResult(run) {
-        const text = signal('Loading result…');
-        session.run(
-          session.hostRequest({ kind: 'readJobResult', run }).pipe(
-            Effect.match({
-              onFailure: (error) => text.set(requestErrorText(error)),
-              onSuccess: (answer) =>
-                text.set(
-                  answer.kind === 'text'
-                    ? answer.text
-                    : 'No result was returned.',
-                ),
-            }),
-          ),
-        );
-        return text;
-      },
+      readJobResult: (run) =>
+        readText({ kind: 'readJobResult', run }, 'Loading result…'),
+      readLatestReply: (run) => readText({ kind: 'readLatestReply', run }, ''),
       followSelection() {
         const selected = shownRun(surface$.get());
         if (selected !== (subscribed ?? null))
@@ -627,7 +635,7 @@ export function createSessionSurfaces(
 
   function applyRuntimeAnswer(
     entry: Held,
-    request: RuntimeCommand,
+    request: SurfaceCommand,
     result: Answer<Outcome>,
     submitted: FollowUpDraft | undefined,
     fromForm: boolean,
@@ -667,8 +675,17 @@ export function createSessionSurfaces(
         draft: null,
       });
     }
-    if (request.kind !== 'followUp.send' || Result.isFailure(result)) return;
+    if (Result.isFailure(result)) return;
+    if (request.kind === 'followUp.remove' && request.draft !== undefined) {
+      const { runId, draft } = request;
+      act(entry, {
+        kind: 'draft',
+        runId,
+        patch: appendDraft(runDraft(entry.surface$.get(), runId), draft),
+      });
+    }
     if (
+      request.kind === 'followUp.send' &&
       submitted !== undefined &&
       entry.surface$.get().drafts.get(request.runId) === submitted
     ) {

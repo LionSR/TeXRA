@@ -72,6 +72,7 @@ import {
 import {
   ALL_KINDS,
   formatRunStatus,
+  namedRun,
   runDisplayCategory,
   type RunDisplayCategory,
 } from './executionFormatters';
@@ -527,7 +528,9 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
     `Timestamp: ${formatUtcSecond(run.launchedAt)}`,
     `Status: ${formatRunStatus(run)}`,
     ...(run.description ? [`Description: ${run.description}`] : []),
-    ...(run.parentId === null ? [] : [`Parent: ${run.parentId}`]),
+    ...(run.parentId === null
+      ? []
+      : [`Parent: ${namedRun(view, run.parentId)}`]),
   ];
 
   // A background script's calls, from its rows, under the same bounds.

@@ -13,6 +13,7 @@ import { Cause, Effect, Exit } from 'effect';
 import {
   type AgentOpeningError,
   executeAgent,
+  type ExecuteAgentOptions,
 } from '@agent/runtime/executeAgent';
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { SubagentProgressNotify } from '@agent/runtime/run/AgentRun';
@@ -29,7 +30,7 @@ import {
   type AgentConfig,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import { childOf, type RegisterRunOptions } from '@shared/session/runFacts';
+import { childOf } from '@shared/session/runFacts';
 
 /** What a child's end answers its awaiting call. */
 export interface ChildRunEnd {
@@ -37,12 +38,17 @@ export interface ChildRunEnd {
   readonly result: RunEnd;
 }
 
+type FreshRegistration = Extract<
+  ExecuteAgentOptions['entry'],
+  { kind: 'fresh' }
+>['registration'];
+
 /** A child's own opening checks its config against the tools it will use.
  *  Its first commit answers the parent whether or not it awaits the end. */
 export const childLaunch = (
   runId: RunId,
   config: AgentConfig,
-  registration: Omit<RegisterRunOptions, 'takesFollowUps' | 'identity'>,
+  registration: FreshRegistration,
   onProgress?: SubagentProgressNotify,
 ) =>
   executeAgent(runId, config, {
@@ -58,11 +64,11 @@ type ChildWaitError =
   | DatabaseReadFailed
   | ToolError;
 
-/** What a fresh child's `run.start` carries beyond its identity and its
- *  parent edge, as its launching call decided it. */
+/** What a fresh child's `run.start` carries beyond its parent edge, as its
+ *  launching call decided it. */
 type ChildRegistration = Pick<
-  RegisterRunOptions,
-  'grants' | 'maxCostUsd' | 'seed'
+  FreshRegistration,
+  'name' | 'grants' | 'maxCostUsd' | 'seed'
 >;
 
 /** Launch one child of `call` under `runId` and read its end back. The

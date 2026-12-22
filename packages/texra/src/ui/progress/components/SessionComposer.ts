@@ -13,6 +13,7 @@
  * polish, dictation, pickers, and pasted images, a `RuntimeCommand` for a
  * follow-up. It holds no draft of its own.
  */
+import type { Signal } from '@lit-labs/signals';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -75,6 +76,7 @@ import {
   formatResultCount,
   type RunView,
   type RunId,
+  type SessionView,
 } from '@texra-ai/worldline/schemas';
 
 /** A paste the field cannot show without scrolling: longer than its
@@ -235,6 +237,9 @@ export class SessionComposer extends TexraElement {
 
   @property({ attribute: false }) run: RunView | null = null;
   @property({ attribute: false }) parent?: RunView;
+  /** The session `run` is in; absent on the launcher. */
+  @property({ attribute: false })
+  snapshots?: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host: HostSnapshot | null = null;
 
@@ -650,7 +655,6 @@ export class SessionComposer extends TexraElement {
     const run = this.run;
     const compact = run !== null;
     const recording = this.recording;
-    const queued = run?.queuedFollowUps ?? [];
     // A paste announcement can render before its draft arrives. Guard the
     // field by run and text so that render cannot move the caret to the end.
     const { text } = this.draft;
@@ -666,10 +670,13 @@ export class SessionComposer extends TexraElement {
     return html`
       ${run ? this.renderRouting(run) : nothing}
       ${
-        run && queued.length > 0
+        // An empty list would still take the column's gap.
+        run && run.queuedFollowUps.length > 0
           ? html`<queued-follow-ups
-              .runId=${run.id}
-              .followUps=${queued}
+              .run=${run}
+              .snapshots=${this.snapshots}
+              .bot=${this.host?.project.bot ? this.host.project.name : undefined}
+              @runtime-request=${() => this.textArea?.focus()}
             ></queued-follow-ups>`
           : nothing
       }

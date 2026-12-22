@@ -59,6 +59,11 @@ export const runTabsContainerStyles = css`
       var(--run-node-shown-border, transparent);
   }
 
+  /* Under the titles, past the status column. */
+  .show-more {
+    margin-inline-start: var(--run-tab-status-width);
+  }
+
   .child-runs {
     padding-inline-start: var(--run-tab-child-indent, var(--wa-space-xs));
     margin-inline-start: var(--run-tab-child-margin, var(--wa-space-2xs));

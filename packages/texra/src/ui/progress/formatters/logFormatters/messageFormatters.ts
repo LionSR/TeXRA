@@ -18,10 +18,7 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - shared schemas and utilities
 import { LOG_LEVEL_LOOK } from '@ui/copy/logLevels';
-import {
-  messageSenderHeading,
-  messageSenderLabel,
-} from '@ui/copy/messageSender';
+import { messageSenderHeading } from '@ui/copy/messageSender';
 import { errorRowText } from '@ui/copy/modelAccess';
 import { statusGlyph } from '@ui/copy/runStatus';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -76,78 +73,123 @@ const SENDER_ICON = {
   self: 'clock',
 } as const satisfies Record<MessageSender['kind'], IconName>;
 
-/**
- * A message the run took from another run or its own note: one line, as a
- * tool call is, naming who sent it and how it starts. A desktop job expands
- * in place. Other runs link to their conversation.
- */
-export function formatReceivedMessageTemplate(
-  row: UserRow,
+/** A message a run received, as one line under its sender's heading; the
+ *  `result` of the job that sent it opens in place. */
+export function formatReceivedMessage(
+  received: string,
   sender: MessageSender,
-  action?:
-    | { from: RunView; to: RunView; historyId: string; bot?: string }
-    | (() => TemplateResult),
+  result?: () => TemplateResult,
 ): TemplateResult {
-  const text = row.text.full.trim();
-  const link = typeof action === 'object' ? action : undefined;
-  const agent = link?.from.identity.kind === 'agent' ? link : undefined;
+  const text = received.trim();
+  return formatMessageLine({
+    iconName: SENDER_ICON[sender.kind],
+    label: messageSenderHeading(sender, text),
+    text,
+    result,
+  });
+}
+
+/** The two runs of a message, for its line to name and to open the one whose
+ *  conversation it is not shown in. */
+export interface MessageRuns {
+  readonly from: RunView;
+  readonly to: RunView;
+  readonly opens: 'from' | 'to';
+  readonly historyId: string;
+  /** What the app's own agent is called where it answers as a bot. */
+  readonly bot?: string;
+}
+
+/** A message between two runs, in either one's conversation: one line, as a
+ *  tool call is, with who sent it, who it went to and how it starts. */
+export function formatMessageBetween(
+  id: string,
+  sent: string,
+  { from, to, opens, historyId, bot }: MessageRuns,
+): TemplateResult {
+  const text = sent.trim();
+  const byAgent = from.identity.kind === 'agent';
   const name = (run: RunView) =>
-    agent?.bot &&
+    bot &&
+    byAgent &&
     run.launch === null &&
     run.identity.kind === 'agent' &&
     !run.identity.tool
-      ? agent.bot
+      ? bot
       : run.label;
-  const sameName = agent && name(agent.from) === name(agent.to);
-  const from = agent
-    ? sameName
-      ? agent.from.title
-      : name(agent.from)
-    : messageSenderLabel(sender);
-  const result = typeof action === 'function' ? action : undefined;
-  const open = link
-    ? renderIconActionButton({
-        id: `open-${row.id}`,
-        icon: 'arrow-right',
-        label: `Open ${from}`,
-        onClick: (event) => {
-          // The line's own click opens the message; this opens the run.
-          event.stopPropagation();
-          event.currentTarget?.dispatchEvent(
-            SessionUiEvents.surface({
-              kind: 'select',
-              runId: link.from.id,
-              target: {
-                historyId: link.historyId,
-                createdAt: link.from.createdAt,
-              },
-            }),
-          );
-        },
-      })
-    : undefined;
+  // Names are distinct in one conversation; two tasks can share theirs.
+  const sameName = name(from) === name(to);
+  const shown = (run: RunView) => (sameName ? run.title : name(run));
+  const other = opens === 'from' ? from : to;
+  return formatMessageLine({
+    iconName: byAgent ? 'robot' : SENDER_ICON.run,
+    label: byAgent
+      ? `${shown(from)} → ${shown(to)}`
+      : messageSenderHeading(
+          { kind: 'run', runId: from.id, label: from.label },
+          text,
+        ),
+    text,
+    open: renderIconActionButton({
+      id: `open-${id}`,
+      icon: 'arrow-right',
+      label: `Open ${shown(other)}`,
+      onClick: (event) => {
+        // The line's own click opens the message; this opens the run.
+        event.stopPropagation();
+        event.currentTarget?.dispatchEvent(
+          SessionUiEvents.surface({
+            kind: 'select',
+            runId: other.id,
+            target: { historyId, createdAt: other.createdAt },
+          }),
+        );
+      },
+    }),
+  });
+}
+
+const markdownBody = (text: string): TemplateResult =>
+  html`<div class="banner-content markdown-content log-entry-content">
+    ${
+      // renderMarkdownHtml uses MarkdownIt with html:false.
+      unsafeHTML(renderMarkdownHtml(text))
+    }
+  </div>`;
+
+/** A message as one line: who it is between, then how it starts. It opens in
+ *  place, to `body`, when it says more than the line holds, or has a `result`
+ *  to show. */
+export function formatMessageLine({
+  iconName,
+  label = '',
+  text,
+  open,
+  body = markdownBody,
+  result,
+}: {
+  readonly iconName: IconName;
+  readonly label?: string;
+  readonly text: string;
+  readonly open?: TemplateResult;
+  readonly body?: (text: string) => TemplateResult;
+  readonly result?: () => TemplateResult;
+}): TemplateResult {
   const [head = ''] = text.split('\n', 1);
   const summary = buildDetailsSummary({
-    iconName: agent ? 'robot' : SENDER_ICON[sender.kind],
-    label: agent
-      ? `${from} → ${sameName ? agent.to.title : name(agent.to)}`
-      : (messageSenderHeading(sender, text) ?? ''),
+    iconName,
+    label,
     labelClass: 'tool-use-title',
     detail: head,
     extraContent: open,
   });
   const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
   if (fits && !result)
-    return html`<div class="activity-row received-line">${summary}</div>`;
+    return html`<div class="activity-row run-message">${summary}</div>`;
   return buildDetailsCard({
     summary,
-    // renderMarkdownHtml uses MarkdownIt with html:false.
     body: () =>
-      result
-        ? html`${fits ? '' : wrapInPre(text)}${result()}`
-        : html`<div class="banner-content markdown-content log-entry-content">
-            ${unsafeHTML(renderMarkdownHtml(text))}
-          </div>`,
+      result ? html`${fits ? '' : wrapInPre(text)}${result()}` : body(text),
     classes: { 'activity-row': true },
   });
 }
@@ -158,7 +200,7 @@ export function formatUserMessageTemplate(
   origin?: ConversationOrigin,
 ): TemplateResult {
   if (row.sender !== undefined)
-    return formatReceivedMessageTemplate(row, row.sender);
+    return formatReceivedMessage(row.text.full, row.sender);
   return html`<user-message .row=${row} .origin=${origin}></user-message>`;
 }
 
