@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { expect } from 'vitest';
+import { assert, expect, vi } from 'vitest';
 
 import { InstalledPlugins, Skills } from '@texra-ai/worldline/host';
 import { pluginDataDir } from '@common/plugins/pluginHooks';
@@ -225,6 +226,66 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
           expect(fs.access(orphan)).rejects.toThrow(),
         );
       }).pipe(Effect.provide(nodeSpawnerLayer)),
+  );
+
+  // Failure mode: the update writes over the files an open step's hooks run
+  // from, so code nobody has trusted runs before the next step asks.
+  it.effect('an update leaves the trusted checkout as it was', () =>
+    Effect.gen(function* () {
+      const [repo, globalStorage] = yield* Effect.promise(() =>
+        Promise.all([
+          makeTempDir('texra-cli-plugin-', tempRoots),
+          makeTempDir('texra-cli-plugin-', tempRoots),
+        ]),
+      );
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
+      const commit = (check: string) =>
+        Effect.promise(async () => {
+          await fs.writeFile(path.join(repo, 'check.sh'), check);
+          git('add', '.');
+          git(
+            ...['-c', 'user.name=t', '-c', 'user.email=t@example.com'],
+            ...['commit', '--quiet', '-m', check],
+          );
+        });
+      git('init', '--quiet');
+      yield* Effect.promise(async () => {
+        await fs.mkdir(path.join(repo, '.claude-plugin'));
+        await fs.writeFile(
+          path.join(repo, '.claude-plugin', 'plugin.json'),
+          JSON.stringify({ name: 'policy' }),
+        );
+      });
+      yield* commit('first');
+      // An ssh remote served by this machine: git's command runs here.
+      vi.stubEnv('GIT_SSH_VARIANT', 'simple');
+      vi.stubEnv('GIT_SSH_COMMAND', `sh -c 'eval "$2"' ssh`);
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+
+      const { stores } = makeFakeSettingsStores();
+      const env = { globalState: stores.globalState, globalStorage };
+      yield* InstalledPlugins.install(
+        { kind: 'git', url: `ssh://local${repo}` },
+        [],
+        env,
+      );
+      yield* enablePlugin('policy', env, () => Effect.succeed(true));
+      const [trusted] = yield* InstalledPlugins.loaded(env);
+      assert.exists(trusted);
+      yield* commit('second');
+      yield* InstalledPlugins.update([], env);
+
+      const check = (record: { readonly path: string }) =>
+        Effect.promise(() =>
+          fs.readFile(path.join(record.path, 'check.sh'), 'utf8'),
+        );
+      expect(yield* check(trusted)).toBe('first');
+      expect(yield* InstalledPlugins.loaded(env)).toEqual([]);
+      const [updated] = yield* InstalledPlugins.list([], env);
+      assert.exists(updated);
+      expect(yield* check(updated)).toBe('second');
+    }).pipe(Effect.scoped, Effect.provide(nodeSpawnerLayer)),
   );
 
   it.effect(
