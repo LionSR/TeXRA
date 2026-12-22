@@ -70,8 +70,7 @@ file, so `npm run gate:docs` fails when one moves.
   refused; `endRun`, the native run's terminal; and `commitEnd`, the one
   end both run programs commit with that verdict, through
   `agent/storage/runLifecycle`'s `endRunRows`);
-  [`runReport`](runReport.ts) (a run's unclassified report to its
-  terminal); [`resumeRun`](../../controllers/session/resumeRun.ts) (how a session opens a stored
+  [`resumeRun`](../../controllers/session/resumeRun.ts) (how a session opens a stored
   run for its caller or for queued input, which recipients to check on exit,
   and when callers can join an existing activation); [`forkRun`](forkRun.ts) (a new
   root seeded from another run's view).

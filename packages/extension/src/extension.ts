@@ -63,6 +63,7 @@ import { HostTelemetrySwitch } from '@texra/telemetry/UsageLogService';
 import { defaultNodeStorageRoot } from '@texra/platform/defaults/nodeStorage';
 import type { CommandId } from '@texra/shared/commands/catalog';
 import {
+  damagedSettingsNotice,
   openGlobalConfig,
   openProjectRoots,
   openProjectSession,
@@ -228,6 +229,8 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
         Result.getOrUndefined(reached),
         warn,
       ).pipe(Scope.provide(projectScope));
+      const damaged = yield* damagedSettingsNotice;
+      if (damaged) yield* warn(damaged);
       // The one-time telemetry notice, one information message.
       const notice = yield* telemetryNoticeIfDue(roots.config);
       if (notice) yield* vscodeUi.notify('info', notice);

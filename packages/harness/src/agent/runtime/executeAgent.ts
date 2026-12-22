@@ -116,6 +116,21 @@ const withLaunchKeys = <A, E, R>(
     });
   });
 
+/** A resumed run's start: the call that awaited its first activation has
+ *  answered, so this one takes a permit and can receive replies. */
+const notAwaited = (
+  start: RunLaunch['entry']['start'],
+): RunLaunch['entry']['start'] =>
+  start.parent?.call == null
+    ? start
+    : {
+        ...start,
+        parent: {
+          ...start.parent,
+          call: { ...start.parent.call, awaited: false },
+        },
+      };
+
 /**
  * The opening of an agent run, on the run's own fiber: its launch
  * (`RunLaunch`), fresh (its opening registers it; a run that exists is
@@ -153,7 +168,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // one, even when it runs on behalf of a parent.
   const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
     entry.kind === 'resume'
-      ? { start: entry.start, opening: { kind: 'activate' } }
+      ? { start: notAwaited(entry.start), opening: { kind: 'activate' } }
       : yield* Effect.map(
           registrationRows(runId, {
             ...entry.registration,

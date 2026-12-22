@@ -11,6 +11,7 @@ import { app, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
 import { withProcessServices } from '@texra-ai/worldline/host';
+import { damagedSettingsNotice } from '@texra/controllers/session/openProjectSession';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { reachBundledService } from '@texra/controllers/server/client';
@@ -230,6 +231,8 @@ export const startDesktop = (mainDir: string): void => {
           yield* followSlack(registry, windows, (message) =>
             noticeIn(processScope)('warning', message),
           ).pipe(Effect.forkIn(processScope));
+          const damaged = yield* damagedSettingsNotice;
+          if (damaged) yield* noticeIn(processScope)('warning', damaged);
           // The one-time telemetry notice, shown once the window exists.
           const notice = yield* telemetryNoticeIfDue(
             platformInit.processRoots.config,

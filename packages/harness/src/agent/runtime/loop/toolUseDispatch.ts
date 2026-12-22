@@ -204,9 +204,6 @@ const deliver = Effect.fn('toolUse.deliver')(function* ({
         ),
       { concurrency: MAX_PARALLEL_TOOL_CALLS, discard: true },
     ).pipe(
-      // The dispatch runs in the loop's uninterruptible handoff; the deadline
-      // bounds the uploads only if it can interrupt them, so say so here.
-      Effect.interruptible,
       Effect.timeoutOrElse({
         duration: UPLOAD_DEADLINE,
         orElse: () =>

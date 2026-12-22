@@ -23,7 +23,10 @@ import {
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
-import { openLocalSession } from '@texra/controllers/session/openProjectSession';
+import {
+  damagedSettingsNotice,
+  openLocalSession,
+} from '@texra/controllers/session/openProjectSession';
 import {
   serviceHistory,
   serviceProjectState,
@@ -241,6 +244,8 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
           serviceSession(link, context.cwd, roots).pipe(Scope.provide(scope)),
         );
 
+  const damaged = yield* damagedSettingsNotice;
+  if (damaged) writeNotice(damaged);
   // The one-time telemetry notice: printed to stderr, then a state
   // flag. A quiet run neither prints it nor marks it shown.
   if (!isQuiet(context)) {

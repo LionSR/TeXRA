@@ -73,6 +73,7 @@ import {
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import type { LogWriteError } from '@shared/session/sessionLog';
+import { withMessageSource } from '@shared/transcript/conversationFormat';
 import {
   type CellError,
   RunHistory,
@@ -81,6 +82,7 @@ import {
 } from '@shared/session/runHistory';
 import { parseWorkingDirectory } from './AgentLaunchContext';
 import { formatDelivery } from './deliveryEnvelope';
+import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
 import { callRequests, workAutoApproved } from './requests';
@@ -417,7 +419,7 @@ export const externalAgentRun = (
               'Attached files, to read from disk:',
               ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
             ].join('\n');
-      logUserMessage(logger, config.displayInstruction ?? config.instruction);
+      logUserMessage(logger, getDisplayedInstruction(config));
     } else {
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
@@ -443,7 +445,9 @@ export const externalAgentRun = (
             ? formatDelivery(content.delivery)
             : (content.media ?? []).length > 0
               ? `${content.text}\n\n(This message had attachments, which are not passed to this agent.)`
-              : content.text,
+              : content.from.kind === 'user'
+                ? withMessageSource(content.text, content.from.source)
+                : content.text,
         )
         .join('\n\n');
     }
