@@ -26,7 +26,6 @@ npm run test:changed      # suites reachable from uncommitted edits
 npm run gate              # lint, invariants, docs, typecheck, format
 npm test                  # the full suite
 npm run format
-npm run docgen            # after a public-surface or TSDoc edit in harness or llm
 npm run gate:effect       # Effect diagnostics, for an Effect-heavy change
 ```
 

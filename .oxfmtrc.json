@@ -7,8 +7,6 @@
     "pnpm-lock.yaml",
     "packages/cli/.texra-validate-run/",
     "packages/extension/resources/traceViewer/",
-    ".claude/",
-    "packages/harness/docs/api/",
-    "packages/llm/docs/api/"
+    ".claude/"
   ]
 }

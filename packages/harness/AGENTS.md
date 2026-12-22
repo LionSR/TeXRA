@@ -153,14 +153,6 @@ store's (`GLOBAL_SCHEMA`).
   row would read wrong; delete a kind outright.
 - A file SQLite reports damaged is renamed aside and a fresh store opened.
 
-## Core quality
-
-`npm run gate:invariants` fails when `config/api-reports/` or the API reference
-in `packages/{harness,llm}/docs/api/` differs from the package exports, so a
-public-surface or TSDoc edit lands with the diff of `npm run docgen`. A merge
-keeps the branch's copy of those files: after merging `main`, run
-`npm run docgen` before committing.
-
 ## Tool input schemas
 
 The nullable-optional rule is in root `AGENTS.md` "Effect Schema Patterns".

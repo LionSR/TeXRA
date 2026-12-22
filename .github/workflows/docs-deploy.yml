@@ -8,10 +8,10 @@ on:
       - 'TERMS_OF_SERVICE.md'
       - 'CHANGELOG.md'
       - 'CHANGELOG-0.x.md'
-      - 'packages/harness/docs/api/**'
-      - 'packages/llm/docs/api/**'
+      - 'packages/harness/src/**'
+      - 'packages/llm/src/**'
       - 'packages/texra/src/ui/wa/makerMarks.ts'
-      - 'scripts/walkFiles.mjs'
+      - 'scripts/api-reference.mjs'
       - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
 
@@ -30,12 +30,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      # The API reference is generated from the SDK packages' sources.
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: docs/package-lock.json
+          ignore-scripts: 'true'
 
       - name: Install docs dependencies
         working-directory: docs

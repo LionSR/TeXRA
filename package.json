@@ -19,7 +19,7 @@
     "gate": "npm run gate:invariants && npm run gate:docs && npm run gate:typecheck",
     "gate:effect": "node scripts/check-effect-diagnostics.mjs",
     "gate:docs": "node scripts/check-guidance-refs.mjs && node scripts/check-proposal-status.mjs",
-    "gate:invariants": "npm run lint && node scripts/check-import-boundaries.mjs && node scripts/check-api-report.mjs && node scripts/verify-extension-package-invariants.mjs && node scripts/sync-package-contributes.mjs --check && node scripts/sync-notice-files.mjs --check",
+    "gate:invariants": "npm run lint && node scripts/check-import-boundaries.mjs && node scripts/verify-extension-package-invariants.mjs && node scripts/sync-package-contributes.mjs --check && node scripts/sync-notice-files.mjs --check",
     "gate:typecheck": "corepack pnpm --filter @texra-ai/cli smoke:react-compiler && npm run format:check && npm run typecheck",
     "test:vscode": "node scripts/vscode-host-e2e-runner.mjs",
     "typecheck": "corepack pnpm run --parallel --include-workspace-root \"/^typecheck:/\"",
@@ -32,8 +32,7 @@
     "build:fast": "corepack pnpm --filter texra build:fast",
     "sync:package-contributes": "node scripts/sync-package-contributes.mjs",
     "report:fix-churn": "node scripts/report-fix-churn.mjs",
-    "docgen": "node scripts/check-api-report.mjs --write",
-    "prepare": "node scripts/git-merge-drivers.mjs",
+    "docgen": "node scripts/api-reference.mjs",
     "texra-local:build": "corepack pnpm --filter @texra-ai/cli run build && npm run texra-local:link",
     "texra-local:link": "node scripts/link-texra-local.mjs",
     "sync:notice": "node scripts/sync-notice-files.mjs"
