@@ -31,6 +31,6 @@ export function applyHostBodyTheme(theme: Theme): void {
   const body = document.body;
   body.classList.remove(...THEME_CLASSES);
   body.classList.add(`vscode-${theme}`);
-  body.dataset.vscodeThemeKind = theme;
+  body.dataset.vscodeThemeKind = `vscode-${theme}`;
   setWaColorScheme(themeIsDark(theme));
 }

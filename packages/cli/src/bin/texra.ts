@@ -4,7 +4,6 @@ import { DatabaseOpenFailed } from '@texra-ai/worldline';
 
 import { runCli } from '../commands/root';
 import { CliUsageError } from '../runtime/platform/cliContext';
-import { formatCrashReportLine } from '../runtime/platform/cliManifest';
 import { CliPromptFailed, runCliEntry } from '../runtime/platform/logSinks';
 
 // The process entry: one run. Each command disposes the runtime it built
@@ -17,10 +16,10 @@ await Effect.runPromise(
     'TeXRA CLI',
     async () => (await runCli()).exitCode,
     (error) =>
-      error instanceof CliUsageError ||
-      error instanceof CliPromptFailed ||
-      error instanceof DatabaseOpenFailed
-        ? undefined
-        : formatCrashReportLine(),
+      !(
+        error instanceof CliUsageError ||
+        error instanceof CliPromptFailed ||
+        error instanceof DatabaseOpenFailed
+      ),
   ),
 );
