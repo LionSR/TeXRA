@@ -73,6 +73,9 @@ export const FailedTurnSchema = Schema.Struct({
   /** When the loop sends the turn again by itself, in epoch milliseconds:
    *  after the reset of the plan that ran out. Absent, a person does. */
   resendAt: Schema.optional(Schema.Int),
+  /** What `resendAt` holds for: a hash of the model, plan and account the
+   *  turn failed on. On any other, a person sends it. */
+  resendOn: Schema.optional(Sha256Schema),
 });
 /** The failed model call a turn ended on ({@link FailedTurnSchema}). */
 export type FailedTurn = typeof FailedTurnSchema.Type;

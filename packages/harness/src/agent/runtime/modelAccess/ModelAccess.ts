@@ -63,6 +63,8 @@ export interface BoundModel extends Binding {
   /** Bound for a text-only run, with the model's whole output budget; a
    *  rebinding keeps it. */
   readonly textOnly: boolean;
+  /** The signed-in account a subscription's session is pinned to. */
+  readonly account?: string;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
   /** How long the agent itself lets a turn run, on a route where the agent

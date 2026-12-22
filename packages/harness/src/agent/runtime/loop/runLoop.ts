@@ -33,6 +33,7 @@ import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
 import { ensureError } from '@utils/errors/errorMessage';
+import { sha256 } from '@utils/core/idHash';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginError } from '@common/plugins/pluginManifest';
@@ -566,6 +567,22 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     }
   });
 
+  /** Whether a used-up plan's turn is sent again after the reset, as the
+   *  setting stands now. */
+  const resendsAtReset = Effect.gen(function* () {
+    return yield* Settings.get(
+      yield* SessionRoots,
+      MODEL_RETRY_AT_RESET_SETTING,
+    );
+  });
+
+  /** What the run's calls are sent on now ({@link FailedTurn.resendOn}). */
+  const sentOn = Effect.map(
+    ScopedRef.get(run.model),
+    ({ modelId, route, account }) =>
+      sha256([modelId, route.plan, account ?? null]),
+  );
+
   /** The `waiting` a turn that ended on `failure` leaves. A task that goes
    *  on waiting for its person sends the turn again by itself once the plan
    *  that ran out resets, unless the setting says not to: the same plan pays,
@@ -582,10 +599,14 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       run.stopAfterCycle ||
       isChild() ||
       state.handedDown !== null ||
-      !(yield* Settings.get(yield* SessionRoots, MODEL_RETRY_AT_RESET_SETTING))
+      !(yield* resendsAtReset)
     )
       return { failure };
-    return { failure, resendAt: resetAt + RESET_MARGIN_MS };
+    return {
+      failure,
+      resendAt: resetAt + RESET_MARGIN_MS,
+      resendOn: yield* sentOn,
+    };
   });
 
   // ------------------------------------------------------------- the loop
@@ -610,21 +631,21 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         if (isChild() && state.failed !== null && !queued)
           return { state, outcome: RUN_OUTCOME.FAILED };
         // A turn waits for the reset of the plan its run is on. On another
-        // model or account since, only the person sends it again.
-        const { route } = yield* ScopedRef.get(run.model);
+        // model or account since, or with the setting turned off, only the
+        // person sends it again.
         const failed = state.failed ?? undefined;
-        const moved =
+        const dropped =
           failed?.resendAt !== undefined &&
-          usedUpPlanOf(failed.failure)?.plan !== route.plan;
+          (failed.resendOn !== (yield* sentOn) || !(yield* resendsAtReset));
         // An activation clears the step the view shows: a wait it found
         // idle is written again, unless the queued input starts a turn.
-        if (!queued && (moved || isResuming(state)))
+        if (!queued && (dropped || isResuming(state)))
           state = yield* cell.append([
             positionRow(
               runId,
               state,
               'waiting',
-              moved ? { failure: failed.failure } : failed,
+              dropped ? { failure: failed.failure } : failed,
             ),
           ]);
         // A root's wait opens a step, recorded like a request's; a
@@ -693,6 +714,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // it: a key, a sign-in, a plan. A plan's reset changes nothing.
         if (batch.kind === 'retry' || batch.kind === 'reset') {
           if (state.failed === null) continue;
+          // Turned off during the wait: the loop drops the time and waits on.
+          if (batch.kind === 'reset' && !(yield* resendsAtReset)) continue;
           if (batch.kind === 'retry') unbound = yield* rebindModel(run);
           yield* cell.append([positionRow(runId, state, 'turn.ready')]);
         } else {

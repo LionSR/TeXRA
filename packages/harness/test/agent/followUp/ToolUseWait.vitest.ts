@@ -27,7 +27,10 @@ import {
 } from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
 import { runViewOf } from '@shared/session/sessionView';
-import { SUGGEST_FOLLOW_UPS_SETTING } from '@shared/state/stateSettings';
+import {
+  MODEL_RETRY_AT_RESET_SETTING,
+  SUGGEST_FOLLOW_UPS_SETTING,
+} from '@shared/state/stateSettings';
 import {
   scriptedModel,
   startedRun,
@@ -383,6 +386,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           provider: 'glm',
           plan: PLAN,
         },
+        account: 'one',
       } as const;
       const HOUR = 3_600_000;
       const limitReached = new ModelError({
@@ -395,10 +399,21 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
       it.effect.each([
         { name: 'on the same plan', bound: onPlan, sent: 1 },
-        { name: 'never on another account', bound: {}, sent: 0 },
+        { name: 'never on an API key', bound: {}, sent: 0 },
+        {
+          name: 'never on another account of the plan',
+          bound: { ...onPlan, account: 'two' },
+          sent: 0,
+        },
+        {
+          name: 'never once the setting is turned off',
+          bound: onPlan,
+          turnedOff: true,
+          sent: 0,
+        },
       ])(
         'is sent again after the reset, across a restart, $name',
-        ({ bound, sent }) =>
+        ({ bound, turnedOff, sent }) =>
           Effect.gen(function* () {
             const session = yield* quietSession();
             const runId = yield* startedRun(session);
@@ -421,10 +436,19 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               script: [textTurn('went on')],
             });
             yield* resumed.park(0);
+            if (turnedOff) {
+              const { config } = Context.get(session, SessionRoots);
+              const { key } = MODEL_RETRY_AT_RESET_SETTING;
+              yield* Effect.acquireRelease(
+                config.update(key, false, 'global'),
+                () => Effect.orDie(config.update(key, undefined, 'global')),
+              );
+            }
             yield* TestClock.adjust(HOUR);
             expect(resumed.attempts()).toBe(0);
             yield* TestClock.adjust('1 minute');
-            if (sent > 0) yield* resumed.park(1);
+            // The turn sent, or the wait written again without its time.
+            if (sent > 0 || turnedOff) yield* resumed.park(1);
             expect(resumed.attempts()).toBe(sent);
             const state = yield* history.load(runId);
             expect(state?.failed?.resendAt).toBeUndefined();
