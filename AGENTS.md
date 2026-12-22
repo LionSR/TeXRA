@@ -237,8 +237,8 @@ oxlint and oxfmt check what they can. Beyond them:
 
 ## Docs
 
-`docs/guide/` and a few root docs publish to texra.ai. A new file at the `docs/`
-root can silently freeze the deploy: check `docs/.vitepress/publicDocs.js` first.
+`docs/guide/` and the root docs that `docs/.vitepress/publicDocs.js` lists
+publish to texra.ai.
 Design notes: `.agents/docs/README.md`. Changelog rules: the `releasing` skill.
 
 ## Scheduled audits

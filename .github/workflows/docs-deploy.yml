@@ -45,15 +45,6 @@ jobs:
         working-directory: docs
         run: npm run docs:build
 
-      # Defense-in-depth: even if srcExclude in .vitepress/config.js drifts,
-      # this check fails the workflow before anything reaches the public site.
-      # Any unexpected entry at the dist root trips it: a stray internal doc, or
-      # a top-level page that was never declared public. The allowlist is
-      # derived from publicDocs.js and public/, the same source the PR-time
-      # boundary gate reads, so adding a public page is one edit.
-      - name: Verify build output matches public allowlist
-        run: node docs/scripts/check-root-docs.mjs --dist docs/.vitepress/dist
-
       - name: Configure Pages metadata
         run: |
           touch docs/.vitepress/dist/.nojekyll

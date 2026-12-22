@@ -141,8 +141,6 @@ export default {
       };
     },
   },
-  // The public/internal docs boundary lives in ./publicDocs.js (single source
-  // of truth, shared with the scripts/check-root-docs.mjs CI gate).
   srcExclude,
   buildEnd: async ({ outDir }) => {
     for (const [from, to] of Object.entries(movedPages)) {
