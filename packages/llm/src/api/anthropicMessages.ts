@@ -370,7 +370,6 @@ function anthropicWire(
   onStart: (message: StartedMessage) => Effect.Effect<void>,
 ) {
   let started = false;
-  let called = false;
   /** Thinking blocks opened and not yet signed, by index. */
   const unsigned = new Set<number>();
   let stop: typeof StopSchema.Type = {};
@@ -448,9 +447,8 @@ function anthropicWire(
           retryable: false,
           usage: canonicalUsage(usage),
         });
-      // An incomplete response cannot leave a call to run, and thinking cut
-      // before its signature cannot be replayed.
-      if (reason === 'max_tokens' && (called || unsigned.size > 0))
+      // Thinking cut before its signature cannot be replayed.
+      if (reason === 'max_tokens' && unsigned.size > 0)
         return yield* new ModelError({
           kind: 'provider-rejection',
           message:
@@ -482,7 +480,6 @@ function anthropicWire(
         );
       if (block.type === 'thinking' && block.signature.length === 0)
         unsigned.add(event.index);
-      if (block.type === 'tool_use') called = true;
       const initial =
         (block.type === 'text' && block.text) ||
         (block.type === 'thinking' && block.thinking);

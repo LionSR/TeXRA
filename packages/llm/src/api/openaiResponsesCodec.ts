@@ -188,10 +188,13 @@ const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
     return yield* fail(
       'Unfinished model items cannot form a completed tool exchange.',
     );
-  if (item.type === 'function_call' && item.status === 'incomplete')
-    return yield* fail('Incomplete local calls are not dispatchable.');
   return itemPart(item);
 });
+
+/** A call the provider stopped inside. Only a response that itself ended
+ *  short explains one. */
+const isCutCall = (item: OutputItem): boolean =>
+  item.type === 'function_call' && item.status === 'incomplete';
 
 function responseFailure(
   response: Pick<ResponseValue, 'status' | 'error' | 'usage'>,
@@ -252,13 +255,13 @@ const terminalParts = Effect.fn('llm.responses.terminalParts')(function* (
     'The response output is malformed or unsupported.',
     response.output,
   ).pipe(
-    Effect.flatMap((items) => Effect.forEach(items, normalizeItem)),
+    Effect.flatMap((items) =>
+      response.status === 'completed' && items.some(isCutCall)
+        ? fail('A completed response held an incomplete tool call.')
+        : Effect.forEach(items, normalizeItem),
+    ),
     Effect.mapError((error) => fillModelError(error, { usage })),
   );
-  const calls = snapshot.some((item) => item.kind === 'local-call');
-  // An incomplete response cannot leave a dispatchable call.
-  if (response.status === 'incomplete' && calls)
-    return yield* responseFailure(response);
   // A completed response states no reason, and its snapshot may list
   // only part of what streamed: the final content decides.
   let finishReason: TurnResult['finishReason'] | null = null;
@@ -476,8 +479,9 @@ function responsesWire(observedResponseId: string | undefined) {
         'The model returned unsupported output content.',
         raw,
       );
+      // A cut call stays open, so no completed response can hold it.
       return [
-        type === 'response.output_item.added'
+        type === 'response.output_item.added' || isCutCall(item)
           ? { kind: 'open', index, part: itemPart(item) }
           : { kind: 'close', index, content: yield* normalizeItem(item) },
       ];
