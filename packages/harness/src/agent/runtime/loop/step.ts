@@ -307,10 +307,14 @@ const openStep = Effect.fn('Step.open')(function* (
       offered.push(offer);
       if (offer.sent) sent.push(declaration);
     }
-    // The plugins whose sections the step's system text renders.
-    const contributing = available.filter(({ prompt }) => prompt !== undefined);
-    // Only the plugins this step uses hold services: a waiting run keeps up
-    // nothing it does not offer.
+    // A program or background script runs its handed-down call without
+    // rendering a model prompt.
+    const contributing =
+      run.script === null
+        ? available.filter(({ prompt }) => prompt !== undefined)
+        : [];
+    // Hold listed plugins' services for their tools and prompt sections.
+    // The catalog already holds native plugins' layers for this step.
     const used = new Set([
       ...offered.map(({ plugin }) => plugin),
       ...contributing.map(({ id }) => id),
@@ -506,6 +510,15 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     roots,
   );
   const offered = [...tools.registry.keys()];
+  const sections = yield* stepInstructions(
+    step.contributing,
+    step.listed,
+    step.memory,
+    {
+      offered,
+      config: roots.config,
+    },
+  );
   const deadline = subscriptionDeadline(
     yield* ScopedRef.get(run.model),
     state.turnStartedAt,
@@ -513,10 +526,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const context = {
     tools: offered,
     sections: {
-      ...stepInstructions(step.contributing, step.listed, step.memory, {
-        offered,
-        config: roots.config,
-      }),
+      ...sections,
       ...(deadline !== undefined && {
         'persistent mode':
           'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect approvals, user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',

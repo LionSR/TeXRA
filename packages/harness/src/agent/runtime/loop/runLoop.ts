@@ -35,6 +35,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { ensureError } from '@utils/errors/errorMessage';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { LaunchRefused } from '@common/errors/agentErrors';
+import type { PluginError } from '@common/plugins/pluginManifest';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import type {
   BoundModel,
@@ -155,17 +156,18 @@ type TurnServices = AgentRun | AgentRunServices | ModelAccess;
 
 /** Why a run's opening fails: its rows refused or unreadable, its launch
  *  refused (an empty task, a skill it cannot activate), or what its first
- *  step reads (settings, `AGENTS.md`, the attached media). */
+ *  step reads (settings, plugin prompts, `AGENTS.md`, the attached media). */
 type OpeningError =
   | CellError
   | Schema.SchemaError
   | LaunchRefused
+  | PluginError
   | StateReadFailed
   | AgentsMdUnread
   | MediaReadError;
 
-/** A failed read or write, or the binding a model switch requested. */
-export type LoopError = CellError | StateReadFailed | CallFailure;
+/** A failed read, write, plugin prompt or model call. */
+export type LoopError = CellError | StateReadFailed | PluginError | CallFailure;
 
 /**
  * The policy a committed text-only response runs: the terminal tool gets
@@ -394,6 +396,11 @@ export const openToolUse = Effect.fn('toolUse.open')(
     run.onProgress?.('started');
     return { cell, followUps, activation: state.activatedAt };
   },
+  // A bad plugin prompt prevented the launch. The caller can correct the
+  // plugin and try again. There is no run to record a failure against.
+  Effect.catchTag('PluginError', ({ message }) =>
+    Effect.fail(new LaunchRefused({ message })),
+  ),
 );
 
 export const runToolUse = Effect.fn('toolUse.run')(function* (

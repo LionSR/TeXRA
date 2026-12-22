@@ -125,9 +125,10 @@ export class PluginHold extends Context.Service<
 >()('@texra-ai/worldline/tools/PluginHold') {}
 
 /**
- * A plugin's section of each request's system text, rendered from the tool
- * names the request's step offers and its workspace configuration ('' for
- * none).
+ * A plugin's section of each request's system text. Return a string
+ * synchronously, or `''` for no section. Each callback gets its own copy
+ * of the offered names. A throw or a non-string result fails the step
+ * before the run records the offer.
  */
 export type PromptSection = (ctx: {
   readonly offered: readonly string[];
