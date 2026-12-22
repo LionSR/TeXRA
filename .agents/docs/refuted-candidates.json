@@ -8142,14 +8142,14 @@
     },
     {
       "id": "OWN-executions-read-through-run-entry",
-      "candidate": "`executions`' run-file read validated by `runEntryUnder` in place of its own `assertNoParentTraversal`",
+      "candidate": "`executions`' run-file read validated by `runEntryUnder` in place of its own `..` check",
       "why": "`runEntryUnder` rejects a symlinked entry, and the executions listing (`listRunGeneratedFiles`) lists the workspace-mirror links a run's storage holds; reading through the owner would refuse files the same tool just listed. The two checks answer different questions: a run-storage location with provenance, and a read of what the listing shows.",
       "ruling": "674db94b:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
       "symbols": [
         {
-          "file": "packages/harness/src/tools/pathResolution.ts",
-          "symbol": "assertNoParentTraversal",
-          "signature": "export const assertNoParentTraversal = ( targetPath: string, ): Effect.Effect<void, ToolError> => getPathSegments(targetPath).includes('..')"
+          "file": "packages/harness/src/tools/ExecutionsTool.ts",
+          "symbol": "readFile",
+          "signature": "const readFile = Effect.fn('ExecutionsTool.readFile')(function* ( runId: RunId, filePath: string, viewRange?: LineRange, ) {…}"
         },
         {
           "file": "packages/harness/src/common/storage/storageLayout.ts",
@@ -11765,6 +11765,34 @@
           "file": "packages/harness/src/controllers/session/storeSchema.ts",
           "symbol": "openStore",
           "signature": "openStore("
+        }
+      ]
+    },
+    {
+      "id": "LATEX-preview-without-project-latexmkrc",
+      "candidate": "compile LaTeX previews with latexmk's `-norc`, so a project's `latexmkrc` is not read",
+      "why": "A preview compiles only when a person asks for it, and many papers build only with their own `latexmkrc` (custom dependencies, search paths). VS Code already refuses untrusted workspaces.",
+      "reopenWhen": "A preview starts without a person asking for it.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/texTools.ts",
+          "symbol": "compileLatex2Pdf",
+          "signature": "const latexmkArgs = ['-pdf', '-f', ...pdflatexArgs];"
+        }
+      ]
+    },
+    {
+      "id": "LLM-gemini-null-effort",
+      "candidate": "omit Gemini's thinking level when the effort is null, in place of sending `high`",
+      "why": "No Gemini model in the catalog offers a null effort, so the case is not reached; every offered effort is a level Interactions names.",
+      "reopenWhen": "A Gemini model without thinking levels joins the catalog.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/configuration.ts",
+          "symbol": "thinkingLevel",
+          "signature": "thinkingLevel: Schema.is(ThinkingLevelSchema)(effort) ? effort : 'high',"
         }
       ]
     }

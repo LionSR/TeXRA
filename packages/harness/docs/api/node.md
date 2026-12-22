@@ -227,6 +227,7 @@ interface ExecResult {
 
 Execute an external command in `cwd` with the workspace env, over the
 process's `ChildProcessSpawner`. Its lines take the caller's log channel.
+A command nobody approved runs under `onMachineEnvironment`.
 
 Never fails: how the command ended (an exit code, a timeout, a max-buffer
 trip, no start at all, or no exit of its own: a signal or an unreadable
@@ -290,7 +291,7 @@ interface ExecuteCommandBaseOptions {
 or lookup probe, or a tool given only absolute paths. It runs in the
 system's temporary directory, never the process's own working directory
 (`/` for an app started from the Dock) or a project's, and its child sees
-no `PROJECT_DIR` or `PROJECT_NAME`.
+no `PROJECT_DIR` or `PROJECT_NAME` and nothing of the project's `.env`.
 
 ```ts
 const executeOutsideProject: (command: string | string[], options: Omit<ExecuteCommandBaseOptions, "cwd">) => Effect<ExecResult, never, ChildProcessSpawner>
@@ -454,6 +455,22 @@ True if `target` is a strict descendant of `base` (excludes `target === base`).
 
 ```ts
 function isStrictlyWithin(base: string, target: string): boolean
+```
+
+## isWsl
+
+Check if the process is running inside [Windows Subsystem for Linux](https://msdn.microsoft.com/commandline/wsl/about) (Bash on Windows).
+
+- `@example` ```
+  import isWsl from 'is-wsl';
+  
+  // When running inside Windows Subsystem for Linux
+  console.log(isWsl);
+  //=> true
+  ```
+
+```ts
+const isWsl: boolean
 ```
 
 ## JsonConfigProvider
@@ -682,6 +699,17 @@ interface NodeWorkspaceRootsInit {
 }
 ```
 
+## onMachineEnvironment
+
+Run an effect whose children start from this machine's environment alone,
+without the project's `.env`. Every program that starts without an approval
+runs so: a project the user only opened must not choose the program, or
+what it loads.
+
+```ts
+const onMachineEnvironment: <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, Exclude<R, never>>
+```
+
 ## openNodeWorkspaceRoots
 
 Open the `WorkspaceRoots` for one workspace folder: its pinned storage
@@ -780,7 +808,8 @@ const readDirectoryTypedTolerant: (target: string) => Effect<(readonly [string, 
 The file's bytes decoded as UTF-8, as an editor holds them
 ({@link EditorText}). `FileSystem.readFileString` is not this: it decodes
 through a `TextDecoder`, which drops a leading UTF-8 BOM, and the editor
-then writes its buffer back without it.
+then writes its buffer back without it. A file that is not valid UTF-8
+fails: its text written back would lose every byte that did not decode.
 
 The caller passes the filesystem it reads from, so a rooted view answers for
 the paths inside its root and the process filesystem answers for the rest.
@@ -807,7 +836,8 @@ function readHomeDirectory(): Result.Result<
 
 ## readNormalizedFile
 
-The text of {@link readEditorText}, for a reader that writes nothing back.
+The text of {@link readEditorText}, for a reader that writes nothing back:
+bytes that are not UTF-8 read as replacement characters.
 
 ```ts
 const readNormalizedFile: (fs: FileSystem, target: string) => Effect<string, PlatformError, never>
@@ -857,16 +887,6 @@ function resolveWorkspaceStoragePath(
   storageRoot: string,
   workspaceRoot: string | undefined,
 ): string
-```
-
-## runsInWsl
-
-Whether this process runs inside Windows Subsystem for Linux (WSL), where
-a tool installed on the Windows side is not on this side's PATH. `is-wsl`
-computes the answer once, at import.
-
-```ts
-function runsInWsl(): boolean
 ```
 
 ## secretsDirectory
@@ -944,8 +964,8 @@ const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never,
 ## workspaceRelativePath
 
 The workspace-relative form of `filePath`, symlink-aware. A path outside
-the workspace (or with no workspace open) comes back as the caller's own
-path, normalized.
+the workspace comes back as the caller's own path, normalized; with no
+workspace open the path comes back as it is.
 
 ```ts
 function workspaceRelativePath(

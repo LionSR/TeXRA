@@ -918,3 +918,15 @@ relative to 0.40.10.
   and Models looked empty, and a subscription looked signed out.
 - **Closing TeXRA no longer leaves tool checks running in the background**,
   and a re-check right after installing a tool finds it.
+- **Programs that start without asking no longer read the project's `.env`**:
+  search, version checks, LaTeX and Lean checks, recording and MCP servers.
+  Give an MCP server its variables in the `env` of its `mcp.json` entry.
+- **Editing a file that is not UTF-8 is refused** with a clear message. It
+  damaged the bytes that could not be read.
+- **Search keeps what it found** when part of a folder cannot be read, and says
+  what it missed.
+- **Web fetch refuses `localhost` names**, as it refuses private addresses.
+- **Git commands ignore inherited variables** that point at another repository.
+- **Model requests.** A reply that was billed but could not be used counts
+  toward usage, an OpenAI overload is retried, and an attached file is uploaded
+  again once the provider's copy has expired.
