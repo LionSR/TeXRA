@@ -12,15 +12,15 @@ import { decodeWireOrFail } from './transport.js';
 /**
  * Time allowed between lowering a turn and the provider resolving its file
  * ids, so an upload that would expire while the request is in flight lowers
- * from bytes instead. A TeXRA margin, not a provider figure.
+ * from bytes instead. Our margin, not a provider figure.
  */
 const EXPIRY_MARGIN_MS = 60_000;
 
 /**
  * How long a binding's release waits, in all, for the provider to delete the
  * files it uploaded. The deletes run concurrently, so this bounds the whole
- * release rather than each file; a release runs as the run's scope closes and
- * must not hold that close open.
+ * release rather than each file; a release runs as the binding's scope closes
+ * and must not hold that close open.
  */
 const RELEASE_DEADLINE = '10 seconds';
 

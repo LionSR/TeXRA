@@ -272,9 +272,9 @@ type StartedMessage = Extract<
 
 /**
  * What a request to Anthropic's own API asks for when the history around a
- * thinking block has changed since the model wrote it. A run changes it on
- * purpose: a summary or the agent's own edit replaces earlier messages and
- * keeps later ones, a fork offers other tools, a plugin is switched on. The
+ * thinking block has changed since the model wrote it. A caller changes it on
+ * purpose: a summary replaces earlier messages and keeps later ones, or a
+ * fork of the conversation offers other tools. The
  * API refuses such a request by default; this drops the affected blocks and
  * reports each one. Requests with thinking off take no such setting.
  */

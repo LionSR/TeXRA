@@ -29,8 +29,8 @@ import type {
 // The server keeps a thread 5 minutes after its last stored response; the
 // margin covers the time between storing and the next request leaving.
 const THREAD_LIFETIME_MS = 270_000;
-// Each entry is one live conversation on this binding (a run and its
-// concurrent turns), so a handful is the working set.
+// Each entry is one live conversation on this binding, so a handful is the
+// working set.
 const MAX_THREADS = 16;
 
 /**

@@ -329,8 +329,8 @@ export const MessageSchema = Schema.Union([
       }),
     ).check(Schema.isMinLength(1)),
   }),
-  /** An instruction the run's context adds mid-conversation, after the
-   *  system text its requests freeze: sent as the protocol's own system
+  /** An instruction added mid-conversation, after the system text that stays
+   *  fixed: sent as the protocol's own system
    *  message where the binding takes one, otherwise as `systemUpdateText`. */
   Schema.Struct({
     role: Schema.Literal('system'),

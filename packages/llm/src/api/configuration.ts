@@ -194,7 +194,7 @@ export function configurationFor(spec: BindSpec): Result.Result<
     acceptedEfforts: onRoute.acceptedEfforts,
     effort: onRoute.wireEffort(options.reasoning),
   });
-  // The harness prepares attachments from the bound route's capabilities.
+  // A caller prepares attachments from the bound route's capabilities.
   return Result.succeed({
     config:
       configuration.protocol === 'openai-responses'

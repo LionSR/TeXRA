@@ -31,12 +31,11 @@ export type RemoteOperation = typeof RemoteOperationSchema.Type;
  * API credit, keyed by the route that bills through each. `provider` is the
  * account the plan bills; a route names its plan as `plan`, so it bills
  * `plan ?? 'api-key'`. A `session` plan is the `plan` of a `session` route:
- * it signs in with an OAuth session and renews its token once on a 401, and
- * a resumed run keeps it only on the backend it ran on. A `key` plan is the
- * `plan` of an `api-key` route on a provider console key (`null` for a key
- * paid per token). For either kind a used-up quota never switches the run to
- * the model's own key, because that starts spending API credit: the turn
- * ends, and the person turns the plan off to use the key.
+ * it signs in with an OAuth session and renews its token once on a 401. A
+ * `key` plan is the `plan` of an `api-key` route on a provider console key
+ * (`null` for a key paid per token). For either kind a used-up quota never
+ * switches a request to the model's own key, because that starts spending API
+ * credit: the turn fails, and the caller chooses the next route.
  * Callers store these spellings: add a key, never rename or remove one.
  */
 export const PLAN_ROUTES = Object.freeze({
@@ -182,7 +181,7 @@ export const invalidRequest = (message: string, cause?: unknown): ModelError =>
   new ModelError({ kind: 'invalid-request', message, cause });
 
 /** A persistent turn past its 24-hour deadline, whoever keeps it (the
- *  provider, which bills what it `usage` ran, or the agent): the turn
+ *  provider, which bills what it `usage` ran, or the caller): the turn
  *  cannot be sent again. */
 export const persistentDeadlineExpired = (usage?: TurnUsage): ModelError =>
   new ModelError({
@@ -221,11 +220,9 @@ export const toErrorMessage = (error: unknown): string =>
 
 /**
  * Whether an HTTP status is 401 or 403, the statuses an API answers a
- * credential it refuses with. The one reading of that status test, for a
- * model provider, an OAuth token endpoint and any other HTTP API a TeXRA
- * package calls. A caller whose API gives a 403 another meaning refines it
- * first: GitHub answers a valid token over its rate limit with a 403 and
- * rate-limit headers.
+ * credential it refuses with. A caller whose API gives a 403 another meaning
+ * refines it first: GitHub answers a valid token over its rate limit with a
+ * 403 and rate-limit headers.
  */
 export const isAuthFailureStatus = (status: number | undefined): boolean =>
   status === 401 || status === 403;
