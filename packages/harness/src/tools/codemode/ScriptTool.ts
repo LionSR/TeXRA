@@ -20,6 +20,7 @@ import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { inRunSession, type ScriptDoor } from '@agent/runtime/RunCall';
+import { moduleRevision } from '@agent/runtime/programRun';
 import {
   FinishedToolResultSchema,
   ToolError,
@@ -27,6 +28,7 @@ import {
   type ToolResultPayload,
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
+  programOf,
   SCRIPT_TOOL_NAME,
   scriptModuleSpecifier,
 } from '@shared/schemas';
@@ -216,6 +218,18 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           title: title ?? null,
         }),
   );
+  // A program's run whose result its call may reuse runs the revision that
+  // call recorded, or nothing: other code would answer under its name.
+  const program = yield* inRunSession(({ run }) =>
+    Effect.succeed(programOf(run.config)),
+  );
+  if (
+    program?.revision !== undefined &&
+    moduleRevision(scriptCalls.modules) !== program.revision
+  )
+    return yield* new ToolError(
+      `The modules of '${program.name}' changed after its call started it, so it did not run. Call it again.`,
+    );
   const sandbox = yield* CodeSandbox;
   // The last `RUN_LOG_MAX_LINES` lines the guest logged, for the result.
   const tail: string[] = [];

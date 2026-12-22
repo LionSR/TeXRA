@@ -140,6 +140,10 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   /** The key a later call of the same tool in this run may take this result
    *  under instead of running again; only an executed result carries one. */
   reuseKey: Schema.optional(Schema.NonEmptyString),
+  /** With `reuseKey`, for a program's call: the revision its child ran
+   *  (`AgentConfig.script.revision`). A later call takes the result only
+   *  while a new child would run the same. */
+  revision: Schema.optional(Sha256Schema),
   /** The call whose result this one took under its `reuseKey`. */
   reusedFrom: Schema.optional(Schema.NonEmptyString),
   ...ToolResultSharedFields,
