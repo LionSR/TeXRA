@@ -772,7 +772,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               });
               return done;
           }
-          return done;
       }
     });
     return Effect.provide(answer, requestLayer);
