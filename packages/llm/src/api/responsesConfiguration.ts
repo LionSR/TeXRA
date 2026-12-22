@@ -60,6 +60,7 @@ function vendorRoute(
       maxOutputTokens: controls.maxOutputTokens,
       temperature: fields.temperature,
       store: fields.stores,
+      // Only the effort is named.
       reasoning: { effort, mode: null, summary: null },
       serviceTier: null,
     },
