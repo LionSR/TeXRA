@@ -14,8 +14,8 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 // Local imports
 import { envVar } from '@texra-ai/llm';
 import {
+  agentHome,
   executeOutsideProject,
-  expandHome,
   homeDirectory,
   meansAbsent,
 } from '@texra-ai/worldline/node';
@@ -160,11 +160,7 @@ export const codexAccountLine = Effect.fn('cliAccounts.codex')(
     if ((yield* envVar('CODEX_API_KEY'))?.trim()) return SIGNED_IN_WITH_KEY;
     const home = yield* homeDirectory;
     if (home === undefined) return ACCOUNT_UNREAD;
-    const named = (yield* envVar('CODEX_HOME'))?.trim();
-    const root =
-      named === undefined || named.length === 0
-        ? path.join(home, '.codex')
-        : path.resolve(expandHome(named, home) ?? named);
+    const root = yield* agentHome('CODEX_HOME', '.codex', home);
     const authPath = path.join(root, 'auth.json');
     const fs = yield* FileSystem.FileSystem;
     const read = yield* fs.readFileString(authPath).pipe(
