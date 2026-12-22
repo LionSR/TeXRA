@@ -22,6 +22,7 @@ import {
   runEndErrorMessage,
   type ChildRunDelivery,
   type RunEnd,
+  type RunEndError,
   type RunId,
   type RunStopReason,
 } from '@shared/schemas';
@@ -32,7 +33,6 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 
 import { capReached } from './spendCap';
 import type { RunLaunch } from './run/AgentRun';
-import type { RunReport } from './runReport';
 import { scriptEndDelivery } from './scriptRun';
 
 /** A subagent's context lines, after its wall time: its working directory. */
@@ -40,6 +40,15 @@ const contextLines = (workingDirectory: string | undefined): string[] =>
   workingDirectory
     ? [`<working-directory>${escapeText(workingDirectory)}</working-directory>`]
     : [];
+
+/**
+ * A run's report to its lifecycle, not an end: what it answered and edited,
+ * and `failure`, the model failure its turn ended on, which the `run.end` row
+ * records and a failed child's delivery words.
+ */
+export type RunReport = Pick<RunEnd, 'outcome' | 'output'> & {
+  readonly failure?: RunEndError;
+};
 
 /**
  * What the end of a child that did not complete tells the run it worked

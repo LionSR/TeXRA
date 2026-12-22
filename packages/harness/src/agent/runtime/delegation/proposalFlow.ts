@@ -1,8 +1,8 @@
 /**
  * Proposal/approval handshake and agent/model resolution for delegation tools.
  *
- * If proposal bypass is active for a stream, launches immediately; otherwise
- * waits for user approval through the session's requests before executing.
+ * A delegation starts unasked, as the child's own commands and edits still
+ * ask. Only a hook that asks puts the proposal to a person.
  */
 
 // Third-party imports
@@ -24,7 +24,6 @@ import { programGrants } from '@shared/schemas';
 import type {
   AgentProposalRequest,
   DecisionOf,
-  ProposalEdit,
   RequestDecision,
 } from '@shared/schemas';
 import { Approvals } from '@shared/session/runHistory';
@@ -130,35 +129,6 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
   },
 );
 
-/** The fields an approval changed from the proposal, other than its
- *  model: the instruction and the file lists. */
-function formEdits(
-  proposal: AgentProposalRequest,
-  edit: ProposalEdit,
-): Partial<AgentProposalRequest> {
-  const changed = (
-    edited: readonly string[] | null | undefined,
-    proposed: readonly string[],
-  ): edited is readonly string[] =>
-    edited != null &&
-    (edited.length !== proposed.length ||
-      edited.some((file, index) => file !== proposed[index]));
-  const { instruction, inputFiles, contextFiles, mediaFiles } = edit;
-  return {
-    ...(instruction != null &&
-      instruction !== proposal.instruction && { instruction }),
-    ...(changed(inputFiles, proposal.inputFiles) && {
-      inputFiles: [...inputFiles],
-    }),
-    ...(changed(contextFiles, proposal.contextFiles) && {
-      contextFiles: [...contextFiles],
-    }),
-    ...(changed(mediaFiles, proposal.mediaFiles) && {
-      mediaFiles: [...mediaFiles],
-    }),
-  };
-}
-
 /** How an approved delegation launches: the proposal with the model the
  *  approval finished on, and how it was approved. */
 interface ApprovedDelegation {
@@ -223,14 +193,14 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
     modelOverride = modelExit.value.model;
   }
 
-  // What the person changed in the launch form besides the model.
-  // A changed input list drops the proposal's outputs: they were named for
-  // its inputs, and a program names its own for the new ones.
-  const edited = edit ? formEdits(proposal, edit) : {};
   return {
     proposal: {
       ...proposal,
-      ...edited,
+      // What the person changed in the launch form besides the model.
+      instruction: edit?.instruction ?? proposal.instruction,
+      inputFiles: [...(edit?.inputFiles ?? proposal.inputFiles)],
+      contextFiles: [...(edit?.contextFiles ?? proposal.contextFiles)],
+      mediaFiles: [...(edit?.mediaFiles ?? proposal.mediaFiles)],
       ...(modelOverride && { model: modelOverride }),
     },
     childApproval: 'inherit',

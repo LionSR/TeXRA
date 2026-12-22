@@ -480,6 +480,9 @@ export const openStore = Effect.fnUntraced(function* <E, R>(
   path: string,
   filename: string,
   schema: StoreSchema,
+  /** Whether this open may create the store. One that may not leaves a
+   *  damaged file where it is, for the open that can tell the person. */
+  create = true,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const outer = yield* Effect.scope;
@@ -493,7 +496,7 @@ export const openStore = Effect.fnUntraced(function* <E, R>(
     Effect.exit,
   );
   if (Exit.isSuccess(first)) return { sql: first.value, movedAside: null };
-  if (filename === IN_MEMORY_STORE || !isDamaged(first.cause))
+  if (!create || filename === IN_MEMORY_STORE || !isDamaged(first.cause))
     return yield* Effect.failCause(first.cause);
   const aside = `${filename}.corrupt-${yield* Clock.currentTimeMillis}`;
   for (const suffix of STORE_FILE_SUFFIXES) {

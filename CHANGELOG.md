@@ -890,5 +890,11 @@ relative to 0.40.10.
 - **Terminal chat.** Slash-command results no longer read as the model
   speaking, `/` forms span the terminal width, the edit approval card opens
   on the edit, and an Esc number chord no longer types its number.
+- **A summary that fails is not paid for again on every step.** TeXRA waits
+  until the conversation has grown, and says when a failed one cost something.
+- **Damaged saved settings are reported at startup**, with where the old file
+  was moved, and a command that only reads never moves it.
+- **A Lean proof with `sorry` is caught** in current Lean versions, which quote
+  the word differently.
 - **Closing TeXRA no longer leaves tool checks running in the background**,
   and a re-check right after installing a tool finds it.

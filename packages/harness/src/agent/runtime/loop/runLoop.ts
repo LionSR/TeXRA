@@ -26,7 +26,7 @@
 
 import * as path from 'node:path';
 
-import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
+import { Clock, Effect, Exit, Ref, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
@@ -85,7 +85,7 @@ import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
 import { applyPendingModelSwitch } from './modelSwitch';
 import type { AgentRunServices } from '../runRegistry';
-import type { RunReport } from '../runReport';
+import type { RunReport } from '../childDelivery';
 
 const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
 
@@ -427,6 +427,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // The failure that ended the last turn, kept in memory as Codex keeps it:
   // the next turn clears it, and a resume starts without one.
   let lastError: ModelFailure | null = null;
+  const unsummarized = Ref.makeUnsafe(0);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
@@ -489,10 +490,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // compaction the history may need or a `/compact` asks for, the
         // invocation.
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
-        state = yield* compactAtBoundary(cell, followUps.reader.takeCompact(), {
-          system: step.system,
-          tools: step.tools.sent,
-        });
+        state = yield* compactAtBoundary(
+          cell,
+          followUps.reader.takeCompact(),
+          { system: step.system, tools: step.tools.sent },
+          unsummarized,
+        );
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);

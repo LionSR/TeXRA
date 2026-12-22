@@ -21,7 +21,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { setLogSink } from '@texra-ai/worldline/node';
 import { endRun } from '@agent/runtime/AgentRunLifecycle';
-import { type RunReport } from '@agent/runtime/runReport';
+import { type RunReport } from '@agent/runtime/childDelivery';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog } from '@shared/session/runHistory';
