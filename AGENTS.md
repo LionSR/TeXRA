@@ -37,9 +37,7 @@ npm run gate:effect       # Effect diagnostics, for an Effect-heavy change
 - **CI runs no tests on a pull request**, so your `npm test` is the only run
   before a change lands. Every suite runs nightly on `main`;
   `gh workflow run Nightly --ref <branch>` runs them on a branch.
-- Commits use Conventional Commits, under 72 characters, one PR per change. A
-  `refactor:` / `simplify:` / `consolidate` / `dedupe` / `extract` PR fills the
-  `## Net elements (R6)` and `## Consumer counts (R8)` sections of the template.
+- Commits use Conventional Commits, under 72 characters, one PR per change.
 - Run the tools from inside a worktree: oxfmt ignores `.claude/`, so formatting
   one from the main checkout checks nothing and reports success. Other sessions
   may share a tree, so stage explicit paths.
