@@ -72,9 +72,8 @@ export const conversationContentStyles: CSSResult = css`
   }
 
   /* Pending approvals sit where the conversation ends, above the composer,
-     and are not height-capped with the prelude. A shared max-height used to clip the Approve
-     row when command details filled the pane (sticky actions alone could
-     not recover once the whole card sat below the fold). */
+     with a height cap of their own, so the prelude never pushes the Approve
+     row out of the pane. */
   .conversation-approval-dock {
     flex: 0 1 auto;
     min-height: 0;
