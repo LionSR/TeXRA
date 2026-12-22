@@ -309,9 +309,6 @@ interface SessionRuns {
     run: RunId | Pick<RunView, 'id' | 'createdAt'>,
     reason: RunStopReason,
   ) => Effect.Effect<boolean, StopError>;
-  /** Interrupt the current holder without recording a stop. A closing
-   *  session leaves unfinished work available for the next open. */
-  readonly interrupt: (runId: RunId) => Effect.Effect<boolean>;
   /** Delete the listed run and return the ids removed with it. Its creation
    *  commit identifies the exact run the caller saw, even if a later one
    *  reuses its id. A held descendant protects its ancestors. */
@@ -1053,11 +1050,6 @@ const makeRuns = Effect.fnUntraced(function* ({
         reason,
         true,
       ),
-    interrupt: Effect.fnUntraced(function* (runId) {
-      const live = yield* liveOf(runId);
-      if (live) yield* interrupt(live);
-      return live !== undefined;
-    }),
     remove,
     withInactiveRun,
     resumeRequest: Effect.fnUntraced(function* (id) {
