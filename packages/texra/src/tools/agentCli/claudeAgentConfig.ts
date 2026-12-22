@@ -71,6 +71,8 @@ const readClaudeAccount = Effect.fn('readClaudeAccount')(function* (
               persistSession: false,
               settingSources: ['user'],
               settings: { disableAllHooks: true },
+              // Any Claude Code takes them this way, and they hold no secret.
+              settingsDelivery: 'argv',
               allowedTools: [],
               mcpServers: {},
               strictMcpConfig: true,
@@ -116,7 +118,7 @@ const readClaudeAccount = Effect.fn('readClaudeAccount')(function* (
 });
 
 /**
- * Whether `account` holds a token sign-in: a `claude login` session
+ * Whether `account` holds a token sign-in: a `claude auth login` session
  * (Pro/Max subscription), `CLAUDE_CODE_OAUTH_TOKEN` from `claude
  * setup-token`, or a token another source supplies. Claude Code names the
  * token's source when it has one and leaves the field out when it has none;
@@ -130,7 +132,7 @@ function hasClaudeTokenSignIn(account: AccountInfo | undefined) {
 /**
  * Build the env block passed to the Claude Code subprocess.
  *
- *   1. A `CLAUDE_CODE_OAUTH_TOKEN` or `claude login` session always wins
+ *   1. A `CLAUDE_CODE_OAUTH_TOKEN` or `claude auth login` session always wins
  *      (`readClaudeAccount` over the environment and `executable`). We
  *      strip `ANTHROPIC_API_KEY` from the subprocess env so the CLI uses the
  *      OAuth credential: an API key must never out-prioritize or shadow

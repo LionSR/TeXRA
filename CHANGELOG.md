@@ -212,8 +212,12 @@ Everything below is relative to 0.40.10.
   running at OpenAI or Google.
 - **A conversation too long for the model is shortened and sent again** instead of
   failing.
-- **An answer that was cut short or declined says so.** A request that keeps failing
-  ends the turn with the reason; send a message to try again.
+- **An answer that was cut short or declined says so.**
+- **A used-up plan or an empty balance is no longer mistaken for a passing rate
+  limit**, whichever provider reports it. That includes Kimi Code's 5-hour and weekly
+  limits.
+- **Sign in** for Claude Code uses the command current versions have. TeXRA needs
+  Claude Code 2.1.326 or later.
 - **Lean checks read the file as it is on disk**, and a remaining `sorry` is caught in
   current Lean versions.
 - **Projects with thousands of tasks open without a long wait.**

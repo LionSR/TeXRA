@@ -12,7 +12,7 @@
  *   - ANTHROPIC_API_KEY env var (or the Anthropic key TeXRA stores)
  *   - CLAUDE_CODE_OAUTH_TOKEN env var (long-lived OAuth token from
  *     `claude setup-token`)
- *   - OAuth session from `claude login` (Pro/Max subscription)
+ *   - OAuth session from `claude auth login` (Pro/Max subscription)
  *   - Bedrock / Vertex (configured via CLI/env vars)
  *
  * Requires the native `claude` CLI, checked in claudeAgentPlugin.ts.
@@ -944,7 +944,7 @@ export const claudeCodeCli = agentCliTool(
     description:
       'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
       "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
-      'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
+      'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude auth login` OAuth session. ' +
       'Each call runs one turn. ' +
       'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
     schema: ClaudeAgentInputSchema,
