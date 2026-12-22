@@ -215,9 +215,10 @@ export function createSessionSurfaces(
     const beforeReplay = session.view$.get();
     // A message that is still arriving is drawn again with each fragment,
     // so a picture is read once for as long as the session stands at the
-    // same commit. After a commit a run may have rewritten the file: the
-    // next message that names it reads it again, showing the earlier read
-    // until the new one arrives.
+    // same commit. After a commit a run may have rewritten a project file:
+    // the next message that names it reads it again, showing the earlier
+    // read until the new one arrives. Stored media never changes, so only a
+    // failed read of it is tried again.
     const images = new Map<
       string,
       { cursor: number; image: Signal.State<ProjectImage> }
@@ -233,7 +234,13 @@ export function createSessionSurfaces(
             ? `path:${source}`
             : `media:${source.digest}`;
         const read = images.get(key);
-        if (read?.cursor === cursor) return read.image;
+        if (
+          read &&
+          (read.cursor === cursor ||
+            (typeof source !== 'string' &&
+              !('error' in (read.image.get() ?? {}))))
+        )
+          return read.image;
         const image = signal<ProjectImage>(read?.image.get() ?? null);
         images.set(key, { cursor, image });
         session.run(
