@@ -240,6 +240,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   --run-tab-row-gap: 0;
   --run-tab-radius: var(--control-radius);
   --run-tab-status-width: var(--height-control-compact);
+  --run-tab-time-width: 1.75rem;
   --run-tab-layout: grid;
   --run-tab-idle-status-display: inline-flex;
   --run-tab-child-indent: 0;

@@ -35,6 +35,10 @@ const RELATIVE_TIME_FORMATS = Object.freeze({
     style: 'narrow',
   }),
 });
+const MONTH_HEADING = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+});
 const DAY_MS = 86_400_000;
 /** The mean Gregorian year, and a twelfth of it as the month. */
 const YEAR_MS = 31_556_952_000;
@@ -45,18 +49,45 @@ export type RelativeTime =
   | readonly [value: number, unit: Intl.RelativeTimeFormatUnit, recent: boolean]
   | undefined;
 
-/** The distance in words for a tooltip, or in a narrow row. */
+/** The distance in words for a tooltip, in a narrow row, or as its bare size
+ *  (`3h`) in a column that holds nothing but times past. */
 export function formatRelativeTime(
   age: RelativeTime,
-  style: keyof typeof RELATIVE_TIME_FORMATS = 'long',
+  style: keyof typeof RELATIVE_TIME_FORMATS | 'compact' = 'long',
 ): string {
   if (!age) return '';
   const [value, unit, recent] = age;
   // A row's clock ticks every thirty seconds. Show “now” until a minute
   // has passed, retaining the exact seconds in its tooltip.
-  if (style === 'narrow' && recent)
+  if (style !== 'long' && recent)
     return RELATIVE_TIME_FORMATS.narrow.format(0, 'second');
-  return RELATIVE_TIME_FORMATS[style].format(value, unit);
+  if (style !== 'compact')
+    return RELATIVE_TIME_FORMATS[style].format(value, unit);
+  return new Intl.NumberFormat(undefined, {
+    style: 'unit',
+    unit,
+    // A narrow month reads as minutes do: `5m`.
+    unitDisplay: unit === 'month' ? 'short' : 'narrow',
+  }).format(Math.abs(value));
+}
+
+/** Local calendar days from `now` to `then`: 0 today, -1 yesterday. */
+function calendarDays(then: Date, now: Date): number {
+  const day = (d: Date) =>
+    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS;
+  return day(then) - day(now);
+}
+
+/** The heading a moment goes under in a list of past work: its day while that
+ *  is near, then its month. */
+export function dayHeading(timestamp: number, nowMs: number): string {
+  const then = new Date(timestamp);
+  const days = -calendarDays(then, new Date(nowMs));
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days <= 7) return 'Previous 7 days';
+  if (days <= 30) return 'Previous 30 days';
+  return MONTH_HEADING.format(then);
 }
 
 /**
@@ -80,9 +111,7 @@ export function ageOf(timestamp: number, nowMs: number): RelativeTime {
 
   const then = new Date(timestamp);
   const now = new Date(nowMs);
-  const calendarDay = (d: Date) =>
-    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS;
-  const days = calendarDay(then) - calendarDay(now);
+  const days = calendarDays(then, now);
   if (abs < DAY_MS && days === 0)
     return time(Math.trunc(ms / 3_600_000), 'hour');
   if (abs < 7 * DAY_MS && days !== 0 && Math.abs(days) < 7)
