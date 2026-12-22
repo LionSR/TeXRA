@@ -3,6 +3,9 @@
  * code that nothing owned: log it, tell the user, then rethrow so the host
  * still takes Node's fatal path. Any other rejection is left to the host.
  */
+// Node imports
+import { pathToFileURL } from 'node:url';
+
 // Third-party imports
 import { Effect, Queue } from 'effect';
 import * as vscode from 'vscode';
@@ -57,11 +60,12 @@ export const installUnhandledRejectionSurface = Effect.fn(
   const logError = (message: string, data: unknown): void => {
     Queue.offerUnsafe(entries, { message, data });
   };
-  // Windows paths differ in case between the install directory VS Code
-  // reports and the frames Node prints.
+  // A frame of an ES module names its file by URL. Windows paths differ in
+  // case between the install directory VS Code reports and the frames Node
+  // prints.
   const comparable = (text: string): string =>
     IS_WINDOWS ? text.toLowerCase() : text;
-  const ownDirectory = comparable(extensionPath);
+  const ownDirectory = comparable(pathToFileURL(extensionPath).href);
   const report = (error: unknown) => {
     if (
       !(error instanceof Error) ||

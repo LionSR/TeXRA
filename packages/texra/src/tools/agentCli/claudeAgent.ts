@@ -68,10 +68,7 @@ import {
 
 // Local file imports
 import { claudeBackgroundTasks } from './claudeAgentBackgroundTasks';
-import {
-  importClaudeAgentSdk,
-  findClaudeBinaryPath,
-} from './claudeAgentImport';
+import { findClaudeBinaryPath } from './claudeAgentImport';
 import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
@@ -586,9 +583,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   const { logger, prompt, options, values, limits } = params;
   const turn = yield* agentCliTurnRecord(logger);
 
-  const query = yield* importClaudeAgentSdk().pipe(
-    Effect.mapError(asToolError),
-  );
+  const { query } = yield* Effect.tryPromise({
+    try: () => import('@anthropic-ai/claude-agent-sdk'),
+    catch: asToolError,
+  });
 
   const showBackgroundTasks = yield* claudeBackgroundTasks(logger);
   // A resumed or forked session's spend before the CLI adds to it.

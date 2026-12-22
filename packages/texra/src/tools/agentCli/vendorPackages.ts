@@ -1,21 +1,11 @@
 /**
- * Loading the Claude Code and Codex CLI vendor packages: both tools ship
- * their SDKs and native binaries as npm platform packages
- * (e.g. @anthropic-ai/claude-agent-sdk-*, @openai/codex-*).
- *
- * Both tools follow the same shapes and would otherwise drift:
- * - `importForeignSdk()` — wrap the one dynamic `import()` each tool makes:
- *   classify a missing package into install guidance, then resolve and
- *   validate its export across the ESM/CJS interop shapes esbuild can produce.
+ * Finding the native binaries of the Claude Code and Codex CLIs, which ship
+ * as npm platform packages (e.g. @anthropic-ai/claude-agent-sdk-*,
+ * @openai/codex-*). Both are found the same way:
  * - `resolveBinary()` — the 4-strategy native-binary probe, plus the identical
  *   Electron-detection and path-existence helpers it needs.
  * - `findCliBinary()` — `resolveBinary` with a found path kept while the
  *   plugin's process layer is up (`CliBinaries`).
- *
- * NOTE: the `await import('<specifier>')` that loads each SDK stays inline in
- * the tool files on purpose — esbuild only rewrites dynamic `import()` to
- * `require()` when the specifier is a static string literal, so it cannot be
- * hoisted here. Only the post-import export resolution is shared.
  */
 
 import { createRequire } from 'node:module';
@@ -47,17 +37,7 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 const CHANNEL = 'VendorPackages';
 
-/** Whether `err` is a dynamic import's "module not found" (the CommonJS and
- *  ESM codes). */
-export function isModuleNotFoundError(err: unknown): boolean {
-  return (
-    Predicate.hasProperty(err, 'code') &&
-    (err.code === 'ERR_MODULE_NOT_FOUND' || err.code === 'MODULE_NOT_FOUND')
-  );
-}
-
-/** A vendor CLI's SDK could not be imported, or its package or binary could
- *  not be looked up. */
+/** A vendor CLI's package or binary could not be looked up. */
 class VendorPackageLookupFailed extends Schema.TaggedError<VendorPackageLookupFailed>()(
   'VendorPackageLookupFailed',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
@@ -83,75 +63,6 @@ function packagedElectronResourcesPath(): string | undefined {
     typeof process.resourcesPath === 'string'
     ? process.resourcesPath
     : undefined;
-}
-
-// ---------------------------------------------------------------------------
-// SDK import
-// ---------------------------------------------------------------------------
-
-/**
- * Import a vendor SDK's main export, classifying a missing package into
- * install guidance instead of a raw module-resolution error.
- *
- * `load` must be a thunk wrapping a literal `import('<specifier>')` written
- * in the caller's own file — esbuild only rewrites a dynamic `import()` to
- * `require()` when the specifier is a static string literal in that file, so
- * the import call itself cannot be hoisted here (see the file header). This
- * wraps everything downstream of that one foreign edge: a missing package is
- * re-stated as a reinstall hint with the original attached as `cause`, so
- * callers classify it off the cause chain rather than the message text.
- *
- * esbuild's CJS output for an ESM-only package can surface the named export
- * directly (`mod.exportName`), under `default` (`mod.default.exportName`), or
- * as `mod.default` itself; all three are checked and the result must be
- * callable. A missing or non-function export is a build-configuration error
- * (the package landed in esbuild's `external` array).
- */
-export function importForeignSdk<M, K extends keyof M & string>(opts: {
-  readonly load: () => Promise<M>;
-  readonly exportName: K;
-  readonly specifier: string;
-}): Effect.Effect<M[K], VendorPackageLookupFailed> {
-  return Effect.tryPromise({
-    try: opts.load,
-    catch: (err) =>
-      isModuleNotFoundError(err)
-        ? new VendorPackageLookupFailed({
-            message: `${opts.specifier} package not found. Reinstall TeXRA.`,
-            cause: err,
-          })
-        : lookupFailed(err),
-  }).pipe(
-    Effect.flatMap((mod) => {
-      // The bundler's interop shape is not what the module's type declares,
-      // so the lookup reads the namespace as the unknown value it is at
-      // runtime.
-      const namespace: unknown = mod;
-      const fromDefault = Predicate.hasProperty(namespace, 'default')
-        ? namespace.default
-        : undefined;
-      const value =
-        (Predicate.hasProperty(namespace, opts.exportName)
-          ? namespace[opts.exportName]
-          : undefined) ??
-        (Predicate.hasProperty(fromDefault, opts.exportName)
-          ? fromDefault[opts.exportName]
-          : undefined) ??
-        fromDefault;
-      // cast: a callable export is the SDK entry the module's type names at `K`.
-      if (typeof value === 'function') return Effect.succeed(value as M[K]);
-      const keys = Predicate.isObjectKeyword(namespace)
-        ? Object.keys(namespace).join(', ')
-        : '';
-      return Effect.fail(
-        new VendorPackageLookupFailed({
-          message:
-            `${opts.exportName} not found in ${opts.specifier}. Module keys: [${keys}]. ` +
-            `Ensure ${opts.specifier} is NOT in esbuild externals.`,
-        }),
-      );
-    }),
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +264,7 @@ export function resolvePackageDir(
     catch: lookupFailed,
   }).pipe(
     Effect.catch(({ cause }) =>
-      isModuleNotFoundError(cause)
+      Predicate.hasProperty(cause, 'code') && cause.code === 'MODULE_NOT_FOUND'
         ? Effect.undefined
         : logFailure(
             CHANNEL,

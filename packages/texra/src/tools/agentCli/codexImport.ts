@@ -1,10 +1,7 @@
 /**
  * Helpers for the Codex tool.
  *
- * 1. `importCodexClass()` — import the Codex constructor from @openai/codex-sdk,
- *    which esbuild bundles into TeXRA.
- *
- * 2. `findCodexBinaryPath()` — locate the native Codex CLI binary. The SDK
+ * 1. `findCodexBinaryPath()` — locate the native Codex CLI binary. The SDK
  *    bundles its own `findCodexPath()` but it resolves `@openai/codex`
  *    relative to the SDK itself (inside the VSIX). Since we don't ship the
  *    130 MB platform binaries in the VSIX, we probe Electron's unpacked app
@@ -12,7 +9,7 @@
  *    priority order), then return the path for `codexPathOverride`. A found
  *    path is kept while the plugin's process layer is up.
  *
- * 3. `openCodexClient()` — a client over that binary, with the environment
+ * 2. `openCodexClient()` — a client over that binary, with the environment
  *    the CLI may see.
  */
 
@@ -25,34 +22,11 @@ import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
 import {
   binaryIfPresent,
   findCliBinary,
-  importForeignSdk,
   resolvePackageDir,
 } from './vendorPackages';
 import type { AgentMcp } from './agentMcp';
 
 type PlatformInfo = { pkg: string; triple: string };
-
-// ---------------------------------------------------------------------------
-// SDK import
-// ---------------------------------------------------------------------------
-
-/**
- * Import the Codex class from @openai/codex-sdk.
- *
- * The SDK is ESM-only, but esbuild converts it to CJS at build time (it must
- * NOT be listed in esbuild's `external` array). The dynamic import() here is
- * converted to require() by esbuild, so it works in VS Code's extension host.
- * That import is this module's one foreign edge, kept inline as a literal for
- * esbuild's benefit; {@link importForeignSdk} wraps everything downstream of
- * it (the shape shared with `importClaudeAgentSdk`).
- */
-export function importCodexClass() {
-  return importForeignSdk({
-    load: () => import('@openai/codex-sdk'),
-    exportName: 'Codex',
-    specifier: '@openai/codex-sdk',
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Binary resolution
@@ -164,9 +138,10 @@ export function findCodexBinaryPath() {
 export const openCodexClient = Effect.fn('codex.openClient')(function* (
   mcp?: AgentMcp,
 ) {
-  const CodexClass = yield* importCodexClass().pipe(
-    Effect.mapError(asToolError),
-  );
+  const { Codex } = yield* Effect.tryPromise({
+    try: () => import('@openai/codex-sdk'),
+    catch: asToolError,
+  });
   const codexPath = yield* findCodexBinaryPath().pipe(
     Effect.mapError(
       (failure) =>
@@ -179,7 +154,7 @@ export const openCodexClient = Effect.fn('codex.openClient')(function* (
   return yield* Effect.try({
     // The SDK flattens config into argv. Only the variable's name may go there.
     try: () =>
-      new CodexClass({
+      new Codex({
         codexPathOverride: codexPath,
         env: mcp ? { ...env, TEXRA_MCP_TOKEN: mcp.token } : env,
         ...(mcp && {

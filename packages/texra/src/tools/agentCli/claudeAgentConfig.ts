@@ -14,8 +14,6 @@ import { inheritedProjectEnv } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
-import { importClaudeAgentSdk } from './claudeAgentImport';
-
 const CHANNEL = 'claudeAgent';
 
 /** Claude Code could not be asked about its sign-in. */
@@ -52,7 +50,10 @@ const readClaudeAccount = Effect.fn('readClaudeAccount')(function* (
   const unread = (cause: unknown) =>
     new ClaudeAccountUnread({ message: ensureError(cause).message, cause });
   return yield* Effect.gen(function* () {
-    const query = yield* importClaudeAgentSdk().pipe(Effect.mapError(unread));
+    const { query } = yield* Effect.tryPromise({
+      try: () => import('@anthropic-ai/claude-agent-sdk'),
+      catch: unread,
+    });
     const closed = Promise.withResolvers<void>();
     const probe = yield* Effect.acquireRelease(
       Effect.try({

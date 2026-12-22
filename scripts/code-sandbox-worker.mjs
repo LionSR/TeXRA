@@ -12,9 +12,9 @@
 //
 // Embedding the text rather than emitting a second file is what the QuickJS
 // WASM bytes already do (packages/harness/src/agent/codeSandbox/codeSandbox.ts): no host
-// resolves a worker path at run time, so the extension's CJS bundle, the
-// CLI's single ESM file, the desktop's split ESM chunks and the desktop's
-// app.asar all start the same worker without a per-host lookup table.
+// resolves a worker path at run time, so the CLI's single file, the
+// extension's and the desktop's split chunks and the desktop's app.asar all
+// start the same worker without a per-host lookup table.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
