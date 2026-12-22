@@ -8,7 +8,11 @@
  */
 // Third-party imports
 import { Context, Effect, Layer, Stream } from 'effect';
-import { type CredentialStore, routedApiKeyProvider } from '@texra-ai/llm';
+import {
+  type CredentialStore,
+  routedApiKeyProvider,
+  type SessionPlanRoute,
+} from '@texra-ai/llm';
 import { type ClientIdentity, SubscriptionAccounts } from '@texra-ai/llm/node';
 
 // Local imports - process notifications
@@ -17,10 +21,7 @@ import {
   emitAppSignal,
   subscribeAppSignal,
 } from '@platform/appSignals';
-import {
-  SUBSCRIPTION_ROUTES,
-  type SessionPlanRoute,
-} from '@shared/model/subscriptionAuth';
+import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 
 /**
  * A read-only view for the picker and its change feed. An unreadable
