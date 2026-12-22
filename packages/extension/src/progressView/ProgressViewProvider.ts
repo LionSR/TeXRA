@@ -15,6 +15,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
 import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
+import { makeInlineComments } from '@frontend/comments/inlineComments';
 import { openBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
@@ -173,11 +174,13 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         act: (view: ProgressViewProvider) => Effect.Effect<A, E, R>,
       ) => Effect.flatMap(Deferred.await(built), act);
       // What this window does for a run, whether it runs here or in the
-      // service: notices, and the editor's diagnostics, inline criticism and
-      // PDF viewer, which the editor tools read through the registry.
+      // service: notices, and the editor's diagnostics, inline criticism,
+      // comment threads and PDF viewer, which the editor tools read through
+      // the registry.
       const editor: EditorCapabilities = {
         readDiagnostics: getLinterMessages,
         addCriticism: (payload) => Effect.sync(() => addCriticism(payload)),
+        inlineComments: yield* makeInlineComments,
         openPdf: ({ path: pdfPath, preserveFocus }) =>
           executeVscodeCommand('vscode.open', vscode.Uri.file(pdfPath), {
             viewColumn: vscode.ViewColumn.Beside,

@@ -56,7 +56,6 @@ import { announceSignIn } from '@texra/controllers/modelAccess/subscriptionProvi
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ONBOARDING_CARD_TITLE, ONBOARDING_WAYS } from '@ui/copy/onboarding';
 import { makeInlineCriticism } from '@frontend/latex/inlineCriticism';
-import { makeInlineComments } from '@frontend/comments/inlineComments';
 import { createVsCodeLogSink } from '@frontend/vscode/vscodeLogSink';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostTelemetrySwitch } from '@texra/telemetry/UsageLogService';
@@ -136,10 +135,6 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
     typeof context.extension.packageJSON?.version === 'string'
       ? context.extension.packageJSON.version
       : undefined;
-  // The Comments UI behind the `inline_comment` tool, for a folder's window:
-  // agents run only there.
-  const inlineComments =
-    workspaceRoot === undefined ? undefined : yield* makeInlineComments;
   // A bundle installed without its `resources/` fails activation by its
   // path, not at the first skill or plugin read.
   const resourcesPath = yield* checkResourcesPath(
@@ -149,7 +144,6 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
     ManagedRuntime.make(
       texraProcessLayer({
         name: 'vscode',
-        inlineComments,
         // The editor's extensions, for the setup tools.
         editor: vscodeEditorIntegration,
         // `~/.texra`: one history across CLI, desktop and extension.

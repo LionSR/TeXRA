@@ -224,7 +224,7 @@ export const makeWindowTable = () => {
             )
           )
             yield* Effect.logWarning(
-              `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism or PDF opening until one attaches.`,
+              `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism, comment threads or PDF opening until one attaches.`,
             ).pipe(withLogChannel(CHANNEL));
         }),
     );
@@ -274,6 +274,13 @@ export const makeWindowTable = () => {
         if (!offers(key, 'addCriticism')) return undefined;
         return (entry) =>
           ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry }));
+      },
+      get inlineComments(): EditorCapabilities['inlineComments'] {
+        if (!offers(key, 'inlineComments')) return undefined;
+        return (request) =>
+          ask(key, 'inlineComments', (calls) =>
+            calls.inlineComments({ request }),
+          );
       },
       get coordinate(): EditorCapabilities['coordinate'] {
         return offers(key, 'coordinate') ? coordinate : undefined;
