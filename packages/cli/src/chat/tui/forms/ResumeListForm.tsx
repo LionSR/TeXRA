@@ -27,7 +27,8 @@ function resumeEntryDescription(entry: CliHistoryEntry): string {
   return joinFacts([
     when,
     historyStanding(entry),
-    entry.agent,
+    // A chat's agent is always the assistant; a program's says which.
+    entry.kind === 'task' && entry.agent,
     entry.continuation.kind === 'blocked' &&
       `cannot resume: ${entry.continuation.cause}`,
   ]);

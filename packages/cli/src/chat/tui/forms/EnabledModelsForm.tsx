@@ -1,6 +1,6 @@
-// `/models` form. Toggle which registry models appear in `/model` and the
-// lead-model picker. Distinct from `/model`, which only chooses the active
-// model among those already enabled and runnable.
+// The model list of `/config`. Toggle which registry models appear in `/model`
+// and the lead-model picker. Distinct from `/model`, which only chooses the
+// active model among those already enabled and runnable.
 
 import { Effect } from 'effect';
 
@@ -11,9 +11,13 @@ import {
   setCliModelEnabled,
 } from '@cli/runtime/models/enabledModels';
 import type { EnableableModelRow } from '@texra/controllers/settingsView/modelSelection';
+import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import { AsyncListForm } from './_shared/ListForm';
 import { enabledLabel } from '@ui/copy/format';
 import { useChatProcess } from '../chatProcess';
+
+/** What `/config` calls the list. */
+export const MODEL_LIST_LABEL = 'Model list';
 
 interface EnabledModelsFormProps {
   readonly availableRows: number;
@@ -35,11 +39,7 @@ export function EnabledModelsForm(
   const { roots } = useChatProcess();
   return (
     <AsyncListForm<readonly EnableableModelRow[], EnableableModelRow>
-      title="/models"
-      compactTitle={joinFacts([
-        '/models',
-        'Enable models that appear in pickers.',
-      ])}
+      title={joinFacts(['/config', MODEL_LIST_LABEL])}
       loadingLabel="Loading models…"
       load={() =>
         Effect.map(listCliEnabledModelCatalog(roots), ({ rows }) => rows)
@@ -54,7 +54,8 @@ export function EnabledModelsForm(
         },
       })}
       availableRows={props.availableRows}
-      description="Enable models for /model pickers. Does not change API keys or subscriptions."
+      description="The models /model offers. Does not change API keys or subscriptions."
+      escape={BACK_HINT}
       action="toggle"
       onSelect={(row, { update }) => {
         if (!row.locked)

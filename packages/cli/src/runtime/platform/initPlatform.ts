@@ -36,7 +36,13 @@ import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
 
 // Local file imports
 import type { CliProcessRuntime } from './cliProcessRuntime';
-import { flush, writeTextStderr, writeTextStderrAndWait } from './logSinks';
+import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
+import {
+  flush,
+  getStdoutColumns,
+  writeTextStderr,
+  writeTextStderrAndWait,
+} from './logSinks';
 import { SIGNAL_EXIT_CODE } from './exitCodes';
 import { holdSignals, type SignalPolicy } from './processSignals';
 import { linkCliService } from './cliService';
@@ -213,11 +219,14 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
           serviceSession(link, context.cwd, roots).pipe(Scope.provide(scope)),
         );
 
-  // The one-time telemetry notice: a single stderr line, then a state
+  // The one-time telemetry notice: printed to stderr, then a state
   // flag. A quiet run neither prints it nor marks it shown.
   if (!isQuiet(context)) {
     const notice = yield* telemetryNoticeIfDue(roots.config);
-    if (notice) writeTextStderr(notice);
+    const columns = getStdoutColumns();
+    // The terminal would break a long line in the middle of a word.
+    if (notice)
+      writeTextStderr(columns ? wrapAnsiToWidth(notice, columns) : notice);
   }
 
   // `process.exit` returns `never`, which the check reads as a promise.

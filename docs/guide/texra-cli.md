@@ -210,7 +210,7 @@ Sign in to a provider subscription with `texra auth <provider> login`:
 ```bash
 texra auth chatgpt login              # browser sign-in; adds an account
 texra auth chatgpt login --no-browser # print the loopback sign-in URL
-texra auth chatgpt status             # every account, and the one in use
+texra auth status                     # every account, and the one in use
 texra auth chatgpt use work@example.com
 texra auth chatgpt logout             # the account in use, or name one
 texra auth chatgpt login --account work@example.com  # sign in to it again
@@ -219,7 +219,7 @@ texra auth grok login                # device code: approve from a browser on an
 ```
 
 `texra auth grok` supports the same subcommands. Name an account by its email,
-or by the key `status` prints when two accounts share an email (one ChatGPT
+or by the key `texra auth status` prints when two accounts share an email (one ChatGPT
 account in two workspaces).
 `--no-browser` still uses a local callback server.
 Open the printed URL in a browser that can reach the terminal session; SSH and
@@ -274,13 +274,13 @@ Slash commands inside the session:
 
 - `/login`: sign in and choose which provider subscriptions authenticate their models (`/login status` prints how each model is billed).
 - `/approval`: set the approval policy and revoke grants given with `a` on an approval card (`/status` lists active grants).
-- `/config`: open settings and integrations.
+- `/config`: open settings and integrations, and choose the models `/model` offers.
 - `/model` lists the current agent’s models. Choose one between replies to use it on the next turn. Native TeXRA conversations can switch models within the same provider.
 - `/effort` lists the reasoning levels for the selected model. For coding agents, the choice applies to this conversation.
 - `/skills`: list available skills and apply one to your next request.
 - `/resume`: restore a stored execution (`/resume all` continues every interrupted task).
 - `/rename <title>`: rename the focused task.
-- `/help`: list every slash command, including `/models`, `/key`, `/status`, `/plan`, `/plugins`, `/compact`, `/fork`, `/clear`, and `/exit`.
+- `/help`: list every slash command, including `/config`, `/key`, `/status`, `/plan`, `/plugins`, `/compact`, `/fork`, `/clear`, and `/exit`.
 - `/tasks`: list tasks running in the [background service](#background-service) across every project. Pick a task to follow it live. While another window or terminal controls the task, the transcript is view only. Once that client exits, Enter sends a follow-up and approval requests appear inline. Esc detaches while the task keeps running.
 
 `texra chat` requires an interactive terminal. For scripts and CI, use `texra run [program]` with `--print` or `--output-format json|ndjson`:

@@ -73,7 +73,9 @@ export function modelAccessContribution(): {
         busyTitle: (value) => {
           switch (value.kind) {
             case 'access':
-              return 'Updating model access';
+              return modelConnectionNeeded.get()
+                ? 'Connecting your subscription'
+                : 'Updating model access';
             case 'login':
               return loginStartMessage(value.target, value.transport);
             case 'logout':

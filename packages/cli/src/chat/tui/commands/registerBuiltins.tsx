@@ -25,7 +25,6 @@ import {
 } from '../forms/ApprovalPolicyForm';
 import { CliConfigForm } from '../forms/CliConfigForm';
 import { EffortListForm } from '../forms/EffortListForm';
-import { EnabledModelsForm } from '../forms/EnabledModelsForm';
 import { ModelListForm } from '../forms/ModelListForm';
 import { PluginsListForm } from '../forms/PluginsListForm';
 import { ResumeListForm } from '../forms/ResumeListForm';
@@ -197,15 +196,6 @@ export function builtinSlashCommands(options: {
     (selection, context) => Effect.sync(() => context.activateSkill(selection)),
   );
 
-  const EnabledModelsFormAdapter = (
-    props: SlashFormProps,
-  ): React.JSX.Element => (
-    <EnabledModelsForm
-      availableRows={props.availableRows}
-      onClose={() => props.onDone()}
-    />
-  );
-
   const PluginsListFormAdapter = (props: SlashFormProps): React.JSX.Element => (
     <PluginsListForm
       availableRows={props.availableRows}
@@ -286,12 +276,6 @@ export function builtinSlashCommands(options: {
       handler: applyCliEffortSelection,
       formComponent: EffortListFormAdapter,
     },
-    {
-      name: 'models',
-      description: 'Enable or disable models in pickers',
-      category: 'configuration',
-      formComponent: EnabledModelsFormAdapter,
-    },
     modelAccess.key,
     modelAccess.login,
     {
@@ -318,7 +302,8 @@ export function builtinSlashCommands(options: {
     },
     {
       name: 'resume',
-      description: 'Resume a previous task (or `/resume all`)',
+      description:
+        'Continue an earlier task of this project here (or `/resume all`)',
       category: 'session',
       echo: true,
       handler: Effect.fn('handler')(function* (remainder, context) {
@@ -334,7 +319,7 @@ export function builtinSlashCommands(options: {
       ? [
           {
             name: 'tasks',
-            description: 'View and attach to tasks across projects',
+            description: 'Watch or message a task running in any project',
             category: 'session' as const,
             formComponent: TasksFormAdapter,
           },
@@ -358,7 +343,7 @@ export function builtinSlashCommands(options: {
     },
     {
       name: 'config',
-      description: 'View and toggle settings',
+      description: 'Change settings, API keys and the models /model lists',
       aliases: ['settings'],
       category: 'configuration',
       formComponent: ConfigFormAdapter,

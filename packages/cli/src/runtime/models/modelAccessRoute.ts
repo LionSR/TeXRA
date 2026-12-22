@@ -42,26 +42,15 @@ export function formatCliSubscriptionPreference(
   return joinFacts([on ? 'On' : 'Off', detail]);
 }
 
-function formatCliKeyedSubscriptionPreference(
-  preferenceOn: boolean,
-  keySet: boolean | undefined,
-): string {
-  const set = keySet === true;
-  const detail = preferenceOn
-    ? set
-      ? PLAN_SETUP.keyConfigured
-      : PLAN_SETUP.keyRequired
-    : set
-      ? 'select to turn on'
-      : 'key required to enable';
-  return joinFacts([preferenceOn ? 'On' : 'Off', detail]);
-}
-
 /** Format any catalogued coding-plan preference. */
 export function formatCliCodingPlanPreference(
   status: ModelAccessStatus,
   plan: CodingPlanSubscription,
 ): string {
-  const state = status.codingPlans[plan.usageRoute];
-  return formatCliKeyedSubscriptionPreference(state.preferred, state.keySet);
+  const { preferred, keySet } = status.codingPlans[plan.usageRoute];
+  if (keySet !== true)
+    return joinFacts(['Not in use', 'add its key with /key']);
+  return joinFacts(
+    preferred ? ['On', PLAN_SETUP.keyConfigured] : ['Off', 'select to turn on'],
+  );
 }

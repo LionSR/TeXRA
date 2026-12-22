@@ -42,8 +42,8 @@ export const setupCommand = cliCommand('setup', {
     },
     ...SUBSCRIPTION_LOGIN_COMMANDS,
     {
-      command: 'texra auth chatgpt status',
-      description: 'show ChatGPT subscription sign-in status',
+      command: 'texra auth status',
+      description: 'show the signed-in accounts',
     },
   ]),
 );

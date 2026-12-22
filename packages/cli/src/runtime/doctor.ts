@@ -35,11 +35,13 @@ import {
 } from '@texra/shared/settings/texraSettings';
 
 // Local file imports
-import { NO_RUNNABLE_MODEL_COPY } from './models/modelAccess';
+import {
+  CLI_SETUP_RECOVERY,
+  NO_RUNNABLE_MODEL_COPY,
+} from './models/modelAccess';
 import { writeCliResult } from './platform/output';
 import { writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
-import { SUBSCRIPTION_LOGIN_HINT } from './models/subscriptionLogin';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { CliContext } from './platform/cliContext';
 import { readCliNodeRange } from './platform/cliManifest';
@@ -156,7 +158,7 @@ function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
       return {
         status: 'fail',
         message: NO_RUNNABLE_MODEL_COPY,
-        hint: `Run \`texra models list --all\` to inspect access, sign in with ${SUBSCRIPTION_LOGIN_HINT}, or add a provider API key with \`texra setup\`.`,
+        hint: CLI_SETUP_RECOVERY,
       };
     }),
     Effect.catch((error) =>

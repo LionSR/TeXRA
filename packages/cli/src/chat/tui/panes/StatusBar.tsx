@@ -151,7 +151,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       ? routeRead.value
       : undefined;
   const prospectiveRoute = probed?.usageRoute;
-  const chip = accessModel ? modelChipFacts(accessModel, probed) : undefined;
+  // A chat with no model connected names none.
+  const connecting = modelConnectionNeeded && !agent;
+  const chip =
+    accessModel && !connecting
+      ? modelChipFacts(accessModel, probed)
+      : undefined;
   const modelChip = chip && {
     label: joinFacts([agent, chip.label, chip.effort, chip.mode]),
     compact: chip.effort ?? chip.label,
@@ -194,7 +199,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       transientNotice ??
       (outage !== null
         ? { kind: 'message', text: 'Offline' }
-        : modelConnectionNeeded && !agent
+        : connecting
           ? {
               kind: 'message',
               text: joinFacts(['No model connected', '/login']),

@@ -57,10 +57,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               );
               expect(result.exitCode).toBe(2);
               expect(written.stdout).toBe('');
-              // The help of the command named, then the error, both on stderr.
-              expect(written.stderr).toContain('texra run [flags] [<program>]');
+              // The error first, then the named command's usage line.
               expect(written.stderr).toMatch(
-                /ERROR\n {2}Unrecognized flag: --no-such-flag in command texra run\n$/,
+                /^Unrecognized flag: --no-such-flag in command texra run\nUsage: texra run \[flags\]/,
               );
             }),
         );

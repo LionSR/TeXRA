@@ -24,7 +24,7 @@ import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 
 /** Shared device-code option description for any account picker. */
 export const DEVICE_CODE_DESCRIPTION =
-  'One-time code; works over SSH or in any browser' as const;
+  'Works over SSH or in any browser' as const;
 
 /** What tells one subscription account from another: its brand name (the
  *  name used verbatim in prompts, titles and errors), the account its browser

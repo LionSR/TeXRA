@@ -297,7 +297,7 @@ To use a provider subscription instead of an API key (ChatGPT, Grok, Kimi Code, 
 ```bash
 texra auth chatgpt login
 texra auth grok login
-texra auth chatgpt status
+texra auth status
 ```
 
 See the [TeXRA CLI guide](./texra-cli.md) for provider keys, subscriptions, and project defaults.

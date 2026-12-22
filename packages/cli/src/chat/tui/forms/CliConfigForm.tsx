@@ -42,6 +42,7 @@ import {
   isConfigGroup,
 } from './configCategories';
 import { renderAsyncListFormTransient } from './_shared/FormFrame';
+import { EnabledModelsForm, MODEL_LIST_LABEL } from './EnabledModelsForm';
 import { ListForm } from './_shared/ListForm';
 import { TextEntryForm } from './_shared/TextEntryForm';
 import {
@@ -194,10 +195,13 @@ interface SettingsBrowserProps {
 
 /** The value of the action row that leads the category list. */
 const API_KEYS_ROW = 'api-keys';
+/** The value of the row that opens the model list. */
+const MODEL_LIST_ROW = 'model-list';
 
 type ConfigFormMode =
   | { readonly kind: 'categories' }
   | { readonly kind: 'api-keys' }
+  | { readonly kind: 'model-list' }
   | { readonly kind: 'skills' }
   | { readonly kind: 'list'; readonly category: CliConfigGroup }
   | {
@@ -276,6 +280,14 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
 
   const backToCategories = (): void => setMode({ kind: 'categories' });
   if (mode.kind === 'api-keys') return props.renderApiKeys(backToCategories);
+  if (mode.kind === 'model-list') {
+    return (
+      <EnabledModelsForm
+        availableRows={props.availableRows}
+        onClose={backToCategories}
+      />
+    );
+  }
   if (mode.kind === 'skills') {
     return (
       <SkillsSettingsForm
@@ -343,6 +355,11 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         label: 'API keys',
         description: props.apiKeysSummary,
       },
+      {
+        value: MODEL_LIST_ROW,
+        label: MODEL_LIST_LABEL,
+        description: 'Choose the models /model offers',
+      },
       ...buildConfigCategoryItems(TEXRA_SETTINGS.cliRows),
     ];
     return (
@@ -355,6 +372,10 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         onSelect={(category) => {
           if (category === API_KEYS_ROW) {
             setMode({ kind: 'api-keys' });
+            return;
+          }
+          if (category === MODEL_LIST_ROW) {
+            setMode({ kind: 'model-list' });
             return;
           }
           if (isConfigGroup(category)) setMode({ kind: 'list', category });
