@@ -1,8 +1,7 @@
 // Third-party imports
-import { Effect, FileSystem, Option, Schema, ScopedRef } from 'effect';
+import { Effect, FileSystem, Option, Schema } from 'effect';
 
 // Local imports
-import { inRunSession } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
@@ -10,11 +9,6 @@ import {
   resolveToolPath,
   type ToolPathResolution,
 } from '@tools/pathResolution';
-import {
-  ATTACHMENT_MAX_BYTES,
-  buildBytesAttachment,
-  buildFileAttachment,
-} from '@tools/attachments';
 import {
   formatFileView,
   LineRangeSchema,
@@ -73,9 +67,27 @@ const ATTACHMENT_COPY: Record<
   },
 };
 
-const attachmentProtocol = inRunSession(({ run }) =>
-  Effect.map(ScopedRef.get(run.model), ({ origin }) => origin.protocol),
-);
+/** The largest file read as an attachment or parsed as an email. */
+const MAX_READ_BYTES = 15 * 1024 * 1024;
+
+/** The bytes of a file read whole, as an attachment or an email: one over
+ *  {@link MAX_READ_BYTES} is refused before it is read. */
+const boundedBytes = Effect.fn('ReadFileTool.boundedBytes')(function* (
+  fs: FileSystem.FileSystem,
+  resolved: ToolPathResolution,
+) {
+  const unreadable = fileReadFailure(resolved.display);
+  const { size } = yield* fs
+    .stat(resolved.absolute)
+    .pipe(Effect.mapError(unreadable));
+  if (size > BigInt(MAX_READ_BYTES))
+    return yield* new ToolError(
+      `${resolved.display} exceeds the ${formatBytes(MAX_READ_BYTES)} read_file reads whole.`,
+    );
+  return yield* fs
+    .readFile(resolved.absolute)
+    .pipe(Effect.mapError(unreadable));
+});
 
 const read = Effect.fn('ReadFileTool.execute')(function* (
   input: ReadInput,
@@ -97,51 +109,53 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
     return yield* new ToolError(
       `${displayPath} is an office document, which read_file cannot give a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
     );
-  const medium = mediumOf(getMimeType(resolved.absolute));
-  if (medium !== null)
-    return yield* returnBinaryAttachment(input, medium, resolved);
+  const mimeType = getMimeType(resolved.absolute);
+  const medium = mediumOf(mimeType);
+  if (mimeType !== null && medium !== null) {
+    const copy = ATTACHMENT_COPY[medium];
+    const attached = `Attached ${copy.label} ${displayPath}.`;
+    return {
+      status: 'executed',
+      summary: input.range
+        ? `${attached} Ignored requested line range because ${copy.plural} are binary.`
+        : attached,
+      output: input.range
+        ? `Line ranges are not supported when reading ${copy.plural}. ${copy.coreOutput}`
+        : copy.coreOutput,
+      files: [
+        {
+          path: displayPath,
+          mimeType,
+          bytes: yield* boundedBytes(fs, resolved),
+          description: `${copy.label} returned by read_file tool.`,
+        },
+      ],
+    };
+  }
 
-  const unreadable = fileReadFailure(displayPath);
   if (!hasExtension(resolved.absolute, '.eml'))
     return yield* formatFileView({
       path: displayPath,
       content: { fs, file: resolved.absolute },
       range: input.range,
-    }).pipe(Effect.mapError(unreadable));
+    }).pipe(Effect.mapError(fileReadFailure(displayPath)));
 
-  const stats = yield* fs
-    .stat(resolved.absolute)
-    .pipe(Effect.mapError(unreadable));
-  if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
-    return yield* new ToolError(
-      `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
-    );
-  }
   // Each MIME part names its own charset. Decode it before selecting lines.
-  const { text, images } = yield* parseEml(
-    yield* fs.readFile(resolved.absolute).pipe(Effect.mapError(unreadable)),
-  );
+  const { text, images } = yield* parseEml(yield* boundedBytes(fs, resolved));
   const result = yield* formatFileView({
     path: displayPath,
     content: text,
     range: input.range,
   });
-
   if (images.length === 0) return result;
-  const protocol = yield* attachmentProtocol;
   return {
     ...result,
-    files: images.map((img) =>
-      buildBytesAttachment(
-        {
-          path: img.filename,
-          mimeType: img.mimeType,
-          bytes: img.bytes,
-          description: `Image attachment from email: ${img.filename}`,
-        },
-        protocol,
-      ),
-    ),
+    files: images.map(({ filename, mimeType, bytes }) => ({
+      path: filename,
+      mimeType,
+      bytes,
+      description: `Image attachment from email: ${filename}`,
+    })),
   };
 });
 
@@ -173,35 +187,6 @@ const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
     ),
     Effect.catch(() => Effect.succeed(false)),
   );
-
-const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
-  function* (
-    input: ReadInput,
-    kind: Medium,
-    resolved: ToolPathResolution,
-  ): Effect.fn.Return<
-    Extract<ToolResult, { status: 'executed' }>,
-    Error,
-    ToolContext | FileSystem.FileSystem
-  > {
-    const copy = ATTACHMENT_COPY[kind];
-    const attachment = yield* buildFileAttachment(
-      resolved,
-      `${copy.label} returned by read_file tool.`,
-      yield* attachmentProtocol,
-    );
-
-    const baseSummary = `Attached ${copy.label} ${attachment.path}.`;
-    const summary = input.range
-      ? `${baseSummary} Ignored requested line range because ${copy.plural} are binary.`
-      : baseSummary;
-    const output = input.range
-      ? `Line ranges are not supported when reading ${copy.plural}. ${copy.coreOutput}`
-      : copy.coreOutput;
-
-    return { status: 'executed', summary, output, files: [attachment] };
-  },
-);
 
 export const ReadFileTool = defineTool({
   name: 'read_file',

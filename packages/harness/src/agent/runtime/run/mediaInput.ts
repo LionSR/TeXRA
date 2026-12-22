@@ -13,6 +13,7 @@
  * drops an attachment silently.
  */
 import { Effect, FileSystem, type PlatformError, Result } from 'effect';
+import { imageSize } from 'image-size';
 
 import { withLogChannel } from '@logger/effectLog';
 import { pathToLocationIn } from '@common/storage/fileLocation';
@@ -401,11 +402,35 @@ export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
 });
 
 /**
+ * The longest side a tool's image is stored at: the many-image limit of
+ * every protocol, since a stored result may reach any binding (a model
+ * switch, a fork) as one of many images in later requests, and an image
+ * over it fails each of them with a 400 no retry fixes.
+ */
+const TOOL_IMAGE_MAX_SIDE = Math.min(
+  ...Object.values(IMAGE_LIMITS).map((limits) => limits.manyImageMaxDimension),
+);
+
+/** Whether `bytes` are an image with a side over {@link TOOL_IMAGE_MAX_SIDE}.
+ *  Bytes image-size cannot read (an unrecognized format, truncated data)
+ *  have no dimensions, so they are not oversized. */
+function isOversizedImage(mimeType: string, bytes: Uint8Array): boolean {
+  if (mediumOf(mimeType) !== 'image') return false;
+  const size = Result.try(() => imageSize(bytes));
+  return (
+    Result.isSuccess(size) &&
+    (size.success.width > TOOL_IMAGE_MAX_SIDE ||
+      size.success.height > TOOL_IMAGE_MAX_SIDE)
+  );
+}
+
+/**
  * A result's attachments as its row stores them: the bytes a tool attached,
  * each stored under its address with the result's row, and one a script
- * relays by address, linked. An attachment that carries neither is one its
- * tool withheld (an image over the binding's size limit): it is recorded
- * with the tool's reason and nothing is read in its place.
+ * relays by address, linked. An image with a side over
+ * {@link TOOL_IMAGE_MAX_SIDE} is withheld here, whichever tool attached it,
+ * and so is an attachment that carries neither: each is recorded with the
+ * reason and nothing is read in its place.
  */
 export function captureAttachments(
   attachments: readonly ToolFileAttachment[],
@@ -430,7 +455,10 @@ export function captureAttachments(
           content: { kind: 'stored', digest: attachment.digest },
         };
       }
-      if (attachment.bytes !== undefined)
+      if (
+        attachment.bytes !== undefined &&
+        !isOversizedImage(attachment.mimeType, attachment.bytes)
+      )
         return {
           ...base,
           content: {
@@ -442,7 +470,10 @@ export function captureAttachments(
         ...base,
         content: {
           kind: 'metadata-only',
-          reason: attachment.description || 'The tool attached no bytes.',
+          reason:
+            attachment.bytes !== undefined
+              ? `the image exceeds the ${TOOL_IMAGE_MAX_SIDE}px limit on a side`
+              : attachment.description || 'The tool attached no bytes.',
         },
       };
     },
