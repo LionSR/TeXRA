@@ -16,6 +16,7 @@ import {
   Option,
   Order,
   type PlatformError,
+  Record as EffectRecord,
 } from 'effect';
 import { LRUCache } from 'lru-cache';
 
@@ -306,14 +307,18 @@ export const pluginDigest = Effect.fn('pluginDigest')(function* (
     { concurrency: 'unbounded' },
   );
   const runs: PluginRuns = { servers, hooks };
+  // The root as the plugin's manifest writes it, so an update that changes
+  // nothing, whose checkout is another directory, does not ask again.
+  const named = (text: string) =>
+    text.replaceAll(root, '${CLAUDE_PLUGIN_ROOT}');
   return {
     digest: sha256({
       files,
       servers: servers.map(({ server, external }) => ({
         name: server.name,
-        command: server.command,
-        args: server.args,
-        env: envDigest(key, server.env),
+        command: named(server.command),
+        args: server.args.map(named),
+        env: envDigest(key, EffectRecord.map(server.env, named)),
         external,
       })),
       // Each hook's exact text, and what a static one runs outside the plugin.
