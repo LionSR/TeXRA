@@ -28,6 +28,7 @@ const CHANNEL = 'cliAccounts';
 const ACCOUNT_TIMEOUT_MS = 8_000;
 
 const NOT_SIGNED_IN = 'Not signed in.';
+const SIGNED_IN_WITH_KEY = 'Signed in with an API key.';
 const ACCOUNT_UNREAD = 'Signed-in account could not be read.';
 
 /** An address safe to put on the card: no whitespace, one `@`. */
@@ -151,10 +152,12 @@ const emailFromIdToken = (
   return accountEmail(payload.value.email);
 };
 
-/** Who the Codex auth file says is signed in. `codex login status` does
- *  not name the account. */
+/** The credential a Codex launch uses: the key in `CODEX_API_KEY`, which
+ *  `codex exec` puts before any login, else what its auth file holds.
+ *  `codex login status` does not name the account. */
 export const codexAccountLine = Effect.fn('cliAccounts.codex')(
   function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+    if ((yield* envVar('CODEX_API_KEY'))?.trim()) return SIGNED_IN_WITH_KEY;
     const home = yield* homeDirectory;
     if (home === undefined) return ACCOUNT_UNREAD;
     const named = (yield* envVar('CODEX_HOME'))?.trim();
@@ -186,7 +189,9 @@ export const codexAccountLine = Effect.fn('cliAccounts.codex')(
     const email = emailFromIdToken(file.value.tokens?.id_token);
     if (email !== undefined) return signedInAs(email, via);
     if (via !== undefined) return 'Signed in (ChatGPT).';
-    return NOT_SIGNED_IN;
+    if (file.value.auth_mode === 'apikey') return SIGNED_IN_WITH_KEY;
+    yield* warn('Codex auth file names no sign-in this card knows');
+    return ACCOUNT_UNREAD;
   },
 );
 
@@ -201,16 +206,30 @@ const SIGNED_IN_LINE = /^Signed in as (\S+) \(([^)]+)\)\.$/;
 const methodLabel = (value: string): string | undefined =>
   /^[\w .+-]{1,40}$/.test(value) ? value : undefined;
 
+/** One `agy` command to its end, kept from replacing the binary a session
+ *  may be running with an update. */
+export const runAgy = (
+  binary: string,
+  args: readonly string[],
+  timeout: number,
+) =>
+  executeOutsideProject([binary, ...args], {
+    env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+    quiet: true,
+    timeout,
+  });
+
 /** Who `agy login --status` says is signed in. A non-zero exit is the
  *  CLI's own "not signed in". */
 export const antigravityAccountLine = Effect.fn('cliAccounts.antigravity')(
   function* (
     binary: string,
   ): Effect.fn.Return<string, never, ChildProcessSpawner> {
-    const result = yield* executeOutsideProject([binary, 'login', '--status'], {
-      quiet: true,
-      timeout: ACCOUNT_TIMEOUT_MS,
-    });
+    const result = yield* runAgy(
+      binary,
+      ['login', '--status'],
+      ACCOUNT_TIMEOUT_MS,
+    );
     if (result.end._tag !== 'Exited') {
       yield* warn('Antigravity account status did not finish', {
         end: result.end._tag,
