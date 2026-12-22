@@ -179,11 +179,9 @@ export function runStatusLabel(key: RunStatusKey): string {
   return RUN_STATUS[key].word;
 }
 
-/** How a status key is painted, for a row that reads as that status
- *  without being a run in it (a call or a parent a request waits under). */
-export function runStatusLook(key: RunStatusKey): StatusWord {
-  return RUN_STATUS[key];
-}
+/** How waiting on the user is painted, for a row that reads so without
+ *  being the waiting run (a call or a parent a request waits under). */
+export const WAITING_ON_USER = RUN_STATUS.waitingOnUser;
 
 /** A run's news as a notification says it, in the status's word:
  *  `Draft review: Waiting for input.` Every host that announces a run reads

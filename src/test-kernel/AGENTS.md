@@ -69,24 +69,16 @@ only).
   only at an edge: the provider's HTTP endpoint, or a host port through its
   shared fake. Never patch `globalThis`. Stub a service with `Layer.mock`, so an
   unexpected call throws.
-- **Do not duplicate logic into tests.** Write the expected output as a literal,
-  or check a property the code has to satisfy.
 - **Synchronize on published signals, never wall-clock**: a `Deferred`, a session
   status, a trace event, a file appearing, a Playwright web-first assertion. A
   real sleep is acceptable only where wall-clock time is the thing under test;
-  an Effect program's delays run on the test clock.
-- **E2E hygiene.** Drive the app through user-visible roles, labels and text,
-  with isolated, deterministic data per test. Register an event or network wait
-  before the action that triggers it. Retry readiness checks, never
-  state-changing actions. Assert exact outcomes and identities. Never use
-  `waitForTimeout`.
+  an Effect program's delays run on the test clock. Playwright's
+  `waitForTimeout` is never acceptable.
 - **Extend the module's existing suite.** Add one only when the module has none
   (one suite per module, in its package's `test/` when it tests one package,
   otherwise path-mirrored under `src/test-kernel/`) or for one named
   cross-module scenario, stated in the PR body. Collapse four or more
   structurally identical cases into `test.each`.
-- Do not test what the typecheck or a schema already guarantees, speculative
-  abstractions, trivial plumbing or implementation details.
 
 ## Test fixtures and fakes
 

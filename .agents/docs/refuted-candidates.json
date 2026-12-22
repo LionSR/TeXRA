@@ -5,7 +5,7 @@
       "id": "EFF-ADOPT-config-provider",
       "candidate": "the platform config providers onto an Effect ConfigProvider",
       "why": "Config<T> over the platform port's own get buys nothing: the read stays synchronous and answers for the workspace the caller was handed. Naming each row a second time as Config.Boolean/Config.Int beside the catalog row whose Effect Schema owns it is a dual schema system with a ConfigError where Settings.get's validation already stands. Settings stay synchronous: six readers cannot wait (named on ConfigProvider.get), and a read is a stat of each scope's config file it consults. Effect Config is for process.env reads, a separate lane.",
-      "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#3-not-re-proposed",
+      "ruling": "e7d8900a:.agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#3-not-re-proposed",
       "symbols": [
         {
           "file": "packages/harness/src/shared/config/settings.ts",
@@ -23,7 +23,7 @@
       "id": "EFF-ADOPT-jitter-helper-stays",
       "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
       "why": "A different shape, not a different range: resendDelayMs returns a scalar Effect<number> the resend loop sleeps on, and it re-caps the jittered value with Math.min(RESEND_MAX_MS, …) so a large delay times the jitter can never exceed the cap. Schedule.jittered is a Schedule transform whose default factor is the same [0.8, 1.2) the inline math uses, but it jitters the schedule's own delay with no second cap, so swapping it in would change the return shape and let the pause exceed RESEND_MAX_MS. 2026-12-15: ModelRetryGate was deleted, leaving the former jitteredExponentialBackoffMs helper with one caller, so it was inlined into resendDelayMs (agent/runtime/resend.ts); the refusal is unchanged — do not replace the inline math with Schedule.jittered.",
-      "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
+      "ruling": "e7d8900a:.agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/resend.ts",
@@ -50,7 +50,7 @@
       "id": "RT-execute-command-lift",
       "candidate": "executeCommand as one lifted round trip",
       "why": "It is a program imported by 14 source files across the harness, the app and the CLI, not a lane with a single foreign edge.",
-      "ruling": ".agents/docs/implemented/simplification/2026-09-17-effect-round-trips-and-dual-systems.md#refuted-candidates-do-not-re-mine",
+      "ruling": "e7d8900a:.agents/docs/implemented/simplification/2026-09-17-effect-round-trips-and-dual-systems.md#refuted-candidates-do-not-re-mine",
       "symbols": [
         {
           "file": "packages/harness/src/utils/system/execUtils.ts",
@@ -63,7 +63,7 @@
       "id": "RT-install-cli-process-runtime",
       "candidate": "installCliProcessRuntime as an Effect program",
       "why": "Still refused, for the platform's reasons, not the framework's. A command's runtime is a ManagedRuntime built at the Promise edge (`launchCliCommand` in cliCommand.ts) because the platform hands that same runtime to the modules that run programs at a Promise edge (`CliPlatformServices.runtime`, `makeCliProcessRuntime`'s `() => runtime`), `runChat` mounts the TUI on it after the command's program has finished, and a headless run started from inside a default-runtime fiber never finished its Ctrl-C shutdown drain. What changed (effect/cli, 2026-11-19): the old reason, a bare Effect.run* at every citty action, is gone: a command's handler is an Effect that builds its context in the parse fiber, and the binary runs one Effect.runPromise for the parse before the launch.",
-      "ruling": ".agents/docs/implemented/simplification/2026-09-17-effect-round-trips-and-dual-systems.md#refuted-or-declined-at-implementation",
+      "ruling": "e7d8900a:.agents/docs/implemented/simplification/2026-09-17-effect-round-trips-and-dual-systems.md#refuted-or-declined-at-implementation",
       "symbols": [
         {
           "file": "packages/cli/src/runtime/platform/cliProcessRuntime.ts",
@@ -148,7 +148,7 @@
       "id": "GH-subscriptions-rcmap-pubsub",
       "candidate": "GitHub subscriptions as an RcMap keyed by target, with a PubSub per entry each binding consumes through Stream.fromPubSub, and the poll fiber forked in the entry's scope",
       "why": "Three facts the design does not survive. (1) A processLayer may require only PluginLayerServices (packages/harness/src/tools/toolTable.ts), which lack Secrets and HttpClient, so an RcMap made there cannot type a lookup that starts the poll; RcMap merges the getter's context into the lookup at run time (node_modules/effect/dist/RcMap.js get), so it would work only behind a cast that hides the requirement. (2) The run bindings are needed anyway (list, unbind, unbindAll, the per-run annotation level), so the RcMap's reference count would be a second count of the same fact; a target that ends itself (a closed PR, a rejected token) then has to leave both, and RcMap.invalidate plus releases from another fiber leave a window where a new bind reuses the dying entry, whose FiberHandle still holds the finishing poller. (3) A PubSub subscriber takes events on its own fiber, so an event published but not yet taken is outside the FiberSet the shutdown drain awaits, and is lost at shutdown. What landed instead: one Map from target path to its runs, the poll fibers in one FiberMap keyed by the same path (the last unbind removes the key; a poller that ends removes its subscription in its own step), and deliveries forked into one FiberSet at publish time.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/H-app-tools.md#finding-1-run-r-is-subscribed-to-target-k-is-held-in-two-tables-joined-by-a-hand-off-protocol",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/H-app-tools.md#finding-1-run-r-is-subscribed-to-target-k-is-held-in-two-tables-joined-by-a-hand-off-protocol",
       "symbols": [
         {
           "file": "packages/texra/src/tools/github/subscriptionsLayer.ts",
@@ -257,7 +257,7 @@
       "id": "DISPATCH-script-lanes-semaphore",
       "candidate": "the script door's per-call Deferred maps (handed, places) replaced by a Semaphore whose permits order the calls",
       "why": "Semaphore.take(n) lets a smaller later request overtake a larger one queued ahead of it (Semaphore.d.ts:115-118, effect 4.1.4), so a one-permit call would pass the barrier the maps hold; the maps release calls strictly in order: `places` in issue order (`seq`), `handed` in the order the replayed calls finished. Found as E10 (round 1, E-loop-tools.md); measured and left in #14788; re-checked by round 3's V (S10).",
-      "ruling": ".agents/docs/evidence/2026-11-07-design-red-flags-round-3/V-compromises.md#still-right",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-07-design-red-flags-round-3/V-compromises.md#still-right",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/loop/toolUseDispatch.ts",
@@ -296,7 +296,7 @@
       "id": "G11d-launch-config-schema-without-defaults",
       "candidate": "a LaunchConfigSchema without defaults for the launcher's launches, deleting prepareSurfaceLaunch's missing agent/model pre-check",
       "why": "The pre-check is not there for a default to replace: AgentConfigSchema's agent and model carry no default (both Schema.String), and prepareSurfaceLaunch always passes both to decodeLaunchConfig. What it rejects is the empty model the form sends while nothing is selected, which Schema.String accepts. A schema without defaults would still accept it; one with isMinLength(1) would turn \"Choose an agent and a model first.\" into decodeLaunchConfig's generic first-issue rejection. The launch surface's own defaults (LaunchSurfaceSchema's agent and model) fill an absent key at the wire boundary, a separate fact. Since the refusal the row schema lost its agent and model defaults and an empty agent launches the default of the listed agents (pickDefaultToolUseAgent), so the pre-check covers the model alone. The false comment that named the row schema was corrected, and the hand-made Result in buildLaunchConfig's catalog lookup removed, in the same change.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
       "symbols": [
         {
           "file": "packages/texra/src/controllers/session/surfaceLaunch.ts",
@@ -309,7 +309,7 @@
       "id": "G11f-subscription-descriptor-columns",
       "candidate": "delete SubscriptionProvider.sessionName and .copyTarget as unread columns",
       "why": "Both columns are read: the extension's vscodePresenter destructures them (`const { displayName, sessionName, copyTarget } = provider`, packages/extension/src/frontend/auth/subscriptionSignIn.ts) for the loopback prompt (\"If your … session is in another browser\") and the copy-link toast (\"Paste it into the browser where you use …\"); a search for `.sessionName` misses a destructuring read. Both differ from displayName for Grok ('xAI', 'Grok / xAI' against 'Grok'), so neither is constant across the rows. The binding half no longer applies: the provider's methods no longer call through to a module import (each reads its account from SubscriptionAccounts), and the spy suite that needed them is gone.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
       "symbols": [
         {
           "file": "packages/texra/src/controllers/modelAccess/subscriptionProviders.ts",
@@ -322,7 +322,7 @@
       "id": "UI-pasted-image-name-host-minted",
       "candidate": "the pasted-image file name minted by the host's store (a content address or a sequence) and returned in the save outcome, the composer sending only { ext, base64 }",
       "why": "The composer needs the name at paste time: it inserts the image's `[name]` chip into the textarea at the caret in the same event, and the follow-up draft keys the image by that name until the host answers with the stored file. A host-minted name means inserting the chip after the round trip, into a draft the user may have kept typing in, with the caret position carried across it (a write in the session surface module). The name the renderer mints is not an identity anything else rebuilds: the host validates its prefix and shape at the boundary (`pastedImageFileName`) and stores under it, and the CLI saves through the same `savePastedImageBuffer` with the same generator. Found as J9 (round 2, J-ui-kit.md); refused in round 3, package B.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#finding-9-renderers-that-rebuild-what-the-data-model-split",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#finding-9-renderers-that-rebuild-what-the-data-model-split",
       "symbols": [
         {
           "file": "packages/texra/src/shared/utils/pastedImageName.ts",
@@ -335,7 +335,7 @@
       "id": "UI-request-card-declaration-record",
       "candidate": "BaseRequestPanel's hooks replaced by a declaration record (ask, primary, decline, grant, keys) that each card returns to one request-card element",
       "why": "Every card stays an element either way: the proposal card holds its model picker and edit form, the tool-edit card its preview verbs, and the base its note. A record of callbacks moves each override into a record field one for one: the hooks one card fills (primaryIcon for retry, notePrompt for the user question, emitRuntimeArm for the tool edit) become optional fields with the same defaults, read at the same points. No decision moves to its owner and no code goes; the class keeps the one action row, keyboard routing and read-only gate in one place. Found in J-b (round 2, J-ui-kit.md); refused in round 3, package B.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#batched-smaller-items",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#batched-smaller-items",
       "symbols": [
         {
           "file": "packages/texra/src/ui/progress/components/BaseRequestPanel.ts",
@@ -348,7 +348,7 @@
       "id": "UI-signal-watcher-as-streams",
       "candidate": "subscribeToSignalChanges replaced by Streams over the SubscriptionRefs behind the signals it watches",
       "why": "Six of its seven call sites are the terminal client's. Four watch signals with no SubscriptionRef behind them: React's useSyncExternalStore over a signal (useSignal), the terminal title over a computed signal, the approval announcer over a computed signal, and the transcript subscriptions over the computed paintedRunIds, so the watcher stays as the one signal-to-callback bridge (the inverse of toSignal). The other two terminal ones (the finished bell in runChatTui.tsx and chatSessionController's shownHeld) watch sessionView(), a toSignal over the session view's change stream, and so does the seventh, the progress view's surface reconciliation over view$, surface$ and host$. Moving those onto Streams would add a second mechanism beside the watcher and delete nothing. Found in J-b (round 2, J-ui-kit.md); refused in round 3, package B.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#batched-smaller-items",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#batched-smaller-items",
       "symbols": [
         {
           "file": "packages/texra/src/shared/signals.ts",
@@ -361,7 +361,7 @@
       "id": "UI-terminal-write-without-bound",
       "candidate": "TerminalOutput.writeTerminalText awaits xterm's write callback alone, or an Effect.callback with Effect.timeout, in place of the promise raced against a 100 ms timer",
       "why": "The bound is load-bearing: the flush loop holds isFlushingText while it awaits the write, and a terminal disposed or replaced mid-write never calls back, so an unbounded wait would leave every later flush skipped and the new terminal empty. The Effect form needs Effect.runPromise inside a Lit component in packages/texra, where Effect.run* is banned outside the host entries; it would move the same timer behind a runtime the component does not have. Found in round 2 (J-ui-kit.md, batched items); refused in round 3, package B.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#batched-smaller-items",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/J-ui-kit.md#batched-smaller-items",
       "symbols": [
         {
           "file": "packages/texra/src/ui/progress/components/TerminalOutput.ts",
@@ -374,7 +374,7 @@
       "id": "RT-tui-approve-handler",
       "candidate": "the terminal chat answers its prompts through an approve handler attached to its session (SessionHost.approve), so the modal is on screen exactly while its fiber runs and decided, reopenRequest and the useOwnApiKey host command go",
       "why": "Every chat is a client of the background service by default, and a service-backed session refuses an approve handler: serviceSession.ts line 636, attach dies with \"approve handlers are not supported on a service-backed session; the service's windows answer prompts\". Every window, the terminal chat included, answers a prompt with request.decide from its view; that one path is the design. A second path, an approval capability in the host-call protocol plus a rule for which attached window answers, is refused, and so is an approve handler on the chat's own-session fallback alone, which would be a second implementation beside request.decide. The ten-minute APPROVAL_HANDLER_TIMEOUT that would have denied a waiting person was deleted in #14772, so no clock argues for the move either. decided and reopenRequest stay because the terminal chat answers with request.decide: decided hides a request between the key press and the view dropping it, and reopenRequest shows it again when the decide is refused. The useOwnApiKey host command went with the own-key retry (#15534), and performHost, which only it used, with the 2026-12-15 data-structure audit. Found as F2 (2026-11-05 design red flags, F-hosts.md) and section 1.1 of the PR 1 compromises; refused by the coordinator of the hosts round.",
-      "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/F-hosts.md#f2-approvals-the-harnesss-answer-loop-is-reimplemented-twice-in-the-cli-with-a-client-side-decided-flag",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-05-design-red-flags/F-hosts.md#f2-approvals-the-harnesss-answer-loop-is-reimplemented-twice-in-the-cli-with-a-client-side-decided-flag",
       "symbols": [
         {
           "file": "packages/texra/src/controllers/server/serviceSession.ts",
@@ -402,7 +402,7 @@
       "id": "G11g-usage-region-out-of-cache-key",
       "candidate": "SubscriptionUsageService reads the GLM region inside fetchUsage and keys its cache by provider alone, deleting the region member of UsageCacheKey",
       "why": "The region is part of which request a usage read makes, and getUsage reads the cache key from the current setting on every lookup, so a region change misses the cache whichever path wrote it: the settings view, the CLI's /config, or a hand edit of config.json. With the region read inside fetchUsage, the snapshot fetched from the old region's endpoint is served for up to the 30-second TTL after the user fixes the region. Avoiding that would need an `invalidatesUsage` write effect on the region row, which covers only the settings view's write path and is an option for one row. The forceRefresh half of G11g landed in #14824 (the settings view's forceRefresh calls invalidateAll). Found in round 2 (G-app-controllers.md, finding 11g); refused in round 3, package G.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
       "symbols": [
         {
           "file": "packages/texra/src/controllers/modelAccess/subscriptionUsage/SubscriptionUsageService.ts",
@@ -420,7 +420,7 @@
       "id": "CLI-tui-bell-from-attention",
       "candidate": "the chat TUI's \"agent finished\" bell reads attentionOf's finished list instead of its own four conditions over the root run's position and outcome",
       "why": "attentionOf is the attention rule of the extension's badge and reveal and the desktop's notifications: a run is news when its outcome lands, whoever stopped it. The terminal's bell is a turn end for the one conversation on screen: a conversation's turn ends at waiting with no outcome (the chat's cue to type), a run that ends after waiting was already announced, and a stop (a cancelled outcome) is not news. Moving either rule into attentionOf would change what the desktop and the extension announce; giving attentionOf a mode for the terminal is an option for one caller. The bell's conditions read the session view and nothing else, which is the design (hosts read the view). Found in round 2 (K-cli.md, finding 11); refused by package A in its TUI lifecycle PR.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/K-cli.md#finding-11-batched-smaller-findings-in-the-same-species",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/K-cli.md#finding-11-batched-smaller-findings-in-the-same-species",
       "symbols": [
         {
           "file": "packages/cli/src/chat/tui/runChatTui.tsx",
@@ -433,7 +433,7 @@
       "id": "DESKTOP-headless-through-config",
       "candidate": "TEXRA_DESKTOP_HEADLESS as one DesktopPresentation value read through Config at the composition root and passed to the window factory, the attention module and the fatal-error reporter",
       "why": "The flag is the desktop's offscreen automation mode, not test plumbing: it is read once, at module scope, in its one owner (desktopPresentation.ts), and every reader branches on that one fact. fatalStartupError.ts reads it from bootstrap's handlers before the composition root or any Effect runtime exists, so a value threaded from that root cannot reach it, and threading it into the window factory and attention module adds a parameter to each without removing a decision. Found in round 5 (lens 2, finding 2); refused by package G when it removed the E2E data-root switch beside it.",
-      "ruling": ".agents/docs/evidence/2026-11-07-design-red-flags-round-5-tests/2-code-for-tests.md#2-the-desktops-e2e-switches-make-9-of-11-playwright-specs-run-the-apps-fallback-path-and-six-modules-read-a-headless-flag",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-07-design-red-flags-round-5-tests/2-code-for-tests.md#2-the-desktops-e2e-switches-make-9-of-11-playwright-specs-run-the-apps-fallback-path-and-six-modules-read-a-headless-flag",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopPresentation.ts",
@@ -446,7 +446,7 @@
       "id": "STORE-context-blob-as-brought-blob",
       "candidate": "a run's context.blob rows as brought blobs in the blob table, the context.blob row kind retired (execution) and its readers reading the blob by the digest a model.message names",
       "why": "context.blob is not one request's JSON: it is the run state's content table (RunState.contents), which the run state folds from rows and the loop reads synchronously on every step (systemTextAt and stored for the system text, the run context and the shown tool declarations, blobRows for what the run already holds, forkRun for what a fork copies, recordedTurn for the request check). As brought blobs the content leaves the state: each of those readers becomes a store read at every step, and 'what the run holds' must be derived again from the rows that link each digest. A brought blob is never inflated on read (the media scheme), so requests would need a read path of their own: a fourth behavior, not one scheme fewer. The 'second digest' stores nothing twice: a long canonical value is one zstd copy in the blob table under its inline digest, the row holding the reference (INSERT_BLOB is ON CONFLICT DO NOTHING). And store review F14's cost (an additive change to request JSON regenerates the golden store) stays, because the golden store holds the blob table too. Refused by round 6 area T's PR 2 after re-verification on main at e10c592.",
-      "ruling": ".agents/docs/evidence/2026-11-07-design-red-flags-round-6/T-session-database.md#t6-three-content-addressing-schemes-for-one-need-and-one-content-stored-under-two-digests",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-07-design-red-flags-round-6/T-session-database.md#t6-three-content-addressing-schemes-for-one-need-and-one-content-stored-under-two-digests",
       "symbols": [
         {
           "file": "packages/harness/src/shared/schemas/offeredTools.ts",
@@ -464,7 +464,7 @@
       "id": "RUN-attempt-start-on-the-row",
       "candidate": "Persist a request's start time to price a failed response after restart",
       "why": "A monotonic clock reading cannot be compared across processes. A persisted wall clock reading can give a negative duration (#14822). A resumed observation can itself return usage (#15501), which a table of send times in the original process missed. ModelInvoker.consume times each local stream with Effect.timed and reports the usage returned on that stream. No send time belongs on a row.",
-      "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/D-model-call.md#8-smaller-red-flags-in-modelinvoker-batched",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-05-design-red-flags/D-model-call.md#8-smaller-red-flags-in-modelinvoker-batched",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/ModelInvoker.ts",
@@ -477,7 +477,7 @@
       "id": "RUN-one-skip-signal",
       "candidate": "one skip signal: a tool result named 'Skipped' (a delegation whose child was stopped) folded into the tool.result's `skipped`",
       "why": "They are two facts. A tool.result's `skipped` says the dispatcher never ran the call's body. name: 'Skipped' says the body ran (it launched a child) and the child was stopped before answering. Merging them would count a launched call as never run (resultFacts' ran, which counts toolCalls). Dropped by #14829; re-verified on main at 157f775.",
-      "ruling": ".agents/docs/evidence/2026-11-07-design-red-flags-round-3/V-compromises.md",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-07-design-red-flags-round-3/V-compromises.md",
       "symbols": [
         {
           "file": "packages/harness/src/shared/schemas/runHistoryEvent.ts",
@@ -490,7 +490,7 @@
       "id": "RUN-handed-down-as-general-turn-end",
       "candidate": "a script run's handedDown fold field and its loop branches (turnResponse, completeTurn, the turn and wait exits, deliver's endTurn) replaced by a tool.result that ends the turn on either status and an answer folded from the ending call",
       "why": "The run still needs the fact 'the turn's ending result was an error' to end the run failed and to answer with that error, and only a script run has it: a model's ending call that failed is answered by the model. Moving it onto tool.result means an endTurn flag on the error branch, which every other tool's error result would carry as false, and a fold rule keyed on the run being a script run: the same special case, renamed and stored. The branches are five reads of one field the fold sets once (turnResponse, completeTurn, turnEnded and the wait exit in runLoop.ts, deliver's endTurn in toolUseDispatch.ts). Dropped by #14829 and re-verified on main at 157f775; the trust half (isTrustedScript, now `programOf(config) !== null` from packages/harness/src/shared/schemas/runRecords.ts, read in step.ts, AgentTool.ts and proposalFlow.ts for three different grants) stays with the trust-grant work, not the storage format.",
-      "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/E-loop-tools.md#finding-4-a-script-run-is-a-model-less-run-dressed-as-a-tool-use-run-and-the-costume-shows-in-five-loop-branches",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-05-design-red-flags/E-loop-tools.md#finding-4-a-script-run-is-a-model-less-run-dressed-as-a-tool-use-run-and-the-costume-shows-in-five-loop-branches",
       "symbols": [
         {
           "file": "packages/harness/src/shared/session/runFacts.ts",
@@ -508,7 +508,7 @@
       "id": "RUN-trusted-script-launch-grants",
       "candidate": "a program run's launch grants stored on the run's run.start or run.config (a second copy of what run.config already stores as script.kind), rather than derived where they are read (E4's trust half, option (a))",
       "why": "Storing the grants on the run stores a second copy of a fact run.config already stores as script.kind, which programOf reads: two owners that a resume or a fork could see disagree, for a run.config/run.start row-version bump and no deleted branch. A goal grant on the run's approval.policy is not that record either: goal grants pass down the run's ancestry (resolveBypass), so a program's children would start auto-approving their own delegations, and only one of the grants is an approval. Resume and fork need no stored grant: a resume re-reads the run's run.config, and forkRun refuses a script run (runsScript). The derive-once half, option (b) — a grants record each site reads — LANDED on 2026-11-23 as programGrants (shared/schemas/runRecords.ts), beside programOrigin: the #15145 three-way programOrigin split (listed/installed/own) made its two columns genuinely divergent (appAuthored = origin==='listed'; startsApproved = origin!=='own'), so the original refusal's basis for (b) — 'a table with two rows whose columns are always equal, a special case written as data' — no longer holds (it reasoned about the earlier binary program-or-not world). The three re-spellings in step.ts, proposalFlow.ts and AgentTool.ts now read one owner that keeps the exhaustive satisfies Record<ProgramOrigin,...>. Only (a), a stored copy, remains refused.",
-      "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/E-loop-tools.md#finding-4-a-script-run-is-a-model-less-run-dressed-as-a-tool-use-run-and-the-costume-shows-in-five-loop-branches",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-05-design-red-flags/E-loop-tools.md#finding-4-a-script-run-is-a-model-less-run-dressed-as-a-tool-use-run-and-the-costume-shows-in-five-loop-branches",
       "symbols": [
         {
           "file": "packages/harness/src/shared/schemas/runRecords.ts",
@@ -521,7 +521,7 @@
       "id": "M7-file-lanes-as-references",
       "candidate": "the harness's module-level PerKeyLanes maps (fileSecrets keyLanes, fileWriteLane fileWriteLanes, memoryFileSystem memoryTreeLanes, sessionLayer rootLanes) as one Context.Reference<PerKeyLanes> each, defaulting to a fresh Map",
       "why": "Each map orders the writes to one file, one store or one storage root, which every layer in the process shares: two JsonStore instances on one file, two sessions opening one root, two runs editing one file must meet on one lane (jsonStore, approvedWrite and the app's file writers all take fileWriteLanes through withFileWriteLane), so a per-layer map would be a defect, not isolation. None is returned or crosses its module, and withPerKeyLane deletes a key once no fiber holds or waits on it (in the release of an acquireUseRelease, so on interruption too), so an idle map is empty and a test has nothing to reset. A reference per site adds a declaration and a context read at four sites and changes no behaviour. Refused by package F (8.1) after re-verification on main at 157f775.",
-      "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/M-harness-tools.md#finding-7-eleven-process-lifetime-facts-live-in-module-level-lets-and-maps-two-of-them-deciding-the-proxy-policy-differently",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-06-design-red-flags-round-2/M-harness-tools.md#finding-7-eleven-process-lifetime-facts-live-in-module-level-lets-and-maps-two-of-them-deciding-the-proxy-policy-differently",
       "symbols": [
         {
           "file": "packages/harness/src/utils/core/perKeyQueue.ts",
@@ -597,7 +597,7 @@
       "id": "LLM-verdict-not-retryable-is-the-default",
       "candidate": "judgeFailure's notRetryable rule deleted as a restatement of the ModelError constructor's retryableByDefault, keeping only the overflow half (LM-8 b of the 2026-11-15 design red-flag audit)",
       "why": "The two rules read different statuses. retryableByDefault reads the status the error was built with; notRetryable reads the reply's, which readReply (packages/llm/src/api/failureReply.ts) takes from the body's error type or code when the error carries no HTTP status of 400 or above (statusFromBody: invalid_request_error is 400), and judgeFailure keeps the producer's kind. The `transport` default is retryable, so the rules agree only while no producer pairs `transport` with a body whose type names a non-retryable status. No producer is shown to do so today, but nothing holds it either: sdkModelError (packages/llm/src/errors.ts) classifies any SDK failure without HTTP facts as `transport`, and the Responses WebSocket wraps any cause that is not a ModelError as `transport`, which readReply reads as the body when it is a plain object. Deleting the rule moves a guarantee the verdict makes in one place onto every producer, the opposite of one owner per decision.",
-      "ruling": ".agents/docs/evidence/2026-11-15-design-red-flags/LM-llm.md#lm-8-small-instances-batched-a-binder-that-throws-and-catches-its-own-errors-a-verdict-rule-that-restates-the-errors-default-and-three-hand-written-helpers",
+      "ruling": "e7d8900a:.agents/docs/evidence/2026-11-15-design-red-flags/LM-llm.md#lm-8-small-instances-batched-a-binder-that-throws-and-catches-its-own-errors-a-verdict-rule-that-restates-the-errors-default-and-three-hand-written-helpers",
       "symbols": [
         {
           "file": "packages/llm/src/api/verdict.ts",
@@ -1367,15 +1367,10 @@
     },
     {
       "id": "CLI-process-latches-as-effect-cached",
-      "candidate": "the CLI's update-check latch and its cached ambient reads as Effect.cached",
-      "why": "Each runs before any runtime exists, or is read synchronously.",
+      "candidate": "the CLI's cached ambient reads as Effect.cached",
+      "why": "They run before any runtime exists, or are read synchronously.",
       "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
       "symbols": [
-        {
-          "file": "packages/cli/src/runtime/platform/updateChecker.ts",
-          "symbol": "updateNotifyStarted",
-          "signature": "let updateNotifyStarted = false;"
-        },
         {
           "file": "packages/cli/src/runtime/platform/cliContext.ts",
           "symbol": "cachedAmbient",
@@ -2991,14 +2986,14 @@
     },
     {
       "id": "HARNESS-general-media-and-interop-facts-to-app",
-      "candidate": "moving OFFICE_EXTENSIONS, the read tool's PDF and image input, INTEROP_SKILL_DIRS and the .claude-plugin and .codex-plugin manifests out of the harness as app facts",
+      "candidate": "moving OFFICE_MIME_TYPES, the read tool's PDF and image input, INTEROP_SKILL_DIRS and the .claude-plugin and .codex-plugin manifests out of the harness as app facts",
       "why": "They are general media input and other agent tools' formats the harness reads for any app, not LaTeX or TeXRA facts.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
       "symbols": [
         {
           "file": "packages/harness/src/utils/files/mimeUtils.ts",
-          "symbol": "OFFICE_EXTENSIONS",
-          "signature": "const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([ '.doc', '.docx', '.odt', '.rtf', '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp', '.pages', '.numbers', '.key', ]);"
+          "symbol": "OFFICE_MIME_TYPES",
+          "signature": "const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([…]);"
         },
         {
           "file": "packages/harness/src/skills/skillSources.ts",
@@ -4335,7 +4330,7 @@
       "id": "SDK-promise-entry",
       "candidate": "a `./promise` entry of the SDK: one ManagedRuntime and Promise-returning wrappers over Sessions and Run",
       "why": "The SDK's public surface is Effect (rulings ledger, 2026-09-21), and the owner declined an implementation on 2026-10-06 (tracking issue #13723, item 8); the package-split doc states there is no Promise API. An embedder runs the Effect program with Effect.runPromise, as the examples do.",
-      "ruling": ".agents/docs/implemented/architecture/2026-10-02-harness-package-split.md",
+      "ruling": "e7d8900a:.agents/docs/implemented/architecture/2026-10-02-harness-package-split.md",
       "symbols": [
         {
           "file": "packages/harness/src/effect/sessions.ts",
@@ -6691,24 +6686,6 @@
           "file": "packages/desktop/src/main/desktopAppLog.ts",
           "symbol": "readDesktopLogSnapshot",
           "signature": "export function readDesktopLogSnapshot( projectFolder: string | undefined, ): DesktopLogSnapshot {…}"
-        }
-      ]
-    },
-    {
-      "id": "ADHOC-window-capabilities-offered-members",
-      "candidate": "capabilitiesOf (windowHost.ts) routed through offeredMembers (editorHost.ts)",
-      "why": "capabilitiesOf answers typed HostCapability values over HostCapabilitySchema.literals with the notices-to-emit member rename; offeredMembers answers the string keys of any record. Routing one through the other keeps the special case and loses the literal type, so the two are one rule over different records, not one owner.",
-      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#open",
-      "symbols": [
-        {
-          "file": "packages/texra/src/controllers/server/windowHost.ts",
-          "symbol": "capabilitiesOf",
-          "signature": "export const capabilitiesOf = (host: WindowHost): HostCapability[] => HostCapabilitySchema.literals.filter( (kind) => host[kind === 'notices' ? 'emit' : kind] !== undefined, );"
-        },
-        {
-          "file": "packages/texra/src/tools/editorHost.ts",
-          "symbol": "offeredMembers",
-          "signature": "const offeredMembers = <R extends object>(record: R): string[] => Object.entries(record).flatMap(([member, value]) => value === undefined ? [] : [member], );"
         }
       ]
     },

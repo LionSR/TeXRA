@@ -316,14 +316,11 @@ app.post('/next', async (c) => {
     const client = makeAdminClient();
     const ready = Promise.withResolvers<void>();
     const mail = Promise.withResolvers<void>();
-    const timer = setTimeout(() => {
-      ready.resolve();
-      mail.resolve();
-    }, 45000);
     const stop = () => {
       ready.resolve();
       mail.resolve();
     };
+    const timer = setTimeout(stop, 45000);
     req.signal.addEventListener('abort', stop, { once: true });
     const channel = client.channel('slack:' + inbox.id, {
       config: { private: true },

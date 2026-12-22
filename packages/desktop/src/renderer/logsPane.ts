@@ -163,7 +163,6 @@ function parseDesktopLogEntries(text: string): DesktopLogEntry[] {
 
 export function createLogsPane(): LogsPaneController {
   const container = document.createElement('div');
-  container.setAttribute('data-desktop-view', 'logs');
   container.className = 'desktop-log-host';
 
   let state: LogViewerState = {
@@ -184,7 +183,6 @@ export function createLogsPane(): LogsPaneController {
         class="desktop-log-entry"
         appearance="plain"
         icon-placement="start"
-        data-entry-id=${entry.id}
         data-level=${entry.level}
         role="listitem"
       >

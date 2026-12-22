@@ -46,8 +46,7 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
 import { findCodexBinaryPath, openCodexClient } from './codexImport';
-import { AgentCliEffortSchema } from './agentCliModel';
-import { agentCliRun } from './agentCliModel';
+import { AgentCliEffortSchema, agentCliRun } from './agentCliModel';
 import {
   CODEX_DEFAULT_MODEL,
   CODEX_MODEL_RULE,

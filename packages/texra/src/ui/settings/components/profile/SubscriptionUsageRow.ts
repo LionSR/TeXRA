@@ -151,9 +151,7 @@ export class SubscriptionUsageRow extends TexraElement {
               const reset = formatSubscriptionUsageReset(window.resetAt, now);
               return html`
                 <div class="usage-window">
-                  <span class="usage-label"
-                    ><bdi dir="auto">${label}</bdi></span
-                  >
+                  <span><bdi dir="auto">${label}</bdi></span>
                   ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), PLAN_USAGE.windowOf(planName, label))}
                   <span class="usage-percent"
                     ><bdi dir="auto">${percent}</bdi></span

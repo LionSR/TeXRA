@@ -388,25 +388,21 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   });
 }
 
-/**
- * "Sign in with ChatGPT": Codex-eligible models then run on the user's
- * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
- * The sign-in is browser-only: OpenAI's flow has no device code.
- */
-const CHATGPT_PROVIDER = defineSubscriptionProvider('chatgpt');
-
-/**
- * Experimental "Sign in with Grok": xAI models then run on the user's
- * SuperGrok / xAI account OAuth token instead of an xAI API key.
- */
-const GROK_PROVIDER = defineSubscriptionProvider('grok');
-
 /** Canonical catalog of OAuth subscription providers, shared by every host. */
 const SUBSCRIPTION_PROVIDERS: Readonly<
   Record<SubscriptionProviderId, SubscriptionProvider>
 > = Object.freeze({
-  chatgpt: CHATGPT_PROVIDER,
-  grok: GROK_PROVIDER,
+  /**
+   * "Sign in with ChatGPT": Codex-eligible models then run on the user's
+   * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
+   * The sign-in is browser-only: OpenAI's flow has no device code.
+   */
+  chatgpt: defineSubscriptionProvider('chatgpt'),
+  /**
+   * Experimental "Sign in with Grok": xAI models then run on the user's
+   * SuperGrok / xAI account OAuth token instead of an xAI API key.
+   */
+  grok: defineSubscriptionProvider('grok'),
 });
 
 /** Resolve a provider row by id. */

@@ -35,7 +35,7 @@ import {
   type ConfirmCardHintOptions,
 } from './ConfirmCardState';
 import { declineNotePrompt } from '@ui/copy/requestCards';
-import { runStatusLook } from '@ui/copy/runStatus';
+import { WAITING_ON_USER } from '@ui/copy/runStatus';
 import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
 import { ScrollKeysTaken } from './ScrollableModalText';
 
@@ -44,8 +44,7 @@ const FEEDBACK_MARGIN_ROWS = 1;
 /** Every request card's frame colour, whatever it asks: the tone of the
  *  status a request puts its run in, "Waiting for input", as the web cards
  *  wear one frame for every kind. */
-export const REQUEST_CARD_COLOR =
-  TONE_PAINT[runStatusLook('waitingOnUser').tone].color;
+export const REQUEST_CARD_COLOR = TONE_PAINT[WAITING_ON_USER.tone].color;
 
 /** What every request card takes from the modal that shows it
  *  ({@link ApprovalModal}). */

@@ -277,7 +277,7 @@ export class UsagePanel extends LitElement {
     return renderTooltipAnchor({
       id: 'usage-context-gauge',
       className: 'context-gauge',
-      content: html`<span class="context-label">Context</span>
+      content: html`<span>Context</span>
         ${renderMeterBar(clamped, contextGaugeTone(clamped), 'Context used')}
         <span class="context-state__value">${usageText}</span>`,
       tooltip: `Context used: ${usageText}`,

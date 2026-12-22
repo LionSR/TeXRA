@@ -17,7 +17,7 @@ import {
 import { requestAsk } from '@ui/copy/requestCards';
 import {
   runStatusLabel,
-  runStatusLook,
+  WAITING_ON_USER,
   sectionCountLabel,
   type StatusLook,
 } from '@ui/copy/runStatus';
@@ -55,7 +55,7 @@ const SCRIPT_CALL_STATUS_LOOK: Readonly<Record<ScriptCallStatus, StatusLook>> =
  *  waiting on the user reads as a run waiting on the user does. */
 export function scriptCallLook(call: ScriptCallView): StatusLook {
   return call.detail?.kind === 'request'
-    ? runStatusLook('waitingOnUser')
+    ? WAITING_ON_USER
     : SCRIPT_CALL_STATUS_LOOK[call.status];
 }
 

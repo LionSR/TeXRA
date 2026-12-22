@@ -160,8 +160,8 @@ export class ModelSelectionList extends TexraSignalElement {
       : nothing;
 
     return html`
-      <section class="provider-group settings-disclosure">
-        <div class="provider-group-header settings-disclosure-summary">
+      <section class="settings-disclosure">
+        <div class="settings-disclosure-summary">
           ${renderDisclosureToggle({
             expanded: isExpanded,
             onToggle: () => this.toggleProvider(group.provider),

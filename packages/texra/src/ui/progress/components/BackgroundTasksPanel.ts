@@ -35,7 +35,7 @@ import { desktopChildren } from '@ui/progress/desktopActivity';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import { runStatus, runStatusLook } from '@ui/copy/runStatus';
+import { runStatus, WAITING_ON_USER } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -60,8 +60,6 @@ import type { SessionListing, RunView } from '@texra-ai/worldline/schemas';
 
 /** The card's key in `RunSurface.disclosures` for its run. */
 const DISPATCH_GROUP_KEY = 'dispatch';
-
-const WAITING = runStatusLook('waitingOnUser');
 
 interface Activity {
   readonly owner: RunView;
@@ -252,8 +250,8 @@ export class BackgroundTasksPanel extends TexraElement {
     this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
     ${dispatchSummary(owner.rollup.dispatched)}${
       this.rows.some(({ child }) => child.approval !== 'none')
-        ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
-            >${statusMark(WAITING)}${WAITING.word}</span
+        ? html`<span class="dispatch-waiting tone-${WAITING_ON_USER.tone}"
+            >${statusMark(WAITING_ON_USER)}${WAITING_ON_USER.word}</span
           >`
         : nothing
     }`;
@@ -402,7 +400,8 @@ export class BackgroundTasksPanel extends TexraElement {
  */
 function renderClock(child: RunView, nowMs: number): TemplateResult {
   if (child.approval === 'own') {
-    return html`<span class="task-elapsed is-approval tone-${WAITING.tone}"
+    return html`<span
+      class="task-elapsed is-approval tone-${WAITING_ON_USER.tone}"
       >approval</span
     >`;
   }

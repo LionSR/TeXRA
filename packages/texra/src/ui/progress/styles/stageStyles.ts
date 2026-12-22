@@ -23,13 +23,6 @@ export const stageStyles = css`
       color-mix(in srgb, var(--wa-color-tabs-border) 60%, transparent);
   }
 
-  /* A script's stage sits under its own card: keep the stage content's
-     indent and connector so the tool calls it issued read as nested inside
-     the script card rather than beside it. */
-  .stage-script {
-    border: none;
-  }
-
   .stage-status-icon {
     display: inline-flex;
     margin-inline-end: var(--wa-space-2xs);
@@ -67,20 +60,7 @@ export const stageStyles = css`
   }
 
   /* Align custom-element panels with native banner-details indent. */
-  .stage-content
-    > :is(
-      .stage-header,
-      .stage-content,
-      .log-line,
-      .banner-details,
-      context-management
-    ) {
+  .stage-content > :is(.log-line, .banner-details, context-management) {
     margin-inline-start: var(--wa-space-2xs);
-  }
-
-  .stage-content
-    .stage-content
-    :is(.log-line, .banner-details, context-management) {
-    margin-inline-start: 0;
   }
 `;

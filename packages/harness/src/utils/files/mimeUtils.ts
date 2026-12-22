@@ -82,27 +82,6 @@ export function isMediaMimeType(mimeType: string | null): mimeType is string {
   );
 }
 
-/** File extensions for binary office document formats (lowercase, with leading dot). */
-const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([
-  // Word processing
-  '.doc',
-  '.docx',
-  '.odt',
-  '.rtf',
-  // Spreadsheets
-  '.xls',
-  '.xlsx',
-  '.ods',
-  // Presentations
-  '.ppt',
-  '.pptx',
-  '.odp',
-  // Apple iWork
-  '.pages',
-  '.numbers',
-  '.key',
-]);
-
 /** MIME types for binary office document formats. */
 const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
   // Word processing
@@ -127,16 +106,14 @@ const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Whether the file is a binary office document, which cannot be read as
- * text: by its extension, or by the type that extension resolves to, which
- * also covers the formats' less common spellings (`.pps`, `.dot`, `.xlt`).
+ * text: by the type its extension resolves to, which also covers the
+ * formats' less common spellings (`.pps`, `.dot`, `.xlt`).
  * A name with no extension is none, whatever it spells: `pages`, `key`, or
  * a dotfile with no stem (`.doc`).
  */
 export function isOfficeDocument(filePath: string): boolean {
-  const extension = getExtensionLowercase(filePath);
   return (
-    extension !== '' &&
-    (OFFICE_EXTENSIONS.includes(extension) ||
-      OFFICE_MIME_TYPES.has(getMimeType(filePath) ?? ''))
+    getExtensionLowercase(filePath) !== '' &&
+    OFFICE_MIME_TYPES.has(getMimeType(filePath) ?? '')
   );
 }

@@ -72,7 +72,8 @@ export class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>
   },
 ) {}
 
-/** The peer sent bytes that are not an LSP frame. Ends the reader. */
+/** The peer's bytes are not a JSON-RPC message in the connection's framing,
+ *  or end inside one. Ends the reader. */
 class JsonRpcFrameError extends Schema.TaggedError<JsonRpcFrameError>()(
   'JsonRpcFrameError',
   { message: Schema.String },

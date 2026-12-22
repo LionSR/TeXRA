@@ -16,7 +16,7 @@ import { placeholderStyles } from '@ui/wa/emptyState';
 import { heroStyles } from './components/NewTaskHero';
 
 /**
- * Layout for the `<progress-app>` shell: the 38px header, the body, the
+ * Layout for the `<progress-app>` shell: the header, the body, the
  * docked task list of the wide editor tab, and the empty state.
  */
 export const progressAppStyles = css`
@@ -281,7 +281,7 @@ export const progressAppStyles = css`
     min-height: 0;
   }
 
-  /* The five banners sit directly above the composer; the free
+  /* The banners sit directly above the composer; the free
      space is above them. */
   .launch-banners {
     flex: 0 0 auto;

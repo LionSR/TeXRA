@@ -17,8 +17,6 @@ import {
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 import { expandHome, readHomeDirectory } from '@utils/system/platformPaths';
 
-// Local imports - shared contracts
-
 // Local imports - plugin install record, reading and git
 import {
   modifyInstalled,

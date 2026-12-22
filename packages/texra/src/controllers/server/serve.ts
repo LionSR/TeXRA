@@ -129,7 +129,8 @@ type ServeExit = 'stopped' | 'drained' | 'idle';
 interface ServeOptions {
   /** The storage root every project's store sits under. */
   readonly storageRoot: string;
-  /** Exit after this long with no client and no task at work. */
+  /** How long a project nothing holds stays open, and how long the service
+   *  then stays with no project open and no task starting. */
   readonly idleAfter: Duration.Input;
   /** The host's own stop (a signal): ends the run as a `stop` would. */
   readonly shutdown: Deferred.Deferred<void>;
@@ -152,11 +153,11 @@ const openProjects = Effect.fn('server.openProjects')(function* (
 ) {
   // The process's sessions, which each project's session is opened through.
   const sessions = yield* Sessions;
+  // The service has no window: what a config open finds is in its log.
+  const logged = () => Effect.void;
   // The windows and the CLI write these files while the service runs: a
   // store's read serves what they hold now, so a setting changed in any
   // client reaches the next task and the next turn.
-  // The service has no window: what a config open finds is in its log.
-  const logged = () => Effect.void;
   const globalConfig = yield* openGlobalConfig(storageRoot, logged);
   // What opening a project reads, captured once: `open` is called from
   // handlers that hold no process context of their own. Exactly these
