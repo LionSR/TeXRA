@@ -44,16 +44,15 @@ export const nameChild = Effect.fn('nameChild')(function* (
   const runs = yield* RunRegistry;
   const view = yield* (yield* SessionViewAccess).latest;
   const root = runViewOf(view, parentId)?.rootId ?? parentId;
-  const taken = runs.childNames(root, () =>
-    Array.from(descendantRuns(view, root).values(), ({ label }) => label),
-  );
   const given = wanted?.trim();
   const bases = given ? [given] : STARS;
-  for (let round = 1; ; round += 1)
-    for (const base of bases) {
-      const name = round === 1 ? base : `${base} ${round}`;
-      if (taken.has(name)) continue;
-      taken.add(name);
-      return name;
-    }
+  return yield* runs.takeName(
+    root,
+    (index) => {
+      const base = bases[index % bases.length];
+      const round = Math.floor(index / bases.length) + 1;
+      return round === 1 ? base : `${base} ${round}`;
+    },
+    () => Array.from(descendantRuns(view, root).values(), ({ label }) => label),
+  );
 });

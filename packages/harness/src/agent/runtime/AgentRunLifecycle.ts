@@ -78,7 +78,7 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
   if (
     Exit.isFailure(exit) &&
     Cause.hasInterrupts(exit.cause) &&
-    (yield* RunRegistry).closing &&
+    (yield* (yield* RunRegistry).closing) &&
     (yield* log.facts(runId))?.stop == null
   ) {
     // Nobody reads this fiber's exit, so a failure beside the interruption
@@ -186,7 +186,8 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
       }),
     ),
   );
-  if (ended?.delivered.length) (yield* Inbox).delivered(runId, ended.delivered);
+  if (ended?.delivered.length)
+    yield* (yield* RunRegistry).reported(runId, ended.delivered);
   if (ending.report) yield* reportAway(runId, ending.report, ended?.away ?? []);
   const resolved = ended?.outcome ?? ending.outcome;
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(

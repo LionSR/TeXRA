@@ -10,16 +10,15 @@
 import {
   Cause,
   Context,
+  Deferred,
   Effect,
-  FiberSet,
   Layer,
   Scope,
   Semaphore,
 } from 'effect';
 import * as path from 'node:path';
 
-import { Inbox } from '@agent/followUp/Inbox';
-import { inputResumes } from './resumeRun';
+import { Inbox, runMessages } from '@agent/followUp/Inbox';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
   ChildRunBudget,
@@ -34,11 +33,7 @@ import { sessionApprovals } from '@agent/runtime/runGrants';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { PeerSessions } from '@agent/runtime/peerSessions';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
-import {
-  RunRegistry,
-  SessionRunRegistry,
-  type AgentRunServices,
-} from '@agent/runtime/runRegistry';
+import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
@@ -57,6 +52,7 @@ import {
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailability';
+import { resumeForInput } from './resumeRun';
 import { SessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
@@ -104,7 +100,7 @@ export const stopSessionRuns = (
 ): Effect.Effect<readonly RunId[]> =>
   Effect.gen(function* () {
     const runs = Context.get(session, RunRegistry);
-    runs.interruptAll();
+    yield* runs.interruptAll;
     yield* runs
       .awaitDrained()
       .pipe(
@@ -148,11 +144,8 @@ export const sessionOwnersLayer = (
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
-      // Runs and their wake-ups end before the publisher closes.
-      const fibers = yield* FiberSet.make();
-
-      // The project's side: its tools, its history store, its run history
-      // over the log, and its roots with the rooted filesystems over them.
+      // The project's side: its tools, its history store, and its roots with
+      // the rooted filesystems over them.
       const tools = yield* (yield* ToolCatalogOwner).session;
       const history = yield* HistoryQuery.make.pipe(
         Effect.provideService(SessionLog, log),
@@ -161,13 +154,6 @@ export const sessionOwnersLayer = (
         Context.add(SessionViewAccess, view),
         Context.add(ProjectTools, tools),
         Context.add(HistoryQuery, history),
-        Context.add(
-          RunHistory,
-          makeRunHistory(
-            log,
-            (id) => runs.closing || runs.get(id)?.stopping === true,
-          ),
-        ),
         Context.add(SessionRoots, roots),
         Context.add(PeerSessions, yield* PeerSessions),
         Context.merge(yield* Layer.build(sessionFsLayer(roots))),
@@ -183,19 +169,6 @@ export const sessionOwnersLayer = (
       const approvals = yield* sessionApprovals((requests) =>
         events.setLocal({ requests }),
       ).pipe(Effect.provide(project));
-      // A wake belongs to the session, even when a tool requested it. Carry
-      // only the keys supplied for this message into the new run.
-      const { inbox, ...schedule } = inputResumes(
-        log,
-        view,
-        () => runs,
-        (work) => fork(work),
-      );
-      const withPolicy = project.pipe(
-        Context.add(Inbox, inbox),
-        Context.add(Interactions, interactions),
-        Context.add(Approvals, approvals),
-      );
       // The child-run budget, sized from the setting at open; a setting
       // that cannot be read leaves the default and says so.
       const budget = yield* resolveChildRunConcurrencyBudget(roots).pipe(
@@ -207,24 +180,33 @@ export const sessionOwnersLayer = (
           )(error).pipe(Effect.as(ChildRunBudget.defaultValue())),
         ),
       );
-      const withBudget = withPolicy.pipe(Context.add(ChildRunBudget, budget));
-
-      // Capture the process and session once for launches and message wakes.
-      // The registry supplies itself to each fiber.
-      const fork = yield* FiberSet.runtime(fibers)<
-        Exclude<AgentRunServices, RunRegistry>
-      >().pipe(Effect.provide(withBudget));
-      const runs: SessionRunRegistry = new SessionRunRegistry({
-        log,
+      // The runs. Their history and their inbox ask the registry about a
+      // run, so it comes before them and reads the finished session only as
+      // a run starts.
+      const built = yield* Deferred.make<Context.Context<SessionServices>>();
+      const runs = yield* RunRegistry.make({
+        services: Deferred.await(built),
         removeRun,
-        runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
-        fork,
-        ...schedule,
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));
-      const session: Context.Context<SessionServices> = withBudget.pipe(
+      }).pipe(Effect.provide(project));
+      const session = project.pipe(
+        Context.add(Interactions, interactions),
+        Context.add(Approvals, approvals),
+        Context.add(ChildRunBudget, budget),
         Context.add(RunRegistry, runs),
+        Context.add(Inbox, runMessages(log, runs)),
+        Context.add(
+          RunHistory,
+          makeRunHistory(log, (id) =>
+            Effect.flatMap(runs.closing, (closing) =>
+              closing
+                ? Effect.succeed(true)
+                : (runs.get(id)?.stopping ?? Effect.succeed(false)),
+            ),
+          ),
+        ),
       );
+      yield* Deferred.succeed(built, session);
+      yield* resumeForInput.pipe(Effect.provide(session), Effect.forkScoped);
 
       // What reads the session as it runs: the tails' readers (in the
       // readers' scope), the leftover-run sweep, the deletion pass at open,

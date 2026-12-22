@@ -26,15 +26,14 @@ export interface RunControls {
 
 /** A run held in this process, from registration through finalization. */
 export interface LiveRun {
-  /** A stop has claimed this fiber, even if its children are still running. */
-  readonly stopping: boolean;
-  /** The opening has answered. A failed opening has no activation to join. */
+  /** Whether a stop has claimed this fiber, even if its children are still
+   *  running. */
+  readonly stopping: Effect.Effect<boolean>;
+  /** Whether its opening succeeded, once it is over. A failed opening has no
+   *  activation to join. */
   readonly opened: Effect.Effect<boolean>;
-  /** A running loop can read input. An opening may fail and a loop
-   *  that has exited may still be closing its resources. */
-  readonly phase: 'opening' | 'running' | 'ending';
   /** Its running loop's controls, while one runs here. */
-  readonly controls: RunControls | undefined;
+  readonly controls: Effect.Effect<RunControls | undefined>;
   /** Resolves once the fiber driving it here has exited, with the failure
    *  it exited on: none when it returned or a stop interrupted it. A run
    *  with no stored end failed for that reason (its end was not saved). */

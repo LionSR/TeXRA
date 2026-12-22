@@ -186,7 +186,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
-  const controls = runs.get(runId)?.controls;
+  const controls = yield* runs.get(runId)?.controls ?? Effect.undefined;
   if (req.kind === 'run.compact') {
     if (controls === undefined)
       return yield* unavailable(`This ${noun} has no conversation to compact.`);

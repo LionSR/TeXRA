@@ -86,11 +86,7 @@ export const holdTestRun = (
           Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
         )
         .pipe(Effect.orDie),
-      () =>
-        Effect.andThen(
-          Effect.sync(() => runs.interrupt(runId)),
-          runs.awaitDrained(runId),
-        ),
+      () => Effect.andThen(runs.interrupt(runId), runs.awaitDrained(runId)),
     );
     yield* Context.get(session, SessionViewAccess).reader.listings.pipe(
       Stream.takeUntil((view) => {

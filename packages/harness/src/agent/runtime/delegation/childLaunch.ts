@@ -118,7 +118,7 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
     ({ answer }) => Effect.flatMap(answer, (at) => awaitRunEnd(runId, at)),
     ({ release }, exit) =>
       Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)
-        ? release()
+        ? release
         : Effect.void,
   ).pipe(call.run.awaitedCalls.withPermits(1));
   const waited = yield* Effect.result(

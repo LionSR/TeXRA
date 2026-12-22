@@ -214,7 +214,11 @@ export function sessionReads(
         runId,
         drained: Effect.asVoid(run.drained),
         modelSwitchDisabledReason: (model) =>
-          run.controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+          Effect.flatMap(
+            run.controls,
+            (controls) =>
+              controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+          ),
       };
     },
     deleteRuns: deleteRuns(session),

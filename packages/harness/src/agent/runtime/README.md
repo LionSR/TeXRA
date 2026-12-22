@@ -73,12 +73,12 @@ file, so `npm run gate:docs` fails when one moves.
   end both run programs commit with that verdict, through
   `agent/storage/runLifecycle`'s `endRunRows`);
   [`resumeRun`](../../controllers/session/resumeRun.ts) (how a session opens a stored
-  run for its caller or for queued input, which recipients to check on exit,
-  and when callers can join an existing activation); [`forkRun`](forkRun.ts) (a new
+  run for its caller or for queued input, and when callers can join an existing
+  activation); [`forkRun`](forkRun.ts) (a new
   root seeded from another run's view).
 - **Registry**: [`runRegistry`](runRegistry.ts) (one fiber per run, from
-  opening through release, including stops and the publication of
-  `runsHere`), [`runs`](runs.ts) (the opening, controls and exit that a
+  opening through release, including stops, the publication of `runsHere`
+  and the runs to wake as one leaves), [`runs`](runs.ts) (the opening, controls and exit that a
   session can observe).
 - **Input**: [`Inbox`](../followUp/Inbox.ts) (ordered submission and
   removal of queued messages).

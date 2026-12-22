@@ -879,7 +879,7 @@ A tool submits its message to the session inbox. The session commits sends
 in order for each run. After an opened run releases its id, the session
 checks the run's pending input, its parent and each recipient of its report.
 The check survives a failure during cleanup
-(`controllers/session/resumeRun.ts#released`).
+(`agent/runtime/runRegistry.ts#giveUp`).
 
 A host request and an automatic wake use the same opening
 (`controllers/session/resumeRun.ts#openResume`). The registry holds the id
