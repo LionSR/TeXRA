@@ -323,6 +323,16 @@ class ServiceStartFailed extends Schema.TaggedError<ServiceStartFailed>()(
 const startFailed = (cause: unknown) =>
   new ServiceStartFailed({ message: ensureError(cause).message, cause });
 
+/** What a caller learns of the service process it started. */
+interface StartedService {
+  /** Finishes once the service listens, or has exited. */
+  readonly listening: Effect.Effect<void>;
+  /** Finishes, with how the process ended, only if it exits with an error
+   *  or on a signal (one that exits clean lost a start race to another
+   *  service, which the record names). */
+  readonly crashed: Effect.Effect<string>;
+}
+
 /**
  * How a host starts the service of a storage root: the root, whose
  * `serve.log` is where a service that never answers is explained, and the
@@ -331,11 +341,8 @@ const startFailed = (cause: unknown) =>
 interface ServiceStart {
   readonly storageRoot: string;
   /** Spawns the service detached and returns; the caller waits for its
-   *  hello. Answers the started process's abnormal end: an effect that
-   *  finishes, with how it ended, only if the process exits with an error
-   *  or on a signal (one that exits clean lost a start race to another
-   *  service, which the record names). */
-  readonly start: Effect.Effect<Effect.Effect<string>, Error>;
+   *  hello. */
+  readonly start: Effect.Effect<StartedService, Error>;
 }
 
 /**
@@ -361,12 +368,14 @@ export function spawnService(
     });
     // Finish on the child's own report: an `error` event (no such binary,
     // EACCES, no processes left) fails the start with its cause.
-    return yield* Effect.callback<Effect.Effect<string>, ServiceStartFailed>(
+    return yield* Effect.callback<StartedService, ServiceStartFailed>(
       (resume) => {
         const child = spawn(command, [...args], {
           cwd: paths.runDirectory,
           detached: true,
-          stdio: ['ignore', log, log],
+          // The channel carries no message: the service closes it once it
+          // listens (`serve`), as its exit does.
+          stdio: ['ignore', log, log, 'ipc'],
           // Only the home directory and TeXRA's own settings: the service
           // reads the rest from the user's login shell, so it never depends
           // on the window that happened to start it.
@@ -379,6 +388,10 @@ export function spawnService(
           },
         });
         child.once('error', (error) => resume(Effect.fail(startFailed(error))));
+        const listening = Deferred.makeUnsafe<void>();
+        child.once('disconnect', () =>
+          Deferred.doneUnsafe(listening, Exit.void),
+        );
         const crashed = Deferred.makeUnsafe<string>();
         child.once('exit', (code, signal) => {
           if (code !== 0)
@@ -393,7 +406,13 @@ export function spawnService(
         });
         child.once('spawn', () => {
           child.unref();
-          resume(Effect.succeed(Deferred.await(crashed)));
+          child.channel?.unref();
+          resume(
+            Effect.succeed({
+              listening: Deferred.await(listening),
+              crashed: Deferred.await(crashed),
+            }),
+          );
         });
       },
     ).pipe(Effect.ensuring(Effect.sync(() => closeSync(log))));
@@ -660,7 +679,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
     });
   if (info === null) {
     const { log } = servicePaths(storageRoot);
-    const crashed = yield* start.pipe(
+    const started = yield* start.pipe(
       Effect.mapError(
         (error) =>
           new ServiceUnavailable({
@@ -669,9 +688,10 @@ const ensureService = Effect.fn('server.ensureService')(function* (
           }),
       ),
     );
-    // The service claims the record once it listens, so the record's
-    // changes are the signal to probe on: not claimed yet waits for the
-    // next change, a claimed one whose hello is not answered in time (a
+    // The service claims the record once it listens, so the signals to
+    // probe on are the started process's own word and the record's changes,
+    // which also show a service another process started, a poll later: not
+    // claimed yet waits for the next signal, a claimed one whose hello is not answered in time (a
     // service still coming up under load) is asked again while the start
     // window lasts, and a newer build's service that came up meanwhile
     // refuses this one at once. Past the deadline, the last probe's reason
@@ -696,7 +716,10 @@ const ensureService = Effect.fn('server.ensureService')(function* (
         () => Effect.succeed(null),
       ),
     );
-    info = yield* serviceRecordChanges.pipe(
+    info = yield* Stream.merge(
+      serviceRecordChanges,
+      Stream.fromEffect(started.listening),
+    ).pipe(
       Stream.mapEffect(() => probed),
       Stream.filter(Predicate.isNotNull),
       Stream.runHead,
@@ -712,7 +735,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
       }),
       // The started process ending abnormally fails the start at once.
       Effect.raceFirst(
-        Effect.flatMap(crashed, (how) =>
+        Effect.flatMap(started.crashed, (how) =>
           Effect.fail(
             new ServiceUnavailable({
               reason: `TeXRA service ${how} before responding (log: ${log}).`,
@@ -892,7 +915,13 @@ export const linkService = Effect.fn('server.linkService')(function* (
   const reconnect = Effect.suspend(() => {
     let told = '';
     return connect(
-      { storageRoot: start.storageRoot, start: Effect.succeed(Effect.never) },
+      {
+        storageRoot: start.storageRoot,
+        start: Effect.succeed({
+          listening: Effect.never,
+          crashed: Effect.never,
+        }),
+      },
       true,
     ).pipe(
       Effect.catchIf(

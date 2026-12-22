@@ -152,7 +152,10 @@ describe('linkService', () => {
               storageRoot,
               start: Effect.sync(() => {
                 starts += 1;
-                return Effect.succeed('exited with code 1');
+                return {
+                  listening: Effect.void,
+                  crashed: Effect.succeed('exited with code 1'),
+                };
               }),
             },
             { startsService: true, waiting: () => Effect.void },
