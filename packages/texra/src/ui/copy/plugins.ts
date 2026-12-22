@@ -178,7 +178,9 @@ export function pluginRowTrust(row: PluginRow): string | null {
   const { plugin } = row;
   if (plugin.code.length > 0) return null;
   const revision =
-    plugin.commit === undefined ? plugin.version : shortPluginId(plugin.commit);
+    plugin.origin.kind === 'git'
+      ? shortPluginId(plugin.origin.commit)
+      : plugin.version;
   if (plugin.trusted) return revision ? `trusted at ${revision}` : 'trusted';
   return plugin.enabled
     ? 'needs review after update before loading'

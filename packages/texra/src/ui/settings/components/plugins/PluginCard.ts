@@ -4,7 +4,7 @@
  * that use it. Every word comes from the row copy (`@ui/copy/plugins`).
  */
 
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { joinFacts, pluginSourceText } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
@@ -400,7 +400,7 @@ export class PluginCard extends TexraElement {
         ${
           row.kind === 'installed'
             ? html`<p class="plugin-line">
-                <code>${row.plugin.source}</code>
+                <code>${pluginSourceText(row.plugin)}</code>
               </p>`
             : nothing
         }

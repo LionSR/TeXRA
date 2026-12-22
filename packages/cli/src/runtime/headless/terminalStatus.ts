@@ -17,11 +17,10 @@ import { CliExitCode } from '../platform/exitCodes';
 export function readCliPluginPins(stores: SettingsStores) {
   return InstalledPlugins.loaded(stores).pipe(
     Effect.map((loaded) =>
-      loaded.map(({ name, source, ref, commit }): CliPluginPin => ({
+      loaded.map(({ name, origin, path }): CliPluginPin => ({
         name,
-        source,
-        ref,
-        commit,
+        origin,
+        path,
       })),
     ),
   );
