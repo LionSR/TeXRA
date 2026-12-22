@@ -147,7 +147,7 @@ export const createDesktopHostRequests = (
       open: (root) => open(root, false),
       show: (root) => open(root, true),
     },
-    window: project.display.bot ? { coordinate, slack: true } : {},
+    window: project.display.bot ? { coordinate, slack: coordinate } : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,
