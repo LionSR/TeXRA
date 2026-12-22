@@ -1,0 +1,77 @@
+import { rememberOpenProject } from '../../../../scripts/desktop-package-smoke-environment.mjs';
+
+import {
+  dismissOnboarding,
+  expect,
+  showLauncher,
+  test,
+} from './electronApp.js';
+import { serveModel, useModelAt } from './modelEndpoint.js';
+
+/**
+ * What a person may send next, as they meet it: the messages under a finished
+ * answer fill the draft and send nothing. The model is a local endpoint.
+ */
+test('offers the next message, which fills the draft and is not sent', async ({
+  profile,
+  launch,
+}) => {
+  let suggestionsAsked = 0;
+  const { server, url } = await serveModel(
+    (request) => {
+      const text = JSON.stringify(request.input);
+      if (text.includes('Predict what the user will send next')) {
+        suggestionsAsked += 1;
+        return 'Check the case n = 2.\nWrite up the proof.';
+      }
+      return text.includes('Write up') ? 'Written.' : 'The proof holds.';
+    },
+    { input_tokens: 900, output_tokens: 20, total_tokens: 920 },
+  );
+  try {
+    await rememberOpenProject(profile.dataRoot, profile.workspaceRoot);
+    useModelAt(url, profile.dataRoot);
+    const launched = await launch();
+    const { page } = launched;
+    await dismissOnboarding(page);
+    await showLauncher(launched);
+    const form = page.locator('progress-app session-composer.launch-composer');
+    await form
+      .getByRole('textbox', { name: 'Instruction' })
+      .fill('Check the proof');
+    await form.locator('#composer-model').click();
+    await form
+      .getByRole('option', { name: /^DeepSeek .*Flash/ })
+      .first()
+      .click();
+    await page.keyboard.press('Escape');
+    await form.getByRole('button', { name: 'Start task' }).click();
+
+    const conversation = page.locator('run-conversation');
+    const field = conversation.getByRole('textbox', {
+      name: 'Follow-up message',
+    });
+    const offered = conversation.getByRole('button', {
+      name: 'Write up the proof.',
+    });
+    await expect(offered).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({
+      path: test.info().outputPath('suggested-messages.png'),
+      animations: 'disabled',
+    });
+    await field.focus();
+    await field.press('Tab');
+    await expect(field).toHaveValue('Check the case n = 2.');
+    await field.fill('');
+    await offered.click();
+    await expect(field).toHaveValue('Write up the proof.');
+    await expect(conversation.locator('user-message')).toHaveCount(1);
+
+    await field.press('Enter');
+    await expect(conversation).toContainText('Written.');
+    await expect.poll(() => suggestionsAsked).toBe(2);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});

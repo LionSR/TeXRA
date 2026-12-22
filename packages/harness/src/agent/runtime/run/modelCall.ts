@@ -1,11 +1,12 @@
 /**
- * One completed model call off a run's rows: a compaction summary on its
- * run's binding, or a helper call (a session description, a draft polish)
- * on a binding of its own. No row records it, so no resume continues it: a
- * call cut short is made anew. Like a turn it is priced and reported to the
- * usage log, and resent while llm says the same request can succeed, up to
- * the binding's automatic retries. A subscription token the provider
- * rejects is llm's to renew, inside the request.
+ * One completed model call off a run's rows: a compaction summary or a
+ * follow-up suggestion on its run's binding, or a helper call (a session
+ * description, a draft polish) on a binding of its own. No row records the
+ * call, so no resume continues it: one cut short is made anew. Like a turn
+ * it is priced and reported to the usage log, and resent while llm says the
+ * same request can succeed, up to the binding's automatic retries. A
+ * subscription token the provider rejects is llm's to renew, inside the
+ * request.
  */
 import { Duration, Effect, Schedule } from 'effect';
 import {

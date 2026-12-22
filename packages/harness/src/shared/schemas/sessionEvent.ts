@@ -266,6 +266,15 @@ const DisplayRowDraftSchema = Schema.Union([
    *  activation's result and all unread messages. Only later user input
    *  can wake the run until the next activation. */
   durable('followup.paused', {}),
+  /** The messages the agent expects the person may send next, likeliest
+   *  first: a composer offers them, and nothing reads them as input. They
+   *  answer the turn before them, so the run's next input or step ends them.
+   *  `usage` is the priced request that wrote them, part of the run's spend;
+   *  absent when none was priced. A request that gave none is an empty list. */
+  durable('followup.suggested', {
+    messages: Schema.Array(Schema.NonEmptyString),
+    usage: Schema.optional(TokenUsageStatsSchema),
+  }),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
@@ -407,6 +416,7 @@ export const PRICED_ROW_TYPES = Object.freeze([
   'model.message',
   'context.edit',
   'run.description',
+  'followup.suggested',
   'usage',
 ] as const);
 const PRICED_KINDS: readonly string[] = PRICED_ROW_TYPES;
@@ -432,6 +442,7 @@ export function pricedUsage(event: SessionRow): TokenUsageStats | null {
       break;
     case 'usage':
     case 'run.description':
+    case 'followup.suggested':
       priced = event.usage;
       break;
     default:

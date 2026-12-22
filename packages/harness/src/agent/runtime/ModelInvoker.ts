@@ -1,8 +1,8 @@
 /**
  * The one service that touches the llm `Model` for a run: `invoke`, a turn
- * on the run's rows, and `call`, a compaction summary on the same binding
- * and pricing that writes no row (its usage rides the edit its caller
- * lands).
+ * on the run's rows, and `call`, a side request on the same binding and
+ * pricing (a compaction summary, a follow-up suggestion) that writes no row:
+ * its usage rides the row its caller commits.
  */
 
 import {
@@ -51,6 +51,7 @@ import {
   type ModelFailure,
   type SentRequest,
   type StreamKind,
+  type TokenUsageStats,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import {
@@ -108,6 +109,8 @@ interface PreparedMessages {
 interface InvocationResponse {
   readonly kind: 'response';
   readonly state: RunState;
+  /** The response's priced usage; null when the provider reported none. */
+  readonly usage: TokenUsageStats | null;
 }
 
 /** Only a failed send can recover by compacting. A retired operation
@@ -153,11 +156,11 @@ export class ModelInvoker extends Context.Service<
       cell: RunCell,
       request: InvokeRequest | AcceptedOperation,
     ) => Effect.Effect<InvocationOutcome, InvokeError, AttemptServices>;
-    /** A compaction summary: one call off the rows, on the run's binding.
-     *  Its messages are the history's, media by address; the call resolves
-     *  them. */
+    /** One call off the rows, on the run's binding: a compaction summary or
+     *  the messages a person may send next. Its messages are the history's,
+     *  media by address; the call resolves them. */
     readonly call: (
-      request: Omit<TurnRequest, 'messages' | 'cacheKey' | 'continuation'> & {
+      request: Omit<TurnRequest, 'messages' | 'cacheKey'> & {
         readonly messages: readonly HistoryMessage[];
       },
     ) => Effect.Effect<ModelCallResult, CallFailure | DatabaseReadFailed>;
@@ -335,7 +338,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           });
         }
         yield* report(turn.usage);
-        return { kind: 'response', state: next };
+        return { kind: 'response', state: next, usage };
       });
 
       /**
@@ -571,7 +574,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         }
       });
 
-      /** A compaction summary on the run's binding; its caller lands it. */
+      /** A call on the run's binding whose caller records what it answered. */
       const call: ModelInvoker['Service']['call'] = (request) =>
         Effect.flatMap(
           providerMessages(

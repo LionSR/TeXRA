@@ -1,5 +1,5 @@
 import { computed, signal } from '@lit-labs/signals';
-import { Deferred, Effect, HashMap } from 'effect';
+import { Array as Arr, Deferred, Effect, HashMap } from 'effect';
 
 import {
   isChildRun,
@@ -11,6 +11,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
+import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 
 import {
   chatField,
@@ -129,11 +130,19 @@ export const waitingMessages = (
   });
 };
 
+/** The run on screen, which what is typed goes to. */
+const runOnScreen = (): RunView | undefined =>
+  visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get());
+
 /** The newest message waiting for the run on screen: what ↑ takes back. */
 export const newestWaiting = computed(() =>
-  waitingMessages(
-    visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get()),
-  ).at(-1),
+  waitingMessages(runOnScreen()).at(-1),
+);
+
+/** The messages the run on screen expects next: what ↓ steps through. */
+export const suggestedFollowUps = computed(
+  () => (runOnScreen()?.suggestedFollowUps ?? []).map(safeTerminalText),
+  { equals: Arr.makeEquivalence(Object.is) },
 );
 
 /** The name a run goes by in the chat: `main` for the chat's own task, an

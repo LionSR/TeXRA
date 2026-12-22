@@ -241,6 +241,7 @@ export {
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
   settingsCatalog,
+  SUGGEST_FOLLOW_UPS_SETTING,
   WEBSOCKET_OPENAI_SETTING,
   type HarnessRowKey,
   type SettingChoiceCopy,
