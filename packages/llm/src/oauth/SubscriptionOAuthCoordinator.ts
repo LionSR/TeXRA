@@ -33,7 +33,9 @@ import { toErrorMessage } from '../errors.js';
 import {
   exchangeAuthorizationCode,
   refreshOAuthTokens,
+  revokeRefreshToken,
 } from './formTokenClient.js';
+import { tokenExpiry } from './jwtDecode.js';
 import { loginWithLoopback } from './loopbackLogin.js';
 import { authorizeRequest } from './pkce.js';
 import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
@@ -330,7 +332,7 @@ export class SubscriptionOAuthCoordinator<
           const session = this.policy.buildSession(
             tokens,
             refreshToken,
-            now,
+            tokenExpiry(tokens, now),
             previous,
           );
           return clientId === undefined ? session : { ...session, clientId };
@@ -361,6 +363,28 @@ export class SubscriptionOAuthCoordinator<
     },
   );
 
+  /** Revoke `session` at the provider before sign-out deletes its tokens. */
+  private endSession(session: S) {
+    const { displayName, endElsewhere, tokenEndpoint } = this.policy;
+    return revokeRefreshToken(
+      tokenEndpoint,
+      session.refreshToken,
+      session.clientId ?? tokenEndpoint.clientId,
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new SubscriptionOAuthError({
+            message: [
+              `Signed out of ${displayName} on this machine, but the provider did not confirm that the session was revoked (${cause.message}).`,
+              ...(endElsewhere === undefined ? [] : [endElsewhere]),
+            ].join(' '),
+            kind: 'transient',
+            cause,
+          }),
+      ),
+    );
+  }
+
   /** End `account`'s session at the provider, then keep it as signed out
    *  either way; a failed end is reported after, and an unreadable record
    *  (which cannot be ended) is deleted with a warning. Under the lock, after
@@ -386,7 +410,7 @@ export class SubscriptionOAuthCoordinator<
           const session =
             record === null || isSignedOut(record) ? null : record;
           const ended = yield* Effect.exit(
-            session ? this.policy.endSession(session) : Effect.void,
+            session ? this.endSession(session) : Effect.void,
           );
           yield* Effect.uninterruptible(
             Effect.andThen(

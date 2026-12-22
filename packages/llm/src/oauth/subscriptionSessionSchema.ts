@@ -11,6 +11,18 @@
  */
 import { Schema } from 'effect';
 
+import { absentWhenInvalid } from './jwtDecode.js';
+
+/** A positive count of seconds as a number or its text; anything else reads
+ *  as absent, and the reader's own default applies. */
+export const OptionalSeconds = absentWhenInvalid(
+  Schema.NullOr(
+    Schema.Union([Schema.Finite, Schema.FiniteFromString]).check(
+      Schema.isGreaterThan(0),
+    ),
+  ),
+);
+
 /** The fields every provider's stored session carries. */
 export const SubscriptionSessionBaseSchema = Schema.Struct({
   accessToken: Schema.NonEmptyString,
@@ -33,7 +45,8 @@ export const SubscriptionTokenResponseSchema = Schema.Struct({
   access_token: Schema.NonEmptyString,
   refresh_token: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
   id_token: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  expires_in: Schema.Number,
+  /** Seconds the access token lives; read through `tokenExpiry`. */
+  expires_in: OptionalSeconds,
   /** The scopes granted, space-separated, when the endpoint reports them. */
   scope: Schema.optional(Schema.NullOr(Schema.String)),
 });
