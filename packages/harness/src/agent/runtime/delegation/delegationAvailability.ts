@@ -5,11 +5,12 @@
  */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, Result, ScopedRef } from 'effect';
 
 // Local imports
 import { modelRefOf } from '@texra-ai/llm';
 import type { StepTools } from '@agent/runtime/loop/step';
+import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { modelOptionsFor, type ModelVerdict } from '@model/computeModelOptions';
@@ -23,6 +24,7 @@ import {
 } from '@shared/schemas';
 
 import type { SettingsStores } from '@shared/config/settings';
+import { errorResult } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { collapseWhitespace } from '@utils/text/stringUtils';
 
@@ -140,4 +142,31 @@ export const selectAvailableDelegationModel = Effect.fn(
     );
   }
   return decision;
+});
+
+/**
+ * The model a child of `call` runs on: the one its call names, else the
+ * calling run's, else the first available, checked against the models that
+ * can run now. A model the call names that cannot is the call's error,
+ * which a script may catch.
+ */
+export const childModel = Effect.fn('childModel')(function* (
+  call: RunToolCall,
+  requested: string | null | undefined,
+) {
+  const { run } = call;
+  const selected = yield* Effect.result(
+    selectAvailableDelegationModel({
+      requestedModel: requested,
+      parentModel: (yield* ScopedRef.get(run.model)).modelId,
+      settings: call.env.roots,
+    }),
+  );
+  if (Result.isFailure(selected))
+    return errorResult(toErrorMessage(selected.failure), {
+      name: 'ModelUnavailable',
+    });
+  if (selected.success._tag === 'Fallback')
+    run.logger.warn(selected.success.notice);
+  return selected.success.model;
 });
