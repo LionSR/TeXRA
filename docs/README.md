@@ -23,8 +23,12 @@ are in `.agents/docs/`.
 
 - The line is **"Open a new research direction."** In the apps it is
   `TEXRA_TAGLINE` (`packages/texra/src/ui/copy/onboarding.ts`).
-- Lead with what a researcher ends up with and how they can check it. Using
-  many models, or agents that start agents, is common now: mention it where it
-  serves a task, never as the headline.
-- Prefer a published result to an adjective, and link it. Say what is not
-  checked as plainly as what is.
+- The reason to use it is **the subscriptions you already pay for, on one problem**. Say
+  "your ChatGPT plan" and "your Grok plan", not "many models": people have
+  subscriptions.
+- Be exact about who signs in where. ChatGPT and Grok sign in to TeXRA. Kimi Code
+  and GLM plans use a key. Codex, Claude Code and Antigravity run as their own
+  programs with their own sign-in: never write that TeXRA signs in to Claude.
+- These are common now, so never lead with them: AI proofs that may be wrong,
+  checking in Lean, line counts, many agents, agents that start agents. Mention
+  one where it serves a task.

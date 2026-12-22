@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "Open a new research direction. Agents for theory that derive, compute, prove in Lean 4 and write LaTeX, in your own files.",
+  "description": "Open a new research direction. Put ChatGPT, Grok, Claude Code and your other AI subscriptions on one hard problem, with Lean 4 and LaTeX.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {

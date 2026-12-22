@@ -1,6 +1,6 @@
 # TeXRA in the terminal
 
-**Open a new research direction.** TeXRA derives, computes and proves in Lean, in your own files, and leaves you something you can check.
+**Open a new research direction.** TeXRA puts the AI subscriptions you already have on one hard problem, in your own files.
 
 ```sh
 npm install -g @texra-ai/cli@preview
@@ -20,14 +20,16 @@ It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
 
 ## Connect a model
 
-Enter `/key` in the chat to save an API key, or sign in with a subscription:
+Sign in to each subscription you have. One task can use all of them:
 
 ```sh
 texra auth chatgpt login
 texra auth grok login
 ```
 
-You can also set a variable such as `ANTHROPIC_API_KEY`, or put it in your project's `.env`. There is no TeXRA account. Requests go straight from your computer to the model provider.
+Codex, Claude Code and Antigravity can [join with their own sign-in](https://texra.ai/guide/agents#coding-agents).
+
+For an API key, enter `/key` in the chat. You can also set a variable such as `ANTHROPIC_API_KEY`, or put it in your project's `.env`. There is no TeXRA account. Requests go straight from your computer to the model provider.
 
 ## Use it in scripts
 

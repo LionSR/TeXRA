@@ -83,7 +83,7 @@ export default {
   title: 'TeXRA',
   base,
   description:
-    'Open a new research direction. TeXRA derives, computes and proves in Lean, and leaves you something you can check.',
+    'Open a new research direction. TeXRA puts the AI subscriptions you already have on one hard problem.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',

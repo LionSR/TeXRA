@@ -11,8 +11,8 @@ import AppShot from './AppShot.vue';
     <div class="lh-text">
       <h1 class="lh-headline">Open a new research direction.</h1>
       <p class="lh-tagline">
-        TeXRA is made for theory. It derives, computes and proves in Lean, and
-        leaves you something you can check.
+        TeXRA puts the AI subscriptions you already have on one hard problem,
+        and they read each other's work.
       </p>
 
       <div class="lh-actions">

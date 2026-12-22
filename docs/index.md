@@ -15,13 +15,13 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
 <div class="cards">
 
-<FeatureCard title="It tries to prove itself wrong." text="Three attempts that cannot see each other, then a different model looks for the gap." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
-<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
-</FeatureCard>
-
-<FeatureCard flip title="Bring what you already pay for." text="A ChatGPT or Grok plan, your API keys, and your own Codex, Claude Code or Antigravity." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<FeatureCard title="Your subscriptions, in one place." text="Your ChatGPT and Grok plans, your API keys, and your own Codex, Claude Code and Antigravity." link="/guide/models" more="Connect a plan" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
 <template #aside><MakerLogos /></template>
 <AppShot name="agents" :beats="4" :height="600" alt="The app's welcome page with models from five providers connected and Codex, Claude Code and Antigravity turned on." />
+</FeatureCard>
+
+<FeatureCard flip title="On the same problem." text="Each one takes its own route. Then one looks for the gap in another's work." link="/guide/agents" more="Put them to work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
 </FeatureCard>
 
 <FeatureCard title="Less slop. More theory." text="Agents refactor and tidy up: merge, shorten, delete. Lean checks that every result still holds." link="https://arxiv.org/abs/2607.07857" more="How agents did this for TNLean" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">

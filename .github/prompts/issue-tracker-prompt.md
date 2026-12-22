@@ -52,122 +52,44 @@ and abstractions for cases that almost never happen. Err toward silence.
 
 ### What qualifies
 
-File a follow-up only from one of these three sources. Anything else is not a
-follow-up, however well-argued it looks.
+One of these three, and nothing else:
 
-1. **A human explicitly deferred it.** The PR author or a human reviewer, in
-   the PR body, a comment, or a review thread, said the work is wanted but
-   belongs in a separate PR: "out of scope", "follow-up", "separate PR",
-   "later", "Phase 2", or an equivalent. Humans are accounts without `[bot]`
-   in the username that are not Dependabot, Renovate, Copilot, Cursor, Codex,
-   `texra-ai`, or `claude`. A human paraphrasing or acknowledging a bot's
-   finding counts only if the human also said it should be done.
-2. **A human reviewer asked for a change that did not land.** The review
-   thread is unresolved, or was resolved without the requested change, and
-   the request is a concrete code change, not a question or a "worth a look".
-3. **A user-visible defect on the ordinary path.** A reviewer finding (human
-   or bot) or a new `TODO`/`FIXME`/`HACK`/`XXX`/`WORKAROUND` marker describes
-   a bug that a user of a shipped host hits in ordinary use, and you can
-   write down the triggering scenario in one sentence without the words
-   "legacy", "pre-existing data", "if a future change", "in theory", "race",
-   "another window", or "malformed". If the scenario needs any of those,
-   it is not ordinary use; skip it.
+1. **A human deferred it.** The author or a human reviewer said the work is
+   wanted in a separate PR. A human is an account without `[bot]` that is not
+   Dependabot, Renovate, Copilot, Cursor, Codex, `texra-ai` or `claude`.
+   Acknowledging a bot's finding does not count.
+2. **A human reviewer asked for a concrete code change that did not land.**
+3. **A user of a shipped host hits the defect in ordinary use.** You can write
+   the scenario in one sentence without "legacy", "pre-existing data", "if a
+   future change", "in theory", "race", "another window" or "malformed".
 
-A bot review finding that the author saw and merged past is presumed
-dismissed. The merge is the decision. Do not re-file it under source 3 unless
-the one-sentence scenario test above passes cleanly.
+A bot finding the author saw and merged past is dismissed: the merge is the
+decision. Do not re-file it unless source 3 plainly applies.
 
-### The complexity rule
+### Then drop it if
 
-Before filing anything that passes the sources above, estimate the fix. Skip
-the finding when the fix would add code to handle a case that rarely or
-never occurs: a new branch, guard, fallback, flag, schema field, wrapper,
-helper, compatibility reader, or abstraction whose only justification is the
-rare case. A low-probability problem whose cure makes the mainline code more
-complex is not worth an issue; the maintainer would rather carry the
-theoretical gap than the permanent code. This rule applies even when the
-finding is technically correct.
+- **The fix adds code for a case that rarely or never happens**: a branch,
+  guard, fallback, flag or compatibility reader. This holds even when the
+  finding is technically correct.
+- **The area is leaving.** A design note, a tracking issue or a "delete after"
+  comment schedules its removal. If the defect is real, comment on that
+  tracking issue instead.
+- **The fix is a local patch where the right answer is structural.** Never turn
+  a bot's patch into a structural proposal of your own.
+- **It is one of these:** work already done; tolerance for old, malformed or
+  hand-edited data; an unobserved race; a TODO this PR did not add; style or
+  editor configuration; a refactor suggestion; wording of docs or comments,
+  unless it would mislead someone implementing against it; a test suggestion,
+  unless a reproduced, user-visible defect shipped without its regression test
+  and a human weighed adding it and chose not to for a stated reason; a
+  dependency bump; a request to survey or look at something.
 
-### Doomed areas and local minima
+Ask whether the maintainer would say "yes, file that" to one sentence about it.
+If you cannot predict yes, skip it.
 
-A fix can be common, correct, and still wrong to file, because it patches a
-design the repository is already leaving. Two checks before filing:
-
-1. **Is the area doomed?** Look for signals that the code the finding touches
-   is slated for removal, replacement, or retirement: an `.agents/docs/` or
-   `docs/architecture/` document that names the area as being deleted or
-   superseded; an open `tracking` issue scheduling its removal; comments
-   such as "delete after", "compatibility window", "retire", "legacy", or a
-   dated tolerance; or a PR body that calls the area a
-   transitional shape. When the area is doomed, do not file a fix for it.
-   The fix dies with the area, and until then it only makes the removal
-   harder. If the finding is a real user-visible defect, mention it as a
-   comment on the tracking issue that schedules the removal instead.
-2. **Is the proposed fix a local minimum?** Ask what the right long-term
-   shape is. If the durable answer is structural (delete the seam, keep one
-   authority, drop the compatibility path, collapse two copies into one) and
-   the finding proposes a local patch instead (another guard, a second code
-   path, a special case, a wait-for-release, a parallel wiring for one more
-   host), do not file the local patch. Filing it entrenches the design and
-   invites the next patch. When the structural change is already tracked,
-   do nothing; when it is not, skip unless a human asked for it, and never
-   turn a bot's local patch into a structural proposal on your own.
-
-The pattern to avoid is the sequence "tolerate the old shape, then guard the
-guard, then wire the guard into a third host". Each step is locally
-reasonable and the sum is a codebase that cannot delete anything.
-
-Concretely, never file:
-
-- Work already completed in this pull request, or in any PR merged since.
-- Handling for legacy or pre-migration persisted data shapes, records written
-  by older versions, or markers that older writers did not emit.
-- Cross-version, cross-window, or cross-host tolerance for states current
-  builds do not produce.
-- Races that require an interleaving nobody has observed.
-- Tolerance for malformed, unreadable, or hand-edited storage.
-- Pre-existing TODOs not introduced by this pull request.
-- Nitpick-level comments and style preferences.
-- Speculative future work not discussed in the pull request.
-- Refactor suggestions: "unify X and Y", "relocate Z to its only consumer",
-  "collapse the projection layer", "investigate whether W is still needed".
-  These are proposals, not defects; if a human wants one, they will file it.
-- Editor, linter, or IDE configuration nits (a deprecated settings key, a
-  `$schema` URL that could be pinned, an inert option).
-- Wording, precision, or clarity fixes to docs, changelogs, code comments, or
-  JSDoc, including bot-flagged "this claim is imprecise" findings and stale
-  references to renamed symbols. File one only if the doc is normative and
-  the imprecision would visibly mislead an implementer building against it;
-  state which implementation decision would go wrong.
-- Test-coverage suggestions ("add tests for X", "increase coverage", missing
-  test remarks from reviewers or bots). This repository deliberately keeps its
-  test surface small because internal interfaces break often. See `AGENTS.md`
-  "Testing discipline". A missing test is the _default_, expected state of a
-  merged PR, not a gap. File a test follow-up only when **both**: (a) the gap
-  is a reproduced, user-visible defect that shipped without a regression
-  test, and (b) the PR body or a human reviewer explicitly weighed adding that
-  test and chose not to for a stated reason.
-- "Once X is published/released/merged, bump Y" reminders. Dependency bumps
-  and version swaps happen on their own schedule and are usually done within
-  a day; an issue for them is noise.
-- A finding whose only proposed action is itself "file more issues",
-  "survey X", or "record a ruling", or that only asks someone to manually
-  look at or visually confirm something with no concrete code change
-  attached.
-- Roadmap or tracking implications. Update existing tracking checklists in
-  B1; do not create new work from them.
-
-### Final test and cap
-
-Apply a one-line test before filing anything: if you described this finding
-to the maintainer in a single sentence, would they say "yes, file that" or
-"meh, don't bother"? If you cannot confidently predict "yes", skip it. A repo
-where every unaddressed nitpick becomes a permanent open issue is worse than
-one that occasionally lets a nitpick go unfiled.
-
-File at most **one** issue per merged pull request unless two findings come
-from different sources above and touch unrelated code. When several related
-findings pass the bar, fold them into one coherent issue.
+File at most **one** issue per merged pull request, unless two findings come from
+different sources above and touch unrelated code. Merge related findings into
+one issue.
 
 For each genuine follow-up, create an issue with:
 

@@ -9,7 +9,7 @@
 # TeXRA
 
 **Open a new research direction.**<br />
-An open-source workspace for theory: derive, compute and prove in Lean, on the desktop, in VS Code and in the terminal.
+Put the AI subscriptions you already have on one hard problem. Open source, on the desktop, in VS Code and in the terminal.
 
 [![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -28,27 +28,24 @@ An open-source workspace for theory: derive, compute and prove in Lean, on the d
 
 </div>
 
-Any chatbot will give you a proof. The hard part is knowing whether it is right.
-TeXRA works on your problem in your own files, and leaves you something you can
-check: a proof Lean accepts, a script you can run again, a derivation redone by
-an agent that never saw the first one.
+You may pay for ChatGPT, Grok and Claude, and use each in its own window. None of
+them knows what the others found.
 
-It has already been used for a
-[227,000-line Lean library](https://arxiv.org/abs/2607.07857) of tensor-network
-theory and for [14,116 quantum codes](https://arxiv.org/abs/2510.20728)
-certified in Lean.
+TeXRA puts them on one problem, in one folder. GPT works on the proof with your
+ChatGPT plan, Grok looks for a counterexample with your Grok plan, and Claude
+Code runs the numerics with its own sign-in. They read each other's results, and
+you get one answer.
 
-- **It tries to prove itself wrong.** Prove, refute and compute at the same
-  time, then have a different model look for the gap.
-- **It works with the tools of the field.** A live Lean 4 server, Python,
-  Wolfram, Zotero and LaTeX, on files you keep.
-- **It stays on a problem.** Every task is saved. Leave it running, come back
-  after a crash, or fork it to try another route.
-- **It learns your project.** Notation, conventions and what is already settled
-  stay in notes and programs that later tasks use.
-- **It has no lock-in.** There is no TeXRA account. Use API keys, a subscription
-  you already pay for, or your own Codex, Claude Code or Antigravity. Requests
-  go straight from your machine to the provider.
+- **Use what you already pay for.** Sign in to ChatGPT or Grok, add a Kimi Code or
+  GLM plan, or use API keys. Codex, Claude Code and Antigravity join with their
+  own sign-in. There is no TeXRA account, and requests go straight from your
+  machine to the provider.
+- **Give it the whole direction.** Every task is saved. Leave it running, come
+  back after a crash, or fork it to try another route.
+- **Keep your tools.** Lean 4, Python, Wolfram, Zotero and LaTeX, on files that
+  stay yours.
+- **Explain your project once.** Notation, conventions and settled results stay in
+  notes and programs that later tasks use.
 
 ## Install
 
@@ -58,7 +55,8 @@ certified in Lean.
 | **VS Code** (1.125+) | `code --install-extension texra-ai.texra --pre-release`, or [Open VSX](https://open-vsx.org/extension/texra-ai/texra) for Cursor and Windsurf |
 | **Terminal**         | `npm install -g @texra-ai/cli@preview` (Node.js 22.22.2+ or 24.15+)                                                                           |
 
-Add a key in **Settings → Models**, or let the terminal guide you:
+Sign in to your plans or add a key in **Settings → Models**, or let the terminal
+guide you:
 
 ```sh
 texra setup    # connect a model and run a first task
@@ -71,8 +69,8 @@ The three apps share credentials, settings and task history.
 
 ## What to ask for
 
-> Work toward a proof of the conjecture in `notes.tex`. Try three independent
-> routes, and have a different model look for gaps in each.
+> Work toward a proof of the conjecture in `notes.tex`. Have GPT and Grok each try
+> a different route, then swap and look for gaps in the other's.
 
 > Rederive every numbered equation in the appendices, one helper per appendix.
 
