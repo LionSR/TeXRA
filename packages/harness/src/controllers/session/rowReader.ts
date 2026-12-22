@@ -34,7 +34,11 @@ import {
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
 import { BARE_START } from '@shared/session/runRowReads';
-import type { RunReads, ScriptCallCard } from '@shared/session/database';
+import {
+  HistoryUnreadable,
+  type RunReads,
+  type ScriptCallCard,
+} from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
@@ -215,6 +219,11 @@ export interface RowReader {
   /** {@link read} for the listing. A skipped `run.start` reads bare, so
    *  its run still lists. */
   readonly readListed: RowReader['read'];
+  /** {@link read} for the rows a run continues from: one this build cannot
+   *  read fails it, because the run would go on without what it said. */
+  readonly readHistory: (
+    rows: readonly SqlRow[],
+  ) => Effect.Effect<readonly SessionRow[], SqlError | HistoryUnreadable>;
   /** Rebuild shared indexes from the stored events, including bare starts,
    *  before applying the current process's plugin readers. */
   readonly readForProjection: RowReader['read'];
@@ -341,12 +350,13 @@ export function rowReader(
     }
     return events;
   });
-  const decode = Effect.fnUntraced(function* (
+  const decodeAll = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
     target: 'record' | 'listing' | 'projection',
   ) {
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
+    const skipped: string[] = [];
     for (const raw of rows) {
       const row = readSqlRow(raw);
       const decoded: ReturnType<typeof decodeStoredRow> = deferred.has(
@@ -376,12 +386,18 @@ export function rowReader(
         damaged.set(row.commit, digests);
       }
       yield* warnSkipped(type, reason);
+      skipped.push(`${type} (${reason})`);
       const inPlace =
         strictestPolicy(row) ?? (target === 'record' ? null : bareStart(row));
       if (inPlace !== null) events.push(inPlace);
     }
-    return target === 'projection' ? events : yield* withStages(events);
+    return {
+      events: target === 'projection' ? events : yield* withStages(events),
+      skipped,
+    };
   });
+  const decode = (...read: Parameters<typeof decodeAll>) =>
+    Effect.map(decodeAll(...read), ({ events }) => events);
   const body = <T>(
     row: Extract<SessionRow, { type: 'run.end' | 'run.config' }>,
     read: (data: unknown, blobs: Blobs) => T,
@@ -528,6 +544,14 @@ export function rowReader(
     read: (rows) => decode(rows, 'record'),
     readListed: (rows) => decode(rows, 'listing'),
     readForProjection: (rows) => decode(rows, 'projection'),
+    readHistory: (rows) =>
+      Effect.flatMap(decodeAll(rows, 'record'), ({ events, skipped }) =>
+        skipped.length === 0
+          ? Effect.succeed(events)
+          : new HistoryUnreadable({
+              message: `${path}: this build cannot read ${[...new Set(skipped)].join(', ')}`,
+            }),
+      ),
   };
 }
 

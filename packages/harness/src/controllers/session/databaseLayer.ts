@@ -616,9 +616,11 @@ export const databaseLayer = (
           through = Number.MAX_SAFE_INTEGER,
         ) =>
           // cast: typedRows selects e.type from kinds, and the decoder
-          // takes the type from that column even for a malformed payload.
+          // takes the type from that column.
           query(
-            decodedRows(typedRows, [id, through, JSON.stringify(kinds)]),
+            exec(typedRows, [id, through, JSON.stringify(kinds)]).pipe(
+              Effect.flatMap(reader.readHistory),
+            ),
           ) as Effect.Effect<readonly RowOf<K>[], DatabaseReadFailed>,
         ...reader.reads,
         workspaceFiles: (id) =>

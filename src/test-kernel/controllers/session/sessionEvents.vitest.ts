@@ -64,7 +64,11 @@ import {
   databaseLayer,
   STORE_HELD_MESSAGE,
 } from '@controllers/session/databaseLayer';
-import { runStateAppend, SessionViewAccess } from '@shared/session/runHistory';
+import {
+  runStateAppend,
+  SessionViewAccess,
+  unusableRows,
+} from '@shared/session/runHistory';
 import { SessionRowSchema } from '@shared/schemas';
 import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
@@ -646,16 +650,12 @@ describe('the session event table and its one publisher', () => {
             db.reads.facts(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
         ).not.toBeNull();
-        // So does the run's history: every row but the one skipped.
+        // The run's history does not: a resume would go on without the row.
         yield* corrupt(3, '{}');
-        const commits = yield* Effect.flatMap(Database, (db) =>
+        const failure = yield* Effect.flatMap(Database, (db) =>
           db.reads.rows(runStartRow.aggregateId, ROW_TYPES),
-        ).pipe(
-          Effect.map((rows) => rows.map((row) => row.commit)),
-          Effect.provide(substrate(storage)),
-        );
-        expect(commits).toContain(1);
-        expect(commits).not.toContain(3);
+        ).pipe(Effect.flip, Effect.provide(substrate(storage)));
+        expect(unusableRows(failure)).toBe(true);
         // A fresh session lists both runs, neither marked: the run with the
         // skipped rows offers what any idle run offers, not only deletion.
         yield* Effect.gen(function* () {
@@ -925,9 +925,11 @@ describe('the session event table and its one publisher', () => {
         );
         yield* Effect.gen(function* () {
           const fresh = yield* Database;
-          // A row whose blob no longer reads is skipped; the rest read.
-          const rows = yield* fresh.reads.rows(OLDER, ROW_TYPES);
-          expect(rows.some((row) => row.type === 'tool.start')).toBe(false);
+          // The history that holds a row whose blob no longer reads fails.
+          const failure = yield* Effect.flip(
+            fresh.reads.rows(OLDER, ROW_TYPES),
+          );
+          expect(unusableRows(failure)).toBe(true);
           yield* remove(OLDER);
           expect(yield* count('blob')).toBe(0);
         }).pipe(Effect.provide(opened));

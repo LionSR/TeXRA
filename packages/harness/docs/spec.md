@@ -310,8 +310,10 @@ bare one of `unknown` identity, so its run still lists
 (`controllers/session/rowReader.ts#bareStart`). A skipped `approval.policy`
 reads as one that grants nothing and limits the run to `ask`
 (`controllers/session/rowReader.ts#strictestPolicy`): the grants it replaced
-MUST NOT stand again. Without a row its state is rebuilt from, a run still lists, but
-its conversation may no longer load. From the first release on, a change to
+MUST NOT stand again. A run with an unreadable row its state is rebuilt from still
+lists and shows the others, but MUST NOT resume or fork
+(`shared/session/runHistory.ts#unusableRows`): it would go on without what the
+row said. From the first release on, a change to
 such a kind MUST only add optional fields
 (`shared/schemas/rowVersions.ts#ROW_KINDS`).
 

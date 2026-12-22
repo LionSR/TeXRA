@@ -13,8 +13,8 @@
  *
  * - `run.start` and the kinds of `RUN_STATE_ROW_TYPES` (`run.position`,
  *   `model.message`, `tool.result`, `context.edit` and the others a run is
- *   rebuilt from): the run still lists, but its conversation no longer
- *   loads, or loads without what the row said. Raising the version of one
+ *   rebuilt from): the run still lists and shows its other rows, but it no
+ *   longer resumes or forks. Raising the version of one
  *   does that to every earlier conversation that holds such a row, so from
  *   the first release on a change to these kinds, or to a schema inside
  *   them, only adds optional fields.

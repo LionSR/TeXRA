@@ -3,7 +3,8 @@
  * the controller layer. Each storage error has one outcome:
  * - `DatabaseOpenFailed`: the session does not open.
  * - `DatabaseReadFailed`: the call that read fails. A row this build cannot
- *   read is no failure: the reader skips it, and its run reads from the rest.
+ *   read fails only the read a run continues from (`HistoryUnreadable`, its
+ *   cause); every other reader skips it.
  * - `DatabaseWriteFailed`: nothing written; a run ends (`findStorageWriteError`).
  * - `DatabaseAggregateClosed`, never wrapped: a batch named a closed
  *   aggregate; nothing written.
@@ -118,6 +119,13 @@ export class DatabaseReadFailed extends Schema.TaggedError<DatabaseReadFailed>()
 ) {
   override readonly message = toErrorMessage(this.cause);
 }
+
+/** A run's history holds a row this build cannot read, so the run cannot
+ *  go on from it: the cause of the `DatabaseReadFailed` that `rows` gives. */
+export class HistoryUnreadable extends Schema.TaggedError<HistoryUnreadable>()(
+  'HistoryUnreadable',
+  { message: Schema.String },
+) {}
 
 type Read<A> = Effect.Effect<A, DatabaseReadFailed>;
 
@@ -234,8 +242,9 @@ export interface RunReads {
     through: CommitOrdinal,
   ) => Stream.Stream<SessionRow, DatabaseReadFailed>;
   /** The selected kinds of a run's rows, in sequence order, up to and
-   *  including `through`. Launches and ends omit the bodies available via
-   *  `config` and `result`. */
+   *  including `through`: what the run continues from, so one that this build
+   *  cannot read fails the read ({@link HistoryUnreadable}). Launches and
+   *  ends omit the bodies available via `config` and `result`. */
   readonly rows: <K extends SessionRow['type']>(
     id: RunId,
     kinds: readonly K[],
