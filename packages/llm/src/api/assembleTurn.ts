@@ -2,12 +2,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 // Third-party imports
-import { Effect, Result, Schema, Stream } from 'effect';
+import { Effect, Stream } from 'effect';
 
 // Local imports - canonical model contract
 import { TurnResultSchema, type TurnEvent, type TurnResult } from '../turn.js';
-import { ModelError } from '../errors.js';
-import { parseInboundToolArguments } from './transport.js';
+import { fillModelError, ModelError } from '../errors.js';
+import { decodeWireOrFail, parseInboundToolArguments } from './transport.js';
 import {
   appendToSlot,
   keyOf,
@@ -249,20 +249,17 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
     calls !== (reason === 'tool-calls')
   )
     return yield* fail(turn, 'returned inconsistent tool calls and finish');
-  const result = Schema.decodeUnknownResult(TurnResultSchema)({
-    providerResponseId: turn.id,
-    requestedOrigin: turn.options.origin,
-    content,
-    finishReason: reason,
-    usage: turn.usage,
-  });
-  if (!Result.isSuccess(result))
-    return yield* new ModelError({
-      kind: 'provider-rejection',
-      message: `${turn.options.provider} returned inconsistent completed content.`,
-      cause: Result.isFailure(result) ? result.failure : undefined,
-    });
-  return result.success;
+  return yield* decodeWireOrFail(
+    TurnResultSchema,
+    `${turn.options.provider} returned inconsistent completed content.`,
+    {
+      providerResponseId: turn.id,
+      requestedOrigin: turn.options.origin,
+      content,
+      finishReason: reason,
+      usage: turn.usage,
+    },
+  );
 });
 
 /** One assembly per subscription, ending in the validated completed turn. */
@@ -298,7 +295,12 @@ export const assembleTurn = (
     return Stream.concat(
       progress,
       Stream.fromEffect(
-        Effect.flatMap(complete(turn), options.finalize ?? Effect.succeed).pipe(
+        complete(turn).pipe(
+          // The provider billed the response even when it cannot be used.
+          Effect.mapError((error) =>
+            fillModelError(error, { usage: turn.usage ?? undefined }),
+          ),
+          Effect.flatMap(options.finalize ?? Effect.succeed),
           Effect.map((result): TurnEvent => ({ kind: 'completed', result })),
         ),
       ),
