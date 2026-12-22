@@ -32,7 +32,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   formatCompactDuration,
   getBasename,
@@ -549,10 +548,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
                 cost: 0, // The SDK reports no cost.
                 cacheWriteTokens: usage.cache_write_input_tokens,
                 reasoningTokens: usage.reasoning_output_tokens,
-                ...cacheReadSplit(
-                  usage.input_tokens,
-                  usage.cached_input_tokens ?? null,
-                ),
+                cachedInputTokens: usage.cached_input_tokens,
               },
               thread: namedThread(thread.id),
             });

@@ -49,7 +49,6 @@ import {
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   previewLabel,
   type ToolCallStatus,
@@ -505,15 +504,13 @@ function runTurn(
 
     // The CLI counts cache reads beside the input; the usage record counts
     // them inside it.
-    const cached = usage?.cachedReadTokens ?? null;
-    const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
     return turn.finish({
       usage: usage
         ? {
-            inputTokens: input,
+            inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0),
             outputTokens: usage.outputTokens,
             cost: 0,
-            ...cacheReadSplit(input, cached),
+            cachedInputTokens: usage.cachedReadTokens,
           }
         : null,
       thread: sessionId,

@@ -326,7 +326,6 @@ export {
   AgentConfigSchema,
   type AgentProposalRequest,
   type BashRequest,
-  cacheReadSplit,
   type ContextStateData,
   // One hunk of an applied edit, which a host request carries back.
   type DiffHunk,

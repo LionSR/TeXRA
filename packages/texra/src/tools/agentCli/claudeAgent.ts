@@ -55,7 +55,6 @@ import {
   type ValueFamily,
 } from '@texra-ai/worldline/plugins';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   NonNegativeIntSchema,
   previewLabel,
@@ -258,13 +257,11 @@ function claudeUsageStats(
   cacheWriteTokens: number,
   cost: number,
 ): TokenUsageStats {
-  const inputTokens =
-    uncachedInputTokens + cachedInputTokens + cacheWriteTokens;
   return {
-    inputTokens,
+    inputTokens: uncachedInputTokens + cachedInputTokens + cacheWriteTokens,
     outputTokens,
     cost,
-    ...cacheReadSplit(inputTokens, cachedInputTokens),
+    cachedInputTokens,
     ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
   };
 }
