@@ -155,6 +155,9 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
+/** Pages the person used, by the page's own key. */
+type PagesUsed = Map<string, { readonly page: ShownPage }>;
+
 /** The longest state of a page that a message carries. */
 const MAX_PAGE_STATE = 4000;
 
@@ -195,7 +198,7 @@ export function createSessionSurfaces(
     /** Those the person used since their last message to each run, by the
      *  page itself: a conversation shown again draws its pages anew. Each use
      *  is a new record, so one made while a message is sent outlives it. */
-    readonly pagesUsed: Map<RunId, Map<string, { readonly page: ShownPage }>>;
+    readonly pagesUsed: Map<RunId, PagesUsed>;
     followSelection(): void;
     close(): void;
   }
@@ -911,7 +914,7 @@ export function createSessionSurfaces(
     used(page) {
       const runId = shownRun(entry.surface$.get());
       if (runId === null) return;
-      const used = entry.pagesUsed.get(runId) ?? new Map();
+      const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
       // The page used last is named last.
       used.delete(page.key);
       entry.pagesUsed.set(runId, used.set(page.key, { page }));

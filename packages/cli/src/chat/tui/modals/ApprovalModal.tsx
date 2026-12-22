@@ -38,6 +38,7 @@ function requestCard(props: RequestCardProps<TuiRequest>): React.JSX.Element {
       return <PluginTrustRequest {...card} payload={payload.data} />;
     case 'userQuestion':
       return <UserQuestion {...card} payload={payload.data} />;
+    default:
+      return absurd(payload);
   }
-  return absurd(payload);
 }

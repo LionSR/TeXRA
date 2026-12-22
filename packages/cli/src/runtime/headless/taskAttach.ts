@@ -68,8 +68,9 @@ export const attachTask = Effect.fn('attachTask')(function* (
   let above: TranscriptRow | undefined;
   const printRows = (transcript: TranscriptView, end: number): void => {
     if (!fullTranscriptEntryLayout) return;
-    while (printed < end) {
-      const row = transcript.rows[printed++];
+    const added = transcript.rows.slice(printed, end);
+    printed += added.length;
+    for (const row of added) {
       if (!isRenderableTranscriptEntry(row)) continue;
       const layout = fullTranscriptEntryLayout(row, output.columns, above);
       above = row;

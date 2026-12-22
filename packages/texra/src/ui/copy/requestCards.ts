@@ -208,8 +208,9 @@ export function requestAsk(payload: RequestPayload): string {
       return proposalAsk(payload.data);
     case 'userQuestion': {
       const { questions } = payload.data;
-      return questions.length === 1
-        ? questions[0].question
+      const [first] = questions;
+      return first && questions.length === 1
+        ? first.question
         : REQUEST_ASK.questions(questions.length);
     }
     case 'pluginTrust':

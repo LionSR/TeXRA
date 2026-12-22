@@ -176,5 +176,5 @@ function formatAddress(addr: Address): string {
     const members = addr.group.map(formatAddress).join(', ');
     return addr.name ? `${addr.name}: ${members}` : members;
   }
-  return addr.name ? `${addr.name} <${addr.address}>` : (addr.address ?? '');
+  return addr.name ? `${addr.name} <${addr.address}>` : addr.address;
 }

@@ -262,7 +262,7 @@ export const indexConversation = Effect.fnUntraced(function* (
       continue;
     // The first commit ties these rows to their run, including when a
     // later run takes the same logical id.
-    const batch = events[0].commit;
+    const batch = Arr.getUnsafe(events, 0).commit;
     touched.push([batch, '', STANDING]);
     const cards = new Set<string>();
     for (const e of events)
@@ -281,7 +281,7 @@ export const indexConversation = Effect.fnUntraced(function* (
   const prior = Map.groupBy(priorSlots(held), (entry) => entry.batch);
   const updates: Location[] = [];
   for (const events of runs.values()) {
-    const batch = events[0].commit;
+    const batch = Arr.getUnsafe(events, 0).commit;
     const state = coldTranscriptWork();
     const { ix } = state;
     for (const priorSlot of prior.get(batch) ?? []) {
@@ -603,13 +603,14 @@ export function conversationReads(
         : excerpts(
             yield* exec(EXCERPT, [id, USER, PREVIEW_MESSAGE_LIMIT]),
           ).toReversed();
-      if (!picks.length) return null;
+      const [first] = picks;
+      if (!first) return null;
       const nodes = yield* messages(id, picks, ANSWER_COLUMNS);
       return {
-        messageCount: picks[0].size,
-        messages: picks.map(({ position }, i) => ({
+        messageCount: first.size,
+        messages: Arr.zipWith(picks, nodes, ({ position }, node) => ({
           index: position,
-          ...messageExcerpt(nodes[i], PREVIEW_TEXT_LIMIT),
+          ...messageExcerpt(node, PREVIEW_TEXT_LIMIT),
         })),
       };
     }, indexed),

@@ -259,28 +259,34 @@ export const serviceHandlers = (
           // The first command after reopening can be for a child.
           if (!view.current().historyId) yield* view.applied(view.head());
           const { listing } = view.current();
-          const targets = continues ? [id, continues] : [id];
-          const roots = targets.map((target) => rootOf(listing, target));
+          const root = rootOf(listing, id);
+          const targets = [{ target: id, root }];
+          if (continues)
+            targets.push({
+              target: continues,
+              root: rootOf(listing, continues),
+            });
           let command = Effect.suspend(
             (): Effect.Effect<A, E | Rejected, R> => {
               const current = view.current().listing;
-              for (const [index, target] of targets.entries()) {
+              for (const { target, root } of targets) {
                 // A removal can change a child's root while the command waits.
-                if (rootOf(current, target) !== roots[index])
+                if (rootOf(current, target) !== root)
                   return Effect.fail(
                     new Rejected({
                       reason: 'The selected conversation changed.',
                     }),
                   );
-                if (controlledByPeer(project, client, roots[index]))
+                if (controlledByPeer(project, client, root))
                   return Effect.fail(new Rejected({ reason: busy }));
               }
-              return perform(roots[0]);
+              return perform(root);
             },
           );
           // A continuation reads another conversation's grants. Acquire
           // both in a fixed order even when two starts name one another.
-          for (const key of [...new Set(roots)].sort()) {
+          const keys = new Set(targets.map((target) => target.root));
+          for (const key of [...keys].sort()) {
             const permit = yield* RcMap.get(project.commands, key);
             command = permit.withPermit(command);
           }

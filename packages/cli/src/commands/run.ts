@@ -197,7 +197,7 @@ const executeCliRun = Effect.fn('executeCliRun')(function* (
 
   yield* emitCliResult({
     json: result,
-    ndjson: { kind: 'agent-result', result },
+    ndjson: [{ kind: 'agent-result', result }],
     text: toolUseResultText(result),
   });
 

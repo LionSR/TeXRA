@@ -370,7 +370,7 @@ const signedInTo = (
   const named = status.accounts.filter(
     ({ email }) => email?.trim().toLowerCase() === answer.email,
   );
-  return named.length === 1 && named[0].key === account.key;
+  return named.length === 1 && named[0]?.key === account.key;
 };
 
 /**

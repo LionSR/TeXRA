@@ -230,10 +230,11 @@ function isAdjacentTransposition(left: string, right: string): boolean {
   const mismatches = [...left].flatMap((character, index) =>
     character === right[index] ? [] : [index],
   );
-  if (mismatches.length !== 2) return false;
-  const [first, second] = mismatches;
+  const [first, second, ...others] = mismatches;
   return (
+    first !== undefined &&
     second === first + 1 &&
+    others.length === 0 &&
     left[first] === right[second] &&
     left[second] === right[first]
   );

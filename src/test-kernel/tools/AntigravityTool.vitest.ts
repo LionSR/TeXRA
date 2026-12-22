@@ -167,7 +167,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             const [agent] = Object.values(antigravityCli.plugin.externalAgents);
-            assert(agent.quota);
+            assert(agent?.quota);
             const quota = agent.quota.pipe(
               Effect.provide(AntigravityQuota.layer),
               Effect.provideService(

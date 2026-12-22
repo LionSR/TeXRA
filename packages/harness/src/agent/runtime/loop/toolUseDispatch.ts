@@ -274,7 +274,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     const call = { ...response, fact, input, stage: null };
     const state = yield* cell.current;
     const status = statusOf(call, state);
-    if (status.kind === 'finished') return;
+    if (status.kind === 'finished') return undefined;
     if (
       calls
         .slice(0, follows)
@@ -288,7 +288,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
       return yield* skipCall(call, SKIPPED_OUTCOME_UNKNOWN);
     }
     if (recovered) return yield* skipCall(call, SKIPPED_NOT_STARTED);
-    yield* runCall(call, {
+    return yield* runCall(call, {
       script: null,
       scriptCalls: (source) => openScript(call, source),
     });

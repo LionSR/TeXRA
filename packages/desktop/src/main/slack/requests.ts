@@ -2,7 +2,7 @@
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 // Local imports - the same requests, grants and answers as the desktop panel
 import type { Session } from '@texra-ai/worldline';
@@ -57,18 +57,25 @@ function typedAnswer(request: PendingRequest, text: string) {
   const lines = text.split('\n');
   const { questions } = payload.data;
   if (lines.length !== questions.length) return undefined;
-  const entries = questions.map((question, index) =>
-    typedUserQuestionEntry(lines[index], question),
-  );
+  const answers = Arr.zipWith(questions, lines, (question, line) => ({
+    question,
+    entry: typedUserQuestionEntry(line, question),
+  }));
   if (
-    entries.some(
-      (entry, index) =>
-        (entry.text && !questions[index].allowFreeText) ||
+    answers.some(
+      ({ question, entry }) =>
+        (entry.text && !question.allowFreeText) ||
         !(entry.text || entry.selected.length),
     )
   )
     return undefined;
-  return runDecisionRequest(request, userQuestionDecision(questions, entries));
+  return runDecisionRequest(
+    request,
+    userQuestionDecision(
+      questions,
+      answers.map(({ entry }) => entry),
+    ),
+  );
 }
 
 /** The button contains only an opaque choice ID. Rebuild the choices from
@@ -193,10 +200,12 @@ export const answerRequest = Effect.fn('slack.answer')(function* (
   body: { readonly text: string } | { readonly action: string },
 ) {
   if ('text' in body) {
-    const questions = requests.filter((r) => r.payload.kind === 'userQuestion');
-    if (!questions.length) return false;
+    const [question, ...others] = requests.filter(
+      (r) => r.payload.kind === 'userQuestion',
+    );
+    if (!question) return false;
     const cmd =
-      questions.length === 1 ? typedAnswer(questions[0], body.text) : undefined;
+      others.length === 0 ? typedAnswer(question, body.text) : undefined;
     if (!cmd)
       return yield* new SlackFailed({
         message:

@@ -67,12 +67,9 @@ function isRestrictedIp(address: string): boolean {
   const ip = ipaddr.process(address);
   const range = ip.range();
   if (ip instanceof ipaddr.IPv6 && (range === 'rfc6052' || range === '6to4')) {
-    const { parts } = ip;
-    const [high, low] =
-      range === 'rfc6052' ? [parts[6], parts[7]] : [parts[1], parts[2]];
-    return isRestrictedIp(
-      [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.'),
-    );
+    const bytes = ip.toByteArray();
+    const embedded = range === 'rfc6052' ? bytes.slice(12) : bytes.slice(2, 6);
+    return isRestrictedIp(embedded.join('.'));
   }
   return range !== 'unicast';
 }
@@ -248,7 +245,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
       return {
         rawBody,
         mediaType,
-        unsupportedCharset: supported ? null : (charset ?? null),
+        unsupportedCharset: supported ? null : charset,
       };
     }),
     {

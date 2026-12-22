@@ -131,10 +131,9 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
 ) {
   const workspaceRoot = project?.workspaceRoot;
   // Usage logging is anonymous: a runtime service with no account behind it.
-  const extensionVersion =
-    typeof context.extension.packageJSON?.version === 'string'
-      ? context.extension.packageJSON.version
-      : undefined;
+  // VS Code types its own copy of this extension's manifest as `any`.
+  const { version }: { readonly version: string } =
+    context.extension.packageJSON;
   // A bundle installed without its `resources/` fails activation by its
   // path, not at the first skill or plugin read.
   const resourcesPath = yield* checkResourcesPath(
@@ -150,7 +149,7 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
         storageRoot: defaultNodeStorageRoot(),
         resourcesPath,
         usageLog: {
-          version: extensionVersion,
+          version,
           editorType: vscode.env.appName || undefined,
         },
         // The Output channel owns filtering, so emit every level.

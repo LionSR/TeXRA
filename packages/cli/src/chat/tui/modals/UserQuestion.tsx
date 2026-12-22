@@ -219,16 +219,16 @@ function boundedUserQuestionPromptLines({
   const lines = [...contextLines, ...questionLines];
   if (lines.length <= maxDisplayLines) return lines;
 
-  if (questionLines.length >= maxDisplayLines) {
-    const visibleQuestionLines = questionLines.slice(0, maxDisplayLines);
+  const [firstLine, ...nextLines] = questionLines.slice(0, maxDisplayLines);
+  if (firstLine && questionLines.length >= maxDisplayLines) {
     const hiddenRows = lines.length - maxDisplayLines;
     return [
       userQuestionInlineClipIndicator({
         hiddenRows,
-        line: visibleQuestionLines[0],
+        line: firstLine,
         width,
       }),
-      ...visibleQuestionLines.slice(1),
+      ...nextLines,
     ];
   }
 

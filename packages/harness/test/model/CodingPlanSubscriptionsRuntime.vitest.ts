@@ -1,7 +1,7 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
-import { expect } from 'vitest';
+import { assert, expect } from 'vitest';
 
 // Local imports
 import {
@@ -76,6 +76,7 @@ layer(
           providerEndpoint,
         );
 
+        assert(GLM53);
         const endpoint = yield* boundEndpoint(GLM53);
 
         expect(endpoint).toEqual({
@@ -105,6 +106,7 @@ layer(
     Effect.gen(function* () {
       const { roots } = yield* FakeHost;
       const kimi = MODEL_CONFIGS['moonshot/kimi-k3.1-pro'];
+      assert(kimi);
       expect(yield* boundEndpoint(kimi)).not.toHaveProperty('usageRoute');
 
       yield* roots.globalState.update(

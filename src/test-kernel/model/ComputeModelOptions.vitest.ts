@@ -122,7 +122,7 @@ describe('model availability', () => {
       const [model] = yield* readHostModelOptions(host, [
         'anthropic/claude-sonnet-5-6',
       ]);
-      expect(model.availability).toBe('provider-key');
+      expect(model?.availability).toBe('provider-key');
     }),
   );
 });

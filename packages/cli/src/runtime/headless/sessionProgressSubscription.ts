@@ -110,7 +110,6 @@ export const attachCliSessionProgressProjection = Effect.fn(
       if (!groups.has(id)) groups.set(id, []);
     }
     for (const [runId, runs] of groups) {
-      if (runId === null) continue;
       const children = runs.sort(compareByNewestCreationTime).map(childRow);
       if (Equal.equals(written.get(runId), children)) continue;
       if (children.length) written.set(runId, children);

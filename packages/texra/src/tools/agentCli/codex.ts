@@ -142,9 +142,7 @@ function buildCodexCommandToolLog(
   const toolStatus = codexCardStatus(options.status === 'in_progress', isError);
   const command = options.command.trim();
   const exitInfo =
-    options.exit_code == null
-      ? options.status?.trim() || 'completed'
-      : `exit ${options.exit_code}`;
+    options.exit_code == null ? options.status : `exit ${options.exit_code}`;
   const output =
     options.aggregated_output.trimEnd() ||
     (toolStatus === 'in_progress' ? '' : `(${exitInfo})`);
@@ -173,25 +171,20 @@ function buildCodexFileChangeToolLog(
   const dedupedChanges: CodexFileChange[] = [];
   const seen = new Set<string>();
 
-  for (const change of item.changes) {
-    const filePath = change.path?.trim();
-    const kind = change.kind;
-    if (!filePath || !kind) continue;
-
-    const key = `${kind}\u0000${filePath}`;
+  for (const { path, kind } of item.changes) {
+    const key = `${kind}\u0000${path}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    dedupedChanges.push({ path: filePath, kind });
+    dedupedChanges.push({ path, kind });
   }
 
-  if (dedupedChanges.length === 0) {
-    return null;
-  }
+  const [change] = dedupedChanges;
+  if (!change) return null;
 
   const patchFailed = item.status === 'failed';
   const summary =
     dedupedChanges.length === 1
-      ? `${patchFailed ? 'failed ' : ''}${dedupedChanges[0].kind} ${getBasename(dedupedChanges[0].path)}`
+      ? `${patchFailed ? 'failed ' : ''}${change.kind} ${getBasename(change.path)}`
       : `${dedupedChanges.length} file changes${patchFailed ? ' failed' : ''}`;
 
   return {
@@ -201,9 +194,7 @@ function buildCodexFileChangeToolLog(
     card: {
       title: 'Codex Files',
       sections: [
-        ...(item.status
-          ? [{ kind: 'status' as const, label: 'Status:', status: item.status }]
-          : []),
+        { kind: 'status', label: 'Status:', status: item.status },
         {
           kind: 'fileList',
           label: 'Files:',
@@ -559,9 +550,9 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
             break;
           }
           case 'turn.failed':
-            return failed(event.error.message ?? 'Codex turn failed');
+            return failed(event.error.message);
           case 'error':
-            return failed(event.message ?? 'Codex stream error');
+            return failed(event.message);
         }
       }
       signal.throwIfAborted();

@@ -145,11 +145,11 @@ export function mergeEditOnto(
   for (const change of [...ours, ...theirs].toSorted(
     (a, b) => a.start - b.start,
   )) {
-    for (; at < change.start; at++) merged.push(base[at]);
+    for (const line of base.slice(at, change.start)) merged.push(line);
     for (const line of change.lines) merged.push(line);
     at = change.end;
   }
-  for (; at < base.length; at++) merged.push(base[at]);
+  for (const line of base.slice(at)) merged.push(line);
   return merged.join('');
 }
 

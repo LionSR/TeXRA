@@ -220,12 +220,12 @@ export const antigravityAccountLine = Effect.fn('cliAccounts.antigravity')(
       return ACCOUNT_UNREAD;
     }
     if (!result.success) return NOT_SIGNED_IN;
-    const match = SIGNED_IN_LINE.exec(result.stdout.trim());
-    const email = accountEmail(match?.[1]);
-    if (match === null || email === undefined) {
+    const [, address, method] = SIGNED_IN_LINE.exec(result.stdout.trim()) ?? [];
+    const email = accountEmail(address);
+    if (email === undefined || method === undefined) {
       yield* warn('Antigravity account status could not be read');
       return ACCOUNT_UNREAD;
     }
-    return signedInAs(email, methodLabel(match[2]));
+    return signedInAs(email, methodLabel(method));
   },
 );

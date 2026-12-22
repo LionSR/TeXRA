@@ -366,7 +366,8 @@ function interruptedTasksView(): SessionView {
       by: 'model',
     });
   }
-  const referees = [runId('a3a3a3a3a3a3'), runId('a4a4a4a4a4a4')];
+  const finished = runId('a3a3a3a3a3a3');
+  const referees = [finished, runId('a4a4a4a4a4a4')];
   for (const [index, id] of referees.entries()) {
     log.emit(id, T.childProgress, {
       type: 'run.start',
@@ -379,7 +380,7 @@ function interruptedTasksView(): SessionView {
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
   }
-  log.emit(referees[0], T.grandchildDone, {
+  log.emit(finished, T.grandchildDone, {
     type: 'run.end',
     outcome: 'completed',
   });

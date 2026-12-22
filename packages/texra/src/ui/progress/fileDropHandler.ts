@@ -41,7 +41,7 @@ function hasFileUri(dataTransfer: DataTransfer, type: string): boolean {
 /** Return true when the drag payload appears to contain files or file URIs. */
 function hasDroppedFilePayload(dataTransfer: DataTransfer | null): boolean {
   if (!dataTransfer) return false;
-  const types = [...(dataTransfer.types ?? [])];
+  const { types } = dataTransfer;
   return (
     types.includes('Files') ||
     types.includes('application/vnd.code.tree.resource') ||
@@ -55,7 +55,7 @@ function extractDroppedFilePaths(dataTransfer: DataTransfer | null): string[] {
   if (!dataTransfer) return [];
 
   const paths = new Set<string>();
-  for (const file of dataTransfer.files ?? []) {
+  for (const file of dataTransfer.files) {
     // Read at the drop, not through `hostBridge`: only the desktop's bridge
     // names a dropped file, and a file URI below serves the other hosts.
     const path = normalizeDroppedPath(

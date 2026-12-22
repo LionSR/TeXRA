@@ -166,7 +166,7 @@ const applyStored = (state: RunState | null, rows: readonly SessionRow[]) =>
 const loaded = Effect.fn('RunHistory.loaded')(function* (
   run: RunId,
   applied: ReturnType<typeof applyRunRows>,
-  prepared = true,
+  prepared: boolean = true,
 ): Effect.fn.Return<RunState | null, RunHistoryRefused> {
   if (Result.isFailure(applied))
     return yield* inconsistent(run, applied.failure);
