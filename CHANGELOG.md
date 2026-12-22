@@ -418,10 +418,11 @@ relative to 0.40.10.
 
 ### Features
 
-- **Answers written to be understood.** The assistant now spends about a fifth
-  of its effort making a result simpler: it builds the answer around the one or
-  two ideas that matter, explains new terms, and for long or hard results asks
-  a fresh agent to explain the text back and fixes what was unclear.
+- **Answers written to be understood.** The assistant first gets the strongest
+  result it can, then spends about a fifth of its effort making the explanation
+  simpler: it builds the answer around the one or two ideas that matter,
+  explains new terms, and for long or hard results asks a fresh agent to
+  explain the text back and fixes what was unclear.
 
 - **Longer turns and a steadier assistant, on every model.** A turn with tools
   may now write up to 128,000 tokens where the model allows it (it was half
