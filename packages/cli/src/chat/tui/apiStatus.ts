@@ -11,7 +11,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { PlanQuotas } from '@texra-ai/worldline/host';
 import { Secrets, type SettingsStores } from '@texra-ai/worldline/plugins';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
@@ -68,35 +67,25 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   // refresh path: the cached usage is dropped first, so every read below
   // asks its plan's endpoint.
   yield* PlanQuotas.use((quotas) => quotas.invalidate());
-  const codingPlanUsageEntries = yield* Effect.forEach(
+  const usages = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
-    (plan) =>
-      Effect.map(
-        subscriptionUsage(stores, plan.usageRoute),
-        (usage) => [plan.usageRoute, usage] as const,
-      ),
+    (plan) => subscriptionUsage(stores, plan.usageRoute),
     { concurrency: 'unbounded' },
   );
-  const codingPlanUsage = new Map(codingPlanUsageEntries);
   const now = yield* Clock.currentTimeMillis;
-  const lines: string[] = [];
-  const withUsage = (line: string, snapshot: PlanUsage | undefined): string => {
-    if (!snapshot) return line;
-    const summary = formatSubscriptionUsageSummary(snapshot, now);
-    return joinFacts([line, summary]);
-  };
-
-  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS)
-    lines.push(subscriptionLine(access, provider));
-  for (const plan of CODING_PLAN_SUBSCRIPTIONS)
-    lines.push(
-      withUsage(
+  const lines = [
+    ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
+      subscriptionLine(access, provider),
+    ),
+    ...CODING_PLAN_SUBSCRIPTIONS.map((plan, index) => {
+      const usage = usages[index];
+      return joinFacts([
         codingPlanLine(access, plan),
-        codingPlanUsage.get(plan.usageRoute),
-      ),
-    );
-
-  lines.push(OTHERWISE_OWN_API_KEYS);
+        usage && formatSubscriptionUsageSummary(usage, now),
+      ]);
+    }),
+    OTHERWISE_OWN_API_KEYS,
+  ];
 
   const otherPersonalKeys = API_KEY_PROVIDER_IDS.filter(
     (provider) =>

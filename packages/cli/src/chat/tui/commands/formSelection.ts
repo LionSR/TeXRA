@@ -5,7 +5,7 @@ import { Cause, Effect } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
-import { formProgress, setTransientNotice } from '../state/cliState';
+import { formProgress } from '../state/cliState';
 import {
   appendLocalErrorTranscript,
   appendLocalNotice,
@@ -39,8 +39,9 @@ export type FormAction<T> = (
 
 /**
  * Bind a slash form's selection to its action: it runs on the chat's
- * runner (a form may close before its action ends), a failure is said in the transcript, and it completes through the
- * form's done and persistence props.
+ * runner (a form may close before its action ends), a failure is said in the
+ * transcript, and it completes through the form's done and persistence props.
+ * One shown through a busy frame echoes no command line.
  */
 export function bindSelection<T>(
   context: SlashCommandContext,
@@ -80,7 +81,6 @@ export function bindSelection<T>(
         const current = currentProgress();
         const copyable = current?.copyable;
         if (!current || !copyable || copyable.archived) return;
-        if (echoOnPersist) onPersist?.();
         appendLocalNotice(copyable.text);
         formProgress.set({
           ...current,
@@ -98,23 +98,16 @@ export function bindSelection<T>(
 
       const output: SlashCommandOutput = {
         appendOutcome: (message) => {
-          if (!currentProgress()) return;
-          if (echoOnPersist) onPersist?.();
-          appendLocalNotice(message);
           const current = currentProgress();
-          if (current) formProgress.set({ ...current, message });
-        },
-        setNotice: (message) => {
-          if (currentProgress()) setTransientNotice(message);
+          if (!current) return;
+          appendLocalNotice(message);
+          formProgress.set({ ...current, message });
         },
         writeProgress: (message, options) => {
           const current = currentProgress();
           if (!current) return;
           // Guidance must outlive the next status line, which replaces it here.
-          if (options?.persistent) {
-            if (echoOnPersist) onPersist?.();
-            appendLocalNotice(message);
-          }
+          if (options?.persistent) appendLocalNotice(message);
           formProgress.set({
             ...current,
             message,
@@ -147,7 +140,6 @@ export function bindSelection<T>(
             onFailure: Effect.fn('formSelection.onFailure')(function* (cause) {
               let current = currentProgress();
               if (!current) return;
-              if (echoOnPersist) onPersist?.();
               const error = Cause.squash(cause);
               const errorMessage = toErrorMessage(error);
               const copyable = current.copyable?.text;

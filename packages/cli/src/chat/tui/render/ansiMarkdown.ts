@@ -780,18 +780,6 @@ function configureAnsi(
     let inHeader = false;
     // The blockquotes open around the token being read.
     let enclosingQuotes = 0;
-    const pushTable = (): void => {
-      const tableToken = new MarkdownIt.Token('ansi_table', '', 0);
-      // The quote bars take their columns ahead of every row.
-      tableToken.content = renderAnsiTable(
-        head,
-        rows,
-        aligns,
-        width() - stringWidth(QUOTE_BAR) * enclosingQuotes,
-        style,
-      );
-      collapsed.push(tableToken);
-    };
     for (const token of tokens) {
       if (!inTable) {
         if (token.type === 'table_open') {
@@ -807,10 +795,20 @@ function configureAnsi(
         continue;
       }
       switch (token.type) {
-        case 'table_close':
-          pushTable();
+        case 'table_close': {
+          const table = new MarkdownIt.Token('ansi_table', '', 0);
+          // The quote bars take their columns ahead of every row.
+          table.content = renderAnsiTable(
+            head,
+            rows,
+            aligns,
+            width() - stringWidth(QUOTE_BAR) * enclosingQuotes,
+            style,
+          );
+          collapsed.push(table);
           inTable = false;
           break;
+        }
         case 'thead_open':
           inHeader = true;
           break;
@@ -843,8 +841,6 @@ function configureAnsi(
           break;
       }
     }
-    // A table the token stream never closes still renders, up to its end.
-    if (inTable) pushTable();
     return render(collapsed, options, env);
   };
 }

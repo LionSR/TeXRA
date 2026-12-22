@@ -33,7 +33,8 @@ interface SlashCommandBase {
   /** Where the command appears in the grouped `/help` listing. */
   readonly category: SlashCommandCategory;
   /** Echo the typed line to the scrollback when the command runs (a form
-   *  echoes it when it persists); a failure echoes it either way. */
+   *  echoes it when it persists). A failure echoes it either way, except in
+   *  a form shown through a busy frame, which never does. */
   readonly echo?: true;
   /**
    * Keep the raw command line out of transcripts and persistent input history.

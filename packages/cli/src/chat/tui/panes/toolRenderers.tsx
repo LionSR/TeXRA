@@ -86,12 +86,10 @@ export type ToolDisplayLine =
       readonly groups: readonly InlinePatchGroup[];
     };
 
-function row(spans: readonly ToolDisplaySpan[]): ToolDisplayLine {
-  return Object.freeze({
-    kind: 'row',
-    spans: Object.freeze(spans.map((span) => Object.freeze(span))),
-  });
-}
+const row = (spans: readonly ToolDisplaySpan[]): ToolDisplayLine => ({
+  kind: 'row',
+  spans,
+});
 
 const CORNER_PREFIX_SPAN: ToolDisplaySpan = Object.freeze({
   text: TOOL_OUTPUT_PREFIX,

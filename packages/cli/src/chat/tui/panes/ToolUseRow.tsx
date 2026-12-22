@@ -60,24 +60,6 @@ function PatchPreview({
   );
 }
 
-type ToolDisplaySpan = Extract<
-  ToolDisplayLine,
-  { kind: 'row' }
->['spans'][number];
-
-/** Translate semantic span styles to Ink's Text properties. */
-function toolDisplaySpanTextProps(span: ToolDisplaySpan): {
-  readonly bold: boolean | undefined;
-  readonly color: string | undefined;
-  readonly dimColor: boolean;
-} {
-  return {
-    bold: span.bold,
-    color: span.color,
-    dimColor: span.dim === true && span.color === undefined,
-  };
-}
-
 interface ToolDisplayViewportLine {
   readonly index: number;
   readonly line: ToolDisplayLine;
@@ -169,7 +151,12 @@ export const ToolUseRow = memo(function ToolUseRow({
                 width; sibling Text boxes wrap and shrink independently. */}
             <Text wrap="truncate-end">
               {line.spans.map((span, spanIndex) => (
-                <Text key={spanIndex} {...toolDisplaySpanTextProps(span)}>
+                <Text
+                  key={spanIndex}
+                  bold={span.bold}
+                  color={span.color}
+                  dimColor={span.dim}
+                >
                   {span.text}
                 </Text>
               ))}

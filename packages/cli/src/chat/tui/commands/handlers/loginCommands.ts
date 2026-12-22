@@ -15,6 +15,7 @@ import {
   signOutCliSubscription,
 } from '@cli/runtime/models/subscriptionLogin';
 import { loadCliModelAccessLines } from '@cli/chat/tui/apiStatus';
+import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import {
   LOGIN_TRANSPORT_CONFLICT_MESSAGE,
   parseChatLoginSlashArgs,
@@ -50,20 +51,19 @@ const CHAT_LOGIN_USAGE = [
 export const loginFromChat = Effect.fn('loginFromChat')(function* (
   input: string,
   context: SlashCommandContext,
-  output: SlashCommandOutput = transcriptSlashCommandOutput,
 ) {
   const args = parseChatLoginSlashArgs(input);
   if (!args) {
-    output.setNotice(CHAT_LOGIN_USAGE);
+    setTransientNotice(CHAT_LOGIN_USAGE);
     return;
   }
 
   if (args === 'conflict') {
-    output.setNotice(LOGIN_TRANSPORT_CONFLICT_MESSAGE);
+    setTransientNotice(LOGIN_TRANSPORT_CONFLICT_MESSAGE);
     return;
   }
 
-  yield* loginWith(args, context, output);
+  yield* loginWith(args, context, transcriptSlashCommandOutput);
 });
 
 /**

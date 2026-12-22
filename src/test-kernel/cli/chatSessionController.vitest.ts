@@ -71,7 +71,6 @@ const openChat = () =>
       },
       chat: scopeRunner(runtime, yield* scope()),
       untilShutdown: scopeRunner(runtime, yield* scope()),
-      cwd: roots.workspace ?? roots.storage,
       stores: roots,
       runtime,
       approvalPolicy: () => undefined,

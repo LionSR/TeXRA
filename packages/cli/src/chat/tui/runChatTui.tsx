@@ -414,7 +414,6 @@ export async function runChat(
     invocation: context,
     chat,
     untilShutdown,
-    cwd: context.cwd,
     stores: services.roots,
     runtime,
     approvalPolicy: () => chatPolicy,

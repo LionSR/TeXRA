@@ -196,7 +196,6 @@ interface ChatSessionControllerInit {
    *  path, signal or graceful, awaits it. */
   readonly untilShutdown: ScopeRunner;
 
-  readonly cwd: string;
   /** The setting slots, threaded from the `CliPlatformServices` the chat
    *  entry point already holds rather than looked up again here. */
   readonly stores: SettingsStores;
@@ -234,7 +233,6 @@ export function createChatSessionController(
     runSession,
     chat,
     untilShutdown,
-    cwd,
     stores,
     runtime,
     draft,
@@ -628,7 +626,7 @@ export function createChatSessionController(
           model: selection.model,
           instruction,
           ...(skills.length > 0 && { skills: [...skills] }),
-          workingDirectory: cwd,
+          workingDirectory: init.invocation.cwd,
           ...(mediaFiles.length > 0 ? { mediaFiles: [...mediaFiles] } : {}),
         } satisfies AgentConfigPayload;
       }),

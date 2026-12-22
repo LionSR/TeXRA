@@ -242,11 +242,8 @@ export const foregroundApproval = computed(() => {
   return request && showsHere(request) ? request : undefined;
 });
 
-/**
- * Stable-partition the pending requests so `runId`'s lead, then re-read
- * the head. Used by jump-to-waiting: focusing a session surfaces that
- * session's request immediately.
- */
+/** Put `runId`'s pending requests first (`attentionRequests`). Used by
+ *  jump-to-waiting: focusing a session surfaces its request immediately. */
 export function promoteApprovalsForRun(runId: RunId): void {
   promoted.set(runId);
 }

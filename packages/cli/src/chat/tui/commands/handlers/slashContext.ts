@@ -69,14 +69,12 @@ export interface SlashCommandContext {
 /** Output boundary shared by direct slash dispatch and busy form submission. */
 export interface SlashCommandOutput {
   readonly appendOutcome: (message: string) => void;
-  readonly setNotice: (message: string) => void;
   readonly writeProgress: CliSignInProgress;
 }
 
 /** Direct command output remains in the ordinary TUI transcript. */
 export const transcriptSlashCommandOutput: SlashCommandOutput = {
   appendOutcome: appendLocalNotice,
-  setNotice: setTransientNotice,
   // Instructions (a sign-in URL, a device code) and guidance (a hint, a failed
   // launch) stay in the transcript; a status line ("Opening browser...") is
   // not a result worth a permanent row.
