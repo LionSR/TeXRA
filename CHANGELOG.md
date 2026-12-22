@@ -421,6 +421,11 @@ relative to 0.40.10.
   `framing` option is gone from `JsonRpcConnectionOptions` and
   `JsonRpcProcessOptions` (`@texra-ai/worldline/plugins`); a JSON-RPC
   connection speaks only LSP `Content-Length` framing.
+- **Install your plugins again once.** An installed plugin's record now says
+  whether it came from a folder or a Git repository. Records and copies from
+  earlier builds stay on disk, untouched.
+- **`texra run` NDJSON contract 5**: each plugin entry has `name`, `origin` and
+  `path`.
 
 ### Features
 
@@ -930,3 +935,16 @@ relative to 0.40.10.
 - **Model requests.** A reply that was billed but could not be used counts
   toward usage, an OpenAI overload is retried, and an attached file is uploaded
   again once the provider's copy has expired.
+- **Programs and scripts no longer show a model** they do not use, and an agent
+  that can start programs without the script tool sees all of them.
+- **`texra setup`** picks the setup model and sends the first message itself.
+- **`texra run --input <folder>`** takes the files the launch form takes. It
+  skips `figures/` and `draft/` and does not follow links.
+- **Images sent to OpenAI models** are resized to at most 5536 pixels a side.
+- **Comment threads in VS Code** (`inline_comment`) work for tasks that run in
+  the background service.
+- **A Lean server that crashed** is replaced at the next Lean call.
+- **A failed transcript export says why it failed.**
+- **The Codex card recognizes an API key**, and the setup guide names
+  `CODEX_API_KEY`, the variable Codex reads. Checking the Antigravity account no
+  longer lets `agy` update itself.

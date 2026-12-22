@@ -6,10 +6,7 @@
 // Third-party imports
 import { Schema, Struct } from 'effect';
 
-import {
-  InstalledPluginSchema,
-  SkillNameSchema,
-} from '@texra-ai/worldline/schemas';
+import { InstalledPluginSchema } from '@texra-ai/worldline/schemas';
 
 /** What the install record says of a plugin, read or not. */
 const recorded = Struct.pick(InstalledPluginSchema.fields, [
