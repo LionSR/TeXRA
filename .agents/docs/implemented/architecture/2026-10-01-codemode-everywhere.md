@@ -67,14 +67,16 @@ switches on a tool's name.
 ```ts
 {
   code: string;                      // body of an async function
+  inputs?: Record<string, string> | null; // text the code reads unchanged
   title?: string | null;             // card, approval and run heading
   run_in_background?: boolean | null;
   timeoutMs?: number | null;         // wall clock, 1 s to 24 h, default 60 min
 }
 ```
 
-There are no script files (Q8): inputs are literals in `code`. The code may
-use `await` at top level, and `return` gives the result. The globals:
+There are no script files (Q8). Text goes in `inputs`, which the code reads as
+`inputs.<name>`: a JavaScript string literal drops LaTeX's backslashes without
+an error (`"\nabla"` is a newline and `abla`). The code may use `await` at top level, and `return` gives the result. The globals:
 
 - `tools.<name>(args)` for every tool the script may call other than
   `script`, resolving to `{ output, summary }` (or the value a tool declares
@@ -333,6 +335,8 @@ everything that delegate_multi_agents can do."
     row, and a rerun with a fix re-sends the code while Q2 reuse keeps
     finished children free. A program a plugin registers, or one the agent
     wrote to its memory folder, is a file started by name with `args`.
+    Amended 2026-12-22: `inputs` carries text beside the code, which until
+    then had to be literals in it.
 12. **Q9. No per-call Restart** (2026-10-02). Skip stays, as a stop of the
     child run; a script retries in code, and a user who wants a call redone
     stops it and asks. No `call.control` or per-call session request.

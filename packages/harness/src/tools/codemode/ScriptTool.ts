@@ -46,8 +46,12 @@ const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000;
 const ScriptInputSchema = Schema.Struct({
   code: Schema.NonEmptyString.annotate({
     description:
-      'Body of an async JavaScript function. Top-level `await` is supported, and `return` sets the result. Write inputs as literals in the code.',
+      'Body of an async JavaScript function. Top-level `await` is supported, and `return` sets the result. Pass LaTeX, code and other long text in `inputs`: a string literal here loses its backslashes.',
   }),
+  inputs: optionalInput(
+    Schema.Record(Schema.String, Schema.String),
+    'Text by name, which the script reads unchanged as `inputs.<name>`. Write it as it should appear, with no JavaScript escaping.',
+  ),
   title: optionalInput(
     Schema.String,
     'A short title describing the purpose of the script. Always give background scripts distinct titles so the user can follow them.',
@@ -191,6 +195,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           call,
           {
             code: input.code,
+            ...(input.inputs != null && { inputs: input.inputs }),
             ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
           },
           title ?? 'Script',
@@ -204,7 +209,16 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ? Effect.fail(
           new ToolError('A script runs only as a call of an agent run.'),
         )
-      : open({ source: input.code, title: title ?? null }),
+      : open({
+          // What a person approving the script's agents reads: all of it.
+          source: [
+            input.code,
+            ...Object.entries(input.inputs ?? {}).map(
+              ([name, text]) => `// inputs.${name}\n${text}`,
+            ),
+          ].join('\n\n'),
+          title: title ?? null,
+        }),
   );
   const sandbox = yield* CodeSandbox;
   // The last `RUN_LOG_MAX_LINES` lines the guest logged, for the result.
@@ -251,6 +265,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         ...Object.keys(HOST_FUNCTIONS),
         ...[...globals.values()].map(({ tool }) => tool),
       ],
+      inputs: input.inputs ?? {},
       modules: scriptCalls.modules,
       timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       call: (op: ScriptOp) => {

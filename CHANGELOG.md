@@ -424,6 +424,11 @@ relative to 0.40.10.
   explains new terms, and for long or hard results asks a fresh agent to
   explain the text back and fixes what was unclear.
 
+- **Formulas survive scripts.** A script can now be given text separately from
+  its code, so LaTeX reaches your files exactly as written. Before, a formula
+  written inside the code could lose its backslashes without an error. The
+  script's card and its approval request show this text below the code.
+
 - **Longer turns and a steadier assistant, on every model.** A turn with tools
   may now write up to 128,000 tokens where the model allows it (it was half
   the model's limit, so 64,000 on Claude and GPT), so thinking at high effort
