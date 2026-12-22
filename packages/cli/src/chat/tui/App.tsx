@@ -32,7 +32,7 @@ import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
   APPROVAL_FOREGROUND_MAX_ROWS,
   chordTextInput,
-  ESC_META_CHORD_INTERRUPT_DELAY_MS,
+  ESC_CHORD_WINDOW_MS,
   FORM_FOREGROUND_MAX_ROWS,
   foregroundSurfaceKind,
   type ForegroundSurfaceKind,
@@ -346,7 +346,7 @@ export function App(props: AppProps): React.JSX.Element {
 
   // A bare Esc waiting out the chord window: the run it navigates from, and
   // the timer as a fiber in the App's mount scope, which the next key clears.
-  const pendingEscapeInterrupt = useRef<
+  const pendingEscapeRef = useRef<
     | { readonly back: RunId | null | undefined; readonly runId: RunId }
     | undefined
   >(undefined);
@@ -364,14 +364,14 @@ export function App(props: AppProps): React.JSX.Element {
   const holdsKeystroke = useCallback(
     (input: string, key: Key): boolean =>
       chordTextInput(input, key) &&
-      (pendingEscapeInterrupt.current !== undefined ||
+      (pendingEscapeRef.current !== undefined ||
         chordResolvedBy.current === input),
     [],
   );
 
-  const clearPendingEscapeInterrupt = () => {
-    if (pendingEscapeInterrupt.current === undefined) return;
-    pendingEscapeInterrupt.current = undefined;
+  const clearPendingEscape = () => {
+    if (pendingEscapeRef.current === undefined) return;
+    pendingEscapeRef.current = undefined;
     mount.sync(FiberHandle.clear(escapeTimer));
   };
 
@@ -409,16 +409,16 @@ export function App(props: AppProps): React.JSX.Element {
   ): boolean => wayBack() === back && handleBareEscape(runId);
 
   const scheduleBareEscape = (runId: RunId) => {
-    clearPendingEscapeInterrupt();
+    clearPendingEscape();
     const back = wayBack();
-    pendingEscapeInterrupt.current = { back, runId };
+    pendingEscapeRef.current = { back, runId };
     mount.fork(
       FiberHandle.run(
         escapeTimer,
-        Effect.sleep(ESC_META_CHORD_INTERRUPT_DELAY_MS).pipe(
+        Effect.sleep(ESC_CHORD_WINDOW_MS).pipe(
           Effect.andThen(
             Effect.sync(() => {
-              pendingEscapeInterrupt.current = undefined;
+              pendingEscapeRef.current = undefined;
               handlePendingBareEscape(runId, back);
             }),
           ),
@@ -451,19 +451,36 @@ export function App(props: AppProps): React.JSX.Element {
   // SIGTSTP's default action, so the stop is SIGSTOP's.
   const { suspendTerminal } = useApp();
   const { title } = props;
+  const stoppedHere = useRef(false);
+  const restore = useCallback(
+    (stop?: () => void): void => {
+      void suspendTerminal(() => {
+        stop?.();
+        // A stopped process is not told of a resize: read the size again.
+        process.kill(process.pid, 'SIGWINCH');
+        title.resume();
+      });
+    },
+    [suspendTerminal, title],
+  );
   const suspend = useCallback((): void => {
     if (IS_WINDOWS) return;
     title.suspend();
-    void suspendTerminal(() => {
+    restore(() => {
+      stoppedHere.current = true;
       process.kill(process.pid, 'SIGSTOP');
-      // A stopped process is not told of a resize: read the size again.
-      process.kill(process.pid, 'SIGWINCH');
-      title.resume();
     });
-  }, [suspendTerminal, title]);
+  }, [restore, title]);
+  // A `kill -STOP` from outside gives no warning, and the shell takes the
+  // terminal back in its own mode: take it again when the process goes on.
+  const goOn = useCallback((): void => {
+    if (!stoppedHere.current) restore();
+    stoppedHere.current = false;
+  }, [restore]);
   useEffect(
-    () => (IS_WINDOWS ? undefined : holdSignals({ SIGTSTP: suspend })),
-    [suspend],
+    () =>
+      IS_WINDOWS ? undefined : holdSignals({ SIGTSTP: suspend, SIGCONT: goOn }),
+    [suspend, goOn],
   );
 
   // Single App-level keyboard entry point. Ink broadcasts every keystroke to all
@@ -471,9 +488,9 @@ export function App(props: AppProps): React.JSX.Element {
   // handler (gating internally) is clearer than several hooks racing on the same
   // chord. Stays mounted so Ctrl+C works even while a modal/form owns the input.
   useInput((input, key) => {
-    const pendingEscape = pendingEscapeInterrupt.current;
+    const pendingEscape = pendingEscapeRef.current;
     if (pendingEscape !== undefined) {
-      clearPendingEscapeInterrupt();
+      clearPendingEscape();
       if (key.escape) {
         const previousRunId = selectedRunIdSignal.get();
         const handledPendingEscape = handlePendingBareEscape(
