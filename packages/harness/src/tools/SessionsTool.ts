@@ -15,7 +15,7 @@ import { NonNegativeIntSchema, RunIdSchema } from '@shared/schemas';
 
 // Local file imports
 import { defineTool } from './core/definition';
-import { nullishWithDefault } from './core/inputSchema';
+import { nullishWithDefault, optionalInput } from './core/inputSchema';
 import { readRun, showConversation, waitForRuns } from './ExecutionsTool';
 import { listExecutions } from './executions/executionListing';
 import { sendToRun } from './executions/send';
@@ -25,26 +25,31 @@ import { projectField } from './executions/toolInput';
 const MAX_WAIT_SECONDS = 45;
 
 const id = RunIdSchema.annotate({ description: 'The session, by its ID.' });
-const page = {
-  offset: nullishWithDefault(
+const limit = nullishWithDefault(
+  Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+  20,
+  'Max entries to return. Default 20.',
+);
+const messages = {
+  offset: optionalInput(
     NonNegativeIntSchema,
-    0,
-    'How many entries to skip.',
+    'The first message to return, counted from 0. Omit for the newest.',
   ),
-  limit: nullishWithDefault(
-    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
-    20,
-    'Max entries to return. Default 20.',
-  ),
+  limit,
 };
 
 const SessionsInputSchema = Schema.Union([
   Schema.Struct({
     action: Schema.Literal('list'),
     project: projectField,
-    ...page,
+    offset: nullishWithDefault(
+      NonNegativeIntSchema,
+      0,
+      'How many sessions to skip.',
+    ),
+    limit,
   }),
-  Schema.Struct({ action: Schema.Literal('read'), id, ...page }),
+  Schema.Struct({ action: Schema.Literal('read'), id, ...messages }),
   Schema.Struct({
     action: Schema.Literal('wait'),
     id,
@@ -55,7 +60,7 @@ const SessionsInputSchema = Schema.Union([
       20,
       `Max seconds to wait, up to ${MAX_WAIT_SECONDS}. Default 20.`,
     ),
-    ...page,
+    ...messages,
   }),
   Schema.Struct({
     action: Schema.Literal('send'),
@@ -67,10 +72,10 @@ const SessionsInputSchema = Schema.Union([
 
 export const SessionsTool = defineTool({
   name: 'sessions',
-  description: `Talk to the other TeXRA sessions, whichever agent runs them.
+  description: `Find, read and message the other TeXRA sessions: the user's other chats, whichever agent runs them.
 
 - "list" shows this project's sessions, yours marked (you), and names the other open projects. Pass project to list one.
-- "read" pages through a session's conversation in this project.
+- "read" returns a session's newest messages, in this project. Pass offset for earlier ones.
 - "wait" waits for a session in this project to change status, then reads it.
 - "send" puts a message on a session, which wakes it if it is idle. The user approves each message to another project.
 

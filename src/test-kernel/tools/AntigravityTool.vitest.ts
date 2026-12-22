@@ -403,6 +403,17 @@ layer(texraHosted, { excludeTestServices: true })(
             'heard: <antigravity-result',
           );
           expect(asked).toEqual([]);
+          // The report repeats the question's words, not its envelope.
+          expect(yield* transcript(here, sent.runId)).toMatch(
+            /heard: <antigravity-result [^>]*prompt=\\+"ping here\\+"/,
+          );
+          const newest = yield* call({
+            action: 'read',
+            id: local.runId,
+            limit: 1,
+          });
+          expect(newest.text).toContain('heard: ');
+          expect(newest.text).toContain('ping here');
 
           const list = yield* call({ action: 'list', project });
           expect(list.text).toContain(remote.runId);

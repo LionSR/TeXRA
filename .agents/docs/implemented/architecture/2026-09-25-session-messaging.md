@@ -116,6 +116,15 @@ open, so this needs no transport: `PeerSessions` reads the process's session map
   status; no transcript of another project is readable this way.
 - Projects held by separate processes (no service) do not see each other.
 
+## What a coding agent is told
+
+Codex defers MCP tools and shows about the first 250 characters of a server's
+instructions, beside its browser and computer tools. Asked on 2026-12-22 what
+"the Antigravity chat" found, Codex on `openai/gpt-6-luna@low` tried to open the
+Antigravity app: five of six fresh chats failed while the text ran past the cut
+before it said what to call, and six of six used `sessions` once it fitted. Keep
+the `memory-workflow` prompt section short, with the tool's name first.
+
 ## Waiting
 
 `executions wait` watches committed state, not a callback: the wait ends when

@@ -111,8 +111,8 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   }
   const verb = result.status === 'sent' ? 'Sent' : 'Queued';
   const reply = across
-    ? 'It can reply only by sending a message to this run and project.'
-    : 'A reply, if any, arrives as your own follow-up; use action: "wait" to block on it.';
+    ? 'It answers by a message of its own, which its user approves and which reaches you as your next message.'
+    : 'Its answer reaches you as your next message, so there is no need to wait for it.';
   return executed(
     `${verb} to ${name}. It reads the message before its next model request, or at its next turn boundary. ${reply}`,
     `${verb} message to '${recipient.label}'`,

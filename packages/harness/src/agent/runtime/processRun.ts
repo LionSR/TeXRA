@@ -49,6 +49,7 @@ import { convertToolSchema } from '@tools/core/toolSchema';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUps, logUserMessage } from '@agent/trace/traceLogs';
+import { followUpDisplay } from '@shared/subagentFollowup';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import {
@@ -140,6 +141,9 @@ export interface ExternalTurn {
   /** What the turn is asked: the task's instruction, or the messages sent
    *  to it since its last turn. */
   readonly prompt: string;
+  /** The same as a person reads it, without the envelopes that address a
+   *  message to a model: what a report repeats to say what it answers. */
+  readonly asked: string;
   /** The run's model string, as its configuration names it. */
   readonly model: string;
   /** The run's last report as stored (its `run.report`), null before its
@@ -401,6 +405,7 @@ export const externalAgentRun = (
     );
     let activation: CommitOrdinal;
     let prompt: string;
+    let asked: string;
     if (entry.kind === 'fresh') {
       activation = yield* registerRun(runId, config, {
         ...entry.registration,
@@ -420,7 +425,8 @@ export const externalAgentRun = (
               'Attached files, to read from disk:',
               ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
             ].join('\n');
-      logUserMessage(logger, config.displayInstruction ?? config.instruction);
+      asked = config.displayInstruction ?? config.instruction;
+      logUserMessage(logger, asked);
     } else {
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
@@ -440,6 +446,9 @@ export const externalAgentRun = (
         }),
       );
       logFollowUps(logger, queued);
+      asked = queued
+        .map(({ content }) => followUpDisplay(content))
+        .join('\n\n');
       prompt = queued
         .map(({ content }) =>
           'delivery' in content
@@ -454,6 +463,7 @@ export const externalAgentRun = (
       logger,
       runId,
       prompt,
+      asked,
       model: config.model,
       previous: entry.kind === 'resume' ? entry.previous : null,
       autoApproved: yield* workAutoApproved(runId),

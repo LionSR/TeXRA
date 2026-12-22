@@ -599,12 +599,17 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   return yield* new ToolError(`Run ${runId} could not be terminated.`);
 });
 
+/** One page of a run's messages: from `offset`, or the newest without one. */
 export const showConversation = Effect.fn('ExecutionsTool.showConversation')(
-  function* (runId: RunId, offset: number, limit: number) {
-    const page = yield* (yield* SessionLog).conversation(runId, {
-      offset,
-      limit,
-    });
+  function* (runId: RunId, offset: number | null | undefined, limit: number) {
+    const log = yield* SessionLog;
+    const start =
+      offset ??
+      Math.max(
+        0,
+        (yield* log.conversation(runId, { offset: 0, limit: 0 })).count - limit,
+      );
+    const page = yield* log.conversation(runId, { offset: start, limit });
     return executed(formatConversation(page));
   },
 );
