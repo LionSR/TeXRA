@@ -572,9 +572,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     if (this.visibleSurface() !== undefined) return;
     // The toast is the delivered surface when the view cannot be made
     // visible, even if the user dismisses it without retrying the reveal.
-    const selection = yield* vscodeUi.ask('info', launchNotice(config), {
-      items: [commandCatalogById['texra.showProgressView'].title],
-    });
+    const selection = yield* vscodeUi.ask('info', launchNotice(config), [
+      commandCatalogById['texra.showProgressView'].title,
+    ]);
     if (!selection) return;
     yield* this.showProgressView().pipe(
       Effect.ignore({

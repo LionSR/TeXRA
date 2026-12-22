@@ -10,9 +10,7 @@ import {
 } from '@texra/controllers/session/hostCallFailure';
 import {
   HostFailed,
-  type ConfirmQuestion,
   type Dialogs,
-  type InputField,
   type NoticeLevel,
 } from '@texra/hosts/uiHosts';
 
@@ -37,15 +35,6 @@ const SHOW_OF_LEVEL: Record<
   error: (message, options, ...items) =>
     vscode.window.showErrorMessage(message, options, ...items),
 };
-
-/** What an answerable message takes, in VS Code's `MessageOptions` words:
- *  its buttons' labels, and the one VS Code also answers for Escape. */
-interface MessageOptions<T extends string> {
-  readonly items: readonly T[];
-  readonly closeLabel?: T;
-  readonly detail?: string;
-  readonly modal?: boolean;
-}
 
 /**
  * A cancellable VS Code call the calling fiber owns — a quick pick, an input
@@ -77,23 +66,49 @@ export const inputBox = (
   );
 
 /**
+ * A message with one button per label; the label chosen, or `undefined` when
+ * dismissed. `closeLabel` is the button VS Code also answers for Escape.
+ */
+const ask = <T extends string>(
+  level: NoticeLevel,
+  message: string,
+  labels: readonly T[],
+  box: {
+    readonly closeLabel?: T;
+    readonly detail?: string;
+    readonly modal?: boolean;
+  } = {},
+): Effect.Effect<T | undefined, HostFailed> =>
+  fromHost(`window.show ${level} message`, async () =>
+    SHOW_OF_LEVEL[level](
+      message,
+      { detail: box.detail, modal: box.modal },
+      ...labels.map((title) => ({
+        title,
+        isCloseAffordance: title === box.closeLabel,
+      })),
+    ),
+  ).pipe(
+    Effect.map((selected) => labels.find((label) => label === selected?.title)),
+  );
+
+/**
  * VS Code's message and dialog surfaces behind the host-neutral
  * {@link Dialogs}, plus the message with buttons only VS Code's own
  * modules ask (`ask`).
  *
- * Every member ends in one of the three `vscode.window.show*Message` calls
- * (`showMessage`), except the input box. Notifications and modal message
- * boxes have no cancellation channel in the VS Code API, so an interrupted
- * fiber detaches from them and the dialog stays on screen until the user
- * dismisses it. The input box takes a `CancellationToken`, so an interrupted
- * `input` closes the box the run opened instead of leaving it waiting for
- * an answer nobody will read.
+ * Notifications and modal message boxes have no cancellation channel in the
+ * VS Code API, so an interrupted fiber detaches from them and the dialog
+ * stays on screen until the user dismisses it. The input box takes a
+ * `CancellationToken`, so an interrupted `input` closes the box the run
+ * opened instead of leaving it waiting for an answer nobody will read.
  */
-class VscodeUiHost implements Dialogs {
+export const vscodeUi = Object.freeze({
+  ask,
   /** Asked of VS Code, the notice is done: a toast answers only when it is
    *  dismissed, which nobody waits for. */
-  notify(level: NoticeLevel, message: string): Effect.Effect<void> {
-    return this.showMessage(level, message, { items: [] }).pipe(
+  notify: (level, message) =>
+    ask(level, message, []).pipe(
       Effect.catch((failure) =>
         Effect.logWarning(
           `Could not show notification (${failure.message}): ${message}`,
@@ -101,25 +116,12 @@ class VscodeUiHost implements Dialogs {
       ),
       Effect.forkDetach,
       Effect.asVoid,
-    );
-  }
-
-  /** A message with buttons, which only VS Code's own modules ask; the label
-   *  chosen, or `undefined` when dismissed. */
-  ask<T extends string = string>(
-    level: NoticeLevel,
-    message: string,
-    options: MessageOptions<T>,
-  ): Effect.Effect<T | undefined, HostFailed> {
-    return this.showMessage(level, message, options);
-  }
-
+    ),
   /** A modal warning carrying the action and Cancel. */
-  confirm(question: ConfirmQuestion): Effect.Effect<boolean, HostFailed> {
-    return this.showMessage('warning', question.message, {
-      detail: question.detail,
+  confirm: ({ message, detail, action }) =>
+    ask('warning', message, [action, 'Cancel'], {
+      detail,
       modal: true,
-      items: [question.action, 'Cancel'],
       closeLabel: 'Cancel',
     }).pipe(
       Effect.mapError(
@@ -130,60 +132,18 @@ class VscodeUiHost implements Dialogs {
             cause: failure.cause,
           }),
       ),
-      Effect.map((selected) => selected === question.action),
-    );
-  }
-
-  /** Ask for one line of text. */
-  input(field: InputField): Effect.Effect<string | undefined, HostFailed> {
-    return inputBox({
+      Effect.map((selected) => selected === action),
+    ),
+  input: (field) =>
+    inputBox({
       prompt: field.prompt,
       placeHolder: field.placeholder,
       password: field.secret,
       // A secret pasted from another window must not dismiss the box.
       ignoreFocusOut: true,
-    });
-  }
-
-  /** The one wrap of `vscode.window.show*Message` this host holds. */
-  private showMessage<T extends string>(
-    level: NoticeLevel,
-    message: string,
-    options: MessageOptions<T>,
-  ): Effect.Effect<T | undefined, HostFailed> {
-    return fromHost(`window.show ${level} message`, async () =>
-      SHOW_OF_LEVEL[level](
-        message,
-        { detail: options.detail, modal: options.modal },
-        ...options.items.map((title) => ({
-          title,
-          isCloseAffordance: title === options.closeLabel,
-        })),
-      ),
-    ).pipe(
-      Effect.map((selected) =>
-        options.items.find((item) => item === selected?.title),
-      ),
-    );
-  }
-}
-
-/**
- * The process's one instance. The host holds no state — every member reads
- * `vscode.window` at call time — so the surfaces that present on it share
- * this rather than each constructing a copy of the same empty object.
- */
-export const vscodeUi = new VscodeUiHost();
+    }),
+} satisfies Dialogs & { readonly ask: typeof ask });
 
 /** `text` on the system clipboard. */
 export const copyText = (text: string): Effect.Effect<void, HostFailed> =>
   fromHost('clipboard.writeText', () => vscode.env.clipboard.writeText(text));
-
-/** A notice with one button per label: the `ask` the app's window notices
- *  take (`windowNotices`). */
-export const askNotice = (
-  level: NoticeLevel,
-  message: string,
-  labels: readonly string[],
-): Effect.Effect<string | undefined, HostFailed> =>
-  vscodeUi.ask(level, message, { items: labels });

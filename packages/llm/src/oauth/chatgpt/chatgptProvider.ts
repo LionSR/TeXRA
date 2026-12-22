@@ -28,7 +28,7 @@ import { Effect, Option, Schema, SchemaGetter, Struct } from 'effect';
 import {
   NonEmptyJwtClaim,
   absentWhenInvalid,
-  decodeJwtClaimsWithSchema,
+  grantClaims,
 } from '../jwtDecode.js';
 import { verifyIdToken } from '../idToken.js';
 import { SubscriptionOAuthError } from '../subscriptionOAuthError.js';
@@ -114,7 +114,6 @@ const ChatgptClaimsSchema = Schema.Struct({
   email: Schema.optional(Schema.String),
   planType: Schema.optional(Schema.String),
 });
-type ChatgptClaims = typeof ChatgptClaimsSchema.Type;
 
 /** Validates an untrusted decoded JWT payload and distills the claims read. */
 const ChatgptJwtPayloadSchema = Schema.Struct({
@@ -153,26 +152,6 @@ const ChatgptJwtPayloadSchema = Schema.Struct({
     encode: SchemaGetter.forbidden(() => 'decode-only'),
   }),
 );
-
-const EMPTY_CLAIMS: ChatgptClaims = {};
-
-/** Subject, account id, email and plan, from the ID token first, field by
- *  field. */
-function extractChatgptClaims(
-  idToken: string | undefined,
-  accessToken: string | undefined,
-): ChatgptClaims {
-  const decode = (token: string): ChatgptClaims =>
-    decodeJwtClaimsWithSchema(token, ChatgptJwtPayloadSchema, EMPTY_CLAIMS);
-  const id = idToken ? decode(idToken) : undefined;
-  const access = accessToken ? decode(accessToken) : undefined;
-  return {
-    subject: id?.subject ?? access?.subject,
-    accountId: id?.accountId ?? access?.accountId,
-    email: id?.email ?? access?.email,
-    planType: id?.planType ?? access?.planType,
-  };
-}
 
 /**
  * A code grant is accepted only with plan usage granted and a verified ID
@@ -260,18 +239,15 @@ export const chatgptPolicy = (
     }),
     // The person, and the workspace: OpenAI binds a client to both.
     accountOf: (tokens) => {
-      const { subject, accountId } = extractChatgptClaims(
-        tokens.id_token ?? undefined,
-        tokens.access_token,
+      const { subject, accountId } = grantClaims(
+        tokens,
+        ChatgptJwtPayloadSchema,
       );
       return subject && `${subject} ${accountId ?? ''}`;
     },
     endElsewhere: `To end it, disconnect ${client.name} in ChatGPT settings.`,
     buildSession(tokens, refreshToken, expiresAtMs, previous) {
-      const claims = extractChatgptClaims(
-        tokens.id_token ?? undefined,
-        tokens.access_token,
-      );
+      const claims = grantClaims(tokens, ChatgptJwtPayloadSchema);
       return {
         accessToken: tokens.access_token,
         refreshToken,

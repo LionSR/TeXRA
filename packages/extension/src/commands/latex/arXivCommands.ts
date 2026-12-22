@@ -106,7 +106,7 @@ export const downloadArXivSource: (
     const result = yield* vscodeUi.ask(
       'info',
       `arXiv source downloaded to ${path.basename(extractedPath.value)}`,
-      { items: ['Open Folder'] },
+      ['Open Folder'],
     );
 
     if (result === 'Open Folder') {

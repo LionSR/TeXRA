@@ -34,9 +34,9 @@ function vscodePresenter(
         copy: copyText,
         ask: (heading, steps) =>
           vscodeUi
-            .ask('info', heading === null ? steps : `${heading}\n${steps}`, {
-              items: [SIGN_IN_PROMPT.openVerificationLabel],
-            })
+            .ask('info', heading === null ? steps : `${heading}\n${steps}`, [
+              SIGN_IN_PROMPT.openVerificationLabel,
+            ])
             .pipe(
               Effect.map(
                 (choice) => choice === SIGN_IN_PROMPT.openVerificationLabel,
@@ -55,10 +55,8 @@ function vscodePresenter(
         const choice = yield* vscodeUi.ask(
           'info',
           `${signInLabel}. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
-          {
-            modal: true,
-            items: [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
-          },
+          [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
+          { modal: true },
         );
         if (choice === SIGN_IN_PROMPT.copyLinkLabel) {
           yield* copyText(url);
