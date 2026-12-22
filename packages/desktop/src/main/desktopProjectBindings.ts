@@ -40,12 +40,11 @@ import type {
 } from '@texra/controllers/session/SessionBridge';
 import {
   DESKTOP_WORKSPACE_COMMANDS,
-  DesktopWorkspaceInboundMessageSchema,
+  type DesktopWorkspaceInboundMessage,
   type DesktopWorkspaceReply,
 } from '../shared/desktopWorkspaceMessages.js';
 import { createDesktopHostRequests } from './desktopHostRequests.js';
 import { createDesktopPtyHost } from './desktopPtyHost.js';
-import { parsedRoute, type DesktopCommandRoute } from './desktopIpcTypes.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -75,7 +74,9 @@ export interface ProjectBindings {
   readonly releaseAll: Effect.Effect<void>;
   /** Answer a project's workspace message (its terminals).
    *  A closed project's request is dropped, not routed to a stranger. */
-  readonly workspaceRoute: DesktopCommandRoute;
+  workspaceRequest(
+    message: DesktopWorkspaceInboundMessage,
+  ): Effect.Effect<void, Error, ProcessServices>;
 }
 
 interface ProjectBindingsOptions {
@@ -219,18 +220,11 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       bind,
       release,
       releaseAll,
-      workspaceRoute: parsedRoute(
-        DesktopWorkspaceInboundMessageSchema,
-        (message) => {
-          const binding = bindings.get(message.session);
-          if (!binding) {
-            return Effect.logWarning(
-              `Dropped a workspace request for closed project ${message.session}`,
-            ).pipe(withLogChannel('desktop'));
-          }
-          return binding.terminals.handle(message);
-        },
-      ),
+      workspaceRequest: (message) =>
+        bindings.get(message.session)?.terminals.handle(message) ??
+        Effect.logWarning(
+          `Dropped a workspace request for closed project ${message.session}`,
+        ).pipe(withLogChannel('desktop')),
     };
   },
 );

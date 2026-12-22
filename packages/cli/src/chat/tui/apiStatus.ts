@@ -22,7 +22,22 @@ import {
   subscriptionStatusText,
 } from '@ui/copy/modelAccess';
 
-import { readModelAccessStatus } from '@texra/controllers/modelAccess/modelAccessPreference';
+import {
+  readModelAccessStatus,
+  type ModelAccessStatus,
+} from '@texra/controllers/modelAccess/modelAccessPreference';
+
+const subscriptionLine = (
+  access: ModelAccessStatus,
+  provider: (typeof SUBSCRIPTION_AUTH_PROVIDERS)[number],
+): string =>
+  `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`;
+
+const codingPlanLine = (
+  access: ModelAccessStatus,
+  plan: (typeof CODING_PLAN_SUBSCRIPTIONS)[number],
+): string =>
+  `${plan.displayName}: ${codingPlanStatusText(access.codingPlans[plan.usageRoute])}`;
 
 /** One line per subscription and coding-plan preference, then what pays for the rest. */
 export const loadCliModelAccessLines = Effect.fn(
@@ -30,14 +45,10 @@ export const loadCliModelAccessLines = Effect.fn(
 )(function* (stores: SettingsStores) {
   const access = yield* readModelAccessStatus(stores);
   return [
-    ...SUBSCRIPTION_AUTH_PROVIDERS.map(
-      (provider) =>
-        `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`,
+    ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
+      subscriptionLine(access, provider),
     ),
-    ...CODING_PLAN_SUBSCRIPTIONS.map(
-      (plan) =>
-        `${plan.displayName}: ${codingPlanStatusText(access.codingPlans[plan.usageRoute])}`,
-    ),
+    ...CODING_PLAN_SUBSCRIPTIONS.map((plan) => codingPlanLine(access, plan)),
     OTHERWISE_OWN_API_KEYS,
   ];
 });
@@ -76,13 +87,11 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   };
 
   for (const provider of SUBSCRIPTION_AUTH_PROVIDERS)
-    lines.push(
-      `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`,
-    );
+    lines.push(subscriptionLine(access, provider));
   for (const plan of CODING_PLAN_SUBSCRIPTIONS)
     lines.push(
       withUsage(
-        `${plan.displayName}: ${codingPlanStatusText(access.codingPlans[plan.usageRoute])}`,
+        codingPlanLine(access, plan),
         codingPlanUsage.get(plan.usageRoute),
       ),
     );
