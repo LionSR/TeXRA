@@ -108,6 +108,10 @@
   margin: 1.75rem 0;
 }
 
+.VPDoc .makers.row {
+  margin: 2rem 0;
+}
+
 /* The papers on the work page. */
 .vp-doc .works {
   display: grid;

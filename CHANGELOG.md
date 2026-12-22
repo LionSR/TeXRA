@@ -5,7 +5,20 @@ Changes in TeXRA 1.0 and later. Earlier versions are in the
 
 ## Unreleased
 
-TeXRA 1.0. Everything below is relative to 0.40.10.
+TeXRA 1.0 is about many models working on one problem.
+
+- **Agents start agents.** The assistant writes a script that starts others, on
+  any model you have.
+- **Goals have a judge.** It works in rounds until an agent that did not do the
+  work agrees.
+- **Tasks keep running** after you close the window, and continue after a crash.
+- **Codex, Claude Code and Antigravity** can take a task, with their own
+  sign-in.
+- **There is no TeXRA account.** Use an API key or a subscription.
+
+Before you upgrade: 1.0 starts with an empty task list, and you enter your keys
+again. Your files and your 0.40 data are not changed. Everything below is
+relative to 0.40.10.
 
 ### Breaking Changes
 
@@ -183,7 +196,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   Pinning is gone: what an agent should always see goes in `MEMORY.md`.
   The Memory tab is the switch and two **Open folder** buttons; its list,
   the `texra memory` commands and the chat's `/memory` are removed, and so
-  is the `memories` option of the `agent` and `program` tools. Notes
+  is the `memories` option of the `subagent` and `program` tools. Notes
   already saved stay where they are, with no `MEMORY.md` until an agent or
   you write one. A custom agent that lists the `memory` tool needs that
   line removed.
@@ -285,10 +298,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   project's standing rules in `AGENTS.md`; add skills from installed plugins
   or your skill folders (the Skills settings stay); package a repeatable
   procedure as a plugin program.
-- **`agent` and `script` replace the delegation tools.** `delegate_agent`,
-  `delegate_workflow` and `delegate_multi_agents` are gone: `agent` runs a
+- **`subagent` and `script` replace the delegation tools.** `delegate_agent`,
+  `delegate_workflow` and `delegate_multi_agents` are gone: `subagent` runs a
   helper agent, and a multi-agent workflow is a `script` whose
-  `await agent(...)` calls fan out and join in plain JavaScript. There are
+  `await subagent(...)` calls fan out and join in plain JavaScript. There are
   no saved workflow script files. A helper agent gets the tools it is given,
   whatever its parent was offered.
 - **Removed tools.** `todo_write` (and the Todos panel), `crossref_search`,
@@ -572,10 +585,9 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **Tasks survive a restart or a crash.** Opening TeXRA lists the tasks a
   closed or crashed TeXRA left unfinished, each with its own Resume
   (`/resume`, `texra resume`); nothing resumes on its own. A resumed task
-  continues from what it recorded: finished calls are not run again, a
-  pending approval or question is asked again, a background subagent or
-  script picks up where it stopped, and a call cut off part-way is reported
-  to the model as interrupted. A shell command an agent was running ends
+  continues from what it recorded: finished calls are not run again, and
+  a call, script or helper agent cut off part-way is reported to the model
+  as interrupted. A shell command an agent was running ends
   when TeXRA is force-quit or crashes.
 - **Fork, rename and run again.** **Fork** (`/fork`,
   `texra resume <id> --fork`) opens a new task holding the conversation and
@@ -589,13 +601,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   `script` tool and calls its other tools from JavaScript
   (`await tools.read_file({ path })`, `Promise.all`, loops, `try`/`catch`),
   in a sandbox, each call under the usual approvals. In a script,
-  `agent(prompt, options)` runs a helper agent defined on the spot,
+  `subagent(prompt, options)` runs a helper agent defined on the spot,
   `self(prompt, options)` runs the assistant again, `program(name, args)`
   starts a program, and `searchTools` and `describeTool` find tools the
   agent was not sent. A script can run in the background and report when it
   ends. Its card lists its agents with their status and cost, and each
   agent's row opens its conversation.
-- **Spend caps on child runs.** `agent()`, `program()` and `self()`, in a
+- **Spend caps on child runs.** `subagent()`, `program()` and `self()`, in a
   script or called directly, in the foreground or the background, take
   `maxCostUsd`: a cap in USD on the child and every run it starts, kept for
   the child's whole life, a resume included. A child that reaches it is
