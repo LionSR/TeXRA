@@ -4514,14 +4514,14 @@
     },
     {
       "id": "PKG-jose-decode-unverified",
-      "candidate": "Jwt.decodeUnverified (effect/jose) for decodeJwtClaimsWithSchema",
+      "candidate": "Jwt.decodeUnverified (effect/jose) for decodeClaims",
       "why": "It returns an Effect, and the callers build a session synchronously; making that effectful to save a split('.') is the larger change.",
       "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
       "symbols": [
         {
           "file": "packages/llm/src/oauth/jwtDecode.ts",
-          "symbol": "decodeJwtClaimsWithSchema",
-          "signature": "export function decodeJwtClaimsWithSchema<T>( token: string, schema: Schema.Codec<T, unknown>, empty: T, ): T {…}"
+          "symbol": "decodeClaims",
+          "signature": "function decodeClaims<T>( token: string, schema: Schema.Codec<T, unknown>, ): T | undefined {…}"
         }
       ]
     },
