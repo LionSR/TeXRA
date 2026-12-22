@@ -8,7 +8,7 @@ import { Clock, Effect, Option } from 'effect';
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import { formatResultCount } from '@texra-ai/worldline/schemas';
 import type { TexraPlugin } from '@texra/tools/registry';
-import { programsPrompt, texraPlugin } from '@texra/tools/texraPlugin';
+import { texraPlugin } from '@texra/tools/texraPlugin';
 import { findCommand } from '@texra/utils/system/binaryResolver';
 import { directLeanLanguageServices } from './direct/leanServerPool';
 import { LeanLanguageServices } from './leanLanguageServices';
@@ -28,11 +28,13 @@ import {
  * reports the tools runnable exactly when `lake` is found, the one thing the
  * pool needs. Its programs (`./programs`) check their
  * child's work with its tools, or, `lean-search`, answer with what a child
- * found.
+ * found. The settings switch starts on. Off, agents are not offered its
+ * tools or programs, and its language servers stop.
  */
 export const lean4: TexraPlugin = texraPlugin({
   ...definePlugin<LeanLanguageServices>({
     id: 'lean4',
+    toggle: 'on',
     tools: [
       LeanDiagnosticsTool,
       LeanFileTool,
@@ -40,7 +42,6 @@ export const lean4: TexraPlugin = texraPlugin({
       LeanInspectTool,
       LeanLoogleTool,
     ],
-    prompt: programsPrompt('Lean', LEAN_PROGRAMS),
     scriptModules: LEAN_MODULES,
     programs: LEAN_PROGRAMS,
     availability: {

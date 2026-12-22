@@ -18,6 +18,7 @@ import {
 } from '@agent/runtime/processRun';
 import { BASH_TOOL_DEFAULT_TIMEOUT_MS } from '@shared/toolUse';
 import {
+  exitFailure,
   processExit,
   ToolError,
   type ProcessOutputStream,
@@ -311,7 +312,9 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
   const errorOutput =
     [retainedStderr, retainedStdout].filter(Boolean).join('\n') ||
     'No error output available';
-  return yield* new ToolError(`Command failed (${duration}): ${errorOutput}`);
+  return yield* new ToolError(
+    `Command failed (${exitFailure(processExit(result.end))}, ${duration}): ${errorOutput}`,
+  );
 });
 
 const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
@@ -355,7 +358,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
 
 export const BashTool = defineTool({
   name: 'bash',
-  description: `Run a shell command with an optional \`timeout\` in milliseconds, including with \`run_in_background: true\`. The working directory is \`$PROJECT_DIR\` and its basename is \`$PROJECT_NAME\`. Foreground calls return stdout or fail with available stderr and stdout. Background output arrives as a follow-up. One-shot runs always wait.`,
+  description: `Run a shell command with an optional \`timeout\` in milliseconds, including with \`run_in_background: true\`. The working directory is \`$PROJECT_DIR\` and its basename is \`$PROJECT_NAME\`. Foreground calls return stdout or fail with available stderr and stdout. Long output keeps the first ${formatCount(TOOL_RESULT_TRUNCATION.head)} and last ${formatCount(TOOL_RESULT_TRUNCATION.tail)} characters. Background output arrives as a follow-up. One-shot runs always wait.`,
   schema: BashInputSchema,
   // The command this call runs; the loop gets it approved before the body.
   command: {

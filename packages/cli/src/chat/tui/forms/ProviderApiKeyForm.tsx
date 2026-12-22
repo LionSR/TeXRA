@@ -96,13 +96,12 @@ interface ProviderApiKeyFormProps {
   readonly availableRows: number;
   /** Each provider's key status, shown beside its row; never the key. */
   readonly status: ProviderKeyChoices;
-  /** The key write as a program; this form owns its one run. It yields the
-   *  extra notice a provider needs, if any. */
+  /** The key write as a program; this form owns its one run. */
   readonly onSave: (
     provider: ApiKeyProviderId,
     key: string,
-  ) => Effect.Effect<string | void, Error, Secrets>;
-  readonly onDone: (provider: ApiKeyProviderId, modelNotice?: string) => void;
+  ) => Effect.Effect<void, Error, Secrets>;
+  readonly onDone: () => void;
   readonly onCancel: () => void;
 }
 
@@ -150,8 +149,7 @@ export function ProviderApiKeyForm(
       onSubmit={(key) => {
         setSaving(true);
         runFormWrite(chat, () => props.onSave(provider, key), {
-          onSuccess: (modelNotice) =>
-            props.onDone(provider, modelNotice || undefined),
+          onSuccess: props.onDone,
           onError: (cause) => {
             setSaving(false);
             setError(toErrorMessage(cause));

@@ -12,6 +12,7 @@ import {
 
 // Local imports
 import {
+  DatabaseOpenFailed,
   Sessions,
   type WorkspaceRoots,
   type LocalSession,
@@ -22,7 +23,10 @@ import {
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
-import { openLocalSession } from '@texra/controllers/session/openProjectSession';
+import {
+  damagedSettingsNotice,
+  openLocalSession,
+} from '@texra/controllers/session/openProjectSession';
 import {
   serviceHistory,
   serviceProjectState,
@@ -32,11 +36,17 @@ import type {
   ServiceLink,
   ServiceUnavailable,
 } from '@texra/controllers/server/client';
-import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
+import { runsHereOnlyMessage } from '@ui/copy/sessionStore';
 
 // Local file imports
 import type { CliProcessRuntime } from './cliProcessRuntime';
-import { flush, writeTextStderr, writeTextStderrAndWait } from './logSinks';
+import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
+import {
+  flush,
+  getStderrColumns,
+  writeTextStderr,
+  writeTextStderrAndWait,
+} from './logSinks';
 import { SIGNAL_EXIT_CODE } from './exitCodes';
 import { holdSignals, type SignalPolicy } from './processSignals';
 import { linkCliService } from './cliService';
@@ -48,11 +58,6 @@ export interface CliPlatformOptions {
   /** The command runs or lists tasks, which the service owns: it starts the
    *  service when none runs. Any other command links to a running one. */
   readonly startsService?: boolean;
-  /** The command shows `LocalSession.storeMovedAside` itself: the chat TUI,
-   *  in its transcript (`createChatSessionController`), since stderr written
-   *  before Ink mounts is left above its header. Otherwise the platform
-   *  prints it to stderr: its log sink is always silent. */
-  readonly presentsStoreMovedAside?: boolean;
 }
 
 /** The context fields the platform reads. */
@@ -74,8 +79,8 @@ export type CliPlatformServices = {
   /**
    * The process session over those roots, opened by the first step that
    * runs this Effect (a headless `run`, a chat no service serves) and the
-   * same session for every later one. `auth`, `doctor`, `models`, `skills`,
-   * `tools` and `init` never run it, so a storage root nothing can write to
+   * same session for every later one. `auth`, `doctor`, `models` and
+   * `skills` never run it, so a storage root nothing can write to
    * fails a command only when it asks for a transcript.
    */
   readonly session: Effect.Effect<LocalSession, SessionOpenError>;
@@ -153,6 +158,18 @@ export class CliPlatform extends Context.Service<
 /** The command's platform, brought up by the first step that asks. */
 export const cliPlatform = CliPlatform.use((open) => open);
 
+/** What a command that opens the project itself says while the service has
+ *  it open. */
+const SERVICE_HOLDS_PROJECT =
+  'The TeXRA service has this project open, and this command needs it to itself. Start the task in the service with `texra tasks start --instruction …`, or stop the service with `texra service stop`.';
+
+/** Write a sentence to stderr. The terminal would break a long line in the
+ *  middle of a word. */
+function writeNotice(text: string): void {
+  const columns = getStderrColumns();
+  writeTextStderr(columns ? wrapAnsiToWidth(text, columns) : text);
+}
+
 const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   context: CliPlatformContext,
   options: CliPlatformOptions,
@@ -169,6 +186,16 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     options.startsService === true,
   ).pipe(Scope.provide(scope), Effect.result);
   const link = Result.getOrUndefined(service);
+  // Said once, when this process opens the project itself or cannot: a store
+  // another process holds would otherwise hide the cause. Where no service is
+  // possible, or none runs and the command starts none, there is nothing to
+  // say.
+  const sayRunsHere = yield* Effect.cached(
+    Effect.sync(() => {
+      if (Result.isFailure(service) && service.failure.failure.kind !== 'none')
+        writeNotice(runsHereOnlyMessage('terminal', service.failure.message));
+    }),
+  );
   // One process, one project: the process roots are the `--cwd` workspace,
   // over the config provider the startup read already opened — the project
   // `.texra/config.json` layered over the user-level
@@ -183,7 +210,10 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     ...(link !== undefined && {
       workspaceState: serviceProjectState(link, context.cwd),
     }),
-  }).pipe(Scope.provide(scope));
+  }).pipe(
+    Effect.tapError(() => sayRunsHere),
+    Scope.provide(scope),
+  );
   // The one open of the process session, memoized so the first step that
   // needs a session opens it and every later one gets the same handle. Its
   // close is registered after the roots', so the session closes first (its
@@ -192,15 +222,16 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // and desktop hosts do — a background `bash` run is its own process group
   // (see execUtils), which its lifeline kills only once `texra` is gone.
   const openSession = yield* Effect.cached(
-    openLocalSession(sessions, roots).pipe(
+    Effect.andThen(sayRunsHere, openLocalSession(sessions, roots)).pipe(
       Scope.provide(scope),
-      Effect.tap((session) =>
-        Effect.sync(() => {
-          const moved = session.storeMovedAside;
-          if (moved && options.presentsStoreMovedAside !== true) {
-            writeTextStderr(sessionStoreMovedAsideMessage(moved));
-          }
-        }),
+      Effect.mapError((error) =>
+        link && error instanceof DatabaseOpenFailed && error.held
+          ? new DatabaseOpenFailed({
+              path: error.path,
+              held: true,
+              cause: new Error(SERVICE_HOLDS_PROJECT),
+            })
+          : error,
       ),
     ),
   );
@@ -213,11 +244,13 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
           serviceSession(link, context.cwd, roots).pipe(Scope.provide(scope)),
         );
 
-  // The one-time telemetry notice: a single stderr line, then a state
+  const damaged = yield* damagedSettingsNotice;
+  if (damaged) writeNotice(damaged);
+  // The one-time telemetry notice: printed to stderr, then a state
   // flag. A quiet run neither prints it nor marks it shown.
   if (!isQuiet(context)) {
     const notice = yield* telemetryNoticeIfDue(roots.config);
-    if (notice) writeTextStderr(notice);
+    if (notice) writeNotice(notice);
   }
 
   // `process.exit` returns `never`, which the check reads as a promise.

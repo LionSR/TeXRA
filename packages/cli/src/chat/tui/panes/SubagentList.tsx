@@ -9,9 +9,10 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
-import { formatLoopPositionLabel, runStatus } from '@ui/copy/runStatus';
+import { runStatus } from '@ui/copy/runStatus';
 
 import { useSlashContext } from '../commands/slashRegistry';
+import { runLabelOf } from '../state/sessionRunState';
 import { canStopChild } from '../state/sessionView';
 import {
   CHILD_ROW_METADATA_MIN_COLUMNS,
@@ -34,6 +35,7 @@ import {
   type PendingRequest,
   type RunId,
   type RunView,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 
 const SUBAGENT_SUMMARY_MAX_COLUMNS = 100;
@@ -99,19 +101,19 @@ function SessionRow({
   const { word: statusLabel, tone } = runStatus(run);
   // The turn's clock, while the view says one runs; a child between turns
   // or waiting on a person shows none.
-  const nowMs = useLiveNowMs(run.runStartedAt !== null, run.runStartedAt);
+  const startedAt = turnStartedAt(run);
+  const nowMs = useLiveNowMs(startedAt !== null, startedAt);
   const elapsed =
-    run.runStartedAt === null
-      ? undefined
-      : formatCompactDuration(nowMs - run.runStartedAt);
-  const positionLabel = formatLoopPositionLabel(run.turn);
+    startedAt === null ? undefined : formatCompactDuration(nowMs - startedAt);
   const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn
     ? childRowMetadataText(run, elapsed)
     : undefined;
-  const summary = run.description;
+  const label = runLabelOf(run);
+  // Another task's label is its title, which its description repeats.
+  const summary = label === run.title ? undefined : run.description;
   const color = TONE_PAINT[tone].color;
-  const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
+  const rollup = expanded ? '' : nestedRollupLabel(run.rollup.dispatched);
   return (
     <Box
       flexDirection="row"
@@ -129,9 +131,8 @@ function SessionRow({
         {CHILD_STATUS_MARKER}
       </Text>
       <RowSegment bold={active} color={color} flexShrink={1}>
-        {run.label}
-        {statusLabel ? ` ${statusLabel}` : ''}
-        {positionLabel ? `${FACT_SEPARATOR}${positionLabel}` : ''}
+        {label}
+        {statusLabel ? `${FACT_SEPARATOR}${statusLabel}` : ''}
         {modelLabel ? `${FACT_SEPARATOR}${modelLabel}` : ''}
         {!metadataColumn && elapsed ? `${FACT_SEPARATOR}${elapsed}` : ''}
       </RowSegment>

@@ -36,8 +36,8 @@ import {
 } from 'effect';
 import {
   decodingDefault,
+  outcomeOf,
   RUN_OUTCOME,
-  runStatusKey,
   type RunView,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
@@ -54,8 +54,7 @@ import type { Session } from '@texra-ai/worldline';
 /** An onboarding flag: off until something sets it. */
 const OnboardingFlagSchema = decodingDefault(Schema.Boolean, false);
 
-/** "Skip for now" on the welcome page in State 0. The key keeps the CLI's spelling,
- *  under which it was first stored. */
+/** "Skip for now" on the welcome page in State 0. */
 const DECLINED_KEY = {
   key: 'cli.onboardingDeclined',
   schema: OnboardingFlagSchema,
@@ -98,8 +97,10 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
     );
     const completed = (run: RunView) => {
       if (run.identity.kind !== 'agent') return false;
-      const status = runStatusKey(run);
-      return status === 'waiting' || status === RUN_OUTCOME.COMPLETED;
+      return (
+        run.standing.kind === 'waiting' ||
+        outcomeOf(run) === RUN_OUTCOME.COMPLETED
+      );
     };
     let recorded = false;
     const record = Effect.gen(function* () {

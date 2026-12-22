@@ -1,6 +1,6 @@
 /**
  * A window's session held by the background service: the `Session` a
- * window drives when its runs run in `texra serve`. Starts, resumes and
+ * window drives when its runs run in `texra service run`. Starts, resumes and
  * requests are procedures of the service, so this window writes nothing to
  * the run history; the view it reads run state from is the service's
  * listing applied here, and a watch is the service's feed, read back as the
@@ -167,8 +167,7 @@ export const serviceProjectState = (
     );
   const read = (keys: readonly string[]) =>
     call(
-      (message, cause) =>
-        new StateReadFailed({ key: keys.join(', '), message, cause }),
+      (message, cause) => new StateReadFailed({ message, cause }),
       (client) =>
         Effect.map(client['state.get']({ workspace, keys }), (stored) =>
           Object.fromEntries(keys.map((key) => [key, stored[key]?.value])),
@@ -185,7 +184,6 @@ export const serviceProjectState = (
         ? Effect.succeed([key, { value: parsed.success }] as const)
         : Effect.fail(
             new StateWriteFailed({
-              key,
               message: `State key ${key} was given a value that is not JSON`,
               cause: parsed.failure,
             }),
@@ -198,12 +196,7 @@ export const serviceProjectState = (
     const nextStored = yield* stored(next);
     const currentStored = ifCurrent === null ? null : yield* stored(ifCurrent);
     return yield* call(
-      (message, cause) =>
-        new StateWriteFailed({
-          key: Object.keys(next).join(', '),
-          message,
-          cause,
-        }),
+      (message, cause) => new StateWriteFailed({ message, cause }),
       (client) =>
         client['state.set']({
           workspace,
@@ -221,11 +214,7 @@ export const serviceProjectState = (
         const current = yield* read(keys).pipe(
           Effect.mapError(
             (error) =>
-              new StateWriteFailed({
-                key: named,
-                message: error.message,
-                cause: error,
-              }),
+              new StateWriteFailed({ message: error.message, cause: error }),
           ),
         );
         // cast: `read` answers one entry for each of `keys`.
@@ -249,7 +238,6 @@ export const serviceProjectState = (
             onNone: () =>
               Effect.fail(
                 new StateWriteFailed({
-                  key: named,
                   message: `"${named}" kept changing in the TeXRA service while this window wrote it; try again.`,
                   cause: undefined,
                 }),
@@ -299,6 +287,8 @@ export function serviceHistory(
           client['records.readMessages']({ workspace, run, query }),
         ),
     },
+    readMedia: (media) =>
+      read((client) => client['session.readMedia']({ workspace, media })),
     listRuns: (query = {}) =>
       read((client) => client['session.listRuns']({ workspace, query })),
     deleteRuns: (target) =>
@@ -457,7 +447,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         ),
       );
     });
-  // Only the session's own watch governs Run.result. A slow or closed
+  // Only the session's own watch confirms a start or result. A slow or closed
   // window can have a separate watch at a different cursor.
   const watching = yield* SubscriptionRef.make<
     | ({ client: ServiceClient | null } & (
@@ -539,7 +529,19 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   /** The service names one activation. A later resume has its own result. */
   const runOf = Effect.fn('runOf')(function* (
     started: TaskStarted,
-  ): Effect.fn.Return<RunHandle> {
+  ): Effect.fn.Return<RunHandle, RunFailure> {
+    // The RPC and listing arrive independently. Session.start promises
+    // a visible run, even when the RPC wins that race.
+    const applied = (at: TaskStarted['activation']) => {
+      const current = view.current();
+      if (current.historyId === started.historyId && current.cursor >= at)
+        return Effect.void;
+      return Effect.raceFirst(
+        watchStopped(started.historyId),
+        view.applied(at, started.historyId),
+      );
+    };
+    yield* applied(started.activation);
     // Keep the received end across interruptions. A later reader can
     // wait on a recovered watch even if an earlier watch failed.
     const answer = yield* Effect.cached(
@@ -550,18 +552,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       activation: started.activation,
       result: answer.pipe(
         Effect.flatMap(Fiber.join),
-        Effect.flatMap(({ at, ...end }) => {
-          const current = view.current();
-          if (current.historyId === started.historyId && current.cursor >= at)
-            return Effect.succeed(end);
-          return Effect.as(
-            Effect.raceFirst(
-              watchStopped(started.historyId),
-              view.applied(at, started.historyId),
-            ),
-            end,
-          );
-        }),
+        Effect.flatMap(({ at, ...end }) => Effect.as(applied(at), end)),
       ),
     };
   });
@@ -574,8 +565,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     tools === undefined || tools.length === 0
       ? undefined
       : new ToolsRefused({
-          tools: tools.map((tool) => tool.definition.name),
-          message: "The TeXRA service cannot run a window's own tools.",
+          message: `The TeXRA service cannot run a window's own tools: ${tools.map((tool) => tool.definition.name).join(', ')}`,
         });
   return {
     ...serviceHistory(link, workspace),

@@ -3,8 +3,7 @@
  *
  * Single token system: --wa-* tokens are the ONLY tokens consumer code
  * references. They are sourced directly from the host's --vscode-* variables
- * exposed by the VS Code webview iframe. There is no --texra-* shim layer
- * and consumers never reference --vscode-* directly.
+ * exposed by the VS Code webview iframe. Consumers never reference --vscode-* directly.
  *
  * Niche palette tokens with no clean WA semantic equivalent (terminal ansi,
  * symbol icons, charts, git decoration, debug tokens, diff editor, etc.) are
@@ -42,6 +41,9 @@
   --wa-color-surface-shadow: var(--vscode-widget-shadow);
 
   --wa-color-focus: var(--vscode-focusBorder);
+
+  /* Set by high-contrast themes only. */
+  --wa-contrast-border: var(--vscode-contrastBorder, transparent);
 
   /* WA form-control tokens — wired to VS Code input palette so wa-input,
      wa-textarea, wa-select inherit the host theme's editor surface. */
@@ -94,21 +96,6 @@
     --vscode-inputValidation-infoForeground,
     var(--wa-color-text-normal)
   );
-
-  /* Neutral — outlined wa-button / wa-callout, hovers. Host pair throughout
-     (button.secondary*), so nothing derives. */
-  --wa-color-neutral-fill-quiet: var(--vscode-button-secondaryBackground);
-  --wa-color-neutral-border-quiet: var(
-    --vscode-button-border,
-    var(--vscode-widget-border)
-  );
-  --wa-color-neutral-on-quiet: var(--vscode-button-secondaryForeground);
-  --wa-color-neutral-fill-loud: var(--vscode-button-secondaryBackground);
-  --wa-color-neutral-border-loud: var(
-    --vscode-button-border,
-    var(--vscode-widget-border)
-  );
-  --wa-color-neutral-on-loud: var(--vscode-button-secondaryForeground);
 
   /* Warning — role colour editorWarning.foreground.
      loud: host pair (statusBarItem.warningBackground is
@@ -182,16 +169,12 @@
   /* Lists — no native WA equivalent yet (#3690). */
   --wa-color-list-active-bg: var(--vscode-list-activeSelectionBackground);
   --wa-color-list-active-fg: var(--vscode-list-activeSelectionForeground);
-  --wa-color-list-warning-fg: var(--vscode-list-warningForeground);
 
   /* Menus. */
   --wa-color-menu-background: var(--vscode-menu-background);
   --wa-color-menu-border: var(--vscode-menu-border);
 
   /* Charts — palette tokens with no WA equivalent. */
-  --wa-color-chart-blue: var(--vscode-charts-blue);
-  --wa-color-chart-green: var(--vscode-charts-green);
-  --wa-color-chart-red: var(--vscode-charts-red);
   --wa-color-chart-yellow: var(--vscode-charts-yellow);
 
   /* Diff editor. */
@@ -297,33 +280,9 @@
      near-flat form-control aesthetic. Pin to the in-house --border-radius
      scale (litStyles.ts) so wa-button, wa-input, wa-callout, wa-dialog,
      wa-card all read as native VS Code controls. */
-  --wa-border-radius-s: 2px;
-  --wa-border-radius-m: 3px;
-  --wa-border-radius-l: 4px;
-  --wa-border-radius-xl: 6px;
-
-  /* ==========================================================================
-     Shared control layer — the extension's density for the tokens declared in
-     packages/texra/src/ui/styles/litStyles.ts.
-     --------------------------------------------------------------------------
-     These are the `--wa-*` bridge names, not the shared names themselves. All
-     three webviews are a single Lit root, so `litStyles`' `:host` block wins
-     over anything declared here under the shared name — a `--row-height: 24px`
-     at `:root` would never reach a component. The shared sheet reads each
-     host-varying step through a `--wa-*` indirection, which inherits, so this
-     is the only shape that actually changes the rendered density.
-
-     Tighter than the desktop's: this is a sidebar-width panel, and the
-     row/control scale is what keeps it reading as editor chrome rather than a
-     web page embedded in one.
-     ========================================================================== */
-  --wa-control-size-s: 20px;
-  --wa-control-size-m: 22px;
-  --wa-control-size-l: 24px;
-  --wa-row-height: 24px;
-  --wa-row-padding: 2px 6px;
-  --wa-height-option: 22px;
-  --letter-spacing-tight: -0.005em;
+  --wa-border-radius-s: 3px;
+  --wa-border-radius-m: 4px;
+  --wa-border-radius-l: 6px;
 }
 
 body {

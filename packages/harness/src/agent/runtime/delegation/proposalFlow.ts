@@ -1,8 +1,8 @@
 /**
  * Proposal/approval handshake and agent/model resolution for delegation tools.
  *
- * If proposal bypass is active for a stream, launches immediately; otherwise
- * waits for user approval through the session's requests before executing.
+ * A delegation starts unasked, as the child's own commands and edits still
+ * ask. Only a hook that asks puts the proposal to a person.
  */
 
 // Third-party imports
@@ -24,11 +24,10 @@ import { programGrants } from '@shared/schemas';
 import type {
   AgentProposalRequest,
   DecisionOf,
-  ProposalEdit,
   RequestDecision,
 } from '@shared/schemas';
 import { Approvals } from '@shared/session/runHistory';
-import { refusalResult } from '@tools/approval/refusalCopy';
+import { declineResult } from '@tools/approval/declineCopy';
 import { errorResult } from '@tools/core/result';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -36,17 +35,15 @@ import { selectAvailableDelegationModel } from './delegationAvailability';
 
 /** How a delegation was approved, as the child's own grants record it:
  *  by the user's one-off answer (`inherit`), or by the run's proposal
- *  bypass, a human's (`auto-approved`) or an autonomous goal's. */
-type DelegatedChildApproval = 'inherit' | 'auto-approved' | 'goal-approved';
+ *  bypass (`auto-approved`). */
+type DelegatedChildApproval = 'inherit' | 'auto-approved';
 
 /**
  * The grants a delegated child is registered with, stamped on its
  * `run.start`. Beyond them it inherits its parent's live grants through the
  * parent edge, kind by kind, so the parent's command and edit grants
  * reach it exactly as set, and a toggle on the parent
- * after the child started reaches it too. A child a goal's grant approved
- * gets a goal grant of its own, never a human value, so a resume leaves it
- * off until a human re-arms the goal.
+ * after the child started reaches it too.
  */
 export function delegatedChildGrants(
   approval: DelegatedChildApproval,
@@ -55,9 +52,7 @@ export function delegatedChildGrants(
     case 'inherit':
       return NO_APPROVAL_GRANTS;
     case 'auto-approved':
-      return { own: { toolEdit: 'on' }, goal: [] };
-    case 'goal-approved':
-      return { own: {}, goal: ['toolEdit'] };
+      return { own: { toolEdit: 'on' } };
   }
 }
 
@@ -86,12 +81,6 @@ interface DelegationProposalDecision {
 export const AgentRequest = Context.Service<Deferred.Deferred<RequestDecision>>(
   '@texra-ai/worldline/agent/AgentRequest',
 );
-
-/** How a child records an approval the run's delegated-work grant gave. */
-const GRANTED_CHILD = {
-  goal: 'goal-approved',
-  human: 'auto-approved',
-} as const;
 
 /** The decision on a delegation: approved unless the policy blocks it or a
  *  hook asked a person, under the run's bypass grant where one holds.
@@ -122,7 +111,7 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
       // Under `yolo` alone the child inherits, so its bash and edits still
       // gate; the run's delegated-work grant approves them too.
       const granted = (yield* Approvals).bypass(runId, 'superYolo');
-      const childApproval = granted ? GRANTED_CHILD[granted] : 'inherit';
+      const childApproval = granted ? 'auto-approved' : 'inherit';
       return { result: { action: 'approve' }, childApproval };
     }
     // The script's calls share one request.
@@ -139,35 +128,6 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
     return { result, childApproval: 'inherit' };
   },
 );
-
-/** The fields an approval changed from the proposal, other than its
- *  model: the instruction and the file lists. */
-function formEdits(
-  proposal: AgentProposalRequest,
-  edit: ProposalEdit,
-): Partial<AgentProposalRequest> {
-  const changed = (
-    edited: readonly string[] | null | undefined,
-    proposed: readonly string[],
-  ): edited is readonly string[] =>
-    edited != null &&
-    (edited.length !== proposed.length ||
-      edited.some((file, index) => file !== proposed[index]));
-  const { instruction, inputFiles, contextFiles, mediaFiles } = edit;
-  return {
-    ...(instruction != null &&
-      instruction !== proposal.instruction && { instruction }),
-    ...(changed(inputFiles, proposal.inputFiles) && {
-      inputFiles: [...inputFiles],
-    }),
-    ...(changed(contextFiles, proposal.contextFiles) && {
-      contextFiles: [...contextFiles],
-    }),
-    ...(changed(mediaFiles, proposal.mediaFiles) && {
-      mediaFiles: [...mediaFiles],
-    }),
-  };
-}
 
 /** How an approved delegation launches: the proposal with the model the
  *  approval finished on, and how it was approved. */
@@ -202,7 +162,7 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
 
   const { result } = decision;
   if (result.action !== 'approve')
-    return refusalResult(`Delegation to '${proposal.label}'`, result, {
+    return declineResult(`Delegation to '${proposal.label}'`, result, {
       rejected: `User rejected delegation to '${proposal.label}'`,
       note: `Your delegation was: ${summarizeProposal(proposal)}`,
     });
@@ -233,14 +193,14 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
     modelOverride = modelExit.value.model;
   }
 
-  // What the person changed in the launch form besides the model.
-  // A changed input list drops the proposal's outputs: they were named for
-  // its inputs, and a program names its own for the new ones.
-  const edited = edit ? formEdits(proposal, edit) : {};
   return {
     proposal: {
       ...proposal,
-      ...edited,
+      // What the person changed in the launch form besides the model.
+      instruction: edit?.instruction ?? proposal.instruction,
+      inputFiles: [...(edit?.inputFiles ?? proposal.inputFiles)],
+      contextFiles: [...(edit?.contextFiles ?? proposal.contextFiles)],
+      mediaFiles: [...(edit?.mediaFiles ?? proposal.mediaFiles)],
       ...(modelOverride && { model: modelOverride }),
     },
     childApproval: 'inherit',

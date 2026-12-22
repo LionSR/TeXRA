@@ -1,4 +1,4 @@
-// Bundle the headless TeXRA service (`texra serve` without the chat TUI)
+// Bundle the headless TeXRA service (`texra service run` without the chat TUI)
 // into `serve/texra-serve.mjs`, which the extension starts with VS Code's own
 // runtime as Node (`ELECTRON_RUN_AS_NODE=1`). It sits one level below the
 // extension root so it finds the extension's `resources/` and its

@@ -1,251 +1,46 @@
-# Open source projects
+# Open source
 
-TeXRA's client software and several supporting projects are open source, so developers and researchers can use and contribute to them independently.
+Read it, change it, build on it. TeXRA is free under the [Apache License 2.0](https://github.com/LionSR/TeXRA/blob/main/LICENSE). The [repository](https://github.com/LionSR/TeXRA) holds the desktop app, the VS Code extension, the terminal app and the libraries they are built on. [NOTICE](https://github.com/LionSR/TeXRA/blob/main/NOTICE) lists the third-party work it includes.
 
-## TeXRA
+The optional [Slack connection](./desktop.md#slack) and [usage logging](./configuration.md#usage-logging) use servers we run, under the [Terms of Service](/terms).
 
-**The VS Code extension, desktop app, `texra` CLI, and published libraries.**
+## Repositories
 
-[![GitHub](https://img.shields.io/github/stars/LionSR/TeXRA)](https://github.com/LionSR/TeXRA)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
+Two libraries are published from the TeXRA repository, under the same license:
 
-TeXRA's client software is licensed under the Apache License 2.0: the agent runtime, the assistant and programs that derive, check, and formalize results, and all three hosts over it. The hosted services that earlier versions used (TeXRA accounts, the remote-agent catalog, the account-linked usage reporting) remain governed by the Terms of Service.
+| Package                                                                             | Use it to                                                                   |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [`@texra-ai/worldline`](https://github.com/LionSR/TeXRA/tree/main/packages/harness) | Build your own agents on TeXRA's runtime. See [Worldline](../worldline.md). |
+| [`@texra-ai/llm`](https://github.com/LionSR/TeXRA/tree/main/packages/llm)           | Call models from several providers in one way                               |
 
-[TeXRA on GitHub](https://github.com/LionSR/TeXRA)
+The companion projects have their own repositories, under the MIT license:
 
----
+| Repository                                                                     | Contents                                                                    |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [texra-scientific-skills](https://github.com/texra-ai/texra-scientific-skills) | Skills for scientific writing, peer review and figures                      |
+| [texra-lean-skills](https://github.com/texra-ai/texra-lean-skills)             | Skills for Lean 4 and Mathlib                                               |
+| [zotero-cleanup-skills](https://github.com/texra-ai/zotero-cleanup-skills)     | A skill and scripts that correct Zotero metadata                            |
+| [mcp-server-mathematica](https://github.com/texra-ai/mcp-server-mathematica)   | An MCP server for a local Mathematica installation                          |
+| [llm-zoo](https://github.com/texra-ai/llm-zoo)                                 | Prices, context windows and capabilities of models, as a TypeScript package |
+| [texra-action](https://github.com/texra-ai/texra-action)                       | The action behind [GitHub code review](./code-review.md)                    |
 
-## llm-zoo
+[Customizing](./customizing.md) explains how to add skills and plugins.
 
-**A TypeScript package for looking up LLM pricing, capabilities, and context windows.**
+To report a bug or contribute, open an issue or a pull request in the project's repository. You can also support the work through [GitHub Sponsors](https://github.com/sponsors/texra-ai) or [Buy Me a Coffee](https://buymeacoffee.com/texra.ai).
 
-[![npm](https://img.shields.io/npm/v/llm-zoo)](https://www.npmjs.com/package/llm-zoo)
-[![GitHub](https://img.shields.io/github/stars/texra-ai/llm-zoo)](https://github.com/texra-ai/llm-zoo)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/llm-zoo/blob/main/LICENSE)
+## Citation
 
-**llm-zoo** is a typed package (with `effect` as its only peer dependency) containing pricing, context windows, and capabilities for 140+ models from Anthropic, OpenAI, Google, DeepSeek, xAI, and other providers.
+If TeXRA helped your research, please cite the position paper behind it:
 
-### Highlights
-
-- **140+ models** across Anthropic, OpenAI, Google, GLM, DeepSeek, MiniMax, xAI, Moonshot, Meta, DashScope, and others
-- **No dependencies** beyond the `effect` peer dependency, with full TypeScript support
-- **Tree-shakeable** for efficient bundling
-- **Effect Schema** for runtime validation and wire shapes
-- **Regularly updated**: pricing and capability metadata are updated as providers release or revise models
-
-### Quick start
-
-```bash
-npm install llm-zoo
-```
-
-```typescript
-import { lookup, cost, from, cheapest, ModelProvider } from 'llm-zoo';
-
-// Look up a model
-const claude = lookup('anthropic/claude-sonnet-5-5');
-console.log(claude.contextWindow); // 1000000
-
-// Calculate cost
-const price = cost('anthropic/claude-sonnet-5-5', { input: 1000, output: 500 }); // 0.007
-
-// Find the cheapest model with vision support
-const model = cheapest({ supportsVision: true });
-
-// Filter by provider
-const anthropicModels = from(ModelProvider.ANTHROPIC);
-```
-
-### Key APIs
-
-| Function                      | Description                                     |
-| ----------------------------- | ----------------------------------------------- |
-| `lookup(model)`               | Get full model configuration                    |
-| `resolve(apiName)`            | Search by full API identifier                   |
-| `from(provider)`              | Filter models by provider                       |
-| `where(predicate)`            | Custom filtering by capabilities                |
-| `supporting(capability)`      | Find models with a specific feature             |
-| `withContext(tokens)`         | Models meeting context requirements             |
-| `cheapest(filters)`           | Most cost-effective model for given constraints |
-| `cost(model, usage)`          | Calculate exact usage costs                     |
-| `compareCosts(models, usage)` | Side-by-side cost comparison                    |
-
-[llm-zoo on GitHub](https://github.com/texra-ai/llm-zoo) · [llm-zoo on npm](https://www.npmjs.com/package/llm-zoo)
-
----
-
-## MCP server for Mathematica
-
-**A Model Context Protocol server that bridges MCP clients to a local Mathematica installation.**
-
-[![GitHub](https://img.shields.io/github/stars/texra-ai/mcp-server-mathematica)](https://github.com/texra-ai/mcp-server-mathematica)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/mcp-server-mathematica/blob/main/LICENSE)
-
-While TeXRA's assistant calls `wolframscript` directly through the shell, **mcp-server-mathematica** exposes the same symbolic computation and derivation-verification workflows to any MCP-compatible client (such as Cursor or Claude Desktop) over a local `wolframscript` installation.
-
-### Highlights
-
-- **Execute Mathematica code** from any MCP client
-- **Verify derivation steps**: checks that algebraic transformations are correct
-- **Multiple output formats**: text, LaTeX, or Mathematica expressions
-- **Lightweight**: a Node.js server communicating over stdio
-
-### Tools provided
-
-#### `execute_mathematica`
-
-Run any Mathematica expression and get the result in the format you choose.
-
-```json
-{
-  "code": "Integrate[x^2, {x, 0, 1}]",
-  "format": "latex"
+```bibtex
+@inproceedings{lu2026theoretical,
+  title     = {Can Theoretical Physics Research Benefit from Language Agents?},
+  author    = {Lu, Sirui and Jin, Zhijing and Zhang, Terry Jingchen and Kos, Pavel and Cirac, J. Ignacio and Sch{\"o}lkopf, Bernhard},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  year      = {2026},
+  eprint    = {2506.06214},
+  archivePrefix = {arXiv}
 }
 ```
 
-#### `verify_derivation`
-
-Validate a sequence of mathematical steps. The server checks each transition using `Simplify[prev == current]`.
-
-```json
-{
-  "steps": ["x^2 - y^2", "(x-y)*(x+y)"],
-  "format": "text"
-}
-```
-
-### Requirements
-
-- **Mathematica** installed locally with `wolframscript` available in your PATH
-- **Node.js** v16 or later
-
-### Quick start
-
-```bash
-git clone https://github.com/texra-ai/mcp-server-mathematica.git
-cd mcp-server-mathematica
-npm install
-npm run build
-node build/index.js
-```
-
-Then configure your MCP client to connect to the running server.
-
-[mcp-server-mathematica on GitHub](https://github.com/texra-ai/mcp-server-mathematica)
-
----
-
-## TeXRA scientific skills
-
-**A collection of agent skills for scientific writing, peer review, and figure creation.**
-
-[![GitHub](https://img.shields.io/github/stars/texra-ai/texra-scientific-skills)](https://github.com/texra-ai/texra-scientific-skills)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/texra-scientific-skills/blob/main/LICENSE)
-
-**texra-scientific-skills** packages TeXRA's workflows for LaTeX manuscripts, mathematical content, and scientific communication as portable agent skills usable with TeXRA, Claude Code, and Codex.
-
-### Skills
-
-- **Inline Paper Critic**: adds compile-safe review comments to LaTeX manuscripts
-- **Literature Search**: discovers and synthesizes academic sources with proper grounding
-- **Manuscript Review**: audits technical documents for mathematical accuracy and consistency
-- **Math OCR**: converts handwritten math into LaTeX
-- **Mathematical Enhancer**: improves proofs, derivations, and mathematical clarity
-- **Scientific Presenter**: creates presentations and Beamer decks
-- **Scientific Simplifier**: streamlines code, LaTeX, and writing while preserving meaning
-- **TikZ Figure Builder**: creates and refines scientific diagrams with iterative compilation
-- **Writing Commenter**: provides inline editorial feedback
-
-### Quick start
-
-```text
-# Claude Code
-/plugin marketplace add texra-ai/texra-scientific-skills
-
-# TeXRA
-texra plugin install github.com/texra-ai/texra-scientific-skills
-texra plugin enable texra-scientific-skills
-```
-
-Skills use the standard `SKILL.md` format. You can also install them through Codex or by symlinking individual skill directories into your agent's skills location.
-
-[texra-scientific-skills on GitHub](https://github.com/texra-ai/texra-scientific-skills)
-
----
-
-## TeXRA Lean skills
-
-**Agent skills for Lean 4 and Mathlib formalization work.**
-
-[![GitHub](https://img.shields.io/github/stars/texra-ai/texra-lean-skills)](https://github.com/texra-ai/texra-lean-skills)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/texra-lean-skills/blob/main/LICENSE)
-
-**texra-lean-skills** helps AI agents assist with mathematical formalization in Lean 4, connecting informal mathematics and formal code. It is distributed as a Claude Code plugin or a Codex skills bundle in the standard skill format.
-
-### Skills
-
-- **lean-blueprint**: authors and maintains documents connecting informal mathematics to Lean declarations
-- **lean-proof-assistant**: develops and debugs Lean proofs with goal inspection and lemma search
-- **lean-search**: locates existing Lean 4 and Mathlib lemmas, APIs, and formalization patterns
-- **lean-simplifier**: refactors code toward Mathlib-quality style while preserving meaning
-- **lean-conventions**: the shared style, naming, documentation, review and proof-integrity conventions for a formalization project
-- **lean-build-cache**: keeps Lean and Mathlib builds fast by fetching prebuilt artifacts and reusing a warm build across worktrees
-- **paper-gap-notes**: records where a formalization departs from its cited sources as standalone mathematical notes
-- **find-simplification**: finds evidence-backed simplification candidates in a Lean development for a later cleanup
-
-### Quick start
-
-```text
-# Claude Code
-/plugin marketplace add texra-ai/texra-lean-skills
-
-# TeXRA
-texra plugin install github.com/texra-ai/texra-lean-skills
-texra plugin enable texra-lean-skills
-```
-
-You can also install the skills through Codex or by symlinking individual skill directories into your agent's skills location.
-
-[texra-lean-skills on GitHub](https://github.com/texra-ai/texra-lean-skills)
-
----
-
-## Zotero cleanup (zotcleanup)
-
-**An agent skill and dry-run-safe scripts for correcting Zotero library metadata, with change previews before writing.**
-
-[![GitHub](https://img.shields.io/github/stars/texra-ai/zotero-cleanup-skills)](https://github.com/texra-ai/zotero-cleanup-skills)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/zotero-cleanup-skills/blob/main/LICENSE)
-
-**zotcleanup** provides a Claude Code / Codex skill and standalone, **dry-run-safe** scripts built on [pyzotero](https://github.com/urschrei/pyzotero), arXiv, and Crossref for cleaning Zotero library metadata in reviewable passes. Replacement values are queried from arXiv, Crossref, or DBLP above a match threshold rather than inferred, and no changes are written until you pass `--apply`.
-
-### What it fixes
-
-- **Stale item types**: published papers that still have the `preprint` item type from arXiv
-- **Inconsistent venues**: one journal under several names (`Phys Rev Lett`, `Physical Review Letters`, …)
-- **Malformed import text**: `{{braces}}`, `&amp;`, all-caps names, and broken escapes in titles and author fields
-- **Placeholder DOIs**: ResearchGate or DataCite placeholder DOIs replaced with publisher DOIs
-- **Unfiled references**: unfiled library items sorted into collections
-
-### Quick start
-
-```text
-# Claude Code
-/plugin marketplace add texra-ai/zotero-cleanup-skills
-
-# TeXRA
-texra plugin install github.com/texra-ai/zotero-cleanup-skills
-texra plugin enable zotcleanup
-```
-
-The scripts also run standalone with [uv](https://docs.astral.sh/uv/) (Python ≥ 3.10) and your Zotero credentials. Every command defaults to a dry run that previews changes before `--apply` writes them.
-
-[zotero-cleanup-skills on GitHub](https://github.com/texra-ai/zotero-cleanup-skills)
-
----
-
-## Contributing
-
-The satellite projects above are MIT-licensed and welcome contributions. To report a bug, add a model to llm-zoo, extend the Mathematica tools, or contribute a new agent skill, open an issue or a pull request on the project's GitHub repository.
-
-- [texra-ai on GitHub](https://github.com/texra-ai)
+[Work produced with TeXRA](../work-using-texra.md) lists papers and Lean projects. To add yours, open a pull request or write to [contact@texra.ai](mailto:contact@texra.ai).

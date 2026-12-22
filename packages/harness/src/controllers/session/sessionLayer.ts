@@ -37,7 +37,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { effectDiagnosticsLayer } from '@logger/effectDiagnostics';
 import { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
-import { globalStorageFsLayer, SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/rootedFs';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -95,27 +95,35 @@ class SessionKey implements Equal.Equal {
   }
 }
 
-/** The runtime graph of one root: the root-scoped services the
- *  session's owners are built over. */
-const sessionGraphLayer = (key: SessionKey) => {
-  const database: Layer.Layer<
-    Database,
-    DatabaseOpenFailed,
-    ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
-  > =
-    key.open.persistent === true
-      ? Layer.effect(
-          Database,
-          Effect.flatMap(ProjectDatabases, (databases) =>
-            RcMap.get(databases, key.storage),
-          ),
-        )
-      : databaseLayer('ephemeral');
-  return sessionViewLayer.pipe(
+/** The runtime graph of one root over its `database`: the root-scoped
+ *  services the session's owners are built over (the event log, the
+ *  session view and the root itself). */
+export const sessionGraphLayer = <E, R>(
+  database: Layer.Layer<Database, E, R>,
+  roots: SessionWorkspace['Service'],
+) =>
+  sessionViewLayer.pipe(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
-    Layer.provideMerge(Layer.succeed(SessionWorkspace)(key.open.roots)),
+    Layer.provideMerge(Layer.succeed(SessionWorkspace)(roots)),
   );
-};
+
+/** The database a session of `key` is over: the process's handle on the
+ *  root's store, or a fresh in-memory one. */
+const sessionDatabase = (
+  key: SessionKey,
+): Layer.Layer<
+  Database,
+  DatabaseOpenFailed,
+  ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
+> =>
+  key.open.persistent === true
+    ? Layer.effect(
+        Database,
+        Effect.flatMap(ProjectDatabases, (databases) =>
+          RcMap.get(databases, key.storage),
+        ),
+      )
+    : databaseLayer('ephemeral');
 
 /**
  * A session belongs to its storage root until an explicit close or process
@@ -140,7 +148,9 @@ export class SessionMap extends Context.Service<
       lookup: (key: SessionKey) =>
         Layer.build(
           sessionOwnersLayer(key.open).pipe(
-            Layer.provide(sessionGraphLayer(key)),
+            Layer.provide(
+              sessionGraphLayer(sessionDatabase(key), key.open.roots),
+            ),
             Layer.fresh,
           ),
         ).pipe(
@@ -169,7 +179,6 @@ export const openSession = (open: SessionHandleInit) =>
     );
     if (held.persistent !== (open.persistent === true))
       return yield* new SessionOptionsConflict({
-        storage: key.storage,
         message: `The session of ${key.storage} is already open over the other store; close it before opening it differently.`,
       });
     return held.context;
@@ -337,10 +346,8 @@ export function processServicesLayer(
     // Its probes read the plugins' layers and the services below.
     Layer.provideMerge(toolAvailability),
     Layer.provideMerge(services),
-    // Every session shares this process's global-storage view.
-    Layer.provideMerge(globalStorageFsLayer(globalStorage)),
-    // The records' handle on that same root, for the same reason: one
-    // connection and one change poll per process, outside the entry.
+    // The records' handle on the global storage root: one connection and
+    // one change poll per process, outside the entry.
     Layer.provideMerge(globalDatabase),
     Layer.provideMerge(
       Layer.mergeAll(

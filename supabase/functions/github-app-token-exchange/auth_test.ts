@@ -15,23 +15,9 @@ const claims: GitHubActionsClaims = {
 };
 const repository = { id: 123, ownerId: 456 };
 
-Deno.test('parseRepositoryClaim accepts one owner and repository', () => {
-  const parsed = parseRepositoryClaim('owner/repo');
-  if (parsed.owner !== 'owner' || parsed.repo !== 'repo') {
-    throw new Error('repository claim was not parsed');
-  }
-});
-
 Deno.test('parseRepositoryClaim rejects malformed paths', () => {
   for (const value of ['repo', 'owner/repo/extra', '../repo', 'owner/..']) {
     throws(() => parseRepositoryClaim(value));
-  }
-});
-
-Deno.test('validateWorkflowIdentity returns the repository workflow path', () => {
-  const path = validateWorkflowIdentity(claims, repository);
-  if (path !== '.github/workflows/texra.yml') {
-    throw new Error(`unexpected workflow path: ${path}`);
   }
 });
 

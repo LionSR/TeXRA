@@ -6,13 +6,8 @@ import { decodeRow, encodeDraft } from '@controllers/session/rowCodec';
 import { factName, ROW_KINDS } from '@shared/schemas';
 import type { FactKinds } from '@tools/plugins';
 
-/** A stored `example/<kind>` fact of `version`, read over `factKinds`. */
-const read = (
-  factKinds: FactKinds,
-  version: number,
-  value: number,
-  kind = 'count',
-) =>
+/** A stored `example/count` fact of `version`, read over `factKinds`. */
+const read = (factKinds: FactKinds, version: number, value: number) =>
   decodeRow(
     {
       ...encodeDraft(
@@ -20,14 +15,13 @@ const read = (
           type: 'plugin.fact',
           aggregateId: RunIdSchema.make('aa0001'),
           plugin: 'example',
-          kind,
+          kind: 'count',
           version,
           value,
         },
         [],
       ),
       commit: 1,
-      kind: 'run',
       uid: null,
       logicalId: 'aa0001',
       seq: 1,
@@ -73,30 +67,6 @@ it('reads a fact of an absent plugin as written, saying why', () => {
   });
 });
 
-// Failure modes: a kind a newer build added to a listed plugin is skipped
-// (it should read unavailable), or a kind the plugin retired reads
-// unavailable (its run then waits for a plugin that is loaded) where it
-// should be skipped.
-it('reads a kind its plugin lacks as unavailable, and skips one it retired', () => {
-  const factKinds: FactKinds = {
-    [factName({ plugin: 'example', kind: 'total' })]: {
-      plugin: 'example',
-      kind: 'total',
-      version: 1,
-      schema: Schema.Int,
-    },
-    [factName({ plugin: 'example', kind: 'count' })]: 'retired',
-  };
-  expect(Result.getOrThrow(read(factKinds, 1, 7, 'added'))).toMatchObject({
-    kind: 'added',
-    unavailable: expect.stringContaining('Plugin "example" is unavailable'),
-  });
-  const retired = read(factKinds, 1, 7);
-  expect(Result.isFailure(retired) && retired.failure.reason).toBe(
-    'its plugin retired the kind',
-  );
-});
-
 // Failure modes: a `run.config` bound to a backend this build does not serve
 // (a provider since removed) fails to decode, which marks its whole run
 // damaged, or reads with the name dropped.
@@ -104,7 +74,6 @@ it('reads a run.config bound to a backend this build does not have', () => {
   const stored = decodeRow(
     {
       commit: 2,
-      kind: 'run',
       uid: null,
       logicalId: 'aa0001',
       seq: 2,

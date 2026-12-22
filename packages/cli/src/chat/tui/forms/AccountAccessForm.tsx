@@ -1,19 +1,22 @@
+import { Effect, Result } from 'effect';
 import { Box, Text } from 'ink';
 
-import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
+import {
+  joinFacts,
+  SUBSCRIPTION_AUTH_PROVIDERS,
+  subscriptionOn,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
 import type {
   CliLogoutTarget,
   CliLoginSlashArgs,
 } from '@cli/runtime/models/loginOptions';
 import {
   CLI_ACCOUNT_ACCESS_DESCRIPTION,
-  formatCliCodingPlanPreference,
-  formatCliSubscriptionPreference,
   type CliModelAccessSelection,
 } from '@cli/runtime/models/modelAccessRoute';
 
 import type { SelectItem } from '@cli/tui/ui/Select';
-import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 import {
   readModelAccessStatus,
@@ -24,10 +27,13 @@ import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import {
   signedInAccount,
   subscriptionAccountLabel,
-  subscriptionOn,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
-import { OTHERWISE_OWN_API_KEYS } from '@ui/copy/modelAccess';
+import {
+  codingPlanStatusText,
+  OTHERWISE_OWN_API_KEYS,
+  subscriptionStatusText,
+} from '@ui/copy/modelAccess';
 import {
   ACCOUNT_LIST,
   DEVICE_CODE_DESCRIPTION,
@@ -36,9 +42,11 @@ import {
 import {
   ONBOARDING_CARD_TITLE,
   ONBOARDING_CHOICE_API_KEY,
+  ONBOARDING_WAYS,
+  TEXRA_TAGLINE,
+  WELCOME_TITLE,
 } from '@ui/copy/onboarding';
-import { ListForm } from './_shared/ListForm';
-import { useAsyncResource } from './_shared/useAsyncListForm';
+import { AsyncListForm, ListForm } from './_shared/ListForm';
 import { useChatProcess } from '../chatProcess';
 
 export type AccountAccessFormValue =
@@ -87,9 +95,8 @@ function signInItem(
  * second row would be two controls for one action.
  */
 function buildAccountAccessFormItems(
-  access: ModelAccessStatus | 'loading' | 'failed',
+  status: ModelAccessStatus | undefined,
 ): ReadonlyArray<SelectItem<AccountAccessFormValue>> {
-  const status = typeof access === 'string' ? undefined : access;
   const toggle = (
     provider: CliModelAccessSelection['provider'],
     label: string,
@@ -101,11 +108,7 @@ function buildAccountAccessFormItems(
       selection: { provider, state: preferred === true ? 'off' : 'on' },
     },
     label,
-    description:
-      description ??
-      (access === 'loading'
-        ? 'Loading current preference'
-        : 'Current preference unavailable'),
+    description: description ?? 'Current preference unavailable',
     ...(status === undefined ? { disabled: true } : {}),
   });
   const toggleItems = [
@@ -114,34 +117,32 @@ function buildAccountAccessFormItems(
       return toggle(
         provider,
         SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel,
-        subscription && subscriptionOn(subscription),
-        subscription && formatCliSubscriptionPreference(provider, subscription),
+        subscription &&
+          subscriptionOn(subscription.preferSubscription, subscription),
+        subscription && subscriptionStatusText(provider, subscription),
       );
     }),
     ...CODING_PLAN_SUBSCRIPTIONS.map((plan) =>
       toggle(
         plan.usageRoute,
         plan.preference.title,
-        status?.codingPlans[plan.usageRoute].preferred,
-        status && formatCliCodingPlanPreference(status, plan),
+        status?.codingPlans[plan.usageRoute].on,
+        status && codingPlanStatusText(status.codingPlans[plan.usageRoute]),
       ),
     ),
   ];
   if (status === undefined) {
-    if (access === 'failed') {
-      // Account state is unknown, so the form keeps every provider's sign-in
-      // transports — this form is where every sign-in and sign-out lives, and recovery
-      // actions matter most exactly when account state failed to load.
-      return [
-        ...toggleItems,
-        ...SUBSCRIPTION_AUTH_PROVIDERS.flatMap((provider) => [
-          signInItem(provider, 'auto'),
-          signInItem(provider, 'device'),
-        ]),
-        API_KEY_ITEM,
-      ];
-    }
-    return toggleItems;
+    // The account state could not be read, so the form keeps every
+    // provider's sign-in transports: this form is where every sign-in and
+    // sign-out lives, and recovery actions matter most right then.
+    return [
+      ...toggleItems,
+      ...SUBSCRIPTION_AUTH_PROVIDERS.flatMap((provider) => [
+        signInItem(provider, 'auto'),
+        signInItem(provider, 'device'),
+      ]),
+      API_KEY_ITEM,
+    ];
   }
 
   const accountItems: Array<SelectItem<AccountAccessFormValue>> = [];
@@ -163,7 +164,7 @@ function buildAccountAccessFormItems(
           description: `${SUBSCRIPTION_AUTH_COPY[provider].label} account`,
         });
       }
-    } else if (subscriptionOn(subscription)) {
+    } else if (subscriptionOn(subscription.preferSubscription, subscription)) {
       accountItems.push(signInItem(provider, 'auto'));
     }
   }
@@ -213,51 +214,46 @@ const CONNECT_ITEMS: ReadonlyArray<SelectItem<AccountAccessFormValue>> = [
   ),
 ];
 
-export function AccountAccessForm(
-  props: AccountAccessFormProps,
-): React.JSX.Element {
+export function AccountAccessForm({
+  connecting,
+  ...form
+}: AccountAccessFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
-  const { data, error } = useAsyncResource({
-    load: () => readModelAccessStatus(roots),
-  });
-
-  const items = props.connecting
-    ? CONNECT_ITEMS
-    : buildAccountAccessFormItems(
-        data ?? (error === undefined ? 'loading' : 'failed'),
-      );
-  // The rows already describe each preference and account; the detail block
-  // only carries what no row says, or why nothing loaded.
-  let detail: React.JSX.Element;
-  if (data !== undefined) {
-    detail = <Text dimColor>{OTHERWISE_OWN_API_KEYS}</Text>;
-  } else if (error !== undefined) {
-    detail = <ToneLine tone="danger" text={error} />;
-  } else {
-    detail = <LoadingIndicator label="Loading account access…" />;
-  }
-
+  if (connecting)
+    return (
+      <ListForm
+        {...form}
+        title={joinFacts([WELCOME_TITLE, ONBOARDING_CARD_TITLE])}
+        items={CONNECT_ITEMS}
+        description={`${TEXRA_TAGLINE} ${ONBOARDING_WAYS}`}
+        selectMarginTop={1}
+        action="select"
+      />
+    );
   return (
-    <ListForm
-      title={props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'}
-      availableRows={props.availableRows}
-      items={items}
-      description={
-        props.connecting
-          ? 'TeXRA needs a model to answer. Sign in to a subscription or add an API key.'
-          : CLI_ACCOUNT_ACCESS_DESCRIPTION
-      }
-      detail={
-        props.connecting ? undefined : (
+    <AsyncListForm
+      {...form}
+      title="Account & access"
+      loadingLabel="Loading account access…"
+      // A failed read still lists the ways to sign in.
+      load={() => Effect.result(readModelAccessStatus(roots))}
+      list={(read) => ({
+        items: buildAccountAccessFormItems(Result.getOrUndefined(read)),
+        // The rows already describe each preference and account; the detail
+        // only carries what no row says, or why nothing loaded.
+        detail: (
           <Box marginTop={1} flexDirection="column">
-            {detail}
+            {Result.isSuccess(read) ? (
+              <Text dimColor>{OTHERWISE_OWN_API_KEYS}</Text>
+            ) : (
+              <ToneLine tone="danger" text={toErrorMessage(read.failure)} />
+            )}
           </Box>
-        )
-      }
+        ),
+      })}
+      description={CLI_ACCOUNT_ACCESS_DESCRIPTION}
       selectMarginTop={1}
       action="select"
-      onSelect={props.onSelect}
-      onCancel={props.onCancel}
     />
   );
 }

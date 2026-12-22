@@ -239,13 +239,14 @@ export class FileSelectGroup extends LitElement {
           <div class="file-select-actions">
             ${renderIconActionButton({
               id: `addOpened${typeLabel}FilesButton`,
-              icon: 'folder-open',
+              // The editor's open documents; the plus beside it picks files.
+              icon: 'file-lines',
               label: `Add opened files as ${type}`,
               onClick: this.handleAddOpenedFiles,
             })}
             ${renderIconActionButton({
               id: `empty${typeLabel}FilesButton`,
-              icon: 'trash',
+              icon: ACTION_ICON.dismiss,
               label: `Clear all ${type} files`,
               disabled: this.files.length === 0,
               onClick: this.handleEmptyFiles,

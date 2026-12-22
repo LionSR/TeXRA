@@ -5,7 +5,7 @@
 Browser-safe entry of `@texra-ai/llm`: the turn contract, model and provider
 catalogs, route decisions, reasoning selection, turn cost, and `ModelError`.
 
-> **Guide:** Read [Model Layer (`@texra-ai/llm`)](/api/model-layer) for how
+> **Guide:** Read [Models](/api/model-layer) for how
 > catalog selection, route resolution, `prepareTurn` / `streamTurn`, and
 > `ModelError` work together.
 
@@ -199,14 +199,15 @@ The route a binding bills through: a plan, or the caller's API key.
 const BillingRouteSchema: Literals<readonly [...(PlanRoute)[], "api-key"]>
 ```
 
-## CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW
+## chatgptPlanName
 
-The largest input window, in tokens, the Codex backend grants any model on
-a ChatGPT subscription: the bound on a user's override
-(`RouteFacts.chatgptContextWindow`).
+The display name of the ChatGPT plan a `chatgpt_plan_type` claim names, or
+undefined when it names none we know.
 
 ```ts
-const CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW: 872000
+function chatgptPlanName(
+  planType: string | undefined,
+): string | undefined
 ```
 
 ## checkPreparedHistory
@@ -223,8 +224,7 @@ function checkPreparedHistory(
 
 ## chooseReasoning
 
-Decide thinking, effort and mode for one request, over the controls the
-model has on `options.route`.
+Decide thinking, effort and mode for one request.
 
 - The effort is the selection's, else the user's saved level, else
   `medium`.
@@ -253,25 +253,9 @@ How {@link chooseReasoning} resolves a request the model cannot serve.
 interface ChooseReasoningOptions {
   /** The user's saved level for this model, used when the selection names none. */
   readonly userEffort?: ReasoningEffort;
-  /** The route the request is bound on, which may carry fewer controls than the model has. */
+  /** The route the request is bound on, which decides who keeps a persistent turn's deadline. */
   readonly route?: ModelRoute;
-  /** The caller's own ceiling on the levels it can serve (e.g. an installed Codex CLI's). */
-  readonly routeEfforts?: readonly ReasoningEffort[];
 }
-```
-
-## codexBackendModelId
-
-The model id the Codex backend keys on: the API `id` with its llm-zoo date
-pin stripped.
-
-Never the `shortName`: that is llm-zoo's display abbreviation, and for
-GPT-5.6 Sol it is a bare `gpt-5.6`, which is not a model. The backend
-answers it with "The 'gpt-5.6' model is not supported when using Codex with
-a ChatGPT account", which reads as a plan problem rather than a bad id.
-
-```ts
-function codexBackendModelId(config: Pick<ModelConfig, 'id'>): string
 ```
 
 ## completedTurn
@@ -313,10 +297,7 @@ const CredentialOriginSchema: Literals<readonly ["secret", "env", "none"]>
 The routes that bill a credential: a key, or a session plan's sign-in.
 
 ```ts
-type CredentialRoute = Exclude<
-  ModelRoute,
-  { kind: 'no-api-key' | 'unserved' }
->;
+type CredentialRoute = Exclude<ModelRoute, { kind: 'no-api-key' }>;
 ```
 
 ## CredentialStore
@@ -462,11 +443,11 @@ function hostedDeadline(
 
 ## IMAGE_LIMITS
 
-The image size limits each wire protocol states, by protocol. Every
+The image size limits each wire protocol is held to. Every
 protocol has a row, so a new one does not compile without its limits.
 
 ```ts
-const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; }>
+const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: number; }>; }>
 ```
 
 ## InputPart
@@ -512,24 +493,11 @@ function isClaudeCodeModel(config: ModelConfig): boolean
 
 ## isCodexModel
 
-Whether the Codex backend runs `config` for TeXRA: an OpenAI model it
-serves on a ChatGPT subscription that TeXRA serves too. The Codex CLI's
-model choices are these.
+Whether a ChatGPT subscription and the Codex CLI run `config`: every
+OpenAI model. The Codex CLI's model choices are these.
 
 ```ts
 function isCodexModel(config: ModelConfig): boolean
-```
-
-## isUnservedModel
-
-Whether TeXRA serves no run on `config`: llm-zoo retired the model, only
-OpenRouter serves it, which TeXRA does not call, or it cannot call
-functions, which every run does (its tools, or `script` in code mode).
-
-```ts
-function isUnservedModel(
-  config: Pick<ModelConfig, 'retired' | 'openRouterOnly' | 'capabilities'>,
-): boolean
 ```
 
 ## JsonObjectSchema
@@ -550,21 +518,6 @@ type KeyPlanRoute = {
     ? P
     : never;
 }[PlanRoute];
-```
-
-## kimiCodeServing
-
-How the Kimi Code coding endpoint serves `model`: `only` it (llm-zoo pins
-the model's `baseUrl` there, so no open-platform route exists),
-`with-plan` beside the Moonshot open platform (the coding endpoint takes it
-only with the plan on), or `undefined` when it does not serve it. Serving
-status is the llm-zoo `kimiSubscription` flag on a Moonshot model: a fact
-about the Kimi Code backend, not derivable from other model fields.
-
-```ts
-function kimiCodeServing(
-  model: Pick<ModelConfig, 'provider' | 'kimiSubscription' | 'baseUrl'>,
-): 'only' | 'with-plan' | undefined
 ```
 
 ## listCost
@@ -633,16 +586,7 @@ interface Model {
 
 ## MODEL_CONFIGS
 
-Complete registry of all available model configurations, keyed by
-`${provider}/${id}`.
-
-- `@example` ```typescript
-  import { MODEL_CONFIGS } from 'llm-zoo';
-  
-  const opus = MODEL_CONFIGS['anthropic/claude-opus-5'];
-  console.log(opus.contextWindow);      // 1000000
-  console.log(opus.reasoning?.efforts); // ['low', 'medium', 'high', 'xhigh', 'max']
-  ```
+The models TeXRA runs, by reference, in registry order.
 
 ```ts
 const MODEL_CONFIGS: Readonly<Record<ModelRef, ModelConfig>>
@@ -913,18 +857,7 @@ type ModelRoute =
       readonly plan: KeyPlanRoute | null;
     }
   /** No provider key can serve the model directly. */
-  | { readonly kind: 'no-api-key' }
-  /** No route TeXRA reaches serves the model: `reason`, the clause after
-   *  its name, says why ({@link isUnservedModel}). */
-  | { readonly kind: 'unserved'; readonly reason: string };
-```
-
-## MODELS
-
-All model references.
-
-```ts
-const MODELS: ModelRef[]
+  | { readonly kind: 'no-api-key' };
 ```
 
 ## nearestEffort
@@ -951,6 +884,28 @@ no plan is on and the host names no endpoint.
 const OWN_KEY_ROUTE_FACTS: RouteFacts
 ```
 
+## ownKeyRoute
+
+The route `provider`'s own key takes, paid per token: the user's
+endpoint for it, else the plugin's default.
+
+```ts
+function ownKeyRoute(
+  provider: string,
+  facts: Pick<RouteFacts, 'endpoints' | 'chinaPlatforms'>,
+): Extract<ModelRoute, { kind: 'api-key' | 'no-api-key' }>
+```
+
+## persistentDeadlineExpired
+
+A persistent turn past its 24-hour deadline, whoever keeps it (the
+provider, which bills what it `usage` ran, or the agent): the turn
+cannot be sent again.
+
+```ts
+const persistentDeadlineExpired: (usage?: undefined | TurnUsage) => ModelError
+```
+
 ## PLAN_ROUTES
 
 The subscription plans a model can bill through instead of the caller's
@@ -960,7 +915,7 @@ account the plan bills; a route names its plan as `plan`, so it bills
 it signs in with an OAuth session and renews its token once on a 401, and
 a resumed run keeps it only on the backend it ran on. A `key` plan is the
 `plan` of an `api-key` route on a provider console key (`null` for a key
-paid per token). For either kind a used-up quota never moves the run to
+paid per token). For either kind a used-up quota never switches the run to
 the model's own key, because that starts spending API credit: the turn
 ends, and the person turns the plan off to use the key.
 Hosts store these spellings, so a key is never renamed.
@@ -1097,27 +1052,6 @@ const ReasoningEffortSchema: Schema.Enum<typeof ReasoningEffort>
 type ReasoningMode = (typeof REASONING_MODES)[number];
 ```
 
-## reasoningOnRoute
-
-What `route` carries of a model's reasoning, over its controls there
-(without a route, the model's own):
-
-- `acceptedEfforts`: the effort values it may send, the levels it accepts
-  while thinking plus `none` where `none` is how thinking is turned off;
-- `wireEffort`: the effort it sends for a {@link chooseReasoning} choice,
-  the chosen level, or `none` when thinking is off and `none` is how the
-  route says so.
-
-```ts
-function reasoningOnRoute(
-  config: Pick<ModelConfig, 'provider' | 'reasoning'>,
-  route?: ModelRoute,
-): {
-  readonly acceptedEfforts: readonly ReasoningEffort[];
-  readonly wireEffort: (choice: ReasoningChoice) => ReasoningEffort | null;
-}
-```
-
 ## ReasoningRequest
 
 The part of a selection that says how to run the model.
@@ -1219,24 +1153,14 @@ type ResolvedTurn = typeof ResolvedTurnSchema.Type;
 Prepared semantic input; execution never reapplies current defaults.
 
 ```ts
-const ResolvedTurnSchema: Union<readonly [Union<readonly [Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: Int; readonly store: Boolean; readonly thinkingLevel: Literals<readonly ["minimal", "low", "medium", "high", "xhigh"]>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"foreground">; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>, Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: NullOr<Int>; readonly promptCacheKey: optional<NonEmptyString>; readonly reasoning: NullOr<Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literals<readonly ["pro", "persistent"]>>; readonly summary: NullOr<Literal<"auto">>; }>>; readonly serviceTier: NullOr<Literal<"fast">>; readonly store: Boolean; readonly temperature: NullOr<Number>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"foreground">; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>, Struct<{ readonly codecVersion: Int; readonly controls: Struct<{ readonly cache: Literals<readonly ["disabled", "5m"]>; readonly effort: NullOr<Literals<readonly ["low", "medium", "high", "xhigh", "max"]>>; readonly maxOutputTokens: Int; readonly thinking: Union<readonly [Struct<{ readonly mode: Literal<"disabled">; }>, Struct<{ readonly display: Literal<"summarized">; readonly mode: Literal<"adaptive">; }>, Struct<{ readonly budgetTokens: Int; readonly display: Literal<"summarized">; readonly mode: Literal<"enabled">; }>]>; readonly toolChoice: Literal<"auto">; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"foreground">; readonly protocol: Literal<"anthropic-messages">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>]>, Union<readonly [Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: NullOr<Int>; readonly promptCacheKey: optional<NonEmptyString>; readonly reasoning: NullOr<Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literals<readonly ["pro", "persistent"]>>; readonly summary: NullOr<Literal<"auto">>; }>>; readonly serviceTier: NullOr<Literal<"fast">>; readonly store: Boolean; readonly temperature: NullOr<Number>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"background">; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>, Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: Int; readonly store: Boolean; readonly thinkingLevel: Literals<readonly ["minimal", "low", "medium", "high", "xhigh"]>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"background">; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>]>]>
-```
-
-## resolveModelSource
-
-Product-facing model source; direct managed services own their own group.
-
-```ts
-function resolveModelSource(
-  config: Pick<ModelConfig, 'provider' | 'kimiSubscription' | 'baseUrl'>,
-): string
+const ResolvedTurnSchema: Union<readonly [Union<readonly [Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: Int; readonly store: Boolean; readonly thinkingLevel: Literals<readonly ["minimal", "low", "medium", "high", "xhigh"]>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"foreground">; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>, Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: NullOr<Int>; readonly promptCacheKey: optional<NonEmptyString>; readonly reasoning: NullOr<Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literals<readonly ["pro", "persistent"]>>; readonly summary: NullOr<Literal<"auto">>; }>>; readonly serviceTier: NullOr<Literal<"fast">>; readonly store: Boolean; readonly temperature: NullOr<Number>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"foreground">; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>, Struct<{ readonly codecVersion: Int; readonly controls: Struct<{ readonly cache: Literal<"5m">; readonly effort: NullOr<Literals<readonly ["low", "medium", "high", "xhigh", "max"]>>; readonly maxOutputTokens: Int; readonly thinking: Union<readonly [Struct<{ readonly mode: Literal<"disabled">; }>, Struct<{ readonly display: Literal<"summarized">; readonly mode: Literal<"adaptive">; }>]>; readonly toolChoice: Literal<"auto">; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"foreground">; readonly protocol: Literal<"anthropic-messages">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>]>, Union<readonly [Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: NullOr<Int>; readonly promptCacheKey: optional<NonEmptyString>; readonly reasoning: NullOr<Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literals<readonly ["pro", "persistent"]>>; readonly summary: NullOr<Literal<"auto">>; }>>; readonly serviceTier: NullOr<Literal<"fast">>; readonly store: Boolean; readonly temperature: NullOr<Number>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"background">; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>, Struct<{ readonly codecVersion: Int; readonly continuation: optional<Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>>; readonly controls: Struct<{ readonly maxOutputTokens: Int; readonly store: Boolean; readonly thinkingLevel: Literals<readonly ["minimal", "low", "medium", "high", "xhigh"]>; readonly toolChoice: Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>; }>; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, ...Struct<{ readonly base64: String; readonly kind: Literal<"audio"> | Literal<"document"> | Literal<"image"> | Literal<"video">; readonly mimeType: NonEmptyString; }>[]]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: Literal<"background">; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; readonly system: optional<String>; readonly tools: $Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>; }>]>]>
 ```
 
 ## routeConfig
 
 The config `config` runs with on `route`. Every route with a plan is paid
 by its subscription, so its per-token prices are zero; the ChatGPT plan
-also takes its granted context window, and a dual-backend Kimi model on
+also takes its granted context window, and a Kimi model on
 Kimi Code its coding wire id and tier window. The endpoint is not part of
 it: the route itself names it.
 
@@ -1269,15 +1193,10 @@ interface RouteFacts {
   /** The reasoning mode the request asks for, if any. */
   readonly mode?: ReasoningMode;
   /**
-   * The plans enabled for this request after any declines. A session
-   * preference still applies if the account needs to sign in again.
+   * The plans enabled for this request after any declines. A plan still
+   * applies if its account needs to sign in again or its key is missing.
    */
   readonly plans: readonly PlanRoute[];
-  /**
-   * The user's input window override, in tokens, for the ChatGPT
-   * subscription; `undefined` takes the window the backend grants the model.
-   */
-  readonly chatgptContextWindow: number | undefined;
   /**
    * The endpoint the user set per provider id. A provider absent here takes
    * its plugin's default.
@@ -1304,27 +1223,16 @@ function sameModelOrigin(
 ## SecretsFailed
 
 The one failure of a credential store, so a caller sees a typed error
-instead of `unknown`. Its `message` is the text to show; `operation`
-names the member that failed.
+instead of `unknown`. Its `message` is the text to show.
 
 ```ts
 class SecretsFailed extends Schema.TaggedError<SecretsFailed>()(
   'SecretsFailed',
   {
-    operation: SecretsOperationSchema,
     message: Schema.String,
-    key: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 )
-```
-
-## SecretsOperation
-
-{@link SecretsOperationSchema}'s value.
-
-```ts
-type SecretsOperation = typeof SecretsOperationSchema.Type;
 ```
 
 ## SelectedModel
@@ -1343,7 +1251,7 @@ interface SelectedModel {
 
 ## selectModel
 
-The model and reasoning request a stored model string names, or `undefined` when it names no registered model.
+The model and reasoning request a stored model string names, or `undefined` when it names no model TeXRA runs.
 
 ```ts
 function selectModel(id: string): SelectedModel | undefined
@@ -1390,21 +1298,30 @@ one it cannot carry as `invalid-request` before the request leaves.
 const takesToolResultAudio: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses") => boolean
 ```
 
+## ToolDefinitionSchema
+
+One tool the model may call: its name, what it does and its JSON Schema
+parameters.
+
+```ts
+const ToolDefinitionSchema: Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>
+```
+
 ## turnCost
 
-The cost of one turn, never negative. A turn on a plan route costs nothing:
-its subscription paid, and a receipt the provider finalized bills an API
-key this turn did not use. An API-key route bills the catalog's rates on its service
-tier; a model with a long-context tier bills the whole request at it once
-the prompt, cached tokens included, is above it (llm-zoo's
+The cost of one turn, never negative, at the rates of `model`, the config
+its route runs (`routeConfig`, where a plan's prices are zero), on its
+service tier; a model with a long-context tier bills the whole request at
+it once the prompt, cached tokens included, is above it (llm-zoo's
 `requestRates`). An xAI receipt carries its own final cost, which wins
-over the computed one.
+over the computed one on an API-key route; a plan's turn used no key for
+it to bill.
 
 ```ts
 function turnCost(
   model: ModelConfig,
   usage: TurnUsage,
-  billing: { readonly plan: boolean; readonly tier?: 'fast' },
+  billing: { readonly route: BillingRoute; readonly tier?: 'fast' },
 ): number
 ```
 
@@ -1446,7 +1363,7 @@ type TurnResult = typeof TurnResultSchema.Type;
 A completed provider turn, not a completed agent execution.
 
 ```ts
-const TurnResultSchema: Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly continuation: optional<Union<readonly [Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>, Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>]>>; readonly finishReason: Literals<readonly ["stop", "length", "content-filter", "tool-calls", "refusal"]>; readonly providerResponseId: NullOr<NonEmptyString>; readonly requestedOrigin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>; readonly returnedModel: NullOr<NonEmptyString>; readonly usage: NullOr<Struct<{ readonly cacheWriteTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly costInUsdTicks: NullOr<Int>; readonly kind: Literal<"xai">; }>, Struct<{ readonly cacheCreation1hTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; }>, Struct<{ readonly cacheWrite12hTokens: Int; readonly cacheWrite30mTokens: Int; readonly kind: Literal<"openai">; }>]>>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; }>>; }>
+const TurnResultSchema: Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly continuation: optional<Union<readonly [Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>, Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>]>>; readonly finishReason: Literals<readonly ["stop", "length", "content-filter", "tool-calls"]>; readonly providerResponseId: NullOr<NonEmptyString>; readonly requestedOrigin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>; readonly usage: NullOr<Struct<{ readonly cacheWriteTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly costInUsdTicks: NullOr<Int>; readonly kind: Literal<"xai">; }>, Struct<{ readonly cacheCreation1hTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; }>, Struct<{ readonly cacheWrite12hTokens: Int; readonly cacheWrite30mTokens: Int; readonly kind: Literal<"openai">; }>]>>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; }>>; }>
 ```
 
 ## TurnUsage
@@ -1455,4 +1372,23 @@ const TurnResultSchema: Struct<{ readonly content: $Array<Union<readonly [Struct
 
 ```ts
 type TurnUsage = typeof TurnUsageSchema.Type;
+```
+
+## wireReasoning
+
+How a request states a model's reasoning:
+
+- `acceptedEfforts`: the effort values it may send, the levels the model
+  accepts while thinking plus `none` where `none` is how thinking is
+  turned off;
+- `wireEffort`: the effort it sends for a {@link chooseReasoning} choice,
+  the chosen level, or `none` when thinking is off and `none` says so.
+
+```ts
+function wireReasoning(
+  config: Pick<ModelConfig, 'provider' | 'reasoning'>,
+): {
+  readonly acceptedEfforts: readonly ReasoningEffort[];
+  readonly wireEffort: (choice: ReasoningChoice) => ReasoningEffort | null;
+}
 ```

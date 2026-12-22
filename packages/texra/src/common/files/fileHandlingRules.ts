@@ -1,16 +1,15 @@
 import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
 
 /** The folder beside a document that TeXRA compiles it into. */
-export const LATEX_BUILD_DIRECTORY = 'build';
+const LATEX_BUILD_DIRECTORY = 'build';
 
 /** The suffix a workspace diff carries after the edited file's stem. */
 export const WORKSPACE_DIFF_SUFFIX = '_diff';
 
 /**
  * Directories that never hold a source the user works on: build output,
- * package and environment trees. Every listing and every bulk operation
- * skips them, so each list below starts from this one. Lowercase; a
- * directory name is compared case-insensitively.
+ * package and environment trees. Lowercase; a directory name is compared
+ * case-insensitively.
  */
 const MANAGED_DIRECTORIES = Object.freeze([
   LATEX_BUILD_DIRECTORY,
@@ -63,8 +62,6 @@ export const FILE_HANDLING_RULES = Object.freeze({
   }),
   ignored: Object.freeze({
     inputFiles: Object.freeze(['command.tex', 'commands.tex', 'preamble.tex']),
-    /** Skipped by every listing: no source a person works on is in one. */
-    managedDirectories: MANAGED_DIRECTORIES,
     /** Skipped when listing the text files a run can take. */
     directories: Object.freeze([
       ...MANAGED_DIRECTORIES,
@@ -75,21 +72,9 @@ export const FILE_HANDLING_RULES = Object.freeze({
       'draft',
       'miscellaneous',
     ]),
-    /** Skipped by the operations that walk a whole workspace (formatting,
-     *  finding `build/` directories to clean): figures and notes are not
-     *  LaTeX sources to rewrite. */
-    bulkOperationDirectories: Object.freeze([
-      ...MANAGED_DIRECTORIES,
-      'figs',
-      'figures',
-      'media',
-      'medias',
-      'notes',
-    ]),
     keywords: Object.freeze([
       'makefile',
       'template',
-      '_thinking',
       // A latexdiff output is never a source to list.
       WORKSPACE_DIFF_SUFFIX,
       'draw',

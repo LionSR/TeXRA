@@ -11,17 +11,18 @@
 // public surface and `srcExclude` as internal. Static assets under public/ are
 // served as-is and are fine to expose.
 
-// Root-level markdown intentionally published to texra.ai. `changelog.md` and
-// `terms.md` are generated into the docs root at build time by the
-// `sync-content` script (from repo-root CHANGELOG.md / TERMS_OF_SERVICE.md) and
+// Root-level markdown intentionally published to texra.ai. `changelog.md`,
+// `changelog-0.x.md` and `terms.md` are generated into the docs root at build time by the
+// `sync-content` script (from repo-root CHANGELOG.md, CHANGELOG-0.x.md and TERMS_OF_SERVICE.md) and
 // are .gitignored; they are listed here so the boundary gate does not flag them
 // as unclassified in a checkout where the build has run.
 export const publicRootDocs = [
   'index.md',
-  'launch.md',
+  'worldline.md',
   'providers.md',
   'work-using-texra.md',
   'changelog.md',
+  'changelog-0.x.md',
   'terms.md',
 ];
 
@@ -40,3 +41,28 @@ export const srcExclude = [
   'supabase/**',
   'node_modules/**',
 ];
+
+// Pages that were merged into another. Released apps and other sites still link
+// to the old addresses, and GitHub Pages serves only files. The build writes a
+// redirect for each, which the build output check allows.
+export const movedPages = {
+  launch: '/',
+  'guide/first-run': '/guide/quick-start',
+  'guide/best-practices': '/guide/writing',
+  'guide/workflows/polish-a-draft': '/guide/writing',
+  'guide/latex-tools': '/guide/writing',
+  'guide/latex-diff': '/guide/writing',
+  'guide/latex-compilation': '/guide/writing',
+  'guide/working-with-figures': '/guide/writing',
+  'guide/tikz-figures': '/guide/writing',
+  'guide/working-with-overleaf': '/guide/writing',
+  'guide/programs': '/guide/agents',
+  'guide/agent-architecture': '/guide/agents',
+  'guide/multi-agent-workflows': '/guide/agents',
+  'guide/agent-integrations': '/guide/agents',
+  'guide/custom-agents': '/guide/customizing',
+  'guide/memory': '/guide/customizing',
+  'guide/progress-board': '/guide/vscode',
+  'guide/file-management': '/guide/configuration',
+  'guide/acknowledgments': '/guide/open-source',
+};

@@ -1,98 +1,49 @@
-# Research tools
+# Research
 
-<script setup>
-import SearchResultsHero from '../.vitepress/components/SearchResultsHero.vue';
-import CliSearchChatHero from '../.vitepress/components/CliSearchChatHero.vue';
-</script>
+Ask a question and get the evidence with the answer. The assistant searches, computes and checks with the tools on your computer.
 
-TeXRA's assistant integrates with Zotero, DuckDuckGo, WolframScript, and Lean 4 so you can search literature, manage BibTeX references, and verify symbolic or formal mathematics from your workspace.
+## Check a derivation
 
-<wa-callout variant="brand">
-  <wa-icon slot="icon" library="texra" name="shield"></wa-icon>
-  Citation lookups search the web or your local <strong>Zotero</strong> library rather than generating references from model memory.
-</wa-callout>
-
-## What you can do
-
-### <wa-icon library="texra" name="mortar-board"></wa-icon> Find papers
-
-Ask the assistant to find papers. It searches the web and your Zotero library:
-
-```
-Find recent papers on transformer architectures for document understanding.
-Focus on work from 2023-2024 that handles mathematical equations.
+```text
+Check equation (12) numerically for N = 4 to 12 with exact diagonalization. Save the script and tell me the largest deviation.
 ```
 
-<SearchResultsHero />
+## Find papers
 
-<p class="hero-caption">Example search results: each preprint entry displays its title, authors and where it was found.</p>
-
-The same search streams in a terminal, with each lookup shown as a tool call:
-
-<CliSearchChatHero />
-
-<p class="hero-caption">A search in <code>texra chat</code>: each lookup appears as a tool-call row with results streaming beneath it.</p>
-
-### <wa-icon library="texra" name="cloud-download"></wa-icon> Download paper sources
-
-For deeper analysis, download a paper's LaTeX source with the **Download arXiv Source** command in VS Code (Command Palette), which unpacks it into your workspace. In VS Code the assistant can also open that command for you when you ask for a paper's source.
-
-### <wa-icon library="texra" name="globe"></wa-icon> Search the web
-
-For documentation, project pages, or general information:
-
-```
-Find the official PyTorch documentation for attention mechanisms.
+```text
+Find papers that prove area laws for gapped 1D systems. Open each arXiv abstract page and give me the title, authors, and arXiv ID.
 ```
 
-The `web_search` tool queries the DuckDuckGo Instant Answers API rather than a model provider's hosted search. `web_fetch` retrieves a specific URL and returns the page as plain text.
+Give it a starting point when you have one: an arXiv ID, a DOI, or a paper whose references to follow. Its web search is best for named topics and can miss narrow ones, and there is no literature database.
 
-### <wa-icon library="texra" name="book"></wa-icon> Manage references with Zotero
+To discuss a paper, put the PDF in your project and choose a model that reads PDFs. For its LaTeX source, ask the assistant to download it, or run **Download arXiv Source** from the Command Palette in VS Code.
 
-If you use [Zotero](https://www.zotero.org/) with the [Better BibTeX](https://retorque.re/zotero-better-bibtex/) plugin, TeXRA can search, export, and add items to your library. Using shell commands documented in the bundled `zotero` skill, the assistant connects to Zotero's local server on port 23119; keep Zotero running while using these features and ensure skills are enabled (see below).
+## Compute
 
-```
-Search my Zotero library for papers on attention mechanisms.
-```
+The assistant writes and runs code with the Python, packages and programs you have installed.
 
-```
-Export the selected Zotero items as a .bib file for my project.
-```
+For Wolfram Language, install the [Wolfram Engine](https://www.wolfram.com/engine/) and put `wolframscript` on your `PATH`. **Settings → Plugins → Wolfram Language** shows whether TeXRA found it.
 
-```
-Add this arXiv paper to my Zotero library.
+## Use Zotero
+
+```text
+Find Vidal's 2007 entanglement renormalization paper in my Zotero library and add its BibTeX entry to refs.bib.
 ```
 
-Each request to Zotero is a `bash` call you approve like any other shell command.
+1. Keep Zotero running on the same computer.
+2. Install [Better BibTeX](https://retorque.re/zotero-better-bibtex/) for search and export. You do not need it to add items.
+3. Turn on **Enable skills for agents** under **Settings → Agents → Skills**.
 
-::: tip Turn skills on
-Instructions for querying Zotero are provided by the bundled `zotero` skill. The assistant loads them only when **Enable skills for agents** is enabled (**Settings → Agents → Skills**, or `texra.skills.enabled`).
-:::
+New items go into the collection selected in Zotero. To name a default bibliography, set `texra.bib.defaultPath` in the [settings file](./configuration.md).
 
-::: tip Default bibliography path
-Configure your project's main `.bib` file path using `texra.bib.defaultPath` in `.texra/config.json`. TeXRA includes this path in the assistant's context so it can search the file directly with `grep` or `read_file`.
-:::
+## What to check yourself {#what-is-checked}
 
-### <wa-icon library="texra" name="symbol-operator"></wa-icon> Verify math with Wolfram
+The assistant is told to verify its work, but a model can still be wrong. Look at the evidence:
 
-The assistant executes Wolfram Language code via `wolframscript` in the shell (`wolframscript -code '...'` or `wolframscript -file`) to verify symbolic algebra, integrals, or limits. This requires a local [Wolfram Engine](https://www.wolfram.com/engine/); check its status on the **Wolfram Language** row under **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>).
+- **Citation:** open the page or Zotero entry it came from.
+- **Numerics:** read the script. It covers only the cases it ran.
+- **Algebra:** check the assumptions, such as signs, domains and branch cuts.
+- **Lean proof:** check that the statement says what you mean, then [confirm the proof](./lean.md#confirm-a-proof).
+- **Argument in words:** read it. A second model finds errors, but its agreement is not a proof.
 
-### <wa-icon library="texra" name="beaker"></wa-icon> Formalize proofs in Lean 4
-
-The assistant formalizes mathematical statements and proofs directly in Lean 4. It searches Mathlib lemmas using Loogle, inspects live proof states and tactic goals, reads compiler diagnostics, and iterates on tactic scripts until the theorem compiles without `sorry`. See the [Lean 4 proofs guide](./lean.md) for full details.
-
-## Programs
-
-You can request literature searches, `wolframscript` derivations, manuscript
-audits, or research problem-solving directly in chat. For Lean 4, the `prove`
-program completes proofs and reports any remaining compiler errors or `sorry`
-placeholders.
-
-See [The assistant and programs](./programs.md) for the full list.
-
-## Next steps
-
-- [Lean 4 proofs](./lean.md): formalize proofs, inspect goal states, and search Mathlib
-- [LaTeX tools](./latex-tools.md): formatting, diffs, document statistics, figures, bibliography
-- [Agent integrations](./agent-integrations.md): delegate long-running code tasks to Codex or Claude Code
-- [Working with figures](./working-with-figures.md): pass figures and PDFs to vision models
+**Next:** [put several agents on the question](./agents.md), or [prove it in Lean](./lean.md).

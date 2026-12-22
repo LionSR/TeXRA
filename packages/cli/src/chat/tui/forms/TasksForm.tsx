@@ -3,8 +3,8 @@
 // sends it a follow-up, and its pending requests answered in place. Esc
 // detaches; the task keeps running in the service.
 
-import { Box, Text, useInput, useWindowSize } from 'ink';
-import { Chunk, HashMap, Effect } from 'effect';
+import { Box, useInput, useWindowSize } from 'ink';
+import { HashMap, Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -15,9 +15,9 @@ import {
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import { previousRowsText } from '@cli/tui/overflowText';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
+import { chordTextInput } from '../appInteractionPolicy';
 import {
   runDecisionRequest,
   type RunDecision,
@@ -26,12 +26,18 @@ import {
   readToolEditPreview,
   type ToolEditPreviewRead,
 } from '@texra/controllers/approval/ToolEditApprovalController';
+import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
 import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
+import { noteDueLabel } from '@ui/copy/queuedMessages';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
 import { PromptInput } from '../input/TextInput';
 import { ApprovalModal } from '../modals/ApprovalModal';
+import {
+  ScrollableModalText,
+  ScrollKeysTaken,
+} from '../modals/ScrollableModalText';
 import {
   followAttachedTask,
   type AttachedTaskActions,
@@ -59,6 +65,7 @@ const REQUEST_CARD_ROWS = 10;
 
 export function TasksForm(props: TasksFormProps): React.JSX.Element {
   const [task, setTask] = useState<ProjectRun>();
+  const { workspace } = useChatProcess().roots;
   if (task)
     return (
       <AttachedTask
@@ -84,13 +91,16 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
             label: `${entry.live ? '* ' : ''}${entry.label}`,
             description: joinFacts([
               runStatusLabel(entry.statusKey),
-              entry.workspace,
+              noteDueLabel(entry.noteDue),
+              entry.workspace === workspace
+                ? undefined
+                : projectName(entry.workspace),
             ]),
           }),
         },
       })}
       availableRows={props.availableRows}
-      description="Every project's tasks; * runs in the service. Choose one to attach."
+      description="Every project's tasks, with the folder of those outside this one. * runs in the service."
       emptyMessage={EMPTY_TASK_LIST.line}
       selectMarginTop={1}
       action="attach"
@@ -256,7 +266,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     ...(composing ? [{ key: 'Enter', action: 'send a follow-up' }] : []),
     ...(answering
       ? []
-      : [{ key: 'Esc', action: 'detach (the task keeps running)' }]),
+      : [{ key: 'Esc', action: 'detach (task keeps running)' }]),
   ];
   const contentWidth = borderedPanelContentWidth(columns);
   const transcript = useTranscriptRows(level.transcript);
@@ -275,24 +285,33 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       noticeRows -
       (presentable ? REQUEST_CARD_ROWS : 0),
   );
-  // The newest rows, under a marker counting the older ones they leave out.
-  const shown = Chunk.toReadonlyArray(
-    lines.length > budget ? Chunk.takeRight(lines, budget - 1) : lines,
-  );
-  const hiddenRows = lines.length - shown.length;
+  // A request's card owns the scroll keys, and in a draft of several lines
+  // the arrows move the caret.
+  const scrollKeysTaken = answering || draft.includes('\n');
 
   return (
     <Box flexDirection="column">
       <FormFrame
         tone={ended ? 'danger' : undefined}
         title={title}
-        hints={hints}
+        hints={[
+          ...(lines.length > budget && !scrollKeysTaken
+            ? [{ key: 'PgUp/PgDn', action: 'scroll' }]
+            : []),
+          ...hints,
+        ]}
       >
-        {hiddenRows > 0 && <Text dimColor>{previousRowsText(hiddenRows)}</Text>}
-        {shown.map((line, index) => (
-          // An empty line still takes its row, as the budget counts it.
-          <Text key={index}>{line || ' '}</Text>
-        ))}
+        <ScrollKeysTaken value={scrollKeysTaken}>
+          <ScrollableModalText
+            marginWhenSpacious={false}
+            resetKey={task.runId}
+            rows={budget}
+            scrollHint="scroll"
+            showScrollHints={false}
+            text={lines}
+            width={contentWidth}
+          />
+        </ScrollKeysTaken>
         {composing && (
           <PromptInput
             marginTop={1}
@@ -337,6 +356,10 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
           grant={offeredGrant(pending, runViewOf(level, pending.runId))}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
+          onTypedAhead={(input, key) => {
+            if (chordTextInput(input, key))
+              setDraft((held) => held && held + input);
+          }}
         />
       )}
     </Box>

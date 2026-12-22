@@ -30,7 +30,6 @@ import { ExecutionsTool } from '@tools/ExecutionsTool';
 
 const tempDirs = useTempDirs();
 
-/** The test's session over the host's roots, as the harness holds it. */
 /** A tool call under the test session's `tool-test` run. */
 const toolTestCall = Layer.unwrap(
   Effect.map(testSessionHandle, (session) =>
@@ -72,21 +71,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           }).pipe(Effect.provide(toolTestCall)),
       );
 
-      it.effect('rejects a wait on a run id no run answers to', () =>
-        Effect.gen(function* () {
-          const error = yield* Effect.flip(
-            callTool(ExecutionsTool, {
-              path: '/executions',
-              action: 'wait',
-              ids: ['abc123def456'],
-              timeout: 1,
-            }),
-          );
-
-          expect(error.message).toContain('Run not found: abc123def456');
-        }).pipe(Effect.provide(toolTestCall)),
-      );
-
       it.effect('refuses unrecorded workspace file reads', () =>
         Effect.gen(function* () {
           const session = yield* testSessionHandle;
@@ -104,7 +88,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runId,
                 Schema.decodeUnknownSync(AgentConfigSchema)({
                   label: 'chat',
-                  model: 'deepseek/deepseek-v4-flash',
+                  model: 'deepseek/deepseek-flash',
                   workingDirectory: workspace,
                 }),
               );

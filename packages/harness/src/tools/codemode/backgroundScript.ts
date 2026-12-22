@@ -14,7 +14,6 @@ import { offeredBy } from '@agent/runtime/loop/step';
 import { type RunToolCall } from '@agent/runtime/RunCall';
 import { childLaunch } from '@agent/runtime/delegation/childLaunch';
 import { childOf } from '@shared/session/runFacts';
-import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type AgentConfig,
   generateRunId,
@@ -42,9 +41,6 @@ export const backgroundScript = Effect.fn('script.background')(function* (
   call: RunToolCall,
   input: { readonly code: string; readonly timeoutMs?: number },
   title: string,
-  /** The grants its run starts with, beyond what it inherits: a goal's
-   *  auto-approvals, which the user's plan answer chose. */
-  grants?: ApprovalGrants,
 ) {
   const { run } = call;
   const bound = yield* ScopedRef.get(run.model);
@@ -77,7 +73,6 @@ export const backgroundScript = Effect.fn('script.background')(function* (
   const launch = childLaunch(runId, config, {
     parent: childOf(call, false),
     description: title,
-    ...(grants !== undefined && { grants }),
   });
   return { runId, launch, receipt: receipt(title, runId) };
 });

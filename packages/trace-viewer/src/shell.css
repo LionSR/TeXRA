@@ -34,7 +34,7 @@ body .trace-scrubber {
   background: var(--wa-color-surface-default);
   color: var(--wa-color-text-normal);
   font-family: var(--font-family);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
 }
 
 /* The display above outranks the user agent's [hidden] rule. */

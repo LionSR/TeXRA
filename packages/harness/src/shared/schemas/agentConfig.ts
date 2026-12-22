@@ -6,6 +6,21 @@ import { ActivatedSkillsSchema } from './activeSkills';
 import { FileFieldsSchema } from './fileFields';
 import { PositiveIntSchema } from './nonNegativeInt';
 
+/** Where the user wrote a message. The link opens the original when available. */
+export const MessageSourceSchema = Schema.Struct({
+  service: Schema.NonEmptyString,
+  /** A stable delivery key. Each addressed follow-up gets its own turn
+   *  so a service can match the reply and safely retry the delivery. */
+  deliveryId: Schema.optional(Schema.NonEmptyString),
+  place: Schema.NonEmptyString,
+  workspace: Schema.NonEmptyString,
+  /** Quoted messages for the model. The transcript shows the user's own words. */
+  context: Schema.optional(Schema.NonEmptyString),
+  url: Schema.optional(
+    Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]+$/)),
+  ),
+});
+
 /** A run's launch configuration, as its `run.config` row records it. */
 export const AgentConfigSchema = FileFieldsSchema.mapFields(
   Struct.assign({
@@ -34,12 +49,14 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
     instruction: decodingDefault(Schema.String, ''),
     /** Optional user-facing text for logs when instruction contains hidden context. */
     displayInstruction: Schema.optional(Schema.String),
+    /** The service that delivered the opening message, when external. */
+    messageSource: Schema.optional(MessageSourceSchema),
     /**
      * The skills the user activated for `instruction`, which stays as typed:
      * the run's first message leads with their activation blocks, and its
      * opening records them. A child or a script run takes none.
      */
-    skills: Schema.optional(ActivatedSkillsSchema),
+    skills: decodingDefault(ActivatedSkillsSchema, []),
     /** Working directory override for subagent tool calls (e.g. a git worktree). */
     workingDirectory: Schema.optional(Schema.String),
     /**

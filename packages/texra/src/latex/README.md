@@ -7,8 +7,8 @@ testable.
 
 ## Effect-native
 
-The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
-`overleafClone.ts`, `arxivProcessor.ts`) returns `Effect` programs:
+The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
+`arxivProcessor.ts`) returns `Effect` programs:
 
 - **Nothing here runs a fiber.** The caller runs the program at its boundary
   (a tool's `execute()`, a VS Code command, a desktop handler, a CLI command).
@@ -27,21 +27,17 @@ The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
 - **Compilation**: `texTools.ts` (kpathsea search path, `compileLatex2Pdf`);
   `latexToolchain.ts` (the one probe over the tools the
   `@texra/shared/constants/latexToolchain` catalog lists, and the tools the
-  dependency banner names as missing); `latexLogging.ts` (the shared channel for
-  `texcount.ts` and `formatter/`; `latexdiff` callers name their own with
-  `withLogChannel`).
-- **Parsing**: `latexParsingUtils.ts` (comment stripping, the packages and
-  class a file loads);
+  dependency banner names as missing).
+- **Parsing**: `latexParsingUtils.ts` (comment stripping);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
   the editor's inline decorations, over the brace-balanced macro scanner in
   `braceBalancedMacro.ts`).
-- **Output**: `texcount.ts` (word counts); `latexdiff.ts` (`latexdiff`:
+- **Output**: `latexdiff.ts` (`latexdiff`:
   one run of the tool into the file the caller names, for the approval
   preview of a `.tex` edit (`controllers/approval/latexPreview.ts`), its
   `--flatten` fallback and the clean-up of its output, which restores
   bibliography directives and sanitizes `\DIFadd`/`\DIFdel`; it succeeds
   with the diff's path or fails with a typed error).
-- **Figures**: `tikzPictures.ts` (standalone TikZ rendering).
 - **Remote sources**: `arxivProcessor.ts` (arXiv IDs and source archives);
   `overleafProject.ts` (pure parsing and URL and credential derivation for an
   Overleaf remote; I/O-free Overleaf logic goes here) and `overleafClone.ts`
@@ -49,7 +45,3 @@ The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
   without retrying).
 
 ## Subdirectories
-
-- **`formatter/`**: `texFormatter.ts` (the `latexindent` and `tex-fmt`
-  runners, and the one the workspace setting picks), `indentDirectory.ts`
-  (a whole directory).

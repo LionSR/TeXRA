@@ -38,9 +38,14 @@ import {
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
-import { followUpDisplay } from '@shared/subagentFollowup';
+import { followUpDisplay, isRemovable } from '@shared/subagentFollowup';
 import { ownCopy, turnRegression } from './runRows';
-import { NO_RUN_ROWS, recordAfter, standingAfter } from './runRowReads';
+import {
+  NO_RUN_ROWS,
+  recordAfter,
+  standingAfter,
+  type LoopStanding,
+} from './runRowReads';
 import { applyTranscriptEvent } from './transcriptUpdate';
 import {
   applyLiveText,
@@ -59,15 +64,20 @@ import { runActions } from './runActions';
 import {
   emptySessionView,
   hasOpenWork,
+  isHeld,
   isInterrupted,
   isLive,
-  isWorking,
   runViewOf,
   emptyRollup,
   countChild,
 } from './sessionView';
 import type { RunRows } from './runRowsShape';
-import type { SessionListing, SessionView, RunView } from './sessionView';
+import type {
+  SessionListing,
+  SessionView,
+  RunStanding,
+  RunView,
+} from './sessionView';
 
 type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
@@ -230,7 +240,19 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       const previous = view.listing;
       if (u.queues)
         for (const [work, queue] of u.queues) {
-          work.run = { ...work.run, queuedFollowUps: [...queue.values()] };
+          const { pausedAt, end } = work.record;
+          const interruptedThrough = Math.max(
+            pausedAt ?? 0,
+            end && end.outcome !== 'completed' ? end.commit : 0,
+          );
+          const queuedFollowUps = Array.from(
+            queue.values(),
+            ({ commit, message }) =>
+              commit <= interruptedThrough
+                ? { ...message, interrupted: true as const }
+                : message,
+          );
+          work.run = { ...work.run, queuedFollowUps };
           if (!queue.size) work.queue = undefined;
         }
       // Publish one transcript and one summary per affected run, even
@@ -411,8 +433,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
       return;
     let totals = counts.get(id);
     if (!totals) {
-      const current = parent.run.rollup;
-      totals = { ...current, kinds: { ...current.kinds } };
+      totals = structuredClone(parent.run.rollup);
       counts.set(id, totals);
     }
     countChild(totals, run, delta);
@@ -473,8 +494,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
         // A child can outlive its parent. While held, it contributes
         // the whole tree's spending, even charges to finished siblings.
         if (parentId !== null) spend.add(parentId);
-        else if (next.holder === 'here' || next.rollup.open > 0)
-          u.liveActivity = true;
+        else if (isHeld(next) || next.rollup.open > 0) u.liveActivity = true;
       }
     }
     setCap(
@@ -494,7 +514,10 @@ function updateTotals(u: Update, previous: SessionListing): void {
 // ---------------------------------------------------------------------------
 
 /** Pending display entries, indexed by delivery id in insertion order. */
-type PendingQueue = Map<string, RunView['queuedFollowUps'][number]>;
+type PendingQueue = Map<
+  string,
+  { commit: number; message: RunView['queuedFollowUps'][number] }
+>;
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
@@ -515,8 +538,11 @@ interface RunWork {
   /** Number of children whose subtree has a pending approval. This
    *  survives a request on the parent that hides the child's request. */
   childApprovals: number;
-  /** The current turn's start as the rows record it: the input to
-   *  `RunView.runStartedAt`, kept while the run's holder is not yet known. */
+  /** Where the run's rows leave its loop (`standingAfter`): with the
+   *  process's holders, the input to `RunView.standing`. */
+  loop: LoopStanding;
+  /** The current turn's start as the rows record it: the `since` of a
+   *  running standing, kept while the run's holder is not yet known. */
   turnStartedAt: number | null;
 }
 
@@ -659,15 +685,12 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     program: null,
     facts: {},
     workingDirectory: null,
-    position: 'ready',
-    outcome: null,
-    holder: 'none',
+    standing: INTERRUPTED,
     controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
     activation: null,
     launchedAt: event.at,
-    runStartedAt: null,
     lastTimestamp: event.at,
     turn: null,
     takesFollowUps: event.takesFollowUps,
@@ -698,6 +721,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
     resultPreview: null,
+    suggestedFollowUp: null,
     ...emptyRunTranscript(),
   };
   const work: RunWork = {
@@ -705,6 +729,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
     childApprovals: 0,
+    loop: NOT_ACTIVATED,
     turnStartedAt: null,
   };
   u.state.runs.set(id, work);
@@ -743,32 +768,51 @@ function placeRuns(u: Update): void {
 // Derived per-run facts
 // ---------------------------------------------------------------------------
 
+const NOT_ACTIVATED: LoopStanding = { position: 'ready', outcome: null };
+// Shared by every run view the updater publishes, so frozen.
+const CREATED: RunStanding = Object.freeze({ kind: 'created' });
+const INTERRUPTED: RunStanding = Object.freeze({ kind: 'interrupted' });
+
+/** Where the run stands, from where its rows leave its loop and whether
+ *  the process holds it (`asking` while it asks for a decision, absent
+ *  when nobody here holds it). An end outranks the holder, a wait is a
+ *  wait whoever holds it, and anything else nobody holds is interrupted. */
+function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
+  const { position, outcome } = work.loop;
+  if (outcome !== null) return { kind: 'ended', outcome };
+  if (position === 'waiting')
+    return { kind: 'waiting', held: asking !== undefined };
+  if (asking === undefined) return INTERRUPTED;
+  if (position === 'ready') return CREATED;
+  return { kind: 'running', since: asking ? null : work.turnStartedAt };
+}
+
 const turnIsOver = (run: RunView): boolean =>
-  run.holder === 'none' || run.position === 'waiting';
+  run.standing.kind !== 'created' && run.standing.kind !== 'running';
+
+const endsTurn = (run: RunView | undefined): boolean =>
+  run?.standing.kind === 'waiting' || run?.standing.kind === 'ended';
 
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
 function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
-  const heldHere = u.view.listing.local.has(run.id);
-  const holder = run.outcome === null && heldHere ? 'here' : 'none';
-  const next: RunView = run.holder === holder ? run : { ...run, holder };
+  const asking = u.view.listing.local.get(run.id);
+  const standing = standingOf(runWork(u, run.id), asking);
+  const next: RunView = Equal.equals(run.standing, standing)
+    ? run
+    : { ...run, standing };
   // An interrupted run can restart under the same id between two local
-  // snapshots. Its position and holder can both remain unchanged.
+  // snapshots. Its standing can remain unchanged.
   u.liveActivity ||=
-    heldHere &&
-    (before?.holder !== holder ||
-      before.position !== run.position ||
+    asking !== undefined &&
+    (before === undefined ||
+      before.standing.kind !== standing.kind ||
+      isHeld(before) !== isHeld(next) ||
       before.activation !== run.activation);
   u.activity.add(run.id);
   // The next end after leaving a wait belongs to a different turn, even
   // if the run has no further wait before it ends.
-  if (
-    run.position === 'waiting' ||
-    run.outcome !== null ||
-    before?.position === 'waiting' ||
-    before?.outcome != null
-  )
-    u.finished = true;
+  if (endsTurn(next) || endsTurn(before)) u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   setRun(u, next);
@@ -792,7 +836,7 @@ function withActivity(
   rollup: RunView['rollup'],
 ): RunView {
   const work = runWork(u, run.id);
-  const waiting = run.holder === 'here' && u.view.listing.local.get(run.id);
+  const waiting = isHeld(run) && u.view.listing.local.get(run.id) === true;
   let approval: RunView['approval'] = 'none';
   if (waiting && requestsForRun(u.view.listing.requests, run.id).length)
     approval = 'own';
@@ -805,10 +849,10 @@ function withActivity(
   const derived = {
     approval,
     actions: runActions(run),
-    runStartedAt: isWorking(run) && !waiting ? work.turnStartedAt : null,
     rollup,
     statusNotice,
     resultPreview: end?.preview ?? null,
+    suggestedFollowUp: end?.suggestedFollowUp ?? null,
   };
   // Only immutable derived fields are compared. A transcript can still
   // be written in place during this batch.
@@ -870,17 +914,23 @@ function applyRunEvent(
     case 'followup.consumed': {
       const queue = (work.queue ??= new Map());
       const { followUpId } = event;
-      if (event.type === 'followup.queued')
+      if (event.type === 'followup.queued') {
+        const { content } = event;
         queue.set(followUpId, {
-          followUpId,
-          text: followUpDisplay(event.content),
+          commit: event.commit,
+          message: {
+            followUpId,
+            text: followUpDisplay(content),
+            ...('text' in content &&
+              content.from.kind === 'self' && { due: content.from.due }),
+            ...(isRemovable(content) && { removable: true as const }),
+          },
         });
-      else queue.delete(followUpId);
+      } else queue.delete(followUpId);
       (u.queues ??= new Map()).set(work, queue);
       return run;
     }
     case 'run.config': {
-      // A process has no model; any other run is on its newest config's.
       const { config } = event;
       // Only root conversations get automatic titles. For a delegated task
       // use the assignment, respecting any redaction in its display text.
@@ -892,11 +942,11 @@ function applyRunEvent(
           : '';
       // Trimmed, as its launch reads it (`parseWorkingDirectory`).
       const workingDirectory = config.workingDirectory?.trim();
-      const kept = config.model ?? run.model;
-      const model = run.identity.kind === 'process' ? null : kept;
       run.title = run.description || assignment || run.label;
-      run.model = model;
-      run.modelLabel = model === null ? null : modelSelectionLabel(model);
+      // A process has no model; any other run is on its newest config's.
+      run.model =
+        run.identity.kind === 'process' ? null : (config.model ?? run.model);
+      if ('messageSource' in config) run.messageSource = config.messageSource;
       run.command =
         run.identity.kind === 'process' && 'instruction' in config
           ? config.instruction
@@ -904,6 +954,10 @@ function applyRunEvent(
       run.inputFiles = 'inputFiles' in config ? config.inputFiles : [];
       run.workingDirectory = workingDirectory || null;
       run.program = 'program' in config ? config.program : null;
+      run.modelLabel =
+        run.model === null || run.identity.kind === 'script' || run.program
+          ? null
+          : modelSelectionLabel(run.model);
       return run;
     }
     case 'context.state':
@@ -1007,18 +1061,26 @@ function applyEvent(u: Update, input: EventInput): boolean {
       throw new Error(`${event.type} on ${runId}: ${problem}`);
   }
   const before = work.run;
+  const { pausedAt, end } = work.record;
   work.record = recordAfter(work.record, event);
+  if (
+    work.queue &&
+    (pausedAt !== work.record.pausedAt || end !== work.record.end)
+  )
+    (u.queues ??= new Map()).set(work, work.queue);
   const next = applyRunEvent(u, work, input);
   // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    next.position = standing.position;
-    next.outcome = standing.outcome;
+    work.loop = { position: standing.position, outcome: standing.outcome };
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
   // A later read can repeat older rows without moving the clock back.
-  next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
+  // A title is about the run, not work of it: one that lands after the
+  // answer was read must not mark the run unread.
+  if (event.type !== 'run.description')
+    next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
   next.grants = work.record.grants ?? before.grants;
   if (starts || standing !== null)
     updateRun(u, next, starts ? undefined : before);
@@ -1056,7 +1118,7 @@ function applyTranscriptRow(
   if (next === selected.content) return true;
   selected.content = next;
   (u.transcripts ??= new Map()).set(id, 'summary');
-  if (event.at > run.lastTimestamp) {
+  if (event.type !== 'run.description' && event.at > run.lastTimestamp) {
     const changed = ownCopy(u.owned, run, (held) => ({ ...held }));
     changed.lastTimestamp = event.at;
     if (changed !== run) setRun(u, changed);

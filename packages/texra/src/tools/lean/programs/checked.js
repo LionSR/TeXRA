@@ -1,6 +1,6 @@
 /**
  * The module `builtIn:checked`, which the Lean programs that change files
- * are built on.
+ * are built on. `lean-search` shares its `launchPrompt`.
  *
  * `checked(task, launch)` starts one child, told `task.system` and given
  * `task.tools`, over the files of `launch.inputFiles` that `task.takes`
@@ -13,6 +13,27 @@
  * programs that change Lean files: Lean reports each file clean, and none
  * declares an axiom it did not declare when the program started.
  */
+
+/** The launch as its child reads it: the instruction, or `fallback` where
+ *  there is none, then the files by what they are for. */
+export const launchPrompt = (
+  { instruction, inputFiles, contextFiles, mediaFiles = [] },
+  fallback = '',
+) =>
+  [
+    instruction.trim()
+      ? '<instruction>\n' + instruction.trim() + '\n</instruction>'
+      : fallback,
+    inputFiles.length > 0 ? 'The files: ' + inputFiles.join(', ') + '.' : '',
+    mediaFiles.length > 0 ? 'Attached: ' + mediaFiles.join(', ') + '.' : '',
+    contextFiles.length > 0
+      ? 'Read these for context and do not change them: ' +
+        contextFiles.join(', ') +
+        '.'
+      : '',
+  ]
+    .filter((part) => part !== '')
+    .join('\n\n');
 
 export const checked = async (
   { name, system, tools, extension, takes, describes, fallback, check },
@@ -30,19 +51,7 @@ export const checked = async (
         ' as inputFiles.',
     );
   const reply = await subagent(
-    [
-      instruction.trim()
-        ? '<instruction>\n' + instruction.trim() + '\n</instruction>'
-        : fallback,
-      'The files: ' + files.join(', ') + '.',
-      ...(contextFiles.length > 0
-        ? [
-            'Read these for context and do not change them: ' +
-              contextFiles.join(', ') +
-              '.',
-          ]
-        : []),
-    ].join('\n\n'),
+    launchPrompt({ instruction, inputFiles: files, contextFiles }, fallback),
     { system, tools, label: name, id: name },
   );
   const { clean, report } = await check(files);
@@ -67,7 +76,6 @@ export const checked = async (
 export const statedAxioms = async (inputFiles) => {
   const stated = {};
   for (const file of inputFiles.filter((name) => name.endsWith('.lean'))) {
-    await tools.lean_file({ file });
     stated[file] = (
       await tools.lean_diagnostics({ file, command: 'count' })
     ).axioms;
@@ -76,7 +84,7 @@ export const statedAxioms = async (inputFiles) => {
 };
 
 /** Lean's verdict on file as it is on disk now: reopened, so Lean reads
- *  the child's edits, then asked again while Lean is still elaborating. */
+ *  the imports the child edited too, then asked again while Lean is still elaborating. */
 const diagnose = async (file) => {
   await tools.lean_file({ file });
   for (let poll = 1; ; poll += 1) {

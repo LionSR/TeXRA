@@ -83,8 +83,8 @@ export function scrollKeyHints(action: string): readonly KeyHint[] {
   ];
 }
 
-/** The fullest footer a closable scroll-only reader (transcript, work plan)
- *  paints, which its row budget measures. */
+/** The fullest footer a closable scroll-only reader (the transcript) paints,
+ *  which its row budget measures. */
 export const READER_SCROLL_HINTS: readonly KeyHint[] = Object.freeze([
   ...scrollKeyHints('scroll').map((hint) => Object.freeze(hint)),
   ...CLOSE_HINTS,

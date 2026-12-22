@@ -17,7 +17,7 @@ Stable releases follow the steps below; a preview (`X.Y.Z-preview.N`) follows
 
 ## Steps
 
-1. **Changelog.** Move `[Unreleased]` content into a new
+1. **Changelog.** Move the `## Unreleased` content into a new
    dated `## [X.Y.Z] - YYYY-MM-DD` section, folding in anything that
    accumulated since a prior draft that never shipped. Commit it and push
    to `main`. The release also promises the
@@ -45,7 +45,8 @@ Stable releases follow the steps below; a preview (`X.Y.Z-preview.N`) follows
 
 3. **GitHub Releases.** Create two, body = the changelog section for that
    version (extract with e.g.
-   `awk '/^## \[X.Y.Z\]/{f=1} /^## \[PREV\]/{f=0} f' CHANGELOG.md`):
+   `awk '/^## \[X.Y.Z\]/{f=1} /^## \[PREV\]/{f=0} f' CHANGELOG.md`; versions before 1.0 are
+   in `CHANGELOG-0.x.md`):
 
    - `gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes>` — triggers
      `publish-extension`: builds the VSIX (`pnpm --filter texra build:fast`)
@@ -96,7 +97,7 @@ like the CLI. Both are releasable at 0.x.
   so an Effect bump raises both.
 - **What the tarballs hold:** `dist/`, `docs/` (the API reference),
   `LICENSE.txt`, `NOTICE.txt`, `README.md` and `package.json`, with no
-  `workspace:` or `catalog:` specifier left (the publish script checks the
+  `workspace:` or `catalog:` specifier left (`pack-sdk.mjs` checks the
   last).
 
 Steps:
@@ -112,9 +113,9 @@ Steps:
    gh release create sdk-vX.Y.Z --title sdk-vX.Y.Z --notes-file <notes>
    ```
 
-3. `publish-sdk` checks the green CI, resolves the dist-tag, runs
-   `example:packed` (both packs installed into a fresh consumer and run),
-   dry-runs, then publishes llm and then harness. A version already on npm
+3. `publish-sdk` checks the green CI, then runs `publish-npm.mjs`: it packs
+   both once, installs those tarballs into a fresh consumer and runs the
+   example, then publishes the same llm tarball and then the harness one. A version already on npm
    is skipped, so a failed job can be re-run as is. A version is permanent
    once published (`npm deprecate` is the only way back).
 4. **Verify from the registry.** In an empty directory, `npm install
@@ -127,9 +128,8 @@ Steps:
 a package that exists, so the owner publishes the first version by hand,
 then configures it:
 
-1. `corepack pnpm --filter @texra-ai/worldline run example:packed` must end
-   with `done`; `node packages/harness/scripts/publish-npm.mjs --dry-run`
-   names both packages, the version and its dist-tag.
+1. `node packages/harness/scripts/publish-npm.mjs --dry-run` runs the
+   example, then names both packages, the version and its dist-tag.
 2. `npm login`, then `node packages/harness/scripts/publish-npm.mjs` (npm
    asks for the OTP).
 3. On npmjs.com, for each of `@texra-ai/llm` and `@texra-ai/worldline`:
@@ -179,11 +179,11 @@ Procedure:
 1. Set the manifests and commit to `main`:
    `node scripts/bump-workspace-version.mjs --version X.Y.Z-preview.N` (or
    `--from vX.Y.Z-preview.(N-1)` to increment the previous one). The
-   changelog keeps its `[Unreleased]` section; previews do not get a dated
+   changelog keeps its `## Unreleased` section; previews do not get a dated
    entry.
 2. Tag both off that commit and push, as for a stable release.
 3. Create both GitHub Releases with `--prerelease`; the notes are the current
-   `[Unreleased]` section:
+   `## Unreleased` section:
 
    ```bash
    gh release create vX.Y.Z-preview.N --prerelease --title vX.Y.Z-preview.N --notes-file <notes>
@@ -232,7 +232,8 @@ Verify on a throwaway tag before the first real preview of a train:
 
 - **`version-bump.yml` is gated to the plain `vX.Y.Z` tag only**, so it doesn't
   double-fire off the `cli-` tag, and it skips pre-releases entirely. It opens
-  a PR bumping every package manifest to the next dev version; that PR does
+  a PR bumping every package manifest to the next dev version, against `main`
+  or, for a tag not on `main`, its `release/X.Y`; that PR does
   **not** touch `CHANGELOG.md`.
 
 - **Every publish job fails closed on a channel mismatch.** A `-preview.N`
@@ -244,6 +245,14 @@ Verify on a throwaway tag before the first real preview of a train:
   created previously but the workflow never ran, re-running
   `gh release create` reuses the existing tag — pass no `--target` (an explicit
   `--target` on a tag that already has a commit 422s).
+
+- **Installing a build of `main` as the desktop app.** The signing identity
+  exists only as repository secrets, so a local package is not signed. Dispatch
+  `desktop-package.yml` on `main` with `run_desktop_installers` and
+  `require_desktop_signing` true and publishing off, download the macOS
+  artifact, check it with `stapler validate` and `spctl -a -vv`, then move the
+  installed app aside and copy the new one in. macOS refuses edits inside the
+  installed bundle.
 
 ## Changelog content rules
 

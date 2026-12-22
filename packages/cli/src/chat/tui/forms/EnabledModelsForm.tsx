@@ -1,19 +1,21 @@
-// `/models` form. Toggle which registry models appear in `/model` and the
-// lead-model picker. Distinct from `/model`, which only chooses the active
-// model among those already enabled and runnable.
-
-import { Effect } from 'effect';
+// The model list of `/config`. Toggle which registry models appear in `/model`
+// and the lead-model picker. Distinct from `/model`, which only chooses the
+// active model among those already enabled and runnable.
 
 import { joinFacts } from '@texra-ai/worldline/schemas';
 
+import { setModelEnabled } from '@texra-ai/worldline/host';
 import {
-  listCliEnabledModelCatalog,
-  setCliModelEnabled,
-} from '@cli/runtime/models/enabledModels';
-import type { EnableableModelRow } from '@texra/controllers/settingsView/modelSelection';
+  enableableModelRows,
+  type EnableableModelRow,
+} from '@texra/controllers/settingsView/modelSelection';
+import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import { AsyncListForm } from './_shared/ListForm';
 import { enabledLabel } from '@ui/copy/format';
 import { useChatProcess } from '../chatProcess';
+
+/** What `/config` calls the list. */
+export const MODEL_LIST_LABEL = 'Model list';
 
 interface EnabledModelsFormProps {
   readonly availableRows: number;
@@ -26,7 +28,6 @@ function formatEnabledModelDescription(model: EnableableModelRow): string {
     // The harness refuses to switch off the last enabled model.
     model.locked && 'the only enabled model',
     model.providerLabel,
-    model.deprecated && 'deprecated',
   ]);
 }
 
@@ -36,15 +37,9 @@ export function EnabledModelsForm(
   const { roots } = useChatProcess();
   return (
     <AsyncListForm<readonly EnableableModelRow[], EnableableModelRow>
-      title="/models"
-      compactTitle={joinFacts([
-        '/models',
-        'Enable models that appear in pickers.',
-      ])}
+      title={joinFacts(['/config', MODEL_LIST_LABEL])}
       loadingLabel="Loading models…"
-      load={() =>
-        Effect.map(listCliEnabledModelCatalog(roots), ({ rows }) => rows)
-      }
+      load={() => enableableModelRows(roots)}
       list={(models) => ({
         items: {
           values: models,
@@ -55,11 +50,18 @@ export function EnabledModelsForm(
         },
       })}
       availableRows={props.availableRows}
-      description="Enable models for /model pickers. Does not change API keys or subscriptions."
+      description="The models /model offers. Does not change API keys or subscriptions."
+      escape={BACK_HINT}
       action="toggle"
       onSelect={(row, { update }) => {
         if (!row.locked)
-          update(setCliModelEnabled(roots, row.ref, !row.enabled));
+          update(
+            setModelEnabled({
+              model: row.ref,
+              enabled: !row.enabled,
+              stores: roots,
+            }),
+          );
       }}
       onCancel={props.onClose}
     />

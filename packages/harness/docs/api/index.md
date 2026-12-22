@@ -4,8 +4,8 @@
 
 `@texra-ai/worldline`: run an agent from a Node program, stated in Effect.
 
-> **Guide:** Read [Philosophy & Architecture](/api/) and
-> [Durable Protocol & Recovery](/api/durable-protocol) for how the runtime
+> **Guide:** Read [Architecture](/api/) and
+> [Saved runs, resume and approvals](/api/durable-protocol) for how the runtime
 > works and how to embed it.
 
 What an embedder needs to know, in order:
@@ -150,7 +150,11 @@ The database could not be opened, or its schema could not be applied.
 ```ts
 class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()(
   'DatabaseOpenFailed',
-  storeFailure,
+  {
+    ...storeFailure,
+    /** Another process has the store open; nothing is wrong with it. */
+    held: Schema.optionalKey(Schema.Literal(true)),
+  },
 )
 ```
 
@@ -326,11 +330,6 @@ interface LocalSession extends Session<Run> {
   readonly view: Session['view'] & {
     /** Identifies this store across reopens and repairs. */
     readonly historyId: string;
-    /** One snapshot from the store with every run's summary and the
-     * transcripts of just the runs named. */
-    readonly read: (
-      runIds: readonly RunId[],
-    ) => Effect.Effect<SessionView, Error>;
     /** The position of the store's latest write. Pass it to
      *  {@link eventBatches} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;
@@ -530,14 +529,14 @@ type ResumeInput = Pick<
 ## ResumeRefused
 
 A run `session.resume` will not continue, for the runtime's reason
-(`ResumeRefusal`).
+(`ResumeRejection`).
 
 ```ts
 class ResumeRefused extends Schema.TaggedError<ResumeRefused>()(
   'ResumeRefused',
   {
     runId: Schema.String,
-    reason: ResumeRefusalSchema,
+    reason: ResumeRejectionSchema,
     message: Schema.String,
   },
 )
@@ -782,6 +781,8 @@ Stored runs in one project. Reading or deleting them needs no live subscription.
 interface SessionHistory {
   /** Read the requested records from this session's store. */
   readonly records: RunRecords;
+  /** The base64 text of one stored media item, addressed by its digest. */
+  readonly readMedia: (media: StoredMedia) => Effect.Effect<string, Error>;
   /** Top-level agent runs, newest first, with their title, status and
    *  continuation. Filter by id prefix before applying the limit to all
    *  matches or just those that can continue ({@link AgentRunQuery}).
@@ -835,7 +836,7 @@ in memory), which it keeps: an open asking for the other is refused.
 ```ts
 class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()(
   'SessionOptionsConflict',
-  { storage: Schema.String, message: Schema.String },
+  { message: Schema.String },
 )
 ```
 
@@ -935,10 +936,7 @@ approval, on a session with no approval handler attached.
 ```ts
 class ToolsRefused extends Schema.TaggedError<ToolsRefused>()(
   'ToolsRefused',
-  {
-    tools: Schema.Array(Schema.String),
-    message: Schema.String,
-  },
+  { message: Schema.String },
 )
 ```
 
@@ -958,9 +956,8 @@ interface WorkspaceRoots {
    * `AGENTS.md` a workspace without one falls back to) are found in it.
    */
   readonly storageRoot: string;
-  /** Application-owned storage for this project's state. Custom hosts must
-   * keep this separate from storage directories of earlier releases;
-   * session services use this exact root without importing previous state. */
+  /** Application-owned storage for this project's state: session services
+   * use this exact root. */
   readonly storage: string;
   /**
    * Cross-workspace global storage root. Process-wide by construction — every

@@ -8,7 +8,6 @@ import {
   formControlStyles,
   iconSurfaceStyles,
   buttonResetDeclarations,
-  iconBoxDeclarations,
   settingsRowStyles,
   truncateDeclarations,
   visuallyHiddenDeclarations,
@@ -35,7 +34,7 @@ export const visuallyHiddenStyles: CSSResult = css`
  * DOM uses {@link overlineStyles}.
  */
 export const overlineDeclarations: CSSResult = css`
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-caps);
   text-transform: uppercase;
@@ -48,7 +47,17 @@ export const overlineDeclarations: CSSResult = css`
  * sits; interpolate it into the rule that places the text.
  */
 export const captionDeclarations: CSSResult = css`
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+`;
+
+/**
+ * Secondary text one step above a caption: a row's help, a card's
+ * description, a request's detail line. Interpolate it into the rule that
+ * places the text.
+ */
+export const detailTextDeclarations: CSSResult = css`
+  font-size: var(--font-size);
   color: var(--color-text-secondary);
 `;
 
@@ -73,7 +82,7 @@ export const fillColumnDeclarations: CSSResult = css`
  * heading; the desktop's light DOM uses {@link pageTitleStyles}.
  */
 export const pageTitleDeclarations: CSSResult = css`
-  font-size: var(--font-size-h1);
+  font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-tight);
   line-height: var(--line-height-heading);
@@ -127,7 +136,7 @@ const busyIconButtonStyles: CSSResult = css`
     position: absolute;
     inset: 0;
     margin: auto;
-    font-size: var(--font-size-icon);
+    font-size: var(--font-size-heading);
     pointer-events: none;
   }
 `;
@@ -163,9 +172,46 @@ export const dropTargetStyles: CSSResult = css`
       transparent
     );
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-semibold);
     pointer-events: none;
+  }
+`;
+
+/** The boxed `wa-details` skin, on its own for a root that composes a
+ *  narrower sheet than `commonViewStyles`. */
+export const panelCollapsibleStyles: CSSResult = css`
+  /* The primitive owns one frame. Host borders would sit outside WA's own
+     rounded base and create stray rules above and below the same panel. */
+  .panel-collapsible::part(base) {
+    border: var(--border-thin) solid var(--color-border);
+    border-radius: var(--panel-radius);
+    background: var(--wa-color-surface-default);
+  }
+
+  .panel-collapsible::part(header) {
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
+    background-color: var(--wa-color-surface-lowered);
+    color: var(--wa-color-text-normal);
+  }
+
+  /* wa-details exposes the body via the 'content' part. The grid 1fr/0fr
+     trick lets long content scale without a fixed max-height cap. The
+     direct child wrapper carries 'overflow: hidden' and 'min-height: 0'
+     so the grid row can clamp it without truncation jumps. */
+  .panel-collapsible::part(content) {
+    padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+
+  .panel-collapsible:not([open])::part(content) {
+    grid-template-rows: 0fr;
+  }
+
+  .panel-collapsible::part(content) > * {
+    overflow: hidden;
+    min-height: 0;
   }
 `;
 
@@ -204,7 +250,7 @@ export const commonViewStyles: CSSResult = css`
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    min-height: var(--control-size-l);
+    min-height: var(--height-control);
     color: var(--wa-color-text-normal);
     transition: background-color var(--transition-fast);
   }
@@ -221,7 +267,7 @@ export const commonViewStyles: CSSResult = css`
   .settings-disclosure-toggle::part(base) {
     justify-content: flex-start;
     width: 100%;
-    min-height: var(--control-size-l);
+    min-height: var(--height-control);
     height: auto;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     border: 0;
@@ -258,41 +304,10 @@ export const commonViewStyles: CSSResult = css`
   .settings-disclosure-content {
     padding: var(--wa-space-xs);
     border-top: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
-  /* The primitive owns one frame. Host borders would sit outside WA's own
-     rounded base and create stray rules above and below the same panel. */
-  .panel-collapsible::part(base) {
-    border: var(--border-thin) solid var(--color-border);
-    border-radius: var(--border-radius);
-    background: var(--wa-color-surface-default);
-  }
-
-  .panel-collapsible::part(header) {
-    padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background-color: var(--color-bg-secondary);
-    color: var(--wa-color-text-normal);
-  }
-
-  /* wa-details exposes the body via the 'content' part. The grid 1fr/0fr
-     trick lets long content scale without a fixed max-height cap. The
-     direct child wrapper carries 'overflow: hidden' and 'min-height: 0'
-     so the grid row can clamp it without truncation jumps. */
-  .panel-collapsible::part(content) {
-    padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
-    display: grid;
-    grid-template-rows: 1fr;
-  }
-
-  .panel-collapsible:not([open])::part(content) {
-    grid-template-rows: 0fr;
-  }
-
-  .panel-collapsible::part(content) > * {
-    overflow: hidden;
-    min-height: 0;
-  }
+  ${panelCollapsibleStyles}
 
   /* Quiet collapsible - a borderless, low-emphasis disclosure for inline
      toggles (e.g. "Show full instructions" or a memory "Contents" preview).
@@ -307,9 +322,8 @@ export const commonViewStyles: CSSResult = css`
   .collapsible-quiet::part(header) {
     padding: var(--wa-space-3xs) var(--wa-space-2xs);
     min-height: 20px;
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-normal);
-    color: var(--color-text-secondary);
   }
 
   .collapsible-quiet[open]::part(header) {
@@ -465,14 +479,18 @@ export const commonViewStyles: CSSResult = css`
   }
 
   .tab-content-container > section + section {
-    margin-block-start: var(--wa-space-l);
+    margin-block-start: var(--wa-space-m);
   }
 
   .settings-section-heading {
     display: grid;
     gap: var(--wa-space-3xs);
-    margin: 0 0 var(--wa-space-xs);
-    padding-bottom: var(--wa-space-2xs);
+    margin: 0 0 var(--wa-space-2xs);
+  }
+
+  /* Headings with no rows between them are sections of prose. */
+  .settings-section-heading + .settings-section-heading {
+    margin-block-start: var(--wa-space-m);
   }
 
   .settings-section-heading-row {
@@ -482,26 +500,18 @@ export const commonViewStyles: CSSResult = css`
     min-width: 0;
   }
 
-  .settings-section-heading-icon {
-    display: var(--settings-section-icon-display, grid);
-    ${iconBoxDeclarations}
-    color: var(--color-text-secondary);
-    font-size: var(--font-size);
-  }
-
   .settings-section-heading-title {
     margin: 0;
     color: var(--wa-color-text-normal);
     font-size: var(--font-size);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-heading);
   }
 
   .settings-section-heading-description {
     max-width: 72ch;
     margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 

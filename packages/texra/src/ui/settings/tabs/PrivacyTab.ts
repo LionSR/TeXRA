@@ -6,7 +6,6 @@ import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared webview
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
-import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
 
 // Local imports - catalog-driven settings rows
@@ -27,10 +26,6 @@ export class PrivacyTab extends TexraSignalElement {
     return html`
       <div class="tab-content-container">
         <div class="settings-section">
-          ${renderSettingsSectionHeading({
-            title: 'Privacy',
-            icon: 'shield',
-          })}
           ${renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING)}
         </div>
       </div>

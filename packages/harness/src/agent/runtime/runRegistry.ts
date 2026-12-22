@@ -44,7 +44,7 @@ import {
   runNoun,
 } from '@shared/schemas';
 import { DatabaseAggregateClosed, RunChanged } from '@shared/session/database';
-import { runActionRefusal } from '@shared/session/runActions';
+import { runActionRejection } from '@shared/session/runActions';
 import type { RunView } from '@shared/session/sessionView';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import {
@@ -55,7 +55,6 @@ import {
 } from '@shared/session/runtimeRequest';
 import { SessionLog } from '@shared/session/runHistory';
 import { ensureError } from '@utils/errors/errorMessage';
-import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 
 import type { LiveRun, RunControls } from './runs';
 import type { RunServices } from './ToolServices';
@@ -242,17 +241,10 @@ export class SessionRunRegistry {
    *  replaces it, even when a run starts again under the same id. */
   private held: readonly RunId[] = Object.freeze([]);
 
-  private readonly openings = new Map<RunId, PerKeyLane>();
   private readonly requests = new Map<
     RunId,
     { callers: number; stopped: Deferred.Deferred<void> }
   >();
-
-  /** Serialize a check on a parent's children with the opening it allows.
-   *  The child holds the permit even if the caller leaves during its opening. */
-  withChildOpening(parent: RunId) {
-    return withPerKeyLane(this.openings, parent);
-  }
 
   /** Run work is refused once the session is closing
    *  ({@link interruptAll}) or disposed. */
@@ -367,7 +359,7 @@ export class SessionRunRegistry {
   remove(run: RunView): Effect.Effect<readonly RunId[], RequestError> {
     if (!run.actions.includes('delete'))
       return Effect.fail(
-        new Rejected({ reason: runActionRefusal(run, 'delete') }),
+        new Rejected({ reason: runActionRejection(run, 'delete') }),
       );
     const runId = run.id;
     return Effect.gen({ self: this }, function* () {
@@ -389,7 +381,6 @@ export class SessionRunRegistry {
         if (error instanceof RunLive) return new RunActive({ runId });
         const noun = runNoun(run);
         return new Unavailable({
-          runId,
           reason:
             error instanceof RunChanged
               ? `The ${noun} started again since its deletion was asked for; nothing was removed.`
@@ -585,6 +576,8 @@ export class SessionRunRegistry {
             Effect.exit(Deferred.await(answer)),
             Exit.isSuccess,
           ),
+          // A failure beside a stop is still reported, though the run's
+          // outcome reads the stop (`outcomeFromCause`).
           drained: Effect.map(Fiber.await(fiber), (exit) =>
             Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
               ? ensureError(exit.cause)
@@ -649,10 +642,11 @@ export class SessionRunRegistry {
   }
 
   /** Why a run's fiber exited before its opening answered, as its launch
-   *  is told: the opening's own failure, or, cut by an interruption, the
-   *  session's close or a stop. A fiber that died before its opening ended
-   *  dies the same way: a run's fiber fails with nothing typed until its
-   *  opening has answered. */
+   *  is told: the opening's own failure, or, cut by nothing but an
+   *  interruption, the session's close or a stop. A fiber that died before
+   *  its opening ended dies the same way, a defect beside an interruption
+   *  included, so the launch sees the bug rather than a stop: a run's fiber
+   *  fails with nothing typed until its opening has answered. */
   private notOpened<O>(
     runId: RunId,
     opening: Cause.Cause<O> | undefined,
@@ -803,7 +797,6 @@ export class SessionRunRegistry {
         : undefined;
     const changed = () =>
       new Unavailable({
-        runId,
         reason: 'The selected task changed before it could be stopped.',
       });
     const under = cascade ? this.stopUnder(runId, reason) : Effect.void;
@@ -870,9 +863,9 @@ export class SessionRunRegistry {
             );
           // Its `run.stop` row, then the runs under it, then its fiber's
           // interruption. A stop the store refused still stops the work:
-          // the fibers it reaches here are interrupted with no row, so the
-          // runs read as interrupted at their next open, and the failure
-          // goes to the caller.
+          // the fibers it reaches here are interrupted with no stop row, each
+          // commits its cancelled end if the store takes one by then, and
+          // the failure goes to the caller.
           case 'live':
             return record(claim.end ? 'end' : 'interrupt').pipe(
               Effect.andThen(under),

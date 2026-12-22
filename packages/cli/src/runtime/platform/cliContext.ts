@@ -219,26 +219,16 @@ export interface CliGlobalArgs {
   readonly approvalPolicy?: ApprovalPolicy;
   /** `--no-color`: force-disable ANSI color on every stream. */
   readonly noColor?: boolean;
-  /**
-   * `--no-input`: the conventional "disable all prompts" switch. Forces
-   * headless mode, where nothing prompts; the approval policy is decided as
-   * for any other invocation.
-   */
-  readonly noInput?: boolean;
   readonly skillSourcePaths?: readonly string[];
 }
 
 function cliMode(globalArgs: CliGlobalArgs, ambient: CliAmbientState): CliMode {
-  // Headless trigger: explicit --print/-p, --no-input, CI=1, or stdin non-TTY.
+  // Headless trigger: explicit --print/-p, CI=1, or stdin non-TTY.
   // Piping stdout/stderr alone doesn't force headless here — `texra chat`
-  // hard-errors on its own TTY-stdout check (see `chat/tui/runChatTui.tsx`),
-  // and `texra run` is happy with piped output. `--no-input` is the canonical
-  // "disable all prompts" switch, so it forces headless like `--print`.
+  // hard-errors on its own TTY-stdout check (see `commands/chat.ts`),
+  // and `texra run` is happy with piped output.
   const headless =
-    globalArgs.print === true ||
-    globalArgs.noInput === true ||
-    ambient.isCi ||
-    !ambient.stdinIsTty;
+    globalArgs.print === true || ambient.isCi || !ambient.stdinIsTty;
   return headless ? 'headless' : 'interactive';
 }
 

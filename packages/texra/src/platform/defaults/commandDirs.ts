@@ -14,7 +14,6 @@ import {
   writeLogLine,
 } from '@texra-ai/worldline/node';
 import { normalizeFilePath, toErrorMessage } from '@texra-ai/worldline/schemas';
-import { TEX_LIVE_SCRIPTS } from '@texra/shared/constants/latexToolchain';
 
 /**
  * Name a directory {@link commandDirs} had to skip. The directories are
@@ -82,12 +81,7 @@ export function commandDirs(): readonly string[] {
   const platform = process.platform;
 
   if (platform === 'darwin') {
-    dirs.push(
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      '/Library/TeX/texbin',
-      '/usr/texbin',
-    );
+    dirs.push('/opt/homebrew/bin', '/usr/local/bin', '/Library/TeX/texbin');
     // MiKTeX on macOS: app bundle and default symlink targets
     dirs.push('/Applications/MiKTeX Console.app/Contents/bin');
     pushHomeBinDirs(dirs);
@@ -95,10 +89,7 @@ export function commandDirs(): readonly string[] {
     dirs.push(
       'C:\\Program Files\\MiKTeX\\miktex\\bin\\x64',
       'C:\\Program Files\\MiKTeX\\miktex\\bin',
-      'C:\\Program Files\\MiKTeX 2.9\\miktex\\bin\\x64',
-      'C:\\Program Files\\MiKTeX 2.9\\miktex\\bin',
       'C:\\Program Files (x86)\\MiKTeX\\miktex\\bin',
-      'C:\\Program Files (x86)\\MiKTeX 2.9\\miktex\\bin',
       // Strawberry Perl (recommended Perl distribution for Windows)
       'C:\\Strawberry\\perl\\bin',
       // Git for Windows. Its installer offers "Use Git from Git Bash only",
@@ -111,12 +102,8 @@ export function commandDirs(): readonly string[] {
       'C:\\Program Files (x86)\\Git\\cmd',
     );
 
-    // Ghostscript installs under a version-stamped directory. This was six
-    // hardcoded 9.54-9.56 paths, so a current 10.x install was invisible unless
-    // it was already on PATH. Descending sort keeps the previous preference
-    // order among 9.x releases (9.56 before 9.55 before 9.54) and treats 10.x as
-    // a fallback, since "gs9" sorts above "gs1" -- any installed version works,
-    // so the ordering is a preference, not a correctness requirement.
+    // Ghostscript installs under a version-stamped directory. Any installed
+    // version works, so the order among them does not matter.
     for (const programFiles of ['C:/Program Files', 'C:/Program Files (x86)']) {
       dirs.push(...globDescending(`${programFiles}/gs/*/bin`));
     }
@@ -128,19 +115,9 @@ export function commandDirs(): readonly string[] {
       : localAppDataFallback;
     if (localAppData) {
       dirs.push(
-        // Modern MiKTeX per-user install
+        // MiKTeX per-user install
         path.join(localAppData, 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64'),
         path.join(localAppData, 'Programs', 'MiKTeX', 'miktex', 'bin'),
-        // Legacy MiKTeX 2.9 per-user install
-        path.join(
-          localAppData,
-          'Programs',
-          'MiKTeX 2.9',
-          'miktex',
-          'bin',
-          'x64',
-        ),
-        path.join(localAppData, 'Programs', 'MiKTeX 2.9', 'miktex', 'bin'),
         // MiKTeX installed directly under LOCALAPPDATA (without Programs)
         path.join(localAppData, 'MiKTeX', 'miktex', 'bin', 'x64'),
         path.join(localAppData, 'MiKTeX', 'miktex', 'bin'),
@@ -188,13 +165,12 @@ export function commandDirs(): readonly string[] {
     }
 
     // TeX Live for Windows bundles its own Perl (tlperl) instead of putting one
-    // on PATH. latexindent/latexdiff still work there because they resolve to
-    // the .exe wrappers under texlive/*/bin/*, which use tlperl internally --
-    // but a bare `perl` does not exist, so the dependency banner reported
-    // Perl missing and told TeX Live users to install Strawberry Perl they do
-    // not need. Probed after the entries above so a user-installed Perl still
-    // wins; tlperl is the fallback, and it carries the modules latexindent
-    // needs.
+    // on PATH. latexdiff still works there because it resolves to the .exe
+    // wrapper under texlive/*/bin/*, which uses tlperl internally -- but a
+    // bare `perl` does not exist, so the probe reported Perl missing and
+    // told TeX Live users to install Strawberry Perl they do not need.
+    // Probed after the entries above so a user-installed Perl still wins;
+    // tlperl is the fallback.
     const tlperlPatterns = ['C:/texlive/*/tlpkg/tlperl/bin'];
     if (process.env.USERPROFILE) {
       tlperlPatterns.push(
@@ -224,17 +200,6 @@ export function commandDirs(): readonly string[] {
     platform === 'win32'
       ? ['C:/texlive/*/bin/*']
       : ['/usr/local/texlive/*/bin/*'];
-  const texScriptRoots =
-    platform === 'win32'
-      ? ['C:/texlive/*/texmf-dist/scripts']
-      : [
-          '/usr/local/texlive/*/texmf-dist/scripts',
-          '/usr/share/texlive/texmf-dist/scripts',
-          // Additional Debian/Ubuntu paths
-          '/usr/share/texmf/scripts',
-          '/usr/share/texmf-dist/scripts',
-        ];
-
   const homeDir = Result.getOrUndefined(readHomeDirectory());
   if (homeDir !== undefined) {
     const normalized = normalizeFilePath(homeDir);
@@ -242,20 +207,11 @@ export function commandDirs(): readonly string[] {
       `${normalized}/texlive/*/bin/*`,
       `${normalized}/TinyTeX/bin/*`,
     );
-    texScriptRoots.push(
-      `${normalized}/texlive/*/texmf-dist/scripts`,
-      `${normalized}/TinyTeX/texmf-dist/scripts`,
-    );
   }
 
-  // Collect matches from all TeX-related patterns
-  const texPatterns = [
-    ...texBinPatterns,
-    ...[...TEX_LIVE_SCRIPTS].flatMap((tool) =>
-      texScriptRoots.map((root) => `${root}/${tool}`),
-    ),
-  ];
-  for (const pattern of texPatterns) {
+  // A TeX Live script (`latexdiff.pl`, ...) is not found here: the
+  // resolver asks `kpsewhich`, which ships beside it in every distribution.
+  for (const pattern of texBinPatterns) {
     dirs.push(...globDescending(pattern));
   }
 

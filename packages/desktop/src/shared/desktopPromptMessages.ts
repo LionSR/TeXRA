@@ -2,6 +2,7 @@
 // the renderer serves `DesktopPromptRpcs` and main calls it, each `rpc`
 // message carried by one command of the window's command channel.
 import { Schema } from 'effect';
+import { BotReview } from '@texra/shared/session/botReview';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 import {
@@ -22,6 +23,10 @@ export const DesktopPromptRpcs = RpcGroup.make(
   Rpc.make('hasUnsavedChanges', {
     payload: { key: Schema.NonEmptyString },
     success: Schema.NullOr(Schema.Boolean),
+  }),
+  Rpc.make('reviewBot', {
+    payload: BotReview,
+    success: Schema.Boolean,
   }),
   // A cancelled or replaced prompt answers null.
   Rpc.make('prompt', {

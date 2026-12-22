@@ -10,10 +10,7 @@ import {
   AppState,
   type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
-import {
-  TELEMETRY_ENABLED_SETTING,
-  USAGE_LOGGING_SENDS,
-} from '@texra/shared/settings/texraSettings';
+import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 
 import {
   HostTelemetrySwitch,
@@ -49,7 +46,7 @@ export const telemetryNoticeIfDue = Effect.fn('telemetryNoticeIfDue')(
     const state = yield* AppState;
     if (yield* Settings.state(state, NOTICE_SHOWN_KEY)) return null;
     yield* Settings.setState(state, NOTICE_SHOWN_KEY, true);
-    return `${USAGE_LOGGING_SENDS} ${usageLoggingTurnOff(config.catalog)} The agent field names only a program TeXRA ships; a chat sends none. The "Usage logging" section of the configuration guide on texra.ai shows how to reset the ID.`;
+    return `TeXRA logs anonymous usage (model, token counts, cost, timing) under a random install ID, never prompts, files or paths. ${usageLoggingTurnOff(config.catalog)} Every field: texra.ai/guide/configuration#usage-logging`;
   },
   // A store failure must not stop a host starting; say so and show nothing.
   Effect.catch((error) =>

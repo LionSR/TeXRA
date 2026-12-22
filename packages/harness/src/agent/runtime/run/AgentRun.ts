@@ -145,7 +145,7 @@ export interface AgentRunShape extends RunLaunch {
    * together rather than one after another.
    */
   readonly scope: Scope.Scope;
-  /** Fires on meaningful progress: plan changes, tool call milestones. */
+  /** Fires on the run's first model call and each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
   /**
    * The calls this run awaits children in, at most the child-run budget of

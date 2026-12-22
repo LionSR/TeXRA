@@ -1,11 +1,14 @@
 // Installs the packed `@texra-ai/llm` and `@texra-ai/worldline` the way a
-// consumer off the registry gets them, then type-checks and runs
-// `example/`. With `--acceptance`, runs `acceptance.ts` instead of the
-// ladder, against the real route `TEXRA_EXAMPLE_MODEL` names, and writes
-// its evidence under `TEXRA_ACCEPTANCE_OUT` (by default a new directory in
-// `.agents/docs/evidence/<date>-harness-real-model/`). The consumer is a temporary directory outside the repository:
-// from inside it, Node and TypeScript would walk up into the workspace's
-// node_modules and find a package or a type the tarballs do not declare.
+// consumer off the registry gets them, then type-checks and runs `example/`.
+// It packs them itself, or takes the directory that holds the pair
+// `publish-npm.mjs` is about to publish. With `--acceptance`, runs
+// `acceptance.ts` instead of the ladder, against the real route
+// `TEXRA_EXAMPLE_MODEL` names, and writes its evidence under
+// `TEXRA_ACCEPTANCE_OUT` (by default a new directory in
+// `.agents/docs/evidence/<date>-harness-real-model/`). The consumer is a
+// temporary directory outside the repository: from inside it, Node and
+// TypeScript would walk up into the workspace's node_modules and find a
+// package or a type the tarballs do not declare.
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -21,12 +24,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { packSdk } from './pack-sdk.mjs';
+
 const packageRoot = join(import.meta.dirname, '..');
 const {
   values: { acceptance },
+  positionals: [packed],
 } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
   options: { acceptance: { type: 'boolean' } },
+  allowPositionals: true,
 });
 const model = process.env.TEXRA_EXAMPLE_MODEL?.trim();
 if (acceptance && !model?.includes('/')) {
@@ -54,21 +61,10 @@ for (const file of readdirSync(exampleDir)) {
     copyFileSync(join(exampleDir, file), join(consumer, file));
   }
 }
-// Each pack runs its package's `prepack`, which builds what it publishes.
-for (const [name, file] of [
-  ['@texra-ai/llm', 'llm.tgz'],
-  ['@texra-ai/worldline', 'harness.tgz'],
-]) {
-  run(
-    'corepack',
-    ['pnpm', '--filter', name, 'pack', '--pack-destination', consumer],
-    packageRoot,
-  );
-  const packed = readdirSync(consumer).find((entry) =>
-    entry.startsWith(`${name.slice(1).replace('/', '-')}-`),
-  );
-  renameSync(join(consumer, packed), join(consumer, file));
-}
+if (packed === undefined) packSdk(consumer);
+else
+  for (const file of ['llm.tgz', 'harness.tgz'])
+    copyFileSync(join(packed, file), join(consumer, file));
 // A plugin package of its own, packed as its author would publish it.
 run(
   'npm',

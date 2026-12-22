@@ -4,7 +4,7 @@
 // usePaste auto-enables bracketed paste mode so multi-line pastes arrive as
 // a single string and never trigger `onSubmit` on the first embedded `\n`.
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useInput, usePaste, type Key } from 'ink';
 import { Cause, Effect } from 'effect';
 import stringWidth from 'string-width';
@@ -16,6 +16,7 @@ import {
   isUnhandledControlInput,
 } from '@cli/tui/inputKeys';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
+import { TypingAhead } from '@cli/tui/typingPause';
 import {
   restingCursor,
   graphemeAt,
@@ -33,6 +34,7 @@ import { NO_IMAGE_PASTES, type ImagePastes } from './imagePasteQueue';
 import { useActiveDraft } from './activeDraft';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
+import { deleteImageChip } from '@texra/shared/utils/pastedImageName';
 import { GLYPH_CARET, POINTER } from '@cli/tui/ui/glyphs';
 
 const IMAGE_PASTE_TIMEOUT_MS = 15_000;
@@ -62,6 +64,7 @@ interface TextInputProps {
   /** Ctrl-V image paste: the OS-clipboard probe, the pastes it runs among
    *  (which a submit waits for), and where a failure is reported. */
   readonly onImagePaste?: {
+    readonly hasImage: (reference: string) => boolean;
     /** The probe as a program: it yields the chip text to insert (e.g.
      *  `[Image #1]`), or null when there is no image on the clipboard. This
      *  input owns the one run, under the timeout below. */
@@ -139,6 +142,7 @@ export function PromptInput({
 export function TextInput(props: TextInputProps): React.JSX.Element {
   const { value, placeholder, onChange, onInputChunkSubmit, onSubmit } = props;
   const focus = props.focus ?? true;
+  const typingAhead = useContext(TypingAhead);
   const [internalCursor, setInternalCursor] = useState(value.length);
   const cursor = restingCursor(value, internalCursor);
   const display = useMemo(
@@ -226,7 +230,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
 
       if (isTextInputNewlineInput(input, key)) {
         // Ctrl-J (universal) or Shift+Enter (Kitty-protocol terminals) →
-        // literal newline. Kills the legacy `/multi` ceremony.
+        // literal newline.
         applyEdit(insertText(latest.value, latest.cursor, '\n'));
         return;
       }
@@ -251,6 +255,24 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         }
         return;
       }
+      const imagePaste = props.onImagePaste;
+      if (
+        imagePaste &&
+        !key.meta &&
+        !key.ctrl &&
+        (key.backspace === true || key.delete === true)
+      ) {
+        const chip = deleteImageChip(
+          latest.value,
+          latest.cursor,
+          key.backspace ? 'backward' : 'forward',
+          imagePaste.hasImage,
+        );
+        if (chip) {
+          applyEdit(chip);
+          return;
+        }
+      }
       // Stateless editing chords dispatch through the declarative keymap;
       // unmatched meta/ctrl combos fall through to the drop branch below.
       const binding = matchTextInputBinding(input, key);
@@ -260,7 +282,6 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         else moveCursor(binding.move(latest.value, latest.cursor));
         return;
       }
-      const imagePaste = props.onImagePaste;
       if (isCtrlInput(input, key, 'v') && imagePaste) {
         // Insert the chip at whatever the caret is when the probe finishes
         // (read from a ref, not a keypress-time snapshot) so typing during
@@ -307,7 +328,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         applyEdit(edit);
       }
     },
-    { isActive: focus },
+    { isActive: focus && !typingAhead },
   );
 
   // Bracketed paste arrives as ONE string and is not forwarded to useInput,
@@ -324,7 +345,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
       const toInsert = props.transformPaste?.(text) ?? text;
       insertIntoLatestDraft(toInsert);
     },
-    { isActive: focus },
+    { isActive: focus && !typingAhead },
   );
 
   // Reverse-video is SGR; under NO_COLOR/--no-color/TERM=dumb the stream strips

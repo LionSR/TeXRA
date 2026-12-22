@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "sync-legal": "cp ../TERMS_OF_SERVICE.md terms.md",
-    "sync-changelog": "cp ../CHANGELOG.md changelog.md",
+    "sync-changelog": "cp ../CHANGELOG.md changelog.md && cp ../CHANGELOG-0.x.md changelog-0.x.md",
     "sync-api": "rm -rf api/harness api/llm && cp -r ../packages/harness/docs/api api/harness && cp -r ../packages/llm/docs/api api/llm",
     "sync-content": "npm run sync-legal && npm run sync-changelog && npm run sync-api",
     "check:content": "node scripts/check-root-docs.mjs",
@@ -14,13 +14,9 @@
   },
   "author": "TeXRA Team",
   "license": "Apache-2.0",
-  "description": "Documentation for TeXRA - an AI theorist for VS Code and the terminal",
+  "description": "Documentation for TeXRA: open a new research direction with many models",
   "devDependencies": {
-    "@awesome.me/webawesome": "^3.11.0",
-    "@fortawesome/free-solid-svg-icons": "^7.3.1",
-    "mermaid": "^11.16.0",
-    "vitepress": "^2.0.0-alpha.18",
-    "vitepress-plugin-mermaid": "^2.0.17"
+    "vitepress": "^2.0.0-alpha.18"
   },
   "type": "module"
 }

@@ -4,10 +4,17 @@ import { Effect } from 'effect';
 import { LaunchRefused } from '@texra-ai/worldline';
 
 // Local imports
-import type { RunModelCandidate } from '@texra-ai/worldline/host';
+import type {
+  RunModelCandidate,
+  RunModelDecision,
+} from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
-import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
+} from '@texra/shared/pickerOptions';
 import { chooseLaunchModel } from '@texra/model/modelOptions';
 
 // Local file imports
@@ -16,7 +23,7 @@ import { resolveKnownCliModelId } from '../platform/cliConfig';
 
 /** A model the picker lists. */
 export interface CliPickerModel {
-  readonly row: ModelOptionData;
+  readonly row: AgentModelOption;
   /** Why the model cannot be switched to now, when it cannot. */
   readonly disabledReason: string | undefined;
 }
@@ -28,13 +35,16 @@ export interface CliPickerModel {
  */
 interface CliRunnableModelResolution {
   readonly model: string;
+  /** Which candidate the choice ended on. */
+  readonly reason: RunModelDecision['reason'];
   readonly notice?: string;
 }
 
 interface CliRunnableModelOptions {
   readonly stores: SettingsStores;
-  /** What to do when no model can run, as one sentence; the shell's
-   *  `texra setup` unless the surface has its own way to add a key. */
+  /** What to do about a model that cannot run, as one sentence, on a surface
+   *  with its own way to add a key. With no model at all, the shell's
+   *  `texra setup` stands in for it. */
   readonly recovery?: string;
 }
 
@@ -43,18 +53,13 @@ export const NO_RUNNABLE_MODEL_COPY = 'No models are currently available.';
 
 /** Points shell users at the guided setup picker rather than leaving them
  *  to figure out key storage on their own. */
-export const CLI_SETUP_RECOVERY = 'Add a provider API key with `texra setup`.';
+export const CLI_SETUP_RECOVERY =
+  'Sign in to a subscription or add an API key with `texra setup`.';
 
 export function formatCliNoRunnableModelsMessage(
   recovery: string = CLI_SETUP_RECOVERY,
 ): string {
   return `${NO_RUNNABLE_MODEL_COPY} ${recovery}`;
-}
-
-/** A row's availability as the terminal's sentence-case rows read it: the
- *  kind's label, lower-cased. */
-export function cliModelStatus(model: ModelOptionData): string {
-  return modelAvailabilityLabel(model).toLowerCase();
 }
 
 // Reason a given model id cannot be switched to right now, or undefined if it can.
@@ -68,27 +73,33 @@ export type GetModelSwitchDisabledReason = (
  * unless the picker holds a level chosen and not yet applied.
  */
 export function cliModelItemDescription(
-  model: ModelOptionData,
+  model: CliPickerModel['row'],
   disabledReason: string | undefined,
-  reasoning: string | undefined = model.reasoning,
+  reasoning?: string,
 ): string {
+  if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
+  const choice = reasoning ?? model.reasoning;
   const status = joinFacts([
-    `api: ${cliModelStatus(model)}`,
-    reasoning && `reasoning setting: ${reasoning}`,
+    modelAvailabilityLabel(model),
+    choice && `reasoning: ${choice}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
 }
 
 /** The available models, each with why it cannot be switched to now. */
 export function cliPickerModels(
-  models: readonly ModelOptionData[],
+  models: readonly CliPickerModel['row'][],
   getModelSwitchDisabledReason: GetModelSwitchDisabledReason,
 ) {
-  return Effect.forEach(models.filter(isModelOptionAvailable), (row) =>
-    Effect.map(
-      getModelSwitchDisabledReason(row.value),
-      (disabledReason): CliPickerModel => ({ row, disabledReason }),
+  return Effect.forEach(
+    models.filter(
+      (row) => !isModelOptionData(row) || isModelOptionAvailable(row),
     ),
+    (row) =>
+      Effect.map(
+        getModelSwitchDisabledReason(row.value),
+        (disabledReason): CliPickerModel => ({ row, disabledReason }),
+      ),
   );
 }
 
@@ -97,22 +108,21 @@ type CliAvailableModelsMessageOptions = Pick<
   'recovery'
 >;
 
-function formatAvailableModels(
-  ids: readonly string[],
-  options: CliAvailableModelsMessageOptions,
-): string {
-  if (ids.length > 0) return `Available models: ${ids.join(', ')}.`;
-  return formatCliNoRunnableModelsMessage(options.recovery);
-}
-
 function formatUnavailableModelMessage(
   model: string,
   entry: ModelOptionData | undefined,
   availableIds: readonly string[],
   options: CliAvailableModelsMessageOptions,
 ): string {
-  const status = entry ? ` (${cliModelStatus(entry)})` : '';
-  return `Model "${model}" is not available${status}. ${formatAvailableModels(availableIds, options)}`;
+  // With nothing to run on, what to set up matters and not which model.
+  if (availableIds.length === 0)
+    return formatCliNoRunnableModelsMessage(options.recovery);
+  const status = entry ? ` (${modelAvailabilityLabel(entry)})` : '';
+  return [
+    `Model "${model}" is not available${status}.`,
+    `Available models: ${availableIds.join(', ')}.`,
+    ...(options.recovery ? [options.recovery] : []),
+  ].join(' ');
 }
 
 /**
@@ -147,13 +157,17 @@ export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')(
       );
 
     if (decision?._tag === 'Chosen') {
-      return { model: decision.model } satisfies CliRunnableModelResolution;
+      return {
+        model: decision.model,
+        reason: decision.reason,
+      } satisfies CliRunnableModelResolution;
     }
     if (decision?._tag === 'Fallback') {
       // The rows know why the model cannot run, which the decision's own
       // notice does not say.
       return {
         model: decision.model,
+        reason: decision.reason,
         notice: `${unavailable(decision.from)} Using "${decision.model}" instead.`,
       } satisfies CliRunnableModelResolution;
     }

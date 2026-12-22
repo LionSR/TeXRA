@@ -4,86 +4,49 @@
 
 # TeXRA
 
-**Derive it, check it, prove it.**<br />
-Open-source AI theorist for VS Code, Cursor, Windsurf, and Antigravity.
+**Open a new research direction with many models.**<br />
+Give it a hard problem and it starts as many agents as the problem needs, in VS Code, Cursor, Windsurf and Antigravity.
 
-[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-latest-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![Open VSX Version](https://img.shields.io/badge/Open%20VSX-latest-6F387A)](https://open-vsx.org/extension/texra-ai/texra/versions)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
 
-[Quick Start](https://texra.ai/guide/quick-start) · [Programs](https://texra.ai/guide/programs) · [Lean 4](https://texra.ai/guide/lean) · [Models](https://texra.ai/guide/models) · [Desktop App](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true) · [GitHub](https://github.com/LionSR/TeXRA)
+[Website](https://texra.ai) · [Quick start](https://texra.ai/guide/quick-start) · [VS Code guide](https://texra.ai/guide/vscode) · [GitHub](https://github.com/LionSR/TeXRA)
+
+<img src="https://raw.githubusercontent.com/LionSR/TeXRA/main/docs/public/app/first-4-light.webp" alt="A task in TeXRA: one agent tries to prove a claim, one tries to refute it, one computes, and the answer is that it fails at n = 40." width="820" />
 
 </div>
 
----
+## Start
 
-TeXRA connects frontier models inside your editor to Wolfram and Python, a live
-Lean 4 server with Loogle, Zotero, LaTeX compilation with `latexdiff`
-PDFs, and parallel multi-agent scripts. Every document edit arrives as a diff
-you inspect line by line.
+1. Open your project folder and select the **TeXRA** icon in the Secondary Side Bar.
+2. Connect a model. Use an API key, or a ChatGPT, Grok, Kimi Code or GLM subscription.
+3. Choose **New task** and paste this:
 
-Apache 2.0, with no TeXRA account. Bring your own API keys or provider
-subscriptions; model calls go straight from your machine to the provider.
+```text
+Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other's work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.
+```
 
-## Quick start
-
-1. Open a project folder in VS Code (1.125+) and click the **TeXRA** icon in the
-   Secondary Side Bar.
-2. Connect a model in **Settings → Models** (API keys, project `.env`, or
-   ChatGPT / Grok / Kimi Code / GLM subscriptions).
-3. Run **`TeXRA: Run Setup Assistant`** to check your LaTeX tools, then describe
-   your task in **New task** and review results in **Tasks**, VS Code's diff
-   editor, or compiled `latexdiff` PDFs.
-
-Also available as a standalone
-[Desktop App](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true) and
-[terminal CLI](https://github.com/LionSR/TeXRA/releases?q=cli-v&expanded=true); all three share
-credentials, settings, SQLite task history, and a background service on macOS
-and Linux.
+By default TeXRA edits files and runs commands without asking. To approve each one, set **Settings → General → Approval** to **Ask**.
 
 ## What it does
 
-There is one assistant and no agent menu. Tell it what you need and which files
-to work on; it runs shell commands, searches the web and Zotero, drives Lean 4,
-hands coding to Codex, Claude Code, or Antigravity, fans large jobs out across
-parallel helper agents, and runs autonomous multi-round goals verified by an
-independent judge. Interrupted tasks resume from SQLite without repeating
-finished work, and any task or message can be forked.
+- **Agents start agents.** Each one can use a different model: Claude, GPT, Gemini, Grok, DeepSeek and more. [Agents](https://texra.ai/guide/agents)
+- **It can check its own work.** Ask for a new agent to check the result, and what fails goes back. [Long tasks](https://texra.ai/guide/agents#long-tasks)
+- **It uses your tools.** Python, Wolfram, Zotero and a live [Lean 4](https://texra.ai/guide/lean) server, on your own files.
+- **You see each edit.** Open any change as a VS Code diff, or as a PDF with the changes marked. [Review changes](https://texra.ai/guide/vscode#review-changes)
+- **Nothing is lost.** Resume a task after a crash, or fork it to try another route.
 
-| Family     | Programs                                             | What it returns                                               |
-| :--------- | :--------------------------------------------------- | :------------------------------------------------------------ |
-| **LaTeX**  | `annotate`, `transcribe`                             | Referee comments checked to change nothing else; a transcript |
-| **Lean 4** | `prove`, `lean-simplify`, `blueprint`, `lean-search` | Proofs verified with zero errors, zero `sorry`, no new axioms |
+There is no TeXRA account. Requests go straight from your computer to the model provider.
 
-Tailor TeXRA with `AGENTS.md`, Markdown memory, `SKILL.md` skills, Claude Code,
-Codex, or Antigravity plugins, MCP servers, and per-project approval controls
-([Tailoring guide](https://texra.ai/guide/customizing)).
+## Good to know
 
-## Models
+- It needs VS Code 1.125 or later. To compile LaTeX, install a TeX distribution and Perl. **TeXRA: Run Setup Assistant** checks what is missing.
+- There is also a [desktop app](https://texra.ai/guide/desktop) and a [terminal app](https://texra.ai/guide/texra-cli). All three share your tasks, keys and settings.
+- Version 1.0 starts with an empty task list. Your files are not changed. See the [changelog](https://texra.ai/changelog).
 
-Direct routes to Anthropic, OpenAI, Google Gemini, DeepSeek, xAI Grok, Moonshot
-Kimi, Alibaba Qwen, Zhipu GLM, MiniMax, and Meta Muse, plus ChatGPT, Grok, Kimi
-Code, and GLM subscriptions and custom OpenAI Responses, Anthropic Messages, or
-Gemini Interactions endpoints. Mix models freely across helper agents and
-programs ([Models guide](https://texra.ai/guide/models)).
+## Help
 
-## Requirements & Docs
+Read [Troubleshooting](https://texra.ai/guide/troubleshooting), open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues), or write to [contact@texra.ai](mailto:contact@texra.ai).
 
-- **VS Code 1.125+** (or Cursor, Windsurf, Antigravity); **LaTeX + Perl** for
-  compiling and diffing `.tex` files; optional Lean 4 (`lake`), WolframScript,
-  ImageMagick/GraphicsMagick + Ghostscript, Codex CLI, Claude Code CLI,
-  Antigravity CLI.
-- **Upgrading from 0.40?** 1.0 starts with fresh SQLite state and shared
-  credentials (your research files are untouched); see the
-  [Changelog](https://github.com/LionSR/TeXRA/blob/main/CHANGELOG.md).
-- **Documentation:** [texra.ai/guide](https://texra.ai/guide/) ·
-  [Work produced with TeXRA](https://texra.ai/work-using-texra)
-
-## Support & License
-
-[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub_Sponsors-EA4AAA?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/texra-ai)
-[![Buy Me a Coffee](https://img.shields.io/badge/Support-Buy_Me_a_Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/texra.ai)
-
-[GitHub Issues](https://github.com/LionSR/TeXRA/issues) · [contact@texra.ai](mailto:contact@texra.ai) · [Apache-2.0](https://github.com/LionSR/TeXRA/blob/main/LICENSE) · [Terms](https://texra.ai/terms) · [Providers](https://texra.ai/providers)
+[Apache-2.0](https://github.com/LionSR/TeXRA/blob/main/LICENSE) · [Terms](https://texra.ai/terms) · [Providers](https://texra.ai/providers) · [Sponsor](https://github.com/sponsors/texra-ai)

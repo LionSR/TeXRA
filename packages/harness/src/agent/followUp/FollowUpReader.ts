@@ -14,7 +14,7 @@ import { Clock, Effect, Latch, Option, Stream } from 'effect';
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { InboxState } from '@shared/session/runRowsShape';
+import { takesMessages, type InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { wakeNoteOf } from './followUpMessages';
 
@@ -32,19 +32,20 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
 }
 
 /**
- * A host notification reaches only an existing reader. After a Stop,
- * only a newer user message can wake the run until its next activation.
+ * Whether the inbox holds a message that starts the run's reader. After a
+ * Stop, only a newer user message can wake the run until its next activation.
  * Earlier messages stay in order for that reader.
  */
 export function needsWake(
-  { inputClosed, pausedAt, followUps }: InboxState,
+  { start, inputClosed, pausedAt, followUps }: InboxState,
   now: number,
 ): boolean {
   return (
     !inputClosed &&
+    start !== null &&
+    takesMessages(start) &&
     followUps.some((row) => {
       const { kind } = row.content.from;
-      if (kind === 'notification') return false;
       if (pausedAt !== null && (kind !== 'user' || row.commit <= pausedAt))
         return false;
       const due = wakeNoteOf(row)?.due;
@@ -61,6 +62,8 @@ export function needsWake(
 export type FollowUpBatch =
   | {
       readonly kind: 'followUps';
+      /** The log head before selection. A cancellation must be newer. */
+      readonly from: CommitOrdinal;
       readonly followUps: readonly QueuedFollowUp[];
     }
   | { readonly kind: 'synthetic'; readonly text: string };
@@ -97,11 +100,21 @@ const inputOf = (
   return {
     batch: (at) => {
       if (compacting || ready.length === 0) return null;
-      const followUps =
-        at === 'turn'
-          ? ready
-          : ready.filter((row) => row.holdUntil === undefined);
-      return followUps.length > 0 ? { kind: 'followUps', followUps } : null;
+      const followUps: QueuedFollowUp[] = [];
+      for (const row of ready) {
+        const { from } = row.content;
+        // A service matches one reply to each delivery. Give it its own
+        // turn, leaving later messages on the queue for the next read.
+        if (from.kind === 'user' && from.source?.deliveryId !== undefined) {
+          if (at === 'request') continue;
+          if (!followUps.length) followUps.push(row);
+          break;
+        }
+        if (at === 'turn' || row.holdUntil === undefined) followUps.push(row);
+      }
+      return followUps.length > 0
+        ? { kind: 'followUps', from, followUps }
+        : null;
     },
     pending: compacting || ready.length > 0,
     from,

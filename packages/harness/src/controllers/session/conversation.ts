@@ -35,6 +35,7 @@ import {
 import {
   PREVIEW_MESSAGE_LIMIT,
   PREVIEW_TEXT_LIMIT,
+  messageAddress,
   messageExcerpt,
   stringifyConversationValue,
 } from '@shared/transcript/conversationFormat';
@@ -63,7 +64,6 @@ export const CONVERSATION_TYPES = Object.freeze([
 // inflation on a rebuild. A log this build cannot read still gets reported.
 const DIAGNOSTICS = new Set<string>([
   MESSAGE_TYPES.DEFAULT,
-  MESSAGE_TYPES.PROGRESS_STATUS,
   MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
   MESSAGE_TYPES.CONTEXT_MANAGEMENT,
   MESSAGE_TYPES.ERROR,
@@ -97,6 +97,11 @@ function message(
         role: row.attachments.length || /\S/.test(row.text.full) ? USER : OTHER,
         read: () => ({
           kind: 'user-message',
+          ...(row.sender
+            ? { from: row.sender }
+            : row.source
+              ? { from: messageAddress(row.source) }
+              : {}),
           parts: [
             { type: 'text', text: row.text.full },
             ...row.attachments.map((attachmentType) => ({
@@ -125,7 +130,6 @@ function message(
     case undefined:
     case 'error':
     case 'contextManagement':
-    case 'progressStatus':
     case 'compactionActivity':
     case 'log':
     case 'tool':
@@ -399,8 +403,7 @@ const excerpts = Schema.decodeUnknownSync(
     }),
   ),
 );
-const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE kind='run'
-    AND logical_id=? AND closed_by IS NULL)`;
+const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE logical_id=? AND closed_by IS NULL)`;
 // The role index is already in position order for each role. Merge just
 // the keys for the visible roles, then look up only the requested page.
 // In particular, two answers can be separated by any number of hidden
@@ -509,7 +512,7 @@ export function conversationReads(
       const rows = yield* exec(
         `SELECT ${columns} FROM json_each(?) j
         CROSS JOIN event e ON e."commit" = j.value ${EVENT_JOINS}
-        WHERE s.kind='run' AND s.logical_id=? AND s.closed_by IS NULL`,
+        WHERE s.logical_id=? AND s.closed_by IS NULL`,
         [JSON.stringify(batch), id],
       );
       const state = coldTranscriptWork();

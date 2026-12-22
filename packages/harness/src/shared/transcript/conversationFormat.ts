@@ -12,9 +12,10 @@
  * truncation for the CLI). Node rendering and truncation are shared here.
  * Pure: the caller owns storage access and paging.
  */
-import { absurd } from 'effect';
-import type { ExportNode } from '@shared/schemas';
+import { absurd, Struct } from 'effect';
+import type { AgentConfig, ExportNode, MessageSender } from '@shared/schemas';
 import type { ConversationPage } from '@shared/session/database';
+import { escapeText } from '@shared/utils/xmlEscape';
 import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -54,6 +55,29 @@ function toolUseMarker(name: string, input: unknown, reader: Reader): string {
   return `[tool_use: ${name}(${inputJson})]`;
 }
 
+/** Public address of an external message, shared by live and recalled turns. */
+export const messageAddress = (
+  source: NonNullable<AgentConfig['messageSource']>,
+) => Struct.pick(source, ['service', 'place', 'workspace', 'url']);
+
+/** Present provenance to the model without changing the text the user
+ * wrote, copied, or submitted to a hook. */
+export function withMessageSource(
+  text: string,
+  source: AgentConfig['messageSource'] | MessageSender,
+): string {
+  if (!source) return text;
+  const address = 'kind' in source ? source : messageAddress(source);
+  const context = 'context' in source && source.context;
+  return [
+    `<message-source>${escapeText(JSON.stringify(address))}</message-source>`,
+    ...(context
+      ? [`<quoted-history>${escapeText(context)}</quoted-history>`]
+      : []),
+    text,
+  ].join('\n');
+}
+
 function formatNodeContent(node: ExportNode, reader: Reader): string {
   const forModel = reader === 'model';
   const text = (raw: string) =>
@@ -61,14 +85,16 @@ function formatNodeContent(node: ExportNode, reader: Reader): string {
   const block = (raw: string) =>
     forModel ? headExcerpt(raw, PAGE_TOOL_BLOCK_LIMIT) : raw;
   switch (node.kind) {
-    case 'user-message':
-      return node.parts
+    case 'user-message': {
+      const content = node.parts
         .map((part) =>
           part.type === 'text'
             ? text(part.text)
             : `[${part.attachmentType} attachment]`,
         )
         .join('\n');
+      return forModel ? withMessageSource(content, node.from) : content;
+    }
     case 'assistant-text':
       return text(node.text);
     case 'thinking':

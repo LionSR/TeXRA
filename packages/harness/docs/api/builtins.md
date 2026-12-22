@@ -5,7 +5,7 @@
 The harness's built-in plugins for `@texra-ai/worldline`: what a process
 lists in `Sessions.layer({ platform, plugins, client })` beside its own.
 
-> **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
+> **Guide:** Read [Tools, plugins and scripts](/api/plugins-and-codemode) for
 > what each built-in registers and how the `script` (Codemode) sandbox
 > runs.
 
@@ -13,7 +13,7 @@ lists in `Sessions.layer({ platform, plugins, client })` beside its own.
 
 - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
   app options.
-- **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
+- **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`memoryWorkflow`](#memoryworkflow),
   [`multiAgent`](#multiagent) (the `subagent`, `program` and `task` tools), and
   [`web`](#web).
 
@@ -42,17 +42,6 @@ Files and the shell: every agent needs them.
 
 ```ts
 const fileOps: Plugin
-```
-
-## goal
-
-Plans and goals: the `plan` tool proposes a plan, which the user may run
-as a goal: a background script of the conversation that runs its agent
-in rounds through `self()` (`goalScript`), on the default strategy, its
-module `builtIn:goal`, unless `goal.strategy` names another.
-
-```ts
-const goal: Plugin
 ```
 
 ## harnessBuiltins
@@ -85,6 +74,14 @@ registered program, and `task` for a new top-level run.
 
 ```ts
 const multiAgent: Plugin
+```
+
+## ResourcesTool
+
+The `resources` tool.
+
+```ts
+const ResourcesTool: DefinedTool<{}, HttpClient | PlanQuotas | Secrets | SubscriptionAccounts | ToolContext | ToolRegistry, "resources">
 ```
 
 ## web

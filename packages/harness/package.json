@@ -1,7 +1,7 @@
 {
   "name": "@texra-ai/worldline",
-  "version": "0.7.0",
-  "description": "Worldline, an embeddable agent runtime from TeXRA, in Effect: sessions, durable runs, tools and plugins",
+  "version": "0.10.0",
+  "description": "Build agents that build agents: on any model, with every step saved. A TypeScript library in Effect.",
   "keywords": [
     "agent",
     "llm",
@@ -11,7 +11,7 @@
   ],
   "license": "Apache-2.0",
   "author": "TeXRA.ai",
-  "homepage": "https://texra.ai",
+  "homepage": "https://texra.ai/worldline",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/LionSR/TeXRA.git",

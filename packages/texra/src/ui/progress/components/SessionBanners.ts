@@ -78,12 +78,6 @@ export class SessionBanners extends TexraElement {
             onClick: () =>
               this.send({ kind: 'onboarding', action: 'setApiKey' }),
           })}
-          ${renderLabeledActionButton({
-            id: 'apiKeyGuideButton',
-            icon: ACTION_ICON.guide,
-            text: 'Open key guide',
-            onClick: () => this.send({ kind: 'openKeyGuide' }),
-          })}
         </div>
       `,
     });

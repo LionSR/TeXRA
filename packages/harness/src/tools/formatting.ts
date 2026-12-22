@@ -27,8 +27,8 @@ const LineRangeObjectSchema = Schema.Struct({
 );
 
 /**
- * The line range a file-viewing tool takes (`read_file`'s `range`, the
- * executions tool's `view_range`): `{start, end}`, or the `[start, end]`
+ * The line range a file-viewing tool takes (`range` on `read_file` and the
+ * executions tool): `{start, end}`, or the `[start, end]`
  * array models also send, decoded to the same object.
  */
 export const LineRangeSchema = Schema.Union([
@@ -48,14 +48,13 @@ export const LineRangeSchema = Schema.Union([
 export type LineRange = typeof LineRangeSchema.Type;
 
 /** Maximum lines returned in a single file view before truncation. */
-const READ_FILE_MAX_LINES = 2000;
+export const READ_FILE_MAX_LINES = 2000;
 
 interface FileViewOptions {
   path: string;
   /** A text file, or the already decoded body of a multipart email. */
   content: { fs: FileSystem.FileSystem; file: string } | string;
   range?: LineRange | null;
-  maxLines?: number;
 }
 
 /**
@@ -67,11 +66,10 @@ export const formatFileView = Effect.fn('formatFileView')(function* ({
   path,
   content,
   range,
-  maxLines = READ_FILE_MAX_LINES,
 }: FileViewOptions) {
   const start = range?.start ?? 1;
   const end = range?.end ?? Infinity;
-  const last = Math.min(end, start + maxLines - 1);
+  const last = Math.min(end, start + READ_FILE_MAX_LINES - 1);
   let lines: string[];
   let total: number;
   if (typeof content === 'string') {

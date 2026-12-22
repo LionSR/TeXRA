@@ -12,48 +12,75 @@ import {
   type ErrorRow,
   type TranscriptText,
 } from '@texra-ai/worldline/transcript';
-import { absurd } from 'effect';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
+import {
+  signedInAccount,
+  subscriptionAccountLabel,
+  type SubscriptionAuthStatus,
+} from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import type { BillingRoute, PlanRoute } from '@texra-ai/llm';
+import {
+  chatgptPlanName,
+  type KeyPlanRoute,
+  type PlanRoute,
+} from '@texra-ai/llm';
 import type {
   ModelAvailabilityKind,
   ModelFailure,
+  SubscriptionAuthProvider,
   TokenUsageStats,
+  UsageRoute,
 } from '@texra-ai/worldline/schemas';
 import {
   formatCostUsd,
+  joinFacts,
   modelFailureMessage,
+  subscriptionOn,
   usageLimitMessage,
   usedUpPlanOf,
 } from '@texra-ai/worldline/schemas';
 
+/** A key plan's names: its display name, and that name as a subscription. */
+const codingPlanNames = (route: KeyPlanRoute) => {
+  const { displayName } = codingPlanForUsageRoute(route);
+  return { plan: `${displayName} subscription`, compact: displayName };
+};
+
 /**
- * Each plan a model call can bill through, as a person knows it: the name of
- * its switch, which a used-up plan is called by, and what the model takes
- * with the switch off, which a retry moves onto once the plan is used up.
- * Keyed by the route that bills through the plan, the route the harness's
- * failure and fallback notice record.
+ * Each plan a model call can bill through, as a person knows it: its name,
+ * which a used-up plan is called by, the name where width is short, and what
+ * the model takes with the plan's switch off, which a retry moves onto once
+ * the plan is used up. Keyed by the route that bills through the plan, the
+ * route the harness's failure and fallback notice record.
  */
 const PLAN_NAMES = Object.freeze({
   'chatgpt-subscription': {
     plan: SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel,
+    compact: SUBSCRIPTION_AUTH_COPY.chatgpt.label,
     fallback: 'your own OpenAI API key',
   },
   'xai-subscription': {
     plan: SUBSCRIPTION_AUTH_COPY.grok.subscriptionLabel,
+    compact: SUBSCRIPTION_AUTH_COPY.grok.label,
     fallback: 'your own xAI API key',
   },
   'kimi-code-subscription': {
-    plan: codingPlanForUsageRoute('kimi-code-subscription').preference.title,
+    ...codingPlanNames('kimi-code-subscription'),
     fallback: 'your own Moonshot API key',
   },
   'glm-coding-plan-subscription': {
-    plan: codingPlanForUsageRoute('glm-coding-plan-subscription').preference
-      .title,
+    ...codingPlanNames('glm-coding-plan-subscription'),
     fallback: 'the regular GLM endpoint',
   },
-} satisfies Record<PlanRoute, { plan: string; fallback: string }>);
+} satisfies Record<
+  PlanRoute,
+  { plan: string; compact: string; fallback: string }
+>);
+
+/** `route`'s plan where width is short. */
+export function planCompactName(route: PlanRoute): string {
+  return PLAN_NAMES[route].compact;
+}
 
 /** What a model of `route`'s plan takes with the plan's switch off. */
 export function planFallbackName(route: PlanRoute): string {
@@ -75,7 +102,6 @@ const AVAILABILITY_LABEL = Object.freeze({
   'needs-sign-in': 'Sign in required',
   'session-unreadable': 'Session unreadable',
   'key-unreadable': 'API key unreadable',
-  retired: 'Retired',
   unserved: 'Unavailable',
   'unknown-model': 'Unknown model',
 } satisfies Record<
@@ -104,7 +130,7 @@ export function modelAvailabilityLabel({
  * recorded: a used-up plan (the plan, its tier and when it resets), or a
  * subscription that could not bill (the session's failure, and whether a
  * sign-in fixes it), in these words; any other failure in the harness's
- * plain words.
+ * plain words, with what to do about a credential the provider rejected.
  */
 function modelFailureText(failure: ModelFailure): string {
   if (failure.source === 'route' && failure.session !== undefined) {
@@ -119,9 +145,11 @@ function modelFailureText(failure: ModelFailure): string {
     return `${subscriptionLabel} unavailable: ${detail} ${remedy}, or turn off "${subscriptionLabel}".`;
   }
   const used = usedUpPlanOf(failure);
-  return used === undefined
-    ? modelFailureMessage(failure)
-    : usageLimitMessage(used, PLAN_NAMES[used.plan]);
+  if (used !== undefined) return usageLimitMessage(used, PLAN_NAMES[used.plan]);
+  const plain = modelFailureMessage(failure);
+  return failure.source === 'model' && failure.kind === 'authentication'
+    ? `${plain.replace(/\.$/, '')}. Check the API key or sign in again.`
+    : plain;
 }
 
 /** A failure a host shows: a model call's in {@link modelFailureText}'s
@@ -145,6 +173,8 @@ export function shownFailureText({
  */
 export function errorRowText({ summary, details, failure }: ErrorRow): {
   readonly summary: string;
+  /** Why the request failed, when the summary does not say it. */
+  readonly reason: string | undefined;
   readonly detailText: TranscriptText;
 } {
   const plain =
@@ -153,6 +183,10 @@ export function errorRowText({ summary, details, failure }: ErrorRow): {
     failure !== undefined && text === plain ? modelFailureText(failure) : text;
   return {
     summary: worded(summary.full),
+    reason:
+      failure === undefined || summary.full === plain
+        ? undefined
+        : modelFailureText(failure),
     detailText: transcriptText(
       details
         .map(
@@ -182,13 +216,28 @@ export const OWN_API_KEYS = Object.freeze({
  *  last line of an account-and-access summary. */
 export const OTHERWISE_OWN_API_KEYS = `Otherwise: ${OWN_API_KEYS.label}`;
 
-/** Whether a preferred plan can pay yet, as a status line under its
- *  name says it: a subscription by its sign-in, a coding plan by its key. */
-export const PLAN_SETUP = Object.freeze({
-  signInRequired: 'sign in required',
-  keyConfigured: 'key configured',
-  keyRequired: 'key required',
-});
+/** Whether a plan pays for its models, and the credential it has or lacks. */
+const planStatusText = (on: boolean, credential: string): string =>
+  joinFacts([on ? 'On' : 'Off', credential]);
+
+/** A subscription's status, wherever a person reads it. */
+export function subscriptionStatusText(
+  provider: SubscriptionAuthProvider,
+  status: SubscriptionAuthStatus,
+): string {
+  const account = signedInAccount(status);
+  return planStatusText(
+    subscriptionOn(status.preferSubscription, status),
+    account ? subscriptionAccountLabel(provider, account) : 'sign in required',
+  );
+}
+
+/** A coding plan's status, wherever a person reads it. */
+export const codingPlanStatusText = (plan: {
+  readonly on: boolean;
+  readonly keySet: boolean;
+}): string =>
+  planStatusText(plan.on, plan.keySet ? 'key configured' : 'key required');
 
 /** What the link to a plan's credits page reads. */
 export const PLAN_CREDITS_DOC_LABEL = 'About plan API credits';
@@ -212,12 +261,12 @@ export interface PlanCredits {
  */
 const PLAN_CREDITS: Readonly<Record<string, PlanCredits>> = Object.freeze({
   anthropic: {
-    hint: 'Claude Max/Team plans include monthly API credits — link a Console org in claude.ai Billing, then add a key here.',
+    hint: 'Claude Max and Team plans include monthly API credits.',
     docUrl:
       'https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers',
   },
   openai: {
-    hint: 'ChatGPT Pro/Business plans include monthly API credits — claim them in ChatGPT Billing, then add a key here.',
+    hint: 'ChatGPT Pro and Business plans include monthly API credits.',
     docUrl:
       'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions',
   },
@@ -229,29 +278,7 @@ export function planCreditsHint(provider: string): PlanCredits | undefined {
   return PLAN_CREDITS[provider];
 }
 
-/**
- * Display names for the ChatGPT plans the Codex token can name, keyed by the
- * `chatgpt_plan_type` claim. An unlisted plan renders as no plan at all
- * rather than as a raw wire word, so a backend that invents a tier degrades
- * to "ChatGPT subscription" instead of printing "ChatGPT enterprise_v2".
- */
-const CHATGPT_PLAN_NAMES: Readonly<Record<string, string>> = Object.freeze({
-  free: 'Free',
-  plus: 'Plus',
-  pro: 'Pro',
-  team: 'Team',
-  business: 'Business',
-  edu: 'Edu',
-  enterprise: 'Enterprise',
-});
-
-/** The display name for a `chatgpt_plan_type`, or undefined when unknown. */
-function chatGptPlanName(planType: string | undefined): string | undefined {
-  if (!planType) return undefined;
-  return CHATGPT_PLAN_NAMES[planType.trim().toLowerCase()];
-}
-
-/** User-facing labels for a {@link BillingRoute}. `label` is the detailed
+/** User-facing labels for a {@link UsageRoute}. `label` is the detailed
  *  payment name and `compactLabel` its width-constrained badge name. Hosts
  *  share this contract so payment attribution and compact copy cannot drift. */
 interface UsageRouteBadge {
@@ -261,7 +288,7 @@ interface UsageRouteBadge {
 
 /** Whether a plan pays for the route's calls: every route but the user's
  *  own API keys. */
-export function isPlanRoute(route: BillingRoute | undefined): boolean {
+export function isPlanRoute(route: UsageRoute | undefined): boolean {
   return route !== undefined && route !== 'api-key';
 }
 
@@ -273,45 +300,23 @@ export function isPlanRoute(route: BillingRoute | undefined): boolean {
  * was not covered by anything".
  */
 export function usageRouteBadge(
-  route: BillingRoute | undefined,
+  route: UsageRoute | undefined,
   plan?: string,
 ): UsageRouteBadge | undefined {
-  switch (route) {
-    case 'kimi-code-subscription':
-    case 'glm-coding-plan-subscription': {
-      const { displayName } = codingPlanForUsageRoute(route);
-      return {
-        label: displayName,
-        compactLabel: displayName,
-      };
-    }
-    case 'chatgpt-subscription': {
-      const planName = chatGptPlanName(plan);
-      return planName
-        ? {
-            label: `ChatGPT ${planName}`,
-            compactLabel: `ChatGPT ${planName}`,
-          }
-        : {
-            label: 'ChatGPT subscription',
-            compactLabel: 'ChatGPT',
-          };
-    }
-    case 'xai-subscription':
-      return {
-        label: 'Grok subscription',
-        compactLabel: 'Grok',
-      };
-    case 'api-key':
-      return {
-        label: OWN_API_KEYS.inline,
-        compactLabel: OWN_API_KEYS.compactLabel,
-      };
-    case undefined:
-      return undefined;
-    default:
-      return absurd(route);
-  }
+  if (route === undefined) return undefined;
+  if (route === 'api-key')
+    return {
+      label: OWN_API_KEYS.inline,
+      compactLabel: OWN_API_KEYS.compactLabel,
+    };
+  if (route === 'claude-subscription')
+    return { label: 'Claude subscription', compactLabel: 'Claude' };
+  const tier =
+    route === 'chatgpt-subscription' ? chatgptPlanName(plan) : undefined;
+  const { plan: label, compact } = PLAN_NAMES[route];
+  return tier === undefined
+    ? { label, compactLabel: compact }
+    : { label: `${compact} ${tier}`, compactLabel: `${compact} ${tier}` };
 }
 
 /**

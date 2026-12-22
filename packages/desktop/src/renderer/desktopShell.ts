@@ -11,7 +11,8 @@ import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 
-import type { SessionListing } from '@texra-ai/worldline/schemas';
+import type { RunId, SessionListing } from '@texra-ai/worldline/schemas';
+import type { ConversationOrigin } from '@ui/progress/sessionSurfaces';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   projectName,
@@ -28,20 +29,21 @@ import {
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import '@ui/progress/components/PlanUsageMeters';
 import {
-  COORDINATOR_ICON,
-  COORDINATOR_NAME,
+  BOT_ICON,
+  BOT_NAME,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
 } from '../shared/desktopCommandSurface';
 import type { Shell } from './shell';
 
-/** One open project as the rail lists it: how its host names it, its session,
- *  its surface. */
+/** One open project as the rail lists it: how its host names it, its session
+ *  and its surface, whose `session` is the project's key. */
 export interface RailProject {
   readonly display: ProjectDisplay;
   readonly view: SessionListing;
   readonly surface: Surface;
+  readonly origins?: ReadonlyMap<RunId, ConversationOrigin>;
 }
 
 interface ShellSidebarModel {
@@ -70,7 +72,10 @@ export type ProjectAction = 'new-task' | 'close';
 
 interface ShellSidebarCallbacks {
   onNewTask(): void;
-  onCoordinator(): void;
+  onBot(): void;
+  onBotHistory(): void;
+  /** Show the next task waiting for the person, in any project. */
+  onNextRequest(): void;
   onOpenCommands(): void;
   onOpenFolder(): void;
   onOpenRecent(root: string): void;
@@ -133,7 +138,8 @@ function projectSection(
   model: ShellSidebarModel,
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
-  const { key, name, root } = project.display;
+  const { name, root } = project.display;
+  const key = project.surface.session;
   // Initials distinguish folders even when several share a suffix like "Lean".
   // Composed, and with marks kept in their word: a decomposed accent or a
   // Thai or Devanagari vowel sign is part of a letter, not a word break.
@@ -157,6 +163,7 @@ function projectSection(
   const idBase = `shell-project-${encodeURIComponent(key)}`;
   const collapsed = model.shell.collapsed.includes(key);
   const hasTasks = project.view.order.length > 0;
+  const { running } = project.view.rollup;
   const menuItems: readonly ActionMenuItem[] = [
     {
       icon: ACTION_ICON.add,
@@ -193,7 +200,15 @@ function projectSection(
         kind: 'ghost',
         className: 'shell-project-row is-row is-row-content',
         // prettier-ignore
-        text: html`<span class="shell-project-name truncate">${name}</span>`,
+        text: html`<span class="shell-project-label"
+          ><span class="shell-project-name truncate">${name}</span>${
+            collapsed && running
+              ? html`<span class="shell-project-running"
+                  >${running} running</span
+                >`
+              : nothing
+          }</span
+        >`,
         tooltip: root,
         current: active,
         onClick: () => callbacks.onSelectProject(key),
@@ -234,6 +249,9 @@ export function shellSidebarTemplate(
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
   const { projects } = model;
+  const bot = projects.find(({ display }) => display.bot);
+  const folders = projects.filter(({ display }) => !display.bot);
+  // Bot's requests count too, as they do on the dock badge.
   const waiting = projects.reduce(
     (sum, project) => sum + project.view.requests.length,
     0,
@@ -262,12 +280,80 @@ export function shellSidebarTemplate(
               })
             : nothing
         }
+        ${
+          bot
+            ? html` <div class="shell-project-item shell-bot">
+                <span class="shell-status-button"
+                  ><span
+                    class="shell-project-mark"
+                    aria-hidden="true"
+                    style="--project-hue: 12"
+                    >🤖</span
+                  ></span
+                >
+                ${renderLabeledActionButton({
+                  id: 'shellBot',
+                  kind: 'ghost',
+                  className: 'shell-project-row is-row is-row-content',
+                  text: html`<span class="shell-project-name truncate"
+                    >${BOT_NAME}</span
+                  >`,
+                  tooltip: 'Continue your conversation with Bot',
+                  current: model.shell.active === bot.surface.session,
+                  onClick: callbacks.onBot,
+                })}
+                ${revealButton(
+                  'Bot history',
+                  bot.view.requests.length > 0,
+                  (label) =>
+                    renderIconActionButton({
+                      id: 'bot-history',
+                      icon: 'clock-rotate-left',
+                      label,
+                      onClick: callbacks.onBotHistory,
+                    }),
+                )}
+                ${renderActionMenu({
+                  trigger: {
+                    id: 'bot-menu',
+                    icon: ACTION_ICON.more,
+                    label: 'Actions for Bot',
+                  },
+                  items: [
+                    {
+                      icon: ACTION_ICON.dismiss,
+                      label: 'Close Bot',
+                      activate: () =>
+                        callbacks.onProjectAction(bot.surface.session, 'close'),
+                    },
+                  ],
+                  className: 'shell-project-menu',
+                })}
+              </div>`
+            : sidebarAction({
+                icon: BOT_ICON,
+                label: BOT_NAME,
+                hint: { id: 'shellBot', tooltip: 'Open Bot' },
+                onClick: callbacks.onBot,
+              })
+        }
       </nav>
       <div class="shell-sidebar-scroll">
         <section class="shell-sidebar-section" aria-label="Open projects">
           <div class="shell-sidebar-section-heading">
             <span class="overline">Projects</span>
-            ${waiting ? html`<span class="shell-waiting">${waiting} waiting</span>` : nothing}
+            ${
+              waiting
+                ? renderLabeledActionButton({
+                    id: 'shellWaiting',
+                    text: `${waiting} waiting`,
+                    tooltip: 'Show the next task waiting for input',
+                    kind: 'ghost',
+                    className: 'shell-waiting is-compact',
+                    onClick: callbacks.onNextRequest,
+                  })
+                : nothing
+            }
             ${renderIconActionButton({
               id: 'shellProjectAdd',
               icon: ACTION_ICON.add,
@@ -276,20 +362,7 @@ export function shellSidebarTemplate(
             })}
           </div>
           ${
-            projects.some(({ display }) => display.coordinator)
-              ? nothing
-              : sidebarAction({
-                  icon: COORDINATOR_ICON,
-                  label: COORDINATOR_NAME,
-                  hint: {
-                    id: 'shellCoordinator',
-                    tooltip: `Open the ${COORDINATOR_NAME} project`,
-                  },
-                  onClick: callbacks.onCoordinator,
-                })
-          }
-          ${
-            projects.length === 0
+            folders.length === 0
               ? html`${sidebarAction({
                   icon: desktopCommandIcon(
                     DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
@@ -309,8 +382,8 @@ export function shellSidebarTemplate(
                   }),
                 )}`
               : repeat(
-                  projects,
-                  (project) => project.display.key,
+                  folders,
+                  (project) => project.surface.session,
                   (project) => projectSection(project, model, callbacks),
                 )
           }

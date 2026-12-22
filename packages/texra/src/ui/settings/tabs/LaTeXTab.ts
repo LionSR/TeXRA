@@ -1,16 +1,15 @@
 /** LaTeX settings page, one section at a time: dependencies, compile and
- *  diff, formatting and review, and recommended VS Code settings. */
+ *  diff, and the editor's settings (recommended VS Code settings, review). */
 
-import { Predicate, Struct } from 'effect';
+import { Struct } from 'effect';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared webview
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import {
   type LatexSettingsStatus,
   DEFAULT_LATEX_SETTINGS_STATUS,
@@ -29,7 +28,6 @@ import {
   PLATFORM_PACKAGE_MANAGER,
   type LatexDependency,
   type LatexRecommendedSettingField,
-  type ProbedLatexTool,
   SCOOP_INSTALL_COMMAND,
   type InstallAdvice,
 } from '@texra/shared/constants/latexToolchain';
@@ -41,7 +39,7 @@ import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
-import { renderSettingsBanner } from '@ui/wa/settingsBanner';
+import { renderBannerFrame } from '@ui/wa/bannerFrame';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { renderSetStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -55,10 +53,7 @@ import {
 } from '../components/shared/stateSettingRows';
 import { hostState } from '../settingsState';
 import { latexTabStyles } from './LaTeXTab.styles';
-import {
-  INLINE_CRITICISM_SETTING,
-  LATEX_FORMATTER_SETTING,
-} from '@texra/shared/settings/texraSettings';
+import { INLINE_CRITICISM_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
   LATEXDIFF_MATH_MARKUP_SETTING,
@@ -73,60 +68,26 @@ const COPY_INSTALL_COMMAND = 'Copy install command';
  *  command instead. */
 interface DependencyInfo {
   readonly key: LatexDependency | 'latexWorkshop';
-  readonly installedDesc: string;
   readonly missingDesc: string;
-  /** The paths shown when installed, one line each: of the tools a line
-   *  names, the first one found. Perl backs latexindent but is never shown
-   *  with a path of its own. */
-  readonly pathLines?: readonly (readonly ProbedLatexTool[])[];
 }
 
 const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'compiler',
-    installedDesc: 'pdflatex/latexmk detected on PATH.',
-    missingDesc:
-      'A TeX distribution (TeX Live, MacTeX, or MiKTeX) is required to compile LaTeX documents.',
-    pathLines: [['pdflatex'], ['latexmk']],
+    missingDesc: 'TeX Live, MacTeX or MiKTeX. Needed to compile.',
   },
   {
     key: 'latexWorkshop',
-    installedDesc: `Provides ${LATEX_WORKSHOP_FEATURES}.`,
     missingDesc: `Required for ${LATEX_WORKSHOP_FEATURES}.`,
   },
   {
     key: 'latexdiff',
-    installedDesc: 'Enables visual comparison of LaTeX document revisions.',
-    missingDesc:
-      'Install via your TeX distribution to enable diff comparisons.',
-    pathLines: [['latexdiff']],
-  },
-  {
-    key: 'latexindent',
-    installedDesc:
-      'Used by agents to clean up formatting after editing your LaTeX source.',
-    missingDesc:
-      'Without it, agents may produce inconsistent indentation ' +
-      'when editing .tex files. Requires Perl.',
-    pathLines: [['latexindent']],
-  },
-  {
-    key: 'texcount',
-    installedDesc:
-      'Enables word, heading, and figure counting in LaTeX documents.',
-    missingDesc:
-      'Without it, agents cannot count words or structural elements in your .tex files. ' +
-      'Part of most TeX Live distributions.',
-    pathLines: [['texcount']],
+    missingDesc: 'Comes with most TeX distributions. Needed for diffs.',
   },
   {
     key: 'image',
-    installedDesc:
-      'Ghostscript + GraphicsMagick/ImageMagick detected for PDF-to-PNG conversion.',
     missingDesc:
-      'Needed to generate PNG previews of compiled PDF pages. ' +
-      'Requires Ghostscript and either GraphicsMagick or ImageMagick.',
-    pathLines: [['gs'], ['gm', 'magick']],
+      'Ghostscript with GraphicsMagick or ImageMagick. Needed for page previews.',
   },
 ];
 
@@ -139,8 +100,7 @@ export class LaTeXTab extends TexraSignalElement {
     latexTabStyles,
   ];
 
-  @property({ attribute: false }) section: SettingsSectionName<'latex'> =
-    'dependencies';
+  @property({ attribute: false }) section!: SettingsSectionName<'latex'>;
 
   /** The host's LaTeX status, or the defaults until it arrives. */
   private get settings(): LatexSettingsStatus {
@@ -155,11 +115,7 @@ export class LaTeXTab extends TexraSignalElement {
     field?: LatexRecommendedSettingField,
     reset = false,
   ): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.APPLY_LATEX_SETTINGS,
-      field,
-      reset,
-    });
+    askHost((host) => host.applyLatexSettings({ field, reset }));
   }
 
   /** How to install `key` on this machine's platform. */
@@ -169,32 +125,21 @@ export class LaTeXTab extends TexraSignalElement {
   }
 
   private handleRunInTerminal(command: string): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.RUN_INSTALL_COMMAND,
-      installCommand: command,
-    });
-  }
-
-  /** Collect detected tool paths for a dependency. */
-  private getDetectedPaths(dep: DependencyInfo): string[] {
-    const { paths } = this.settings;
-    return (dep.pathLines ?? [])
-      .map((tools) =>
-        tools.map((tool) => paths[tool]).find(Predicate.isNotNull),
-      )
-      .filter(Predicate.isNotUndefined);
+    askHost((host) => host.runInstallCommand({ installCommand: command }));
   }
 
   private renderDependencyCard(dep: DependencyInfo): TemplateResult {
     const { key } = dep;
     const workshop = key === 'latexWorkshop';
-    const installed = workshop
-      ? (this.settings.editor?.latexWorkshopInstalled ?? false)
-      : this.settings.installed[key];
+    const { installed, paths } = workshop
+      ? {
+          installed: this.settings.editor?.latexWorkshopInstalled ?? false,
+          paths: [],
+        }
+      : this.settings.dependencies[key];
     const name = workshop ? 'LaTeX Workshop' : LATEX_DEPENDENCIES[key].label;
     const advice = workshop || installed ? null : this.adviceFor(key);
     const guideText = advice?.guide;
-    const detectedPaths = installed ? this.getDetectedPaths(dep) : [];
     const look: StatusLook = { tone: installed ? 'success' : 'danger' };
     const installCmd = offeredInstallCommand(
       advice,
@@ -206,14 +151,13 @@ export class LaTeXTab extends TexraSignalElement {
     const actionSlot =
       workshop && !installed
         ? renderLabeledActionButton({
-            icon: 'cloud-arrow-down',
+            icon: ACTION_ICON.install,
             text: PLUGINS_PAGE.installExtension,
             kind: 'secondary',
             onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
-                extensionId: LATEX_WORKSHOP_EXT_ID,
-              }),
+              askHost((host) =>
+                host.installExtension({ extensionId: LATEX_WORKSHOP_EXT_ID }),
+              ),
           })
         : nothing;
 
@@ -225,39 +169,43 @@ export class LaTeXTab extends TexraSignalElement {
           })}
           <div class="dependency-info">
             <div class="dependency-name">${name}</div>
-            <div class="dependency-description">
-              ${installed ? dep.installedDesc : dep.missingDesc}
-            </div>
-            ${detectedPaths.map(
+            ${
+              installed
+                ? nothing
+                : html`<div class="dependency-description">
+                    ${dep.missingDesc}
+                  </div>`
+            }
+            ${paths.map(
               (p) =>
                 html`<div class="dependency-path">
                   <bdi dir="auto">${p}</bdi>
                 </div>`,
             )}
+            ${
+              installCmd
+                ? html`
+                    <div class="dependency-install-actions">
+                      ${this.renderInstallActions(installCmd, `latex-install-${key}`)}
+                    </div>
+                  `
+                : nothing
+            }
+            ${
+              guideText
+                ? html`
+                    <wa-details
+                      class="collapsible-quiet dependency-guide-details"
+                      summary=${PLUGINS_PAGE.setUp(name)}
+                    >
+                      <div class="dependency-guide">${guideText}</div>
+                    </wa-details>
+                  `
+                : nothing
+            }
           </div>
           ${actionSlot}
         </div>
-        ${
-          installCmd
-            ? html`
-                <div class="dependency-install-actions">
-                  ${this.renderInstallActions(installCmd, `latex-install-${key}`)}
-                </div>
-              `
-            : nothing
-        }
-        ${
-          guideText
-            ? html`
-                <wa-details
-                  class="collapsible-quiet dependency-guide-details"
-                  summary=${PLUGINS_PAGE.setUp(name)}
-                >
-                  <div class="dependency-guide">${guideText}</div>
-                </wa-details>
-              `
-            : nothing
-        }
       </div>
     `;
   }
@@ -274,7 +222,7 @@ export class LaTeXTab extends TexraSignalElement {
     if (wanted === 'brew') {
       return this.renderPmHint(
         'Homebrew not detected',
-        'Most dependencies below can be installed with a single brew install command. Install Homebrew first to enable quick-install buttons.',
+        'Install it first for one-click installs below.',
         HOMEBREW_INSTALL_COMMAND,
         'Homebrew',
       );
@@ -284,7 +232,7 @@ export class LaTeXTab extends TexraSignalElement {
     if (wanted === 'scoop') {
       return this.renderPmHint(
         'Scoop not detected',
-        'Some dependencies below can be installed with a single scoop install command. Install Scoop first to enable quick-install buttons.',
+        'Install it first for one-click installs below.',
         SCOOP_INSTALL_COMMAND,
         'Scoop',
       );
@@ -297,10 +245,6 @@ export class LaTeXTab extends TexraSignalElement {
    *  hint is the command it runs, as a plugin's install button's is. */
   private renderInstallActions(command: string, id: string): TemplateResult {
     return html`
-      <copy-button
-        .text=${command}
-        .label=${COPY_INSTALL_COMMAND}
-      ></copy-button>
       ${renderLabeledActionButton({
         icon: ACTION_ICON.runInTerminal,
         text: PLUGINS_PAGE.installInTerminal,
@@ -309,6 +253,10 @@ export class LaTeXTab extends TexraSignalElement {
         tooltip: command,
         onClick: () => this.handleRunInTerminal(command),
       })}
+      <copy-button
+        .text=${command}
+        .label=${COPY_INSTALL_COMMAND}
+      ></copy-button>
     `;
   }
 
@@ -319,18 +267,31 @@ export class LaTeXTab extends TexraSignalElement {
     installCommand: string,
     pmName: string,
   ): TemplateResult {
-    return renderSettingsBanner({
+    return renderBannerFrame({
       id: `latex-${pmName.toLowerCase()}-prerequisite-banner`,
-      className: 'prerequisite-hint',
       variant: 'brand',
-      title,
-      description,
-      actions: html`
-        <code class="install-command-text" dir="ltr">${installCommand}</code>
-        ${this.renderInstallActions(
-          installCommand,
-          `latex-install-${pmName.toLowerCase()}`,
-        )}
+      appearance: 'outlined',
+      size: 's',
+      frameClassName: 'settings-banner',
+      body: html`
+        <div class="settings-banner-layout">
+          <span class="settings-banner-icon icon-surface">
+            ${waIcon('circle-info')}
+          </span>
+          <div class="settings-banner-body">
+            <div class="settings-banner-title">${title}</div>
+            <div class="settings-banner-description">${description}</div>
+          </div>
+          <div class="settings-banner-actions">
+            <code class="install-command-text" dir="ltr"
+              >${installCommand}</code
+            >
+            ${this.renderInstallActions(
+              installCommand,
+              `latex-install-${pmName.toLowerCase()}`,
+            )}
+          </div>
+        </div>
       `,
     });
   }
@@ -343,12 +304,6 @@ export class LaTeXTab extends TexraSignalElement {
 
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Dependencies',
-          description:
-            'TeXRA checks the local tools used for compilation, diffs, formatting, and document analysis.',
-          icon: 'box',
-        })}
         ${this.renderPrerequisiteHint()}
         ${dependencies.map((dep) => this.renderDependencyCard(dep))}
       </div>
@@ -367,9 +322,8 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-row">
         <div class="settings-row-text">
           <span class="settings-row-label">${info.name}</span>
-          <div class="setting-config-key">${info.key}</div>
-          <div class="setting-value">${value}</div>
           <span class="settings-row-help">${info.description}</span>
+          <div class="setting-config">${info.key}: ${value}</div>
         </div>
         <div class="settings-row-control">
           ${renderSetStatusIcon({
@@ -384,16 +338,12 @@ export class LaTeXTab extends TexraSignalElement {
                   icon: ACTION_ICON.reset,
                   text: 'Reset',
                   kind: 'secondary',
-                  id: `latex-setting-reset-${field}`,
-                  tooltip: 'Reset this setting to default',
                   onClick: () => this.handleApply(field, true),
                 })
               : renderLabeledActionButton({
                   icon: 'check',
                   text: 'Apply',
                   kind: 'secondary',
-                  id: `latex-setting-apply-${field}`,
-                  tooltip: 'Apply this setting',
                   onClick: () => this.handleApply(field),
                 })
           }
@@ -414,10 +364,11 @@ export class LaTeXTab extends TexraSignalElement {
     const sections = {
       dependencies: () => this.renderDependencies(),
       compile: () => this.renderCompileDiffSettings(),
-      formatting: () => this.renderFormattingSettings(),
       vscode: () =>
         this.settings.editor
-          ? this.renderRecommendedSettings(this.settings.editor.recommended)
+          ? html`${this.renderRecommendedSettings(
+              this.settings.editor.recommended,
+            )}${this.renderReviewSettings()}`
           : nothing,
     };
     return html`
@@ -432,17 +383,12 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-section">
         ${renderSettingsSectionHeading({
           title: 'Recommended VS Code settings',
-          description:
-            'Keep generated files out of the VS Code sidebar and reduce noise during agent runs.',
-          icon: 'gear',
           actions: Object.values(recommended).every(Boolean)
             ? nothing
             : renderLabeledActionButton({
                 icon: 'check-double',
                 text: 'Apply all',
                 kind: 'secondary',
-                id: 'latex-settings-apply-all',
-                tooltip: 'Apply all recommended settings',
                 onClick: () => this.handleApply(),
               }),
         })}
@@ -458,9 +404,6 @@ export class LaTeXTab extends TexraSignalElement {
       <div class="settings-section">
         ${renderSettingsSectionHeading({
           title: 'Edit previews',
-          description:
-            'How the latexdiff preview of a LaTeX edit awaiting approval is drawn.',
-          icon: 'bolt',
         })}
         ${renderStateSettingToggleRow(LATEXDIFF_CHANGES_ONLY_SETTING)}
         ${renderStateSettingChoiceRow(LATEXDIFF_MATH_MARKUP_SETTING)}
@@ -468,21 +411,12 @@ export class LaTeXTab extends TexraSignalElement {
     `;
   }
 
-  private renderFormattingSettings(): TemplateResult {
+  /** Inline criticism is an editor's diagnostics, so it sits with the
+   *  editor's own settings. */
+  private renderReviewSettings(): TemplateResult {
     return html`
       <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Formatting and review',
-          icon: 'wand-magic-sparkles',
-        })}
-        ${renderStateSettingChoiceRow(LATEX_FORMATTER_SETTING)}
-        ${
-          // Inline criticism is an editor's diagnostics: shown where there is
-          // an editor.
-          this.settings.editor
-            ? renderStateSettingToggleRow(INLINE_CRITICISM_SETTING)
-            : nothing
-        }
+        ${renderStateSettingToggleRow(INLINE_CRITICISM_SETTING)}
       </div>
     `;
   }

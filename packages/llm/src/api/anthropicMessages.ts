@@ -20,7 +20,12 @@ import {
 import { assembleTurn } from './assembleTurn.js';
 import { replayPrefix, turnInputs } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
+import {
+  ImageMimeTypeSchema,
+  mediaTypeOf,
+  originOf,
+  takesImageInput,
+} from '../protocol.js';
 import {
   invalidRequest,
   ModelError,
@@ -52,6 +57,7 @@ import {
   type Part,
   type PartEvent,
 } from './parts.js';
+import type { BetaThinkingConfigParam } from '@anthropic-ai/sdk/resources/beta/messages';
 import type {
   ContentBlockParam,
   MessageCreateParamsStreaming,
@@ -76,7 +82,7 @@ const inputPart = Effect.fnUntraced(function* (
   if (part.kind === 'image') {
     // The row's types are `ImageMimeTypeSchema`'s, so a taken image's type
     // narrows to the SDK's.
-    const mediaType = part.mimeType.toLowerCase();
+    const mediaType = mediaTypeOf(part.mimeType);
     if (
       takesImageInput('anthropic-messages', part) &&
       Schema.is(ImageMimeTypeSchema)(mediaType)
@@ -86,7 +92,10 @@ const inputPart = Effect.fnUntraced(function* (
         source: { type: 'base64', media_type: mediaType, data: part.base64 },
       } as const;
   }
-  if (part.kind === 'document' && part.mimeType === 'application/pdf') {
+  if (
+    part.kind === 'document' &&
+    mediaTypeOf(part.mimeType) === 'application/pdf'
+  ) {
     // Only this binding's own live upload stands in for the bytes.
     const fileId = fileIdFor(part);
     return fileId !== null
@@ -165,26 +174,16 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   encoded?: MessageCreateParamsStreaming,
 ) {
   const controls = turn.controls;
-  if (
-    controls.thinking.mode === 'enabled' &&
-    controls.thinking.budgetTokens >= controls.maxOutputTokens
-  ) {
-    return yield* invalidRequest(
-      'Anthropic manual thinking requires a budget below the output limit.',
-    );
-  }
   const prefix = replayPrefix(turn, previous, encoded);
   const messages: MessageParam[] = prefix?.value.messages.slice() ?? [];
   const history = yield* replayableHistory(turn.messages, turn, prefix?.length);
   const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
   for (const [index, message] of history.entries()) {
     if (message.role === 'system') {
-      // Native where the model takes it and the API accepts it: after a user
-      // turn, and last or before an assistant turn.
+      // Native where the API accepts it: after a user turn, and last or before an assistant turn.
       const next = history[index + 1];
       messages.push(
-        config.supportsSystemMessages &&
-          messages.at(-1)?.role === 'user' &&
+        messages.at(-1)?.role === 'user' &&
           (next === undefined || next.role === 'assistant')
           ? { role: 'system', content: message.text }
           : {
@@ -228,13 +227,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   const wireThinking: MessageCreateParamsStreaming['thinking'] =
     thinking.mode === 'disabled'
       ? { type: 'disabled' }
-      : thinking.mode === 'adaptive'
-        ? { type: 'adaptive', display: thinking.display }
-        : {
-            type: 'enabled',
-            display: thinking.display,
-            budget_tokens: thinking.budgetTokens,
-          };
+      : { type: 'adaptive', display: thinking.display };
   const body: MessageCreateParamsStreaming = {
     model: turn.requestedModel,
     max_tokens: controls.maxOutputTokens,
@@ -245,9 +238,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       ? {}
       : { output_config: { effort: controls.effort } }),
     thinking: wireThinking,
-    ...(controls.cache === 'disabled'
-      ? {}
-      : { cache_control: { type: 'ephemeral', ttl: controls.cache } }),
+    cache_control: { type: 'ephemeral', ttl: controls.cache },
     ...(tools.length === 0
       ? {}
       : {
@@ -271,8 +262,30 @@ const FINISH = {
   end_turn: 'stop',
   max_tokens: 'length',
   tool_use: 'tool-calls',
-  refusal: 'refusal',
 } as const;
+
+type StartedMessage = Extract<
+  typeof EventSchema.Type,
+  { type: 'message_start' }
+>['message'];
+
+/**
+ * What a request to Anthropic's own API asks for when the history around a
+ * thinking block has changed since the model wrote it. A run changes it on
+ * purpose: a summary or the agent's own edit replaces earlier messages and
+ * keeps later ones, a fork offers other tools, a plugin is switched on. The
+ * API refuses such a request by default; this drops the affected blocks and
+ * reports each one. Requests with thinking off take no such setting.
+ */
+const dropStaleThinking = (
+  thinking: MessageCreateParamsStreaming['thinking'],
+): BetaThinkingConfigParam | undefined =>
+  thinking?.type === 'adaptive'
+    ? {
+        ...thinking,
+        block_binding: { prefix_mismatch_behavior: 'drop_block' },
+      }
+    : thinking;
 
 /** The canonical receipt of Anthropic's cumulative counters. */
 function canonicalUsage(
@@ -346,10 +359,14 @@ function blockPart(block: typeof BlockSchema.Type): Part {
  * a reopened position, progress outside an open block, a block left open
  * at the finish); the order blocks arrive in is not checked, since the
  * content is keyed by index. This keeps only what the Messages framing
- * alone knows, that a thinking block ends signed.
+ * alone knows: that a thinking block ends signed, and that a response cut
+ * short leaves no call to run.
  */
-function anthropicWire() {
+function anthropicWire(
+  onStart: (message: StartedMessage) => Effect.Effect<void>,
+) {
   let started = false;
+  let called = false;
   /** Thinking blocks opened and not yet signed, by index. */
   const unsigned = new Set<number>();
   let stop: typeof StopSchema.Type = {};
@@ -375,7 +392,8 @@ function anthropicWire() {
         return yield* fail('Anthropic returned an invalid initial message.');
       started = true;
       usage = message.usage;
-      return [{ kind: 'identity', id: message.id, model: message.model }];
+      yield* onStart(message);
+      return [{ kind: 'identity', id: message.id }];
     }
     if (!started)
       return yield* fail('Anthropic emitted content before message identity.');
@@ -416,6 +434,28 @@ function anthropicWire() {
             "Anthropic stopped: the request exceeds the model's context window.",
           usage: canonicalUsage(usage),
         });
+      // A refused response is discarded whole: its text is partial, its
+      // calls must not run, and the same request would be refused again.
+      if (reason === 'refusal')
+        return yield* new ModelError({
+          kind: 'provider-rejection',
+          message:
+            'An Anthropic safety classifier stopped this response, so none of it was used. Another model may answer the same request.',
+          retryable: false,
+          usage: canonicalUsage(usage),
+        });
+      // An incomplete response cannot leave a call to run, and thinking cut
+      // before its signature cannot be replayed.
+      if (reason === 'max_tokens' && (called || unsigned.size > 0))
+        return yield* new ModelError({
+          kind: 'provider-rejection',
+          message:
+            'Anthropic reached the output limit before the response was complete, so none of it was used.',
+          retryable: false,
+          usage: canonicalUsage(usage),
+        });
+      if (unsigned.size > 0)
+        return yield* fail('Anthropic thinking ended without its signature.');
       return [
         { kind: 'usage', usage: canonicalUsage(usage) },
         { kind: 'finish', finishReason: FINISH[reason] },
@@ -438,6 +478,7 @@ function anthropicWire() {
         );
       if (block.type === 'thinking' && block.signature.length === 0)
         unsigned.add(event.index);
+      if (block.type === 'tool_use') called = true;
       const initial =
         (block.type === 'text' && block.text) ||
         (block.type === 'thinking' && block.thinking);
@@ -456,11 +497,7 @@ function anthropicWire() {
       ];
     }
     const { index } = event;
-    if (event.type === 'content_block_stop') {
-      if (unsigned.has(index))
-        return yield* fail('Anthropic thinking ended without its signature.');
-      return [{ kind: 'close', index }];
-    }
+    if (event.type === 'content_block_stop') return [{ kind: 'close', index }];
     const delta = event.delta;
     if (delta.type === 'signature_delta') {
       unsigned.delete(index);
@@ -511,11 +548,6 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     config: AnthropicMessagesConfiguration,
     transport: { readonly apiKey: string; readonly fetch?: typeof fetch },
   ): Effect.fn.Return<Model, ModelError, Scope.Scope> {
-    if (!transport.apiKey) {
-      return yield* invalidRequest(
-        'Anthropic Messages requires an explicit API key.',
-      );
-    }
     // The SDK otherwise lets these ambient headers override selected credentials and protocol.
     yield* refuseAmbientHeaders(
       'ANTHROPIC_CUSTOM_HEADERS',
@@ -562,45 +594,58 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     const { prepareTurn, wire } = turnInputs(
       origin,
       false,
-      (input) => {
-        // A manual thinking budget at or above a smaller requested limit (a
-        // summary sized to the context left) is left off that request
-        // rather than refused.
-        const maxOutputTokens =
-          input.maxOutputTokens ?? config.defaults.maxOutputTokens;
-        const { thinking } = config.defaults;
-        const fits =
-          thinking.mode !== 'enabled' ||
-          thinking.budgetTokens < maxOutputTokens;
-        return {
-          maxOutputTokens,
-          thinking: fits ? thinking : ({ mode: 'disabled' } as const),
-          effort: config.defaults.effort,
-          cache: config.defaults.cache,
-        };
-      },
+      (input) => ({
+        ...config.defaults,
+        maxOutputTokens:
+          input.maxOutputTokens ?? config.defaults.maxOutputTokens,
+      }),
       uploads,
       (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
         invocationBody(turn, config, fileIdFor, previous, encoded),
     );
 
+    // The beta fields go only to Anthropic's own API: a compatible endpoint
+    // may refuse them, or ignore a thread and answer without the history.
+    const official =
+      URL.parse(config.deployment.endpoint)?.hostname === 'api.anthropic.com';
     const send = messageThreads({
-      endpoint: config.deployment.endpoint,
+      official,
       open: (body, thread) =>
         Effect.flatMap(Effect.abortSignal, (signal) =>
           Effect.tryPromise({
             try: (): PromiseLike<SdkSource> =>
-              thread === undefined
-                ? client.messages.create(body, { signal })
-                : client.beta.messages.create(
-                    { ...body, thread, betas: ['message-threads-2026-08-12'] },
+              official
+                ? client.beta.messages.create(
+                    {
+                      ...body,
+                      thinking: dropStaleThinking(body.thinking),
+                      ...(thread !== undefined && { thread }),
+                      betas: [
+                        'thinking-binding-controls-2026-08-01',
+                        ...(thread === undefined
+                          ? []
+                          : ['message-threads-2026-08-12']),
+                      ],
+                    },
                     { signal },
-                  ),
+                  )
+                : client.messages.create(body, { signal }),
             catch: sdkFailure,
           }),
         ),
       assistantMessage,
     });
+    const reportDropped = ({ input_transformations }: StartedMessage) => {
+      const dropped = (input_transformations ?? []).filter(
+        ({ type, reason }) =>
+          type === 'thinking_dropped' && reason === 'prefix_binding_mismatch',
+      ).length;
+      return dropped === 0
+        ? Effect.void
+        : Effect.logWarning(
+            `Anthropic left out ${dropped} thinking block(s) written before the history, system text or tools ahead of them changed.`,
+          );
+    };
     const streamTurn: Model['streamTurn'] = (input) =>
       Stream.unwrap(
         Effect.gen(function* () {
@@ -609,7 +654,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(
-              Stream.mapEffect(anthropicWire()),
+              Stream.mapEffect(anthropicWire(reportDropped)),
               // message_stop finishes the response; HTTP EOF is not an additional condition.
               Stream.takeUntil(finishes),
             ),

@@ -80,6 +80,7 @@ function handle(message) {
   }
   if (message.method === 'exit') process.exit(0);
   if (message.method === 'textDocument/didOpen') {
+    if (fs.existsSync(path.join(root, 'crash'))) process.exit(1);
     if (fs.existsSync(path.join(root, 'suppress-diagnostics'))) return;
     send({
       jsonrpc: '2.0',
@@ -258,6 +259,43 @@ describe('direct Lean pool', () => {
         expect(failure.message).toMatch(/^The Lean server stopped/);
         expect(yield* activeServerRoots(pool)).toEqual([]);
       }),
+  );
+
+  // Failure mode: every later call meets the dead server until a restart.
+  fakeLakeIt('starts a new server on the call after a crash', () =>
+    Effect.gen(function* () {
+      const crash = path.join(tempRoot, 'crash');
+      writeFileSync(crash, '');
+      const { pool } = yield* openPool;
+      const { run } = yield* openRun;
+      const read = pool
+        .fetchDiagnosticsForFile(filePath)
+        .pipe(Scope.provide(run));
+      expect((yield* Effect.flip(read)).message).toMatch(
+        /^The Lean server stopped/,
+      );
+      rmSync(crash);
+      yield* settle(read);
+      expect(yield* logged('start')).toBe(2);
+      expect(yield* activeServerRoots(pool)).toEqual([projectRoot]);
+    }),
+  );
+
+  // Failure mode: Lean keeps answering for the text it was first sent.
+  fakeLakeIt('reopens a file whose contents changed on disk', () =>
+    Effect.gen(function* () {
+      const { pool } = yield* openPool;
+      const { run } = yield* openRun;
+      const read = settle(
+        pool.fetchDiagnosticsForFile(filePath).pipe(Scope.provide(run)),
+      );
+      yield* read;
+      yield* read;
+      expect(yield* logged('diagnostics')).toBe(1);
+      writeFileSync(filePath, 'axiom edited : False\n');
+      expect((yield* read).axioms).toHaveLength(1);
+      expect(yield* logged('diagnostics')).toBe(2);
+    }),
   );
 
   fakeLakeIt('stops a shared server after its last run and lease end', () =>

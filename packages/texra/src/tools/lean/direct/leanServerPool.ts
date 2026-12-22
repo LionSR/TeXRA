@@ -7,7 +7,9 @@
  * first-touch requests for the same root onto one build, and counts the
  * references to it. A call holds one for its duration, and one more in the
  * scope the caller provides (its run's), so a server lives while a run that
- * used it lives or a call uses it, and stops when the last of them ends.
+ * used it lives or a call uses it, and stops when the last of them ends. A
+ * server that crashed fails the call it was answering; the next call starts
+ * another.
  * `restart_server` stops and restarts every root (each on its own, so one
  * failure does not interrupt a sibling); a spawn that hits a full file table
  * stops the other servers and retries once. Closing the layer's scope ends
@@ -53,7 +55,7 @@ import {
   type LeanInspectionReply,
   type LeanProjectCommand,
 } from '../leanTypes';
-import type { LeanServerInfo } from '../leanServerInfo';
+import { isLeanServerActive, type LeanServerInfo } from '../leanServerInfo';
 
 const LOG_CHANNEL = 'lean.direct';
 
@@ -132,13 +134,22 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       .invalidate(held.root)
       .pipe(Effect.andThen(startedServer(held)?.shutdown ?? Effect.void));
 
-  /** The root's server, built on first use, held in the caller's scope. */
-  const serverFor = (root: string) =>
+  /** The map's server of the root, built on first use, held in the caller's
+   *  scope. */
+  const heldServer = (root: string) =>
     servers.contextEffect(root).pipe(
       Effect.map((context) => Context.get(context, LeanServer)),
       // A failed build stays in the map otherwise.
       Effect.tapError(() => servers.invalidate(root)),
     );
+
+  /** The root's server, replaced when it ended since the last call. */
+  const serverFor = Effect.fnUntraced(function* (root: string) {
+    const server = yield* heldServer(root);
+    if (isLeanServerActive(yield* server.info)) return server;
+    yield* servers.invalidate(root);
+    return yield* heldServer(root);
+  });
 
   /**
    * The root's server. A spawn that finds the file table full stops the

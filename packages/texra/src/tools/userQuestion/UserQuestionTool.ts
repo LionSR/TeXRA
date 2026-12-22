@@ -103,10 +103,6 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
       return executed(
         withDetail('The user declined to answer', decision.feedback),
       );
-    case 'cancel':
-      return executed(
-        withDetail('The user question was cancelled', decision.cause),
-      );
     case 'deny':
       return executed(
         withDetail('The user question was denied', decision.reason),

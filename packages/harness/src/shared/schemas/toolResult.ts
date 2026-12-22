@@ -2,7 +2,7 @@ import { Data, Schema, SchemaIssue, Struct } from 'effect';
 
 import { ensureError } from '@utils/errors/errorMessage';
 
-import { LineChangesSchema } from './lineChanges';
+import { DiffHunkSchema, LineChangesSchema } from './lineChanges';
 import { Sha256Schema } from './identifiers';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
@@ -22,7 +22,7 @@ const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
     /** The file's bytes. A tool that withholds them (an image too large for
      *  the model) says why in `description`, and none are stored. */
-    bytes: Schema.optional(Schema.instanceOf(Uint8Array)),
+    bytes: Schema.optional(Schema.Uint8Array),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */
     digest: Schema.optional(Sha256Schema),
@@ -39,6 +39,11 @@ const EditRecordSchema = Schema.Struct({
   lineChanges: Schema.optional(LineChangesSchema),
   /** 1-based line number where the edit starts (for navigation) */
   startLine: Schema.optional(PositiveIntSchema),
+  /** What the edit changed in the file, when the tool wrote it through the
+   *  approval flow. The hunks carry their own context, so a host can take
+   *  the edit back out of the file as it stands and show the two side by
+   *  side, with no copy of the file kept from before. */
+  hunks: Schema.optional(Schema.Array(DiffHunkSchema)),
 });
 
 // ============================================================================

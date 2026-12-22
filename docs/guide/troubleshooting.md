@@ -1,236 +1,61 @@
-<script setup>
-import ProgressLogHero from '../.vitepress/components/ProgressLogHero.vue';
-import ToolPathSearchOrder from '../.vitepress/components/ToolPathSearchOrder.vue';
-import DoctorSliceHero from '../.vitepress/components/DoctorSliceHero.vue';
-</script>
-
 # Troubleshooting
 
-This guide covers how to diagnose and resolve common issues with TeXRA, including stalled agent runs, API connection failures, and missing LaTeX tools.
+Start here, if you have the terminal app. It reports what is missing and how to fix it:
 
-::: tip CLI users
-Most steps below describe the VS Code extension, but the underlying causes
-(missing dependencies, API keys, model settings) apply to every surface. From
-the terminal, run `texra doctor` to diagnose your environment, `texra models list`
-to confirm available models, and `/plugins` in `texra chat` to see each
-integration's state.
-:::
+```bash
+texra doctor
+```
 
-## Installation issues
+Still stuck? Write to [contact@texra.ai](mailto:contact@texra.ai) or [report a problem](#report-a-problem).
 
-### Extension not loading
+## No model is available
 
-**Problem**: TeXRA doesn't appear in the sidebar or shows errors during load.
+- Check that the provider shows **Key set** or **Env** under **Settings → Models → API keys**, or that you are signed in under **Subscriptions**. In the terminal, run `texra models list`.
+- If the model is missing from the picker, turn it on under **Settings → Models → Models**.
+- If you changed a key in the environment and nothing happened, check for a saved key. [Saved keys are used first](./installation.md#setting-up-api-keys).
 
-**Solutions**:
+## The provider rejects a request
 
-1. **Check VS Code compatibility**:
-   - Make sure you're running VS Code version 1.125 or newer
-   - Update VS Code if needed
+- **Invalid key:** enter the key again, and check that it is active on the provider's site.
+- **Wrong region:** Kimi/Moonshot and MiniMax keys work only in the region that issued them. Expand the provider under **Settings → Models → API keys** and check its China region switch. For Kimi/Moonshot it is on by default.
+- **Quota or billing:** check your balance and limits with the provider.
+- **Network errors:** check that your firewall or proxy allows the provider's API. TeXRA [retries](./configuration.md#common-settings) a failed request twice by default.
 
-2. **Verify installation**:
-   - Open the Extensions view (Ctrl+Shift+X)
-   - Search for "TeXRA"
-   - If it is not installed or is disabled, install or enable it
-   - Try reinstalling from the VSIX file
+## LaTeX does not compile
 
-3. **Check error logs**:
-   - Open the Output panel (Ctrl+Shift+U)
-   - Select "TeXRA" from the dropdown menu
-   - Look for specific error messages
+1. Compile the document yourself with `latexmk -pdf main.tex`. If that fails too, fix the document or install the missing package first.
+2. Run `texra doctor`, or open **Settings → LaTeX → Dependencies**, to see which tools TeXRA finds.
+3. If an installed tool is not found, make sure its folder is on your `PATH`, then restart TeXRA. An app opened from the Dock or a menu may not see the `PATH` set in your shell. TeXRA also searches the usual Homebrew, TeX Live, MacTeX and MiKTeX folders.
 
-4. **Check extension conflicts**:
-   - Temporarily disable other extensions that might conflict
-   - Restart VS Code and check whether TeXRA works
+If only the marked-changes PDF of an edit fails, set **Math markup in diffs** to `whole` or `off` under **Settings → LaTeX → Compile & diff**. If it times out, raise **latexdiff timeout** in the terminal's `/config`.
 
-### Dependency installation problems
+On Windows, `latexdiff` needs Perl. TeX Live includes it. With MiKTeX, install [Strawberry Perl](https://strawberryperl.com/).
 
-**Problem**: Error messages about missing dependencies like LaTeX, Perl, or GraphicsMagick.
+## Figures are not read
 
-Run `texra doctor` to check the LaTeX toolchain, Node.js, model access, and
-usage logging; it reports what is missing and how to install it:
+- Choose a model that accepts images.
+- For PDF figures, some models also need [Ghostscript and an image tool](./writing.md#set-up-latex) on your computer.
 
-<DoctorSliceHero
-  :rows="[
-    { state: 'pass', name: 'LaTeX latexmk', message: 'LaTeX build orchestration' },
-    { state: 'pass', name: 'LaTeX pdflatex', message: 'PDFLaTeX compiler' },
-    {
-      state: 'warn',
-      name: 'LaTeX latexdiff',
-      message: 'latexdiff was not found on PATH.',
-      hint: 'Install latexdiff: sudo apt-get install -y latexdiff',
-    },
-  ]"
-/>
+## A setting has no effect
 
-**Solutions**:
+Run `texra doctor` in the project folder and read the **Config** row. A project file can override your own setting, and [some keys are ignored there](./configuration.md#settings-files).
 
-1. **Verify dependencies manually**:
+## The extension does not load
 
-   ```bash
-   latexmk --version  # or pdflatex --version
-   perl --version
-   gm version  # For GraphicsMagick
-   gs --version  # For Ghostscript
-   ```
+1. Check that VS Code is version 1.125 or newer.
+2. Open the **Output** panel and select **TeXRA** to read the log.
+3. Reinstall the extension.
 
-2. **Check the PATH environment**:
-   - Make sure installation directories are in your system PATH
-   - Restart your terminal and VS Code after updating PATH
+## npm reports `EACCES`
 
-- When you launch VS Code from the system menu or Finder, it may inherit a minimal PATH. TeXRA searches common locations in the following order:
+Your Node.js installation needs administrator rights for global packages. Use a version manager such as [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm), then install again.
 
-<ToolPathSearchOrder />
+## Report a problem
 
-**macOS:**
+Open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues), or write to [contact@texra.ai](mailto:contact@texra.ai) if it is private. Include your operating system, the TeXRA version, the steps to reproduce it, and:
 
-1. `/opt/homebrew/bin` (Apple Silicon Homebrew)
-2. `/usr/local/bin` (Intel Homebrew and general tools)
-3. `/Library/TeX/texbin` (MacTeX symlink)
-4. `/usr/texbin` (legacy MacTeX location)
-5. `/Applications/MiKTeX Console.app/Contents/bin` (MiKTeX app bundle)
-6. `~/bin` (MiKTeX default symlink target)
-7. `~/.local/bin` (user-local tools such as Claude Code's native installer)
-8. Versioned TeX Live directories (e.g., `/usr/local/texlive/2024/bin/universal-darwin`)
-9. User-specific installations in `~/texlive/*/bin/*` and `~/TinyTeX/bin/*`
+- the output of `texra doctor`;
+- for a problem in one task, **Copy diagnostics** from the task's menu in VS Code or the desktop app;
+- the log: **TeXRA** in VS Code's Output panel, or **View → Show Logs** in the desktop app.
 
-**Windows:**
-
-1. `C:\Program Files\MiKTeX\miktex\bin\x64` (64-bit MiKTeX)
-2. `C:\Program Files\MiKTeX\miktex\bin` (32-bit MiKTeX)
-3. `C:\Program Files\MiKTeX 2.9\miktex\bin\x64` and `C:\Program Files\MiKTeX 2.9\miktex\bin` (legacy MiKTeX 2.9)
-4. `C:\Program Files (x86)\MiKTeX\miktex\bin` and `C:\Program Files (x86)\MiKTeX 2.9\miktex\bin` (32-bit on 64-bit Windows)
-5. `C:\Strawberry\perl\bin` (Strawberry Perl)
-6. `C:\Program Files\Git\cmd` and `C:\Program Files (x86)\Git\cmd` (Git for Windows)
-7. Ghostscript in `C:\Program Files\gs\*\bin` and `C:\Program Files (x86)\gs\*\bin` (newest version first)
-8. `%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64` and `%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin` (user MiKTeX installation)
-9. `%LOCALAPPDATA%\Programs\MiKTeX 2.9\miktex\bin\x64` and `%LOCALAPPDATA%\Programs\MiKTeX 2.9\miktex\bin` (legacy user MiKTeX 2.9)
-10. `%LOCALAPPDATA%\MiKTeX\miktex\bin\x64` and `%LOCALAPPDATA%\MiKTeX\miktex\bin` (user MiKTeX without Programs subfolder)
-11. `%LOCALAPPDATA%\Programs\Git\cmd` (Git for Windows installed per user)
-12. Scoop `shims` and `apps\*\current` directories (when Scoop is installed)
-13. MSYS2 `usr\bin`, `mingw64\bin`, and `mingw32\bin` under `C:\msys64`, `C:\msys32`, or `%MSYS2_HOME%` (when `perl.exe` exists there)
-14. TeX Live's bundled Perl in `C:\texlive\*\tlpkg\tlperl\bin` (and under `%USERPROFILE%\texlive`)
-15. Versioned TeX Live directories (e.g., `C:\texlive\2024\bin\windows`)
-16. User-specific installations in `%USERPROFILE%\texlive\*\bin\*` and `%USERPROFILE%\TinyTeX\bin\*`
-
-**Linux:**
-
-1. `/usr/local/bin`
-2. `/usr/bin`
-3. `/opt/miktex/bin` (MiKTeX installed via APT/AUR)
-4. `/snap/bin` (Ubuntu snap packages)
-5. `/home/linuxbrew/.linuxbrew/bin` (Linuxbrew)
-6. `~/bin` (MiKTeX default symlink target)
-7. `~/.local/bin` (user-local tools such as Claude Code's native installer)
-8. Versioned TeX Live directories
-9. User-specific installations
-
-Opening VS Code from a configured terminal provides the most reliable environment.
-
-3. **Manual installation**:
-   - Follow the steps in the [installation guide](/guide/installation)
-   - Use the recommended installation methods for your OS
-
-4. **Fix permissions issues**:
-   - Make sure you have permission to run these tools
-   - On macOS/Linux, check file permissions with `ls -la`
-
-## API connection issues
-
-### API key problems
-
-**Problem**: Error messages related to API keys or authentication failures.
-
-**Solutions**:
-
-1. **Verify API keys**:
-   - VS Code extension: open **Settings → Models → API keys** and re-enter the key for the affected provider
-   - CLI: run `texra setup` to add a provider API key, or set the provider's API-key environment variable (or connect a provider subscription with `texra auth chatgpt login`)
-
-2. **Check API key validity**:
-   - Verify your API keys are active in the provider dashboards
-   - Check for billing issues or usage limits
-
-3. **Network issues**:
-   - Make sure your network allows connections to API endpoints
-   - Check whether a firewall or network policy is blocking the connection
-
-4. **Provider status**:
-   - Check the status pages for OpenAI, Anthropic, or Google
-   - Temporary API outages may cause connection issues
-
-## Document processing issues
-
-### LaTeX compilation and diff errors
-
-- **Check the toolchain**: Run `texra doctor` to confirm `latexmk`, `pdflatex`, `bibtex`, `biber`, `latexdiff`, and `latexindent` are found on `PATH`.
-- **Verify standalone compilation**: Make sure the original `.tex` document compiles cleanly outside of TeXRA before running a diff or extraction task.
-- **Missing LaTeX packages**: Install missing style files with `tlmgr install <pkg>` (TeX Live) or the MiKTeX Console.
-- **Diff fails to compile**: Complex custom macros or unclosed math environments can conflict with `latexdiff` markup. Format both files first (`latexindent` or `tex-fmt`), or lower **Math markup in diffs** on **Settings → LaTeX → Edit previews**.
-
-### TikZ and image processing errors
-
-- **Verify Ghostscript and GraphicsMagick / ImageMagick**: Rasterizing PDFs for models without native PDF support requires both tools (`gm version` or `magick --version`, and `gs --version`).
-- **Custom TikZ packages or macros**: Add custom packages to `"texra.latex.tikzTemplate"` and custom style paths to `"texra.latex.tikzInputDirectory"` in `.texra/config.json` (see [TikZ figures](./tikz-figures.md#customizing-tikz-processing)).
-
-## AI model and output issues
-
-### Timeouts, context limits, or weak results
-
-- **Rate limits and quota**: Check your provider dashboard if requests fail with quota or billing errors.
-- **Large documents**: If a run times out or hits the output token limit on a long `.tex` file, split the file into per-section inputs.
-- **Slow turnaround**: Programs run multi-pass reasoning and can take 10–30 minutes on frontier reasoning models. For quick edits, pick a faster model (`google/gemini-3.8-flash`, `anthropic/claude-haiku-5-5`, `deepseek/deepseek-flash`, or `openai/gpt-6-luna`), or ask the assistant in a chat instead.
-- **Stronger reasoning**: For hard derivations, proofs, or deep manuscript reviews, use a flagship model (`anthropic/claude-fable-5-2`, `anthropic/claude-opus-5-5`, `openai/gpt-6.2-astra`, `openai/gpt-6.2-sol`, or `google/gemini-4-neon`). The assistant can also start a program with a critic reviewing each revision (`args: { reflect: true }`).
-
-### High memory use in long CLI sessions
-
-**Problem**: A `texra` session that has run for days, or launched many
-subagents, slows down and eventually exits with a `JavaScript heap out of
-memory` error.
-
-**Solutions**:
-
-1. **Update TeXRA**: 0.40.8 and later release the per-subagent and
-   per-request state that earlier versions kept for the whole session.
-2. **Raise the heap limit** for very long runs. Node caps the heap at a few
-   gigabytes by default:
-
-   ```bash
-   NODE_OPTIONS=--max-old-space-size=8192 texra chat
-   ```
-
-3. **Capture a heap snapshot** if memory still grows, so the retained objects
-   can be inspected in Chrome DevTools:
-
-   ```bash
-   NODE_OPTIONS=--heapsnapshot-near-heap-limit=1 texra chat
-   ```
-
-   Node writes a `.heapsnapshot` file into the working directory right before
-   it would run out of memory. Attach it to a bug report.
-
-## Debugging tips
-
-### Using the Tasks view
-
-The Tasks view is your main debugging tool in VS Code. See the [Tasks view guide](./progress-board.md) for details.
-
-1. **Open the Tasks view**: Select the TeXRA icon in the Secondary Side Bar and click **Tasks**, or run **TeXRA: Show Tasks** from the Command Palette.
-2. **Inspect logs**: Entries are color-coded by severity (green for info/success, yellow for warnings, red for errors) and expand to show nested tool calls and model responses:
-
-<ProgressLogHero />
-
-<p class="hero-caption">The Tasks view color-codes every entry by severity (green info/success, yellow warnings, red errors), with task-id chips and expandable nested detail.</p>
-
-3. **Copy diagnostics**: Select `⋯` → **Copy diagnostics** on a task header to copy the task ID, model, status, output paths, and any compile errors for a bug report.
-
-### Getting support
-
-- **GitHub Issues**: Search or open an issue on [LionSR/TeXRA](https://github.com/LionSR/TeXRA/issues) with your OS, TeXRA version, reproduction steps, and `texra doctor` or **Copy diagnostics** output.
-- **Email**: For private reports, write to [contact@texra.ai](mailto:contact@texra.ai).
-
-## Next steps
-
-- [Best practices](/guide/best-practices): prompting, model selection, and workflow guidance
-- [Configuration](/guide/configuration): settings and configuration reference
-- [The assistant and programs](/guide/programs): built-in programs and chat tasks
+If we ask for the exact model requests, set `"texra.debug.saveModelIO": true` in a [settings file](./configuration.md#settings-files) and repeat the task. **Open task folder** in the task's menu shows the saved files. They contain your prompts and documents, so read them before you share them, and turn the setting off afterwards.

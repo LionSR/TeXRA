@@ -38,7 +38,6 @@ import {
   Equivalence,
   type FileSystem,
   Order,
-  Record,
   Schema,
   ScopedRef,
 } from 'effect';
@@ -100,7 +99,7 @@ import {
  *  run, which renders no prompt, activates none. */
 export const activatedSkills = (
   config: Pick<AgentConfig, 'script' | 'skills'>,
-): readonly string[] => (runsScript(config) ? [] : (config.skills ?? []));
+): readonly string[] => (runsScript(config) ? [] : config.skills);
 
 /** The project's side of the tool catalog ({@link SessionTools}): its
  *  plugin layers and MCP servers, built in the session's scope and closed
@@ -145,7 +144,7 @@ export interface OpenStep {
   readonly holding: boolean;
   /** What opening it raised, reported once it replaced the previous step. */
   readonly warnings: readonly string[];
-  /** The modules and programs listed for scripts at this step. */
+  /** The modules and programs its tool descriptions list. */
   readonly script: PromptSections['script'];
   /** The skills its system text lists. */
   readonly listed: readonly SkillCatalogEntry[];
@@ -160,9 +159,6 @@ export interface OpenStep {
 // Compare the whole offer, including the displayed declaration. A change
 // to its wording leaves the tool's identity alone but needs a new record.
 const equalTools = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.tools);
-const equalModules = Schema.toEquivalence(
-  ToolsOfferedPayloadSchema.fields.modules,
-);
 const equalNames = Equivalence.Array(Equivalence.String);
 const RecordedDescription = Schema.Struct({ description: Schema.String });
 
@@ -238,22 +234,15 @@ const openStep = Effect.fn('Step.open')(function* (
     const available = pinned.plugins.filter(
       ({ id }) => !resolved.unavailable.has(id),
     );
-    // A step held to the record loads the modules it recorded: the ones
-    // its response's scripts were offered.
     const modules = !scripts
       ? {}
-      : recorded === null
-        ? {
-            ...pinned.modules,
-            ...Object.fromEntries(
-              own.loaded.map(({ name, source }) => [name, source]),
-            ),
-          }
-        : Record.map(state.offeredWith.modules, (at) =>
-            stored(state, at, Schema.String),
-          );
-    // On resume imports still use the recorded modules, while a program
-    // launch reads today's files. Limit each list against its own source.
+      : {
+          ...pinned.modules,
+          ...Object.fromEntries(
+            own.loaded.map(({ name, source }) => [name, source]),
+          ),
+        };
+    // The listing names at most OWN_PROGRAMS_LISTED of the agent's own.
     const listedModules: string[] = [];
     let ownModules = 0;
     for (const name of Object.keys(modules)) {
@@ -265,21 +254,20 @@ const openStep = Effect.fn('Step.open')(function* (
     }
     const script = {
       modules: listedModules,
-      programs:
-        scripts && programs
-          ? [
-              ...available.flatMap(({ programs = {} }) =>
-                Object.entries(programs).map(([name, { description }]) => ({
-                  name,
-                  description,
-                })),
-              ),
-              ...[...pinned.installed.values()].flatMap(
-                ({ plugin }) => plugin.programs.loaded,
-              ),
-              ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
-            ].map(({ name, description }) => ({ name, description }))
-          : [],
+      programs: programs
+        ? [
+            ...available.flatMap(({ programs = {} }) =>
+              Object.entries(programs).map(([name, { description }]) => ({
+                name,
+                description,
+              })),
+            ),
+            ...[...pinned.installed.values()].flatMap(
+              ({ plugin }) => plugin.programs.loaded,
+            ),
+            ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
+          ].map(({ name, description }) => ({ name, description }))
+        : [],
     };
     const render = (describe: NonNullable<ITool['describe']>) => {
       const names = new Set(
@@ -305,7 +293,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const sent: StepTool['declaration'][] = [];
     for (const [name, entry] of registry) {
       let { offer, declaration } = entry;
-      if (scripts && entry.tool.describe !== undefined) {
+      if (entry.offer.sent && entry.tool.describe !== undefined) {
         const previous = previousTools?.find((tool) => tool.name === name);
         const description = previous
           ? stored(state, previous.shown, RecordedDescription).description
@@ -346,7 +334,7 @@ const openStep = Effect.fn('Step.open')(function* (
       state.at === null
         ? activatedSkills(run.config)
         : (state.input.activated ?? []);
-    const recordedSkills = recorded === null ? null : state.offeredWith.skills;
+    const recordedSkills = recorded === null ? null : state.offeredSkills;
     const listing =
       recordedSkills === null
         ? yield* Settings.get(roots, AGENT_SKILLS_ENABLED_SETTING)
@@ -408,7 +396,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ],
       withheld: resolved.withheldForApproval,
       skills,
-      script: scripts ? script : undefined,
+      script: scripts || programs ? script : undefined,
       listed,
       memory,
       notOffered: [...notOffered],
@@ -428,7 +416,7 @@ const openStep = Effect.fn('Step.open')(function* (
     state.offeredTools === null ||
     !equalTools(state.offeredTools, tools.offered);
   const skills = listed.map(({ name }) => name);
-  const skillsChanged = !equalNames(skills, state.offeredWith.skills);
+  const skillsChanged = !equalNames(skills, state.offeredSkills);
   // What is withheld can change while the offered set does not (a plugin
   // switched on whose tools all need approval): reported on its own.
   const withheldChanged =
@@ -551,11 +539,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
           : yield* opening(offered);
   const { contextDigest, system, update } = systemTextAt(state, base, context);
   const { rows, include, record } = contextBlobs(run.runId, state);
-  const modules = Record.map(tools.modules, record);
-  const changed =
-    step.changed ||
-    state.offeredContext !== contextDigest ||
-    !equalModules(modules, state.offeredWith.modules);
+  const changed = step.changed || state.offeredContext !== contextDigest;
   const baseDigest =
     state.input.system ?? (base === undefined ? undefined : record(base));
   if (changed) {
@@ -572,7 +556,6 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
         skills,
         system: systemDigest,
         context: contextDigest,
-        modules,
       },
     });
     if (update !== '')

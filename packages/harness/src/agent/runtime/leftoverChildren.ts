@@ -36,7 +36,7 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
     for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
       if (registry.get(id) !== undefined) continue;
       const child = requireRun(view, id);
-      if (child.outcome === null) below.push(child);
+      if (child.standing.kind !== 'ended') below.push(child);
       if (!child.rollup.open) continue;
       for (const next of child.childIds.toReversed()) pending.push(next);
     }
@@ -53,6 +53,8 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
             (child.activation ?? child.createdAt)
         )
           return null;
+        // Stopped before the process exited: only its end is missing.
+        if (facts.stop !== null) return { outcome: RUN_OUTCOME.CANCELLED };
         const noun = NESTED_NOUNS[child.identity.kind];
         const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
         const delivery = {

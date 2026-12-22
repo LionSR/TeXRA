@@ -74,6 +74,10 @@ export interface Plugin {
   readonly id: string;
   /** Its tools, registered by each tool's `definition.name`, in order. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
+  /** Explicitly shared with an external agent's own conversation. Never
+   *  inferred from the native tools. Each body handles its own review
+   *  through ToolContext or its host. No command, script or loop dispatch. */
+  readonly externalTools?: readonly ITool<Error, PluginToolServices>[];
   /**
    * Present when the plugin has an external dependency: it is probed, and
    * while the dependency is missing a run is offered none of its tools, is
@@ -103,10 +107,6 @@ export interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
-  /** The kinds it wrote before this build deleted them: a stored or
-   *  imported row of one is an earlier build's, never a newer build's kind
-   *  read unavailable. */
-  readonly retiredFactKinds?: readonly Pick<FactKind, 'plugin' | 'kind'>[];
   /** Script module sources by name, imported as `builtIn:<name>`. */
   readonly scriptModules?: Readonly<Record<string, string>>;
   /** Those of its `scriptModules` a person or a model starts by name
@@ -129,12 +129,21 @@ export interface Plugin {
  * that pins a plugin provides both its layers' services to its calls. */
 export interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
-  'tools' | 'processLayer' | 'sessionLayer' | 'availability' | 'externalAgents'
+  | 'tools'
+  | 'externalTools'
+  | 'processLayer'
+  | 'sessionLayer'
+  | 'availability'
+  | 'externalAgents'
 > {
   readonly externalAgents?: Readonly<
     Record<string, ExternalAgent<RProcess | RSession | PlatformServices>>
   >;
   readonly tools?: readonly ITool<
+    Error,
+    PluginToolServices | RProcess | RSession
+  >[];
+  readonly externalTools?: readonly ITool<
     Error,
     PluginToolServices | RProcess | RSession
   >[];
@@ -180,9 +189,8 @@ export const definePlugin = <RProcess = never, RSession = never>(
   frozenLiterals(plugin) as unknown as Plugin;
 
 /** The plugin fact kinds a store reads, by `plugin/kind`: each kind's
- *  current version and schema, or `retired` for one its plugin retired
- *  (`Plugin.retiredFactKinds`). */
-export type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
+ *  current version and schema. */
+export type FactKinds = Readonly<Record<FactName, FactKind>>;
 
 /**
  * Throw unless every fact a call of `plugin`'s tool states is a row of one of

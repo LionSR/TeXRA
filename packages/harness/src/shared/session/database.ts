@@ -1,7 +1,6 @@
 /**
  * The root-scoped event store contract; SQLite and its lifetime belong to
- * the controller layer. Each storage error has one outcome (README
- * "Storage failures"):
+ * the controller layer. Each storage error has one outcome:
  * - `DatabaseOpenFailed`: the session does not open.
  * - `DatabaseReadFailed`: the call that read fails. A row this build cannot
  *   read is no failure: the reader skips it, and its run reads from the rest.
@@ -67,7 +66,7 @@ export const AggregateStateSchema = Schema.Struct({
   parentId: Schema.NullOr(RunIdSchema),
   startCommit: Schema.NullOr(PositiveIntSchema),
 });
-export type AggregateState = typeof AggregateStateSchema.Type;
+type AggregateState = typeof AggregateStateSchema.Type;
 
 /** A store failure's fields, and its text: a `SqlError`'s message and the
  *  SQLite error that says why (`database is locked`), its reason's cause,
@@ -77,7 +76,11 @@ const storeFailure = { path: Schema.String, cause: Schema.Defect() };
 /** The database could not be opened, or its schema could not be applied. */
 export class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()(
   'DatabaseOpenFailed',
-  storeFailure,
+  {
+    ...storeFailure,
+    /** Another process has the store open; nothing is wrong with it. */
+    held: Schema.optionalKey(Schema.Literal(true)),
+  },
 ) {
   override readonly message = toErrorMessage(this.cause);
 }
@@ -178,7 +181,7 @@ export interface CurrentValues {
  *  in memory), which it keeps: an open asking for the other is refused. */
 export class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()(
   'SessionOptionsConflict',
-  { storage: Schema.String, message: Schema.String },
+  { message: Schema.String },
 ) {}
 
 /** Why a session's root could not be opened: its database or its reads
@@ -374,7 +377,8 @@ export class Database extends Context.Service<
       through: CommitOrdinal,
       deleted: readonly RowOf<'run.removed'>[],
     ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
-    /** The starts, titles and status rows for this project's matching roots. */
+    /** The starts, titles, status rows and unread messages of this
+     *  project's matching roots. */
     readonly readProjectRuns: (
       query: Required<ProjectRunQuery>,
     ) => Read<readonly DisplayRow[]>;
@@ -429,6 +433,8 @@ export class Database extends Context.Service<
 export class GlobalDatabase extends Context.Service<
   GlobalDatabase,
   {
+    /** Set when this open moved a damaged store aside. */
+    readonly movedAside: SessionStoreMovedAside | null;
     /** The bounded CLI input rows, oldest first, and a new last one. */
     readonly inputHistory: {
       readonly read: Effect.Effect<

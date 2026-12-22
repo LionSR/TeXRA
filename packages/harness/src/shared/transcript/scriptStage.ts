@@ -34,7 +34,7 @@ import { requestsForRun } from '@shared/session/sessionViewUpdate';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-import { toolCallTexts } from '@shared/toolUse';
+import { asNonEmptyString, asStringArray } from '@shared/toolUse';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
 import { getBasename } from '@utils/core/pathBasics';
 import {
@@ -48,7 +48,7 @@ import type { ToolRow as AppliedToolRow, TranscriptRow } from './transcriptRow';
 
 /** A child call's plugin agent or program as the card shows it. */
 const nameOf = (input: Readonly<Record<string, unknown>>): string | undefined =>
-  stringOf(input.agentName ?? input.name);
+  asNonEmptyString(input.agentName ?? input.name);
 
 /** The calls that run a child, by the child they start: `subagent()` and
  *  `self()` (this agent again) an agent, `program()` a program. */
@@ -73,7 +73,7 @@ export type ScriptCallStatus =
   | 'queued'
   | 'running'
   | 'interrupted'
-  | 'finished'
+  | 'completed'
   | 'reused'
   | 'skipped'
   | 'cancelled'
@@ -168,17 +168,11 @@ function askingRequest(
 
 /** The model a call names, as its child's row will read once it starts. */
 const modelOf = (input: Record<string, unknown>): string | undefined => {
-  const model = stringOf(input.model);
+  const model = asNonEmptyString(input.model);
   return model === undefined ? undefined : modelSelectionLabel(model);
 };
-const stringOf = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.length > 0 ? value : undefined;
 const namesOf = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.flatMap((entry) =>
-        typeof entry === 'string' ? [getBasename(entry)] : [],
-      )
-    : [];
+  (asStringArray(value) ?? []).map(getBasename);
 
 // The call's own result decides it once it has one (`scriptCallOutcome`,
 // what its run's summary reads too). Before that, the transcript adds what
@@ -193,7 +187,7 @@ function statusOf(
 ): ScriptCallStatus {
   const outcome = scriptCallOutcome(row.log);
   if (outcome.status === 'completed')
-    return outcome.reusedFrom === undefined ? 'finished' : 'reused';
+    return outcome.reusedFrom === undefined ? 'completed' : 'reused';
   if (outcome.status !== 'unfinished') return outcome.status;
   if (row.model.status === 'interrupted') return 'interrupted';
   const started = !agent || child !== undefined;
@@ -214,12 +208,14 @@ function callView(
   // What the call took and cost, once it and its child have ended: the
   // child's own live view carries the running figures.
   const ended =
-    status !== 'running' && status !== 'queued' && child?.outcome != null
+    status !== 'running' &&
+    status !== 'queued' &&
+    child?.standing.kind === 'ended'
       ? child
       : undefined;
   const facts = [
     agent ? nameOf(input) : undefined,
-    agent ? (child?.modelLabel ?? modelOf(input)) : undefined,
+    agent ? (child ? child.modelLabel : modelOf(input)) : undefined,
     agent
       ? formatScriptCallFiles({
           input: namesOf(input.inputFiles),
@@ -233,9 +229,9 @@ function callView(
     ended !== undefined && ended.treeUsage.cost > 0
       ? formatCostUsd(ended.treeUsage.cost)
       : undefined,
-  ].filter(Predicate.isNotUndefined);
+  ].filter(Predicate.isNotNullish);
   const label = agent
-    ? (stringOf(input.label) ?? nameOf(input) ?? toolName)
+    ? (asNonEmptyString(input.label) ?? nameOf(input) ?? toolName)
     : [row.model.headerLabel, row.model.headerPreview]
         .filter((part) => part.length > 0)
         .join(' ');
@@ -243,13 +239,14 @@ function callView(
   if (request !== undefined)
     detail = { kind: 'request', payload: request.payload };
   else if (status === 'failed') {
-    const { errorText } = toolCallTexts(row.log);
-    if (errorText.length > 0) detail = { kind: 'error', text: errorText };
+    // A rejection with a note is the person's instruction, not an error.
+    const text = row.model.errorPreview ?? row.model.userInstruction;
+    if (text !== undefined) detail = { kind: 'error', text: text.full };
   } else if (status === 'not run') detail = { kind: 'notRun' };
   else if (status === 'interrupted') detail = { kind: 'interrupted' };
   const answer = childAnswer(row.log.result);
   const said =
-    agent && (status === 'finished' || status === 'reused')
+    agent && (status === 'completed' || status === 'reused')
       ? (answer ?? child?.latestLine)
       : child?.latestLine;
   const summary = said == null ? undefined : firstLine(said);

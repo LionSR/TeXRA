@@ -18,28 +18,23 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
     launch,
   }: LaunchRequest): Effect.fn.Return<AgentConfig, Rejected> {
     // A coding agent supplies its own prompt, tools and model access.
-    const agentModel = codingAgent(launch.agent)?.defaultModel;
-    if (launch.agent !== '' && agentModel === undefined)
+    const agent = codingAgent(launch.agent)?.launch(
+      launch.agentModels[launch.agent],
+    );
+    if (launch.agent !== '' && agent === undefined)
       return yield* new Rejected({
         reason: `No agent named "${launch.agent}" is installed.`,
       });
     // The form sends an empty model while nothing is selected; say so in
     // the form's words rather than as a schema issue.
-    if (agentModel === undefined && !launch.model)
+    if (agent === undefined && !launch.model)
       return yield* new Rejected({ reason: 'Choose a model first.' });
     return yield* decodeLaunchConfig({
-      ...(agentModel === undefined
-        ? (launch.chat ?? entryAgent())
-        : { label: launch.agent, system: '', tools: [] }),
-      model:
-        agentModel === undefined
-          ? launch.model
-          : (launch.agentModels[launch.agent] ?? agentModel),
+      ...(agent?.chat ?? launch.chat ?? entryAgent()),
+      model: agent?.model ?? launch.model,
       instruction: launch.instruction.trim(),
       ...(launch.skills.length > 0 && { skills: launch.skills }),
       workingDirectory: launch.workingDirectory.trim() || undefined,
-      // The form starts chats only; it shows its file lists only while open
-      // on a program's proposal, so a launch carries none of them.
       inputFiles: [],
       contextFiles: [],
       mediaFiles: [...launch.mediaFiles],
@@ -62,7 +57,7 @@ export function launchFormOf(
     // Only a run of TeXRA's own agent offers Run again….
     agent: '',
     instruction: config.instruction,
-    skills: [...(config.skills ?? [])],
+    skills: [...config.skills],
     workingDirectory: config.workingDirectory ?? '',
     mediaFiles: [...config.mediaFiles],
     chat: chatOf(config),

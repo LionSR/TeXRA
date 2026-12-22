@@ -2,8 +2,8 @@
 // that folder's `WorkspaceRoots`, plus the no-workspace session the window
 // shows before any folder is open. A folder's session is the background
 // service's while the app is its client; only the no-workspace session, and
-// every session when there is no service, is opened here. Opening a second folder no longer relaunches
-// the process; the window switches which project it shows.
+// every session when there is no service, is opened here. Opening a second folder
+// keeps the process; the window switches which project it shows.
 
 import { join } from 'node:path';
 import {
@@ -11,9 +11,11 @@ import {
   Effect,
   Exit,
   FileSystem,
+  PubSub,
   Result,
   Scope,
   Semaphore,
+  Stream,
   type Path,
 } from 'effect';
 
@@ -41,8 +43,9 @@ import {
   openProjectSession,
 } from '@texra/controllers/session/openProjectSession';
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
-import { COORDINATOR_NAME } from '../shared/desktopCommandSurface.js';
+import { BOT_NAME } from '../shared/desktopCommandSurface.js';
 import { openDesktopProjectRecords } from './desktopProjectRecords.js';
+import { createBotSlack } from './slack/profile.js';
 import { noticeIn } from './desktopDialogs.js';
 import type { ConfigStore } from '@texra-ai/worldline/node';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -53,7 +56,7 @@ interface DesktopProjectFacts {
    *  the project's name on every renderer message. */
   readonly key: string;
   /** What the rail, notifications, and the window title print for it,
-   *  derived from its storage and workspace roots as the window's snapshot
+   *  derived from its workspace root as the window's snapshot
    *  derives it. */
   readonly display: ProjectDisplay;
   /** Its roots; `roots.workspace` is the canonical folder path, undefined
@@ -62,6 +65,20 @@ interface DesktopProjectFacts {
   /** Release the session from its owner; finishes once its entry has unwound. */
   dispose(): Effect.Effect<void>;
 }
+
+/** Both inbox delivery and opening Bot need the saved run listing
+ * before they can select the conversation to continue. */
+export const openBotProject = Effect.fn('desktop.openBotProject')(function* (
+  projects: DesktopProjectRegistry,
+) {
+  const project = yield* projects.open(projects.botRoot);
+  yield* project.session.view.changes.pipe(
+    Stream.filter((view) => !!view.historyId),
+    Stream.runHead,
+    Effect.timeout('15 seconds'),
+  );
+  return project;
+});
 
 /** An open project: its session opened here, or the service's, which
  *  this process holds no store, run or claim of. */
@@ -109,7 +126,8 @@ interface ProjectObserver {
 
 export interface DesktopProjectRegistry {
   /** The dedicated working folder for tasks started without choosing a project. */
-  readonly coordinatorRoot: string;
+  readonly botRoot: string;
+  readonly slack: ReturnType<typeof createBotSlack>;
   /**
    * Open a folder as a project, remember it for the next launch, or return
    * the one already open. Its stores read through the process runtime's
@@ -129,9 +147,16 @@ export interface DesktopProjectRegistry {
   readonly fallback: DesktopProject;
   /** Follow each open and close in order, for the caller's scope. */
   observe(observer: ProjectObserver): Effect.Effect<void, never, Scope.Scope>;
+  /** Bind the fallback, then each open project, in the order a new observer
+   *  is handed them; a reloaded document is handed the same. The caller
+   *  holds {@link withSelection}. */
+  replay<R>(
+    bind: (project: DesktopProject) => Effect.Effect<void, never, R>,
+  ): Effect.Effect<void, never, R>;
   /** A document reload replaces every binding at a fixed selection. */
   readonly withSelection: Semaphore.Semaphore['withPermit'];
-  /** Make an open project the one the window shows, and remember it as such. */
+  /** Make an open project the one the window shows, and remember it as such;
+   *  the one shown already is left as it is. */
   activate(root: string | undefined): Effect.Effect<void, Error>;
   /**
    * Close an open project: forget it for the next launch (it joins the
@@ -219,23 +244,16 @@ export const openDesktopProjectRegistry = Effect.fn(
   // A project's warnings outlive its open and end with the process.
   const notice = noticeIn(options.processScope);
   const warn = (message: string) => notice('warning', message);
-  const coordinatorRoot = canonicalizeWorkspaceRoot(
-    join(options.dataRoot, 'Personal'),
-  );
+  const botRoot = canonicalizeWorkspaceRoot(join(options.dataRoot, 'Personal'));
   /** One session over `roots`, released by closing `scope`. */
   const openProject = (roots: WorkspaceRoots, scope: Scope.Closeable) =>
-    openProjectSession(roots, service, warn).pipe(
+    openProjectSession(roots, service).pipe(
       Effect.map((opened): DesktopProject => ({
         key: roots.storage,
         display:
-          roots.workspace === coordinatorRoot
-            ? {
-                key: roots.storage,
-                name: COORDINATOR_NAME,
-                root: coordinatorRoot,
-                coordinator: true,
-              }
-            : projectDisplayOf(roots.storage, roots.workspace),
+          roots.workspace === botRoot
+            ? { name: BOT_NAME, root: botRoot, bot: true }
+            : projectDisplayOf(roots.workspace),
         roots,
         dispose: () => Scope.close(scope, Exit.void),
         ...opened,
@@ -328,24 +346,31 @@ export const openDesktopProjectRegistry = Effect.fn(
   }, Effect.uninterruptible);
   const activate = Effect.fn('activate')(function* (root: string | undefined) {
     const active = (root === undefined ? undefined : byRoot(root)) ?? fallback;
+    if (active === state.active) return;
     if (active.roots.workspace !== undefined)
       yield* records.activate(active.roots.workspace);
-    if (active !== state.active) yield* publish({ ...state, active });
+    yield* publish({ ...state, active });
   }, selectionLane.withPermit);
+  const replay: DesktopProjectRegistry['replay'] = (bind) =>
+    Effect.gen(function* () {
+      yield* bind(fallback);
+      for (const project of state.open) yield* bind(project);
+    });
   const registry: DesktopProjectRegistry = {
     get state() {
       return state;
     },
     fallback,
-    coordinatorRoot,
+    botRoot,
+    slack: createBotSlack(yield* PubSub.sliding<void>(1)),
     remembered: Effect.map(records.read, ({ remembered }) => remembered),
     withSelection: selectionLane.withPermit,
+    replay,
     observe: (observer) =>
       Effect.acquireRelease(
         selectionLane.withPermit(
           Effect.gen(function* () {
-            yield* observer.bind(fallback);
-            for (const project of state.open) yield* observer.bind(project);
+            yield* replay(observer.bind);
             yield* observer.show(state);
             observers.add(observer);
           }),
@@ -362,6 +387,10 @@ export const openDesktopProjectRegistry = Effect.fn(
         Effect.gen(function* () {
           const existing = byRoot(root);
           if (existing) return existing;
+          if (root === botRoot) {
+            const fs = yield* FileSystem.FileSystem;
+            yield* fs.makeDirectory(root, { recursive: true, mode: 0o700 });
+          }
           const project = yield* restore(openFolder(root));
           yield* records.remember(root).pipe(
             Effect.onError(() => project.dispose()),

@@ -16,15 +16,15 @@ export const TICK = '✓';
 /** Generated-token marker, prefixed to a compact token count (`↓1.2k`). */
 export const TOKENS_GENERATED = '↓';
 
-/** Status dot for tool rows and subagent rows; the on-beat of the approval pulse. */
+/** Status dot for tool rows and subagent rows. */
 export const STATUS_DOT = '●';
 
 /** The TeXRA mark (a T between braces) and name, as the session header
  *  prints them; the web views draw the mark as `TEXRA_MARK_SVG`. */
 export const TEXRA_WORDMARK = '{ T } TeXRA';
 
-/** Decorative brand marker at the head of the status bar (aria-hidden). */
-export const STATUS_DIAMOND = '◆';
+/** Heads a script's section, in the call list and the headless output. */
+export const SECTION_MARK = '◆';
 
 /** The warning tone's marker (`TONE_PAINT`). */
 export const WARNING = '⚠';
@@ -35,7 +35,7 @@ export const CROSS = '✗';
 /** Work deliberately not done: a user skip or a task the run never reached. */
 export const SKIP_CIRCLE = '⊘';
 
-/** Hollow dot: the off beat of a pulse, and a step queued but not started. */
+/** Hollow dot: a step queued but not started. */
 export const HOLLOW_DOT = '○';
 
 /** A script call whose result was reused from an earlier run. */

@@ -41,17 +41,15 @@ export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({
     kind: 'scalar',
     key: 'latex-workshop.latex.outDir',
     value: '%DIR%/build/',
-    name: 'LaTeX Output Directory',
-    description:
-      'Redirect compilation artifacts to a build/ subfolder, keeping your project root clean.',
+    name: 'LaTeX output directory',
+    description: 'Keeps compiled files out of the project root.',
   } as const),
   autoRevealExclude: Object.freeze({
     kind: 'object',
     key: 'explorer.autoRevealExclude',
     value: Object.freeze({ '**/build/': true } as const),
-    name: 'Explorer Auto-Reveal Exclude',
-    description:
-      'Prevent the build/ folder from being auto-revealed in the Explorer sidebar.',
+    name: 'Explorer auto-reveal exclude',
+    description: 'Keeps the Explorer from opening build/.',
   } as const),
 } as const satisfies Readonly<Record<string, LatexRecommendedSetting>>);
 
@@ -78,8 +76,6 @@ interface InstallRecord {
   readonly scoop?: string;
   /** The TeX package on Windows, through MiKTeX Console or `tlmgr`. */
   readonly tex?: string;
-  /** A Cargo crate, on every platform. */
-  readonly cargo?: string;
   /** A download page, per platform. */
   readonly url?: Partial<Record<OsPlatform, string>>;
   readonly notes?: Partial<Record<OsPlatform, string>>;
@@ -105,7 +101,6 @@ const TEX_DISTRIBUTION_INSTALL: InstallRecord = {
 };
 
 const TEX_EXTRA = 'Part of most TeX Live distributions (texlive-extra-utils).';
-const TEX_DIST = 'Part of most TeX Live distributions.';
 
 const LATEXDIFF_INSTALL: InstallRecord = {
   brew: 'latexdiff',
@@ -131,7 +126,7 @@ const LATEXDIFF_INSTALL: InstallRecord = {
  *
  * Known residual, stated rather than hidden: `latexmk` is `required` even
  * though a pdflatex-only machine counts as having a compiler (the settings
- * view's TeX Distribution row says the same) and `compileLatex2Pdf` falls
+ * view's TeX distribution row says the same) and `compileLatex2Pdf` falls
  * back to a single pdflatex pass on it (degraded: bibliography,
  * cross-references, and index may be incomplete). So such a machine passes
  * the compiler check and still fails on the latexmk row. Demoting latexmk to
@@ -168,8 +163,8 @@ interface LatexToolEntry {
   readonly label?: string;
   /**
    * A TeX Live Perl script, installed under `texmf-dist/scripts/<name>`: the
-   * TeX database locates it, its scripts directory joins the command PATH,
-   * and a copy without an extension on Windows runs through `perl`.
+   * TeX database locates it (`kpsewhich`), and a copy without an extension
+   * on Windows runs through `perl`.
    */
   readonly texLiveScript?: true;
   readonly health: HealthRole;
@@ -253,53 +248,6 @@ const LATEX_TOOLS = [
     texLiveScript: true,
   },
   {
-    name: 'latexdiff-vc',
-    install: LATEXDIFF_INSTALL,
-    health: { row: 'none' },
-    probe: 'none',
-    texLiveScript: true,
-  },
-  {
-    name: 'latexindent',
-    install: {
-      brew: 'latexindent',
-      apt: 'texlive-extra-utils',
-      tex: 'latexindent',
-      notes: {
-        darwin:
-          'Also included with MacTeX. Requires Perl (pre-installed on macOS).',
-        linux: 'Requires Perl.',
-        win32: 'Also requires Perl (Strawberry Perl recommended).',
-      },
-    },
-    health: { row: 'optional', purpose: 'LaTeX formatting' },
-    probe: 'required',
-    core: true,
-    texLiveScript: true,
-  },
-  {
-    name: 'tex-fmt',
-    install: { brew: 'tex-fmt', apt: 'tex-fmt', cargo: 'tex-fmt' },
-    health: { row: 'none' },
-    probe: 'none',
-  },
-  {
-    name: 'texcount',
-    install: {
-      brew: 'texcount',
-      apt: 'texlive-extra-utils',
-      tex: 'texcount',
-      notes: {
-        darwin: 'Also included with MacTeX and most TeX Live distributions.',
-        linux: TEX_DIST,
-        win32: TEX_DIST,
-      },
-    },
-    health: { row: 'none' },
-    probe: 'required',
-    texLiveScript: true,
-  },
-  {
     name: 'perl',
     install: {
       apt: 'perl',
@@ -311,7 +259,6 @@ const LATEX_TOOLS = [
     },
     health: { row: 'none' },
     probe: 'required',
-    core: true,
   },
   {
     name: 'gs',
@@ -330,8 +277,8 @@ const LATEX_TOOLS = [
     core: true,
   },
   {
-    // `latexdiff-vc` and the Overleaf clone run it; a missing git is
-    // reported where they run it, not probed.
+    // The Overleaf clone runs it; a missing git is reported there, not
+    // probed.
     name: 'git',
     label: 'Git',
     install: {
@@ -439,7 +386,7 @@ type HealthEntry = Extract<
 >;
 
 /** A dependency the setup assistant and the settings view both probe. */
-export type ProbedLatexTool = EntryWith<'required' | 'image'>['name'];
+type ProbedLatexTool = EntryWith<'required' | 'image'>['name'];
 
 /** One of the interchangeable image tools. */
 type ImageLatexTool = EntryWith<'image'>['name'];
@@ -461,7 +408,7 @@ export const PROBED_LATEX_TOOLS: readonly ProbedLatexTool[] = Object.freeze(
 
 /**
  * The named tools the dependency banner probes, with the image tools: the
- * ones TeXRA's own features (formatting, figure conversion) run, whatever
+ * ones TeXRA's own features (figure conversion) run, whatever
  * toolchain compiles the document. Derived, not restated.
  */
 export const CORE_DEPENDENCY_TOOLS: readonly CoreEntry['name'][] =
@@ -484,8 +431,6 @@ export const IMAGE_LATEX_TOOLS: readonly ImageLatexTool[] = Object.freeze(
 export const DEPENDENCY_USE: Readonly<
   Record<CoreEntry['name'] | ImageLatexTool, string>
 > = Object.freeze({
-  latexindent: 'format .tex files',
-  perl: 'run latexindent',
   gs: 'turn PDF figures into images',
   gm: 'turn PDF figures into images',
   magick: 'turn PDF figures into images',
@@ -569,13 +514,13 @@ export const SCOOP_INSTALL_COMMAND =
 
 /**
  * The dependencies the settings view's LaTeX tab reports, each one a field
- * of `LatexSettingsStatus.installed`. `needs` is what makes it installed:
+ * of `LatexSettingsStatus.dependencies`. `needs` is what makes it installed:
  * every group, by any one tool of the group. `installs` is what its install
  * advice installs.
  */
 export const LATEX_DEPENDENCIES = Object.freeze({
   compiler: Object.freeze({
-    label: 'TeX Distribution',
+    label: 'TeX distribution',
     needs: Object.freeze([SUPPORTED_LATEX_COMPILERS] as const),
     installs: Object.freeze(['pdflatex'] as const),
   } as const),
@@ -584,21 +529,8 @@ export const LATEX_DEPENDENCIES = Object.freeze({
     needs: Object.freeze([Object.freeze(['latexdiff'] as const)] as const),
     installs: Object.freeze(['latexdiff'] as const),
   } as const),
-  latexindent: Object.freeze({
-    label: 'latexindent',
-    needs: Object.freeze([
-      Object.freeze(['latexindent'] as const),
-      Object.freeze(['perl'] as const),
-    ] as const),
-    installs: Object.freeze(['latexindent', 'perl'] as const),
-  } as const),
-  texcount: Object.freeze({
-    label: 'TeXcount',
-    needs: Object.freeze([Object.freeze(['texcount'] as const)] as const),
-    installs: Object.freeze(['texcount'] as const),
-  } as const),
   image: Object.freeze({
-    label: 'Image Processing',
+    label: 'Image processing',
     needs: Object.freeze([
       Object.freeze(['gs'] as const),
       IMAGE_LATEX_TOOLS,
@@ -692,9 +624,6 @@ export function installAdvice(
         `${name} with MiKTeX: open MiKTeX Console → Packages → search "${record.tex}" → Install\n` +
           `With TeX Live: tlmgr install ${record.tex}`,
       );
-    }
-    if (record.cargo) {
-      sections.push(`Or ${name} via Cargo:\n  cargo install ${record.cargo}`);
     }
     const url = record.url?.[platform];
     if (url) sections.push(`Or download ${name}:\n  ${url}`);

@@ -7,16 +7,16 @@ export const lineChangeStatsStyles = css`
     gap: var(--wa-space-2xs);
     flex-shrink: 0;
     white-space: nowrap;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-variant-numeric: tabular-nums;
   }
 
   .file-stats > .added {
-    color: var(--color-added);
+    color: var(--color-diff-added);
   }
 
   .file-stats > .removed {
-    color: var(--color-removed);
+    color: var(--color-diff-removed);
   }
 `;
 
@@ -24,15 +24,15 @@ export const lineChangeStatsStyles = css`
 export const panelFrameStyles = css`
   box-sizing: border-box;
   min-width: 0;
-  border: var(--border-thin) solid var(--wa-color-surface-border);
+  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--panel-radius);
-  background: var(--panel-background);
+  background: var(--wa-color-surface-lowered);
   color: var(--wa-color-text-normal);
 `;
 
 export const panelHeaderStyles = css`
   box-sizing: border-box;
-  min-height: var(--row-height);
+  min-height: var(--height-control);
   padding: var(--panel-padding-block) var(--panel-padding-inline);
 `;
 
@@ -43,18 +43,15 @@ export const panelContentStyles = css`
 /** One reading measure for transcript-adjacent panels and notices. */
 export const readingColumnStyles = css`
   width: min(
-    var(--conversation-width, 760px),
-    calc(100% - 2 * var(--conversation-gutter, var(--wa-space-m)))
+    var(--conversation-width),
+    calc(100% - 2 * var(--conversation-gutter))
   );
   min-width: 0;
   margin-inline: auto;
   box-sizing: border-box;
 
   @container (max-width: 520px) {
-    width: min(
-      var(--conversation-width, 760px),
-      calc(100% - 2 * var(--wa-space-s))
-    );
+    width: min(var(--conversation-width), calc(100% - 2 * var(--wa-space-s)));
   }
 `;
 
@@ -63,7 +60,7 @@ export const noticeStyles = css`
   wa-callout {
     ${panelFrameStyles}
     padding: var(--panel-padding-block) var(--panel-padding-inline);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }
 
@@ -77,14 +74,10 @@ export const noticeStyles = css`
     align-self: start;
     display: grid;
     place-items: center;
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
     padding: 0;
     margin-block-start: calc(
-      (
-          var(--font-size-sm) * var(--line-height-normal) -
-            var(--font-size-icon-sm)
-        ) /
-        2
+      (var(--font-size) * var(--line-height-normal) - var(--font-size-icon)) / 2
     );
     margin-inline-end: var(--wa-space-xs);
   }

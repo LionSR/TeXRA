@@ -2,7 +2,7 @@
  * The harness's built-in plugins for `@texra-ai/worldline`: what a process
  * lists in `Sessions.layer({ platform, plugins, client })` beside its own.
  *
- * > **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
+ * > **Guide:** Read [Tools, plugins and scripts](/api/plugins-and-codemode) for
  * > what each built-in registers and how the `script` (Codemode) sandbox
  * > runs.
  *
@@ -10,7 +10,7 @@
  *
  * - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
  *   app options.
- * - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
+ * - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`memoryWorkflow`](#memoryworkflow),
  *   [`multiAgent`](#multiagent) (the `subagent`, `program` and `task` tools), and
  *   [`web`](#web).
  *
@@ -20,9 +20,10 @@
 export {
   codemode,
   fileOps,
-  goal,
   harnessBuiltins,
   memoryWorkflow,
   multiAgent,
   web,
 } from '@tools/builtinPlugins';
+// The read-only resource query can also serve a plugin's external tools.
+export { ResourcesTool } from '@tools/ResourcesTool';

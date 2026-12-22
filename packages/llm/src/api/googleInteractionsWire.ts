@@ -96,10 +96,12 @@ export const IN_FLIGHT_STATUSES: readonly string[] = Object.freeze([
   'queued',
   'in_progress',
 ] satisfies InteractionStatus[]);
-/** The statuses of an interaction that produced its output. */
+/** The statuses of an interaction that produced its output: `incomplete`
+ *  is one that stopped short (its `max_output_tokens`), a `length` finish. */
 export const COMPLETED_STATUSES: readonly string[] = Object.freeze([
   'completed',
   'requires_action',
+  'incomplete',
 ] satisfies InteractionStatus[]);
 /** The status of an interaction stopped at its per-request decode limit. */
 export const CONTINUATION_STATUS: string =

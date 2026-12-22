@@ -2,33 +2,31 @@
  * Shared OAuth2 form-encoded token operations (authorization_code + refresh).
  *
  * Declarative: providers declare an {@link OAuthFormEndpoint} and call the
- * two programs. No factory-built client objects. Device flows stay provider-
- * specific (OpenAI custom JSON vs RFC 8628) and run their own programs over
+ * two programs. A device flow is its provider's own program over
  * `oauthRequest.ts`.
  */
 // Third-party imports
-import { Effect, type Schema } from 'effect';
+import { Effect, Schedule } from 'effect';
 
 // Local imports
 import {
+  isTransientOAuthError,
   oauthHttpError,
   parseOAuthJson,
   postOAuthForm,
 } from './oauthRequest.js';
-import type { SubscriptionTokenResponse } from './subscriptionCoordinator.js';
+import { SubscriptionTokenResponseSchema } from './subscriptionSessionSchema.js';
 
 /**
  * Provider-declared form OAuth endpoint. Data only — no methods.
- * Used for token grants (code exchange + refresh).
+ * Used for token grants (code exchange + refresh) and revocation.
  */
 export interface OAuthFormEndpoint {
   readonly tokenUrl: string;
+  /** RFC 7009 revocation endpoint. */
+  readonly revokeUrl: string;
   /** The client a grant names when the session carries none of its own. */
   readonly clientId: string;
-  readonly tokenResponseSchema: Schema.Codec<
-    SubscriptionTokenResponse,
-    unknown
-  >;
   /** Form fields every grant sends, such as an RFC 8707 `resource`. */
   readonly params?: Readonly<Record<string, string>>;
 }
@@ -43,7 +41,7 @@ const tokenGrant = Effect.fn('formTokenClient.tokenGrant')(function* (
   if (!response.ok) return yield* oauthHttpError(response, label);
   return yield* parseOAuthJson(
     response,
-    endpoint.tokenResponseSchema,
+    SubscriptionTokenResponseSchema,
     `${label} returned an unexpected token response`,
   );
 });
@@ -91,5 +89,34 @@ export const refreshOAuthTokens = Effect.fn(
       refresh_token: refreshToken,
     }),
     'Token refresh',
+  );
+});
+
+/** Revoke a refresh token (RFC 7009), repeating a transient failure within
+ *  one deadline, which a sign-out waits for. */
+export const revokeRefreshToken = Effect.fn(
+  'formTokenClient.revokeRefreshToken',
+)(function* (
+  endpoint: OAuthFormEndpoint,
+  refreshToken: string,
+  clientId: string,
+) {
+  yield* postOAuthForm(
+    endpoint.revokeUrl,
+    new URLSearchParams({
+      token: refreshToken,
+      token_type_hint: 'refresh_token',
+      client_id: clientId,
+    }),
+  ).pipe(
+    Effect.flatMap((response) =>
+      response.ok ? Effect.void : oauthHttpError(response, 'Token revocation'),
+    ),
+    Effect.retry({
+      times: 2,
+      schedule: Schedule.exponential('1 second'),
+      while: isTransientOAuthError,
+    }),
+    Effect.timeout('30 seconds'),
   );
 });

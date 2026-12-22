@@ -63,7 +63,7 @@ async function parkRunWaiting(
   );
   await vi.waitFor(() => {
     assert.equal(
-      Context.get(session, SessionViewAccess).run(runId)?.position,
+      Context.get(session, SessionViewAccess).run(runId)?.standing.kind,
       'waiting',
     );
   });
@@ -104,7 +104,6 @@ function launchBackgroundBash(
   );
 }
 
-/** The test's session over the host's roots, as the harness holds it. */
 // Live clock: the background runs settle on real turns.
 layer(
   SessionGraph.with({

@@ -73,7 +73,9 @@ export function modelAccessContribution(): {
         busyTitle: (value) => {
           switch (value.kind) {
             case 'access':
-              return 'Updating model access';
+              return modelConnectionNeeded.get()
+                ? 'Connecting your subscription'
+                : 'Updating model access';
             case 'login':
               return loginStartMessage(value.target, value.transport);
             case 'logout':
@@ -120,16 +122,10 @@ export function modelAccessContribution(): {
         // The shared key action posts the "key has been set" notice and a
         // coding plan's tip on every host.
         onSave={(provider, apiKey) =>
-          commitProviderKey(
-            tuiUi,
-            context.stores,
-            provider,
-            apiKey,
-            CLI_PLAN_SWITCH_PLACE,
-          )
+          commitProviderKey(tuiUi, provider, apiKey, CLI_PLAN_SWITCH_PLACE)
         }
-        onDone={() => props.onDone()}
-        onCancel={() => props.onDone()}
+        onDone={props.onDone}
+        onCancel={props.onDone}
       />
     );
   }

@@ -8,7 +8,7 @@ import {
   TurnProtocolSchema,
   TurnUsageSchema,
 } from './protocol.js';
-import type { ModelOrigin } from './protocol.js';
+import type { TurnUsage } from './protocol.js';
 import type { ApiKeyProviderId } from './providers/providerPlugins.js';
 
 // Local imports - canonical messages
@@ -29,21 +29,6 @@ export const RemoteOperationSchema = Schema.Struct({
 export type RemoteOperation = typeof RemoteOperationSchema.Type;
 
 /**
- * An accepted remote operation from a submit site: the origin narrowed to the
- * two background-capable protocols with the id the provider gave. The decode
- * throws when the origin is not background-capable, which is a programming
- * error at the submit site, not a provider reply to classify.
- */
-export const remoteOperation = (
-  origin: ModelOrigin,
-  providerResponseId: string,
-): RemoteOperation =>
-  Schema.decodeUnknownSync(RemoteOperationSchema)({
-    origin,
-    providerResponseId,
-  });
-
-/**
  * The subscription plans a model can bill through instead of the caller's
  * API credit, keyed by the route that bills through each. `provider` is the
  * account the plan bills; a route names its plan as `plan`, so it bills
@@ -51,7 +36,7 @@ export const remoteOperation = (
  * it signs in with an OAuth session and renews its token once on a 401, and
  * a resumed run keeps it only on the backend it ran on. A `key` plan is the
  * `plan` of an `api-key` route on a provider console key (`null` for a key
- * paid per token). For either kind a used-up quota never moves the run to
+ * paid per token). For either kind a used-up quota never switches the run to
  * the model's own key, because that starts spending API credit: the turn
  * ends, and the person turns the plan off to use the key.
  * Hosts store these spellings, so a key is never renamed.
@@ -112,8 +97,8 @@ export const ModelErrorFieldsSchema = Schema.Struct({
     'provider-rejection',
   ]),
   message: Schema.String,
-  /** What the provider billed for a response it refused to finish, when it
-   *  reported it (Anthropic's overflowed turn). */
+  /** What the provider billed for a response that ended in this failure,
+   *  when it reported it. */
   usage: Schema.optional(TurnUsageSchema),
   requestId: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Int),
@@ -193,6 +178,16 @@ export class ModelError extends Schema.TaggedError<ModelError>()('ModelError', {
  *  settings or its credential cannot make a turn on the bound route. */
 export const invalidRequest = (message: string, cause?: unknown): ModelError =>
   new ModelError({ kind: 'invalid-request', message, cause });
+
+/** A persistent turn past its 24-hour deadline, whoever keeps it (the
+ *  provider, which bills what it `usage` ran, or the agent): the turn
+ *  cannot be sent again. */
+export const persistentDeadlineExpired = (usage?: TurnUsage): ModelError =>
+  new ModelError({
+    kind: 'invalid-request',
+    message: 'The 24-hour persistent reasoning deadline expired.',
+    usage,
+  });
 
 /**
  * A `ModelError` completed with what an outer scope knows. A field the error

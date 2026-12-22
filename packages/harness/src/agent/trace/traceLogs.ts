@@ -11,11 +11,11 @@
  * an error row.
  */
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, Struct } from 'effect';
 
 // Local imports
 import {
-  failureIn,
+  classifyAgentError,
   normalizeProviderError,
 } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure } from '@logger/effectLog';
@@ -31,6 +31,8 @@ import {
   type StoredMedia,
 } from '@shared/schemas';
 
+import type { QueuedFollowUp } from '@shared/session/runRows';
+import { followUpDisplay } from '@shared/subagentFollowup';
 import type { AgentTrace } from './AgentTrace';
 
 // ─── Error / progress / internal ────────────────────────────────────────
@@ -160,7 +162,16 @@ export function logUserMessage(
   } = {},
 ): void {
   const data = {
-    ...(from !== undefined && from.kind !== 'user' ? { from } : {}),
+    ...(from?.kind === 'user' && from.source
+      ? {
+          from: {
+            kind: from.kind,
+            source: Struct.omit(from.source, ['context']),
+          },
+        }
+      : from
+        ? { from }
+        : {}),
     ...(attachments?.length ? { attachments } : {}),
     ...(media?.length ? { media } : {}),
     ...(scriptDelivery === true ? { scriptDelivery } : {}),
@@ -170,6 +181,24 @@ export function logUserMessage(
     ...(Object.keys(data).length > 0 ? { data } : {}),
   });
 }
+
+/** Trace a batch with its actual senders and display text. A task's
+ * XML delivery is for the model only. */
+export const logFollowUps = (
+  logger: AgentTrace,
+  followUps: readonly QueuedFollowUp[],
+  kinds: readonly (readonly MediaAttachmentKind[])[] = [],
+): void => {
+  for (const [i, { content }] of followUps.entries()) {
+    logUserMessage(logger, followUpDisplay(content), {
+      from: content.from,
+      attachments: kinds[i],
+      ...('delivery' in content
+        ? { scriptDelivery: content.delivery.summary !== undefined }
+        : { media: content.media }),
+    });
+  }
+};
 
 // ─── Category rows ──────────────────────────────────────────────────────
 
@@ -189,7 +218,7 @@ export function logContextManagementEvent(
 /** What an error row carries: a model failure's verdict, else the error's
  *  message, with where it happened. */
 function buildErrorLogData(err: unknown, operation: string): ErrorLogData {
-  const found = failureIn(err);
+  const found = classifyAgentError(err);
   if (found.kind === 'model') return { failure: found.failure, operation };
   return { message: found.message, operation };
 }

@@ -21,7 +21,6 @@ import {
 } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
-import { previewLabel } from '@utils/text/stringUtils';
 
 /**
  * Send `message` from the calling run to `recipient`, a run of `view`. Any
@@ -50,7 +49,9 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     target,
     {
       text,
-      displayText: `Message from ${sender}: ${previewLabel(message)}`,
+      // The transcript links the sender by identity and truncates its own
+      // preview. Preserve the whole message when the reader expands it.
+      displayText: message,
       from: { kind: 'run', runId: caller },
     },
     { target: { historyId, createdAt: recipient.createdAt } },

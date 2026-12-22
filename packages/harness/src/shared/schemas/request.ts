@@ -12,11 +12,11 @@
  * opened it, and one decision answers it and lets that one waiting call go
  * on.
  *
- * The three declining cases are the three provenances a declined request can
+ * The two declining cases are the two provenances a declined request can
  * have, each carrying the fact that names it: `reject` is a person declining
- * (with optional feedback for the agent), `deny` is a policy or a headless
- * host with no person to ask (`reason`), and `cancel` is an automatic close
- * (the run ended, the session was disposed) with its `cause`.
+ * (with optional feedback for the agent), and `deny` is a policy or a
+ * headless host with no person to ask (`reason`). A request whose run stops
+ * or whose process exits is not declined: it goes with the call that asked.
  */
 import { Schema } from 'effect';
 
@@ -27,7 +27,6 @@ import {
 import {
   AgentProposalRequestSchema,
   BashRequestSchema,
-  PlanApprovalRequestSchema,
   PluginTrustRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
@@ -65,10 +64,6 @@ export const RequestDecisionSchema = Schema.Union([
     action: Schema.Literal('approve'),
     edit: Schema.optional(ApprovalEditSchema),
   }),
-  Schema.Struct({
-    action: Schema.Literal('approve_and_goal'),
-    autoApproveAll: Schema.optional(Schema.Literal(true)),
-  }),
   /** A user question's answers, keyed by question text. */
   Schema.Struct({
     action: Schema.Literal('submit'),
@@ -83,18 +78,14 @@ export const RequestDecisionSchema = Schema.Union([
     feedback: Schema.optional(Schema.String),
   }),
   Schema.Struct({ action: Schema.Literal('deny'), reason: Schema.String }),
-  Schema.Struct({
-    action: Schema.Literal('cancel'),
-    cause: Schema.optional(Schema.String),
-  }),
 ]);
 /** A person's or a host's answer to a request a run waits on. */
 export type RequestDecision = typeof RequestDecisionSchema.Type;
 
 /** The cases that decline a request, whatever the provenance. */
-export type RefusalDecision = Extract<
+export type DeclineDecision = Extract<
   RequestDecision,
-  { action: 'reject' | 'deny' | 'cancel' }
+  { action: 'reject' | 'deny' }
 >;
 
 /** What a pending request shows (diff, command, question), never host
@@ -114,10 +105,6 @@ const RequestPayloadSchema = Schema.Union([
     data: AgentProposalRequestSchema,
   }),
   Schema.Struct({
-    kind: Schema.Literal('planApproval'),
-    data: PlanApprovalRequestSchema,
-  }),
-  Schema.Struct({
     kind: Schema.Literal('userQuestion'),
     data: UserQuestionRequestSchema,
   }),
@@ -130,24 +117,23 @@ export type RequestPayload = typeof RequestPayloadSchema.Type;
  * drifts fails to compile.
  */
 export type RequestKind = RequestPayload['kind'];
-/** The actions that answer a request, as against the three declines any
+/** The actions that answer a request, as against the two declines any
  *  request takes. */
 type AnswerAction = Exclude<
   RequestDecision['action'],
-  RefusalDecision['action']
+  DeclineDecision['action']
 >;
 
-/** The actions each kind takes besides the three declines. */
+/** The actions each kind takes besides the two declines. */
 const REQUEST_ANSWERS = {
   toolEdit: ['approve'],
   bash: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
-  planApproval: ['approve', 'approve_and_goal'],
   userQuestion: ['submit', 'skip'],
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 
-/** The decisions a request of kind `K` takes: its own actions and the three
+/** The decisions a request of kind `K` takes: its own actions and the two
  *  declines, an approval carrying only its own kind's edit. */
 export type DecisionOf<K extends RequestKind> =
   | Exclude<
@@ -165,7 +151,7 @@ export type DecisionOf<K extends RequestKind> =
           >;
         }
       : never)
-  | RefusalDecision;
+  | DeclineDecision;
 
 /**
  * Who answers a request: a person, or the run grant that answers it
@@ -232,7 +218,6 @@ export function decisionFits<P extends { readonly kind: RequestKind }>(
   return (
     decision.action === 'reject' ||
     decision.action === 'deny' ||
-    decision.action === 'cancel' ||
     answers.includes(decision.action)
   );
 }

@@ -16,7 +16,7 @@ export const proposalRequestPanelStyles: CSSResult = css`
     align-items: baseline;
     gap: var(--wa-space-2xs);
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .workflow-proposal__workflow-details {
@@ -29,7 +29,7 @@ export const proposalRequestPanelStyles: CSSResult = css`
   }
 
   .workflow-proposal__instruction {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     overflow-wrap: anywhere;
     max-height: 12em;
@@ -47,14 +47,14 @@ export const proposalRequestPanelStyles: CSSResult = css`
   .script-proposal__source {
     max-height: 10em;
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .script-proposal__calls {
     margin: 0;
     padding-inline-start: 1.5em;
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     overflow-wrap: anywhere;
   }
 
@@ -73,7 +73,7 @@ export const proposalRequestPanelStyles: CSSResult = css`
   }
 
   .workflow-proposal__files > div {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     line-height: var(--line-height-normal);
   }

@@ -27,7 +27,7 @@ import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
 /** The model switched to while nobody runs the run, then while it waits. */
 const QUEUED = 'anthropic/claude-haiku-5-5';
-const SWITCHED = 'anthropic/claude-opus-5-5';
+const SWITCHED = 'anthropic/claude-opus-5-6';
 const SUMMARY = 'So far: a three-step outline of the proof.';
 
 const { platform, requests, route } = await makeExampleWorkspace([
@@ -65,7 +65,7 @@ const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
   Stream.runHead(
     Stream.filter(session.view.listingsFor([runId]), (view) => {
       const run = runViewOf(view, runId);
-      return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
+      return run?.standing.kind === 'waiting' && (run.turn ?? 0) >= turn;
     }),
   ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
 
@@ -110,9 +110,9 @@ await inSession((session) =>
       .request({ kind: 'run.compact', runId })
       .pipe(Effect.result, Effect.timeout('5 seconds'));
     const live = runViewOf(session.view.current().listing, runId);
-    if (session.held(runId) === undefined || live?.outcome != null)
+    if (session.held(runId) === undefined || live?.standing.kind === 'ended')
       throw new Error(
-        `the controls were answered by the run's end: ${JSON.stringify(live?.outcome)}`,
+        `the controls were answered by the run's end: ${JSON.stringify(live?.standing)}`,
       );
     console.log(
       `[12] after it: run.model answered ${switched.kind}, run.compact ${compacted._tag === 'Success' ? `answered ${compacted.success.kind}` : `refused (${compacted.failure._tag}: ${'reason' in compacted.failure ? compacted.failure.reason : ''})`}; the run is live`,
@@ -132,7 +132,7 @@ await inSession((session) =>
     const viewed = runViewOf(session.view.current().listing, runId)?.model;
     if (
       models.join() !==
-        'claude-sonnet-5-5,claude-opus-5-5,claude-opus-5-5,claude-opus-5-5' ||
+        'claude-sonnet-5-6,claude-opus-5-6,claude-opus-5-6,claude-opus-5-6' ||
       viewed !== SWITCHED ||
       !compact.includes(SUMMARY) ||
       compact.includes('Outlined the proof in three steps.')

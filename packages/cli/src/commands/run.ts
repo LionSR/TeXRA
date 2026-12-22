@@ -6,12 +6,8 @@ import {
   type CliContext,
   type CliInvocation,
 } from '../runtime/platform/cliContext';
-import { selectCliRunModel } from '../runtime/models/launchDefaults';
+import { cliAgent, selectCliRunModel } from '../runtime/models/launchDefaults';
 import { entryAgent } from '@texra/agent/entryAgent';
-import {
-  CODING_AGENTS,
-  codingAgent,
-} from '@texra/tools/agentCli/externalAgents';
 import {
   cliPlatform,
   type CliPlatform,
@@ -19,6 +15,7 @@ import {
 } from '../runtime/platform/initPlatform';
 
 import {
+  AGENT_CONFIG,
   cliCommand,
   modelFlag,
   SKILL_SOURCES_CONFIG,
@@ -68,12 +65,18 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   // plain usage error cheap.
   if (!instruction && init.inputFiles.length === 0) {
     return yield* failUsage(
-      'Provide --instruction or --instruction-file, or a program name with --input.',
+      init.program === undefined
+        ? 'Provide --instruction or --instruction-file, or a program name with --input.'
+        : `"${init.program}" was read as a program name, and a program needs --input. To ask the assistant instead, pass the text as --instruction "...".`,
     );
   }
 
   const services = yield* cliPlatform;
   const { program: name } = init;
+  if (name !== undefined && init.agent !== undefined)
+    return yield* failUsage(
+      'A TeXRA program runs on its native model. Omit --agent or the program name.',
+    );
   if (name === undefined)
     return yield* runToolUseAgent(context, init, instruction, services);
   // The harness names an unknown program and the ones that exist; the
@@ -135,20 +138,10 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
     return yield* failUsage('Provide --instruction or --instruction-file.');
   }
 
-  const { agent } = init;
-  const agentModel =
-    agent === undefined ? undefined : codingAgent(agent)?.defaultModel;
-  if (agent !== undefined && agentModel === undefined) {
-    return yield* failUsage(
-      `Unknown --agent "${agent}". Choose one of: ${Object.keys(CODING_AGENTS).join(', ')}.`,
-    );
-  }
-  // An agent CLI reaches its model on its own sign-in, so no route of
-  // TeXRA's has to serve the model the task names.
+  const agent = (yield* cliAgent(init.agent))?.launch(init.model);
   const model =
-    agentModel === undefined
-      ? yield* selectCliRunModel(context, init.model, 'chat', services.roots)
-      : (init.model ?? agentModel);
+    agent?.model ??
+    (yield* selectCliRunModel(context, init.model, 'chat', services.roots));
 
   return yield* withExpandedRunInputs(
     init.inputFiles,
@@ -162,18 +155,13 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
       durable,
     }) {
       const config: AgentConfigPayload = {
-        // The agent CLI brings its own prompt and tools.
-        ...(agent === undefined
-          ? entryAgent()
-          : { label: agent, system: '', tools: [] }),
+        ...(agent?.chat ?? entryAgent()),
         model,
         inputFiles,
         mediaFiles,
         contextFiles,
         instruction: formatToolUseAgentRunInstruction({
-          // An agent CLI is sent no media: it reads the files by path.
-          inputFiles:
-            agent === undefined ? inputFiles : [...inputFiles, ...mediaFiles],
+          inputFiles,
           contextFiles,
           instruction,
         }),
@@ -184,7 +172,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
       return yield* executeCliRun(config, context, {
         services,
         recoveryInputIsDurable: durable,
-        externalAgent: agent,
+        externalAgent: agent?.externalAgent,
       });
     }),
   );
@@ -193,10 +181,9 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
 /**
  * Run a config headless through the shared CLI run skeleton and print its
  * result, the run's reply, in the requested format; the outcome is the exit
- * code. Shared by `texra run` (fresh runs) and `texra resume` (a program's
- * continuation under the persisted run id).
+ * code.
  */
-export const executeCliRun = Effect.fn('executeCliRun')(function* (
+const executeCliRun = Effect.fn('executeCliRun')(function* (
   config: AgentConfigPayload,
   runContext: CliContext,
   options: CliExecuteOptions,
@@ -225,7 +212,7 @@ const fileFlag = (name: string, description: string) =>
 
 export const headlessRunCommand = cliCommand('run', {
   description:
-    "Run one instruction, or a program, headlessly. Nobody is asked: every command, edit, tool call, plan and helper agent is approved, as under Auto-approve, even when your approval policy is Ask (`TEXRA_APPROVAL_POLICY` does not apply, and there is no `--approval-policy`). A question for you is declined, and trusting a plugin's native code is refused.",
+    "Run one instruction, or a program, headlessly. Every command and edit is approved without asking, whatever your approval policy. A question for you is declined, and trusting a plugin's native code is refused.",
   config: {
     ...SKILL_SOURCES_CONFIG,
     program: Argument.String('program').pipe(
@@ -243,12 +230,7 @@ export const headlessRunCommand = cliCommand('run', {
       'Read-only context file passed to the agent (repeatable; use `-` to read stdin)',
     ).pipe(Flag.withAlias('c'), Flag.atLeast(0)),
     model: modelFlag('Model for the agent'),
-    agent: Flag.String('agent').pipe(
-      Flag.withDescription(
-        "With no program: a coding agent you have installed and signed in to answers instead of TeXRA's own agent, with its own tools (claude_code, codex, antigravity)",
-      ),
-      Flag.optional,
-    ),
+    ...AGENT_CONFIG,
     instruction: Flag.String('instruction').pipe(
       Flag.withDescription(
         'Instruction for the assistant, or passed to the program (required, or --instruction-file, when no program is named)',

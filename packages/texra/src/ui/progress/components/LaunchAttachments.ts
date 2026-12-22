@@ -12,10 +12,14 @@ import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
+import { isGeneratedImageName } from '@texra/shared/utils/pastedImageName';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { designTokens } from '@ui/styles';
-import { dropTargetStyles } from '@ui/styles/commonViewStyles';
+import {
+  dropTargetStyles,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { buttonStyles, truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -33,7 +37,7 @@ export class LaunchAttachments extends LitElement {
         display: block;
       }
       .drop {
-        border-radius: var(--border-radius-large);
+        border-radius: var(--panel-radius);
       }
       .files {
         display: flex;
@@ -46,12 +50,16 @@ export class LaunchAttachments extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        max-width: 100%;
+        box-sizing: border-box;
+        max-width: min(100%, 28ch);
+        min-width: 0;
         padding: 0 0 0 var(--wa-space-2xs);
         border: var(--border-thin) solid var(--color-border);
         border-radius: var(--wa-border-radius-pill);
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
+      }
+      .file > :is(wa-icon, wa-button) {
+        flex: none;
       }
       .name {
         ${truncateDeclarations}
@@ -78,6 +86,7 @@ export class LaunchAttachments extends LitElement {
   override render(): TemplateResult {
     // Drag events from the slotted composer bubble through the slot, so the
     // whole composer is the drop target.
+    let images = 0;
     return html`<div
       class=${classMap({ drop: true, 'is-drag-active': this.fileDrop.isDragActive })}
       @dragenter=${this.fileDrop.handleDragEnter}
@@ -92,18 +101,22 @@ export class LaunchAttachments extends LitElement {
               ${repeat(
                 this.files,
                 (file) => file,
-                (file, index) =>
-                  html`<span class="file" role="listitem" title=${file}
-                    >${waIcon('file')}<span class="name"
-                      >${getBasename(file)}</span
-                    >${renderIconActionButton({
-                      id: `launch-attachment-remove-${index}`,
+                (file, index) => {
+                  const name = getBasename(file);
+                  const pasted = isGeneratedImageName(name);
+                  const label = pasted ? 'Image ' + ++images : name;
+                  return html`<span class="file" role="listitem" title=${file}>
+                    ${waIcon(pasted ? 'image' : 'file')}
+                    <span class="name">${label}</span>
+                    ${renderIconActionButton({
+                      id: 'launch-attachment-remove-' + index,
                       icon: ACTION_ICON.dismiss,
-                      label: `Remove ${getBasename(file)}`,
-                      size: 's',
+                      label: 'Remove ' + name,
+                      tooltip: 'Remove ' + label,
                       onClick: () => this.detach(file),
                     })}</span
-                  >`,
+                  >`;
+                },
               )}
             </div>`
       }

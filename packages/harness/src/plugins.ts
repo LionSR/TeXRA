@@ -3,7 +3,7 @@
  * plugin is written with. The built-in plugins are
  * [`@texra-ai/worldline/builtins`](./builtins).
  *
- * > **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
+ * > **Guide:** Read [Tools, plugins and scripts](/api/plugins-and-codemode) for
  * > how to author tools and plugins, how step-pinned catalogs work, and how the
  * > `script` (Codemode) sandbox runs.
  *
@@ -35,8 +35,8 @@
  *   [`StateValueInvalid`](#statevalueinvalid),
  *   [`StateWriteFailed`](#statewritefailed) or
  *   [`ConfigWriteFailed`](#configwritefailed)), the rooted file systems
- *   ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs),
- *   [`GlobalStorageFs`](#globalstoragefs)), and the process services a
+ *   ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs)), and the
+ *   process services a
  *   plugin layer may read ([`AppState`](#appstate),
  *   [`GlobalValues`](#globalvalues), [`ToolCatalog`](#toolcatalog),
  *   [`AppSignals`](#appsignals)).

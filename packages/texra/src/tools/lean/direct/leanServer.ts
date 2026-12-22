@@ -42,7 +42,7 @@ import {
 } from 'effect';
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process';
 
-import { inheritedEnv } from '@texra-ai/worldline/node';
+import { inheritedEnv, onMachineEnvironment } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   connectJsonRpcProcess,
@@ -172,7 +172,8 @@ export class LeanServer extends Context.Service<
 /** What Lean has said about the open version of a file. */
 interface FileState {
   readonly version: number;
-  /** Only the declarations are needed after Lean receives the full text. */
+  /** What Lean was sent, compared with the file on disk at each request. */
+  readonly text: string;
   readonly axioms: readonly string[];
   /** Absent until Lean publishes diagnostics for this version. */
   readonly diagnostics?: GenericDiagnostic[];
@@ -250,7 +251,7 @@ const make = (
       ['env', 'lean', '--server'],
       {
         cwd: root,
-        env: yield* inheritedEnv(),
+        env: yield* inheritedEnv().pipe(onMachineEnvironment),
         extendEnv: false,
         forceKillAfter: SHUTDOWN_TIMEOUT,
       },
@@ -450,55 +451,56 @@ const make = (
       withPerKeyLane(fileLanes, absolute);
 
     /**
-     * Read the file and send `didOpen`: at version 1, or, reopening a file
-     * this server closed, one past its last version, so a progress report on
-     * the old version is not read as the new one's. Entered on the file's
-     * lane.
+     * The file as it is on disk now, open at the server: nothing is sent
+     * when Lean holds that text, unless `reopen` asks for its imports to be
+     * read again. A file already open is closed and opened one past its last
+     * version, so a progress report on the old version is not read as the
+     * new one's.
      */
-    const openFile = Effect.fn('LeanServer.openFile')(function* (
-      absolute: string,
-    ) {
-      yield* requireRpc;
-      // The process FileSystem is unrooted: it reads the bytes lean sees.
-      const text = yield* fs.readFileString(absolute).pipe(
-        Effect.mapError(
-          (cause) =>
-            new LeanFailed({
-              message: `Failed to read ${absolute}: ${cause.message}`,
-              cause,
-            }),
-        ),
-      );
-      // Re-check after the read: the server may have ended meanwhile.
-      const live = yield* requireRpc;
-      const reopened = openFiles.get(absolute);
-      const version = reopened
-        ? (yield* SubscriptionRef.get(reopened)).version + 1
-        : 1;
-      const state: FileState = {
-        version,
-        axioms: declaredAxioms(text),
-        progress: 'unreported',
-      };
-      const file = reopened ?? (yield* SubscriptionRef.make(state));
-      if (reopened) yield* SubscriptionRef.set(reopened, state);
-      else openFiles.set(absolute, file);
-      yield* live.notify('textDocument/didOpen', {
-        textDocument: {
-          uri: pathToUri(absolute),
-          languageId: LEAN_LANGUAGE_ID,
+    const openFile = Effect.fn('LeanServer.openFile')(
+      function* (absolute: string, reopen: boolean) {
+        yield* requireRpc;
+        // The process FileSystem is unrooted: it reads the bytes lean sees.
+        const text = yield* fs.readFileString(absolute).pipe(
+          Effect.mapError(
+            (cause) =>
+              new LeanFailed({
+                message: `Failed to read ${absolute}: ${cause.message}`,
+                cause,
+              }),
+          ),
+        );
+        // Re-check after the read: the server may have ended meanwhile.
+        const live = yield* requireRpc;
+        const opened = openFiles.get(absolute);
+        const previous = opened && (yield* SubscriptionRef.get(opened));
+        if (opened && previous?.text === text && !reopen) return opened;
+        const version = (previous?.version ?? 0) + 1;
+        const state: FileState = {
           version,
           text,
-        },
-      });
-      return file;
-    });
-
-    const ensureFileOpen = (absolute: string) =>
-      Effect.suspend(() => {
-        const file = openFiles.get(absolute);
-        return file ? Effect.succeed(file) : openFile(absolute);
-      }).pipe(onFileLane(absolute));
+          axioms: declaredAxioms(text),
+          progress: 'unreported',
+        };
+        const file = opened ?? (yield* SubscriptionRef.make(state));
+        if (opened) {
+          yield* SubscriptionRef.set(opened, state);
+          yield* live.notify('textDocument/didClose', {
+            textDocument: { uri: pathToUri(absolute) },
+          });
+        } else openFiles.set(absolute, file);
+        yield* live.notify('textDocument/didOpen', {
+          textDocument: {
+            uri: pathToUri(absolute),
+            languageId: LEAN_LANGUAGE_ID,
+            version,
+            text,
+          },
+        });
+        return file;
+      },
+      (effect, absolute) => effect.pipe(onFileLane(absolute)),
+    );
 
     /** Fails with `LeanSessionNotRunning` once the server has ended. */
     const serverEnded = ended.pipe(
@@ -514,7 +516,7 @@ const make = (
     const openElaborated = Effect.fn('LeanServer.openElaborated')(function* (
       absolute: string,
     ) {
-      const file = yield* ensureFileOpen(absolute);
+      const file = yield* openFile(absolute, false);
       let state = yield* SubscriptionRef.get(file);
       if (state.progress !== 'elaborated') {
         yield* SubscriptionRef.changes(file).pipe(
@@ -561,23 +563,8 @@ const make = (
       },
     );
 
-    const restartFile = Effect.fn('LeanServer.restartFile')(function* (
-      absolute: string,
-    ) {
-      yield* Effect.gen(function* () {
-        const live = yield* requireRpc;
-        if (openFiles.has(absolute)) {
-          yield* live.notify('textDocument/didClose', {
-            textDocument: { uri: pathToUri(absolute) },
-          });
-        }
-        // A reopen that fails leaves the file closed at the server, so the
-        // next request opens it afresh.
-        yield* openFile(absolute).pipe(
-          Effect.tapError(() => Effect.sync(() => openFiles.delete(absolute))),
-        );
-      }).pipe(onFileLane(absolute));
-    });
+    const restartFile = (absolute: string) =>
+      Effect.asVoid(openFile(absolute, true));
 
     const base = { workspaceRoot: root };
     const info = Effect.flatMap(

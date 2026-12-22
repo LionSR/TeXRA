@@ -12,6 +12,7 @@
 
 // Third-party imports
 import { Effect } from 'effect';
+import { useInput, useWindowSize } from 'ink';
 
 // Local imports
 import type {
@@ -22,6 +23,13 @@ import type {
   NoticeLevel,
 } from '@texra/hosts/uiHosts';
 
+import { visibleControlText } from '@cli/runtime/terminal/terminalText';
+import { useTypingAhead } from '@cli/tui/typingPause';
+import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
+import { botReviewDetails } from '@ui/copy/delegationApproval';
+import type { BotReview } from '@texra/shared/session/botReview';
+import { FormFrame, formFrameChromeRows } from '../forms/_shared/FormFrame';
+import { ScrollableModalText } from '../modals/ScrollableModalText';
 import { TextEntryForm } from '../forms/_shared/TextEntryForm';
 import { ListForm } from '../forms/_shared/ListForm';
 import { closeActiveForm, openActiveForm } from '../state/formSlot';
@@ -59,6 +67,56 @@ function openDialog<T>(
     });
     return Effect.sync(() => closeActiveForm(form));
   });
+}
+
+/** The same single-operation review the desktop shows. Keep all of the
+ * proposed text visible, even where an instruction needs scrolling. */
+export const reviewBot = (review: BotReview) =>
+  openDialog<boolean>((answer, rows) => (
+    <BotDialog review={review} answer={answer} rows={rows} />
+  )).pipe(Effect.map((answer) => answer === true));
+
+function BotDialog({
+  review,
+  answer,
+  rows,
+}: {
+  readonly review: BotReview;
+  readonly answer: (approved: boolean) => void;
+  readonly rows: number;
+}) {
+  const { title, fields, text, label } = botReviewDetails(review);
+  const hints = [
+    { key: 'y', action: 'approve once' },
+    { key: 'n', action: 'decline' },
+    { key: 'Esc', action: 'cancel' },
+  ];
+  const width = borderedPanelContentWidth(useWindowSize().columns);
+  const lines = [
+    ...fields.map(
+      ({ label, value, id }) =>
+        `${label.padEnd(10)}${JSON.stringify(value)}${id ? '  ' + id : ''}`,
+    ),
+    ...(text === undefined ? [] : ['', label, text]),
+  ];
+  const ahead = useTypingAhead();
+  useInput(
+    (input, key) => {
+      if (key.escape || input === 'n') answer(false);
+      else if (!key.ctrl && !key.meta && input === 'y') answer(true);
+    },
+    { isActive: !ahead },
+  );
+  return (
+    <FormFrame title={visibleControlText(title)} hints={hints} tone="warning">
+      <ScrollableModalText
+        text={visibleControlText(lines.join('\n'))}
+        rows={rows - formFrameChromeRows(title, hints, width)}
+        width={width}
+        scrollHint="scroll review"
+      />
+    </FormFrame>
+  );
 }
 
 /** Pick one of the caller's own labels, or dismiss. */

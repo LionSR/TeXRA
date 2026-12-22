@@ -35,11 +35,7 @@ import { errorResult, executed } from '@tools/core/result';
 
 // Local file imports
 import { childModel } from './AgentTool';
-import {
-  CALL_FIELDS,
-  CHILD_FIELDS,
-  rejectUnusableWorkingDirectory,
-} from './inputFields';
+import { CHILD_FIELDS, rejectUnusableWorkingDirectory } from './inputFields';
 import { decideDelegation } from './proposalFlow';
 
 const TaskInputSchema = Schema.Struct({
@@ -55,7 +51,7 @@ const TaskInputSchema = Schema.Struct({
     Schema.NonEmptyString,
     'System prompt replacing yours, defining its role and how it works. If omitted, the task uses your system prompt.',
   ),
-  working_directory: CALL_FIELDS.working_directory,
+  working_directory: CHILD_FIELDS.working_directory,
   model: CHILD_FIELDS.model,
   maxCostUsd: optionalInput(
     SpendCapUsdSchema,
@@ -156,7 +152,7 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   lane: 'own',
   scriptGlobal: { positional: 'prompt' },
   returns: TaskReturnsSchema,
-  description: `Start an independent task and return only its \`{ runId }\`. Replies stay in that task. Use \`subagent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
+  description: `Start an independent task, a new conversation in this project, and return only its \`{ runId }\`. Replies stay in that task. Use \`subagent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
 
 The task inherits your tools and defaults to your working directory and system text, with no conversation history. It handles its own approvals and costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
   schema: TaskInputSchema,

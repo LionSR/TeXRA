@@ -1,6 +1,6 @@
 /**
  * The TeXRA service protocol: one `RpcGroup`, served over the per-user
- * socket by `texra serve`. It names no transport, so the same handlers
+ * socket by `texra service run`. It names no transport, so the same handlers
  * also serve an in-memory client (`RpcTest.makeClient`) for a host that
  * embeds the engine. Every window is a client of it; the service owns
  * every task it starts.
@@ -63,6 +63,7 @@ import {
   StartRequestSchema,
   NonNegativeIntSchema,
   PositiveIntSchema,
+  StoredMediaSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
@@ -266,6 +267,12 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('session.listRuns', {
     payload: { workspace, query: AgentRunQuerySchema },
     success: Schema.Array(AgentRunListingEntrySchema),
+    error: TaskFailed,
+  }),
+  /** The base64 text of a stored image or other media item. */
+  Rpc.make('session.readMedia', {
+    payload: { workspace, media: StoredMediaSchema },
+    success: Schema.String,
     error: TaskFailed,
   }),
   Rpc.make('records.readMessages', {

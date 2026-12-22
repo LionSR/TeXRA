@@ -4,7 +4,7 @@
 // releases its resources.
 
 import { app } from 'electron';
-import { Effect, FileSystem } from 'effect';
+import { Effect } from 'effect';
 
 import type { RunId } from '@texra-ai/worldline/schemas';
 import {
@@ -12,7 +12,11 @@ import {
   desktopCommandEntry,
 } from '../shared/desktopCommandSurface.js';
 import type { ProjectBindings } from './desktopProjectBindings.js';
-import type { DesktopProjectRegistry } from './desktopProjects.js';
+import {
+  openBotProject,
+  type DesktopProjectRegistry,
+} from './desktopProjects.js';
+import { botHome } from './slack/profile.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
@@ -28,25 +32,25 @@ export function createProjectNavigation(options: {
   /** Open a folder as a project and show it. */
   const open = Effect.fn('desktop.openProjectAt')(function* (path: string) {
     const project = yield* projects.open(path);
-    if (project !== projects.state.active)
-      yield* projects.activate(project.roots.workspace);
+    yield* projects.activate(project.roots.workspace);
   });
 
   return {
     open,
-    openCoordinator: Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs.makeDirectory(projects.coordinatorRoot, {
-        recursive: true,
-        mode: 0o700,
-      });
-      yield* open(projects.coordinatorRoot);
+    openBot: Effect.gen(function* () {
+      const project = yield* openBotProject(projects);
+      const { run } = yield* botHome(project.session);
+      yield* projects.activate(project.roots.workspace);
+      bindings
+        .get(project.key)
+        ?.bridge.surfaceAction({ kind: 'select', runId: run?.id ?? null });
     }),
     select: (key: string) =>
       Effect.suspend(() => {
         const project = projectByKey(key);
-        if (!project || project === projects.state.active) return Effect.void;
-        return projects.activate(project.roots.workspace);
+        return project
+          ? projects.activate(project.roots.workspace)
+          : Effect.void;
       }),
     /** Show a run of a project, whichever project the window is showing. */
     reveal(key: string, runId: RunId) {
@@ -76,11 +80,12 @@ export function createProjectNavigation(options: {
         const project = projectByKey(key);
         if (!project || project.roots.workspace === undefined)
           return Effect.void;
-        if (hasUnsavedChanges && !host.confirmDiscard()) return Effect.void;
+        if (hasUnsavedChanges && !host.dialogs.confirmDiscard())
+          return Effect.void;
         return projects.close(project.roots.workspace);
       }),
     openFolder: Effect.fn('desktop.openWorkspaceFolder')(function* () {
-      const selectedPath = yield* host.pickFolder(
+      const selectedPath = yield* host.dialogs.pickFolder(
         desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER).title,
         projects.state.active.roots.workspace ?? app.getPath('home'),
       );

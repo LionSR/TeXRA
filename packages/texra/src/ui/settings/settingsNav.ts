@@ -11,7 +11,7 @@ import {
   type SettingsTabPanelName,
 } from '@texra/shared/settingsView/settingsTarget';
 import type { IconName } from '@ui/wa/iconNames';
-import { PLUGINS_PAGE } from '@ui/copy/plugins';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 
 interface SettingsSectionEntry {
   readonly section: SettingsSectionName;
@@ -24,7 +24,6 @@ export interface SettingsNavEntry {
   readonly icon: IconName;
   readonly label: string;
   readonly group: 'Preferences' | 'AI' | 'Tools';
-  readonly description: string;
   /** Sub-tabs in display order; empty for a single-section page. */
   readonly sections: readonly SettingsSectionEntry[];
 }
@@ -40,18 +39,14 @@ const SETTINGS_TAB_METADATA: {
 } = {
   projects: {
     group: 'Preferences',
-    icon: 'folder-open',
+    icon: ACTION_ICON.openProject,
     label: 'Projects',
-    description:
-      'Open existing folders in TeXRA. Your conversations stay in their original apps.',
     sections: {},
   },
   models: {
     group: 'AI',
     icon: 'server',
     label: 'Models',
-    description:
-      'Connect a subscription or API key, then choose which models appear.',
     sections: {
       subscriptions: 'Subscriptions',
       keys: 'API keys',
@@ -62,7 +57,6 @@ const SETTINGS_TAB_METADATA: {
     group: 'AI',
     icon: 'robot',
     label: 'Agents',
-    description: 'Choose the skills your tasks can use and how agents run.',
     sections: {
       skills: 'Skills',
       advanced: 'Advanced',
@@ -72,19 +66,21 @@ const SETTINGS_TAB_METADATA: {
     group: 'Tools',
     icon: 'cube',
     label: 'Plugins',
-    description: PLUGINS_PAGE.description,
+    sections: {},
+  },
+  slack: {
+    group: 'Tools',
+    icon: 'brand-slack',
+    label: 'Slack',
     sections: {},
   },
   latex: {
     group: 'Tools',
     icon: 'file-code',
     label: 'LaTeX',
-    description:
-      'Check dependencies and tune compile, diff, and formatting behavior.',
     sections: {
       dependencies: 'Dependencies',
       compile: 'Compile & diff',
-      formatting: 'Formatting',
       vscode: 'VS Code settings',
     },
   },
@@ -92,14 +88,12 @@ const SETTINGS_TAB_METADATA: {
     group: 'AI',
     icon: 'database',
     label: 'Memory',
-    description: 'Control and inspect the memories TeXRA keeps across tasks.',
     sections: {},
   },
   general: {
     group: 'Preferences',
     icon: 'gear',
     label: 'General',
-    description: 'Application behavior, privacy, and Git preferences.',
     sections: {
       appearance: 'Appearance',
       approval: 'Approval',

@@ -17,7 +17,6 @@ import type { DummyRule, OxlintOverride } from 'oxlint';
 import { resolve, sep } from 'node:path';
 
 // Local imports
-import packageImportZones from './config/package-import-zones.json' with { type: 'json' };
 import { aliases, rootDir } from './scripts/aliases.mjs';
 
 interface ImportBan {
@@ -225,14 +224,12 @@ const CORE = [
 
 /**
  * Code a script's realm evaluates, written as files and shipped as their
- * text: the realm's two setup scripts and the plugins' script modules. It
+ * text: the realm's setup script and the plugins' script modules. It
  * runs in QuickJS, not in a host: a promise is the only way it waits, and
  * the only globals are the language's and the ones the bridge defines.
  */
 const REALM = [
   'packages/harness/src/agent/codeSandbox/bridge.js',
-  'packages/harness/src/agent/codeSandbox/determinism.js',
-  'packages/harness/src/tools/plan/goal.js',
   'packages/texra/src/tools/theory/programs',
   'packages/texra/src/tools/lean/programs',
 ];
@@ -252,6 +249,7 @@ const RUNTIME_ENTRIES = [
   'packages/harness/src/platform/processRuntime.ts',
   'packages/harness/src/agent/codeSandbox/worker.ts',
   'packages/texra/src/ui/progress/sessionTransport.ts',
+  'packages/texra/src/ui/settings/settingsHost.ts',
   'packages/trace-viewer/src/main.ts',
 ];
 
@@ -263,30 +261,17 @@ const LLM_PROTOCOLS = [
 ];
 
 /** CLI files that read process input; the rest go through cliContext.ts. */
-const CLI_READERS = [
-  'packages/cli/src/runtime/platform/cliContext.ts',
-  'packages/cli/src/chat/tui/runChatTui.tsx',
-];
+const CLI_READERS = ['packages/cli/src/runtime/platform/cliContext.ts'];
 
 /** CLI files that write process output; the rest write through logSinks.ts. */
 const CLI_WRITERS = [
-  'packages/cli/src/bin/texra.ts',
-  'packages/cli/src/bin/texraServe.ts',
   'packages/cli/src/runtime/platform/logSinks.ts',
-  'packages/cli/src/init/runInitWizard.tsx',
   'packages/cli/src/config/runConfigTui.tsx',
   'packages/cli/src/chat/tui/runChatTui.tsx',
 ];
 
 const IMPORT_ZONES: Zone<ImportBan>[] = [
   { bans: VSCODE, in: VSCODE_FREE },
-  ...packageImportZones.map(({ in: places, targets, regex, message }) => ({
-    in: places,
-    bans: [
-      { group: aliasPatterns(targets), message },
-      ...(regex ? [{ regex, message }] : []),
-    ],
-  })),
   { bans: HARNESS_INTERNALS, in: HARNESS_CONSUMERS },
   { bans: BROWSER_BUNDLE, in: BROWSER_BUNDLES },
   { bans: VSCODE_OR_ELECTRON, in: ['packages/cli/src'] },
@@ -410,12 +395,6 @@ export default defineConfig({
             message: 'Use fiber interruption or Effect.abortSignal.',
           },
         ],
-      },
-    },
-    {
-      files: ['packages/texra/src/tools/agentCli/claudeAgent.ts'],
-      rules: {
-        'no-restricted-globals': 'off',
       },
     },
     {

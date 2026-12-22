@@ -6,6 +6,11 @@ import { Equal, Schema } from 'effect';
 import {
   decodingDefault,
   formatResultCount,
+  needsUser,
+  topRuns,
+  runViewOf,
+  type RunId,
+  type SelectedRunSchema,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import '@fontsource-variable/geist';
@@ -22,26 +27,34 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
+import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
+import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
-import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
+import {
+  createSessionSurfaces,
+  type ConversationOrigin,
+} from '@ui/progress/sessionSurfaces';
 
 import {
   renderIconActionButton,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { TEXRA_TAGLINE } from '@ui/copy/onboarding';
+import { waSpinner } from '@ui/wa/spinner';
+import { themeIsDark } from '@ui/wa/waColorScheme';
+import { FATAL_ERROR_HEADLINE } from '@ui/copy/fatalError';
+import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
 import { formatDesktopAccelerator } from '../shared/accelerators';
-import type { OsPlatform } from '@texra/shared/osPlatform';
+import { osPlatformOf } from '@texra/shared/osPlatform';
 import { type Shell } from './shell';
 
 import {
-  COORDINATOR_ICON,
-  COORDINATOR_NAME,
+  BOT_ICON,
+  BOT_NAME,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
@@ -145,7 +158,11 @@ const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 const forcedColors = window.matchMedia('(forced-colors: active)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function currentTheme() {
-  if (forcedColors.matches) return DESKTOP_THEME_KIND.HIGH_CONTRAST;
+  // Forced colors follow the system's polarity, whatever the preference.
+  if (forcedColors.matches)
+    return darkScheme.matches
+      ? DESKTOP_THEME_KIND.HIGH_CONTRAST
+      : DESKTOP_THEME_KIND.HIGH_CONTRAST_LIGHT;
   const dark =
     themePreference === 'dark' ||
     (themePreference === 'system' && darkScheme.matches);
@@ -153,18 +170,16 @@ function currentTheme() {
 }
 function applyTheme(): void {
   const theme = currentTheme();
-  const forced = forcedColors.matches;
-  const dark = forced ? darkScheme.matches : theme !== DESKTOP_THEME_KIND.LIGHT;
+  const dark = themeIsDark(theme);
   // light-dark() tokens and native form controls must follow the chosen
   // appearance even when it differs from the operating system. Under forced
-  // colors, follow the OS polarity and hand nativeTheme back to `system` so
-  // light high-contrast themes never inherit dark window chrome.
+  // colors, hand nativeTheme back to `system`.
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   applyHostBodyTheme(theme);
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
   postToMain({
     command: DESKTOP_SHELL_COMMANDS.SET_THEME,
-    preference: forced ? 'system' : themePreference,
+    preference: forcedColors.matches ? 'system' : themePreference,
     dark,
   });
 }
@@ -173,11 +188,7 @@ function applyTheme(): void {
  *  motion or when the theme did not change. */
 function transitionTheme(previous: ReturnType<typeof currentTheme>): void {
   const next = currentTheme();
-  if (
-    previous === next ||
-    reducedMotion.matches ||
-    typeof document.startViewTransition !== 'function'
-  ) {
+  if (previous === next || reducedMotion.matches) {
     applyTheme();
     return;
   }
@@ -224,45 +235,53 @@ function setShell(next: Shell): void {
 // webview runtime; the rail, the conversation shell, the palette, and the
 // chrome read those three records and nothing else.
 const sessionWire = resolveSessionWire();
+const desktopPushes = resolveDesktopPushes();
 const projectSessions = createSessionSurfaces({
   storage: rendererState,
   post: sessionWire.post,
-  onDesktopSelect(key) {
-    projectWorkbenches.get(key)?.workbench.openKind('agent');
-    selectProject(key);
-  },
+  onDesktopSelect: showConversation,
 });
+function showConversation(key: string): void {
+  projectWorkbenches.get(key)?.workbench.openKind('agent');
+  selectProject(key);
+}
 sessionWire.onMessage(projectSessions.receive);
+// The session may not have loaded when the window gets its Slack bindings.
+// Check the selected task's history and creation commit when joining them.
+let slackThreads: readonly {
+  run: typeof SelectedRunSchema.Type;
+  origin: ConversationOrigin;
+}[] = [];
 // A project whose session has not framed its host snapshot yet is not listed:
 // the rail shows what is known.
 const railProjects = (): RailProject[] =>
   shell.open.flatMap((key) => {
     const session = projectSessions.get(key);
-    const canonicalDisplay = session?.host$.get()?.project;
-    if (!session || !canonicalDisplay) return [];
+    const display = session?.host$.get()?.project;
+    if (!session || !display) return [];
     const surface = session.surface$.get();
-    const { projectName } = surface;
-    const display = projectName
-      ? { ...canonicalDisplay, name: projectName }
-      : canonicalDisplay;
-    return [{ display, view: session.view$.get().listing, surface }];
+    const { listing: view, historyId } = session.view$.get();
+    const origins = display.bot
+      ? new Map<RunId, ConversationOrigin>()
+      : undefined;
+    if (origins)
+      for (const { run, origin } of slackThreads)
+        if (
+          historyId === run.historyId &&
+          runViewOf(view, run.runId)?.createdAt === run.createdAt
+        )
+          origins.set(run.runId, origin);
+    return [{ display, view, surface, origins }];
   });
 
-// The renderer has no Node types by design, so the platform is read from the
-// navigator, and an inconclusive one takes the non-mac branch.
-const rendererPlatform = ((): OsPlatform => {
-  const platform = window.navigator.platform.toLowerCase();
-  if (platform.includes('mac')) return 'darwin';
-  if (platform.includes('win')) return 'win32';
-  return 'linux';
-})();
-document.body.dataset.desktopPlatform = rendererPlatform;
+const platform = osPlatformOf(desktopPushes.platform);
+document.body.dataset.desktopPlatform = platform;
 // The palette button's tooltip quotes the command catalog's name verbatim
 // (the same source the palette reads), with its shortcut.
-const paletteShortcut = desktopCommandPaletteShortcut(rendererPlatform);
+const paletteShortcut = desktopCommandPaletteShortcut(platform);
 const paletteAccelerator = formatDesktopAccelerator(
   paletteShortcut.accelerator,
-  rendererPlatform,
+  platform,
 );
 const commandsTitle = paletteAccelerator
   ? `${paletteShortcut.label} - ${paletteAccelerator}`
@@ -348,43 +367,30 @@ function showFilesView(): void {
   currentWorkbench().workbench.showKind('files');
 }
 
-function openCoordinator(): void {
-  postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR });
+function openBot(): void {
+  postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_BOT });
 }
 
 const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 {
-  // Coordinator creates its working folder on demand.
+  // Bot creates its working folder on demand.
   noWorkspacePlaceholder.className = 'desktop-empty-workspace';
   render(
     html`
       <section class="desktop-empty-workspace-panel">
-        <div class="shell-empty-icon icon-surface is-size-l">
+        <div class="shell-empty-icon icon-surface">
           ${waIcon(desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER))}
         </div>
         <h1 class="page-title">What would you like to do?</h1>
-        <p>${TEXRA_TAGLINE}</p>
-        <ul class="desktop-empty-workspace-capabilities">
-          <li>
-            Derive results, check proofs, search literature, and edit LaTeX or
-            code.
-          </li>
-          <li>
-            It works on its own: runs commands, edits files, and shows what it
-            changed.
-          </li>
-          <li>Bring your own model keys or subscriptions.</li>
-        </ul>
         <p>
-          Chat with ${COORDINATOR_NAME} here, or open a project to work with its
-          files.
+          Chat with ${BOT_NAME} here, or open a project to work with its files.
         </p>
         <div class="desktop-empty-workspace-actions">
           ${renderLabeledActionButton({
-            icon: COORDINATOR_ICON,
-            text: `Open ${COORDINATOR_NAME}`,
+            icon: BOT_ICON,
+            text: `Open ${BOT_NAME}`,
             kind: 'primary',
-            onClick: openCoordinator,
+            onClick: openBot,
           })}
           ${renderLabeledActionButton({
             icon: desktopCommandIcon(
@@ -407,6 +413,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 }
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
+  sessionKey: () => shell.active,
   session: () => projectSessions.get(shell.active),
   getTheme: () => themePreference,
   setTheme: (theme) => {
@@ -425,10 +432,7 @@ const promptOverlay = createDesktopPromptOverlay(
   appRoot,
   projectSessions.runtime,
   (key) => {
-    if (
-      !shell.open.includes(key) ||
-      projectSessions.get(key)?.host$.get()?.project.key !== key
-    )
+    if (!shell.open.includes(key) || !projectSessions.get(key)?.host$.get())
       return null;
     return projectWorkbenches.get(key)?.hasUnsavedChanges() ?? null;
   },
@@ -440,7 +444,7 @@ function shellWorkspaceToolbarTemplate(
   projects: readonly RailProject[],
 ): TemplateResult {
   const activeProject = projects.find(
-    (project) => project.display.key === shell.active,
+    (project) => project.surface.session === shell.active,
   );
   // The sidebar is the only home for the rail's per-run pending-approval
   // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
@@ -458,7 +462,6 @@ function shellWorkspaceToolbarTemplate(
         id: 'shellSidebarToggle',
         icon: 'table-columns',
         label,
-        size: 's',
         onClick: () =>
           currentWorkbench().updateState(toggleSidebar(shellState())),
       }),
@@ -488,7 +491,7 @@ function shellWorkspaceToolbarTemplate(
           kind: 'ghost',
           className: 'is-compact',
           disabled: !hasWorkspace(),
-          onClick: () => currentWorkbench().workbench.showKind('files'),
+          onClick: showFilesView,
         })}
         ${renderLabeledActionButton({
           id: 'shellToggleTerminalPanel',
@@ -573,7 +576,9 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                   },
                   {
                     onNewTask: returnToLauncher,
-                    onCoordinator: openCoordinator,
+                    onBot: openBot,
+                    onBotHistory: () => palette.showBotHistory(),
+                    onNextRequest: () => projectRail.showNextRequest(projects),
                     onOpenCommands: () => palette.open(),
                     onOpenFolder: () =>
                       postToMain({
@@ -629,30 +634,50 @@ function rerenderShell(): void {
   }
   const projects = railProjects();
   projectRail.revealSidebarForOffScreenRequest(projects, visible);
-  project?.conversationView?.showSession(
-    visible === undefined ? undefined : projectSessions.get(visible),
-  );
+  const conversation = project?.conversationView;
+  if (conversation) {
+    conversation.origins = projects.find(
+      ({ surface }) => surface.session === visible,
+    )?.origins;
+    conversation.showSession(
+      visible === undefined ? undefined : projectSessions.get(visible),
+    );
+    if (conversation.surface?.shown._tag === 'New') {
+      const byName = Map.groupBy(projects, ({ display }) => display.name);
+      conversation.otherProjects = projects
+        .filter(({ surface }) => surface.session !== shell.active)
+        .map(({ display: { name, root }, surface: { session: key } }) => ({
+          label: byName.get(name)?.length === 1 ? name : (root ?? name),
+          activate: () => {
+            // Preserve a form already open (including a proposal edit).
+            // From a run, select the launcher without clearing its draft.
+            if (projectSessions.get(key)?.surface$.get().shown._tag === 'Run')
+              projectSessions.act(key, { kind: 'select', runId: null });
+            else showConversation(key);
+          },
+        }));
+    }
+  }
+  const startupStatus =
+    draining === null
+      ? 'Opening your projects…'
+      : draining.remainingTasks === 0
+        ? 'Finishing the update…'
+        : draining.remainingTasks === null
+          ? 'Waiting for earlier tasks to finish…'
+          : `Waiting for ${formatResultCount(draining.remainingTasks, 'task')} to finish…`;
   render(
     project
       ? shellTemplate(projects)
       : recentProjects === undefined
         ? html`
-            <main class="desktop-empty-workspace">
-              <section class="desktop-empty-workspace-panel">
-                <h1 class="page-title">Starting TeXRA</h1>
-                <p role="status">
-                  ${
-                    draining === null
-                      ? 'Opening your projects…'
-                      : draining.remainingTasks === null
-                        ? 'Waiting for the previous TeXRA service to finish its tasks.'
-                        : draining.remainingTasks === 0
-                          ? 'Finishing the service update…'
-                          : `Waiting for the previous TeXRA service to finish its tasks. ${formatResultCount(draining.remainingTasks, 'task')} remaining.`
-                  }
-                </p>
-              </section>
-            </main>
+            <div class="desktop-startup">
+              ${unsafeSVG(TEXRA_MARK_SVG)}
+              <div role="status" aria-atomic="true">
+                ${waSpinner()}
+                <span>${startupStatus}</span>
+              </div>
+            </div>
           `
         : noWorkspacePlaceholder,
     appRoot,
@@ -662,7 +687,7 @@ function rerenderShell(): void {
 function reportRuntimeFailure(error: unknown): void {
   console.error('TeXRA desktop renderer failure', error);
   const shouldReload = window.confirm(
-    `TeXRA encountered an unexpected error.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
+    `${FATAL_ERROR_HEADLINE}.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
   );
   if (shouldReload) window.location.reload();
 }
@@ -686,7 +711,7 @@ try {
 }
 
 // =============================================================================
-// Onboarding + command palette
+// Command palette and shortcuts
 // =============================================================================
 
 const desktopRendererCommandActions: DesktopCommandActions = {
@@ -703,9 +728,7 @@ const desktopRendererCommandActions: DesktopCommandActions = {
   showFiles: showFilesView,
   switchProject: () =>
     palette.showProjects(
-      railProjects().flatMap(({ display }) =>
-        display.key === shell.active ? [] : [display],
-      ),
+      railProjects().filter(({ surface }) => surface.session !== shell.active),
       selectProject,
     ),
 };
@@ -713,23 +736,93 @@ const shortcuts = createDesktopShortcutRegistry({
   document,
   actions: desktopRendererCommandActions,
   openCommands: () => palette.open(),
-  platform: rendererPlatform,
+  platform,
 });
 const palette = createDesktopCommandPalette({
   document,
   actions: desktopRendererCommandActions,
-  platform: rendererPlatform,
+  botHistory: () => {
+    const bot = railProjects().find(({ display }) => display.bot);
+    if (!bot) return [];
+    const { surface, view, origins } = bot;
+    const { session: key } = surface;
+    const historyId = projectSessions.get(key)?.view$.get().historyId;
+    return topRuns(view)
+      .toSorted(
+        (a, b) =>
+          Number(needsUser(b)) - Number(needsUser(a)) ||
+          b.lastTimestamp - a.lastTimestamp,
+      )
+      .map((run) => {
+        const origin = origins?.get(run.id);
+        return {
+          id: run.id,
+          label: run.title,
+          category: needsUser(run) ? 'Waiting for input' : 'Bot history',
+          icon: origin?.icon ?? BOT_ICON,
+          detail: [
+            origin?.label ?? run.messageSource?.service ?? run.modelLabel,
+            formatShortDateTime(run.lastTimestamp),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          run: () =>
+            projectSessions.act(key, {
+              kind: 'select',
+              runId: run.id,
+              target: historyId
+                ? { historyId, createdAt: run.createdAt }
+                : undefined,
+            }),
+        };
+      });
+  },
+  platform,
 });
 document.body.append(palette.element);
 
 // Clear the active run so the conversation shell shows its empty state.
 function returnToLauncher(): void {
-  if (!hasWorkspace()) return openCoordinator();
+  if (!hasWorkspace()) return openBot();
   projectSessions.act(shell.active, { kind: 'selectNew' });
 }
 
 const routeMessage = createMessageRoutes({
-  settings: settingsDialog.receive,
+  'desktop:settings': settingsDialog.receive,
+  'desktop:slack:state': (page) => {
+    settingsDialog.showSlack(page);
+    const { connection } = page;
+    slackThreads = connection
+      ? page.threads.map(({ run, direct, channelName }) => {
+          const place = direct
+            ? 'DM'
+            : channelName
+              ? `#${channelName}`
+              : 'channel';
+          const label = `Slack ${place}`;
+          return {
+            run,
+            origin: {
+              label,
+              icon: 'brand-slack',
+              description: `${label} in ${connection.name}`,
+              open: (url) =>
+                url
+                  ? postToMain({
+                      command: DESKTOP_SHELL_COMMANDS.OPEN_LINK,
+                      url,
+                    })
+                  : postToMain({
+                      command: 'desktop:slack',
+                      action: 'open',
+                      run,
+                    }),
+            },
+          };
+        })
+      : [];
+    schedulePaint();
+  },
   // A native menu click. Every command acts on the shown project's
   // workbench, so none runs before the project list arrives.
   'desktop:runCommand': (message) => {
@@ -846,7 +939,7 @@ const routeMessage = createMessageRoutes({
     if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
-resolveDesktopPushes().onMessage(routeMessage);
+desktopPushes.onMessage(routeMessage);
 
 // =============================================================================
 // Shell events: the identity translation of host-bridge messages
@@ -869,14 +962,13 @@ function sessionOf(event: Event): string | undefined {
 
 projectSessions.listen(appRoot, sessionOf);
 
-// A web link in a message opens in the user's browser. Left to the window
-// it would be a navigation, which the window refuses for every host but its
-// own allowed few, so the click would do nothing.
-appRoot.addEventListener('click', (event) => {
+// A clicked web link opens in the user's browser. Left to the window it
+// would be a navigation, which the window refuses, so the click would do
+// nothing. (A middle click asks for a window instead, which main answers.)
+document.addEventListener('click', (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   const link = getComposedPathElement(event, 'a', HTMLAnchorElement);
-  if (!link || !getComposedPathElement(event, '.markdown-content', HTMLElement))
-    return;
+  if (!link) return;
   const url = URL.parse(link.href);
   if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return;
   event.preventDefault();
@@ -887,6 +979,7 @@ appRoot.addEventListener('click', (event) => {
 // opens, and the file tree refreshes when the list names the project this
 // window shows.
 postToMain({ command: DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS });
+postToMain({ command: 'desktop:slack', action: 'read' });
 
 // The renderer owns editor dirtiness. The window-wide veto covers all projects,
 // not just the one a project-close request asks about.

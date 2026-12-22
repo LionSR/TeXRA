@@ -19,6 +19,7 @@ import { PLAN_ROUTES } from '@texra-ai/llm';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
+import { planCompactName } from '@ui/copy/modelAccess';
 import {
   PLAN_USAGE,
   currentUsageWindows,
@@ -62,7 +63,7 @@ export class PlanUsageMeters extends TexraElement {
         height: 100%;
         padding: 0 var(--wa-space-xs);
         ${buttonResetDeclarations}
-        border-radius: var(--field-radius);
+        border-radius: var(--control-radius);
         color: inherit;
       }
       .chips:hover {
@@ -136,7 +137,7 @@ export class PlanUsageMeters extends TexraElement {
     const window =
       'unknown' in usage ? undefined : limitingUsageWindow(usage.windows);
     const mark = makerIcon(PLAN_ROUTES[usage.plan].provider);
-    const name = html`${mark ? waIcon(mark) : nothing}${planUsageName(usage)}`;
+    const name = html`${mark ? waIcon(mark) : nothing}${planCompactName(usage.plan)}`;
     if (window === undefined) return html`<span class="chip">${name}</span>`;
     const tone = subscriptionQuotaTone(window);
     const toneClass = tone === undefined ? '' : `tone-${tone}`;

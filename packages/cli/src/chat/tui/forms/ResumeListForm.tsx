@@ -27,7 +27,8 @@ function resumeEntryDescription(entry: CliHistoryEntry): string {
   return joinFacts([
     when,
     historyStanding(entry),
-    entry.agent,
+    // A chat's agent is always the assistant; a program's says which.
+    entry.kind === 'task' && entry.agent,
     entry.continuation.kind === 'blocked' &&
       `cannot resume: ${entry.continuation.cause}`,
   ]);
@@ -51,7 +52,6 @@ export function ResumeListForm(props: ResumeListFormProps): React.JSX.Element {
         })),
       })}
       availableRows={props.availableRows}
-      description="Choose a task to continue."
       emptyMessage={EMPTY_TASK_LIST.line}
       selectMarginTop={1}
       action="resume"

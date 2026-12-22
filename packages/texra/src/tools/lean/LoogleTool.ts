@@ -32,8 +32,6 @@ import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
 const LOOGLE_TIMEOUT = Duration.seconds(10);
 const LOOGLE_CHANNEL = 'lean_loogle';
-/** Retry transient Loogle failures (timeouts, 5xx, dropped connections). */
-const LOOGLE_RETRIES = 2;
 
 const LeanLoogleInputSchema = Schema.Struct({
   query: Schema.Union([
@@ -142,7 +140,6 @@ const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
       );
     }),
     {
-      retries: LOOGLE_RETRIES,
       minTimeout: 1000,
       timeout: LOOGLE_TIMEOUT,
       onFailedAttempt: (error, retriesLeft) =>

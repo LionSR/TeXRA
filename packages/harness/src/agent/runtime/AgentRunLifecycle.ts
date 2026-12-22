@@ -15,7 +15,7 @@ import {
   type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
-import { classifyAgentError } from './agentErrorClassification';
+import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {
@@ -29,8 +29,7 @@ import {
 } from '@shared/schemas';
 import { ensureError } from '@utils/errors/errorMessage';
 import { outcomeFromCause } from './causeReading';
-import { childEndReport } from './childDelivery';
-import type { RunReport } from './runReport';
+import { childEndReport, type RunReport } from './childDelivery';
 import { RunRegistry, type AgentRunServices } from './runRegistry';
 import type { RunLaunch } from './run/AgentRun';
 

@@ -1,14 +1,7 @@
 /** Remove generated files and stored rows only for committed deletion markers. */
 import * as path from 'node:path';
 
-import {
-  Effect,
-  Queue,
-  FileSystem,
-  type PlatformError,
-  Schema,
-  type Scope,
-} from 'effect';
+import { Effect, FileSystem, type PlatformError, Schema } from 'effect';
 
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { logFailure, withLogChannel } from '@logger/effectLog';
@@ -42,9 +35,8 @@ class CleanupRejected extends Schema.TaggedError<CleanupRejected>()(
  * instead of collected, so the same deletion marker retries once the root is
  * sane.
  *
- * This is resolve-then-check, not the handle-confined deletion the retired
- * native addon performed: a root replaced in the window *between* the resolve
- * and the removal is no longer detected.
+ * This is resolve-then-check: a root replaced in the window *between* the
+ * resolve and the removal is not detected.
  */
 const removeRunDirectories: (
   fs: FileSystem.FileSystem,
@@ -95,25 +87,23 @@ interface DeletionCollector {
   /** One pass over the markers the store holds pending: those an earlier
    *  session committed and did not collect (the session runs it at open). */
   readonly pending: Effect.Effect<void>;
-  /** Collect `marker`, which just committed: the session's delivery of its
-   *  committed rows hands each one here. One past the collector's bound
-   *  waits in the store for the next open's pass, and says so. */
-  readonly removed: (marker: RemovalMarker) => Effect.Effect<void>;
+  /** Collect `marker`, which just committed. The deletion that wrote it
+   *  waits for this, so a run's rows and directory are gone when it
+   *  answers, before a host that answered can close the session. */
+  readonly collect: (marker: RemovalMarker) => Effect.Effect<void>;
 }
 
 /**
- * The session's deletion collector, bound to the caller's scope: one fiber
- * there collects each marker handed to `removed`, in commit order. Every
- * step of a collection may run twice (the open's pass and the fiber can both
- * take a marker), so such a marker collects once; a failed record
- * stays closed and pending for the next session's pass, and a failed read
- * of the records is logged.
+ * The session's deletion collector. A collection may run twice (the open's
+ * pass and a deletion can both take a marker), so such a marker collects
+ * once; a failed record stays closed and pending for the next session's
+ * pass, and a failed read of the records is logged.
  */
 export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(
   function* (): Effect.fn.Return<
     DeletionCollector,
     never,
-    Database | SessionWorkspace | FileSystem.FileSystem | Scope.Scope
+    Database | SessionWorkspace | FileSystem.FileSystem
   > {
     const database = yield* Database;
     const { storage } = yield* SessionWorkspace;
@@ -129,28 +119,12 @@ export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(
             ),
           ),
         );
-    // Bounded: a marker the queue refuses stays pending in the store, and
-    // the next open's `pending` pass collects it.
-    const markers = yield* Queue.dropping<RemovalMarker>(256);
-    yield* Effect.forkScoped(
-      Effect.forever(Effect.flatMap(Queue.take(markers), collect)),
-    );
     const pending = Effect.gen(function* () {
       for (const marker of yield* database.deletions.pending())
         if (marker.type === 'run.removed') yield* collect(marker);
     }).pipe(
       Effect.catch(logFailure(CHANNEL, 'Deletion records could not be read.')),
     );
-    return {
-      pending,
-      removed: (marker) =>
-        Effect.flatMap(Queue.offer(markers, marker), (queued) =>
-          queued
-            ? Effect.void
-            : Effect.logWarning(
-                `Deletion cleanup for ${marker.aggregateId} waits for the next open: the collector did not take it`,
-              ).pipe(withLogChannel(CHANNEL)),
-        ),
-    };
+    return { pending, collect };
   },
 );

@@ -6,6 +6,7 @@
  */
 import { Struct } from 'effect';
 import {
+  isHeld,
   isInterrupted,
   runStatusKey,
   type RunStatusKey,
@@ -29,10 +30,16 @@ export function formatLoopPositionLabel(
 /** A fact-only word every host paints in its own colour vocabulary. */
 export type RunTone = 'running' | 'success' | 'danger' | 'neutral' | 'warning';
 
-/** A status's word and tone. */
-interface StatusWord {
-  readonly word: string;
+/** How a status of any kind is painted: its tone, and a glyph of its own
+ *  only where the tone's glyph would say the wrong thing. */
+export interface StatusLook {
   readonly tone: RunTone;
+  readonly glyph?: IconName;
+}
+
+/** A status's word and how it is painted. */
+interface StatusWord extends StatusLook {
+  readonly word: string;
 }
 
 /** The word and tone of each status key (`runStatusKey`). */
@@ -46,15 +53,20 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
-  waitingOnUser: Object.freeze({ word: 'Waiting for input', tone: 'warning' }),
+  // A question, not a warning: nothing went wrong, the run asks the person.
+  waitingOnUser: Object.freeze({
+    word: 'Waiting for input',
+    tone: 'warning',
+    glyph: 'circle-question',
+  }),
 });
 
 /** How each section reads, in the order the sections are painted: its
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
 const RUN_SECTIONS = Object.freeze({
-  running: RUN_STATUS.running,
   waiting: RUN_STATUS.waitingOnUser,
+  running: RUN_STATUS.running,
   interrupted: RUN_STATUS.interrupted,
   recent: Object.freeze({ word: 'Recent', tone: 'neutral' }),
 });
@@ -63,11 +75,10 @@ type RunSection = keyof typeof RUN_SECTIONS;
 
 /** The section a run list puts `run` in. */
 export function runSection(run: RunView): RunSection {
-  if (isInterrupted(run)) return 'interrupted';
-  if (run.approval === 'own') return 'waiting';
-  return run.holder === 'here' && run.position !== 'ready'
-    ? 'running'
-    : 'recent';
+  const status = runStatusKey(run);
+  if (status === 'waitingOnUser') return 'waiting';
+  if (status === 'interrupted') return 'interrupted';
+  return isHeld(run) && run.standing.kind !== 'created' ? 'running' : 'recent';
 }
 
 /** A count of runs in one section, as a rollup reads it: `2 waiting for input`. */
@@ -75,10 +86,16 @@ export function sectionCountLabel(section: RunSection, count: string): string {
   return `${count} ${RUN_SECTIONS[section].word.toLowerCase()}`;
 }
 
-/** Task list headings in the order shared by the terminal and the sidebar. */
+/** Task list headings in the order shared by the terminal and the sidebar.
+ *  A task between turns is still open, so its heading does not say that it
+ *  runs. */
 export const RUN_LIST_SECTIONS = Object.freeze(
   Struct.keys(RUN_SECTIONS).map((section) =>
-    Object.freeze({ section, ...RUN_SECTIONS[section] }),
+    Object.freeze({
+      section,
+      ...RUN_SECTIONS[section],
+      ...(section === 'running' && { word: 'Active' }),
+    }),
   ),
 );
 
@@ -90,13 +107,6 @@ const TONE_GLYPH: Readonly<Record<RunTone, IconName>> = Object.freeze({
   warning: 'triangle-exclamation',
   neutral: 'circle',
 });
-
-/** How a status of any kind is painted: its tone, and a glyph of its own
- *  only where the tone's glyph would say the wrong thing. */
-export interface StatusLook {
-  readonly tone: RunTone;
-  readonly glyph?: IconName;
-}
 
 /** The web glyph a status shows: its own, else its tone's. */
 export function statusGlyph(look: StatusLook): IconName {
@@ -190,7 +200,7 @@ export function runAttentionLine(
  *  process died before the run's end closed the stage), else running. */
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
+  run: Pick<RunView, 'standing'>,
 ): StatusWord {
   return RUN_STATUS[
     stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running')
@@ -203,9 +213,11 @@ export function stageStatus(
  * outranks a result its end lost.
  */
 export function runNoticeText(
-  run: Pick<RunView, 'statusNotice' | 'holder' | 'outcome' | 'position'>,
+  run: Pick<RunView, 'statusNotice' | 'standing' | 'actions'>,
 ): string | null {
   if (isInterrupted(run))
-    return 'The process running this task stopped before it finished. Resume it to continue.';
+    return run.actions.includes('resume')
+      ? 'The process running this task stopped before it finished. Resume it to continue.'
+      : 'The process running this task stopped before it finished.';
   return run.statusNotice;
 }

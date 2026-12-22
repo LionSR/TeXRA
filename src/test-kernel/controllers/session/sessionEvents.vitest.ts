@@ -48,6 +48,7 @@ import {
 import { afterAll, assert, beforeAll, describe, expect, vi } from 'vitest';
 
 import {
+  outcomeOf,
   runViewOf,
   type RunId,
   RunIdSchema,
@@ -55,10 +56,9 @@ import {
   type SessionRowDraft,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { sessionEventsLayer } from '@agent/runtime/sessionEventsLayer';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
-import { sessionViewLayer } from '@controllers/session/sessionViewLayer';
+import { sessionGraphLayer } from '@controllers/session/sessionLayer';
 import { deletionCollector } from '@controllers/session/deletionCleanup';
 import {
   databaseLayer,
@@ -92,7 +92,7 @@ const append = Effect.flatMap(Database, (db) =>
   db.appendAll([{ type: 'run.start', aggregateId: run,
     identity: { kind: 'agent', agent: 'chat' }, takesFollowUps: false,
     parent: null, provenance: null,
-    grants: { own: {}, goal: [] }, maxCostUsd: null }]));
+    grants: { own: {} }, maxCostUsd: null }]));
 await Effect.runPromise(append.pipe(Effect.provide(databaseLayer('persistent').pipe(
   Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
   Layer.provide(Layer.succeed(ToolRegistry)(toolTable([]))),
@@ -169,9 +169,8 @@ const begun: SessionRowDraft = {
   payload: { at: 'turn.begin', turn: 1 },
 };
 
-/** The graph under test, as `sessionLayer` composes it without the runtime
- *  bits: the log seeded with `history` before the event log reads its
- *  anchor, the event log, the session view, and the three local sources. */
+/** The graph under test, `sessionGraphLayer` over a log seeded with
+ *  `history` before the event log reads its anchor. */
 const graph = (
   history: readonly SessionRowDraft[],
   store: Layer.Layer<
@@ -191,13 +190,7 @@ const graph = (
       yield* log.appendAll(history).pipe(Effect.orDie);
     }),
   );
-  return sessionViewLayer.pipe(
-    Layer.provideMerge(
-      sessionEventsLayer.pipe(
-        Layer.provideMerge(seeded.pipe(Layer.provideMerge(store))),
-      ),
-    ),
-    Layer.provide(Layer.succeed(SessionWorkspace)(roots)),
+  return sessionGraphLayer(seeded.pipe(Layer.provideMerge(store)), roots).pipe(
     Layer.provide(nodePlatformLayer),
   );
 };
@@ -229,10 +222,11 @@ describe('session events and view', () => {
               ? Result.failVoid
               : Result.succeed({
                   cursor: level.cursor,
-                  status: run.outcome ?? run.position,
+                  status: outcomeOf(run) ?? run.standing.kind,
                 });
           }),
-          Stream.takeUntil(({ status }) => status === 'running'),
+          // Nobody holds the run, so leaving the wait reads as interrupted.
+          Stream.takeUntil(({ status }) => status === 'interrupted'),
           Stream.runCollect,
         ),
       );
@@ -242,7 +236,7 @@ describe('session events and view', () => {
       yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
       expect(shown[0]).toMatchObject({ status: 'waiting' });
-      expect(shown.at(-1)).toMatchObject({ status: 'running' });
+      expect(shown.at(-1)).toMatchObject({ status: 'interrupted' });
       const cursors = shown.map(({ cursor }) => cursor);
       expect(cursors).toEqual(cursors.toSorted((a, b) => a - b));
     }).pipe(Effect.provide(graph([runStartRow, waiting]))),
@@ -255,7 +249,11 @@ describe('session events and view', () => {
       const { reader: view } = yield* SessionViewAccess;
       yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       const run = runViewOf(view.current().listing, RUN);
-      expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
+      // Unheld and past its wait: interrupted, its fork point kept.
+      expect(run).toMatchObject({
+        standing: { kind: 'interrupted' },
+        forkPoint: 2,
+      });
     }).pipe(
       Effect.provide(
         graph([
@@ -482,8 +480,12 @@ describe('the session event table and its one publisher', () => {
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   });
 
-  const substrate = (storage: string, plugins = storePluginsLayer) =>
-    databaseLayer('persistent').pipe(
+  const substrate = (
+    storage: string,
+    plugins = storePluginsLayer,
+    mode: Parameters<typeof databaseLayer>[0] = 'persistent',
+  ) =>
+    databaseLayer(mode).pipe(
       Layer.provideMerge(Layer.succeed(SessionWorkspace)({ storage })),
       Layer.provide(plugins),
       Layer.provide(nodePlatformLayer),
@@ -521,36 +523,6 @@ describe('the session event table and its one publisher', () => {
       ),
     );
 
-  it.effect('starts a fresh project history beside a development store', () =>
-    Effect.gen(function* () {
-      const storage = workspace();
-      const previous = join(storage, 'texra.db');
-      const old = new DatabaseSync(previous);
-      try {
-        old.exec(
-          'CREATE TABLE marker (id INTEGER); INSERT INTO marker VALUES (1); PRAGMA user_version = 106',
-        );
-      } finally {
-        old.close();
-      }
-      const bytes = readFileSync(previous);
-      yield* Effect.gen(function* () {
-        const db = yield* Database;
-        expect(yield* db.currentCommit).toBe(0);
-        yield* db.appendAll([runStartRow]);
-      }).pipe(Effect.provide(substrate(storage)));
-      expect(readFileSync(previous)).toEqual(bytes);
-      const fresh = reader(storage);
-      try {
-        expect(fresh.prepare('SELECT count(*) AS n FROM event').get()?.n).toBe(
-          1,
-        );
-      } finally {
-        fresh.close();
-      }
-    }),
-  );
-
   it.effect('moves a truncated store aside and opens a fresh one', () =>
     // A store cut short (a copy that stopped part way) is kept beside the
     // fresh store, unchanged: cut inside its header SQLite reports it not a
@@ -564,6 +536,14 @@ describe('the session event table and its one publisher', () => {
         rmSync(`${file}-wal`, { force: true });
         rmSync(`${file}-shm`, { force: true });
         writeFileSync(file, truncated);
+        // A read that may not create a store leaves the damaged one for the
+        // open that can say what happened to it.
+        const listed = yield* Database.pipe(
+          Effect.provide(substrate(storage, storePluginsLayer, 'existing')),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(listed)).toBe(true);
+        expect(readFileSync(file)).toEqual(truncated);
         const opened = yield* Effect.gen(function* () {
           const database = yield* Database;
           return {
@@ -798,9 +778,7 @@ describe('the session event table and its one publisher', () => {
         try {
           raw.exec('PRAGMA foreign_keys = ON');
           raw
-            .prepare(
-              "DELETE FROM event_sequence WHERE kind = 'run' AND logical_id = ?",
-            )
+            .prepare('DELETE FROM event_sequence WHERE logical_id = ?')
             .run(RUN);
           expect(raw.prepare('SELECT COUNT(*) AS n FROM event').get()?.n).toBe(
             0,

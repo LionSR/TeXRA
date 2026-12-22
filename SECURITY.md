@@ -64,7 +64,7 @@ subscription credentials. Where a key lives depends on how you supplied it:
   alone (mode 0600, in a 0700 directory), like `~/.ssh` keys or the `gh` CLI's tokens; they are
   **not** encrypted with the OS keychain. One shared store is what lets the VS Code
   extension, the desktop app, the terminal and the background service
-  (`texra serve`) use a key saved in any of them. Anyone who can read files as
+  (`texra service run`) use a key saved in any of them. Anyone who can read files as
   your user can read them, so protect your account and backups accordingly.
 - **Supplied through the environment** — an exported variable, or a workspace
   `.env` file that TeXRA reads when a task starts (in the extension, desktop

@@ -5,9 +5,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
+import { makerIcon } from '@ui/copy/makerIcons';
+import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import { hostState } from '@ui/settings/settingsState';
 import type {
   ProviderKeyStatus,
@@ -37,13 +37,14 @@ import {
   renderSettingsToggleRow,
 } from '@ui/wa/settingsSection';
 import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Side-effect imports - register WA icon component
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 
 // Local imports - profile view styles and events
-import { postStateSetting } from '../shared/stateSettingRows';
+import { postSettingText, postStateSetting } from '../shared/stateSettingRows';
 import { providerKeyListStyles } from './ProviderKeyList.styles';
 import './SubscriptionUsageRow';
 
@@ -71,11 +72,7 @@ export class ProviderKeyList extends TexraSignalElement {
       icon: ACTION_ICON.apiKey,
       label: PROVIDER_KEY_COPY.set(displayName),
       tooltip: INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
-      onClick: () =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.SET_PROVIDER_KEY,
-          provider,
-        }),
+      onClick: () => askHost((host) => host.setProviderKey({ provider })),
     } as const;
     const removeButton =
       entry.status === 'secret'
@@ -85,10 +82,7 @@ export class ProviderKeyList extends TexraSignalElement {
             label: `Remove ${displayName} API key`,
             tooltip: 'Remove key',
             onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.REMOVE_PROVIDER_KEY,
-                provider,
-              }),
+              askHost((host) => host.removeProviderKey({ provider })),
           })
         : nothing;
 
@@ -137,11 +131,8 @@ export class ProviderKeyList extends TexraSignalElement {
               placeholder="Leave blank for default"
               @change=${(e: Event) => {
                 if (!(e.target instanceof WaInput)) return;
-                // A blank field resets the row, as `/config` does: the
-                // default endpoint is the row's default, not a stored ''.
-                const value = e.target.value?.trim() || null;
                 const endpoint = providerEndpointSetting(entry.provider);
-                if (endpoint) postStateSetting(endpoint.key, value);
+                if (endpoint) postSettingText(endpoint, e.target.value ?? '');
               }}
             ></wa-input>`,
           })
@@ -156,23 +147,13 @@ export class ProviderKeyList extends TexraSignalElement {
   }
 
   private renderProviderSetting(setting: ProviderSetting): TemplateResult {
-    const { warning, link } = setting;
-    // The link follows the warning; a control with a link and no warning
-    // shows the link alone.
-    const note =
-      warning === undefined && link === undefined
-        ? nothing
-        : html`<span class="provider-setting-warning status-mark tone-warning"
-            >${warning ?? nothing}${
-              link
-                ? html` ${renderProviderLink(link.label, link.url)}`
-                : nothing
-            }</span
-          >`;
+    const { link } = setting;
 
     return renderSettingsToggleRow({
       label: setting.label,
-      description: html`${setting.description}${note}`,
+      description: html`${setting.description}${
+        link ? html` ${renderProviderLink(link.label, link.url)}` : nothing
+      }`,
       checked: setting.value,
       onChange: (checked) => postStateSetting(setting.key, checked),
     });
@@ -185,6 +166,7 @@ export class ProviderKeyList extends TexraSignalElement {
     const isExpanded =
       plan !== undefined || this.expandedProvider === entry.provider;
     const planCredits = planCreditsHint(entry.provider);
+    const mark = waIcon(makerIcon(entry.provider) ?? 'key');
 
     return html`
       <section
@@ -194,13 +176,15 @@ export class ProviderKeyList extends TexraSignalElement {
         <div class="settings-disclosure-summary">
           ${
             plan
-              ? html`<span class="provider-name">${plan.displayName}</span>`
+              ? html`<span class="provider-name"
+                  >${mark} ${plan.displayName}</span
+                >`
               : renderDisclosureToggle({
                   expanded: isExpanded,
                   onToggle: () => this.toggleExpanded(entry.provider),
                   label: `${entry.displayName} settings`,
                   content: html`<span class="provider-name"
-                    ><bdi dir="auto">${entry.displayName}</bdi></span
+                    >${mark} <bdi dir="auto">${entry.displayName}</bdi></span
                   >`,
                 })
           }
@@ -220,7 +204,7 @@ export class ProviderKeyList extends TexraSignalElement {
         ${
           plan
             ? html`<subscription-usage-row
-                .snapshot=${hostState.get().subscriptionUsage?.find((usage) => usage.plan === plan.usageRoute)}
+                .snapshot=${hostState.get().subscriptionUsage?.plans.find((usage) => usage.plan === plan.usageRoute)}
               ></subscription-usage-row>`
             : nothing
         }
@@ -233,13 +217,12 @@ export class ProviderKeyList extends TexraSignalElement {
     const title = plans ? 'Coding plans' : 'API keys';
     const statuses = hostState.get().profile;
     return html`
-      <div class="provider-keys-section">
+      <div class="settings-section">
         ${renderSettingsSectionHeading({
           title,
           description: plans
-            ? 'Use a Kimi Code key for Kimi. GLM uses the same key for the Coding Plan and pay-as-you-go requests.'
-            : 'Add a key from the provider’s developer console. Manage Kimi Code and GLM keys under Subscriptions.',
-          icon: ACTION_ICON.apiKey,
+            ? undefined
+            : 'Kimi Code and GLM keys are under Subscriptions.',
         })}
         ${
           statuses === undefined

@@ -5,6 +5,8 @@
  */
 
 import { createKatexHtmlProcessor } from '@ui/markdown/katexHtmlProcessor';
+// The element the processor writes for a picture named by a path.
+import '@ui/progress/components/ProjectImage';
 
 let cachedProcess: ((content: string) => string) | null = null;
 

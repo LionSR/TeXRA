@@ -20,6 +20,38 @@ export const absentWhenInvalid = <S extends Schema.Top>(schema: S) =>
 /** Non-empty string claim; any other shape degrades to undefined. */
 export const NonEmptyJwtClaim = absentWhenInvalid(Schema.NonEmptyString);
 
+/** An access token's life when neither its grant nor the token states one. */
+const DEFAULT_EXPIRES_IN_SEC = 3600;
+
+const ExpiryClaimSchema = Schema.Struct({
+  exp: absentWhenInvalid(Schema.Finite),
+});
+
+/**
+ * When an access token expires, in ms since epoch: the earlier of the
+ * grant's `expires_in`, counted from `nowMs`, and the token's own `exp`.
+ */
+export function tokenExpiry(
+  grant: {
+    readonly access_token: string;
+    readonly expires_in?: number | null | undefined;
+  },
+  nowMs: number,
+): number {
+  const { exp } = decodeJwtClaimsWithSchema(
+    grant.access_token,
+    ExpiryClaimSchema,
+    {},
+  );
+  const granted =
+    grant.expires_in ??
+    (exp === undefined ? DEFAULT_EXPIRES_IN_SEC : Number.POSITIVE_INFINITY);
+  return Math.min(
+    nowMs + granted * 1000,
+    exp === undefined ? Number.POSITIVE_INFINITY : Math.trunc(exp) * 1000,
+  );
+}
+
 /**
  * Decode a JWT's middle base64url segment as JSON and parse it with `schema`.
  * Returns `empty` on any structural or schema failure; never throws.

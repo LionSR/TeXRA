@@ -3,10 +3,11 @@
 // Third-party imports
 import { computed } from '@lit-labs/signals';
 import { Effect, FiberHandle, SubscriptionRef } from 'effect';
-import { useInput, useWindowSize, type Key } from 'ink';
+import { Text, useApp, useInput, useWindowSize, type Key } from 'ink';
 import {
   Fragment,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,7 +16,6 @@ import {
 
 // Local imports - shared runtime
 import {
-  isChildRun,
   runViewOf,
   type RunId,
   type RunView,
@@ -23,20 +23,23 @@ import {
   Rejected,
 } from '@texra-ai/worldline/schemas';
 import { commandFromView } from '@texra/shared/session/surface';
+import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
+import { holdSignals } from '@cli/runtime/platform/processSignals';
+import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
   APPROVAL_FOREGROUND_MAX_ROWS,
   chordTextInput,
-  ESC_META_CHORD_INTERRUPT_DELAY_MS,
+  ESC_CHORD_WINDOW_MS,
   FORM_FOREGROUND_MAX_ROWS,
   foregroundSurfaceKind,
   type ForegroundSurfaceKind,
 } from './appInteractionPolicy';
 import { ApprovalModal } from './modals/ApprovalModal';
 import { InfoPane } from './panes/InfoPane';
-import { TranscriptReader, WorkPlanReader } from './panes/ReaderPane';
+import { TranscriptReader } from './panes/ReaderPane';
 import { ScriptStagePopup } from './panes/ScriptStagePopup';
 import { InputBar, type InputBarHandle } from './panes/InputBar';
 import {
@@ -56,6 +59,7 @@ import {
 } from './input/activeDraft';
 import { activeForm, closeActiveForm } from './state/formSlot';
 import {
+  rootRunId,
   selectedRunId as selectedRunIdSignal,
   serviceOutage,
   sessionViewFailure as sessionViewFailureSignal,
@@ -82,7 +86,8 @@ import {
   appendLocalRequestRejection,
   scriptAvailable,
 } from './state/transcript';
-import { resumableRunId, listing, runLabelOf } from './state/sessionView';
+import { runLabelOf, visitedRun } from './state/sessionRunState';
+import { resumableRunId, listing } from './state/sessionView';
 import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
 import type { InputHistory } from './history/inputHistory';
@@ -93,10 +98,11 @@ import {
   type SubmittedDraft,
 } from './input/draftAttachments';
 import { useChatProcess } from './chatProcess';
+import type { TerminalTitleController } from './terminalTitle';
 
 const hidesInput = computed(() => {
-  const selected = runViewOf(listing.get(), selectedRunIdSignal.get());
-  return isChildRun(selected) && !acceptsFollowUp(selected);
+  const visited = visitedRun.get();
+  return visited !== undefined && !acceptsFollowUp(visited);
 });
 const readerLabel = computed(() => {
   const reader = foregroundReaderSignal.get();
@@ -106,27 +112,37 @@ const readerLabel = computed(() => {
 
 // Jump-to-waiting: surface the newly focused run's pending approval right
 // away instead of leaving it queued behind other runs' items.
-function focusRunAndPromoteApprovals(runId: RunId): void {
+function focusRunAndPromoteApprovals(runId: RunId | null): void {
   focusRun(runId);
-  promoteApprovalsForRun(runId);
+  if (runId !== null) promoteApprovalsForRun(runId);
+}
+
+/** Where Escape leads from the run on screen: an agent's parent, or from
+ *  another task back to the chat's own (null before it has one). Undefined
+ *  on the chat's own task. */
+function wayBack(): RunId | null | undefined {
+  const visited = visitedRun.get();
+  return visited && (visited.parentId ?? rootRunId.get() ?? null);
 }
 
 interface AppProps {
   /** The chat's session, here or in the service: approval decisions and
-   *  run requests land on it and the work-plan reader renders from it,
+   *  run requests land on it,
    *  threaded from the chat surface that opened it. */
   readonly session: Session;
   /** The chat's draft, which the input bar edits. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
   readonly onSubmit: (message: SubmittedDraft, holdUntil?: 'turn') => void;
+  /** Take the newest queued message back into the draft; false when none is
+   *  waiting. */
+  readonly onTakeBack: () => boolean;
   /** The chat's header and terminal restarts. */
   readonly scrollback: ChatScrollback;
   /** Hand the second Ctrl+C (the one no draft consumed) to the host's SIGINT
    *  policy. Required: the App owns draft discard, never process lifecycle. */
   readonly onCtrlC: () => void;
-  /** Suspend the process (Ctrl-Z). Raw mode swallows the tty driver's own
-   *  ^Z→SIGTSTP translation, so the parsed key must be routed explicitly. */
-  readonly onSuspend: () => void;
+  /** The terminal's title, idle while Ctrl-Z has the process stopped. */
+  readonly title: TerminalTitleController;
   readonly history: InputHistory;
 }
 
@@ -150,6 +166,7 @@ export function App(props: AppProps): React.JSX.Element {
   const formBusy = formProgress?.status === 'running';
   const childListFocused = useSignal(childListFocusedSignal);
   const { columns, rows } = useWindowSize();
+  const inputBarRef = useRef<InputBarHandle>(null);
   const activeDraftRegistry = useMemo(() => createActiveDraftRegistry(), []);
   // One owner of "a foreground surface is up": the surface kind itself.
   // `undefined` is exactly the no-surface case (every reader target carries a
@@ -247,15 +264,6 @@ export function App(props: AppProps): React.JSX.Element {
             view={scriptPopup}
           />
         );
-      case 'workPlan':
-        return (
-          <WorkPlanReader
-            availableRows={availableRows}
-            onClose={closeForegroundReader}
-            runId={reader.runId}
-            title={`Work plan: ${label}`}
-          />
-        );
     }
   }
   // One row per foreground surface: its row cap and how it renders. Which
@@ -298,14 +306,31 @@ export function App(props: AppProps): React.JSX.Element {
       maxRows: pending && APPROVAL_FOREGROUND_MAX_ROWS[pending.payload.kind],
       render: (availableRows) =>
         pending ? (
-          <ApprovalModal
-            availableRows={availableRows}
-            payload={pending.payload}
-            grant={pending.grant}
-            onDecide={(decision) =>
-              pending.decide({ requests, chat }, decision)
-            }
-          />
+          <Fragment key={pending.requestId}>
+            {pending.project && (
+              <Text bold wrap="truncate-middle">
+                {visibleControlText(
+                  `Project ${pending.project.roots.workspace} · ${pending.runId}`,
+                )}
+              </Text>
+            )}
+            <ApprovalModal
+              availableRows={availableRows - (pending.project ? 1 : 0)}
+              payload={pending.payload}
+              grant={pending.grant}
+              // A word the request interrupted goes on in the draft.
+              onTypedAhead={(input, key) => {
+                if (
+                  chordTextInput(input, key) &&
+                  SubscriptionRef.getUnsafe(props.draft).text !== ''
+                )
+                  inputBarRef.current?.appendInput(input);
+              }}
+              onDecide={(decision) =>
+                pending.decide({ requests, chat }, decision)
+              }
+            />
+          </Fragment>
         ) : null,
     },
     reader: {
@@ -321,12 +346,12 @@ export function App(props: AppProps): React.JSX.Element {
 
   // A bare Esc waiting out the chord window: the run it navigates from, and
   // the timer as a fiber in the App's mount scope, which the next key clears.
-  const pendingEscapeInterrupt = useRef<
-    { readonly parentId: RunId | undefined; readonly runId: RunId } | undefined
+  const pendingEscapeRef = useRef<
+    | { readonly back: RunId | null | undefined; readonly runId: RunId }
+    | undefined
   >(undefined);
   const mount = useMountScope();
   const [escapeTimer] = useState(() => mount.sync(FiberHandle.make<void>()));
-  const inputBarRef = useRef<InputBarHandle>(null);
   // The key that just resolved a pending Esc chord. Ink hands every keypress
   // to each `useInput` listener in subscription order, so the draft may see
   // the key after this handler already cleared the pending chord; the key
@@ -339,14 +364,14 @@ export function App(props: AppProps): React.JSX.Element {
   const holdsKeystroke = useCallback(
     (input: string, key: Key): boolean =>
       chordTextInput(input, key) &&
-      (pendingEscapeInterrupt.current !== undefined ||
+      (pendingEscapeRef.current !== undefined ||
         chordResolvedBy.current === input),
     [],
   );
 
-  const clearPendingEscapeInterrupt = () => {
-    if (pendingEscapeInterrupt.current === undefined) return;
-    pendingEscapeInterrupt.current = undefined;
+  const clearPendingEscape = () => {
+    if (pendingEscapeRef.current === undefined) return;
+    pendingEscapeRef.current = undefined;
     mount.sync(FiberHandle.clear(escapeTimer));
   };
 
@@ -360,43 +385,41 @@ export function App(props: AppProps): React.JSX.Element {
 
   const appOwnsEscape = (): boolean => focusShortcutsActiveRef.current;
 
-  const parentIdOf = (runId: RunId): RunId | undefined =>
-    runViewOf(listing.get(), runId)?.parentId ?? undefined;
   // Bare Escape only navigates: it never stops a run (Ctrl-C does), so an
   // extra Escape after closing a panel cannot cost the user their turn.
-  const bareEscapeActive = (runId: RunId): boolean =>
-    appOwnsEscape() && parentIdOf(runId) !== undefined;
+  const bareEscapeActive = (): boolean =>
+    appOwnsEscape() && wayBack() !== undefined;
 
   const handleBareEscape = (runId: RunId): boolean => {
-    const parentId = parentIdOf(runId);
+    const back = wayBack();
     if (
       selectedRunIdSignal.get() !== runId ||
       !appOwnsEscape() ||
-      parentId === undefined
+      back === undefined
     ) {
       return false;
     }
-    focusRunAndPromoteApprovals(parentId);
+    focusRunAndPromoteApprovals(back);
     return true;
   };
 
   const handlePendingBareEscape = (
     runId: RunId,
-    parentId: RunId | undefined,
-  ): boolean => parentIdOf(runId) === parentId && handleBareEscape(runId);
+    back: RunId | null | undefined,
+  ): boolean => wayBack() === back && handleBareEscape(runId);
 
   const scheduleBareEscape = (runId: RunId) => {
-    clearPendingEscapeInterrupt();
-    const parentId = parentIdOf(runId);
-    pendingEscapeInterrupt.current = { parentId, runId };
+    clearPendingEscape();
+    const back = wayBack();
+    pendingEscapeRef.current = { back, runId };
     mount.fork(
       FiberHandle.run(
         escapeTimer,
-        Effect.sleep(ESC_META_CHORD_INTERRUPT_DELAY_MS).pipe(
+        Effect.sleep(ESC_CHORD_WINDOW_MS).pipe(
           Effect.andThen(
             Effect.sync(() => {
-              pendingEscapeInterrupt.current = undefined;
-              handlePendingBareEscape(runId, parentId);
+              pendingEscapeRef.current = undefined;
+              handlePendingBareEscape(runId, back);
             }),
           ),
         ),
@@ -421,25 +444,64 @@ export function App(props: AppProps): React.JSX.Element {
     }
   };
 
+  // Job control (Ctrl-Z, `kill -TSTP`, `fg`). Raw mode keeps the tty driver
+  // from turning ^Z into a signal, so the parsed key lands here too. The
+  // process stops inside `kill` and goes on after it, so Ink gives the
+  // terminal back and takes it again around the stop. A listener replaced
+  // SIGTSTP's default action, so the stop is SIGSTOP's.
+  const { suspendTerminal } = useApp();
+  const { title } = props;
+  const stoppedHere = useRef(false);
+  const restore = useCallback(
+    (stop?: () => void): void => {
+      void suspendTerminal(() => {
+        stop?.();
+        // A stopped process is not told of a resize: read the size again.
+        process.kill(process.pid, 'SIGWINCH');
+        title.resume();
+      });
+    },
+    [suspendTerminal, title],
+  );
+  const suspend = useCallback((): void => {
+    if (IS_WINDOWS) return;
+    title.suspend();
+    restore(() => {
+      stoppedHere.current = true;
+      process.kill(process.pid, 'SIGSTOP');
+    });
+  }, [restore, title]);
+  // A `kill -STOP` from outside gives no warning, and the shell takes the
+  // terminal back in its own mode: take it again when the process goes on.
+  const goOn = useCallback((): void => {
+    if (!stoppedHere.current) restore();
+    stoppedHere.current = false;
+  }, [restore]);
+  useEffect(
+    () =>
+      IS_WINDOWS ? undefined : holdSignals({ SIGTSTP: suspend, SIGCONT: goOn }),
+    [suspend, goOn],
+  );
+
   // Single App-level keyboard entry point. Ink broadcasts every keystroke to all
   // mounted useInput handlers, so keeping the App's shortcuts in one always-on
   // handler (gating internally) is clearer than several hooks racing on the same
   // chord. Stays mounted so Ctrl+C works even while a modal/form owns the input.
   useInput((input, key) => {
-    const pendingEscape = pendingEscapeInterrupt.current;
+    const pendingEscape = pendingEscapeRef.current;
     if (pendingEscape !== undefined) {
-      clearPendingEscapeInterrupt();
+      clearPendingEscape();
       if (key.escape) {
         const previousRunId = selectedRunIdSignal.get();
         const handledPendingEscape = handlePendingBareEscape(
           pendingEscape.runId,
-          pendingEscape.parentId,
+          pendingEscape.back,
         );
         const currentRunId = selectedRunIdSignal.get();
         if (
           currentRunId === undefined ||
           (handledPendingEscape && currentRunId === previousRunId) ||
-          !bareEscapeActive(currentRunId)
+          !bareEscapeActive()
         ) {
           return;
         }
@@ -457,7 +519,7 @@ export function App(props: AppProps): React.JSX.Element {
         const inputWasDisabled = inputDisabled;
         const handled = handlePendingBareEscape(
           pendingEscape.runId,
-          pendingEscape.parentId,
+          pendingEscape.back,
         );
         // The draft held the key back: it goes to whichever draft now shows.
         if (chordTextInput(input, key) && (handled || !inputWasDisabled)) {
@@ -486,7 +548,7 @@ export function App(props: AppProps): React.JSX.Element {
     // foreground surfaces for the same reason Ctrl-C does: process-level
     // job control must not depend on which pane owns the keyboard.
     if (isCtrlInput(input, key, 'z')) {
-      props.onSuspend();
+      suspend();
       return;
     }
 
@@ -523,9 +585,9 @@ export function App(props: AppProps): React.JSX.Element {
       return;
     }
 
-    // Bare Escape walks to the immediate parent. It is deferred even where
-    // it has nowhere to go, so an `Esc 1..9` chord on the root still resolves;
-    // `handleBareEscape` re-checks for a parent when the timer fires.
+    // Bare Escape leaves the visited run. It is deferred even where it has
+    // nowhere to go, so an `Esc 1..9` chord on the root still resolves;
+    // `handleBareEscape` checks again when the timer fires.
     if (key.escape && activeRunId !== undefined && appOwnsEscape()) {
       deferOrHandleBareEscape(activeRunId);
     }
@@ -544,6 +606,7 @@ export function App(props: AppProps): React.JSX.Element {
               holdsKeystroke={holdsKeystroke}
               draft={props.draft}
               onSubmit={props.onSubmit}
+              onTakeBack={props.onTakeBack}
               collapseWhenDisabled={!inputBarVisible}
               disabledMessage={inputDisabledMessage}
               disabled={inputDisabled}

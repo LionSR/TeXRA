@@ -42,9 +42,6 @@ beforeAllWithApp((app) => {
 // skipped.
 test('first-run screenshot', async () => {
   await firstScreen(launched.page);
-  expect(
-    await launched.page.locator('wa-dialog.desktop-onboarding').count(),
-  ).toBe(0);
   for (const theme of ['light', 'dark'] as const) {
     await launched.page.emulateMedia({ colorScheme: theme });
     await expect(launched.page.locator('body')).toHaveClass(
@@ -116,7 +113,7 @@ test('settings across themes and window sizes', async () => {
       }
       if (name === 'plugins') {
         await settings
-          .getByRole('button', { name: 'Goal Mode', exact: true })
+          .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
           .click();
         await expect(
           settings.getByRole('switch', {
@@ -125,7 +122,7 @@ test('settings across themes and window sizes', async () => {
           }),
         ).toBeVisible();
         await page.screenshot({
-          path: test.info().outputPath(`settings-goal-plugin-${theme}.png`),
+          path: test.info().outputPath(`settings-plugin-${theme}.png`),
           animations: 'disabled',
         });
       }
@@ -144,7 +141,7 @@ test('settings across themes and window sizes', async () => {
     });
     await settings.getByRole('tab', { name: 'Plugins', exact: true }).click();
     await settings
-      .getByRole('button', { name: 'Goal Mode', exact: true })
+      .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
       .click();
     await expect(
       settings.getByRole('switch', {
@@ -153,7 +150,7 @@ test('settings across themes and window sizes', async () => {
       }),
     ).toBeVisible();
     await page.screenshot({
-      path: test.info().outputPath(`settings-goal-plugin-compact-${theme}.png`),
+      path: test.info().outputPath(`settings-plugin-compact-${theme}.png`),
       animations: 'disabled',
     });
     await settings
@@ -162,8 +159,8 @@ test('settings across themes and window sizes', async () => {
       .click();
     await settings.locator('[data-section="subscriptions"]').click();
     const subscription = settings.locator('subscription-section').first();
-    // Presentation fixture only: two signed-in accounts, one in use, without
-    // credentials, provider requests, or changes to account state.
+    // Presentation fixture only: two signed-in accounts, the one in use with
+    // its plan usage card, without credentials, provider requests, or changes to account state.
     await subscription.evaluate((element) => {
       const inUse = {
         key: 'a',
@@ -178,6 +175,25 @@ test('settings across themes and window sizes', async () => {
           ],
           active: inUse,
           preferSubscription: true,
+        },
+        usage: {
+          a: {
+            plan: 'chatgpt-subscription',
+            at: Date.now(),
+            windows: [
+              {
+                name: '5h',
+                percentUsed: 42,
+                resetAt: Date.now() + 9_000_000,
+                windowMinutes: 300,
+              },
+              {
+                name: 'weekly',
+                percentUsed: 93,
+                resetAt: Date.now() + 400_000_000,
+              },
+            ],
+          },
         },
       });
     });

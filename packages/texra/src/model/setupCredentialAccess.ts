@@ -70,7 +70,6 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
   );
   if (unreadable !== undefined) {
     return yield* new StateReadFailed({
-      key: unreadable.provider,
       message: `Could not read the ${unreadable.provider} credential, so whether setup has a model is unknown.`,
       cause: undefined,
     });
@@ -78,18 +77,14 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
   return null;
 });
 
-/** {@link setupLaunchModelOf} over a fresh read of the setup models. */
+/**
+ * {@link setupLaunchModelOf} over a fresh read of the setup models: null
+ * when nothing can run. A check that cannot be answered fails typed: an
+ * unreadable store is not the fact "no credential", and each caller decides
+ * what an unknown answer means for its surface.
+ */
 export const resolveSetupLaunchModel = (stores: SettingsStores) =>
   modelOptionsFor(stores).pipe(
     Effect.flatMap(readSetupModels),
     Effect.flatMap(setupLaunchModelOf),
   );
-
-/**
- * True when the setup launch has a model to launch with. A check that cannot
- * be answered fails typed: an unreadable store is not the fact "no
- * credential", and each caller decides what an unknown answer means for its
- * surface.
- */
-export const hasUsableSetupCredential = (stores: SettingsStores) =>
-  resolveSetupLaunchModel(stores).pipe(Effect.map((model) => model !== null));

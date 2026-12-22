@@ -62,7 +62,6 @@ const GRANDCHILD_IDENTITY: RunIdentity = {
 const SCRIPT_STAGE = 'script-card';
 const ROOT_POLICY: ApprovalGrants = {
   own: { toolEdit: 'on' },
-  goal: [],
 };
 
 /** A durable row case without its envelope: what a publisher builds before the
@@ -163,7 +162,7 @@ const ROOT_PROPOSAL: PendingRequest = {
       label: 'review',
       system: '',
       tools: [],
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       instruction: 'Review the draft.',
       inputFiles: ['draft.tex'],
       contextFiles: ['refs.bib'],
@@ -222,7 +221,7 @@ export function buildScenario({ proposal = false } = {}) {
   log.emit(ROOT, T.root, {
     type: 'run.config',
     config: {
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       assignment: '',
       label: 'review',
       workingDirectory: '/paper',
@@ -256,6 +255,7 @@ export function buildScenario({ proposal = false } = {}) {
       ...log.parent(ROOT),
       call: { callId: 'call-1', card: 'call-1', awaited: false },
     },
+    stageId: SCRIPT_STAGE,
     provenance: null,
     takesFollowUps: true,
     grants: NO_APPROVAL_GRANTS,
@@ -264,7 +264,7 @@ export function buildScenario({ proposal = false } = {}) {
     type: 'run.config',
     config: {
       label: 'search',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       assignment: 'search',
       program: null,
       inputFiles: [],

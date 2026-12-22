@@ -15,7 +15,7 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { SETTINGS_NAV_ENTRIES } from '@ui/settings/settingsNav';
 import { texraGuideUrl } from '@ui/copy/guide';
-import { toElectronAccelerator } from './accelerators';
+import { platformChord } from './accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 import { DESKTOP_SHELL_COMMANDS } from './desktopShellMessages.js';
 import type { DesktopPush } from './desktopOutboundMessages.js';
@@ -111,22 +111,24 @@ function isDesktopOnlyCommand(id: string): id is DesktopOnlyCommandId {
 }
 
 /** Every command the palette lists and the shortcuts reach, in palette
- *  order. The native menu places its items by hand. */
+ *  order: each category's commands stand together, since the palette heads
+ *  them by category and the arrow keys follow this order. The native menu
+ *  places its items by hand. */
 const DESKTOP_PALETTE_COMMANDS = [
-  DESKTOP_LOCAL_COMMANDS.SAVE_FILE,
-  DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-  DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT,
   'texra.showMainView',
-  DESKTOP_LOCAL_COMMANDS.SHOW_LOGS,
-  DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
   'texra.showDashboard',
-  DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR,
-  DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL,
   // One row per settings page that has a command, in nav order.
   'texra.showModels',
   'texra.showTools',
   'texra.showMemory',
   'texra.showGitSettings',
+  DESKTOP_LOCAL_COMMANDS.SHOW_LOGS,
+  DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
+  DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
+  DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT,
+  DESKTOP_LOCAL_COMMANDS.SAVE_FILE,
+  DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR,
+  DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL,
   DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS,
 ] as const satisfies readonly (DesktopLocalCommandId | CommandId)[];
 
@@ -160,7 +162,7 @@ export const DesktopRunCommandMessageSchema = Schema.Struct({
 
 const DESKTOP_COMMAND_ICONS = {
   [DESKTOP_LOCAL_COMMANDS.SAVE_FILE]: 'floppy-disk',
-  [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: 'folder-open',
+  [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: ACTION_ICON.openProject,
   [DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT]: 'folder',
   'texra.showMainView': ACTION_ICON.add,
   [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: WORKBENCH_KIND_META.logs.icon,
@@ -183,10 +185,10 @@ const settingsPageIcons = new Map<string, IconName>(
   SETTINGS_NAV_ENTRIES.map(({ panel, icon }) => [panel, icon]),
 );
 
-/** Opening Coordinator is a project message, not a palette command, so its
+/** Opening Bot is a project message, not a palette command, so its
  *  buttons read their icon and its name here. */
-export const COORDINATOR_ICON: IconName = 'comments';
-export const COORDINATOR_NAME = 'Coordinator';
+export const BOT_ICON: IconName = 'comments';
+export const BOT_NAME = 'Bot';
 
 /** Command `id`'s icon, on the palette and on every button that runs it. */
 export function desktopCommandIcon(id: DesktopCommandId): IconName {
@@ -230,7 +232,7 @@ export function paletteEntries(platform: OsPlatform): DesktopPaletteEntry[] {
     const accelerator =
       entry.keybinding == null
         ? undefined
-        : toElectronAccelerator(entry.keybinding, platform);
+        : platformChord(entry.keybinding, platform);
     return {
       id,
       label: entry.shortTitle ?? entry.title,

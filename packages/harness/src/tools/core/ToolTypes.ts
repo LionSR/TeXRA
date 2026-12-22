@@ -85,7 +85,7 @@ export interface ITool<E = Error, R = never> {
   /**
    * Whether a call needs a person's approval, and who asks. `true` (implied
    * by `command`): the run loop, before the body runs. `'inBody'`: the
-   * body's own request (an edit's review, a plan, a delegation proposal, a
+   * body's own request (an edit's review, a delegation proposal, a
    * question), which answers what the call's hooks
    * said. A run that cannot present a prompt is not offered such a tool
    * (`asksApproval`).
@@ -100,11 +100,8 @@ export interface ITool<E = Error, R = never> {
    * rendered at the step that freezes the run's system text and kept as
    * that step recorded it until a compaction opens the freeze again, so a
    * catalog change mid-run leaves its text, and the cached
-   * prefix through it, as it was. The tool that has one is the script tool,
-   * which reaches nothing but the run's other tools and its own agent: a
-   * child is offered it, and its script-only functions, whatever its parent
-   * was. It is read only at a step that offers that tool, which the step
-   * asks by its name, never by this field.
+   * prefix through it, as it was. It is read only at a step that sends the
+   * model the tool's declaration.
    */
   readonly describe?: (
     declared: readonly Pick<ITool, 'definition' | 'scriptGlobal' | 'lane'>[],

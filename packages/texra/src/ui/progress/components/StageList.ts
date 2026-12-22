@@ -12,7 +12,7 @@ import {
   type TemplateResult,
 } from 'lit';
 import { AsyncDirective, directive } from 'lit/async-directive.js';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -33,11 +33,19 @@ import {
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type { SessionSurface } from '@ui/progress/sessionSurfaces';
+import type {
+  ConversationOrigin,
+  SessionSurface,
+} from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
-import { toolRunFailed, toolRunSentence, workedFor } from '@ui/copy/toolRun';
+import {
+  filesChanged,
+  toolRunFailed,
+  toolRunSentence,
+  workedFor,
+} from '@ui/copy/toolRun';
 import { designTokens } from '@ui/styles';
 
 // Side-effect imports - register Web Awesome components
@@ -52,7 +60,12 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Local imports - transcript links
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { delegateKeyActivation, getComposedPathElement } from './composedPath';
-import { FILE_LINK, fileLinkTarget } from '../formatters/htmlBuilders';
+import {
+  buildFileLinkSpan,
+  FILE_LINK,
+  fileLinkTarget,
+} from '../formatters/htmlBuilders';
+import { renderOpenDiff } from '../formatters/logFormatters/toolFormatters/toolSections';
 import { formatReceivedMessageTemplate } from '../formatters/logFormatters/messageFormatters';
 
 // Local imports - progress view styles
@@ -68,6 +81,7 @@ import {
   groupToolRuns,
   isTurnStart,
   updateTurnLayout,
+  type ChangesItem,
   type LayoutItem,
   type ToolRunItem,
   type WorkItem,
@@ -104,7 +118,38 @@ const stageListStyles = css`
   .stage-time {
     font-variant-numeric: tabular-nums;
   }
+
+  /* The scroll back to the newest row eases, unless motion is reduced. */
+  .log-container {
+    scroll-behavior: smooth;
+  }
+
+  /* Centred over the end of the list; the host is its containing block. */
+  .jump-latest {
+    position: absolute;
+    inset-block-end: var(--wa-space-s);
+    inset-inline: 0;
+    margin-inline: auto;
+    inline-size: fit-content;
+    z-index: var(--layer-sticky);
+  }
 `;
+
+/** How far above the newest row, in pixels, the reader is away from it. */
+const AWAY_FROM_LATEST = 160;
+
+/** A group's disclosure key prefix, as the surface stores it, and the class
+ *  its line is styled by. */
+const GROUP_KEY = {
+  work: 'work',
+  toolRun: 'tools',
+  changes: 'changes',
+} as const;
+const GROUP_CLASS = {
+  work: 'work-fold',
+  toolRun: 'tool-run',
+  changes: 'tool-run',
+} as const;
 
 /** One entry of the list: a row no stage holds, or a stage and its rows. */
 type Entry = TimelineEntry<TranscriptRow>;
@@ -150,6 +195,8 @@ class StageList extends SignalWatcher(LitElement) {
   @property({ attribute: false })
   readJobResult?: SessionSurface['readJobResult'];
   @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) origin?: ConversationOrigin;
+  @property({ attribute: false }) bot?: string;
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
@@ -178,6 +225,21 @@ class StageList extends SignalWatcher(LitElement) {
 
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
+
+  @query('.log-container') private scroller?: HTMLElement;
+
+  /** The reader has scrolled up from the newest row. */
+  @state() private away = false;
+
+  // The list scrolls from its end, so its offset is zero there and negative
+  // above it.
+  private trackScroll = (): void => {
+    this.away = (this.scroller?.scrollTop ?? 0) < -AWAY_FROM_LATEST;
+  };
+
+  private jumpToLatest = (): void => {
+    if (this.scroller) this.scroller.scrollTop = 0;
+  };
 
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
     const snapshot = this.snapshots.get();
@@ -225,7 +287,7 @@ class StageList extends SignalWatcher(LitElement) {
     return true;
   }
 
-  /** Show the recent entries first. Slotted script calls have an exact
+  /** Show the recent entries first. Script calls have an exact
    *  limit. Lists in transcript order drop their oldest rows in batches. */
   private window<T>(
     entries: readonly T[],
@@ -305,7 +367,7 @@ class StageList extends SignalWatcher(LitElement) {
         // Only a delivery to its parent can open the result.
         const delivered =
           job.parentId === this.run.id &&
-          job.outcome !== null &&
+          job.standing.kind === 'ended' &&
           (row.scriptDelivery || identity.kind === 'process');
         const preview = delivered && !job.resultPreview && job.latestLine;
         const historyId =
@@ -328,18 +390,29 @@ class StageList extends SignalWatcher(LitElement) {
         );
       }
       const historyId = this.snapshots.get()?.historyId;
-      return guard([row, historyId], () =>
-        formatReceivedMessageTemplate(
+      return guard(
+        [
           row,
-          sender,
-          historyId
-            ? {
-                kind: 'select',
-                runId: job.id,
-                target: { historyId, createdAt: job.createdAt },
-              }
-            : undefined,
-        ),
+          historyId,
+          job.label,
+          job.title,
+          this.run.label,
+          this.run.title,
+          this.bot,
+        ],
+        () =>
+          formatReceivedMessageTemplate(
+            row,
+            sender,
+            historyId
+              ? {
+                  from: job,
+                  to: this.run,
+                  historyId,
+                  bot: this.bot,
+                }
+              : undefined,
+          ),
       );
     }
     if (
@@ -348,7 +421,8 @@ class StageList extends SignalWatcher(LitElement) {
     ) {
       return guard([row], () => openRow(this, row));
     }
-    return guard([row], () => formatLogEntry(row, this.tools));
+    const origin = row.kind === 'user' ? this.origin : undefined;
+    return guard([row, origin], () => formatLogEntry(row, this.tools, origin));
   }
 
   /** One item of the layout; the key names its kind, since a script's
@@ -389,15 +463,23 @@ class StageList extends SignalWatcher(LitElement) {
   }
 
   /** A closed group contributes only its summary to the DOM. */
-  private renderGroup(group: ToolRunItem | WorkItem): TemplateResult {
-    const work = group.kind === 'work';
-    const key = work ? `work:${group.id}` : `tools:${group.id}`;
+  private renderGroup(
+    group: ToolRunItem | WorkItem | ChangesItem,
+  ): TemplateResult {
+    const key = `${GROUP_KEY[group.kind]}:${group.id}`;
     const open = this.disclosures?.get(key) === true;
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, key);
-    const summary = work
-      ? html`<span class="label">${workedFor(group.durationMs)}</span>`
-      : html`${waIcon('list-check', { className: 'icon' })}
+    const onToggle = this.toggle(key);
+    let summary: TemplateResult;
+    let body: () => TemplateResult;
+    switch (group.kind) {
+      case 'work':
+        summary = html`<span class="label"
+          >${workedFor(group.durationMs)}</span
+        >`;
+        body = () => this.renderItems(groupToolRuns(group.entries), key);
+        break;
+      case 'toolRun':
+        summary = html`${waIcon('list-check', { className: 'icon' })}
           <span class="label">${toolRunSentence(group.counts)}</span>
           ${
             group.failed > 0
@@ -407,22 +489,35 @@ class StageList extends SignalWatcher(LitElement) {
                 >`
               : nothing
           }`;
-    let body: TemplateResult | typeof nothing = nothing;
-    if (open)
-      body = work
-        ? this.renderItems(groupToolRuns(group.entries), key)
-        : this.renderRowEntries(group.rows, key);
+        body = () => this.renderRowEntries(group.rows, key);
+        break;
+      case 'changes':
+        summary = html`<span class="label"
+          >${filesChanged(group.files.length)}</span
+        >`;
+        // Each file opens as its edit rows do; its diff is every edit the
+        // turn made to it, taken together.
+        body = () =>
+          html`${group.files.map(
+            ({ path, edits }) =>
+              html`<div class="tool-use-section">
+                ${buildFileLinkSpan(path, path)}
+                ${edits ? renderOpenDiff(path, edits) : nothing}
+              </div>`,
+          )}`;
+        break;
+    }
     return html`
       <wa-details
         appearance="plain"
         icon-placement="end"
-        class="banner-details activity-row ${work ? 'work-fold' : 'tool-run'}"
+        class="banner-details activity-row ${GROUP_CLASS[group.kind]}"
         ?open=${open}
         @wa-show=${onToggle}
         @wa-hide=${onToggle}
       >
         <div slot="summary" class="details-summary">${summary}</div>
-        ${body}
+        ${open ? body() : nothing}
       </wa-details>
     `;
   }
@@ -433,9 +528,11 @@ class StageList extends SignalWatcher(LitElement) {
     return this.controls.get(this.run.id)?.disclosures;
   }
 
-  /** Whether a stage is expanded; a stage with no entry is. */
-  private isExpanded(stageId: string): boolean {
-    return this.disclosures?.get(stageId) !== false;
+  /** The listener for both `wa-show` and `wa-hide` of the disclosure `key`:
+   *  `dispatchDisclosureToggle` reads the direction from the event. */
+  private toggle(key: string) {
+    return (event: Event) =>
+      dispatchDisclosureToggle(this, event, this.run.id, key);
   }
 
   /** A section's header: its status, title, start and duration. */
@@ -476,8 +573,8 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** Calls with a destination open it. The rest expand their tool cards
-   *  in place, including desktop scripts and commands without a request. */
+  /** The stage's calls stay behind a collapsed disclosure. Once shown, each
+   *  is a one-line row from the shared model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -498,34 +595,54 @@ class StageList extends SignalWatcher(LitElement) {
       (row) => isScriptCall(row) && !linkedCalls.has(row.id),
     );
     const { visible, reveal } = this.window(cardRows, scope, 'call');
+    // On first expansion renderLogEntry starts following the call's live
+    // output, which can change without a new stage or a new summary.
+    const bodies = new Map<string, () => TemplateResult>();
+    for (const row of visible)
+      bodies.set(row.id, () => html`${this.renderLogEntry(row)}`);
     let sections = script.sections;
     if (visible.length < cardRows.length) {
-      const slots = new Set(visible.map((row) => row.id));
       sections = sections.flatMap(({ title, calls }) => {
         const shown = calls.filter(
-          (call) => linkedCalls.has(call.id) || slots.has(call.id),
+          (call) => linkedCalls.has(call.id) || bodies.has(call.id),
         );
         return shown.length ? [{ title, calls: shown }] : [];
       });
     }
-    return html`${reveal}<script-stage
-        .summary=${scriptStageSummary(script)}
-        .sections=${sections}
-        .linkedCalls=${linkedCalls}
-        .controls=${this.controls}
-        >${repeat(
-          visible,
-          (row) => row.id,
-          (row) =>
-            html`<div slot=${row.id} class="script-call">
-              ${this.renderLogEntry(row)}
-            </div>`,
-        )}</script-stage
-      >${repeat(
+    const expanded = this.disclosures?.get(node.stage.id) === true;
+    const onToggle = this.toggle(node.stage.id);
+    return html`
+      <wa-details
+        appearance="plain"
+        icon-placement="end"
+        class="banner-details activity-row script-calls"
+        ?open=${expanded}
+        @wa-show=${onToggle}
+        @wa-hide=${onToggle}
+      >
+        <div slot="summary" class="details-summary">
+          <span class="label"
+            >${script.calls.length}
+            ${pluralize(script.calls.length, 'call')}</span
+          >
+        </div>
+        ${
+          expanded
+            ? html`${reveal}<script-stage
+                  .summary=${scriptStageSummary(script)}
+                  .sections=${sections}
+                  .bodies=${bodies}
+                  .controls=${this.controls}
+                ></script-stage>`
+            : nothing
+        }
+      </wa-details>
+      ${repeat(
         node.rows.filter((row) => !isScriptCall(row)),
         (row) => row.id,
         (row) => this.renderLogEntry(row),
-      )}`;
+      )}
+    `;
   }
 
   /** Render a stage: a script stage as a plain container, its script-stage
@@ -546,12 +663,9 @@ class StageList extends SignalWatcher(LitElement) {
           <div class="stage-content">${this.renderStageBody(node, script)}</div>
         </div>
       `;
-    // Collapsed sections contribute zero DOM nodes for their content.
-    const expanded = this.isExpanded(stage.id);
-    // wa-show and wa-hide both: `dispatchDisclosureToggle` owns the bubble guard
-    // and reads the direction from the event type.
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, stage.id);
+    // A section starts open. Collapsed, its content is not in the DOM.
+    const expanded = this.disclosures?.get(stage.id) !== false;
+    const onToggle = this.toggle(stage.id);
 
     return html`
       <wa-details
@@ -603,6 +717,7 @@ class StageList extends SignalWatcher(LitElement) {
         aria-relevant=${this.terminal ? nothing : 'additions'}
         @click=${this.activateLinkFromEvent}
         @keydown=${this.handleKeyEvent}
+        @scroll=${this.terminal ? nothing : this.trackScroll}
       >
         ${
           this.terminal
@@ -610,6 +725,19 @@ class StageList extends SignalWatcher(LitElement) {
             : html`<div class="log-rows">${this.renderLogContent()}</div>`
         }
       </div>
+      ${
+        this.away && !this.terminal
+          ? html`<div class="jump-latest">
+              ${renderLabeledActionButton({
+                icon: 'arrow-down',
+                text: 'Newest',
+                label: 'Scroll to the newest message',
+                kind: 'secondary',
+                onClick: this.jumpToLatest,
+              })}
+            </div>`
+          : nothing
+      }
     `;
   }
 

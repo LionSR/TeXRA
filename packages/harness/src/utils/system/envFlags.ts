@@ -17,9 +17,7 @@
  *   source error, which `fromEnvRecord` never raises, so the unreachable case is
  *   a loud defect rather than a widened error channel.
  *
- * Every host had grown its own spelling of the flag check, so
- * `TEXRA_NO_UPDATE_CHECK=0` disabled update checks in one host and not in
- * another. A user who writes `=0` means off in all of them.
+ * A user who writes `=0` means off, in every host.
  */
 // Node imports
 import { userInfo } from 'node:os';

@@ -2,15 +2,15 @@
  * Browser-safe Effect Schemas, derived types, and pure read helpers for
  * `@texra-ai/worldline`.
  *
- * > **Guide:** Read [Views, Transcripts & Renderers](/api/views-and-transcripts)
- * > and [Durable Protocol & Recovery](/api/durable-protocol) for how views,
+ * > **Guide:** Read [Live views](/api/views-and-transcripts)
+ * > and [Saved runs, resume and approvals](/api/durable-protocol) for how views,
  * > runtime requests, and approval policies work.
  *
  * - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
  *   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
  *   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
  *   [`sessionActivity`](#sessionactivity),
- *   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
+ *   [`descendantRuns`](#descendantruns), [`runActionRejection`](#runactionrejection)).
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
  *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema),
@@ -38,6 +38,7 @@ export {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SUBSCRIPTION_ROUTES,
   isSubscriptionAuthProvider,
+  subscriptionOn,
   type SubscriptionAuthProvider,
 } from '@shared/model/subscriptionAuth';
 // Why a plan's quota endpoint answered no usage windows.
@@ -52,13 +53,16 @@ export {
   runStatusKey,
   type RunStatusKey,
   ProjectRunSchema,
+  isHeld,
   isInterrupted,
   isLive,
   isWorking,
+  outcomeOf,
+  turnStartedAt,
   descendantRuns,
+  hasNews,
   needsUser,
   childRuns,
-  rollupOf,
   sessionActivity,
   heldRuns,
   transcriptOf,
@@ -66,6 +70,7 @@ export {
   inRunTree,
   rootRunOf,
   runViewOf,
+  earliestNoteDue,
   type RunSetup,
   AgentRunListingEntrySchema,
   AgentRunQuerySchema,
@@ -74,6 +79,7 @@ export {
   topRuns,
   type Attention,
   type PendingRequest,
+  type RunStanding,
   type RunView,
   type SessionTitleState,
   type SessionListing,
@@ -81,19 +87,15 @@ export {
   type TranscriptView,
 } from '@shared/session/sessionView';
 // Why a run no longer takes an action its `actions` once listed.
-export { runActionRefusal } from '@shared/session/runActions';
+export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-// What a session store's reads answer with: a CLI input-history row, the
-// refusal of a closed aggregate, and the notice of a store moved aside on
-// open.
+// What a session store's reads answer with: a CLI input-history row, and the
+// notice of a store moved aside on open.
 export type {
-  DatabaseAggregateClosed,
   InputHistoryRecord,
   SessionStoreMovedAside,
 } from '@shared/session/database';
-// Where a run stands, the pair of `RunView` fields a renderer reads.
-export type { RunStanding } from '@shared/session/runRowReads';
 // The data shapes the public signatures name: session events and their
 // owners, run facts, tool definitions and results, log and transcript
 // payloads, follow-ups and requests.
@@ -104,26 +106,23 @@ export type {
   DisplayRow,
   FileLocation,
   FinishedToolResult,
-  FollowUpSender,
   HarnessInstructionKey,
   LogLevel,
   LogMessageType,
   MediaAttachmentKind,
   ModelFailure,
   ModelAvailabilityKind,
-  ModelBackend,
   RequestPayload,
   ProposalFileGroup,
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
   ResponseCut,
-  ResumeRefusal,
+  ResumeRejection,
   RunAction,
   RunId,
   RunIdentity,
   RunOutcome,
   RunPosition,
-  ScriptDeliverySummary,
   SessionRow,
   SessionRowDraft,
   Stage,
@@ -205,7 +204,6 @@ export {
   readTraceFacts,
   TraceDocumentSchema,
   TraceMissingSchema,
-  type AssembleTraceResult,
   type TraceDocument,
 } from '@shared/schemas/traceDocument';
 // Path basics that hold in a browser: forward slashes, a path's base name,
@@ -225,27 +223,21 @@ export {
 export {
   AGENT_SKILLS_ENABLED_SETTING,
   APPROVAL_POLICY_SETTING,
-  CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
   DISABLED_SKILLS_SETTING,
   GIT_AUTHOR_EMAIL_SETTING,
   GIT_AUTHOR_NAME_SETTING,
   GIT_MARK_COMMITS_SETTING,
-  GLM_CODING_PLAN_SETTING,
-  GOAL_MAX_COST_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
   HELPER_MODEL_SETTING,
-  KIMI_CODE_PREFER_SETTING,
   MEMORY_ENABLED_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   OPENAI_FAST_TIER_SETTING,
-  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  GOAL_STRATEGY_SETTING,
+  PLAN_SETTINGS,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
-  XAI_PREFER_SUBSCRIPTION_SETTING,
   settingsCatalog,
   WEBSOCKET_OPENAI_SETTING,
   type HarnessRowKey,
@@ -256,8 +248,8 @@ export {
   type SettingStore,
   type StateKey,
 } from '@shared/state/stateSettings';
-// What a `ConfigProvider` (`./plugins`) writes to and reads back per scope.
-export type { ConfigInspection, ConfigTarget } from '@shared/config/settings';
+// Where a `ConfigProvider` (`./plugins`) writes.
+export type { ConfigTarget } from '@shared/config/settings';
 // The providers' custom-endpoint and China-region rows, and a provider's
 // own, if it has them.
 export {
@@ -310,7 +302,7 @@ export { entryDetail, entryLine } from '@logger/logSink';
 // words and a run end's, and the used-up plan it names, for an app that
 // words it itself.
 export {
-  describeRefusal,
+  describeRejection,
   modelFailureMessage,
   runEndErrorMessage,
   usageLimitMessage,
@@ -336,12 +328,14 @@ export {
   type BashRequest,
   cacheReadSplit,
   type ContextStateData,
+  // One hunk of an applied edit, which a host request carries back.
+  type DiffHunk,
+  DiffHunkSchema,
   // A fresh run id, for a caller that names a run before a session launches it.
   generateRunId,
   formatHunkLines,
   getProposalFileGroups,
   proposalOptionFlags,
-  GoalResultSchema,
   InstalledPluginSchema,
   pluginSourceText,
   shortPluginId,
@@ -361,11 +355,7 @@ export {
   MODEL_AVAILABILITY_STATUS,
   ModelAvailabilityKindSchema,
   FileFieldsSchema,
-  type Plan,
-  type PlanApprovalRequest,
   type PluginTrustRequest,
-  planOf,
-  planSummaryLine,
   type RequestKind,
   // Who answers a request: a person, or the run grant that answers it.
   type AnsweredBy,
@@ -392,6 +382,7 @@ export {
   StoredMediaSchema,
   sumUsageStats,
   type TokenUsageStats,
+  type UsageRoute,
   type UserQuestionAnswers,
   type UserQuestionRequest,
   type UserQuestionPrompt,

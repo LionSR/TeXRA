@@ -51,6 +51,11 @@ const CONFIG: OpenAIResponsesConfiguration = {
     serviceTier: 'fast',
   },
 };
+const BACKGROUND: OpenAIResponsesConfiguration = {
+  ...CONFIG,
+  background: true,
+  defaults: { ...CONFIG.defaults, store: true },
+};
 const REQUEST: TurnRequest = {
   messages: [
     { role: 'user', content: [{ kind: 'text', text: 'Compare two files.' }] },
@@ -164,6 +169,81 @@ describe('native OpenAI Responses protocol', () => {
     vi.restoreAllMocks();
   });
 
+  // Failure modes: a body cache key alone loses ChatGPT routing affinity;
+  // top-level instructions miss the cache; a reused history can double the prefix.
+  it.effect(
+    'keeps one cacheable developer prefix and session across ChatGPT calls',
+    () =>
+      Effect.gen(function* () {
+        const fetch = vi
+          .fn<typeof globalThis.fetch>()
+          .mockImplementation(async () => response(events([MESSAGE])));
+        const model = yield* modelWith(fetch, {
+          ...CONFIG,
+          requestDialect: { kind: 'chatgpt', toolNamespace: 'test' },
+        });
+        const request = {
+          ...REQUEST,
+          system: 'Standing rules',
+          cacheKey: 'abc123',
+        };
+        const first = yield* model.prepareTurn(request);
+        assert(first.mode === 'foreground');
+        const reply = yield* completedTurn(model.streamTurn(first));
+        const next = yield* model.prepareTurn({
+          ...request,
+          messages: [
+            ...first.messages,
+            assistantMessageFromResult(reply),
+            { role: 'system', text: 'Updated rules' },
+            ...REQUEST.messages,
+          ],
+        });
+        assert(next.mode === 'foreground');
+        yield* completedTurn(model.streamTurn(next));
+        const prefix = [
+          { role: 'developer', content: request.system },
+          {
+            role: 'user',
+            content: [{ type: 'input_text', text: 'Compare two files.' }],
+          },
+        ];
+        for (const [index, [, init]] of fetch.mock.calls.entries()) {
+          const body = JSON.parse(String(init?.body));
+          expect(new Headers(init?.headers).get('session-id')).toBe('abc123');
+          expect(body.prompt_cache_key).toBe('abc123');
+          expect(body.instructions).toBeUndefined();
+          expect(body.input).toEqual(
+            index === 0
+              ? prefix
+              : [
+                  ...prefix,
+                  MESSAGE,
+                  { role: 'developer', content: 'Updated rules' },
+                  prefix[1],
+                ],
+          );
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  // Failure mode: a finished, billed reply that cannot be used records no usage.
+  it.effect(
+    'keeps the usage of a reply whose tool arguments are not JSON',
+    () =>
+      Effect.gen(function* () {
+        const output = [{ ...CALLS[0], arguments: '{"path":' }];
+        const usage = { input_tokens: 7, output_tokens: 3, total_tokens: 10 };
+        const model = yield* modelWith(async () =>
+          response(events(output, snapshot(output, { usage }))),
+        );
+        const turn = yield* model.prepareTurn(REQUEST);
+        assert(turn.mode === 'foreground');
+        const error = yield* Effect.flip(completedTurn(model.streamTurn(turn)));
+        expect(error.usage).toMatchObject({ inputTokens: 7, outputTokens: 3 });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     'rejects ambient header overrides and disables SDK diagnostic logging',
     () =>
@@ -245,6 +325,21 @@ describe('native OpenAI Responses protocol', () => {
           item_id: 'msg_1',
           delta: 'I will check.',
         });
+        // Adjacent summaries need a line break, but tokens within one must join.
+        const summary = (index: number, delta: string) => ({
+          type: 'response.reasoning_summary_text.delta',
+          output_index: 0,
+          item_id: REASONING.id,
+          summary_index: index,
+          delta,
+        });
+        frames.splice(
+          2,
+          0,
+          summary(0, 'plan'),
+          summary(0, ' A'),
+          summary(1, 'plan B'),
+        );
         // The ChatGPT backend's side-channel notice adds nothing to the turn.
         frames.splice(
           1,
@@ -267,9 +362,11 @@ describe('native OpenAI Responses protocol', () => {
         expect(collected[0]).toMatchObject({
           kind: 'identified',
           providerResponseId: 'resp_1',
-          returnedModel: 'returned-model',
         });
         expect(collected.slice(1, -1)).toEqual([
+          { kind: 'delta', part: 'reasoning', text: 'plan' },
+          { kind: 'delta', part: 'reasoning', text: ' A' },
+          { kind: 'delta', part: 'reasoning', text: '\nplan B' },
           { kind: 'delta', part: 'text', text: 'I will check.' },
         ]);
         const terminal = collected.at(-1);
@@ -371,9 +468,9 @@ describe('native OpenAI Responses protocol', () => {
   );
 
   // A changed tool list invalidates earlier reasoning. A misplaced update
-  // changes the turn it governs, and older models reject updates altogether.
+  // changes the turn it governs, and GPT-5.6 rejects updates altogether.
   it.effect(
-    'keeps the original reasoning and tools across Astra switches and sends o3 only its current effort',
+    'keeps the original reasoning and tools across Astra switches and sends GPT-5.6 only its current effort',
     () =>
       Effect.gen(function* () {
         const fetch = vi
@@ -465,8 +562,8 @@ describe('native OpenAI Responses protocol', () => {
         expect(body(4).tools).toEqual([{ type: 'clock' }]);
 
         messages.length = 0;
-        yield* send('openai/o3-2025-04-16@high');
-        yield* send('openai/o3-2025-04-16@low');
+        yield* send('openai/gpt-5.6-terra@high');
+        yield* send('openai/gpt-5.6-terra@low');
         expect(body(6).reasoning.effort).toBe('low');
         expect(body(6).tools).toBeUndefined();
         expect(body(6).input).toEqual([next, MESSAGE, next]);
@@ -506,7 +603,7 @@ describe('native OpenAI Responses protocol', () => {
         // gpt-6.1-sol: $2 input, $0.10 cached, $2.50 and $5 writes, $10 output.
         expect(
           turnCost(MODEL_CONFIGS['openai/gpt-6.1-sol'], result.usage, {
-            plan: false,
+            route: 'api-key',
           }),
         ).toBeCloseTo(
           (1000 * 2 + 4000 * 0.1 + 3000 * 2.5 + 4000 * 5 + 1000 * 10) / 1e6,
@@ -514,35 +611,105 @@ describe('native OpenAI Responses protocol', () => {
         );
       }),
   );
+
+  // Retrieval replays the opening snapshot. Its provisional counts must
+  // neither lose the job at submission nor prevent reading its answer.
+  it.effect(
+    'keeps a running response through replay of invalid interim counts',
+    () =>
+      Effect.gen(function* () {
+        const opening = {
+          type: 'response.created',
+          response: snapshot([], {
+            status: 'in_progress',
+            usage: { input_tokens: -1, output_tokens: 0 },
+          }),
+        };
+        const fetch = vi
+          .fn<typeof globalThis.fetch>()
+          .mockResolvedValueOnce(response([opening]))
+          .mockResolvedValueOnce(
+            response([opening, ...events([MESSAGE]).slice(1)]),
+          );
+        const model = yield* modelWith(fetch, BACKGROUND);
+        const turn = yield* model.prepareTurn({
+          ...REQUEST,
+          mode: 'background',
+        });
+        assert(model.background && turn.mode === 'background');
+        const submission = yield* model.background.submit(turn);
+        assert(submission.kind === 'accepted');
+        expect(submission.operation.providerResponseId).toBe('resp_1');
+        const result = yield* completedTurn(
+          model.background.observe(turn, submission.operation, 10_000),
+        );
+        expect(result).toMatchObject({
+          providerResponseId: 'resp_1',
+          finishReason: 'stop',
+        });
+      }),
+  );
+
   it.effect(
     'does not repeat a response that failed on a policy, and repeats a server error',
     () =>
       Effect.gen(function* () {
-        const failure = (code: string) =>
-          Effect.gen(function* () {
-            const failed = snapshot([], {
+        for (const [code, retryable] of [
+          ['bio_policy', false],
+          ['server_error', true],
+        ] as const) {
+          const failed = {
+            type: 'response.failed',
+            response: snapshot([], {
               status: 'failed',
               error: { code, message: `failed: ${code}` },
-            });
-            const frames = [
-              ...events([]).slice(0, -1),
-              { type: 'response.failed', response: failed },
-            ];
-            const model = yield* modelWith(
-              vi
-                .fn<typeof globalThis.fetch>()
-                .mockResolvedValue(response(frames)),
-            );
-            const turn = yield* model.prepareTurn(REQUEST);
-            assert(turn.mode === 'foreground');
-            return yield* Effect.flip(completedTurn(model.streamTurn(turn)));
+              usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+            }),
+          };
+          const model = yield* modelWith(
+            vi
+              .fn<typeof globalThis.fetch>()
+              .mockResolvedValueOnce(
+                response([...events([]).slice(0, -1), failed]),
+              )
+              .mockResolvedValueOnce(response([failed]))
+              .mockResolvedValueOnce(
+                response([
+                  {
+                    ...failed,
+                    response: {
+                      ...failed.response,
+                      usage: { input_tokens: -1, output_tokens: 2 },
+                    },
+                  },
+                ]),
+              ),
+            BACKGROUND,
+          );
+          const turn = yield* model.prepareTurn(REQUEST);
+          assert(turn.mode === 'foreground');
+          const verdict = { retryable, usage: { totalTokens: 12 } };
+          expect(
+            yield* Effect.flip(completedTurn(model.streamTurn(turn))),
+          ).toMatchObject(verdict);
+          const background = yield* model.prepareTurn({
+            ...REQUEST,
+            mode: 'background',
           });
-        expect(yield* failure('bio_policy')).toMatchObject({
-          retryable: false,
-        });
-        expect(yield* failure('server_error')).toMatchObject({
-          retryable: true,
-        });
+          assert(model.background && background.mode === 'background');
+          expect(
+            yield* Effect.flip(model.background.submit(background)),
+          ).toMatchObject({
+            ...verdict,
+            operation: { providerResponseId: 'resp_1' },
+            requestId: 'request_1',
+          });
+          const malformed = yield* Effect.flip(
+            model.background.submit(background),
+          );
+          expect(malformed.retryable).toBe(retryable);
+          expect(malformed.usage).toBeUndefined();
+        }
       }),
   );
 

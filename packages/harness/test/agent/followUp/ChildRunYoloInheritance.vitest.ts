@@ -7,11 +7,7 @@ import {
   type RunId,
   type ApprovalGrantSource,
 } from '@texra-ai/worldline/schemas';
-import {
-  goalGrant,
-  humanGrant,
-  inheritedGrants,
-} from '@agent/runtime/runGrants';
+import { humanGrant, inheritedGrants } from '@agent/runtime/runGrants';
 
 // Local imports
 import {
@@ -44,36 +40,12 @@ function rows(
 const commands = humanGrant(['bash'], true)(NO_APPROVAL_GRANTS);
 
 describe('child subagent stream approval inheritance', () => {
-  it("carries a goal's grant to descendants while the edge stands, never past it", () => {
-    const goal = goalGrant(['bash'])(NO_APPROVAL_GRANTS);
+  it("gives a child its parent's value for a kind it does not decide", () => {
     const view = rows({
-      parent: { grants: goal },
+      parent: { grants: commands },
       child: { parent: 'parent' },
     });
-    expect(resolveBypass(ancestry(view, runId('child')), 'bash')).toBe('goal');
-    expect(inheritedGrants(view, runId('child'))).toEqual(NO_APPROVAL_GRANTS);
-  });
-
-  it("follows the parent's later human value past a goal a resume ended (#13839)", () => {
-    // The child's activation ended its parent's goal grant for it: derived,
-    // not a human's `off`.
-    const resumed: ApprovalGrants = { own: { bash: 'parent' }, goal: [] };
-    const underGoal = rows({
-      parent: { grants: goalGrant(['bash'])(NO_APPROVAL_GRANTS) },
-      child: { parent: 'parent', grants: resumed },
-    });
-    expect(
-      resolveBypass(ancestry(underGoal, runId('child')), 'bash'),
-    ).toBeNull();
-    const humanOn = rows({
-      parent: { grants: commands },
-      child: { parent: 'parent', grants: resumed },
-    });
-    expect(resolveBypass(ancestry(humanOn, runId('child')), 'bash')).toBe(
-      'human',
-    );
-    expect(inheritedGrants(humanOn, runId('child')).own).toEqual({
-      bash: 'on',
-    });
+    expect(resolveBypass(ancestry(view, runId('child')), 'bash')).toBe(true);
+    expect(inheritedGrants(view, runId('child')).own).toEqual({ bash: 'on' });
   });
 });

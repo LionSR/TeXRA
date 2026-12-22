@@ -42,17 +42,16 @@ export const LATEXDIFF_MATH_MARKUP_SETTING = Object.freeze({
       description: 'Marks small changes inside equations.',
     }),
   }),
-  surfaces: Object.freeze({ settingsView: 'latex' }),
+  surfaces: Object.freeze({ settingsView: 'settings' }),
 } as const satisfies TexraSettingRow<typeof MathMarkupSchema.Type>);
 
 export const LATEXDIFF_CHANGES_ONLY_SETTING = Object.freeze({
   key: 'latexdiff.changesOnly',
   schema: decodingDefault(Schema.Boolean, true),
   title: 'Only changed pages in diff PDFs',
-  description:
-    'Compile diff PDFs with only the pages that contain edits, instead of the full document.',
+  description: 'Leave out pages without edits.',
   slot: 'workspaceState',
-  surfaces: Object.freeze({ settingsView: 'latex' }),
+  surfaces: Object.freeze({ settingsView: 'settings' }),
 } as const satisfies TexraSettingRow<boolean>);
 
 /** The latexdiff rows, in catalog order. */

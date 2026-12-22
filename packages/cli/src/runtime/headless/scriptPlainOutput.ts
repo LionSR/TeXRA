@@ -11,6 +11,7 @@ import {
   runViewOf,
   transcriptOf,
   type SessionView,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import {
   changedRunIds,
@@ -19,7 +20,7 @@ import {
   isScriptCall,
   scriptStages,
 } from '@texra-ai/worldline/transcript';
-import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
+import { SECTION_MARK } from '@cli/tui/ui/glyphs';
 import { safeTerminalText } from '../terminal/terminalText';
 import { runStatus } from '@ui/copy/runStatus';
 import { scriptCallLine, scriptStageSummary } from '@ui/copy/scriptStage';
@@ -115,7 +116,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         old &&
         before &&
         priorTranscript?.stages === stages &&
-        before.outcome === run.outcome &&
+        outcomeOf(before) === outcomeOf(run) &&
         rows.length >= priorTranscript.rows.length
       ) {
         const prior = priorTranscript.rows;
@@ -170,7 +171,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
           if (call.section !== null)
             print(
               `${stage.id}:section:${call.section}`,
-              `${STATUS_DIAMOND} ${call.section}`,
+              `${SECTION_MARK} ${call.section}`,
             );
           print(call.id, scriptCallLine(call));
         }
@@ -179,7 +180,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
           if (summary) print(`${stage.id}:total`, `Script total: ${summary}`);
         }
       }
-      if (run.outcome !== null && run.identity.kind === 'script')
+      if (run.standing.kind === 'ended' && run.identity.kind === 'script')
         print('outcome', `${runStatus(run).word}: ${run.identity.title}`);
       printed.set(id, lines);
     }

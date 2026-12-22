@@ -2,7 +2,7 @@
  * How a parent's call launches a native child, and how it awaits one.
  *
  * Every native child (a `subagent` call's subagent, a `script` sent to the
- * background, a goal round through `self()`) is `executeAgent` under a
+ * background, a `self()` call) is `executeAgent` under a
  * parent edge. A background child outlives its caller, even during its
  * opening. The caller waits only for the first commit and receives a
  * report when the child ends. An awaiting call reads that end directly.

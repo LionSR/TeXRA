@@ -2,10 +2,9 @@
  * The plugin table: the plugin list an entry passes to `processLayer`, with
  * the native plugins this process loaded (`withNatives`), by plugin id, and each
  * tool by name. What a plugin contributes to the tool catalog is read off
- * its value. The `ToolRegistry` service holds one table: the listed
- * plugins' outside a run, and inside one the table its launch or its step
- * read (`@tools/liveTools` owns the current one). This module imports no
- * tool or plugin layer, so a reader of the tag loads none of them.
+ * its value. The `ToolRegistry` service holds the listed plugins until a
+ * launch or step reads its table from `@tools/liveTools`. This module
+ * imports no tool or plugin layer, so a reader of the tag loads none of them.
  */
 // Third-party imports
 import {
@@ -27,6 +26,8 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
 import type { PluginContext } from '@platform/processRuntime';
+import { SessionRoots } from '@platform/rootedFs';
+import { readDisabledTools } from '@shared/state/disabledTools';
 import type {
   ConfigProvider,
   StateReadFailed,
@@ -167,9 +168,8 @@ export interface ToolTable {
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
   /** The programs the plugins register, by name (`Plugin.programs`). */
   readonly programs: ReadonlyMap<string, Program>;
-  /** The row kinds the plugins own and retired, by `plugin/kind`
-   *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
-   *  in this process reads. A native plugin owns none. */
+  /** The row kinds the plugins own, by `plugin/kind`
+   *  (`Plugin.factKinds`): what a store opened in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
   /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed
@@ -188,21 +188,27 @@ export interface NativePlugin {
   readonly digest: string;
 }
 
-/** A new task names an agent. An existing task also names the only plugin
- *  that can answer it, even if a different plugin now uses the same name. */
-export function registeredAgent(
-  plugins: Iterable<Plugin>,
-  { plugin, name }: ReturnType<typeof externalAgentOf>,
-) {
-  for (const owner of plugins) {
+/** Only listed plugins can run external agents. Check the same owner and
+ *  switch for a launch, a resume and a model change without opening a
+ *  tool step. An existing task stays with the plugin it started on. */
+export const registeredAgent = Effect.fn('registeredAgent')(function* ({
+  plugin,
+  name,
+}: ReturnType<typeof externalAgentOf>) {
+  const { globalState } = yield* SessionRoots;
+  for (const owner of (yield* ToolRegistry).entries.values()) {
     if (plugin !== undefined && owner.id !== plugin) continue;
     const agents = owner.externalAgents;
     const agent =
       agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
-    if (agent !== undefined) return { owner, agent };
+    if (agent === undefined) continue;
+    const enabled =
+      owner.toggle === undefined ||
+      !(yield* readDisabledTools(globalState)).has(owner.id);
+    return { owner, agent, enabled };
   }
   return undefined;
-}
+});
 
 /** The probe of a switched plugin that names none: it needs nothing. */
 const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
@@ -228,7 +234,20 @@ const tableOf = (
   const entries = new Map<string, Plugin>();
   const byName = new Map<string, ITool<Error, PluginToolServices>>();
   const agents = new Set<string>();
+  const externalTools = new Set<string>();
   for (const plugin of plugins) {
+    for (const tool of plugin.externalTools ?? []) {
+      const { name, schema } = tool.definition;
+      if (externalTools.has(name))
+        return Result.fail(
+          `external tool ${name} of plugin ${plugin.id} is already registered.`,
+        );
+      if (!schema || tool.command || tool.requiresApproval === true)
+        return Result.fail(
+          `external tool ${name} of plugin ${plugin.id} must decode its input and handle its own review.`,
+        );
+      externalTools.add(name);
+    }
     for (const name of Object.keys(plugin.externalAgents ?? {})) {
       // The task records <plugin id>:<name> and resumes at the last colon.
       if (!name || name.includes(':'))
@@ -296,18 +315,15 @@ const tableOf = (
         );
       programs.set(name, program);
     }
-  const factKinds = new Map<FactName, FactKind | 'retired'>();
-  for (const { id, factKinds: own = [], retiredFactKinds = [] } of plugins)
-    for (const [factKind, read] of [
-      ...own.map((factKind) => [factKind, factKind] as const),
-      ...retiredFactKinds.map((factKind) => [factKind, 'retired'] as const),
-    ]) {
+  const factKinds = new Map<FactName, FactKind>();
+  for (const { id, factKinds: own = [] } of plugins)
+    for (const factKind of own) {
       const name = factName(factKind);
       if (factKind.plugin !== id || factKinds.has(name))
         return Result.fail(
           `plugin ${id} contributes the row kind ${name}, which is not its own or is contributed twice.`,
         );
-      factKinds.set(name, read);
+      factKinds.set(name, factKind);
     }
   return Result.succeed({
     entries,
@@ -376,9 +392,8 @@ export const withNatives = (
   return { table, withheld };
 };
 
-/** The plugin table: listed plugins alone where nothing is loaded (the
- *  process's, read outside any run), and inside a run the table its launch
- *  or its step read, which holds the native plugins this process loaded. */
+/** The listed plugin table. A launch or step that loads tools provides
+ *  its own table including the native plugins this process loaded. */
 export class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
   '@texra-ai/worldline/tools/ToolRegistry',
 ) {}

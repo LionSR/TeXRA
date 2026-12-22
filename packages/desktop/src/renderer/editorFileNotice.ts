@@ -10,7 +10,6 @@ import { html, nothing, render, type TemplateResult } from 'lit';
 
 import { statusGlyph } from '@ui/copy/runStatus';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 interface Notice {
@@ -30,25 +29,6 @@ export function renderNoticeCallout(
     <span class="desktop-editor-notice-text">${message}</span>
     ${buttons}
   </wa-callout>`;
-}
-
-/** The footer under a file pane: the file's path and the pane's one action. */
-export function createPathToolbar(
-  path: string,
-  action: { readonly text: string; readonly icon: IconName; onClick(): void },
-): HTMLElement {
-  const footer = document.createElement('footer');
-  footer.className = 'shell-editor-toolbar';
-  render(
-    html`<span class="shell-editor-path truncate" title=${path}>${path}</span>
-      ${renderLabeledActionButton({
-        ...action,
-        kind: 'ghost',
-        className: 'is-compact',
-      })}`,
-    footer,
-  );
-  return footer;
 }
 
 /** The notice of the editor of the file at `path`. */

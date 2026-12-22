@@ -5,7 +5,7 @@
 Node.js platform implementation and host building blocks for
 `@texra-ai/worldline`.
 
-> **Guide:** Read [Philosophy & Architecture](/api/) for a minimal Node.js
+> **Guide:** Read [Worldline](/worldline) for a minimal Node.js
 > embedding example using `nodePlatform` and `Sessions.layer`.
 
 ### Key exports by role
@@ -24,13 +24,22 @@ Node.js platform implementation and host building blocks for
   [`executeCommand`](#executecommand),
   [`executeOutsideProject`](#executeoutsideproject),
   [`probeVersion`](#probeversion),
-  [`writeFileAtomic`](#writefileatomic),
   [`readNormalizedFile`](#readnormalizedfile), and a workspace text
   file's [`readEditorText`](#readeditortext) and
   [`writeEditorText`](#writeeditortext).
 - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
   name where the log entries go, and
   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
+
+## agentHome
+
+Another agent tool's home folder: where its variable names it
+(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …), a leading `~` read as `home` as
+the agents read it, else `folder` under `home`.
+
+```ts
+const agentHome: (variable: string, folder: string, home: string) => Effect<string, never, never>
+```
 
 ## AppNamespace
 
@@ -116,16 +125,6 @@ interface ConfigStore {
   get(key: string): unknown;
   set(key: string, value: unknown): Effect.Effect<void, Error>;
 }
-```
-
-## currentBranch
-
-The checked-out branch, or null when HEAD is detached or unreadable.
-
-```ts
-function currentBranch(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
 ```
 
 ## EditorText
@@ -228,6 +227,7 @@ interface ExecResult {
 
 Execute an external command in `cwd` with the workspace env, over the
 process's `ChildProcessSpawner`. Its lines take the caller's log channel.
+A command nobody approved runs under `onMachineEnvironment`.
 
 Never fails: how the command ended (an exit code, a timeout, a max-buffer
 trip, no start at all, or no exit of its own: a signal or an unreadable
@@ -291,7 +291,7 @@ interface ExecuteCommandBaseOptions {
 or lookup probe, or a tool given only absolute paths. It runs in the
 system's temporary directory, never the process's own working directory
 (`/` for an app started from the Dock) or a project's, and its child sees
-no `PROJECT_DIR` or `PROJECT_NAME`.
+no `PROJECT_DIR` or `PROJECT_NAME` and nothing of the project's `.env`.
 
 ```ts
 const executeOutsideProject: (command: string | string[], options: Omit<ExecuteCommandBaseOptions, "cwd">) => Effect<ExecResult, never, ChildProcessSpawner>
@@ -334,6 +334,15 @@ it (`credentialChanged`, `Secrets.announcing`), as
 class FileSecrets implements CredentialStore
 ```
 
+## gitRepositoryName
+
+The repository name, which can differ from the checkout folder. Only
+return the last path component. The remote URL may contain credentials.
+
+```ts
+const gitRepositoryName: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>
+```
+
 ## GlobalDatabase
 
 The process's one handle on the global storage root, held for the process
@@ -346,6 +355,8 @@ a connection. Current values and input history only: no event rows.
 class GlobalDatabase extends Context.Service<
   GlobalDatabase,
   {
+    /** Set when this open moved a damaged store aside. */
+    readonly movedAside: SessionStoreMovedAside | null;
     /** The bounded CLI input rows, oldest first, and a new last one. */
     readonly inputHistory: {
       readonly read: Effect.Effect<
@@ -418,18 +429,6 @@ Whether the current platform is Windows (cached at module load).
 const IS_WINDOWS: boolean
 ```
 
-## isGitRepository
-
-Whether `cwd` is inside a git work tree. A bare repository and the inside
-of `.git` are not: nothing there can be checked out or written to.
-`undefined` means "no folder", which is not a repository.
-
-```ts
-function isGitRepository(
-  cwd: string | undefined,
-): Effect.Effect<boolean, never, ChildProcessSpawner>
-```
-
 ## isPathWithin
 
 True if `target` is `base` itself or a descendant of it.
@@ -458,6 +457,22 @@ True if `target` is a strict descendant of `base` (excludes `target === base`).
 function isStrictlyWithin(base: string, target: string): boolean
 ```
 
+## isWsl
+
+Check if the process is running inside [Windows Subsystem for Linux](https://msdn.microsoft.com/commandline/wsl/about) (Bash on Windows).
+
+- `@example` ```
+  import isWsl from 'is-wsl';
+  
+  // When running inside Windows Subsystem for Linux
+  console.log(isWsl);
+  //=> true
+  ```
+
+```ts
+const isWsl: boolean
+```
+
 ## JsonConfigProvider
 
 Store-backed {@link ConfigProvider}. Keys are relative to the catalog's
@@ -484,6 +499,19 @@ interface JsonConfigProviderOptions {
   /** The rows the stores' keys resolve against (`ConfigProvider.catalog`). */
   catalog: SettingsCatalog;
 }
+```
+
+## JsonFileFailed
+
+The store's file could not be probed, read as a JSON object, or
+written; `cause` is the reason (`SyntaxError`, `TypeError`, or the Node
+filesystem error) and `message` is its text.
+
+```ts
+class JsonFileFailed extends Schema.TaggedError<JsonFileFailed>()(
+  'JsonFileFailed',
+  { message: Schema.String, cause: Schema.Defect() },
+)
 ```
 
 ## JsonStore
@@ -532,17 +560,6 @@ A walk drops such an entry; any other stat failure is real.
 const listedEntryGone: (error: PlatformError) => boolean
 ```
 
-## localBranchExists
-
-Whether the local branch `branch` exists.
-
-```ts
-function localBranchExists(
-  cwd: string,
-  branch: string,
-): Effect.Effect<boolean, never, ChildProcessSpawner>
-```
-
 ## LogEntry
 
 One diagnostic record, shaped by Effect's own structured formatter rather
@@ -556,6 +573,14 @@ type LogEntry = Omit<
   ReturnType<typeof Logger.formatStructured.log>,
   'level'
 > & { readonly level: Uppercase<LogLevel.Severity> };
+```
+
+## logEntrySeverity
+
+The {@link LogLevel.Severity} an entry was logged at, from its level.
+
+```ts
+function logEntrySeverity(level: LogEntry['level']): LogLevel.Severity
 ```
 
 ## LogSink
@@ -674,6 +699,17 @@ interface NodeWorkspaceRootsInit {
 }
 ```
 
+## onMachineEnvironment
+
+Run an effect whose children start from this machine's environment alone,
+without the project's `.env`. Every program that starts without an approval
+runs so: a project the user only opened must not choose the program, or
+what it loads.
+
+```ts
+const onMachineEnvironment: <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, Exclude<R, never>>
+```
+
 ## openNodeWorkspaceRoots
 
 Open the `WorkspaceRoots` for one workspace folder: its pinned storage
@@ -691,27 +727,6 @@ const openNodeWorkspaceRoots: (
   DatabaseOpenFailed,
   Scope.Scope | StateStores | AppState
 >
-```
-
-## originDefaultBranch
-
-The default branch `origin/HEAD` points at (`main` for `origin/main`), or
-null when the clone has no such ref.
-
-```ts
-function originDefaultBranch(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
-```
-
-## originUrl
-
-The URL of the `origin` remote, or null when there is none.
-
-```ts
-function originUrl(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
 ```
 
 ## pathExists
@@ -793,7 +808,8 @@ const readDirectoryTypedTolerant: (target: string) => Effect<(readonly [string, 
 The file's bytes decoded as UTF-8, as an editor holds them
 ({@link EditorText}). `FileSystem.readFileString` is not this: it decodes
 through a `TextDecoder`, which drops a leading UTF-8 BOM, and the editor
-then writes its buffer back without it.
+then writes its buffer back without it. A file that is not valid UTF-8
+fails: its text written back would lose every byte that did not decode.
 
 The caller passes the filesystem it reads from, so a rooted view answers for
 the paths inside its root and the process filesystem answers for the rest.
@@ -820,7 +836,8 @@ function readHomeDirectory(): Result.Result<
 
 ## readNormalizedFile
 
-The text of {@link readEditorText}, for a reader that writes nothing back.
+The text of {@link readEditorText}, for a reader that writes nothing back:
+bytes that are not UTF-8 read as replacement characters.
 
 ```ts
 const readNormalizedFile: (fs: FileSystem, target: string) => Effect<string, PlatformError, never>
@@ -852,16 +869,6 @@ its contents. The caller sets the log channel.
 const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>
 ```
 
-## repositoryRoot
-
-The top-level directory of the work tree holding `cwd`, or null.
-
-```ts
-function repositoryRoot(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner>
-```
-
 ## resolveGlobalStoragePath
 
 The process-wide storage directory under a storage root.
@@ -880,16 +887,6 @@ function resolveWorkspaceStoragePath(
   storageRoot: string,
   workspaceRoot: string | undefined,
 ): string
-```
-
-## runsInWsl
-
-Whether this process runs inside Windows Subsystem for Linux (WSL), where
-a tool installed on the Windows side is not on this side's PATH. `is-wsl`
-computes the answer once, at import.
-
-```ts
-function runsInWsl(): boolean
 ```
 
 ## secretsDirectory
@@ -967,8 +964,8 @@ const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never,
 ## workspaceRelativePath
 
 The workspace-relative form of `filePath`, symlink-aware. A path outside
-the workspace (or with no workspace open) comes back as the caller's own
-path, normalized.
+the workspace comes back as the caller's own path, normalized; with no
+workspace open the path comes back as it is.
 
 ```ts
 function workspaceRelativePath(
@@ -993,20 +990,6 @@ write lane around its read and this write.
 
 ```ts
 const writeEditorText: (fs: FileSystem, target: string, text: string, existing: EditorText | null) => Effect<void, PlatformError, never>
-```
-
-## writeFileAtomic
-
-Crash-safe replace, delegated to `write-file-atomic` rather than
-re-derived: it stages under a name
-unique across processes and threads, fsyncs, preserves an existing
-target's mode and ownership, and resolves the target's real path so a
-symlinked target is replaced where it points. For durable state a torn
-file would make unreadable on resume. A workspace file is replaced through
-its own view instead ({@link writeEditorText}), which keeps it confined.
-
-```ts
-const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Effect<void, PlatformError, never>
 ```
 
 ## writeLogLine

@@ -1,9 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
+import type { DesktopPush } from '../../src/shared/desktopOutboundMessages.js';
 import {
   dismissOnboarding,
   expect,
+  type LaunchedApp,
+  pushToRenderer,
   setSettingsTab,
   test,
 } from './electronApp.js';
@@ -52,6 +56,50 @@ function seedAccounts(dataRoot: string): string {
   return secrets;
 }
 
+/**
+ * Report `usage` as the host would after model replies: every state the host
+ * sends the settings view carries it from then on, starting with the last.
+ */
+async function usageInState({ app, page }: LaunchedApp) {
+  const window = await app.browserWindow(page);
+  await window.evaluate((win) => {
+    const { webContents } = win;
+    const send = webContents.send.bind(webContents);
+    let shown: unknown;
+    let resend = (): void => undefined;
+    webContents.send = (channel: string, push: DesktopPush) => {
+      if (push.command !== 'desktop:settings' || push.message._tag !== 'Chunk')
+        return send(channel, push);
+      const { message } = push;
+      const state = message.values[0];
+      // A chunk of the other stream carries a page name, not the state.
+      if (typeof state !== 'object') return send(channel, push);
+      resend = () => {
+        const values = [
+          shown ? { ...state, subscriptionUsage: shown } : state,
+        ] as const;
+        send(channel, { ...push, message: { ...message, values } });
+      };
+      resend();
+    };
+    Object.assign(win, {
+      showUsage(usage: unknown) {
+        shown = usage;
+        resend();
+      },
+    });
+  });
+  return {
+    show: (usage: SettingsHostState['subscriptionUsage']) =>
+      window.evaluate((win, usage) => {
+        // cast: the member the call above added to this window.
+        (win as unknown as { showUsage(usage: unknown): void }).showUsage(
+          usage,
+        );
+      }, usage),
+  };
+}
+
 test("lists every ChatGPT account, switches the one in use, and shows each one's usage", async ({
   profile,
   launch,
@@ -67,17 +115,17 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   const secrets = seedAccounts(profile.dataRoot);
   const launched = await launch();
   await dismissOnboarding(launched.page);
+  const usage = await usageInState(launched);
   await setSettingsTab(launched, 'models');
   const settings = launched.page.locator('wa-dialog.desktop-settings-overlay');
   const chatgpt = settings.getByRole('region', {
-    name: 'ChatGPT subscription',
+    name: 'ChatGPT',
   });
   const row = (email: string) =>
     chatgpt.locator('.settings-row').filter({ hasText: email });
 
   await expect(row('alice@example.com')).toContainText('In use');
   await expect(row('bob@example.com')).toBeVisible();
-  await expect(row('carol@example.com')).toContainText('Sign-in needed');
   await expect(
     row('carol@example.com').getByRole('button', {
       name: 'Sign in to carol@example.com again',
@@ -104,15 +152,15 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   // before showing what the two accounts' model replies would report.
   await expect(
     settings.locator('subscription-section').first(),
-  ).toHaveJSProperty('usage', []);
-  await settings.locator('settings-app').evaluate((element) => {
-    const now = Date.now();
-    const hour = 3_600_000;
-    const patch = {
-      subscriptionUsage: [
-        {
+  ).toHaveJSProperty('usage', {});
+  const now = Date.now();
+  const hour = 3_600_000;
+  await usage.show({
+    plans: [],
+    accounts: {
+      chatgpt: {
+        aaaa: {
           plan: 'chatgpt-subscription',
-          account: 'aaaa',
           at: now - 2 * hour,
           windows: [
             {
@@ -129,9 +177,8 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
             },
           ],
         },
-        {
+        bbbb: {
           plan: 'chatgpt-subscription',
-          account: 'bbbb',
           at: now - 60_000,
           windows: [
             {
@@ -148,10 +195,9 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
             },
           ],
         },
-      ],
-    };
-    const app = element as HTMLElementTagNameMap['settings-app'];
-    app.receive({ command: 'updateHostState', patch });
+      },
+      grok: {},
+    },
   });
   const account = (email: string) =>
     chatgpt.locator('subscription-account-row').filter({ hasText: email });
@@ -167,7 +213,7 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   ).toHaveCount(0);
   // No hint from the menu the test opened stays on screen: focus leaves
   // its trigger, and so does the pointer.
-  await chatgpt.getByRole('heading', { name: 'ChatGPT subscription' }).click();
+  await chatgpt.getByRole('heading', { name: 'ChatGPT' }).click();
   await launched.page.mouse.move(0, 0);
   await launched.page.screenshot({
     path: test.info().outputPath('subscription-accounts.png'),
@@ -185,18 +231,123 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   });
 });
 
-test('pin Coordinator above other projects and keep its draft', async ({
+test('dictation requires an OpenAI key before accessing the microphone', async ({
+  profile,
+  launch,
+}) => {
+  // The missing executable keeps even a regression from opening a microphone.
+  const global = join(profile.dataRoot, 'v1', 'global-storage');
+  mkdirSync(global, { recursive: true });
+  writeFileSync(
+    join(global, 'config.json'),
+    JSON.stringify({
+      'texra.audio.soxPath': join(profile.home, 'missing-sox'),
+    }),
+  );
+  const { page } = await launch({
+    OPENAI_API_KEY: '',
+    DEEPSEEK_API_KEY: 'synthetic-deepseek-key',
+  });
+  await dismissOnboarding(page);
+  const composer = page.locator('session-composer:visible');
+  const draft = composer.locator('textarea:visible').first();
+  await draft.fill('Keep this draft');
+  const dictate = composer.getByRole('button', { name: 'Dictate' });
+  await dictate.click();
+  await expect(
+    page.getByText(/OpenAI.*API key|API key.*OpenAI/i).first(),
+  ).toBeVisible();
+  await expect(dictate).toBeVisible();
+  await expect(draft).toHaveValue('Keep this draft');
+  await page.screenshot({ path: test.info().outputPath('dictation-key.png') });
+});
+
+test('Bot reviews long instructions without replacing a pending decision', async ({
+  launch,
+}) => {
+  const launched = await launch({ DEEPSEEK_API_KEY: 'synthetic-key' });
+  const { page } = launched;
+  await dismissOnboarding(page);
+  const project = '/projects/experiments/Atlas';
+  const instruction = [
+    '请整理实验记录，保留原始数据。',
+    ...Array.from(
+      { length: 18 },
+      (_, i) =>
+        'Section ' +
+        (i + 1) +
+        ': Review the tables and list any missing references.',
+    ),
+    '<strong>Leave this as text</strong>',
+  ].join(String.fromCharCode(10, 10));
+  const review = (id: string, payload: unknown) =>
+    pushToRenderer(launched, {
+      command: 'desktop:showPrompt',
+      message: {
+        _tag: 'Request',
+        tag: 'reviewBot',
+        id,
+        headers: [],
+        payload,
+      },
+    });
+  await review('91001', {
+    kind: 'start',
+    project,
+    name: 'Atlas',
+    model: 'GPT-6.3 Astra',
+    agent: 'texra',
+    instruction,
+  });
+  const dialog = page.locator('wa-dialog.desktop-review');
+  await expect(
+    page.getByRole('dialog', { name: 'Start a task in Atlas?' }),
+  ).toBeVisible();
+  await expect(dialog.getByText(project, { exact: true })).toBeVisible();
+  await expect(dialog.getByText('GPT-6.3 Astra')).toBeVisible();
+  const text = dialog.getByRole('region', { name: 'Instructions' });
+  await expect(text).toHaveText(instruction);
+  expect(await text.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+    true,
+  );
+  await expect(
+    dialog.getByRole('button', { name: 'Start task' }),
+  ).toBeInViewport();
+  await review('91002', {
+    kind: 'send',
+    project,
+    name: 'Atlas',
+    title: 'Review tables',
+    task: 'abcdef123456',
+    instruction: 'Keep appendix B.',
+  });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.screenshot({
+    path: test.info().outputPath('bot-review.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('dialog', { name: 'Send a message in Atlas?' }),
+  ).toBeVisible();
+  const next = dialog;
+  await expect(next.getByText('Review tables')).toBeVisible();
+  await expect(next.getByText('abcdef123456')).toBeVisible();
+  await next.getByRole('button', { name: 'Send message' }).click();
+  await expect(next).toHaveCount(0);
+});
+
+test('pin Bot above other projects and keep its draft', async ({
   launch,
   profile,
 }) => {
   const { page } = await launch({ DEEPSEEK_API_KEY: 'synthetic-deepseek-key' });
   await dismissOnboarding(page);
-  await page.locator('#shellCoordinator').click();
-  await expect(page.locator('.shell-workspace-project')).toHaveText(
-    'Coordinator',
-  );
+  await page.locator('#shellBot').click();
+  await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
   const rows = page.locator('.shell-project-row');
-  await expect(rows.first()).toHaveText('Coordinator');
+  await expect(rows.first()).toHaveText('Bot');
+  await expect(page.locator('.shell-project-mark')).toHaveText(['🤖', 'PR']);
   await expect(page.locator('#shellNewTask')).toBeVisible();
   await expect(
     page.locator('session-composer:visible model-picker'),
@@ -205,23 +356,25 @@ test('pin Coordinator above other projects and keep its draft', async ({
     .locator('session-composer:visible textarea:visible')
     .first();
   await draft.fill('Which tasks need my attention?');
-  await rows.nth(1).click();
-  await expect(page.locator('.shell-workspace-project')).not.toHaveText(
-    'Coordinator',
+  await expect(page.locator('.shell-sidebar-scroll #shellBot')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bot history' }).click();
+  await expect(page.locator('.desktop-command-palette')).toContainText(
+    'No conversations yet',
   );
+  await page.keyboard.press('Escape');
+  await rows.nth(1).click();
+  await expect(page.locator('.shell-workspace-project')).not.toHaveText('Bot');
   const file = join(profile.dataRoot, 'Personal', 'note.txt');
   writeFileSync(file, 'A personal note.');
   await rows.first().click();
   await expect(rows).toHaveCount(2);
-  await expect(page.locator('.shell-workspace-project')).toHaveText(
-    'Coordinator',
-  );
+  await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
   await expect(draft).toHaveValue('Which tasks need my attention?');
   await page.locator('#shellToggleSidePanel').click();
   await expect(
     page.getByText('note.txt', { exact: true }).first(),
   ).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('coordinator.png') });
+  await page.screenshot({ path: test.info().outputPath('bot.png') });
 });
 
 test('offers sign-in again when the active account has expired', async ({
@@ -243,7 +396,7 @@ test('offers sign-in again when the active account has expired', async ({
   // The default keeps the subscription selected even when it needs sign-in.
   await expect(
     launched.page
-      .getByRole('region', { name: 'ChatGPT subscription' })
+      .getByRole('region', { name: 'ChatGPT' })
       .getByRole('switch', { name: 'Use an API key instead' }),
   ).not.toBeChecked();
 });

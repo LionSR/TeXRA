@@ -4,7 +4,10 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { fromHost } from '@texra/controllers/session/hostCallFailure';
+import {
+  fromHost,
+  hostFailed,
+} from '@texra/controllers/session/hostCallFailure';
 import {
   HostFailed,
   type ConfirmQuestion,
@@ -62,6 +65,15 @@ export const withCancellationToken = <A, E>(
         catch: failed,
       }).pipe(Effect.onInterrupt(() => Effect.sync(() => tokens.cancel()))),
     (tokens) => Effect.sync(() => tokens.dispose()),
+  );
+
+/** One line of text in a box; an interruption closes the box. */
+export const inputBox = (
+  options: vscode.InputBoxOptions,
+): Effect.Effect<string | undefined, HostFailed> =>
+  withCancellationToken(
+    (token) => vscode.window.showInputBox(options, token),
+    (cause) => hostFailed('inputBox', cause, 'Could not show the input box'),
   );
 
 /**
@@ -122,27 +134,15 @@ class VscodeUiHost implements Dialogs {
     );
   }
 
-  /** Ask for one line of text in a box {@link withCancellationToken} owns. */
+  /** Ask for one line of text. */
   input(field: InputField): Effect.Effect<string | undefined, HostFailed> {
-    return withCancellationToken(
+    return inputBox({
+      prompt: field.prompt,
+      placeHolder: field.placeholder,
+      password: field.secret,
       // A secret pasted from another window must not dismiss the box.
-      (token) =>
-        vscode.window.showInputBox(
-          {
-            prompt: field.prompt,
-            placeHolder: field.placeholder,
-            password: field.secret,
-            ignoreFocusOut: true,
-          },
-          token,
-        ),
-      (cause) =>
-        new HostFailed({
-          member: 'input',
-          message: 'Could not show the input box.',
-          cause,
-        }),
-    );
+      ignoreFocusOut: true,
+    });
   }
 
   /** The one wrap of `vscode.window.show*Message` this host holds. */

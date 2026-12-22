@@ -26,22 +26,24 @@ import {
   PendingRequestSchema,
   RequestDecisionSchema,
   RunIdSchema,
+  RunEndSchema,
   StoredMediaSchema,
   RunStopReasonSchema,
   ToolEditContentSchema,
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
-import { ProjectRunSchema } from './sessionView';
+import { ProjectRunSchema, ProjectTurnSchema } from './sessionView';
 
 const runScoped = { runId: RunIdSchema };
+const taskTarget = ProjectRunSchema.mapFields(
+  Struct.pick(['historyId', 'createdAt']),
+);
 const addressed = {
   ...runScoped,
   /** A task selected in a listing. A bare id addresses its current owner
    *  and can stop a launch before its first row. */
-  target: Schema.optional(
-    ProjectRunSchema.mapFields(Struct.pick(['historyId', 'createdAt'])),
-  ),
+  target: Schema.optional(taskTarget),
 };
 
 /** Every command a surface issues to its session's runtime, one case per
@@ -53,6 +55,18 @@ export const RuntimeCommandSchema = Schema.Union([
     reason: RunStopReasonSchema,
   }),
   Schema.Struct({ kind: Schema.Literal('run.delete'), ...addressed }),
+  /** One host-observed worker result. A repeated observation of the same
+   *  turn delivers once. It never carries user credentials or resumes a
+   *  conversation its user stopped. */
+  Schema.Struct({
+    kind: Schema.Literal('followUp.report'),
+    ...runScoped,
+    target: taskTarget,
+    sender: ProjectTurnSchema,
+    output: RunEndSchema.fields.output.mapFields(
+      Struct.pick(['response', 'files']),
+    ),
+  }),
   /** Compact a held run's history at its next request; a run waiting for
    *  input wakes for it. Held in its loop's memory, as a switch is. */
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
@@ -89,13 +103,22 @@ export const RuntimeCommandSchema = Schema.Union([
     kind: Schema.Literal('followUp.send'),
     ...addressed,
     text: Schema.NonEmptyString,
+    messageSource: AgentConfigSchema.fields.messageSource,
     /** The skills the user activated for this message: the session puts
      *  their instructions before `text`, and the run records them. */
     skills: Schema.optional(ActivatedSkillsSchema),
     /** What the message attaches: a file (a pasted image's), read and
      *  stored once here, or media the store already holds (a fork's). */
     media: Schema.optional(
-      Schema.Array(Schema.Union([Schema.String, StoredMediaSchema])),
+      Schema.Array(
+        Schema.Union([
+          Schema.Struct({
+            path: Schema.NonEmptyString,
+            reference: StoredMediaSchema.fields.reference,
+          }),
+          StoredMediaSchema,
+        ]),
+      ),
     ),
     /** `turn`: the run reads the message when its current turn ends, not
      *  at the turn's next model request. Absent: at the next request. */
@@ -104,6 +127,14 @@ export const RuntimeCommandSchema = Schema.Union([
      *  start carries them (`StartInput.apiKeys`): what the run resumes
      *  with if this message wakes it. Never stored. */
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  }),
+  /** Take the message `id` out of the run's queue, unread: one a person
+   *  sent, or a note the run wrote itself for a later time (`removable` in
+   *  `RunView.queuedFollowUps`). */
+  Schema.Struct({
+    kind: Schema.Literal('followUp.remove'),
+    ...runScoped,
+    id: Schema.NonEmptyString,
   }),
   /**
    * The one answer to a pending request, naming the request it answers:
@@ -158,10 +189,12 @@ export type RuntimeCommand = typeof RuntimeCommandSchema.Type;
 export const OutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   /** A message accepted: `sent` to a run a launch here holds, `queued` for
-   *  the run's next resume. */
+   *  the run's next resume. `followUpId` names it until the run reads it;
+   *  absent for a delivery the run already had. */
   Schema.Struct({
     kind: Schema.Literal('followUp'),
     status: Schema.Literals(['sent', 'queued']),
+    followUpId: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal('forked'),
@@ -180,6 +213,7 @@ export type Outcome = typeof OutcomeSchema.Type;
 const OUTCOME_KIND = {
   'run.fork': 'forked',
   'followUp.send': 'followUp',
+  'followUp.report': 'followUp',
   'request.preview': 'preview',
 } as const satisfies Partial<Record<RuntimeCommand['kind'], Outcome['kind']>>;
 
@@ -226,7 +260,7 @@ export class RunActive extends Schema.TaggedError<RunActive>()('RunActive', {
  *  caller that only formats errors still shows why. */
 export class Unavailable extends Schema.TaggedError<Unavailable>()(
   'Unavailable',
-  { runId: RunIdSchema, reason: Schema.String },
+  { reason: Schema.String },
 ) {
   override get message(): string {
     return this.reason;
@@ -273,8 +307,6 @@ export const StartOptionsSchema = Schema.Struct({
   /** The earlier run this one continues in a chat: the new run starts with
    *  the approvals the person granted there. */
   continues: Schema.optional(RunIdSchema),
-  /** Run on the configured helper model instead of the selected one. */
-  helperModel: Schema.optional(Schema.Boolean),
   /** Auto-approve this run's work (its grants start on), or narrow its
    *  policy to Ask. Absent, it follows the project's. */
   approval: Schema.optional(LaunchApprovalSchema),
@@ -291,7 +323,7 @@ export const StartOptionsSchema = Schema.Struct({
   /** The agent outside the harness that answers this task in place of the
    *  harness's loop, by the name a plugin registers it under
    *  (`Plugin.externalAgents`). It brings its own model access, prompt and
-   *  tools: the start's system text and tools are not used. */
+   *  tools. The run's tools select additional declarations shared by plugins. */
   externalAgent: Schema.optional(Schema.NonEmptyString),
   /** The run's title, given by its launcher: no title is generated. */
   title: Schema.optional(Schema.NonEmptyString),

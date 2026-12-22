@@ -5,14 +5,16 @@
  * failed request is the record's `unknown`, so a caller has no error case
  * to write.
  */
-import { Effect, Predicate } from 'effect';
+import { Effect, Predicate, Record } from 'effect';
 import type { KeyPlanRoute, PlanRoute } from '@texra-ai/llm';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
+import { SUBSCRIPTION_ROUTES } from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
 
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { SubscriptionUsagePage } from '@texra/shared/settingsView/settingsViewMessages';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 
 /** `quota` as `plan`'s meter; none for a plan nothing states the quota of,
@@ -62,7 +64,7 @@ export const subscriptionUsage = (
 export const allSubscriptionUsage = (
   stores: SettingsStores,
 ): Effect.Effect<
-  readonly PlanUsage[],
+  SubscriptionUsagePage,
   never,
   PlanQuotas | HttpClient.HttpClient | Secrets | SubscriptionAccounts
 > =>
@@ -77,8 +79,14 @@ export const allSubscriptionUsage = (
     ],
     { concurrency: 'unbounded' },
   ).pipe(
-    Effect.map(([plans, accounts]) => [
-      ...plans.filter(Predicate.isNotUndefined),
-      ...accounts,
-    ]),
+    Effect.map(([plans, accounts]) => ({
+      plans: plans.filter(Predicate.isNotUndefined),
+      accounts: Record.map(SUBSCRIPTION_ROUTES, (route) =>
+        Object.fromEntries(
+          accounts.flatMap(({ account, ...usage }) =>
+            usage.plan === route ? [[account, usage]] : [],
+          ),
+        ),
+      ),
+    })),
   );

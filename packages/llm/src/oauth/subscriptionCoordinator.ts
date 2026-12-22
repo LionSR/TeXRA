@@ -57,13 +57,13 @@ export interface SubscriptionCallback {
 }
 
 /** One account a subscription holds on this machine. */
-export interface SubscriptionAccountStatus {
+export interface SubscriptionAccountStatus extends Readonly<
+  Pick<SubscriptionSession, 'email' | 'accountId'>
+> {
   /** What `switchTo`, `signOut` and a pinned session read name it by. */
   readonly key: string;
-  readonly email?: string | undefined;
-  readonly accountId?: string | undefined;
   /** False once it was signed out, or the provider ended its session: it
-   *  needs a sign-in, which `signIn…(…, key)` does through its own client. */
+   *  needs a sign-in, which `signIn(…, key)` does through its own client. */
   readonly signedIn: boolean;
 }
 
@@ -126,17 +126,22 @@ export interface SubscriptionCoordinator<S extends SubscriptionSession> {
   /** Forget a signed-out `account`, and the client it registered. */
   remove(account: string): Effect.Effect<void, SubscriptionFailure>;
   /**
-   * Sign in through a browser: bind the provider's loopback callback, show
-   * the consent URL with `openBrowser`, and store the session the callback's
-   * code grants as the active account. With `account`, sign in again to that
-   * stored account, through the client it registered; a grant for another
-   * account is rejected. A callback that cannot be bound fails with
+   * Sign in as the provider does it and store the session as the active
+   * account. Through a browser: bind the provider's loopback callback and
+   * show the consent URL with `show.browser`, whose own failure is the
+   * sign-in's. A callback that cannot be bound fails with
    * {@link LoopbackTransportUnavailableError} before anything is asked of
-   * the user, and `openBrowser`'s own failure is the sign-in's; a callback
-   * that brings no code is {@link LoopbackSignInFailed}.
+   * the user; one that brings no code is {@link LoopbackSignInFailed}. With
+   * a one-time device code (RFC 8628): `show.device` shows the code, and the
+   * user approves it elsewhere. With `account`, sign in again to that stored
+   * account, through the client it registered; a grant for another account
+   * is rejected.
    */
-  readonly signInWithBrowser: <E>(
-    openBrowser: (url: string) => Effect.Effect<void, E>,
+  readonly signIn: <E>(
+    show: {
+      readonly browser: (url: string) => Effect.Effect<void, E>;
+      readonly device: SubscriptionDeviceCodeHandler;
+    },
     account?: string,
   ) => Effect.Effect<
     SubscriptionAccountSession<S>,
@@ -144,20 +149,6 @@ export interface SubscriptionCoordinator<S extends SubscriptionSession> {
     | LoopbackTransportUnavailableError
     | LoopbackSignInFailed
     | SubscriptionFailure,
-    HttpClient.HttpClient
-  >;
-  /**
-   * Sign in with a one-time device code (RFC 8628): `onPrompt` shows the
-   * code, and the session is stored as the active account once the user
-   * approves; with `account`, only a grant for that stored account is.
-   * Absent where the provider has no device-code sign-in.
-   */
-  readonly signInWithDeviceCode?: (
-    onPrompt: SubscriptionDeviceCodeHandler,
-    account?: string,
-  ) => Effect.Effect<
-    SubscriptionAccountSession<S>,
-    SubscriptionFailure,
     HttpClient.HttpClient
   >;
 }
@@ -226,16 +217,14 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
           HttpClient.HttpClient
         >;
       };
-  /** End a session at the provider before sign-out deletes it (token
-   *  revocation). */
-  readonly endSession: (
-    session: S,
-  ) => Effect.Effect<void, SubscriptionOAuthError, HttpClient.HttpClient>;
+  /** Where else a person can end a session the provider did not confirm
+   *  ended, as a sentence, when it has such a place. */
+  readonly endElsewhere?: string;
   /** Token response to session. Must not throw: it runs in `Effect.succeed`. */
   buildSession(
     tokens: SubscriptionTokenResponse,
     refreshToken: string,
-    nowMs: number,
+    expiresAtMs: number,
     previous?: S,
   ): S;
 }

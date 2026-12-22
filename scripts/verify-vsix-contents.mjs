@@ -195,6 +195,8 @@ verifyPackagedDocs(vsixPath, entries, failures);
 
 reportCheckFailures('VSIX content check', failures);
 
-console.log(
-  `VSIX content check passed for ${path.relative(rootDir, vsixPath)}`,
-);
+const checked = path.relative(rootDir, vsixPath);
+console.log(`VSIX content check passed for ${checked}`);
+// The release workflow publishes the file this checked.
+if (process.env.GITHUB_OUTPUT)
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, `path=${checked}\n`);

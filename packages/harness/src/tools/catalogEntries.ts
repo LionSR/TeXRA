@@ -74,7 +74,7 @@ const declared = Function.memoize(
     );
     const declaration = frozenLiterals({
       name: definition.name,
-      description: definition.description ?? '',
+      description: definition.description,
       // Both raw schemas and Effect annotations can share values with
       // the plugin. Freeze only the catalog's own copy.
       parameters: structuredClone(parameters),

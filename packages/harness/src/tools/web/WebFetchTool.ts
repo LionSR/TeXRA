@@ -26,7 +26,6 @@ import { formatBytes } from '@utils/text/stringUtils';
 import type { LookupFunction } from 'node:net';
 
 const WEB_FETCH_TIMEOUT = Duration.seconds(30);
-const WEB_FETCH_RETRIES = 2;
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 
@@ -48,7 +47,7 @@ const WebFetchInputSchema = Schema.Struct({
 
 type WebFetchInput = typeof WebFetchInputSchema.Type;
 
-const PRIVATE_ADDRESS_REFUSAL =
+const PRIVATE_ADDRESS_REJECTION =
   'Cannot fetch localhost or private network addresses. Provide a public URL instead.';
 
 /**
@@ -84,7 +83,7 @@ function isRestrictedIp(address: string): boolean {
  * and the connect share one answer, so a name that answers differently a
  * moment later (DNS rebinding) cannot reach a private address, and every
  * redirect hop is covered. `net` does not resolve an IP literal, so
- * {@link assertPublicLiteral} covers that form.
+ * {@link assertPublicHost} covers that form.
  */
 const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
   lookup(hostname, options, (error, address, family) => {
@@ -97,7 +96,7 @@ const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
       .map((entry) => (typeof entry === 'string' ? entry : entry.address));
     callback(
       resolved.some(isRestrictedIp)
-        ? new ToolError(PRIVATE_ADDRESS_REFUSAL)
+        ? new ToolError(PRIVATE_ADDRESS_REJECTION)
         : null,
       address,
       family,
@@ -112,7 +111,7 @@ const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
  * configured, for a host `NO_PROXY` exempts, and for a scheme no `*_PROXY`
  * variable covers. A proxied request connects to the proxy, whose connector
  * ignores this `lookup`, so there the proxy resolves the name and only
- * {@link assertPublicLiteral} applies.
+ * {@link assertPublicHost} applies.
  */
 const publicFetch = Effect.map(
   proxyAgent('web', { connect: { lookup: publicOnlyLookup } }),
@@ -121,11 +120,16 @@ const publicFetch = Effect.map(
       undiciFetchThrough(agent, input, init),
 );
 
-/** Refuse an IP-literal host, the one form {@link publicOnlyLookup} never sees. */
-function assertPublicLiteral(url: URL) {
+/**
+ * Refuse a host that is private as it is written: an IP literal, which
+ * {@link publicOnlyLookup} never sees, and `localhost` or a name under it,
+ * which a proxy on this machine would resolve to this machine.
+ */
+function assertPublicHost({ hostname }: URL) {
   // `URL#hostname` brackets an IPv6 literal, which `ipaddr.isValid` rejects.
-  return isRestrictedIp(url.hostname.replaceAll(/^\[|\]$/g, ''))
-    ? Effect.fail(new ToolError(PRIVATE_ADDRESS_REFUSAL))
+  return isRestrictedIp(hostname.replaceAll(/^\[|\]$/g, '')) ||
+    /(^|\.)localhost\.?$/.test(hostname)
+    ? Effect.fail(new ToolError(PRIVATE_ADDRESS_REJECTION))
     : Effect.void;
 }
 
@@ -147,7 +151,7 @@ function resolverRejectionOf(
 
 /**
  * GET `start`, following redirects by hand so every hop's host is checked
- * ({@link publicOnlyLookup}, {@link assertPublicLiteral}): the fetch runs with
+ * ({@link publicOnlyLookup}, {@link assertPublicHost}): the fetch runs with
  * `redirect: 'manual'`, and a redirect to a private address is the same
  * rejection as asking for it.
  */
@@ -161,7 +165,7 @@ const getPublic = Effect.fn('WebFetchTool.getPublic')(function* (
   const fetchPublic = yield* publicFetch;
   let target = new URL(start);
   for (let redirects = 0; ; redirects++) {
-    yield* assertPublicLiteral(target);
+    yield* assertPublicHost(target);
     const response = yield* client.get(target).pipe(
       Effect.provideService(FetchHttpClient.Fetch, fetchPublic),
       Effect.provideService(FetchHttpClient.RequestInit, {
@@ -248,22 +252,19 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
       };
     }),
     {
-      retries: WEB_FETCH_RETRIES,
       minTimeout: 500,
       timeout: WEB_FETCH_TIMEOUT,
     },
   ).pipe(
     Effect.mapError((error) =>
-      error instanceof ToolError
-        ? error
-        : toFetchToolError(error, {
-            timeout:
-              `Request to ${url} timed out after ${Duration.format(WEB_FETCH_TIMEOUT)}. ` +
-              `The remote server did not respond in time. Retry the request, or try a different URL.`,
-            http: (status) => `HTTP ${status}: Failed to fetch ${url}`,
-            network: (message) => `Network error fetching ${url}: ${message}`,
-            fallback: (message) => `Failed to fetch ${url}: ${message}`,
-          }),
+      toFetchToolError(error, {
+        timeout:
+          `Request to ${url} timed out after ${Duration.format(WEB_FETCH_TIMEOUT)}. ` +
+          `The remote server did not respond in time. Retry the request, or try a different URL.`,
+        http: (status) => `HTTP ${status}: Failed to fetch ${url}`,
+        network: (message) => `Network error fetching ${url}: ${message}`,
+        fallback: (message) => `Failed to fetch ${url}: ${message}`,
+      }),
     ),
   ),
 );

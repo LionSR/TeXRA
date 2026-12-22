@@ -11,6 +11,7 @@ import { HashMap, Iterable, Option, Schema, Struct } from 'effect';
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
+  ListedMessageSourceSchema,
   isPlainAgentIdentity,
   CardStageIdSchema,
   RunIdSchema,
@@ -24,12 +25,43 @@ import {
   StageSchema,
   TokenUsageStatsSchema,
   type RunId,
+  RUN_OUTCOME,
+  type RunOutcome,
   FactNameSchema,
   NonNegativeIntSchema,
   PositiveIntSchema,
 } from '@shared/schemas';
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
+import { takesMessages } from './runRowsShape';
 import type { ReadonlyDeep } from './readonlyDeep';
+
+/**
+ * Where a run stands, one case per state a reader tells apart. The loop's
+ * rows (`standingAfter`) say whether it is inside a turn, between turns or
+ * ended; the process's holders say whether a launch here drives it.
+ */
+const RunStandingSchema = Schema.Union([
+  /** Held here before its first activation. */
+  Schema.Struct({ kind: Schema.Literal('created') }),
+  /** Held here inside a turn. `since`: the turn's start, the clock a host
+   *  shows; null while the run waits on a person. */
+  Schema.Struct({
+    kind: Schema.Literal('running'),
+    since: Schema.NullOr(PositiveIntSchema),
+  }),
+  /** Between turns, its next message continuing it; `held` while a launch
+   *  here still drives it. */
+  Schema.Struct({ kind: Schema.Literal('waiting'), held: Schema.Boolean }),
+  /** Cut while it worked: not ended, not between turns, and nobody here
+   *  drives it (its process stopped before it finished). A resume
+   *  continues it. */
+  Schema.Struct({ kind: Schema.Literal('interrupted') }),
+  /** Ended on the outcome its `run.end` wrote, until an activation starts
+   *  it over. */
+  Schema.Struct({ kind: Schema.Literal('ended'), outcome: RunOutcomeSchema }),
+]);
+/** Where a run stands ({@link RunView}'s `standing`). */
+export type RunStanding = typeof RunStandingSchema.Type;
 
 /**
  * A run's transcript slice: what hosts paint, and nothing else. The updater
@@ -55,10 +87,32 @@ const TranscriptViewSchema = Schema.Struct({
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
 
 /** A run's queued follow-ups as a composer lists them (`followUpDisplay`):
- *  a set keyed by `followUpId`, queued, unconsumed, in order. */
+ *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
+ *  note the run wrote itself for a later time (the `wake` tool): the time,
+ *  in epoch milliseconds, from which the run reads it. Every other entry
+ *  is read at the run's next step. `removable` is on one a person can take
+ *  back while it waits (`followUp.remove`). */
 const QueuedFollowUpsSchema = Schema.Array(
-  Schema.Struct({ followUpId: Schema.String, text: Schema.String }),
+  Schema.Struct({
+    followUpId: Schema.String,
+    text: Schema.String,
+    /** Still in the queue when the run was stopped or failed. */
+    interrupted: Schema.optionalKey(Schema.Literal(true)),
+    due: Schema.optionalKey(Schema.Int),
+    removable: Schema.optionalKey(Schema.Literal(true)),
+  }),
 );
+
+/** When a run continues with nobody asking: the earliest time among the
+ *  notes it wrote itself for later (`wake`), in epoch milliseconds;
+ *  undefined when it holds none. A time already past is a note that came
+ *  due while no process held the run. */
+export const earliestNoteDue = ({
+  queuedFollowUps,
+}: Pick<RunView, 'queuedFollowUps'>): number | undefined => {
+  const dues = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  return dues.length > 0 ? Math.min(...dues) : undefined;
+};
 
 /** A task summary. A live text fragment leaves it in place. */
 const RunViewSchema = Schema.Struct({
@@ -72,11 +126,15 @@ const RunViewSchema = Schema.Struct({
   description: Schema.NullOr(Schema.String),
   /** The title shown on every surface, from a description, assignment or label. */
   title: Schema.String,
+  /** What the run's next model call uses. A script's or a program's run
+   *  calls none itself: the agents it starts begin on this. */
   model: Schema.NullOr(Schema.String),
-  /** `model` as a person reads it (`modelSelectionLabel`): the selection the
-   *  run was given, effort and mode included, not what its route snapped
-   *  the effort to. */
+  /** The model to show for the run (`modelSelectionLabel`): the selection it
+   *  was given, effort and mode included, not what its route snapped the
+   *  effort to. Null for a run that calls no model itself, which shows none. */
   modelLabel: Schema.NullOr(Schema.String),
+  /** The service and delivery that opened this conversation. */
+  messageSource: Schema.optional(ListedMessageSourceSchema),
   /** Full, untruncated command that spawned a process run. */
   command: Schema.NullOr(Schema.String),
   /** The run's input files, from `run.config`. */
@@ -87,22 +145,15 @@ const RunViewSchema = Schema.Struct({
   /** The directory its tool calls run in, from `run.config`; null before
    *  its config, or when it names none. */
   workingDirectory: Schema.NullOr(Schema.String),
-  /** Where its loop stands (`standingAfter`): `ready` before its first
-   *  activation and after an end, `running` inside a turn, `waiting`
-   *  between turns. */
-  position: RunPositionSchema,
-  /** The outcome `run.end` wrote; null until the run ends, and again once a
-   *  follow-up's `run.activate` restarts it. */
-  outcome: Schema.NullOr(RunOutcomeSchema),
-  /** Whether a launch in this process drives it: `here` from its
-   *  activation until its end. A run with no outcome that nobody here
-   *  holds is interrupted (its process stopped before it finished). */
-  holder: Schema.Literals(['here', 'none']),
+  /** Where the run stands: one case of `RunStandingSchema`; its `kind`
+   *  is the one-word status a model reads of a run (the run listing, the
+   *  `runs` table of the history query). */
+  standing: RunStandingSchema,
   /** Another client controls this run's conversation, including its children. */
   controlledElsewhere: Schema.Boolean,
   /** What the run's banner says: its end lost its result, in that
    *  error's words. Null: nothing. An interrupted run is read from its
-   *  `holder` and `outcome`, not from a notice. */
+   *  `standing`, not from a notice. */
   statusNotice: Schema.NullOr(Schema.String),
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
@@ -112,9 +163,6 @@ const RunViewSchema = Schema.Struct({
   /** Wall-clock time of `run.start`, ms since the epoch: the launch time a
    *  host prints. `createdAt` orders; this never does. */
   launchedAt: PositiveIntSchema,
-  /** The clock a host shows: the turn's start while the run is busy on it;
-   *  null while it waits on a person, is interrupted, paused or between turns. */
-  runStartedAt: Schema.NullOr(PositiveIntSchema),
   lastTimestamp: Schema.Number,
   /** The run's one-based turn, from its latest `run.position` (the loop
    *  commits `state.turn + 1`). Null
@@ -158,18 +206,29 @@ const RunViewSchema = Schema.Struct({
   forkPoint: Schema.NullOr(PositiveIntSchema),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
-  /** Descendants: `kinds` counts them by the kind of each one's run, the
-   *  kind `runNoun` names it by, so a count can say "2 agents, 1 command";
-   *  `open` counts those without an outcome, including idle conversations.
-   *  `running` counts live runs and `waiting` those needing the user. */
+  /** Descendants: `open` counts those without an outcome, including idle
+   *  conversations, `waiting` those needing the user and `agents` the
+   *  agents. `dispatched` leaves out the runs a script's calls started,
+   *  which the script's own stage lists, and what is under them: `running`
+   *  counts live runs, `kinds` every run by the kind `runNoun` names it by,
+   *  so a count can say "2 agents, 1 command", and `outcomes` the ended
+   *  ones. Every surface that says what a run started reads it. */
   rollup: Schema.Struct({
-    running: NonNegativeIntSchema,
     open: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
-    kinds: Schema.Struct({
-      agent: NonNegativeIntSchema,
-      process: NonNegativeIntSchema,
-      script: NonNegativeIntSchema,
+    agents: NonNegativeIntSchema,
+    dispatched: Schema.Struct({
+      running: NonNegativeIntSchema,
+      kinds: Schema.Struct({
+        agent: NonNegativeIntSchema,
+        process: NonNegativeIntSchema,
+        script: NonNegativeIntSchema,
+      }),
+      outcomes: Schema.Struct({
+        completed: NonNegativeIntSchema,
+        failed: NonNegativeIntSchema,
+        cancelled: NonNegativeIntSchema,
+      }),
     }),
   }),
   approval: Schema.Literals(['none', 'own', 'descendant']),
@@ -201,6 +260,10 @@ const RunViewSchema = Schema.Struct({
   latestLine: Schema.NullOr(Schema.String),
   /** A finished child's answer preview, even without a transcript. */
   resultPreview: Schema.NullOr(Schema.String),
+  /** The agent's guess at the person's next message, from the `run.end`
+   *  that carries one; null without one, and again once an activation
+   *  starts the run over. */
+  suggestedFollowUp: Schema.NullOr(Schema.String),
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */
   program: Schema.NullOr(Schema.String),
@@ -222,9 +285,7 @@ export function runFields<Key extends keyof RunView>(
 const RUN_SUMMARY_FIELDS = [
   'launchedAt',
   'description',
-  'outcome',
-  'position',
-  'holder',
+  'standing',
   'approval',
   'turn',
   'forkPoint',
@@ -302,9 +363,29 @@ export const ProjectRunSchema = Schema.Struct({
   launchedAt: RunViewSchema.fields.launchedAt,
   /** This process holds the run, including while it waits for a message. */
   live: Schema.Boolean,
+  /** When the task continues with nobody asking (`earliestNoteDue`), in
+   *  epoch milliseconds; absent when it holds no note for a later time. */
+  noteDue: Schema.optionalKey(Schema.Int),
 });
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;
+
+/** A worker's turn in a particular project, including a task stopped
+ * and later continued, or an id reused after deletion. */
+export const ProjectTurnSchema = Schema.Struct({
+  ...Struct.pick(ProjectRunSchema.fields, [
+    'workspace',
+    'historyId',
+    'createdAt',
+    'runId',
+  ]),
+  ...Struct.pick(RunViewSchema.fields, [
+    'label',
+    'activation',
+    'turn',
+    'standing',
+  ]),
+});
 
 /** The title, status and launch details history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
@@ -326,9 +407,8 @@ export const AgentRunListingEntrySchema = Schema.Struct({
   /** Whether the run continues in this process (`continuationOf`),
    *  whatever its outcome: `continues` for a finished conversation, which
    *  takes another message, as for an interrupted run; `finished` for a
-   *  program whose result is in; `blocked` with why its rows cannot be
-   *  continued in this build (they could not be read, an earlier build
-   *  wrote them, or they hold a fact of a plugin this process does not
+   *  program, which runs once; `blocked` with why its rows cannot be
+   *  continued in this build (they could not be read, or they hold a fact of a plugin this process does not
    *  load). Ownership and loadability are decided when the run is opened. */
   continuation: Schema.Union([
     Schema.Struct({ kind: Schema.Literals(['continues', 'finished']) }),
@@ -362,118 +442,120 @@ export function* takeAgentRuns<
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({
-  running: 0,
   open: 0,
   waiting: 0,
-  kinds: { agent: 0, process: 0, script: 0 },
+  agents: 0,
+  dispatched: {
+    running: 0,
+    kinds: { agent: 0, process: 0, script: 0 },
+    outcomes: { completed: 0, failed: 0, cancelled: 0 },
+  },
 });
 
-/**
- * What `children` and their descendants count toward a parent's `rollup`:
- * the view's count over the run tree (each child's own `rollup` below it),
- * and the dispatch card's over the tree it lists (`below` recurses through
- * the children it lists instead). A child waiting between turns, held or
- * not, nothing asked of the user, has delivered its turn: it does not count
- * as running.
- */
-export function rollupOf(
-  children: readonly RunView[],
-  below = (child: RunView) => child.rollup,
-): RunView['rollup'] {
-  const rollup = emptyRollup();
-  for (const child of children) countChild(rollup, child, 1, below(child));
-  return rollup;
-}
-
 /** Add a child's contribution, or subtract its previous contribution as
- *  one changed run updates its parent. */
+ *  one changed run updates its parent. A child waiting between turns, held
+ *  or not, nothing asked of the user, has delivered its turn: it does not
+ *  count as running. */
 export function countChild(
   rollup: ReturnType<typeof emptyRollup>,
   child: RunView,
   delta: 1 | -1,
-  under = child.rollup,
 ): void {
-  rollup.kinds[child.identity.kind] += delta;
-  rollup.kinds.agent += delta * under.kinds.agent;
-  rollup.kinds.process += delta * under.kinds.process;
-  rollup.kinds.script += delta * under.kinds.script;
-  rollup.running += delta * ((isLive(child) ? 1 : 0) + under.running);
-  rollup.open += delta * ((child.outcome === null ? 1 : 0) + under.open);
+  const under = child.rollup;
+  rollup.agents +=
+    delta * ((child.identity.kind === 'agent' ? 1 : 0) + under.agents);
+  rollup.open +=
+    delta * ((child.standing.kind === 'ended' ? 0 : 1) + under.open);
   rollup.waiting +=
     delta *
     ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
       under.waiting);
+  if (child.launch?.stageId !== undefined) return;
+  const { dispatched } = rollup;
+  dispatched.running +=
+    delta * ((isLive(child) ? 1 : 0) + under.dispatched.running);
+  dispatched.kinds[child.identity.kind] += delta;
+  for (const kind of Struct.keys(dispatched.kinds))
+    dispatched.kinds[kind] += delta * under.dispatched.kinds[kind];
+  const outcome = outcomeOf(child);
+  if (outcome) dispatched.outcomes[outcome] += delta;
+  for (const key of Struct.keys(dispatched.outcomes))
+    dispatched.outcomes[key] += delta * under.dispatched.outcomes[key];
 }
 
-/** Whether the run waits between turns with nothing of its own asked of
- *  the user: its turn is delivered and its next message continues it, so it
- *  does not count as running. */
-const isIdle = (run: Pick<RunView, 'position' | 'approval'>): boolean =>
-  run.position === 'waiting' && run.approval !== 'own';
+/** Whether a launch in this process owns the run: before its first
+ *  activation, inside a turn and between turns, until the run ends. */
+export const isHeld = (run: Pick<RunView, 'standing'>): boolean => {
+  const { standing } = run;
+  return standing.kind === 'waiting'
+    ? standing.held
+    : standing.kind === 'created' || standing.kind === 'running';
+};
 
-/** Whether this process holds the run and it is not idle (`isIdle`):
- *  working a turn, waiting on the user inside one, or held before its first
- *  activation. The one reading of a running run every count uses: a
+/** Whether this process holds the run and it is not idle: working a turn,
+ *  held before its first activation, or waiting between turns on a request
+ *  of its own (an idle run's turn is delivered and its next message
+ *  continues it). The one reading of a running run every count uses: a
  *  run's `rollup` and the session's. */
-export const isLive = (
-  run: Pick<RunView, 'holder' | 'position' | 'approval'>,
-): boolean => run.holder === 'here' && !isIdle(run);
+export const isLive = (run: Pick<RunView, 'standing' | 'approval'>): boolean =>
+  run.standing.kind === 'waiting'
+    ? run.standing.held && run.approval === 'own'
+    : isHeld(run);
 
-/** Whether the run was cut while it worked: it has not ended, nobody
- *  drives it, and it does not stand between turns. A resume continues it.
- *  A run left waiting for its next message is not interrupted, whoever
- *  held it: nothing of it was in flight, and that message continues it. */
-export const isInterrupted = (
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
-): boolean =>
-  run.holder === 'none' && run.outcome === null && run.position !== 'waiting';
+/** Whether the run was cut while it worked (its `interrupted` standing). */
+export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
+  run.standing.kind === 'interrupted';
 
 /**
- * The one reading of a run's status: an interrupted run outranks one
- * waiting on the user, which outranks its outcome and then its position.
+ * The one reading of a run's status: a request waiting on the user, its own
+ * or one of a run under it, outranks its standing.
  */
 export function runStatusKey(
   run: Pick<
     RunView,
-    | 'holder'
-    | 'position'
-    | 'outcome'
-    | 'approval'
-    | 'turn'
-    | 'identity'
-    | 'forkPoint'
+    'standing' | 'approval' | 'turn' | 'identity' | 'forkPoint'
   >,
 ): RunStatusKey {
-  if (isInterrupted(run)) return 'interrupted';
-  if (run.approval === 'own') return 'waitingOnUser';
-  if (run.outcome !== null) return run.outcome;
-  if (
-    run.position === 'running' &&
-    run.turn === null &&
-    isPlainAgentIdentity(run.identity)
-  )
-    return hasSavedSteps(run) ? 'resuming' : 'starting';
-  return run.position;
+  const { standing } = run;
+  if (run.approval !== 'none') return 'waitingOnUser';
+  switch (standing.kind) {
+    case 'interrupted':
+      return 'interrupted';
+    case 'ended':
+      return standing.outcome;
+    case 'created':
+      return 'ready';
+    case 'waiting':
+      return 'waiting';
+    case 'running':
+      if (run.turn === null && isPlainAgentIdentity(run.identity))
+        return hasSavedSteps(run) ? 'resuming' : 'starting';
+      return 'running';
+  }
 }
-
-/**
- * A run's status in one word, as a model reads it wherever it is told of a
- * run (the run listing, the `runs` table of the history query): `ended`
- * (its `outcome` says how), `interrupted`, `created` for a run that has not
- * started working, or its position.
- */
-export const runStatusWord = (
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
-): 'ended' | 'interrupted' | 'created' | 'running' | 'waiting' => {
-  if (run.outcome !== null) return 'ended';
-  if (isInterrupted(run)) return 'interrupted';
-  return run.position === 'ready' ? 'created' : run.position;
-};
 
 /** Whether the run is working a turn in this process right now (a pending
  *  approval or question is still the turn's). */
-export const isWorking = (run: Pick<RunView, 'holder' | 'position'>): boolean =>
-  run.holder === 'here' && run.position === 'running';
+export const isWorking = (run: Pick<RunView, 'standing'>): boolean =>
+  run.standing.kind === 'running';
+
+/** The run's outcome once it ended; null while it lasts. */
+export const outcomeOf = (run: Pick<RunView, 'standing'>): RunOutcome | null =>
+  run.standing.kind === 'ended' ? run.standing.outcome : null;
+
+/** Whether the run's last turn left something to read: it answered and waits,
+ *  or it ended by itself. A run the user cancelled is not news to them. */
+export const hasNews = (run: Pick<RunView, 'standing'>): boolean => {
+  const outcome = outcomeOf(run);
+  return outcome === null
+    ? run.standing.kind === 'waiting'
+    : outcome !== RUN_OUTCOME.CANCELLED;
+};
+
+/** The clock a host shows: the turn's start while the run is busy on it;
+ *  null while it waits on a person, is interrupted or between turns. */
+export const turnStartedAt = (run: Pick<RunView, 'standing'>): number | null =>
+  run.standing.kind === 'running' ? run.standing.since : null;
 
 /**
  * Whether the run or a run under it needs the user: a request of its own
@@ -484,7 +566,7 @@ export const needsUser = (run: RunView): boolean =>
 
 /** An ended run can still have open work under it. */
 export const hasOpenWork = (run: RunView): boolean =>
-  run.outcome === null || run.rollup.open > 0;
+  run.standing.kind !== 'ended' || run.rollup.open > 0;
 
 /** Whether the run has saved steps to continue from: a turn under way
  *  (`turn`) or a finished one (`forkPoint`). A run whose first activation
@@ -502,8 +584,8 @@ export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
  * ends.
  */
 export function acceptsFollowUp(run: RunView): boolean {
-  if (run.controlledElsewhere || !run.takesFollowUps) return false;
-  if (run.holder === 'here' && run.position !== 'ready') return true;
+  if (run.controlledElsewhere || !takesMessages(run)) return false;
+  if (isHeld(run) && run.standing.kind !== 'created') return true;
   if (run.identity.kind !== 'agent' || run.program) return false;
   // An external agent's conversation has no loop steps: its next message
   // resumes it, whenever its last turn ended.
@@ -564,7 +646,7 @@ export function transcriptOf(
 
 /** A request a run waits on a person for, as `SessionListing` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is
- *  what is asked: a command, an edit, a plan, a question). */
+ *  what is asked: a command, an edit, a question). */
 export type PendingRequest = SessionListing['requests'][number];
 
 /** Look up a run in this view. A selection can be absent or name a run
@@ -631,7 +713,7 @@ export function requireRun<Run extends RunView = RunView>(
 export function* heldRuns(view: SessionListing): Generator<RunView> {
   for (const id of view.local.keys()) {
     const run = runViewOf(view, id);
-    if (run?.holder === 'here') yield run;
+    if (run && isHeld(run)) yield run;
   }
 }
 

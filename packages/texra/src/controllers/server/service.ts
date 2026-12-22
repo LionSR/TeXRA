@@ -7,6 +7,9 @@
  * from the session.
  */
 
+// Node imports
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   Cause,
   Effect,
@@ -44,6 +47,7 @@ import {
 import type { SessionViewInput } from '@texra-ai/worldline/transcript';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
+import type { ProjectOpenError } from '@texra/controllers/session/openProjectSession';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
 import {
@@ -91,7 +95,7 @@ export interface ServiceProjects {
    *  caller's scope: a leased session is never released. */
   readonly open: (
     workspace: string,
-  ) => Effect.Effect<ServiceProject, Error, Scope.Scope>;
+  ) => Effect.Effect<ServiceProject, ProjectOpenError, Scope.Scope>;
   /** One entry per project from opening to release. A disconnect
    * releases its conversations in every project it controlled. */
   readonly active: SubscriptionRef.SubscriptionRef<
@@ -117,13 +121,16 @@ export interface ServiceControl {
   readonly stop: (drain: boolean) => Effect.Effect<void>;
 }
 
-/** A project holds its lease while any run is at work. A launch counts
- * even before the view shows it. Only service.hello needs the full count. */
+/** The runs a drain waits for: those held here and not between turns. A
+ * launch counts even before the view shows it. Only service.hello needs
+ * the full count. A project's lease also counts a run waiting on a note
+ * not yet due (`openProjects`), which a drain stops: its note stays
+ * queued and is read at its next resume. */
 export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(
     session.heldIds(),
-    (id) => runViewOf(view, id)?.position !== 'waiting',
+    (id) => runViewOf(view, id)?.standing.kind !== 'waiting',
   );
 };
 
@@ -449,6 +456,8 @@ export const serviceHandlers = (
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),
+        'session.readMedia': ({ workspace, media }) =>
+          session(workspace, (held) => held.readMedia(media)),
         'records.readMessages': ({ workspace, run, query }) =>
           session(workspace, (held) => held.records.readMessages(run, query)),
         'session.deleteRuns': ({ workspace, target }) =>
@@ -471,6 +480,7 @@ export const serviceHandlers = (
                   command.pipe(
                     Effect.tap(() =>
                       request.kind === 'followUp.send' ||
+                      request.kind === 'followUp.report' ||
                       request.kind === 'request.decide'
                         ? claim(project, client.id, root, 'command')
                         : Effect.void,
@@ -489,11 +499,18 @@ export const serviceHandlers = (
             held.start({ ...start, runId, interactive: true }),
           );
         },
-        'host.attach': ({ workspace, capabilities }) =>
+        'host.attach': ({ workspace, capabilities }, { client }) =>
           // The window's stream leases its project's session while it runs.
           Stream.unwrap(
-            Effect.map(open(workspace), ({ session }) =>
-              hosts.attach(session, capabilities),
+            Effect.map(open(workspace), ({ session, owners }) =>
+              hosts.attach(
+                session,
+                capabilities,
+                (id) =>
+                  SubscriptionRef.getUnsafe(owners).get(
+                    rootOf(session.view.current().listing, id),
+                  )?.client === client.id,
+              ),
             ),
           ),
         // The project's state store, the service's own: a window opens none.
@@ -521,13 +538,12 @@ export const serviceHandlers = (
             const keys = Object.keys(next);
             // With `ifCurrent`, written only while the stored values are the
             // ones the window read: its read-modify-write, as one step here.
+            // Both sides are decoded JSON: compared by content, not key order.
             return held.roots.workspaceState.modify(keys, (current) =>
               Result.succeed(
                 ifCurrent === null ||
-                  keys.every(
-                    (key) =>
-                      JSON.stringify(current[key]) ===
-                      JSON.stringify(ifCurrent[key]?.value),
+                  keys.every((key) =>
+                    isDeepStrictEqual(current[key], ifCurrent[key]?.value),
                   )
                   ? ([
                       true,

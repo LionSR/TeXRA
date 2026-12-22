@@ -20,11 +20,7 @@ import type { RunFileEntry, RunId } from '@shared/schemas';
 // here since the input is a storage-relative path produced by the walk
 // below, not raw user input.
 import { toPosixPath } from '@utils/core/pathCore';
-import {
-  listedEntryGone,
-  meansAbsent,
-  pathExists,
-} from '@utils/files/fsEntryExists';
+import { listedEntryGone, meansAbsent } from '@utils/files/fsEntryExists';
 
 const CHANNEL = 'runGeneratedFiles';
 
@@ -32,7 +28,7 @@ const CHANNEL = 'runGeneratedFiles';
 const RUN_FILE_SCAN_DEPTH = 2;
 
 /**
- * List the generated (non-KV) files under a run's storage directory, sorted by
+ * List the generated files under a run's storage directory, sorted by
  * path. Returns `[]` when the run has no storage directory at all.
  *
  * `storage` is the session's storage directory (`WorkspaceRoots.storage`),
@@ -49,9 +45,7 @@ export const listRunGeneratedFiles = Effect.fn('listRunGeneratedFiles')(
     PlatformError.PlatformError,
     FileSystem.FileSystem
   > {
-    const fs = yield* FileSystem.FileSystem;
     const runDir = runDirUnder(storage, runId);
-    if (!(yield* pathExists(fs, runDir))) return [];
     const files = yield* walkRunStorage(runDir, '', RUN_FILE_SCAN_DEPTH);
     return files.toSorted(Order.mapInput(Order.String, (file) => file.path));
   },
@@ -100,8 +94,7 @@ const walkRunStorage = Effect.fn('walkRunStorage')(function* (
       if (!stat) return [];
 
       // The entry's kind comes from the stat that already ran, which follows
-      // a symlink to what it points at — the classification the listing this
-      // replaced made from its own symlink-following type bits.
+      // a symlink to what it points at.
       const entryIsDirectory = stat.type === 'Directory';
       const entry: RunFileEntry = {
         path: toPosixPath(rawRelative),

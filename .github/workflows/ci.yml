@@ -42,7 +42,7 @@ jobs:
         run: |
           # The static jobs and the compile only run when a PR touches
           # something other than docs. Docs-only PRs fall through to the
-          # docs-build job below. Pushes to main and manual dispatches always
+          # docs-check job below. Pushes to main and manual dispatches always
           # run them, and so does a PR whose checkout is not its merge commit
           # (a conflicted PR's checkout falls back to the head, where HEAD^1
           # is not the base).
@@ -215,7 +215,7 @@ jobs:
 
       - name: Install docs dependencies
         working-directory: docs
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Build docs site
         working-directory: docs

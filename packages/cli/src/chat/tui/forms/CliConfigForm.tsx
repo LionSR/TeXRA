@@ -9,7 +9,7 @@
 
 import { Settings } from '@texra-ai/worldline/plugins';
 import { joinFacts } from '@texra-ai/worldline/schemas';
-import { Effect, Result, Schema, SchemaAST } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import { useInput } from 'ink';
 import { useState } from 'react';
 
@@ -29,6 +29,8 @@ import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewM
 import {
   settingEnumChoices,
   settingEnumOptions,
+  settingTextValue,
+  settingValueKind,
 } from '@texra/shared/settingsView/settingRows';
 import type {
   CliConfigGroup,
@@ -42,6 +44,7 @@ import {
   isConfigGroup,
 } from './configCategories';
 import { renderAsyncListFormTransient } from './_shared/FormFrame';
+import { EnabledModelsForm, MODEL_LIST_LABEL } from './EnabledModelsForm';
 import { ListForm } from './_shared/ListForm';
 import { TextEntryForm } from './_shared/TextEntryForm';
 import {
@@ -59,79 +62,23 @@ import { useChatProcess } from '../chatProcess';
 const RESET_HINTS = [{ key: 'Ctrl-R', action: 'reset' }];
 
 type SettingEditKind =
-  | 'form'
+  | 'skills'
   | 'boolean'
   | 'enum'
   | 'string'
   | 'number'
   | 'readonly';
 
-type SettingInputResult =
-  | { readonly ok: true; readonly value: string | number }
-  | { readonly ok: false; readonly message: string };
-
 /**
  * How a setting is edited in `/config`, derived from its schema: enums drill
  * into a value picker, booleans toggle inline, strings/numbers open a text
- * editor, form-backed settings delegate to an existing list form; anything
+ * editor, the skill rows open the skills form; anything
  * else (e.g. a record) is read-only.
  */
 function settingEditKind(entry: TexraSettingRow): SettingEditKind {
-  if (entry.openForm) return 'form';
+  if (entry.skillsForm) return 'skills';
   if (settingEnumOptions(entry)) return 'enum';
-  // The schema's node is its value side, the row's default attached as its
-  // stored form, so the node names what the value is. A nullable setting
-  // (`NullOr`, a union with `Null`) edits as its value; Ctrl-R resets it to
-  // null.
-  const node = entry.schema.ast;
-  const valueNode = SchemaAST.isUnion(node)
-    ? node.types.find((member) => !SchemaAST.isNull(member))
-    : node;
-  switch (valueNode?._tag) {
-    case 'Boolean':
-      return 'boolean';
-    case 'Number':
-      return 'number';
-    case 'String':
-      return 'string';
-    default:
-      return 'readonly';
-  }
-}
-
-/**
- * Coerce raw text-editor input to the value a `string`/`number` setting
- * expects. Invalid numeric input carries the user-facing error that keeps the
- * editor open instead of silently ignoring the submit.
- */
-function coerceSettingInput(
-  raw: string,
-  isNumber: boolean,
-): SettingInputResult {
-  if (!isNumber) return { ok: true, value: raw };
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return { ok: false, message: 'Enter a number, or press Ctrl-R to reset.' };
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed)
-    ? { ok: true, value: parsed }
-    : { ok: false, message: 'Enter a valid number.' };
-}
-
-/** Coerce text input, then run the setting's own schema before writing. */
-function validateSettingInput(
-  entry: TexraSettingRow,
-  raw: string,
-  isNumber: boolean,
-): SettingInputResult {
-  const coerced = coerceSettingInput(raw, isNumber);
-  if (!coerced.ok) return coerced;
-
-  const parsed = Schema.decodeUnknownResult(entry.schema)(coerced.value);
-  if (Result.isSuccess(parsed)) return coerced;
-
-  return { ok: false, message: parsed.failure.message };
+  return settingValueKind(entry) ?? 'readonly';
 }
 
 const SLOT_SCOPE_LABEL: Readonly<Record<TexraSettingRow['slot'], string>> = {
@@ -157,7 +104,7 @@ function buildConfigListItems(
   return entries.map((entry) => {
     const kind = settingEditKind(entry);
     const valueText =
-      kind === 'form' ? 'open' : formatSettingValue(entry, readValue(entry));
+      kind === 'skills' ? 'open' : formatSettingValue(entry, readValue(entry));
     return {
       value: entry.key,
       label: entry.title,
@@ -194,10 +141,13 @@ interface SettingsBrowserProps {
 
 /** The value of the action row that leads the category list. */
 const API_KEYS_ROW = 'api-keys';
+/** The value of the row that opens the model list. */
+const MODEL_LIST_ROW = 'model-list';
 
 type ConfigFormMode =
   | { readonly kind: 'categories' }
   | { readonly kind: 'api-keys' }
+  | { readonly kind: 'model-list' }
   | { readonly kind: 'skills' }
   | { readonly kind: 'list'; readonly category: CliConfigGroup }
   | {
@@ -276,6 +226,14 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
 
   const backToCategories = (): void => setMode({ kind: 'categories' });
   if (mode.kind === 'api-keys') return props.renderApiKeys(backToCategories);
+  if (mode.kind === 'model-list') {
+    return (
+      <EnabledModelsForm
+        availableRows={props.availableRows}
+        onClose={backToCategories}
+      />
+    );
+  }
   if (mode.kind === 'skills') {
     return (
       <SkillsSettingsForm
@@ -320,15 +278,14 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         rawSubmit
         extraHints={RESET_HINTS}
         onSubmit={(raw) => {
-          if (!isNumber && raw.trim() === '') {
-            resetEntry(entry);
-            setMode({ kind: 'list', category: mode.category });
-            return;
+          const value = settingTextValue(entry, raw);
+          if (value === null) resetEntry(entry);
+          else {
+            // A value the setting refuses keeps the editor open, saying why.
+            const parsed = Schema.decodeUnknownResult(entry.schema)(value);
+            if (Result.isFailure(parsed)) return parsed.failure.message;
+            commit(entry, value);
           }
-
-          const parsed = validateSettingInput(entry, raw, isNumber);
-          if (!parsed.ok) return parsed.message;
-          commit(entry, parsed.value);
           setMode({ kind: 'list', category: mode.category });
         }}
         onCancel={() => setMode({ kind: 'list', category: mode.category })}
@@ -343,6 +300,11 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         label: 'API keys',
         description: props.apiKeysSummary,
       },
+      {
+        value: MODEL_LIST_ROW,
+        label: MODEL_LIST_LABEL,
+        description: 'Choose the models /model offers',
+      },
       ...buildConfigCategoryItems(TEXRA_SETTINGS.cliRows),
     ];
     return (
@@ -355,6 +317,10 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         onSelect={(category) => {
           if (category === API_KEYS_ROW) {
             setMode({ kind: 'api-keys' });
+            return;
+          }
+          if (category === MODEL_LIST_ROW) {
+            setMode({ kind: 'model-list' });
             return;
           }
           if (isConfigGroup(category)) setMode({ kind: 'list', category });
@@ -380,8 +346,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
       case 'boolean':
         commit(entry, !effective(entry));
         return;
-      case 'form':
-        // `openForm` names the one list form a catalog row opens.
+      case 'skills':
         setMode({ kind: 'skills' });
         return;
       case 'enum':
@@ -483,7 +448,6 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
             Effect.gen(function* () {
               yield* commitProviderKey(
                 tuiUi,
-                roots,
                 provider,
                 key,
                 CLI_PLAN_SWITCH_PLACE,

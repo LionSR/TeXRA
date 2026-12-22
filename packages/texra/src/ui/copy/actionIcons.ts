@@ -24,8 +24,12 @@ export const ACTION_ICON = Object.freeze({
   fork: 'code-branch',
   /** Open a guide or the documentation. */
   guide: 'book',
+  /** Install an editor extension a plugin or the LaTeX tools use. */
+  install: 'cloud-arrow-down',
   /** Open an overflow menu of further actions. */
   more: 'ellipsis',
+  /** Open a folder as a project in TeXRA, or the page that does. */
+  openProject: 'folder-open',
   /** Open something outside TeXRA: a web page, a file's own app, a folder
    *  in the system's file manager. */
   openExternal: 'arrow-up-right-from-square',

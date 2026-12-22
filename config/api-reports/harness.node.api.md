@@ -2,8 +2,9 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 71
+Exports: 69
 
+- `agentHome` — `const agentHome: (variable: string, folder: string, home: string) => Effect<string, never, never>`
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
 - `canonicalizeWorkspaceRoot` — `function canonicalizeWorkspaceRoot: (workspaceRoot: string) => string`
@@ -11,7 +12,6 @@ Exports: 71
 - `CommandOutput` — `interface CommandOutput { readonly stdout?: (chunk: string) => void; readonly stderr?: (chunk: string) => void; readonly maxChars?: number; }`
 - `commandPath` — `const commandPath: (appDirs: readonly string[]) => string`
 - `ConfigStore` — `interface ConfigStore { get(key: string): unknown; set(key: string, value: unknown): Effect.Effect<void, Error>; }`
-- `currentBranch` — `function currentBranch: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
 - `EditorText` — `interface EditorText { readonly text: string; readonly crlf: boolean; }`
 - `effectDiagnosticsLayer` — `const effectDiagnosticsLayer: (minimumLogLevel: LogLevel) => Layer<never, never, never>`
 - `entryTypeIn` — `const entryTypeIn: (fs: FileSystem, target: string) => Effect<Type | undefined, PlatformError, never>`
@@ -24,22 +24,24 @@ Exports: 71
 - `existsAtAbsolute` — `function existsAtAbsolute: (target: string) => boolean`
 - `expandHome` — `function expandHome: (input: string, home: string | undefined) => string | undefined`
 - `FileSecrets` — `class FileSecrets { constructor: new (directory: string, onChanged: (key: string) => void) => FileSecrets; static: watch: <R>(directory: string, announce: (key: string) => Effect<void, never, R>) => Effect<void, never, FileSystem | R>; instance: delete: (key: string) => Effect<void, SecretsFailed, never>; get: (key: string) => Effect<string | undefined, SecretsFailed, never>; listStoredKeys: () => Effect<readonly string[], SecretsFailed, never>; set: (key: string, value: string) => Effect<void, SecretsFailed, never> }`
-- `GlobalDatabase` — `class GlobalDatabase extends Context.Service<GlobalDatabase, { readonly inputHistory: { readonly append: (record: InputHistoryRecord) => Effect<void, DatabaseWriteFailed, never>; readonly read: Effect<readonly InputHistoryRecord[], DatabaseReadFailed, never>; }; readonly values: CurrentValues; }>()("@texra-ai/worldline/session/GlobalDatabase") { constructor: new (_: never) => GlobalDatabase; static: ; instance:  }`
+- `gitRepositoryName` — `const gitRepositoryName: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
+- `GlobalDatabase` — `class GlobalDatabase extends Context.Service<GlobalDatabase, { readonly inputHistory: { readonly append: (record: InputHistoryRecord) => Effect<void, DatabaseWriteFailed, never>; readonly read: Effect<readonly InputHistoryRecord[], DatabaseReadFailed, never>; }; readonly movedAside: SessionStoreMovedAside | null; readonly values: CurrentValues; }>()("@texra-ai/worldline/session/GlobalDatabase") { constructor: new (_: never) => GlobalDatabase; static: ; instance:  }`
 - `homeDirectory` — `const homeDirectory: Effect<string | undefined, never, never>`
 - `HomeDirectoryUnresolved` — `class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved>()("HomeDirectoryUnresolved", { message: Schema.String, cause: Schema.optional(Schema.Defect()) }) { constructor: new (props: { readonly _tag?: "HomeDirectoryUnresolved" | undefined; readonly cause?: unknown; readonly message: string; }, options?: MakeOptions | undefined) => HomeDirectoryUnresolved; static: ; instance: cause: unknown; message: string }`
 - `inheritedEnv` — `const inheritedEnv: (keep?: "anthropic" | "dashscope" | "deepseek" | "glm" | "google" | "kimiCode" | "meta" | "minimax" | "moonshot" | "openai" | "xai" | undefined) => Effect<Record<string, string>, never, never>`
 - `INPUT_HISTORY_LIMIT` — `const INPUT_HISTORY_LIMIT: 1000`
 - `IS_WINDOWS` — `const IS_WINDOWS: boolean`
-- `isGitRepository` — `function isGitRepository: (cwd: string | undefined) => Effect<boolean, never, ChildProcessSpawner>`
 - `isPathWithin` — `function isPathWithin: (base: string, target: string) => boolean`
 - `isSamePath` — `function isSamePath: (a: string, b: string) => boolean`
 - `isStrictlyWithin` — `function isStrictlyWithin: (base: string, target: string) => boolean`
-- `JsonConfigProvider` — `class JsonConfigProvider { constructor: new ({ workspace, global, local, catalog, }: JsonConfigProviderOptions) => JsonConfigProvider; static: ; instance: catalog: SettingsCatalog; get: <T>(key: string) => T; inspect: <T = unknown>(key: string) => Partial<Record<"globalValue" | "workspaceValue", T>>; update: <T>(key: string, value: T, target?: ConfigTarget) => Effect<void, ConfigWriteFailed, never> }`
+- `isWsl` — `const isWsl: boolean`
+- `JsonConfigProvider` — `class JsonConfigProvider { constructor: new ({ workspace, global, local, catalog, }: JsonConfigProviderOptions) => JsonConfigProvider; static: ; instance: catalog: SettingsCatalog; get: <T>(key: string) => T; update: <T>(key: string, value: T, target?: ConfigTarget) => Effect<void, ConfigWriteFailed, never> }`
 - `JsonConfigProviderOptions` — `interface JsonConfigProviderOptions { workspace: ConfigStore; global: ConfigStore; local: ConfigStore; catalog: SettingsCatalog; }`
-- `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, Error, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; set: (key: string, value: unknown) => Effect<void, Error, never>; snapshot: () => Record<string, unknown> }`
+- `JsonFileFailed` — `class JsonFileFailed extends Schema.TaggedError<JsonFileFailed>()("JsonFileFailed", { message: Schema.String, cause: Schema.Defect() }) { constructor: new (props: { readonly _tag?: "JsonFileFailed" | undefined; readonly cause: unknown; readonly message: string; }, options?: MakeOptions | undefined) => JsonFileFailed; static: ; instance: cause: unknown; message: string }`
+- `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, JsonFileFailed, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; set: (key: string, value: unknown) => Effect<void, JsonFileFailed, never>; snapshot: () => Record<string, unknown> }`
 - `listedEntryGone` — `const listedEntryGone: (error: PlatformError) => boolean`
-- `localBranchExists` — `function localBranchExists: (cwd: string, branch: string) => Effect<boolean, never, ChildProcessSpawner>`
 - `LogEntry` — `type LogEntry = Omit<ReturnType<typeof Logger.formatStructured.log>, 'level'> & { readonly level: Uppercase<LogLevel.Severity>; }; ≡ LogEntry`
+- `logEntrySeverity` — `function logEntrySeverity: (level: "DEBUG" | "ERROR" | "FATAL" | "INFO" | "TRACE" | "WARN") => Severity`
 - `LogSink` — `interface LogSink { write(entry: LogEntry): void; dispose?(): void; }`
 - `machineGit` — `const machineGit: (args: readonly string[], options?: undefined | { readonly cwd?: string | undefined; readonly env?: Readonly<Record<string, string>> | undefined; readonly input?: string | undefined; }) => Effect<{ code: ExitCode; stderr: string; stdout: string; }, PlatformError, ChildProcessSpawner>`
 - `meansAbsent` — `const meansAbsent: (error: unknown) => boolean`
@@ -48,9 +50,8 @@ Exports: 71
 - `NodePlatformOptions` — `interface NodePlatformOptions { readonly workspaceDir?: string; readonly storageDir: string; readonly settings?: SettingsCatalog; }`
 - `nodePlatformServices` — `const nodePlatformServices: Layer<ChildProcessSpawner | FileSystem | Path, never, never>`
 - `NodeWorkspaceRootsInit` — `interface NodeWorkspaceRootsInit { readonly workspaceRoot: string | undefined; readonly storageRoot: string; readonly config: JsonConfigProviderOptions | ConfigProvider; readonly workspaceState?: StateStore; }`
+- `onMachineEnvironment` — `const onMachineEnvironment: <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, Exclude<R, never>>`
 - `openNodeWorkspaceRoots` — `const openNodeWorkspaceRoots: (init: NodeWorkspaceRootsInit) => Effect<WorkspaceRoots, DatabaseOpenFailed, AppState | Scope | StateStores>`
-- `originDefaultBranch` — `function originDefaultBranch: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
-- `originUrl` — `function originUrl: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
 - `pathExists` — `const pathExists: (fs: FileSystem, target: string) => Effect<boolean, PlatformError, never>`
 - `probeVersion` — `const probeVersion: (command: readonly string[]) => Effect<{ readonly answered: boolean; readonly result: ExecResult; }, never, ChildProcessSpawner>`
 - `processRunning` — `function processRunning: (pid: number) => boolean`
@@ -61,10 +62,8 @@ Exports: 71
 - `readNormalizedFile` — `const readNormalizedFile: (fs: FileSystem, target: string) => Effect<string, PlatformError, never>`
 - `relativeToRoot` — `function relativeToRoot: (root: string, filePath: string) => string | undefined`
 - `removeBestEffort` — `const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>`
-- `repositoryRoot` — `function repositoryRoot: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
 - `resolveGlobalStoragePath` — `function resolveGlobalStoragePath: (storageRoot: string) => string`
 - `resolveWorkspaceStoragePath` — `function resolveWorkspaceStoragePath: (storageRoot: string, workspaceRoot: string | undefined) => string`
-- `runsInWsl` — `function runsInWsl: () => boolean`
 - `secretsDirectory` — `function secretsDirectory: (storageRoot: string) => string`
 - `setLogSink` — `function setLogSink: (next: LogSink | null, options?: { readonly trusted?: boolean | undefined; }) => void`
 - `statIfPresent` — `const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined, PlatformError, never>`
@@ -73,5 +72,4 @@ Exports: 71
 - `withCommandDirs` — `const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never, never>`
 - `workspaceRelativePath` — `function workspaceRelativePath: (root: string | undefined, filePath: string) => string`
 - `writeEditorText` — `const writeEditorText: (fs: FileSystem, target: string, text: string, existing: EditorText | null) => Effect<void, PlatformError, never>`
-- `writeFileAtomic` — `const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Effect<void, PlatformError, never>`
 - `writeLogLine` — `function writeLogLine: (channel: string, message: string) => void`

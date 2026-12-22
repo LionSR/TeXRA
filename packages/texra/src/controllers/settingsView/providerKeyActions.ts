@@ -12,19 +12,16 @@ import {
   apiKeyOrigins,
   apiKeySecretName,
   isApiProvider,
+  providerDisplayName,
 } from '@texra-ai/llm';
 import {
   Secrets,
   Settings,
   type SettingsStores,
-  type StateReadFailed,
 } from '@texra-ai/worldline/plugins';
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
-import {
-  getProviderDisplayName,
-  getProviderKeyUrl,
-} from '@texra/model/providerPresentation';
+import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
@@ -32,8 +29,8 @@ import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { planFallbackName } from '@ui/copy/modelAccess';
 
 /**
- * Every provider that takes a key, under the name of the platform its region
- * toggle picks and with that platform's key page, with where its key comes
+ * Every provider that takes a key, with the key page of the platform its
+ * region toggle picks, with where its key comes
  * from: one batched read of the process `Secrets`. The rows every host's key
  * list shows.
  */
@@ -42,18 +39,12 @@ export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
 ) {
   const origins = yield* apiKeyOrigins(yield* Secrets);
   return yield* Effect.forEach(API_KEY_PROVIDER_IDS, (provider) =>
-    Effect.map(
-      Effect.all([
-        getProviderDisplayName(stores, provider),
-        getProviderKeyUrl(stores, provider),
-      ]),
-      ([displayName, keyUrl]) => ({
-        provider,
-        displayName,
-        keyUrl,
-        status: origins[provider],
-      }),
-    ),
+    Effect.map(getProviderKeyUrl(stores, provider), (keyUrl) => ({
+      provider,
+      displayName: providerDisplayName(provider),
+      keyUrl,
+      status: origins[provider],
+    })),
   );
 });
 
@@ -63,7 +54,7 @@ export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
  */
 export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
   stores: SettingsStores,
-): Effect.fn.Return<SettingsHostState['profile'], Error, Secrets> {
+): Effect.fn.Return<NonNullable<SettingsHostState['profile']>, Error, Secrets> {
   return yield* Effect.forEach(
     yield* providerKeyRows(stores),
     Effect.fnUntraced(function* (row) {
@@ -74,13 +65,12 @@ export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
         customEndpoint: endpoint ? yield* Settings.get(stores, endpoint) : null,
         providerSettings: yield* Effect.forEach(
           TEXRA_SETTINGS.modelsTab(provider),
-          ({ entry, control: { label, description, warning, link } }) =>
+          ({ entry, control: { label, description, link } }) =>
             Settings.get(stores, entry).pipe(
               Effect.map((value) => ({
                 key: entry.key,
                 label: label ?? entry.title,
                 description: description ?? entry.description,
-                ...(warning !== undefined && { warning }),
                 ...(link !== undefined && { link }),
                 value: value === true,
               })),
@@ -104,20 +94,11 @@ export class ProviderKeyActionFailed extends Schema.TaggedError<ProviderKeyActio
   },
 ) {}
 
-type KeyAction = Effect.Effect<
-  void,
-  ProviderKeyActionFailed | StateReadFailed,
-  Secrets
->;
+type KeyAction = Effect.Effect<void, ProviderKeyActionFailed, Secrets>;
 
-/** Ask for `provider`'s key and store it; a dismissed prompt stores nothing.
- *  `stores` are the setting slots the provider's display name is read from. */
-export const setProviderKey = (
-  dialogs: Dialogs,
-  stores: SettingsStores,
-  provider: string,
-): KeyAction =>
-  named(stores, provider, 'set', (displayName) =>
+/** Ask for `provider`'s key and store it; a dismissed prompt stores nothing. */
+export const setProviderKey = (dialogs: Dialogs, provider: string): KeyAction =>
+  named(provider, 'set', (displayName) =>
     Effect.gen(function* () {
       const apiKey = yield* dialogs.input({
         prompt: PROVIDER_KEY_COPY.enter(displayName),
@@ -140,22 +121,20 @@ export const setProviderKey = (
  *  it. */
 export const commitProviderKey = (
   dialogs: Dialogs,
-  stores: SettingsStores,
   provider: string,
   apiKey: string,
   where?: string,
 ): KeyAction =>
-  named(stores, provider, 'set', (displayName) =>
+  named(provider, 'set', (displayName) =>
     storeProviderKey(dialogs, displayName, provider, apiKey, where),
   );
 
 /** Remove `provider`'s key once the user confirms. */
 export const removeProviderKey = (
   dialogs: Dialogs,
-  stores: SettingsStores,
   provider: string,
 ): KeyAction =>
-  named(stores, provider, 'remove', (displayName) =>
+  named(provider, 'remove', (displayName) =>
     Effect.gen(function* () {
       const confirmed = yield* dialogs.confirm({
         message: `Remove the ${displayName} API key? This cannot be undone.`,
@@ -234,17 +213,16 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   },
 );
 
-/** Run `action` with the provider's display name, read once, and name a
- *  failure of it after the provider; interruption propagates. */
+/** Run `action` with the provider's display name, and name a failure of it
+ *  after the provider; interruption propagates. */
 const named = Effect.fn('providerKeyActions.named')(function* (
-  stores: SettingsStores,
   provider: string,
   verb: 'set' | 'remove',
   action: (
     displayName: string,
   ) => Effect.Effect<void, Error | HostFailed, Secrets>,
-): Effect.fn.Return<void, ProviderKeyActionFailed | StateReadFailed, Secrets> {
-  const label = yield* getProviderDisplayName(stores, provider);
+): Effect.fn.Return<void, ProviderKeyActionFailed, Secrets> {
+  const label = providerDisplayName(provider);
   yield* action(label).pipe(
     Effect.mapError(
       (cause) =>

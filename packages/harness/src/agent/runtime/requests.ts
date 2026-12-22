@@ -71,7 +71,8 @@ const deny = (reason: string): ApprovalDecision => ({
  * The one reading of the policy for a request, from what holds at request
  * time. `yolo` or a grant allows an operation no hook routed to a person;
  * `yolo` answers no question on a person's behalf. What is left
- * needs a prompt, which a hook's `allow` answers.
+ * needs a prompt, which a hook's `allow` answers in a person's place, on
+ * a host that cannot prompt too.
  */
 export function decideApproval(input: {
   readonly policy: ApprovalPolicy;
@@ -86,11 +87,12 @@ export function decideApproval(input: {
       );
     if (ask.hook !== 'ask') return 'allow';
   }
+  if (ask.kind === 'operation' && ask.hook === 'allow') return 'allow';
   if (!canPresent)
     return deny(
       'Interactive approval requires a prompt; this run cannot present one.',
     );
-  return ask.kind === 'operation' && ask.hook === 'allow' ? 'allow' : 'present';
+  return 'present';
 }
 
 /** The policy's answer for `ask` on `runId`, under what the session's host
@@ -123,7 +125,7 @@ const decideExecutable = (
   owners: PolicyOwners,
   runId: RunId,
   policy = owners.approvals.policy(runId),
-  granted = owners.approvals.bypass(runId, 'superYolo') !== null,
+  granted = owners.approvals.bypass(runId, 'superYolo'),
 ): ApprovalDecision =>
   policyAnswer(
     owners,
@@ -167,7 +169,6 @@ function answererOf(
       return request.grant ?? 'superYolo';
     case 'toolEdit':
       return 'toolEdit';
-    case 'planApproval':
     case 'proposal':
       return 'superYolo';
     case 'pluginTrust':
@@ -189,10 +190,7 @@ const operationAsk = (
   hook: HookAnswer,
 ): ApprovalAsk => ({
   kind: 'operation',
-  granted: grantAnswering(
-    (kind) => approvals.bypass(runId, kind) !== null,
-    answeredBy,
-  ),
+  granted: grantAnswering((kind) => approvals.bypass(runId, kind), answeredBy),
   hook: answeredBy === 'person' ? 'ask' : hook,
 });
 
@@ -232,7 +230,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
       ? [start.grants, ...ancestry(view, start.parent?.id)]
       : [...ancestry(view, runId)];
   const policy = runPolicy(owners.approvals.policy(), line);
-  const bypassed = resolveBypass(line, 'superYolo') !== null;
+  const bypassed = resolveBypass(line, 'superYolo');
   return {
     approvalPromptsUnavailable:
       typeof decideExecutable(owners, runId, policy, bypassed) === 'object',

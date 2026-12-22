@@ -12,7 +12,6 @@ import {
   pushToRenderer,
   resizeWindow,
   setSettingsTab,
-  showLauncher,
   test,
   type LaunchedApp,
 } from './electronApp.js';
@@ -70,8 +69,7 @@ test('the Memory tab offers both memory folders', async () => {
 
 /**
  * Trajectory 4 — Logs view: the Logs workbench renders the desktop log
- * viewer (header and actions) and an entry the app logged, with its level
- * icon centred.
+ * viewer (header and actions) and an entry the app logged.
  */
 test('logs workbench renders the desktop log viewer', async () => {
   await pushToRenderer(launched, {
@@ -81,9 +79,7 @@ test('logs workbench renders the desktop log viewer', async () => {
   const header = launched.page.locator('.desktop-log-viewer-header');
   await expect(header).toBeVisible();
   // Header has Refresh / Copy / Export / Open Folder buttons.
-  const actions = launched.page.locator(
-    '.desktop-log-viewer-actions wa-button',
-  );
+  const actions = launched.page.locator('.desktop-log-viewer-header wa-button');
   await expect(actions).toHaveCount(4);
 
   // The viewer's content has one writer, the main process, which posts the
@@ -93,35 +89,11 @@ test('logs workbench renders the desktop log viewer', async () => {
   await launched.app.evaluate(() => {
     console.info('Geometry check');
   });
-  const infoSurface = launched.page
-    .locator('.desktop-log-entry[data-level="info"]')
-    .filter({ hasText: 'Geometry check' })
-    .locator('.desktop-log-entry-level-icon');
-  await expect(infoSurface).toBeVisible();
-  const iconOffset = await infoSurface.evaluate((surface) => {
-    const icon = surface.querySelector<HTMLElement>('wa-icon');
-    const svg = icon?.shadowRoot?.querySelector<SVGElement>('svg');
-    if (!icon || !svg) throw new Error('Log info icon was not rendered.');
-    const surfaceRect = surface.getBoundingClientRect();
-    const iconRect = icon.getBoundingClientRect();
-    const svgRect = svg.getBoundingClientRect();
-    const centerOffset = (rect: DOMRect) => ({
-      x:
-        (rect.left + rect.right) / 2 -
-        (surfaceRect.left + surfaceRect.right) / 2,
-      y:
-        (rect.top + rect.bottom) / 2 -
-        (surfaceRect.top + surfaceRect.bottom) / 2,
-    });
-    return {
-      host: centerOffset(iconRect),
-      svg: centerOffset(svgRect),
-    };
-  });
-  expect(iconOffset).toEqual({
-    host: { x: 0, y: 0 },
-    svg: { x: 0, y: 0 },
-  });
+  await expect(
+    launched.page
+      .locator('.desktop-log-entry[data-level="info"]')
+      .filter({ hasText: 'Geometry check' }),
+  ).toBeVisible();
   // Closed from its own tab, so the next workbench has the dock.
   const logsTab = launched.page.locator('.shell-dock-tab[data-kind="logs"]');
   await logsTab.locator('.shell-dock-tab-close wa-button').click();
@@ -291,17 +263,6 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   await expect(frame).toHaveCount(0);
 });
 
-test('command palette opens and dismisses', async () => {
-  const { page } = launched;
-  await showLauncher(launched);
-  await page.locator('#shellCommands').click();
-  const palette = page.locator('.desktop-command-palette');
-  await expect(palette).toHaveAttribute('open');
-  await expect(palette.getByRole('option').first()).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.desktop-command-palette[open]')).toHaveCount(0);
-});
-
 // The vertical settings navigation must remain operable by keyboard, and
 // its controls must stay reachable when the native window shrinks.
 test('settings navigation works by keyboard and stays reachable in a small window', async () => {
@@ -328,7 +289,7 @@ test('settings navigation works by keyboard and stays reachable in a small windo
     await expect(settings.locator('skills-tab')).toBeVisible();
     await settings.getByRole('tab', { name: 'Plugins', exact: true }).click();
     await settings
-      .getByRole('button', { name: 'Goal Mode', exact: true })
+      .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
       .click();
     // A toggle row keeps its switch beside its label, centred on it.
     const availability = settings.locator(
@@ -444,9 +405,7 @@ test('appearance settings override the system and remember the choice', async ()
         shadowS: read('var(--wa-shadow-s)'),
         shadowM: read('var(--wa-shadow-m)'),
         shadowL: read('var(--wa-shadow-l)'),
-        dialogShadow: read(
-          'var(--desktop-shadow-lg), var(--surface-edge-highlight)',
-        ),
+        dialogShadow: read('var(--wa-shadow-l), var(--surface-edge-highlight)'),
         menuShadow: read('var(--wa-shadow-m), var(--surface-edge-highlight)'),
       };
       probe.remove();

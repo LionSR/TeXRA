@@ -14,6 +14,7 @@ import {
   type ScriptOp,
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
+import { programLines } from '@agent/prompt/PromptBuilder';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
@@ -30,7 +31,8 @@ import {
   scriptModuleSpecifier,
 } from '@shared/schemas';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
-import { executed } from '@tools/core/result';
+import { errorResult, executed } from '@tools/core/result';
+import { userFeedbackText } from '@tools/core/toolResultText';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
 import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
@@ -89,11 +91,6 @@ type HostFunction = (
   door: Pick<ScriptDoor, 'catalog' | 'modules'>,
 ) => ToolResultPayload['result'];
 
-const hostFailure = (error: string) => ({
-  status: 'error' as const,
-  error,
-});
-
 /**
  * The script's own host functions, by name, which read the pinned catalog
  * and modules and run no tool: `name(...args)` issues an op named
@@ -104,7 +101,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     const args = Schema.decodeUnknownResult(SearchArgsSchema)(input, {
       errors: 'all',
     });
-    if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
+    if (!Result.isSuccess(args)) return errorResult(args.failure.message);
     const [query, options] = args.success;
     const found = searchTools(
       catalog,
@@ -121,7 +118,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     const args = Schema.decodeUnknownResult(DescribeArgsSchema)(input, {
       errors: 'all',
     });
-    if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
+    if (!Result.isSuccess(args)) return errorResult(args.failure.message);
     const [name] = args.success;
     // A tool's declaration, or the source of a module the script may import
     // (a program's included), by its specifier or its bare name.
@@ -132,7 +129,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
       describeTool(catalog, name) ??
       (specifier === undefined ? null : modules[specifier]);
     return declaration === null
-      ? hostFailure(
+      ? errorResult(
           `No tool or module named "${name}" is offered to this script; searchTools(query) finds the tools that are.`,
         )
       : { status: 'executed', value: declaration, summary: name };
@@ -153,7 +150,8 @@ class EndedTurn extends Schema.TaggedError<EndedTurn>()('EndedTurn', {
 
 /** What the guest's `await` gets from a finished call: its `value` (a host
  *  function's answer, a tool whose answer is data), else `{ output,
- *  summary }`; a failure rejects it. */
+ *  summary }`; a failure rejects it, with the note of a person who declined
+ *  the call. */
 const guestAnswerOf = (
   result: ToolResultPayload['result'],
 ): Effect.Effect<ScriptOpResult, EndedTurn> => {
@@ -161,7 +159,9 @@ const guestAnswerOf = (
     return Effect.succeed({
       _tag: 'Failure',
       name: result.name ?? 'ToolFailed',
-      message: result.error,
+      message: result.userInstruction
+        ? `${result.error}\n\n${userFeedbackText(result.userInstruction)}`
+        : result.error,
     });
   if (result.endTurn === true) return Effect.fail(new EndedTurn({ result }));
   return Effect.succeed({
@@ -320,7 +320,7 @@ const SURFACE = [
   'Use `Promise.all` for parallel calls. Commands and edits wait for earlier calls and block later ones. Catch `ToolFailed` or tool-specific errors.',
   `\`await searchTools(query, { limit })\` finds callable tools including unlisted MCP and plugin tools. It returns \`{ name, line }[]\` (default ${DEFAULT_SEARCH_LIMIT}, max ${MAX_SEARCH_LIMIT}).`,
   '`await describeTool(name)` returns full `tools.<name>(args)` help or module/program source. For globals, pass the named positional field first and the rest as options.',
-  '`await self(prompt, { fork, schema, model, timeoutMs, maxCostUsd, label })` runs a child with your instructions, tools and history through the triggering message. Include later findings in `prompt`. Read `response` or `structured`. Set `fork: false` for a fresh start (required in programs).',
+  '`await self(prompt, { fork, schema, model, working_directory, timeoutMs, maxCostUsd, label })` runs a child with your instructions, tools and history through the triggering message. Include later findings in `prompt`. Read `response` or `structured`. Set `fork: false` for a fresh start (required in programs).',
   `\`section(title)\` labels subsequent calls. \`console.log\` streams to the card. The result includes the last ${RUN_LOG_MAX_LINES} lines.`,
   'Use `await import(specifier)` for listed modules. No static imports or timers.',
 ].join('\n');
@@ -351,7 +351,7 @@ export const ScriptTool = defineTool({
       ...(offered.includes(AGENT_TOOL_NAME) ||
       offered.includes(PROGRAM_TOOL_NAME)
         ? [
-            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
+            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `run_in_background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `run_in_background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
           ]
         : []),
       ...(offered.includes(WAKE_TOOL_NAME)
@@ -367,14 +367,7 @@ export const ScriptTool = defineTool({
           ]),
       ...(programs.length === 0
         ? []
-        : [
-            [
-              'Programs for `program(name, opts)`:',
-              ...programs.map(
-                ({ name, description }) => `- \`${name}\`: ${description}`,
-              ),
-            ].join('\n'),
-          ]),
+        : [`Programs for \`program(name, opts)\`:\n${programLines(programs)}`]),
       'Available signatures (TypeScript):',
       fencedBlock(
         [

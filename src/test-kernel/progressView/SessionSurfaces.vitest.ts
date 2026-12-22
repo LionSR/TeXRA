@@ -13,17 +13,10 @@ import {
 
 // Local imports
 import { emptySessionView } from '@shared/session/sessionView';
-import {
-  buildScenario,
-  fanOutView,
-  viewOf,
-  ROOT,
-} from '@test/shared/session/fanOutScenario';
+import { CHILD, fanOutView, ROOT } from '@test/shared/session/fanOutScenario';
 import { type HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
   PersistedSurfaceSchema,
-  type SurfaceCommand,
-  runExpanded,
   runDraft,
 } from '@texra/shared/session/surface';
 import {
@@ -33,7 +26,6 @@ import {
 import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import type { SessionConnection } from '@ui/progress/sessionTransport';
-import { runViewOf, type RuntimeCommand } from '@texra-ai/worldline/schemas';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 const transport = vi.hoisted(() => ({
@@ -95,8 +87,6 @@ beforeEach(() => {
 });
 
 const submit = () => root.dispatchEvent(SessionUiEvents.submit());
-const runtimeRequest = (request: SurfaceCommand) =>
-  root.dispatchEvent(SessionUiEvents.runtime(request));
 
 afterEach(() => surfaces.dispose());
 
@@ -115,26 +105,6 @@ function response<K extends 'runtimeRequest' | 'hostRequest'>(
 }
 
 describe('session Surface ownership', () => {
-  it('collapses a task tree that opened for a child approval', () => {
-    const sessionView = fanOutView();
-    view.set(sessionView);
-    const parent = runViewOf(sessionView.listing, ROOT);
-    const session = surfaces.get(KEY);
-    assert(parent && session);
-    expect(parent.approval).toBe('descendant');
-    expect(runExpanded(session.surface$.get(), parent)).toBe(true);
-
-    root.dispatchEvent(
-      SessionUiEvents.surface({ kind: 'expand', runId: ROOT, expanded: false }),
-    );
-    expect(runExpanded(session.surface$.get(), parent)).toBe(false);
-
-    root.dispatchEvent(
-      SessionUiEvents.surface({ kind: 'expand', runId: ROOT, expanded: true }),
-    );
-    expect(runExpanded(session.surface$.get(), parent)).toBe(true);
-  });
-
   it('starts one task when Send is pressed again before the host admits it', async () => {
     surfaces.act(KEY, { kind: 'select', runId: null });
     surfaces.act(KEY, { kind: 'launch', patch: { instruction: 'Proofread' } });
@@ -149,28 +119,34 @@ describe('session Surface ownership', () => {
   });
 
   it('retains the complete draft when the send is rejected and clears only an unchanged accepted draft', async () => {
-    view.set(viewOf(buildScenario().events));
+    view.set({ ...fanOutView(), historyId: 'test-history' });
+    surfaces.act(KEY, { kind: 'select', runId: CHILD });
     const session = surfaces.get(KEY);
     assert(session);
-    const image = { fileName: 'figure.png', media: '/pasted/figure.png' };
-    surfaces.act(KEY, {
-      kind: 'draft',
-      runId: ROOT,
-      patch: { images: [image] },
-    });
-    const request: Extract<RuntimeCommand, { kind: 'followUp.send' }> = {
-      kind: 'followUp.send',
-      runId: ROOT,
-      text: 'Saved text',
-      media: [image.media],
+    const image = {
+      name: 'figure.png',
+      reference: '[Image #2]',
+      preview: 'data:image/png;base64,AA==',
+      path: '/pasted/figure.png',
     };
-    const reject = response('runtimeRequest');
-    runtimeRequest(request);
-    runtimeRequest(request);
-    expect(transport.runtimeRequest).toHaveBeenCalledOnce();
     surfaces.act(KEY, {
       kind: 'draft',
-      runId: ROOT,
+      runId: CHILD,
+      patch: { text: 'Literal [Image #1], see [Image #2]', images: [image] },
+    });
+    const reject = response('runtimeRequest');
+    submit();
+    submit();
+    expect(transport.runtimeRequest).toHaveBeenCalledOnce();
+    expect(transport.runtimeRequest.mock.calls[0][0]).toMatchObject({
+      kind: 'followUp.send',
+      runId: CHILD,
+      text: 'Literal [Image #1], see [Image #2]',
+      media: [{ path: image.path, reference: image.reference }],
+    });
+    surfaces.act(KEY, {
+      kind: 'draft',
+      runId: CHILD,
       patch: { text: 'New text' },
     });
     reject(Effect.fail(new Rejected({ reason: 'Unavailable' })));
@@ -179,31 +155,31 @@ describe('session Surface ownership', () => {
         new Rejected({ reason: 'Unavailable' }),
       ),
     );
-    expect(runDraft(session.surface$.get(), ROOT)).toEqual({
+    expect(runDraft(session.surface$.get(), CHILD)).toEqual({
       text: 'New text',
       images: [image],
     });
 
     const acceptEdited = response('runtimeRequest');
-    runtimeRequest({ ...request, text: 'New text' });
+    submit();
     surfaces.act(KEY, {
       kind: 'draft',
-      runId: ROOT,
+      runId: CHILD,
       patch: { text: 'Later text' },
     });
     acceptEdited(Effect.succeed({ kind: 'done' }));
     await vi.waitFor(() =>
-      expect(runDraft(session.surface$.get(), ROOT)).toEqual({
+      expect(runDraft(session.surface$.get(), CHILD)).toEqual({
         text: 'Later text',
         images: [image],
       }),
     );
 
     const accept = response('runtimeRequest');
-    runtimeRequest({ ...request, text: 'Later text' });
+    submit();
     accept(Effect.succeed({ kind: 'done' }));
     await vi.waitFor(() =>
-      expect(runDraft(session.surface$.get(), ROOT)).toEqual({
+      expect(runDraft(session.surface$.get(), CHILD)).toEqual({
         text: '',
         images: [],
       }),

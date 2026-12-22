@@ -16,6 +16,7 @@ import {
   requestToolEditApproval,
   type PluginToolServices,
   WorkspaceFs,
+  undoHunks,
 } from '@texra-ai/worldline/plugins';
 import { seedEditedFiles } from '@test/support/runRecordSeeds';
 import {
@@ -182,6 +183,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         assert.deepStrictEqual(
           writes.map((write) => write.content),
           [`\uFEFF\\section{${replacement}}\nbody\n`],
+        );
+        // The result records the change itself: taken back out of the
+        // file as written, it gives the file a diff view shows beside it.
+        assert.strictEqual(
+          undoHunks(writes[0].content, result.edits?.[0]?.hunks ?? []),
+          '\uFEFF\\section{Old}\nbody\n',
         );
       }),
     );

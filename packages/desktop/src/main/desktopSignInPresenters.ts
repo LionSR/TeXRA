@@ -3,16 +3,15 @@ import { Effect } from 'effect';
 import type { SubscriptionDeviceCodePrompt } from '@texra-ai/llm/node';
 import { fromHostSync } from '@texra/controllers/session/hostCallFailure';
 import {
-  deviceCodeDetail,
-  verificationTarget,
+  showDeviceCode,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { choose } from './desktopDialogs.js';
 
-/** A synchronous clipboard throw is a typed failure. Copying the sign-in
- *  link lets it reach the presenter's `onError` and the failure dialog; the
- *  device-code dialog logs it and still shows the code. */
+/** A clipboard that throws is a typed failure. Copying the sign-in link
+ *  fails with it; the device-code dialog logs it and still shows the code. */
 const copyToClipboard = (text: string) =>
   fromHostSync('clipboard.writeText', () => clipboard.writeText(text));
 
@@ -23,7 +22,7 @@ const copyToClipboard = (text: string) =>
  */
 export function desktopSignInPresenters(
   window: BrowserWindow,
-  openExternal: (url: string) => Effect.Effect<void, Error>,
+  openExternal: (url: string) => Effect.Effect<void, HostFailed>,
 ) {
   return {
     presentSubscriptionSignInUrl: (
@@ -43,28 +42,29 @@ export function desktopSignInPresenters(
       }).pipe(
         Effect.flatMap((copy) => (copy ? copyToClipboard(copy) : Effect.void)),
       ),
-    presentSubscriptionDeviceCode: Effect.fn('presentSubscriptionDeviceCode')(
-      function* (
-        prompt: SubscriptionDeviceCodePrompt,
-        providerId: SubscriptionProviderId,
-      ) {
-        const { label, signInLabel } = SUBSCRIPTION_AUTH_COPY[providerId];
-        const detail = yield* deviceCodeDetail(copyToClipboard, label, prompt);
-        const verificationUrl = yield* choose(window, {
-          type: 'info',
-          message: signInLabel,
-          detail,
-          choices: [
-            {
-              label: SIGN_IN_PROMPT.openVerificationLabel,
-              value: verificationTarget(prompt),
-              default: true,
-            },
-          ],
-          close: 'Close',
-        });
-        if (verificationUrl) yield* openExternal(verificationUrl);
-      },
-    ),
+    presentSubscriptionDeviceCode: (
+      prompt: SubscriptionDeviceCodePrompt,
+      providerId: SubscriptionProviderId,
+    ) => {
+      const { label, signInLabel } = SUBSCRIPTION_AUTH_COPY[providerId];
+      return showDeviceCode(label, prompt, {
+        copy: copyToClipboard,
+        ask: (heading, steps) =>
+          choose(window, {
+            type: 'info',
+            message: heading ?? signInLabel,
+            detail: steps,
+            choices: [
+              {
+                label: SIGN_IN_PROMPT.openVerificationLabel,
+                value: true,
+                default: true,
+              },
+            ],
+            close: 'Close',
+          }).pipe(Effect.map((open) => open === true)),
+        open: openExternal,
+      });
+    },
   };
 }

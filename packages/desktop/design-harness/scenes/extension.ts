@@ -13,6 +13,7 @@ import {
   MESSAGE_TYPES,
   RunIdSchema,
   type ApprovalGrants,
+  type FinishedToolResult,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -51,20 +52,26 @@ import {
 
 // ── the host snapshot: one project, the catalogs the composer and sheet read ──
 
-const PROJECT = {
-  key: '/paper',
-  name: 'LDT-Lean-Paper',
-};
+const PROJECT_KEY = '/paper';
 
 /** A run that skips no approval, its own or inherited. */
 const NO_GRANTS: ApprovalGrants = Object.freeze({
   own: Object.freeze({}),
-  goal: Object.freeze([]),
 });
 
 function host(): HostSnapshot {
   return {
-    ...emptyHostSnapshot(PROJECT),
+    ...emptyHostSnapshot({ name: 'LDT-Lean-Paper' }),
+    // The file tools' icons, as their plugin names them.
+    tools: {
+      icons: {
+        bash: 'terminal',
+        read_file: 'file',
+        edit_file: 'pencil',
+        grep: 'magnifying-glass',
+      },
+      terminalOutput: [],
+    },
     modelOptions: [
       {
         value: 'gemini-3.8-flash',
@@ -87,8 +94,8 @@ function host(): HostSnapshot {
         availability: 'provider-key',
       },
       {
-        value: 'claude-sonnet-5-5',
-        label: 'Sonnet 5.5',
+        value: 'claude-sonnet-5-6',
+        label: 'Sonnet 5.6',
         hint: 'Balanced model for writing, proofs and code.',
         context: '1M',
         cost: '$3.00/$15.00',
@@ -99,8 +106,8 @@ function host(): HostSnapshot {
         availability: 'provider-key',
       },
       {
-        value: 'claude-opus-5-5',
-        label: 'Opus 5.5',
+        value: 'claude-opus-5-6',
+        label: 'Opus 5.6',
         availability: 'missing-key',
         unavailableReason:
           'Missing API key for Anthropic. Set a provider API key in settings.',
@@ -131,7 +138,7 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
   ];
   return [...base, ...actions].reduce(
     applySurfaceAction,
-    emptySurface(PROJECT.key),
+    emptySurface(PROJECT_KEY),
   );
 }
 
@@ -147,7 +154,7 @@ function withChildGrants(view: SessionView): SessionView {
       ...view.listing,
       runs: HashMap.set(view.listing.runs, CHILD, {
         ...child,
-        grants: { own: { toolEdit: 'on', bash: 'on' }, goal: [] },
+        grants: { own: { toolEdit: 'on', bash: 'on' } },
       }),
     },
   };
@@ -173,9 +180,9 @@ function sidebar(
 
 /** A first open: no sessions yet, the host's notices as the funnel and
  *  the folder leave them. */
-const LATEXINDENT: MissingTool = {
-  labels: ['latexindent'],
-  usedFor: 'format .tex files',
+const GHOSTSCRIPT: MissingTool = {
+  labels: ['gs'],
+  usedFor: 'turn PDF figures into images',
 };
 const IMAGE_TOOLS: MissingTool = {
   labels: ['GraphicsMagick', 'ImageMagick'],
@@ -184,7 +191,7 @@ const IMAGE_TOOLS: MissingTool = {
 
 function firstRun(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [LATEXINDENT],
+  missingTools: MissingTool[] = [GHOSTSCRIPT],
 ): TemplateResult {
   const view = emptyView();
   return sidebar(
@@ -206,14 +213,26 @@ const SETUP_MODELS: HostSnapshot['setup']['models'] = [
   { provider: 'anthropic', label: 'Anthropic', availability: 'provider-key' },
 ];
 
+const CLI_AGENTS: HostSnapshot['cliAgents'] = [
+  { id: 'codex', name: 'Codex', detail: '', enabled: true },
+  { id: 'claude-code', name: 'Claude Code', detail: '', enabled: false },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    detail: '',
+    enabled: false,
+  },
+];
+
 function firstRunHost(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [LATEXINDENT],
+  missingTools: MissingTool[] = [GHOSTSCRIPT],
 ): HostSnapshot {
   const base = host();
   return {
     ...base,
     onboarding,
+    cliAgents: CLI_AGENTS,
     setup:
       onboarding === 'needs-credential'
         ? { models: [], ready: false }
@@ -245,7 +264,10 @@ const FOUND_PROJECTS: FoundProject[] = [
     'claude-code',
     'codex',
   ]),
-  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', ['codex']),
+  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', [
+    'codex',
+    'orca',
+  ]),
   found('/Users/ada/code/dmrg-sweeps', 7, '3 weeks ago', ['claude-code']),
   found('/Users/ada/teaching/qft-problem-sets', 2, 'last month', ['codex']),
   found(
@@ -468,7 +490,7 @@ function conversationView(): SessionView {
     type: 'run.config',
     config: {
       label: 'assistant',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       assignment: '',
       workingDirectory: '/paper',
       program: null,
@@ -494,6 +516,7 @@ function conversationView(): SessionView {
     toolName: string,
     input: Record<string, string>,
     output?: string,
+    edits?: Extract<FinishedToolResult, { status: 'executed' }>['edits'],
   ) => {
     const logId = `talk-${(call += 1)}`;
     log.emit(TALK, at, { type: 'tool.start', logId, toolName, input });
@@ -502,7 +525,7 @@ function conversationView(): SessionView {
         type: 'tool.end',
         logId,
         status: 'completed',
-        result: { status: 'executed', output },
+        result: { status: 'executed', output, ...(edits && { edits }) },
       });
   };
   let at = T.root;
@@ -538,6 +561,59 @@ function conversationView(): SessionView {
       new_str: 'The cases $n = 1$ and $n = 2$ are immediate.',
     },
     'Edited appendixB.tex',
+    [
+      {
+        path: 'appendixB.tex',
+        lineChanges: { added: 1, removed: 1 },
+        startLine: 43,
+        hunks: [
+          {
+            oldStart: 41,
+            oldLines: 5,
+            newStart: 41,
+            newLines: 5,
+            lines: [
+              ' \\begin{proof}',
+              ' We argue by induction on $n$.',
+              '-The case $n = 1$ is immediate.',
+              '+The cases $n = 1$ and $n = 2$ are immediate.',
+              ' Suppose the bound holds below $n$.',
+              ' \\end{proof}',
+            ],
+          },
+        ],
+      },
+    ],
+  );
+  // A second edit in the same turn: the turn then names the files it changed.
+  tool(
+    next(1_000),
+    'edit_file',
+    {
+      path: 'main.tex',
+      old_str: 'by Lemma~\\ref{lem:bound} with $n = 1$',
+      new_str: 'by Lemma~\\ref{lem:bound} with $n \\le 2$',
+    },
+    'Edited main.tex',
+    [
+      {
+        path: 'main.tex',
+        lineChanges: { added: 1, removed: 1 },
+        startLine: 212,
+        hunks: [
+          {
+            oldStart: 212,
+            oldLines: 1,
+            newStart: 212,
+            newLines: 1,
+            lines: [
+              '-by Lemma~\\ref{lem:bound} with $n = 1$',
+              '+by Lemma~\\ref{lem:bound} with $n \\le 2$',
+            ],
+          },
+        ],
+      },
+    ],
   );
   tool(
     next(3_000),
@@ -601,7 +677,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // setup.
   'ext-first-run': () => firstRun('setup'),
   // Setup done, still no .tex in the folder: the project starter.
-  'ext-no-tex': () => firstRun('done', [LATEXINDENT, IMAGE_TOOLS]),
+  'ext-no-tex': () => firstRun('done', [GHOSTSCRIPT, IMAGE_TOOLS]),
   // First open without a credential: the welcome page's ways to connect.
   'ext-no-credential': () => firstRun('needs-credential'),
   // The desktop's first run: the page also offers the folders other

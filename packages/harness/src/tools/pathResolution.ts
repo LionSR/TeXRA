@@ -2,26 +2,25 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, type FileSystem } from 'effect';
+import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import { canonicalizePath } from '@utils/files/canonicalPath';
-import { listedEntryGone } from '@utils/files/fsEntryExists';
+import { toErrorMessage } from '@utils/errors/errorMessage';
+import { listedEntryGone, meansAbsent } from '@utils/files/fsEntryExists';
 import {
-  getPathSegments,
   isPathWithin,
   relativeWithin,
   toPosixPath,
 } from '@utils/core/pathCore';
 
-/** A tool path resolved against the call's root: its root-relative and
- *  absolute spellings, the path filesystem calls take, and the POSIX form
- *  a tool shows for it. */
+/** A tool path resolved against the call's root: its absolute spelling, the
+ *  path filesystem calls take, and the POSIX root-relative form a tool shows
+ *  for it. */
 export interface ToolPathResolution {
-  readonly relative: string;
   readonly absolute: string;
   /**
    * The path to pass to filesystem operations.
@@ -42,13 +41,17 @@ export interface ToolPathCall {
   readonly cwd: string | undefined;
 }
 
-/** Fail when a raw tool path contains a parent-directory segment. */
-export const assertNoParentTraversal = (
-  targetPath: string,
-): Effect.Effect<void, ToolError> =>
-  getPathSegments(targetPath).includes('..')
-    ? Effect.fail(new ToolError(`path must not contain '..': ${targetPath}`))
-    : Effect.void;
+/** Why the file a tool shows as `display` could not be read, in the wording
+ *  the tools that read or attach a file share. */
+export const fileReadFailure =
+  (display: string) =>
+  (error: PlatformError.PlatformError): ToolError =>
+    new ToolError(
+      meansAbsent(error)
+        ? `File not found: ${display}`
+        : `Cannot read ${display}: ${toErrorMessage(error)}`,
+      { cause: error },
+    );
 
 function inRoot(
   call: ToolPathCall,
@@ -57,7 +60,6 @@ function inRoot(
 ): ToolPathResolution {
   const relative = relativePath || '.';
   return {
-    relative,
     absolute,
     fsPath: call.cwd === call.roots.workspace ? relative : absolute,
     display: toPosixPath(relative),
@@ -95,13 +97,14 @@ const resolveExactPath = (
   Effect.try({
     try: (): ToolPathResolution => {
       const root = call.cwd;
-      // `relative` of an outside path is the full absolute path, so it never
+      // An outside path displays as the full absolute path, so it never
       // reads as a workspace one, even when basenames collide. Already
       // forward-slashed; `toPosixPath` would drop the leading `/`.
-      const outside = (absolute: string): ToolPathResolution => {
-        const relative = normalizeFilePath(absolute);
-        return { relative, absolute, fsPath: absolute, display: relative };
-      };
+      const outside = (absolute: string): ToolPathResolution => ({
+        absolute,
+        fsPath: absolute,
+        display: normalizeFilePath(absolute),
+      });
       // With no root an absolute path is an outside one and a relative one
       // throws.
       const resolved = pathToLocationIn(root, input);

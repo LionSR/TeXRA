@@ -6,7 +6,7 @@ The plugin authoring surface for `@texra-ai/worldline`: what a tool or a
 plugin is written with. The built-in plugins are
 [`@texra-ai/worldline/builtins`](./builtins).
 
-> **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
+> **Guide:** Read [Tools, plugins and scripts](/api/plugins-and-codemode) for
 > how to author tools and plugins, how step-pinned catalogs work, and how the
 > `script` (Codemode) sandbox runs.
 
@@ -38,8 +38,8 @@ plugin is written with. The built-in plugins are
   [`StateValueInvalid`](#statevalueinvalid),
   [`StateWriteFailed`](#statewritefailed) or
   [`ConfigWriteFailed`](#configwritefailed)), the rooted file systems
-  ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs),
-  [`GlobalStorageFs`](#globalstoragefs)), and the process services a
+  ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs)), and the
+  process services a
   plugin layer may read ([`AppState`](#appstate),
   [`GlobalValues`](#globalvalues), [`ToolCatalog`](#toolcatalog),
   [`AppSignals`](#appsignals)).
@@ -48,6 +48,24 @@ plugin is written with. The built-in plugins are
   [`ProcessPluginLayer`](#processpluginlayer),
   [`SessionPluginLayer`](#sessionpluginlayer), [`PluginHold`](#pluginhold),
   [`FactKind`](#factkind), and [`Program`](#program).
+
+## AgentQuota
+
+An external agent's account quota: the windows its account is metered
+by and when the least recent of them was learned, in epoch
+milliseconds, with the subscription plan that bills the same account
+when there is one (the two then draw on one quota); or why nothing is
+known.
+
+```ts
+type AgentQuota =
+  | {
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+      readonly plan?: PlanRoute;
+    }
+  | { readonly unknown: string };
+```
 
 ## AgentTrace
 
@@ -339,10 +357,10 @@ The `inner` schedule carries the growth and any jitter; a caller that wants
 to stop retrying adds its own `Schedule.upTo(...)` at the use site.
 
 ```ts
-function cappedBackoff<E = never, R = never>(
-  inner: Schedule.Schedule<Duration.Duration, unknown, E, R>,
+function cappedBackoff(
+  inner: Schedule.Schedule<Duration.Duration, unknown>,
   cap: Duration.Input,
-): Schedule.Schedule<Duration.Duration, unknown, E, R>
+): Schedule.Schedule<Duration.Duration, unknown>
 ```
 
 ## ChildRunDelivery
@@ -397,7 +415,6 @@ interface ConfigProvider {
     value: T,
     target?: ConfigTarget,
   ): Effect.Effect<void, ConfigWriteFailed>;
-  inspect<T = unknown>(key: string): ConfigInspection<T>;
   /** The setting rows this provider resolves against: the harness's and
    *  its host's, built once per composition and carried with the stores. */
   readonly catalog: SettingsCatalog;
@@ -418,12 +435,7 @@ rejection it cannot type.
 ```ts
 class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
   'ConfigWriteFailed',
-  {
-    key: Schema.String,
-    target: ConfigTargetSchema,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 )
 ```
 
@@ -495,7 +507,7 @@ interface CurrentValues {
 
 ## DecisionOf
 
-The decisions a request of kind `K` takes: its own actions and the three
+The decisions a request of kind `K` takes: its own actions and the two
 declines, an approval carrying only its own kind's edit.
 
 ```ts
@@ -515,7 +527,18 @@ type DecisionOf<K extends RequestKind> =
           >;
         }
       : never)
-  | RefusalDecision;
+  | DeclineDecision;
+```
+
+## DeclineDecision
+
+The cases that decline a request, whatever the provenance.
+
+```ts
+type DeclineDecision = Extract<
+  RequestDecision,
+  { action: 'reject' | 'deny' }
+>;
 ```
 
 ## DefinedTool
@@ -683,6 +706,12 @@ what its turn reads of its plugin's own services.
 ```ts
 interface ExternalAgent<R = never> {
   readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
+  /** What is known now of the quota of the account the agent signs in
+   *  with, for an agent that can tell. It is read when someone asks (the
+   *  `resources` tool, for each agent whose plugin is on) and never on a
+   *  timer, so an agent that asks its CLI keeps the answer a while itself.
+   *  It runs in a tool's call, where the process's `PlanQuotas` is too. */
+  readonly quota?: Effect.Effect<AgentQuota, never, R | PlanQuotas>;
 }
 ```
 
@@ -706,6 +735,22 @@ interface ExternalTurn {
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
   readonly env: ToolEnv;
+  /** The offered tools and their contributing plugins' prompt sections.
+   *  Read again on each call so a switch or a detached host revokes access. */
+  readonly tools: Effect.Effect<
+    {
+      readonly instructions: string;
+      readonly definitions: readonly {
+        readonly name: string;
+        readonly description?: string;
+        readonly inputSchema: Readonly<Record<string, unknown>>;
+        readonly call: (
+          input: unknown,
+        ) => Effect.Effect<string, Error, PlatformServices>;
+      }[];
+    },
+    StateReadFailed
+  >;
 }
 ```
 
@@ -731,17 +776,16 @@ interface FactKind {
 ## FactKinds
 
 The plugin fact kinds a store reads, by `plugin/kind`: each kind's
-current version and schema, or `retired` for one its plugin retired
-(`Plugin.retiredFactKinds`).
+current version and schema.
 
 ```ts
-type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
+type FactKinds = Readonly<Record<FactName, FactKind>>;
 ```
 
 ## formatRunStatus
 
 What may be said about a run's status, in the session view's own words: how
-it ended or its status word (`runStatusWord`), plus the clause naming the fact that forbids a terminal
+it ended or the kind of its standing, plus the clause naming the fact that forbids a terminal
 reading — interrupted (nobody owns it and nothing recorded how it ended),
 held by another process, or unreadable. "No handle in this process" is never
 on its own a reason to call a run finished, and the session view is what
@@ -749,20 +793,6 @@ knows the difference.
 
 ```ts
 function formatRunStatus(run: RunView): string
-```
-
-## GlobalStorageFs
-
-The cross-workspace global storage root, shared by every session of the
-process. Process-wide by construction — every host derives it from the one
-storage root it opened — so it is provided once by the process runtime
-({@link globalStorageFsLayer}) rather than per session.
-
-```ts
-class GlobalStorageFs extends Context.Service<
-  GlobalStorageFs,
-  RootedFileSystem
->()('@texra-ai/worldline/platform/GlobalStorageFs')
 ```
 
 ## GlobalValues
@@ -864,7 +894,7 @@ interface ITool<E = Error, R = never> {
   /**
    * Whether a call needs a person's approval, and who asks. `true` (implied
    * by `command`): the run loop, before the body runs. `'inBody'`: the
-   * body's own request (an edit's review, a plan, a delegation proposal, a
+   * body's own request (an edit's review, a delegation proposal, a
    * question), which answers what the call's hooks
    * said. A run that cannot present a prompt is not offered such a tool
    * (`asksApproval`).
@@ -879,11 +909,8 @@ interface ITool<E = Error, R = never> {
    * rendered at the step that freezes the run's system text and kept as
    * that step recorded it until a compaction opens the freeze again, so a
    * catalog change mid-run leaves its text, and the cached
-   * prefix through it, as it was. The tool that has one is the script tool,
-   * which reaches nothing but the run's other tools and its own agent: a
-   * child is offered it, and its script-only functions, whatever its parent
-   * was. It is read only at a step that offers that tool, which the step
-   * asks by its name, never by this field.
+   * prefix through it, as it was. It is read only at a step that sends the
+   * model the tool's declaration.
    */
   readonly describe?: (
     declared: readonly Pick<ITool, 'definition' | 'scriptGlobal' | 'lane'>[],
@@ -1236,6 +1263,10 @@ interface Plugin {
   readonly id: string;
   /** Its tools, registered by each tool's `definition.name`, in order. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
+  /** Explicitly shared with an external agent's own conversation. Never
+   *  inferred from the native tools. Each body handles its own review
+   *  through ToolContext or its host. No command, script or loop dispatch. */
+  readonly externalTools?: readonly ITool<Error, PluginToolServices>[];
   /**
    * Present when the plugin has an external dependency: it is probed, and
    * while the dependency is missing a run is offered none of its tools, is
@@ -1265,10 +1296,6 @@ interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
-  /** The kinds it wrote before this build deleted them: a stored or
-   *  imported row of one is an earlier build's, never a newer build's kind
-   *  read unavailable. */
-  readonly retiredFactKinds?: readonly Pick<FactKind, 'plugin' | 'kind'>[];
   /** Script module sources by name, imported as `builtIn:<name>`. */
   readonly scriptModules?: Readonly<Record<string, string>>;
   /** Those of its `scriptModules` a person or a model starts by name
@@ -1308,12 +1335,21 @@ that pins a plugin provides both its layers' services to its calls.
 ```ts
 interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
-  'tools' | 'processLayer' | 'sessionLayer' | 'availability' | 'externalAgents'
+  | 'tools'
+  | 'externalTools'
+  | 'processLayer'
+  | 'sessionLayer'
+  | 'availability'
+  | 'externalAgents'
 > {
   readonly externalAgents?: Readonly<
     Record<string, ExternalAgent<RProcess | RSession | PlatformServices>>
   >;
   readonly tools?: readonly ITool<
+    Error,
+    PluginToolServices | RProcess | RSession
+  >[];
+  readonly externalTools?: readonly ITool<
     Error,
     PluginToolServices | RProcess | RSession
   >[];
@@ -1429,6 +1465,9 @@ interface ProcessReport {
   /** How a command exited, recorded on the run's `run.end`: a code other
    *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
+  /** An agent's guess at the message the person sends next, recorded on
+   *  the `run.end` of a turn that completed. */
+  readonly suggestedFollowUp?: string;
 }
 ```
 
@@ -1496,17 +1535,6 @@ in [1, 2): the window the HTTP retries are tuned to.
 function randomizedExponentialBackoff(base: Duration.Input)
 ```
 
-## RefusalDecision
-
-The cases that decline a request, whatever the provenance.
-
-```ts
-type RefusalDecision = Extract<
-  RequestDecision,
-  { action: 'reject' | 'deny' | 'cancel' }
->;
-```
-
 ## reportDiffTimeout
 
 Warn that a diff pass fell back to a whole-file replacement, if it did.
@@ -1551,8 +1579,8 @@ const resolveToolPath: (call: ToolPathCall, targetPath?: string | undefined) => 
 
 Run `request` under a per-attempt deadline, retrying only transient
 failures (timeout, transport failure, 408/429, 5xx) with exponential
-backoff and full jitter — the pattern every network-boundary tool (web
-fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
+backoff scaled by a uniform factor in [1, 2) — the pattern every
+network-boundary tool (web fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
 status, a response-shape or size-limit failure reported by `request` — ends
 the retry immediately and is the program's failure. Interruption stops both
 the active attempt and the backoff sleep.
@@ -1563,13 +1591,11 @@ const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, R | Sco
 
 ## RetryTransientFetchOptions
 
-How {@link retryTransientFetch} retries: its retry count, base backoff,
-per-attempt deadline and transient-failure observer.
+How {@link retryTransientFetch} retries: its base backoff, per-attempt
+deadline and transient-failure observer.
 
 ```ts
 interface RetryTransientFetchOptions<E> {
-  /** Retries after the first attempt. */
-  readonly retries: number;
   /**
    * Base backoff before the first retry; doubles per retry, then scaled by
    * a uniform factor in [1, 2) — see {@link randomizedExponentialBackoff}.
@@ -1661,7 +1687,8 @@ type RunDisplayCategory = 'task' | RunIdentity['kind'];
 
 The process client for one attempt under `withRequestTimeout`, where
 a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
-its requests.
+its requests, which go through the work's proxy policy (a project's `.env`
+proxy over the process's), as `web_fetch`'s do.
 
 ```ts
 const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>
@@ -1750,11 +1777,7 @@ An authoritative state read failed; absence is a successful read.
 ```ts
 class StateReadFailed extends Schema.TaggedError<StateReadFailed>()(
   'StateReadFailed',
-  {
-    key: Schema.String,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 )
 ```
 
@@ -1814,7 +1837,7 @@ A present stored value its key's schema does not decode.
 ```ts
 class StateValueInvalid extends Schema.TaggedError<StateValueInvalid>()(
   'StateValueInvalid',
-  { key: Schema.String, message: Schema.String, cause: Schema.Defect() },
+  { message: Schema.String, cause: Schema.Defect() },
 )
 ```
 
@@ -1825,11 +1848,7 @@ A host or database refused an application-state write.
 ```ts
 class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   'StateWriteFailed',
-  {
-    key: Schema.String,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 )
 ```
 
@@ -2055,10 +2074,12 @@ type ToolEditApprovalResult =
       readonly originalContent: string | null;
       /** The reviewed proposal, before any edits made in the approval view. */
       readonly proposedContent: string;
-      readonly lineChanges?: LineChanges;
-      readonly startLine?: number;
+      readonly lineChanges: LineChanges;
+      readonly startLine: number;
+      /** The diff from the original to what was applied. */
+      readonly hunks: readonly Hunk[];
     }
-  | RefusalDecision;
+  | DeclineDecision;
 ```
 
 ## ToolEditProposal
@@ -2126,13 +2147,12 @@ interface ToolPathCall {
 
 ## ToolPathResolution
 
-A tool path resolved against the call's root: its root-relative and
-absolute spellings, the path filesystem calls take, and the POSIX form
-a tool shows for it.
+A tool path resolved against the call's root: its absolute spelling, the
+path filesystem calls take, and the POSIX root-relative form a tool shows
+for it.
 
 ```ts
 interface ToolPathResolution {
-  readonly relative: string;
   readonly absolute: string;
   /**
    * The path to pass to filesystem operations.
@@ -2201,9 +2221,8 @@ type ToolProbeServices =
 
 ## ToolRegistry
 
-The plugin table: listed plugins alone where nothing is loaded (the
-process's, read outside any run), and inside a run the table its launch
-or its step read, which holds the native plugins this process loaded.
+The listed plugin table. A launch or step that loads tools provides
+its own table including the native plugins this process loaded.
 
 ```ts
 class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
@@ -2235,15 +2254,28 @@ interface ToolTable {
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
   /** The programs the plugins register, by name (`Plugin.programs`). */
   readonly programs: ReadonlyMap<string, Program>;
-  /** The row kinds the plugins own and retired, by `plugin/kind`
-   *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
-   *  in this process reads. A native plugin owns none. */
+  /** The row kinds the plugins own, by `plugin/kind`
+   *  (`Plugin.factKinds`): what a store opened in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
   /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed
    *  one. */
   readonly natives: readonly NativePlugin[];
 }
+```
+
+## undoHunks
+
+`text` with the edit `hunks` describe taken back out, or `undefined` when
+the lines the edit wrote are no longer there as it left them. The hunks'
+own context finds the place, so a change elsewhere in the file since the
+edit does not stop this, and no copy of the file from before is needed.
+
+```ts
+function undoHunks(
+  text: string,
+  hunks: readonly Hunk[],
+): string | undefined
 ```
 
 ## ValueFamily

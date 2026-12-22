@@ -6,9 +6,8 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { safeExecuteCommand } from '@frontend/system/commandUtils';
-import { inputBox, quickPick } from '@frontend/ui/dialogs';
+import { inputBox, vscodeUi } from '@frontend/hosts/VscodeUiHost';
+import { quickPick } from '@frontend/ui/dialogs';
 import {
   reportingFailure,
   showLoggedErrorMessage,
@@ -17,7 +16,6 @@ import { withVSCodeProgress } from '@frontend/ui/progress';
 import { tokenCancelled } from '@frontend/vscode/vscodeEvents';
 import {
   downloadArxivSource,
-  indentsDestination,
   arxivReferencesDir,
   validateArxivId,
   type ArxivDownloadDestination,
@@ -25,6 +23,7 @@ import {
 import { LatexProgress } from '@texra/latex/progress';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
+import { openDirectory } from '@progressView/openFile';
 
 const CHANNEL = 'arXivCommands';
 
@@ -77,14 +76,6 @@ export const downloadArXivSource: (
 
     const destination = destinationPick.value;
 
-    // Asked only where the download is indented at all.
-    const indent =
-      indentsDestination(destination) &&
-      (yield* quickPick(['Format files', 'Skip'], {
-        placeHolder: 'Format LaTeX files after download?',
-        canPickMany: false,
-      })) === 'Format files';
-
     const extractedPath = yield* withVSCodeProgress(
       {
         title: 'Downloading arXiv source…',
@@ -92,7 +83,7 @@ export const downloadArXivSource: (
       },
       (progress, token) =>
         Effect.raceFirst(
-          downloadArxivSource(arxivId, { roots, destination, indent }).pipe(
+          downloadArxivSource(arxivId, { roots, destination }).pipe(
             Effect.provideService(LatexProgress, (message, increment) =>
               progress.report({ message, increment }),
             ),
@@ -114,16 +105,16 @@ export const downloadArXivSource: (
 
     const result = yield* vscodeUi.ask(
       'info',
-      `arXiv source downloaded to ${path.basename(extractedPath.value)}${
-        indent ? ' with LaTeX files indented' : ''
-      }`,
+      `arXiv source downloaded to ${path.basename(extractedPath.value)}`,
       { items: ['Open Folder'] },
     );
 
     if (result === 'Open Folder') {
-      yield* safeExecuteCommand('revealFileInOS', [
-        vscode.Uri.file(extractedPath.value),
-      ]);
+      yield* openDirectory(extractedPath.value).pipe(
+        reportingFailure((error) =>
+          showLoggedErrorMessage('Failed to open the folder', error),
+        ),
+      );
     }
   },
   // Shutdown interrupts this fiber while it waits on a host prompt or on

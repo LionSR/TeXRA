@@ -35,12 +35,10 @@ type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
 /**
  * Which of the two interchangeable image processors is installed, preferring
  * ImageMagick, or `null` when neither is: the one decision PDF
- * rasterization and image resizing both make. Asked on each call, in the
- * environment the conversion then spawns in: a project's environment (its
- * `.env`, its command directories) decides which tool is on its PATH, so an
- * answer kept from another project's call would name a tool this one may
- * not have. Whether another tool is installed, and how to install it, are
- * the app's.
+ * rasterization and image resizing both make. Asked on each call, so a tool
+ * installed meanwhile is found, and in the machine's environment, as the
+ * conversion then runs. Whether another tool is installed, and how to
+ * install it, are the app's.
  */
 const detectImageTool = Effect.fn('mediaConversion.detectImageTool')(
   function* (): Effect.fn.Return<ImageTool | null, never, ChildProcessSpawner> {
@@ -185,9 +183,7 @@ export const getBase64EncodedMedia = Effect.fn(
     });
   }
 
-  yield* Effect.logDebug(`Successfully encoded image: ${mediaPath}`).pipe(
-    withLogChannel(CHANNEL),
-  );
+  yield* Effect.logDebug(`Encoded ${mediaPath}`).pipe(withLogChannel(CHANNEL));
   return toBase64(mediaBytes);
 }, withLogChannel(CHANNEL));
 

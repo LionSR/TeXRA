@@ -20,7 +20,7 @@ CLI surfaces, and ships in nothing.
 | `agent/`       | The run loop and run services (`runtime/`), prompts, traces, storage. Start with [`agent/runtime/README.md`](../packages/harness/src/agent/runtime/README.md) |
 | `effect/`      | The SDK boundary: `processLayer`, `Sessions` and the typed session reads hosts hold                                                                           |
 | `controllers/` | The session layer the hosts and the app call into instead of driving `agent/` directly                                                                        |
-| `tools/`       | The tool engine and built-in plugins (bash and file tools, web, memory, goal, multi-agent, codemode, MCP)                                                     |
+| `tools/`       | The tool engine and built-in plugins (bash and file tools, web, memory, multi-agent, codemode, MCP)                                                           |
 | `shared/`      | Wire contracts and message types (Effect schemas) and the host-neutral logic over them, including the transcript row model (`shared/transcript/`)             |
 | `platform/`    | Host port contracts (config, state, lifecycle, agent directories, secrets, rooted fs, workspace roots) and the process services, `AppSignals` among them      |
 | `model/`       | Binding a run's model choice to the session's settings: route facts, picker options, reasoning levels. The catalog, routes and sign-in are `packages/llm`     |
@@ -45,7 +45,7 @@ CLI surfaces, and ships in nothing.
 | `platform/`     | Node defaults for host services (`defaults/`)                                                                                                                                              |
 | `utils/`        | App leaf helpers: pasted images (`files/`), binary lookup, tool checks and the update check (`system/`)                                                                                    |
 | `hosts/`        | UI host descriptors shared by the three hosts                                                                                                                                              |
-| `housekeeping/` | Workspace cleanup                                                                                                                                                                          |
+| `housekeeping/` | A LaTeX build's files                                                                                                                                                                      |
 | `telemetry/`    | Usage-log reporting                                                                                                                                                                        |
 | `types/`        | Ambient declarations                                                                                                                                                                       |
 

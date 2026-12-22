@@ -93,6 +93,7 @@ export function sessionReads(
   | 'storeMovedAside'
   | 'view'
   | 'records'
+  | 'readMedia'
   | 'listRuns'
   | 'held'
   | 'heldIds'
@@ -128,7 +129,6 @@ export function sessionReads(
         (facts?.start?.commit ?? view.run(runId)?.createdAt) === createdAt,
       () =>
         new Unavailable({
-          runId,
           reason: 'The selected task changed during the request.',
         }),
     );
@@ -143,6 +143,10 @@ export function sessionReads(
   return {
     storeMovedAside: log.movedAside,
     view: view.reader,
+    readMedia: (media) =>
+      read(
+        Effect.map(log.blobs([media.digest]), (blobs) => blobs(media.digest)),
+      ),
     records: {
       readSetup: (run) =>
         record(run, (runId, source) =>

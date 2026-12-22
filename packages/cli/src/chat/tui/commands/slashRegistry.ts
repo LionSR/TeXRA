@@ -35,8 +35,6 @@ interface SlashCommandBase {
   /** Echo the typed line to the scrollback when the command runs (a form
    *  echoes it when it persists); a failure echoes it either way. */
   readonly echo?: true;
-  /** Additional exact remainders that open the canonical form. */
-  readonly formRemainders?: readonly string[];
   /**
    * Keep the raw command line out of transcripts and persistent input history.
    * Use for commands whose remainder could contain a credential even when the
@@ -48,7 +46,7 @@ interface SlashCommandBase {
 /**
  * Run the command. The trimmed remainder is empty for a bare `/name`; a
  * command that also declares a form only reaches its handler with a
- * remainder the form does not claim.
+ * remainder.
  */
 type SlashHandler = (
   remainder: string,
@@ -56,9 +54,9 @@ type SlashHandler = (
 ) => SlashCommandEffect;
 
 /**
- * Canonical structured form: opened when the remainder is empty (or matches
- * `formRemainders`), and mounted instead of routing through the input when
- * the command is picked from the palette.
+ * Canonical structured form: opened when the remainder is empty, and mounted
+ * instead of routing through the input when the command is picked from the
+ * palette.
  */
 type SlashForm = React.ComponentType<SlashFormProps>;
 
@@ -88,10 +86,9 @@ export interface SlashCommands {
   /**
    * Commands matching `prefix`, case-insensitively and in listed order.
    * Prefix matches (on name or alias) win; when there are none, falls back to
-   * substring matches (`/odel` still finds `/model`), and finally to the
-   * closest typo suggestion (`/hlp` → `/help`) so the palette recovers from
-   * mistypes instead of going blank. The fallback tiers are for the palette,
-   * where the user sees the match before Enter runs it.
+   * substring matches (`/odel` still finds `/model`). A mistyped name matches
+   * nothing: Enter runs the highlighted command, and `/exitt` must be asked
+   * about ({@link suggest}), not run as `/exit`.
    */
   readonly match: (prefix: string) => readonly SlashCommand[];
   /**
@@ -201,11 +198,7 @@ export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
       const prefixMatches = prefix(query);
       if (prefixMatches.length > 0 || !lower) return prefixMatches;
 
-      const substringMatches = matching((name) => name.includes(lower));
-      if (substringMatches.length > 0) return substringMatches;
-
-      const suggestion = suggest(lower);
-      return suggestion ? [suggestion] : [];
+      return matching((name) => name.includes(lower));
     },
     suggest,
     findRedacted,

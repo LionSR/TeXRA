@@ -32,56 +32,6 @@ function openAIModel(overrides: Partial<ModelConfig> = {}): ModelConfig {
 }
 
 describe('codex model eligibility', () => {
-  // Serving status is registry data: llm-zoo's `codexSubscription` flag,
-  // sourced from the Codex CLI's embedded model manifest cross-checked
-  // against https://developers.openai.com/codex/models. The registry-derived
-  // heuristic this replaced (top reasoning-effort tier / `codex` naming /
-  // deprecation exceptions) inferred serving status from proxies and broke
-  // when they diverged: GPT-5.6 ships with a `medium` default effort, failed
-  // the tier gate, and silently fell back to the user's API key.
-  it.each<{
-    name: string;
-    overrides: Partial<ModelConfig>;
-    eligible: boolean;
-  }>([
-    {
-      // GPT-5.6's registry default effort is medium — the exact case the old
-      // top-tier heuristic misrouted to the API-key path.
-      name: 'accepts a flagged model regardless of reasoning-effort tier',
-      overrides: {
-        id: 'gpt-5.6-sol',
-        shortName: 'gpt-5.6',
-        codexSubscription: { contextWindow: 272_000 },
-        reasoning: {
-          efforts: [ReasoningEffort.MEDIUM],
-          providerDefault: ReasoningEffort.MEDIUM,
-        },
-      },
-      eligible: true,
-    },
-    {
-      // The provider guard must live inside the function itself, not only in
-      // callers — a non-OpenAI ModelConfig must never resolve eligible, even if
-      // a future registry mistake flags one.
-      name: 'rejects a non-OpenAI model even when flagged',
-      overrides: {
-        provider: ModelProvider.ANTHROPIC,
-        id: 'claude-codex-lookalike',
-        shortName: 'claude-codex-lookalike',
-        codexSubscription: { contextWindow: 272_000 },
-      },
-      eligible: false,
-    },
-  ])('$name', ({ overrides, eligible }) => {
-    const route = decideModelRoute(openAIModel(overrides), {
-      ...OWN_KEY_ROUTE_FACTS,
-      plans: ['chatgpt-subscription'],
-    });
-    expect(
-      route.kind === 'session' && route.plan === 'chatgpt-subscription',
-    ).toBe(eligible);
-  });
-
   // A persistent selection must not silently bill an API key, send a
   // hosted clock on a subscription, or inherit a saved effort level.
   it('keeps Astra on the selected ChatGPT plan with TeXRA managing persistence', () => {

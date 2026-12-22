@@ -1,13 +1,12 @@
 /**
  * One project's side of the tool catalog (`ToolCatalog`), in its
  * session's scope: each plugin's `sessionLayer` (up while the
- * plugin is on or loaded, a step uses it or `PluginHold` holds it) and the
- * MCP servers its runs and steps start with the project's `.env`, kept 30
- * minutes past their last holder and never past the session's close; none
- * is shared across projects. A step (`pin`) reads the switches and the
- * installed plugins once, with the native plugins this process loaded, and
- * builds its tools from that read alone, so a run's tools change only
- * there. Each resource is an `RcMap` entry: one build per
+ * plugin is on or loaded, a step or external turn uses it or `PluginHold`
+ * holds it) and its MCP servers, kept 30 minutes past their last holder and
+ * never past the session's close; none is shared across projects. A step
+ * (`pin`) reads the switches and the installed plugins once, with the native
+ * plugins this process loaded, and builds its tools from that read alone, so
+ * a run's tools change only there. Each resource is an `RcMap` entry: one build per
  * key, stopped by its last release, at once. A plugin's layers are keyed by
  * its id (`LayerKey`): a process loads one value per plugin. An interrupted build is
  * dropped; a failed one answers its failure to every holder until its last
@@ -81,6 +80,10 @@ export interface ToolStep {
 
 /** One session's (one project's) side of the catalog. */
 export interface SessionTools {
+  /** Borrow one plugin's process and session layers for the caller's scope. */
+  readonly services: (
+    plugin: Plugin,
+  ) => Effect.Effect<PluginContext, never, Scope.Scope>;
   /** Read the switches (`off`: the ids held off; only a switched plugin's
    *  count) and the installed plugins, and pin the tools that read gives,
    *  with the run's `held` servers' tools, for the caller's scope. */
@@ -151,6 +154,7 @@ export class LayerKey implements Equal.Equal {
 /** What a step pins of its session. */
 interface SessionResources {
   readonly layers: RcMap.RcMap<LayerKey, PluginContext>;
+  readonly services: SessionTools['services'];
   readonly holdServer: ProjectServers['holdServer'];
 }
 
@@ -345,17 +349,10 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
         // cast: the step's table is the one service every call reads; the
         // plugins' own are erased.
         () => Context.make(ToolRegistry, table) as PluginContext,
-        Effect.fnUntraced(function* (services, plugin) {
-          const { processLayer, sessionLayer } = plugin;
-          const key = new LayerKey(plugin);
-          const forProcess = processLayer
-            ? yield* RcMap.get(shared.processLayers, key)
-            : Context.empty();
-          const forSession = sessionLayer
-            ? yield* RcMap.get(session.layers, key)
-            : Context.empty();
-          return Context.merge(Context.merge(services, forProcess), forSession);
-        }),
+        (context, plugin) =>
+          Effect.map(session.services(plugin), (services) =>
+            Context.merge(context, services),
+          ),
       ),
   };
 });
@@ -386,8 +383,19 @@ export const sessionTools = Effect.fnUntraced(function* (
   });
   yield* follow(shared.sessionPlugins, 'sessionLayer', layers);
   const servers = yield* shared.servers;
-  const resources = { layers, holdServer: servers.holdServer };
+  const services = Effect.fnUntraced(function* (plugin: Plugin) {
+    const key = new LayerKey(plugin);
+    const forProcess = plugin.processLayer
+      ? yield* RcMap.get(shared.processLayers, key)
+      : Context.empty();
+    const forSession = plugin.sessionLayer
+      ? yield* RcMap.get(layers, key)
+      : Context.empty();
+    return Context.merge(forProcess, forSession);
+  });
+  const resources = { layers, services, holdServer: servers.holdServer };
   return {
+    services,
     pin: <E>(off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins) =>
       pinStep(shared, resources, off, held),
     table: shared.table,

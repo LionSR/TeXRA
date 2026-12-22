@@ -8,18 +8,20 @@
 // Its window holds several projects, so it opens the folders the welcome
 // page found.
 
-import { type Context, Effect } from 'effect';
-import type { ProcessServices } from '@texra-ai/worldline/host';
+import path from 'node:path';
+
+import { type Context, Effect, type Scope } from 'effect';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
-import { coordinateProjects } from '@texra/tools/CoordinateTool';
+import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
+import type { EditorCapabilities } from '@texra/tools/editorHost';
+import { finishedEditTitle } from '@ui/copy/toolEditPreview';
+import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
-import {
-  DESKTOP_DOCS_URL,
-  postDesktopSettingsView,
-} from '../shared/desktopCommandSurface.js';
+import { postDesktopSettingsView } from '../shared/desktopCommandSurface.js';
+import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -29,15 +31,17 @@ import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface DesktopHostRequestsOptions {
   readonly services: Context.Context<
-    Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+    | Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+    | Effect.Services<ReturnType<DesktopProjectRegistry['slack']['call']>>
+    | Effect.Services<ReturnType<typeof coordinateProjects<never, never>>>
   >;
-  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
+  readonly scope: Scope.Scope;
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
-  /** The window's settings surface, absent while the window switches
-   *  projects; the welcome page's sign-in goes through it. */
-  settings(): DesktopSettingsIpc | undefined;
+  /** The window's settings surface, which the welcome page's sign-in goes
+   *  through, waiting while the window switches projects. */
+  readonly settings: Effect.Effect<DesktopSettingsIpc>;
 }
 
 /** The desktop's half of a project's window, for the window's scope. */
@@ -45,7 +49,7 @@ export const createDesktopHostRequests = (
   options: DesktopHostRequestsOptions,
 ): GuiWindowHost => {
   const { window, project } = options;
-  const { dialogs, previewHost } = window;
+  const { dialogs, previewHost, prompts } = window;
   const name = project.display.name;
   const open = (root: string, show: boolean) =>
     options.projects.open(root).pipe(
@@ -56,12 +60,71 @@ export const createDesktopHostRequests = (
         hostFailure(show ? 'projects.show' : 'projects.open', cause),
       ),
     );
+  const coordinate: NonNullable<EditorCapabilities['coordinate']> = (request) =>
+    coordinateProjects(
+      project.session,
+      {
+        scope: options.scope,
+        sessions: () =>
+          options.projects.state.open.map(({ session }) => session),
+        active: () => options.projects.state.active.roots.workspace,
+        recent: Effect.sync(() => options.projects.state.recent),
+        remembered: options.projects.remembered,
+        slack: (caller, view, slackRequest) =>
+          options.projects.slack.call(
+            caller,
+            view,
+            slackRequest,
+            prompts.reviewBot,
+          ),
+        open,
+        close: (root, session, safe) =>
+          options.projects.close(root, (target) =>
+            Effect.gen(function* () {
+              if (target.session !== session)
+                return yield* new Rejected({
+                  reason: 'The project was reopened before confirmation.',
+                });
+              yield* prompts.checkProjectClean(target.key);
+              if (!safe())
+                return yield* new Rejected({
+                  reason: 'The project or its tasks changed before closure.',
+                });
+            }),
+          ),
+      },
+      (review, caller, view) =>
+        options.projects.slack
+          .review(caller, view, review, prompts.reviewBot)
+          .pipe(Effect.provideContext(options.services)),
+      request,
+    ).pipe(Effect.provideContext(options.services));
   return {
     notify: (level, message) => dialogs.notify(level, message, name),
     ask: (level, message, labels) => dialogs.ask(level, message, labels, name),
-    // The OS takes the file; a line has nowhere to go.
-    openPath: (file) => previewHost.openPath(file),
-    openFiles: window.openFileDialog,
+    // A PDF opens in the project's reader tab, beside the conversation. The
+    // OS takes any other file; a line has nowhere to go.
+    openPath: (file) =>
+      path.extname(file).toLowerCase() === '.pdf'
+        ? Effect.sync(() => previewHost.showPdf(project.roots.storage, file))
+        : previewHost.openPath(file),
+    // One review per file: opening the file's next edit replaces it.
+    showEdit: (edit) =>
+      Effect.sync(() =>
+        window.post({
+          command: DESKTOP_DIFF_COMMANDS.SHOW_DIFF,
+          session: project.roots.storage,
+          previewId: `edit:${edit.absolutePath}`,
+          title: finishedEditTitle(edit.path),
+          displayPath: edit.path,
+          originalText: edit.before,
+          proposedText: edit.now,
+          additions: edit.lineChanges.added,
+          deletions: edit.lineChanges.removed,
+          language: monacoLanguageForPath(edit.absolutePath),
+        }),
+      ),
+    openFiles: dialogs.openFiles,
     openSettings: (target) =>
       Effect.sync(() => postDesktopSettingsView(window.post, target)),
     // Only the "ask the user for a key" step is host-specific: on the
@@ -70,37 +133,20 @@ export const createDesktopHostRequests = (
     setApiKey: Effect.sync(() =>
       postDesktopSettingsView(window.post, 'models/keys'),
     ),
-    openExternal: (url) => window.openExternalUrl(url),
+    openExternal: previewHost.openExternal,
     onboarding: {
       signInSubscription: (provider) =>
-        Effect.suspend(() => {
-          const settings = options.settings();
-          return settings
-            ? settings
-                .signInSubscription(provider)
-                .pipe(
-                  Effect.mapError((cause) =>
-                    hostFailure('settings.signInSubscription', cause),
-                  ),
-                )
-            : Effect.fail(
-                new Rejected({
-                  reason: 'Settings are still loading. Try again in a moment.',
-                }),
-              );
-        }),
-      // The desktop has no walkthrough of its own: the welcome page's "Open
-      // walkthrough" opens the desktop docs, as the other links open.
-      openGettingStarted: Effect.suspend(() =>
-        window.openExternalUrl(DESKTOP_DOCS_URL),
-      ),
+        Effect.flatMap(options.settings, (settings) =>
+          settings.signInSubscription(provider),
+        ).pipe(
+          Effect.mapError((cause) =>
+            hostFailure('settings.signInSubscription', cause),
+          ),
+        ),
     },
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
     projects: {
-      runSetup: options.runSetup.pipe(
-        Effect.mapError((cause) => hostFailure('projects.runSetup', cause)),
-      ),
       openFolders: () =>
         options.projects.state.open.flatMap(
           ({ roots }) => roots.workspace ?? [],
@@ -108,40 +154,7 @@ export const createDesktopHostRequests = (
       open: (root) => open(root, false),
       show: (root) => open(root, true),
     },
-    window: project.display.coordinator
-      ? {
-          coordinate: (request) =>
-            coordinateProjects(
-              project.session,
-              {
-                sessions: () =>
-                  options.projects.state.open.map(({ session }) => session),
-                active: () => options.projects.state.active.roots.workspace,
-                recent: () => options.projects.state.recent,
-                remembered: options.projects.remembered,
-                open,
-                close: (root, session, safe) =>
-                  options.projects.close(root, (target) =>
-                    Effect.gen(function* () {
-                      if (target.session !== session)
-                        return yield* new Rejected({
-                          reason:
-                            'The project was reopened before confirmation.',
-                        });
-                      yield* window.checkProjectClean(target.key);
-                      if (!safe())
-                        return yield* new Rejected({
-                          reason:
-                            'The project or its tasks changed before closure.',
-                        });
-                    }),
-                  ),
-              },
-              dialogs.confirm,
-              request,
-            ).pipe(Effect.provideContext(options.services)),
-        }
-      : {},
+    window: project.display.bot ? { coordinate, slack: coordinate } : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,

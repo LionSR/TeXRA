@@ -21,7 +21,6 @@ const CONFIG: AnthropicMessagesConfiguration = {
     endpoint: 'https://synthetic.invalid',
     credentialScope: 'account-a',
   },
-  supportsSystemMessages: false,
   defaults: {
     maxOutputTokens: 8192,
     thinking: { mode: 'adaptive', display: 'summarized' },
@@ -201,6 +200,46 @@ describe('canonical Anthropic Messages protocol', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  // Failure mode: the cut call's broken JSON is reported before the stop
+  // reason arrives, so the refused request is sent again.
+  it.effect('discards a refused response and does not retry it', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementation(async () =>
+        response([
+          initial(),
+          {
+            type: 'content_block_start',
+            index: 0,
+            content_block: {
+              type: 'tool_use',
+              id: 'call_0',
+              name: 'search',
+              input: {},
+            },
+          },
+          {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'input_json_delta', partial_json: '{"q":' },
+          },
+          { type: 'content_block_stop', index: 0 },
+          ...terminal('refusal'),
+        ]),
+      );
+      const configured = yield* model();
+      const prepared = yield* configured.prepareTurn(REQUEST);
+      assert(prepared.mode === 'foreground');
+      const error = yield* Effect.flip(
+        completedTurn(configured.streamTurn(prepared)),
+      );
+      expect(error).toMatchObject({
+        kind: 'provider-rejection',
+        retryable: false,
+        usage: { outputTokens: 11 },
+      });
+    }),
+  );
+
   it.effect(
     'round-trips signed and redacted blocks with two ordered local settlements and exact materialized media',
     () =>
@@ -216,7 +255,6 @@ describe('canonical Anthropic Messages protocol', () => {
         expect(events[0]).toMatchObject({
           kind: 'identified',
           providerResponseId: 'msg_1',
-          returnedModel: 'returned-claude',
         });
         expect(
           events.flatMap((event) =>
@@ -664,11 +702,18 @@ describe('Anthropic message threads', () => {
     Effect.gen(function* () {
       yield* turns(yield* model());
       const create = sent(0);
-      expect(create.beta).toBe('message-threads-2026-08-12');
+      expect(create.beta).toBe(
+        'thinking-binding-controls-2026-08-01,message-threads-2026-08-12',
+      );
       expect(create.body.thread).toStrictEqual({ type: 'create' });
       expect(create.body.system).toBeDefined();
+      expect(create.body.thinking.block_binding).toStrictEqual({
+        prefix_mismatch_behavior: 'drop_block',
+      });
       const next = sent(1);
-      expect(next.beta).toBe('message-threads-2026-08-12');
+      expect(next.beta).toBe(
+        'thinking-binding-controls-2026-08-01,message-threads-2026-08-12',
+      );
       expect(next.body.thread).toStrictEqual({
         type: 'continue',
         previous_message_id: 'msg_1',
@@ -751,7 +796,7 @@ describe('Anthropic message threads', () => {
       expect(fetchModel).toHaveBeenCalledTimes(6);
       expect(sent(2).body.thread).toStrictEqual({ type: 'create' });
       for (const call of [4, 5]) {
-        expect(sent(call).beta).toBeNull();
+        expect(sent(call).beta).toBe('thinking-binding-controls-2026-08-01');
         expect(sent(call).body).not.toHaveProperty('thread');
       }
     }),
@@ -765,7 +810,7 @@ describe('Anthropic message threads', () => {
       yield* turns(yield* model());
       expect(fetchModel).toHaveBeenCalledTimes(3);
       for (const call of [1, 2]) {
-        expect(sent(call).beta).toBeNull();
+        expect(sent(call).beta).toBe('thinking-binding-controls-2026-08-01');
         expect(sent(call).body).not.toHaveProperty('thread');
       }
       expect(sent(2).body.messages).toHaveLength(3);

@@ -54,6 +54,19 @@ function changedEntries<T extends { readonly name: string }>(
   return { updated, removed: [...remaining.keys()].join(', ') };
 }
 
+/** The programs a run can start, one per line, as tool descriptions and
+ *  updates list them. */
+export const programLines = (
+  programs: NonNullable<PromptSections['script']>['programs'],
+): string =>
+  programs
+    .map(({ name, description }) => `- \`${name}\`: ${description}`)
+    .join('\n');
+
+// A section reaches the model as its text alone, so an update names the
+// earlier one by the line it opened with, never by its key.
+const opening = (text: string) => text.trim().split('\n', 1)[0];
+
 /** The instructions for the opening prompt. Once the model has seen a
  *  context, send only changes to it after the cached prefix. */
 export function promptLines(
@@ -61,13 +74,44 @@ export function promptLines(
   told?: PromptSections,
 ): string[] {
   const lines: string[] = [];
-  for (const [name, text] of Object.entries(now.sections))
-    if (told?.sections[name] !== text) lines.push(text);
+  // Sections the model read under one opening line cannot be told apart by
+  // it, so a change to any of them withdraws the group once and restates
+  // the members that still apply, unchanged ones included.
+  const groups = new Map<string, string[]>();
+  for (const [name, text] of Object.entries(told?.sections ?? {}))
+    groups.set(opening(text), [...(groups.get(opening(text)) ?? []), name]);
+  const restated = new Set<string>();
+  for (const [first, names] of groups)
+    if (
+      names.length > 1 &&
+      names.some((name) => now.sections[name] !== told?.sections[name])
+    ) {
+      restated.add(first);
+      lines.push(
+        `The earlier instructions that began "${first}" no longer apply.`,
+      );
+      for (const name of names)
+        if (Object.hasOwn(now.sections, name)) lines.push(now.sections[name]);
+    }
+
+  for (const [name, text] of Object.entries(now.sections)) {
+    const earlier = told?.sections[name];
+    if (earlier === text) continue;
+    if (earlier !== undefined) {
+      if (restated.has(opening(earlier))) continue;
+      lines.push(
+        `These instructions replace the earlier ones that began "${opening(earlier)}":`,
+      );
+    }
+    lines.push(text);
+  }
 
   if (told) {
-    for (const name of Object.keys(told.sections))
-      if (!Object.hasOwn(now.sections, name))
-        lines.push(`The earlier ${name} instructions no longer apply.`);
+    for (const [name, text] of Object.entries(told.sections))
+      if (!Object.hasOwn(now.sections, name) && !restated.has(opening(text)))
+        lines.push(
+          `The earlier instructions that began "${opening(text)}" no longer apply.`,
+        );
     const added = namesOutside(now.tools, told.tools);
     const removed = namesOutside(told.tools, now.tools);
     if (added) lines.push(`These tools are now available: ${added}.`);
@@ -77,8 +121,9 @@ export function promptLines(
       );
   }
 
-  // The declaration lists these when script first appears. Keep its
-  // cached text and send changes even when this run cannot delegate.
+  // The script tool's description lists these when it first appears, or the
+  // program tool's where there is no script. Keep the cached text and send
+  // changes even when this run cannot delegate.
   if (now.script && told?.script) {
     const added = namesOutside(now.script.modules, told.script.modules);
     const gone = namesOutside(told.script.modules, now.script.modules);
@@ -90,10 +135,8 @@ export function promptLines(
     );
     if (updated.length)
       lines.push(
-        'New or updated programs for `program(name, opts)` (replace earlier entries with these names):',
-        ...updated.map(
-          ({ name, description }) => `- \`${name}\`: ${description}`,
-        ),
+        'New or updated programs (replace earlier entries with these names):',
+        programLines(updated),
       );
     if (removed) lines.push(`Programs no longer available: ${removed}.`);
   }

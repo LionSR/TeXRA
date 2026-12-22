@@ -9,8 +9,7 @@ import { Effect, FileSystem, Option } from 'effect';
 import { meansAbsent, statIfPresent } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 
-import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
-import { CHANNEL } from './constants';
+const CHANNEL = 'Housekeeping';
 
 /** Exact suffixes after the source's stem. Backups have a variable suffix. */
 const AUX_EXTENSIONS = Object.freeze([
@@ -34,23 +33,27 @@ const AUX_EXTENSIONS = Object.freeze([
 
 /**
  * Auxiliary files for the sources of one preview, staged in the same folder.
- * Read that folder and its build folder once. The listings rule out absent
- * names. Probe each possible exact path with its original spelling so the
+ * Read that folder and the folder the host's build wrote into (`buildFolder`,
+ * when the build answered one) once. The listings rule out absent names.
+ * Probe each possible exact path with its original spelling so the
  * filesystem decides case sensitivity and a file beside the source wins
- * over the same file in build/. Backups can occur in either folder.
+ * over the same file in the build folder. Backups can occur in either folder.
  */
 export const auxFilesOf = Effect.fn('housekeeping.auxFilesOf')(function* (
   sources: readonly string[],
+  buildFolder: string | undefined,
 ) {
   if (!sources.length) return new Set<string>();
   const dir = path.dirname(sources[0]);
   const fs = yield* FileSystem.FileSystem;
   const key = (name: string) => name.normalize().toUpperCase();
   const listings = yield* Effect.forEach(
-    [dir, path.join(dir, LATEX_BUILD_DIRECTORY)],
+    buildFolder === undefined || path.resolve(buildFolder) === dir
+      ? [dir]
+      : [dir, buildFolder],
     (folder) =>
       fs.readDirectory(folder).pipe(
-        // A regular file named build also means there is no build directory.
+        // A build that wrote nothing leaves no folder to list.
         Effect.catchIf(meansAbsent, () => Effect.succeed([])),
         Effect.map((names) => ({
           folder,

@@ -1,12 +1,11 @@
 import { Schema, Struct } from 'effect';
 
 import { Sha256Schema } from './identifiers';
-import { GoalBudgetUsdSchema, PlanSchema } from './plan';
 import {
   BaseProposalFieldsSchema,
   TaskProposalFieldsSchema,
 } from './proposalFields';
-import { LineChangesSchema } from './lineChanges';
+import { DiffHunkSchema, LineChangesSchema } from './lineChanges';
 import { NonNegativeIntSchema } from './nonNegativeInt';
 
 // A request's payload is what it asks. Which run asks and under which id
@@ -23,16 +22,6 @@ export const ToolEditRequestSchema = Schema.Struct({
 });
 /** A request to approve a tool's edit of one file. */
 export type ToolEditRequest = typeof ToolEditRequestSchema.Type;
-
-/** One unified-diff hunk: the line ranges it spans on each side, and its
- *  lines, each marked ` `, `-` or `+` (`\` notes a missing final newline). */
-const DiffHunkSchema = Schema.Struct({
-  oldStart: Schema.Int,
-  oldLines: Schema.Int,
-  newStart: Schema.Int,
-  newLines: Schema.Int,
-  lines: Schema.Array(Schema.String),
-});
 
 /** What a pending tool edit would change: the original and proposed
  *  content a host shows beside the request's path and line counts, and
@@ -150,14 +139,3 @@ export const UserQuestionRequestSchema = Schema.Struct({
 });
 /** The questions a run asks a person, one to three. */
 export type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
-
-// ============================================================================
-// Plan Approval
-// ============================================================================
-
-export const PlanApprovalRequestSchema = Schema.Struct({
-  plan: PlanSchema,
-  maxCostUsd: GoalBudgetUsdSchema,
-});
-/** A request to approve the plan a run proposes. */
-export type PlanApprovalRequest = (typeof PlanApprovalRequestSchema)['Type'];

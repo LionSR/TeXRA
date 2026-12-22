@@ -40,14 +40,17 @@ import {
   PlanQuotas,
   subscribeAppSignal,
   subscribeModelAccessChanges,
+  ToolAvailability,
   workspaceEnvironmentLayer,
 } from '@texra-ai/worldline/host';
 import {
   logFailure,
   AppState,
+  Settings,
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
+import { providerDisplayName } from '@texra-ai/llm';
 import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
@@ -65,12 +68,11 @@ import {
   listedTargetType,
   workspaceFiles,
 } from '@texra/common/files/workspaceFileListing';
-import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
   readSetupModels,
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
+import { BOT_MODEL, modelOptionsFrom } from '@texra/model/modelOptions';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
@@ -79,6 +81,7 @@ import {
   readOnboardingFlags,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
+import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
 import {
@@ -176,6 +179,7 @@ interface Inputs {
    *  finished, so the shell never paints an empty model list. */
   readonly loaded: boolean;
   readonly agents: HostSnapshot['agents'];
+  readonly botModel?: string;
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
@@ -190,6 +194,7 @@ interface Inputs {
    *  them (`ready`, whether a usable credential exists); undefined until a
    *  check answers. */
   readonly setup: HostSnapshot['setup'] | undefined;
+  readonly cliAgents: HostSnapshot['cliAgents'];
   readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
@@ -208,7 +213,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const { roots, where } = options;
     const root = roots.workspace;
     const appState = yield* AppState;
-    const project = options.project ?? projectDisplayOf(roots.storage, root);
+    const project = options.project ?? projectDisplayOf(root);
     const catalog = yield* ToolCatalog;
     const listed = (yield* ToolRegistry).entries;
     // Past calls keep their icons even when their plugins are off.
@@ -236,6 +241,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           : null,
       dismissed: new Set(),
       setup: undefined,
+      cliAgents: [],
       foundProjects: options.projects === undefined ? null : { status: 'idle' },
       flags: undefined,
     });
@@ -280,6 +286,19 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           ? Option.some({ ...current, ...patch })
           : Option.none(),
       );
+
+    // The session holds its folder's probe results; the CLIs follow them and
+    // the plugin switches.
+    const { results } = yield* ToolAvailability;
+    yield* Stream.merge(SubscriptionRef.changes(results), catalog.enabled).pipe(
+      Stream.runForEach(() =>
+        SubscriptionRef.get(results).pipe(
+          Effect.flatMap((held) => detectedAgentClis(held.get(root) ?? [])),
+          Effect.flatMap((cliAgents) => write({ cliAgents })),
+        ),
+      ),
+      Effect.forkScoped,
+    );
 
     /**
      * One producer: its read, then its write. Two reads of one producer in
@@ -355,20 +374,16 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           const launchModel = yield* setupLaunchModelOf(models);
           // A provider with no key is one of the page's ways to add a model,
           // not a row.
-          const shown = yield* Effect.forEach(
-            models.filter(
-              ({ option }) => option.availability !== 'missing-key',
-            ),
-            ({ provider, option }) =>
-              Effect.map(getProviderDisplayName(roots, provider), (label) => ({
-                provider,
-                label,
-                availability: option.availability,
-                ...(option.usageRoute !== undefined && {
-                  usageRoute: option.usageRoute,
-                }),
-              })),
-          );
+          const shown = models
+            .filter(({ option }) => option.availability !== 'missing-key')
+            .map(({ provider, option }) => ({
+              provider,
+              label: providerDisplayName(provider),
+              availability: option.availability,
+              ...(option.usageRoute !== undefined && {
+                usageRoute: option.usageRoute,
+              }),
+            }));
           return { setup: { models: shown, ready: launchModel !== null } };
         });
         // Keep the last good value of either field if only the other read
@@ -439,6 +454,20 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Sink.head(),
     );
     yield* follow(flagChanges, loadFlags);
+    if (project.bot) {
+      const loadChoice = yield* producer(
+        'the Bot model',
+        Effect.flatMap(Settings.stored(appState, BOT_MODEL), (botModel) =>
+          write({ botModel }),
+        ),
+      );
+      const [, changes] = yield* Stream.peel(
+        appState.changes([BOT_MODEL.key]),
+        Sink.head(),
+      );
+      yield* follow(changes, loadChoice);
+      yield* loadChoice;
+    }
     const [, pickerChanges] = yield* Stream.peel(
       modelPickerChanges('enabled', 'reasoning'),
       Sink.head(),
@@ -549,6 +578,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       project,
       tools,
       agents: s.agents,
+      botModel: s.botModel,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,
@@ -580,6 +610,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               ...s.flags,
             }),
       setup: s.setup ?? uncheckedSetup,
+      cliAgents: s.cliAgents,
       foundProjects: s.foundProjects,
     });
 

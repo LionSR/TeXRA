@@ -1,17 +1,16 @@
 /** Component-scoped styles for {@link ModelSelectionList}. */
 
 import { css, type CSSResult } from 'lit';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const modelSelectionListStyles: CSSResult = css`
   /* ============================================
    * Model Selection List
    * ============================================ */
-
-  .model-selection-section {
-    margin-top: var(--wa-space-l);
-  }
 
   .provider-group-name {
     font-weight: var(--font-weight-medium);
@@ -20,8 +19,7 @@ export const modelSelectionListStyles: CSSResult = css`
   }
 
   .provider-group-count {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     white-space: nowrap;
   }
 
@@ -53,7 +51,7 @@ export const modelSelectionListStyles: CSSResult = css`
   .model-row wa-switch {
     flex: 1;
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .model-row wa-switch::part(base) {
@@ -83,24 +81,6 @@ export const modelSelectionListStyles: CSSResult = css`
     ${captionDeclarations}
   }
 
-  /* The kit's disclosure row, in the quieter type of a secondary list. */
-  .deprecated-toggle {
-    color: var(--color-text-secondary);
-  }
-
-  .deprecated-toggle:hover {
-    color: var(--wa-color-text-normal);
-  }
-
-  .deprecated-toggle wa-button {
-    font-size: var(--font-size-sm);
-  }
-
-  .deprecated-models {
-    border-top: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
-  }
-
   /* Unavailable model rows (no usable credential) */
   /* No row-level dim. At 0.5 on top of an already-translucent secondary text
      token this composited to 1.91:1, and it also dimmed .model-metadata,
@@ -110,17 +90,14 @@ export const modelSelectionListStyles: CSSResult = css`
      on the row, which is the cue that survives a contrast check. */
 
   /**
-   * Inline icon following a model row's name. Variants set --_icon-color;
-   * the base resolves to secondary text when no variant is applied.
+   * Inline icon following a model row's name, in its tone's colour, else in
+   * the secondary text's.
    */
   .model-row-icon {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     margin-inline-start: var(--wa-space-3xs);
-    color: var(--_icon-color, var(--color-text-secondary));
-  }
-
-  .model-row-icon--warning {
-    --_icon-color: var(--wa-color-list-warning-fg, var(--color-warning));
+    /* A warning mark is classed with its tone (statusMarkStyles). */
+    color: var(--tone-color, var(--color-text-secondary));
   }
 
   @container settings (max-width: 520px) {

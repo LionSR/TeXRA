@@ -90,7 +90,7 @@ const waitForTurn = (session: LocalSession, id: RunId, after: number) =>
   session.view.listingsFor([id]).pipe(
     Stream.map((view) => runViewOf(view, id)),
     Stream.filter(
-      (run) => run?.position === 'waiting' && (run.forkPoint ?? 0) > after,
+      (run) => run?.standing.kind === 'waiting' && (run.forkPoint ?? 0) > after,
     ),
     Stream.map((run) => run?.forkPoint ?? 0),
     Stream.runHead,

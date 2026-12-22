@@ -30,9 +30,9 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   region, and never reprint root `<Static>` items unless the repaint starts from
   a known origin — dedupe by the entry's own stable id, not a stream-scoped key.
   The chat's one `Scrollback` record (`panes/staticTranscriptRing.ts`) prints
-  the session view's `settledRows` prefix in its own order and moves to a new
+  the session view's finished rows in its own order and moves to a new
   `origin` for anything that is not an append; `ChatScrollback.restart` is the one
-  way to ask for a reprint (`/clear`, a terminal resume). Focused child streams are separate
+  way to ask for a reprint (`/clear`, a new approval policy). Focused child streams are separate
   viewports that temporarily select the child as the `<Static>` scrollback
   owner; root and child histories must not share append-only Static state.
 
@@ -87,10 +87,20 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   blank instead of blanking the session. New transcript renderers must live
   inside it.
 
+- **A script's calls read as one line each.** The conversation paints the
+  script card's title and result (not its source) and each call the script
+  issued as a single indented tool header (`toolRenderers.tsx`, preview
+  mode). Ctrl-O lists the calls and their status; Ctrl-T prints the full
+  transcript, including the script source and each call's card.
+
 - **Capability-gate terminal features.** Negotiate support via the DA1-sentinel
   discovery (`state/terminalCapabilities.ts`) before emitting Kitty-keyboard,
   OSC color, or notification sequences. No "assume a modern terminal" feature
-  use. (Bracketed paste is deliberately unconditional.)
+  use. (Bracketed paste is deliberately unconditional.) OSC 8 hyperlinks have
+  no DA1 query. `runtime/terminal/hyperlinks.ts` checks the terminal
+  environment and honors `FORCE_HYPERLINK`. Keep Ink's filter for incoming
+  OSC sequences. After filtering, `tui/ui/LinkedText.tsx` links only a
+  complete web or mail address visible on one line, to that address itself.
 
 - **Sync-teardown terminal restoration on every exit path.** The TUI's hold on
   the terminal (`acquireTuiTerminal` in `tui/terminalCleanup.ts`) restores the
@@ -98,7 +108,7 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   synchronous `writeSync` before any async drain; the exit controller
   (`chat/tui/sessionExitController.ts`, SIGINT/SIGTERM/SIGHUP) releases it, and
   its `exit` hook covers every other death. Route new mode toggles through that
-  same synchronous path.
+  same synchronous path. Ctrl-Z and `fg` are Ink's `suspendTerminal` (`App.tsx`).
 
 - **Defer non-terminal content to the host.** The TUI does not render PDFs,
   LaTeX figures, or inline images (iTerm2 / Kitty / Sixel). Hand previews to the
@@ -108,19 +118,9 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
 - **Headless output stays byte-identical.** The TUI runs only on an interactive TTY.
   `texra run`, `--print/-p`, and `--output-format json|ndjson` must stay
   byte-identical — never let Ink rendering, ANSI chrome, or spinners leak into
-  the piped / non-TTY path.
-
-## Not yet built — adopt when touched
-
-Animations should share one Clock (single timer, idle when unsubscribed,
-offscreen rows unsubscribe via a ref-only check) instead of per-component
-intervals; raw mode should be reference-counted (enable on 0→1, disable on 0,
-snapshot/restore across Ctrl-Z) instead of toggled directly; the resize
-clear+reprint should wrap in DEC 2026 sync-output (BSU/ESU, gated on a
-DECRQM 2026 probe added to `state/terminalCapabilities.ts`) if a blank flash
-is ever observed; prefer a
-`/dev/tty` fallback over refusing the TUI when stdin is piped but a real
-terminal is present, and handle EPIPE globally.
+  the piped / non-TTY path. The `json` result is read by the
+  `texra-ai/texra-action` repository: renaming a field there breaks CI reviews without an
+  error, so change both.
 
 ## CLI design (clig.dev)
 

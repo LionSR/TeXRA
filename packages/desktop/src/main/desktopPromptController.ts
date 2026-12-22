@@ -3,15 +3,15 @@ import { RpcClient } from 'effect/rpc';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
+import type { BotReview } from '@texra/shared/session/botReview';
 import type { InputField } from '@texra/hosts/uiHosts';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import {
   DESKTOP_PROMPT_COMMANDS,
-  DesktopAnswerPromptMessageSchema,
   DesktopPromptRpcs,
 } from '../shared/desktopPromptMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
-import { parsedRoute, type DesktopCommandRoutes } from './desktopIpcTypes.js';
+import type { DesktopRoutes } from './desktopRoutes.js';
 
 /**
  * The window's prompts: main's client of the renderer's `DesktopPromptRpcs`,
@@ -23,8 +23,10 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
   post: (message: DesktopPush) => void,
 ): Effect.fn.Return<
   {
-    readonly routes: DesktopCommandRoutes;
+    readonly routes: DesktopRoutes<typeof DESKTOP_PROMPT_COMMANDS.ANSWER>;
     readonly request: (field: InputField) => Effect.Effect<string | undefined>;
+    reviewBot(review: BotReview): Effect.Effect<boolean, Rejected>;
+    /** Ask the current renderer immediately before closing a project. */
     checkProjectClean(key: string): Effect.Effect<void, Rejected>;
     readonly reset: Effect.Effect<void>;
   },
@@ -46,12 +48,10 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
     );
   return {
     routes: {
-      [DESKTOP_PROMPT_COMMANDS.ANSWER]: parsedRoute(
-        DesktopAnswerPromptMessageSchema,
+      [DESKTOP_PROMPT_COMMANDS.ANSWER]: ({ message }) =>
         // A reply for no call in flight (one whose asker gave up) `rpc`
         // drops.
-        ({ message }) => receive(message),
-      ),
+        receive(message),
     },
     request: ({ prompt, secret }) =>
       ask(client.prompt({ prompt, password: secret ?? false })).pipe(
@@ -64,6 +64,15 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
             withLogChannel('desktop'),
             Effect.as(undefined),
           ),
+        ),
+      ),
+    reviewBot: (review) =>
+      ask(client.reviewBot(review)).pipe(
+        Effect.mapError(
+          () =>
+            new Rejected({
+              reason: 'Could not display the Bot request. No action was taken.',
+            }),
         ),
       ),
     checkProjectClean: Effect.fn('desktop.checkProjectClean')(function* (

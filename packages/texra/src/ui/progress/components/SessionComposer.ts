@@ -3,8 +3,8 @@
  * new-task launcher: the instruction, a chip for the model (and the
  * working directory, only with two or more roots), and the polish,
  * dictation, attach, and send controls. Open on an agent's proposal (a
- * proposal card's Edit), its send
- * approves that proposal with the form's changes. The follow-up keeps a two-line writing area and a separate action
+ * proposal card's Edit), its send approves that proposal with the form's
+ * changes. The follow-up keeps a two-line writing area and a separate action
  * row, under a line that offers the parent instead when there is one.
  *
  * It reads `Surface` (the draft or the launch selections) and the `host`
@@ -16,9 +16,12 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { guard } from 'lit/directives/guard.js';
 import { live } from 'lit/directives/live.js';
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
+import '@awesome.me/webawesome/dist/components/lightbox/lightbox.js';
+import '@awesome.me/webawesome/dist/components/lightbox-item/lightbox-item.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -26,8 +29,10 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
-  canSendFollowUp,
+  appendDraft,
+  canSend,
   EMPTY_DRAFT,
+  launchDraft,
   runDraft,
   type FollowUpDraft,
   type Surface,
@@ -37,12 +42,14 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
   getExtensionFromMimeType,
-  readFileAsBase64,
-  type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
 import {
+  deleteImageChip,
   generatePastedImageName,
   imageChip,
+  imageChips,
+  nextImageNumber,
+  renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -52,28 +59,37 @@ import {
 } from '@ui/styles/controlStyles';
 import { fieldFocusDeclarations } from '@ui/styles/selectStyles';
 import {
+  renderChipTrigger,
   renderIconActionButton,
   renderLabeledActionButton,
-  renderLabeledActionButtonParts,
 } from '@ui/wa/actionButtons';
 import { isCommitEnter } from '@ui/wa/keyActivation';
 import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
+import './ModelPicker';
 import './QueuedFollowUps';
 import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
-import { chipTriggerStyles } from './ModelPicker';
 import {
   acceptsFollowUp,
   externalAgentOf,
+  formatResultCount,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
+
+/** A paste the field cannot show without scrolling: longer than its
+ *  tallest size holds, or a wall of text on few lines. */
+const LONG_PASTE = { lines: 10, characters: 1000 } as const;
+
+/** The chip a long paste stands behind in the field, numbered so that two
+ *  pastes of the same length differ. */
+const pastedTextChip = (count: number, size: string): string =>
+  `[Paste ${count} · ${size}]`;
 
 @customElement('session-composer')
 export class SessionComposer extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    chipTriggerStyles,
     css`
       :host {
         display: block;
@@ -90,7 +106,7 @@ export class SessionComposer extends TexraElement {
         min-width: 0;
       }
       .routing wa-icon {
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
         flex-shrink: 0;
       }
       .routing .routing-target {
@@ -110,8 +126,8 @@ export class SessionComposer extends TexraElement {
         min-width: 0;
         padding: var(--wa-space-s);
         border: var(--border-thin) solid var(--wa-form-control-border-color);
-        border-radius: var(--wa-border-radius-xl);
-        background: var(--composer-background, var(--wa-color-surface-raised));
+        border-radius: var(--panel-radius);
+        background: var(--wa-form-control-background-color);
         box-shadow: var(--surface-edge-highlight);
         transition:
           border-color var(--transition-fast),
@@ -121,7 +137,7 @@ export class SessionComposer extends TexraElement {
         ${fieldFocusDeclarations}
       }
       .tools .action-icon-button {
-        --control-size: var(--control-size-l);
+        --control-size: var(--height-control);
       }
 
       /* A plain native textarea: the card draws the one focus
@@ -152,6 +168,19 @@ export class SessionComposer extends TexraElement {
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
       }
 
+      .pasted {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--wa-space-2xs);
+        padding-inline: var(--wa-space-2xs);
+      }
+      .pasted img {
+        block-size: 3lh;
+        max-inline-size: 100%;
+        border: var(--border-thin) solid var(--color-border);
+        border-radius: var(--control-radius);
+      }
+
       .row {
         display: flex;
         flex-wrap: wrap;
@@ -172,6 +201,10 @@ export class SessionComposer extends TexraElement {
         align-items: center;
         gap: var(--wa-space-2xs);
         min-width: 0;
+        /* The first chip's label, not its fill, starts under the text. */
+        margin-inline-start: calc(
+          -1 * (var(--wa-space-xs) + var(--border-thin))
+        );
         /* Wrap the tools only when the model name would be unreadable. */
         flex: 1 1 9em;
       }
@@ -194,7 +227,7 @@ export class SessionComposer extends TexraElement {
           padding: var(--wa-space-xs);
         }
         .tools .action-icon-button {
-          --control-size: var(--control-size-s);
+          --control-size: var(--height-control-compact);
         }
       }
     `,
@@ -209,48 +242,99 @@ export class SessionComposer extends TexraElement {
 
   @query('textarea') private textArea?: HTMLTextAreaElement;
 
-  private get compact(): boolean {
-    return this.run !== null;
-  }
+  /** Long pastes this composer shows as one chip each, by chip. The draft
+   *  holds each paste in full, so a send, a saved draft and a reload take
+   *  nothing from here: only the field's text is shorter. */
+  private readonly folds = new Map<string, string>();
+  private pasteCount = 0;
 
   private get draft(): FollowUpDraft {
+    return this.run
+      ? runDraft(this.surface, this.run.id)
+      : launchDraft(this.surface);
+  }
+
+  /** The agent's guess at the next message, while the field offers it: the
+   *  run's last turn ended with one, nothing waits behind it and the draft
+   *  is empty. */
+  private get suggestion(): string | null {
     const run = this.run;
-    if (!run) return EMPTY_DRAFT;
-    return runDraft(this.surface, run.id);
+    if (!run || run.queuedFollowUps.length > 0) return null;
+    if (this.draft.text !== '' || this.draft.images.length > 0) return null;
+    return run.suggestedFollowUp;
   }
 
-  private get text(): string {
-    if (this.compact) return this.draft.text;
-    return this.surface.launch.instruction;
-  }
-
-  private get recordingTarget(): RunId | 'launch' {
+  /** What this composer writes to, as the busy sets and the recorder name
+   *  it. */
+  private get target(): RunId | 'launch' {
     return this.run?.id ?? 'launch';
   }
 
   private get recording(): boolean {
-    return this.host?.recordingTarget === this.recordingTarget;
+    return this.host?.recordingTarget === this.target;
   }
 
-  private setText(text: string, patch: Partial<FollowUpDraft> = {}): void {
+  private setText(shown: string, images = this.draft.images): void {
     const run = this.run;
-    if (run) {
-      // A draft's images are the `[name]` chips its text still carries: a
-      // chip the user deleted takes its image with it, so the send reads the
-      // draft as it stands.
-      const images = (patch.images ?? this.draft.images).filter((image) =>
-        text.includes(imageChip(image.fileName)),
-      );
-      this.dispatchEvent(
-        SessionUiEvents.surface({
-          kind: 'draft',
-          runId: run.id,
-          patch: { text, images },
-        }),
-      );
-      return;
+    let text = this.unfold(shown);
+    if (images.length > 0) {
+      const edit = renumberImageChips(text, images);
+      images = edit.images;
+      text = edit.rewrite(text);
+      for (const [chip, content] of this.folds)
+        this.folds.set(chip, edit.rewrite(content));
+
+      // The caret counts the visible characters. A long paste contributes
+      // only its short label, even when an image inside it changes number.
+      const field = this.textArea;
+      const value = edit.rewrite(shown);
+      if (field && value !== shown) {
+        const cursor = edit.rewrite(
+          shown.slice(0, field.selectionStart),
+        ).length;
+        field.value = value;
+        field.setSelectionRange(cursor, cursor);
+      }
     }
-    this.setLaunch({ instruction: text });
+    this.dispatchEvent(
+      SessionUiEvents.surface(
+        run
+          ? { kind: 'draft', runId: run.id, patch: { text, images } }
+          : { kind: 'launch', patch: { instruction: text }, images },
+      ),
+    );
+  }
+
+  /** The draft as the field shows it: each long paste as its chip. */
+  private fold(text: string): string {
+    for (const [chip, pasted] of this.folds)
+      text = text.replace(pasted, () => chip);
+    return text;
+  }
+
+  /** The draft the field's text stands for: each chip as its paste. A chip
+   *  the user deleted or broke takes its paste with it. */
+  private unfold(shown: string): string {
+    for (const [chip, pasted] of this.folds) {
+      if (shown.includes(chip)) shown = shown.replace(chip, () => pasted);
+      else this.folds.delete(chip);
+    }
+    return shown;
+  }
+
+  /** The draft with `insert` at the cursor, or at its end without a field. */
+  private inserted(insert: string): string {
+    const target = this.textArea;
+    if (!target || !this.isConnected)
+      return `${this.fold(this.draft.text)}${insert}`;
+    // setRangeText fires no input event, so the caller sets the draft.
+    target.setRangeText(
+      insert,
+      target.selectionStart,
+      target.selectionEnd,
+      'end',
+    );
+    return target.value;
   }
 
   private handleInput = (event: Event): void => {
@@ -260,6 +344,41 @@ export class SessionComposer extends TexraElement {
   };
 
   private handleKeydown = (event: KeyboardEvent): void => {
+    if (event.target instanceof HTMLTextAreaElement) {
+      const target = event.target;
+      if (
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        target.selectionStart === target.selectionEnd
+      ) {
+        const edit = deleteImageChip(
+          target.value,
+          target.selectionStart,
+          event.key === 'Backspace' ? 'backward' : 'forward',
+          (reference) =>
+            this.draft.images.some((image) => image.reference === reference),
+        );
+        if (edit) {
+          event.preventDefault();
+          target.value = edit.value;
+          target.setSelectionRange(edit.cursor, edit.cursor);
+          this.setText(edit.value);
+          return;
+        }
+      }
+    }
+    if (
+      event.key === 'Tab' &&
+      !event.isComposing &&
+      !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+    ) {
+      // Tab takes the offered message into the draft, where it is edited
+      // or sent as any typed one; without an offer it moves focus on.
+      const suggestion = this.suggestion;
+      if (suggestion === null) return;
+      event.preventDefault();
+      this.setText(suggestion);
+      return;
+    }
     if (!isCommitEnter(event) || event.shiftKey) return;
     event.preventDefault();
     this.send();
@@ -272,7 +391,7 @@ export class SessionComposer extends TexraElement {
   };
 
   private polish = (): void => {
-    const text = this.text.trim();
+    const text = this.draft.text.trim();
     if (text === '') return;
     this.dispatchEvent(SessionUiEvents.host({ kind: 'polish', text }));
   };
@@ -283,7 +402,7 @@ export class SessionComposer extends TexraElement {
         kind: 'record',
         action: this.recording
           ? { kind: 'stop' }
-          : { kind: 'start', target: this.recordingTarget },
+          : { kind: 'start', target: this.target },
       }),
     );
   };
@@ -294,92 +413,75 @@ export class SessionComposer extends TexraElement {
     );
   };
 
-  private handlePaste = async (event: ClipboardEvent): Promise<void> => {
+  private handlePaste = (event: ClipboardEvent): void => {
     const files = clipboardImageFiles(event);
-    if (files.length === 0) return;
+    // The field keeps line ends as "\n", and so does the draft.
+    const pasted = (
+      event.clipboardData?.getData('text/plain') ?? ''
+    ).replaceAll('\r\n', '\n');
+    const lines = pasted.trimEnd().split('\n').length;
+    const size =
+      lines > LONG_PASTE.lines
+        ? formatResultCount(lines, 'line')
+        : formatResultCount(pasted.length, 'character');
+    const long =
+      lines > LONG_PASTE.lines || pasted.length > LONG_PASTE.characters;
+    if (files.length === 0 && !long) return;
     event.preventDefault();
-    const pastedText = event.clipboardData?.getData('text/plain') || '';
-    const target = this.textArea;
-    const reads = await Promise.all(
-      files.map(async ({ file, type }) => ({
+    let pastedText = pasted;
+    if (long) {
+      pastedText = pastedTextChip(++this.pasteCount, size);
+      this.folds.set(pastedText, pasted);
+    }
+    if (files.length === 0) {
+      this.setText(this.inserted(pastedText));
+      this.announcement = `Pasted ${size} as one chip, sent in full.`;
+      return;
+    }
+    const used = imageChips(this.draft.text + pasted);
+    let imageNumber = 1;
+    const added = files.map(({ file, type }) => {
+      imageNumber = nextImageNumber(used, imageNumber);
+      return {
+        file,
         type,
-        read: await readFileAsBase64(file),
-      })),
-    );
-    const added: ExtractedClipboardImage[] = [];
-    const failures: string[] = [];
-    for (const { type, read } of reads) {
-      if (read.ok) {
-        added.push({
-          fileName: generatePastedImageName(getExtensionFromMimeType(type)),
-          base64: read.base64,
-        });
-      } else {
-        failures.push(`${type}: ${read.error.message}`);
-      }
-    }
-    for (const image of added) {
-      this.dispatchEvent(
-        SessionUiEvents.host({ kind: 'savePastedImage', ...image }),
-      );
-    }
-    // The paste was taken over above, so its text goes in even when every
-    // image failed: otherwise the failure would also cost the typed text.
-    const chips = added.map(({ fileName }) => imageChip(fileName)).join(' ');
+        name: generatePastedImageName(getExtensionFromMimeType(type)),
+        reference: imageChip(imageNumber++),
+      };
+    });
+    const chips = added.map(({ reference }) => reference).join(' ');
     const boundary =
-      chips !== '' &&
-      pastedText &&
-      !pastedText.endsWith(' ') &&
-      !pastedText.endsWith('\n')
+      pastedText && !pastedText.endsWith(' ') && !pastedText.endsWith('\n')
         ? ' '
         : '';
-    const insert = `${pastedText}${boundary}${chips}`;
-    // The draft holds each chip's name now and its stored path once the
-    // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ fileName }) => ({ fileName, media: null }));
-    // An empty insert (every image failed, no text) leaves the draft be.
-    if (insert !== '') {
-      let text = `${this.text}${insert}`;
-      if (target && this.isConnected) {
-        // setRangeText fires no input event, so the draft is set explicitly.
-        target.setRangeText(
-          insert,
-          target.selectionStart,
-          target.selectionEnd,
-          'end',
-        );
-        text = target.value;
-      }
-      this.setText(text, { images: [...this.draft.images, ...pending] });
-    }
-    const attached =
+    // The draft holds each image's chip now, and its preview and stored path
+    // once the surfaces have them (`sessionSurfaces.storePastedImage`).
+    this.setText(this.inserted(`${pastedText}${boundary}${chips}`), [
+      ...this.draft.images,
+      ...added.map(({ name, reference }) => ({
+        name,
+        reference,
+        path: null,
+        preview: '',
+      })),
+    ]);
+    for (const { name, type, file } of added)
+      this.dispatchEvent(SessionUiEvents.paste({ name, type, file }));
+    this.announcement =
       added.length === 1
         ? 'Image attached.'
         : `${added.length} images attached.`;
-    if (failures.length === 0) {
-      this.announcement = attached;
-      return;
-    }
-    const skipped =
-      failures.length === 1
-        ? 'a pasted image'
-        : `${failures.length} of ${files.length} pasted images`;
-    const reason = `Couldn't attach ${skipped} (${failures.join('; ')}).`;
-    this.dispatchEvent(
-      SessionUiEvents.surface({ kind: 'reportError', reason }),
-    );
-    this.announcement = added.length > 0 ? `${attached} ${reason}` : reason;
   };
 
   private replyToParent(parentId: RunId): void {
     const run = this.run;
     if (!run) return;
-    const draft = this.draft;
+    // The message joins what the parent's own draft already says.
     this.dispatchEvent(
       SessionUiEvents.surface({
         kind: 'draft',
         runId: parentId,
-        patch: draft,
+        patch: appendDraft(runDraft(this.surface, parentId), this.draft),
       }),
     );
     this.dispatchEvent(
@@ -409,6 +511,10 @@ export class SessionComposer extends TexraElement {
     if (this.surface.shown._tag === 'Proposal') return [];
     return launcherChipMenus(launch, host, {
       setLaunch: (patch) => this.setLaunch(patch),
+      openPlugins: () =>
+        this.dispatchEvent(
+          SessionUiEvents.host({ kind: 'openSettings', target: 'plugins' }),
+        ),
     });
   }
 
@@ -445,7 +551,21 @@ export class SessionComposer extends TexraElement {
       .options=${host.modelOptions}
       .selected=${selected}
       @model-pick=${(event: CustomEvent<string>) => {
-        if (run === null) {
+        if (
+          host.project.bot &&
+          !agent &&
+          (run
+            ? run.launch === null && run.identity.kind === 'agent'
+            : !launch.chat && this.surface.shown._tag !== 'Proposal')
+        ) {
+          this.dispatchEvent(
+            SessionUiEvents.host({
+              kind: 'setBotModel',
+              runId: run?.id,
+              model: event.detail,
+            }),
+          );
+        } else if (run === null) {
           this.setLaunch(
             agent
               ? {
@@ -469,17 +589,12 @@ export class SessionComposer extends TexraElement {
   }
 
   private renderChip(menu: ChipMenu): TemplateResult {
-    const trigger = renderLabeledActionButtonParts({
+    const trigger = renderChipTrigger({
       id: menu.id,
       slot: 'trigger',
-      kind: 'ghost',
-      className: 'chip-trigger is-compact',
+      title: menu.title,
+      label: menu.label,
       icon: menu.icon,
-      // prettier-ignore
-      text: html`<span class="chip-label">${menu.label}</span>`,
-      label: `${menu.title}: ${menu.label}`,
-      tooltip: menu.title,
-      caret: true,
     });
     return html`<wa-dropdown placement="top-start" @wa-select=${menu.onSelect}
         >${trigger.button} ${menu.items}</wa-dropdown
@@ -502,7 +617,7 @@ export class SessionComposer extends TexraElement {
     const { parent } = this;
     if (parent === undefined || !acceptsFollowUp(parent)) return nothing;
     return html`<div class="routing">
-      ${waIcon('code-branch')}
+      ${waIcon('reply')}
       <span class="routing-target">Your message goes to ${run.label}</span>
       ${factDot()}
       ${renderLabeledActionButton({
@@ -514,53 +629,81 @@ export class SessionComposer extends TexraElement {
     </div>`;
   }
 
+  /** Show the picture behind each reference. Removing its last occurrence
+   *  from the text removes the picture. */
+  private renderPastedImages(): TemplateResult | typeof nothing {
+    const pasted = this.draft.images.flatMap((image) =>
+      'preview' in image && image.preview !== '' ? [image] : [],
+    );
+    if (pasted.length === 0) return nothing;
+    return html`<wa-lightbox class="pasted">
+      ${pasted.map(
+        (image) =>
+          html`<wa-lightbox-item src=${image.preview} alt=${image.reference}
+            ><img src=${image.preview} alt=${image.reference}
+          /></wa-lightbox-item>`,
+      )}
+    </wa-lightbox>`;
+  }
+
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
     const compact = run !== null;
     const recording = this.recording;
     const queued = run?.queuedFollowUps ?? [];
-    const text = this.text;
+    // A paste announcement can render before its draft arrives. Guard the
+    // field by run and text so that render cannot move the caret to the end.
+    const { text } = this.draft;
     const hasText = text.trim() !== '';
-    // Send and Cmd+Alt+E share `canSendFollowUp`; the launcher needs text.
-    const canSend = run ? canSendFollowUp(run, this.draft) : hasText;
     let sendLabel = compact ? 'Send follow-up' : 'Start task';
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
-    const sending = this.surface.sending.has(run?.id ?? 'launch');
+    const sending = this.surface.sending.has(this.target);
+    const suggestion = this.suggestion;
+    let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
+    if (suggestion !== null) placeholder = `${suggestion}  (Tab)`;
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
       ${
-        queued.length > 0
-          ? html`<queued-follow-ups .followUps=${queued}></queued-follow-ups>`
+        run && queued.length > 0
+          ? html`<queued-follow-ups
+              .runId=${run.id}
+              .followUps=${queued}
+            ></queued-follow-ups>`
           : nothing
       }
       <div
         class=${classMap({
           composer: true,
           'is-compact': compact,
-          'has-text': hasText || this.draft.images.length > 0,
         })}
       >
         <label for="composer-text" class="visually-hidden"
           >${compact ? 'Follow-up message' : 'Instruction'}</label
         >
+        ${this.renderPastedImages()}
         <textarea
           id="composer-text"
           name=${compact ? 'follow-up-message' : 'instruction'}
-          placeholder=${compact ? 'Follow-up' : 'Ask TeXRA…'}
+          placeholder=${placeholder}
           rows="2"
           autocomplete="off"
           spellcheck="true"
           aria-describedby="composer-text-hint"
-          .value=${live(text)}
+          .value=${guard([run?.id, text], () => live(this.fold(text)))}
           @input=${this.handleInput}
           @keydown=${this.handleKeydown}
           @paste=${this.handlePaste}
         ></textarea>
         <div id="composer-text-hint" class="visually-hidden">
           Press Enter to send or Shift+Enter for a new line. Paste images to
-          attach them.
+          attach them. A long paste shows as one chip and is sent in full.
+          ${
+            suggestion === null
+              ? nothing
+              : 'The field shows a suggested next message. Press Tab to put it in the field.'
+          }
         </div>
         <div class="row">
           ${this.renderChips()}
@@ -570,7 +713,7 @@ export class SessionComposer extends TexraElement {
               icon: 'wand-magic-sparkles',
               label: 'Polish',
               tooltip: 'Polish with AI',
-              busy: this.surface.polishing.has(run?.id ?? 'launch'),
+              busy: this.surface.polishing.has(this.target),
               disabled: !hasText,
               onClick: this.polish,
             })}
@@ -599,9 +742,8 @@ export class SessionComposer extends TexraElement {
               icon: 'arrow-up',
               label: sendLabel,
               className: 'composer-primary-action',
-              size: 'l',
               busy: sending,
-              disabled: !canSend || sending,
+              disabled: !canSend(run, this.draft) || sending,
               onClick: this.send,
             })}</span
           >

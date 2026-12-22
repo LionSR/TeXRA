@@ -72,7 +72,7 @@ interface ImageLimits {
 }
 
 /**
- * The image size limits each wire protocol states, by protocol. Every
+ * The image size limits each wire protocol is held to. Every
  * protocol has a row, so a new one does not compile without its limits.
  */
 export const IMAGE_LIMITS = Object.freeze({
@@ -81,22 +81,32 @@ export const IMAGE_LIMITS = Object.freeze({
     maxDimension: 8000,
     manyImageMaxDimension: 2000,
   }),
-  // Carried over from the harness constants, not established for this
-  // protocol: both numbers are the Anthropic row's.
+  // At the `auto` detail the codec sends, newer models reject an image of
+  // more than 30,000 patches of 32 by 32 pixels: 173 patches a side is the
+  // largest square within it. No limit is stated for a request with many
+  // images, so that number is the Anthropic row's.
+  // https://developers.openai.com/api/docs/guides/images-vision
   'openai-responses': Object.freeze({
-    maxDimension: 8000,
+    maxDimension: 173 * 32,
     manyImageMaxDimension: 2000,
   }),
-  // Carried over from the harness constants, not established for this
-  // protocol: both numbers are the Anthropic row's.
+  // The documentation states no limit in pixels, only that a large image is
+  // tiled, so both numbers are the Anthropic row's.
+  // https://ai.google.dev/gemini-api/docs/image-understanding
   'google-interactions': Object.freeze({
     maxDimension: 8000,
     manyImageMaxDimension: 2000,
   }),
 } satisfies Record<typeof TurnProtocolSchema.Type, ImageLimits>);
 
+/** A part's MIME type as every codec and check reads it: its essence
+ *  (`type/subtype`), lowercased. */
+export const mediaTypeOf = (mimeType: string): string =>
+  mimeType.split(';', 1)[0].trim().toLowerCase();
+
 /**
- * The image MIME types Anthropic and Responses take, matched exactly. The
+ * The image MIME types Anthropic and Responses take, matched exactly against
+ * {@link mediaTypeOf}. The
  * pinned `openai` typings name no input-image formats (only image
  * generation's output formats), so this is the conservative raster set; an
  * exact match also keeps a value carrying data-URL delimiters out of a URL
@@ -175,7 +185,7 @@ export const takesAudioType = (
   mimeType: string,
 ): boolean => {
   const input: AudioInput = AUDIO_INPUT[protocol];
-  const type = mimeType.toLowerCase();
+  const type = mediaTypeOf(mimeType);
   return 'types' in input
     ? input.types.includes(type)
     : type.startsWith('audio/') && !input.refused.includes(type);
@@ -255,7 +265,7 @@ function gifFrameCount(bytes: Uint8Array): number | null {
 export const takesImageType = (
   protocol: typeof TurnProtocolSchema.Type,
   mimeType: string,
-): boolean => IMAGE_INPUT[protocol].types.includes(mimeType.toLowerCase());
+): boolean => IMAGE_INPUT[protocol].types.includes(mediaTypeOf(mimeType));
 
 /**
  * Whether `protocol` takes `image` as input: its MIME type, and on a
@@ -269,7 +279,7 @@ export const takesImageInput = (
 ): boolean =>
   takesImageType(protocol, image.mimeType) &&
   (!IMAGE_INPUT[protocol].stillGif ||
-    image.mimeType.toLowerCase() !== 'image/gif' ||
+    mediaTypeOf(image.mimeType) !== 'image/gif' ||
     Result.match(Base64.decode(image.base64), {
       onFailure: () => false,
       onSuccess: (bytes) => gifFrameCount(bytes) === 1,

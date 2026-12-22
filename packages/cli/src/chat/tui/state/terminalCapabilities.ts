@@ -9,8 +9,8 @@
 // Pattern adapted from Claude Code's `src/ink/terminal-querier.ts`.
 //
 // This module is the source of truth for the `terminalCapabilities` signal
-// consumed by the notifier (capability-gating OSC 9 / 99 / BEL) and future
-// input-layer features (Kitty keyboard).
+// consumed by the notifier (capability-gating OSC 9 / 99 / BEL) and the
+// keyboard setup (Kitty protocol).
 
 import { signal } from '@lit-labs/signals';
 import { Effect } from 'effect';

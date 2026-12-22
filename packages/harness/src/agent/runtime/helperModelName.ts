@@ -41,15 +41,12 @@ export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
  * The model a helper task runs on: the helper model ({@link getHelperModelName})
  * while it can serve, else `fallback`, the model the asking run or launch
  * already has. A user who can reach only that model's provider still gets
- * the helper task without the setting being rewritten for them; the swap is
- * logged. With no helper model the answer is `fallback`, and with neither
- * `undefined`.
+ * the helper task without the setting being rewritten for them; the swap
+ * from a helper they chose is logged. With no helper model the answer is
+ * `fallback`, and with neither `undefined`.
  *
- * The one decision for both helper uses: a launch that opts in with
- * `helperModel` (small, quick fix-up actions a host runs off the user's
- * heavyweight model) and a helper call (`helperCall`). `stores` are the
- * setting slots the caller holds, so the preference and the availability
- * answer are read from the same stores as the run itself.
+ * `stores` are the setting slots the caller holds, so the preference and
+ * the availability answer are read from the same stores as the run itself.
  */
 export const servableHelperModel = Effect.fn('servableHelperModel')(function* (
   stores: SettingsStores,
@@ -62,7 +59,12 @@ export const servableHelperModel = Effect.fn('servableHelperModel')(function* (
   const [option] = yield* options.named([helperModel]);
   const unavailable = option?.unavailableReason;
   if (!unavailable) return helperModel;
-  yield* Effect.logWarning(
+  const chosen =
+    helperModel !==
+    Settings.defaultOf(stores.config.catalog, HELPER_MODEL_SETTING);
+  // The catalog's default may name a provider the user never set up, which
+  // is no fault to report on every run.
+  yield* Effect.logWithLevel(chosen ? 'Warn' : 'Debug')(
     `Using ${fallback}: helper model ${helperModel} is unavailable. ${unavailable}`,
   ).pipe(withLogChannel(CHANNEL));
   return fallback;

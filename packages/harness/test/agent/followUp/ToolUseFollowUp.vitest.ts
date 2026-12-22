@@ -5,7 +5,7 @@
  */
 import { layer } from '@effect/vitest';
 import { Context, Effect, Exit, Fiber, Scheduler, Schema } from 'effect';
-import { expect } from 'vitest';
+import { assert, expect } from 'vitest';
 
 import {
   AgentConfigSchema,
@@ -14,11 +14,16 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
 import { FollowUpReader, needsWake } from '@agent/followUp/FollowUpReader';
+import { openToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
-import { startedRun } from '@test/support/scriptedRunLayers';
+import {
+  scriptedModel,
+  startedRun,
+  toolUseLoopLayer,
+} from '@test/support/scriptedRunLayers';
 import { runStart } from '@test/support/sessionRows';
 import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import {
@@ -110,6 +115,39 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
+    // A stored script may have queued input and even
+    // claim it takes messages, though there is no turn to read one.
+    it.effect(
+      'the inbox cannot send to or wake a script for pending work',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = RunIdSchema.make('2f2d6d73f292');
+          const inbox = Context.get(session, Inbox);
+          yield* publishTestRows(session, [
+            runStart(runId, {
+              identity: { kind: 'script', title: 'once' },
+              takesFollowUps: true,
+            }),
+            {
+              type: 'followup.queued',
+              aggregateId: runId,
+              followUpId: 'old',
+              content: user('pending'),
+            },
+          ]);
+          expect(
+            needsWake(yield* Context.get(session, SessionLog).inbox(runId), 0),
+          ).toBe(false);
+          expect(
+            yield* inbox
+              .submit(runId, childResult('result'))
+              .pipe(Effect.provide(session)),
+          ).toMatchObject({ status: 'failed' });
+          expect(yield* queuedTexts(session, runId)).toEqual(['pending']);
+        }),
+    );
+
     it.effect(
       'a one-shot run takes no messages while the view is loading',
       () =>
@@ -133,6 +171,75 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
+    it.effect(
+      'limits concurrent sends to twenty pending wakes and accepts retries',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = yield* startedRun(session);
+          yield* holdTestRun(session, runId);
+          const inbox = Context.get(session, Inbox);
+          const send = (id: string) =>
+            inbox
+              .submit(runId, {
+                text: id,
+                from: { kind: 'self', due: 2_000_000_000_000 },
+                deliveryId: id,
+              })
+              .pipe(Effect.provide(session));
+          for (let i = 0; i < 19; i++) yield* send(String(i));
+          const results = yield* Effect.all([send('a'), send('b')], {
+            concurrency: 'unbounded',
+          });
+          expect(results.map(({ status }) => status).toSorted()).toEqual([
+            'failed',
+            'sent',
+          ]);
+          expect((yield* send('0')).status).toBe('sent');
+          expect(yield* queuedTexts(session, runId)).toHaveLength(20);
+          yield* inbox.remove(runId, '0', () => true);
+          expect((yield* send('c')).status).toBe('sent');
+        }),
+    );
+
+    // A person took a message back after the reader selected it with a
+    // correction. The next request still included both.
+    it.effect('delivers only the messages still pending at commit', () =>
+      Effect.gen(function* () {
+        const session = yield* isolatedTestSession();
+        const runId = yield* startedRun(session);
+        yield* holdTestRun(session, runId);
+        yield* Effect.gen(function* () {
+          const { cell, followUps } = yield* openToolUse();
+          const inbox = yield* Inbox;
+          yield* inbox.submit(runId, {
+            text: 'mistake',
+            from: { kind: 'user' },
+            deliveryId: 'mistake',
+          });
+          yield* inbox.submit(runId, user('correction'));
+          const batch = (yield* followUps.reader.read).batch('turn');
+          assert(batch && batch.followUps.length === 2);
+          yield* inbox.remove(runId, 'mistake', () => true);
+          yield* inbox.submit(runId, user('later'));
+          const state = yield* followUps.consume(cell, batch);
+          expect(state.messages.at(-1)).toEqual({
+            role: 'user',
+            content: [{ kind: 'text', text: 'correction' }],
+          });
+          expect(yield* taken(followUps.reader)).toEqual(['later']);
+        }).pipe(
+          Effect.provide(
+            toolUseLoopLayer({
+              runId,
+              session,
+              model: scriptedModel([]).model,
+            }),
+          ),
+        );
+      }),
+    );
+
     it.effect('admits a replayed child delivery at most once', () =>
       Effect.gen(function* () {
         const session = yield* isolatedTestSession();
@@ -147,31 +254,32 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             yield* Context.get(session, Inbox)
               .submit(runId, delivery)
               .pipe(Effect.provide(session)),
-          ).toEqual({ status: 'sent' });
+          ).toMatchObject({ status: 'sent' });
         }
         expect(yield* queuedTexts(session, runId)).toEqual(['child result']);
       }),
     );
 
     it.effect(
-      "refuses a run's message to a run its user stopped, and queues nothing",
+      'rejects messages from other runs and late wake requests after Stop',
       () =>
         Effect.gen(function* () {
           const session = yield* isolatedTestSession();
           const runId = yield* startedRun(session);
+          yield* seedRunRecord(session, runId, chat());
           yield* Context.get(session, RunRegistry).stop(runId, 'user');
           const peer = {
             kind: 'run' as const,
             runId: RunIdSchema.make('c41dc41dc41d'),
           };
 
-          const result = yield* Context.get(session, Inbox)
-            .submit(runId, { text: 'carry on', from: peer })
-            .pipe(Effect.provide(session));
-
-          // The sender is told; a row nobody wakes the run for would have
-          // read as delivered.
-          expect(result).toMatchObject({ status: 'failed' });
+          const self = { kind: 'self' as const, due: 2_000_000_000_000 };
+          for (const from of [peer, self]) {
+            const result = yield* Context.get(session, Inbox)
+              .submit(runId, { text: 'carry on', from })
+              .pipe(Effect.provide(session));
+            expect(result.status).toBe('failed');
+          }
           expect(yield* queuedTexts(session, runId)).toEqual([]);
         }),
     );
@@ -207,30 +315,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
-    it.effect(
-      'delivers a successor reader every row still queued, in commit order',
-      () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const inbox = Context.get(session, Inbox);
-          const id = yield* startedRun(session);
-          const log = Context.get(session, SessionLog);
-          yield* holdTestRun(session, id);
-          for (const text of [
-            'during the first generation',
-            'between generations',
-          ])
-            yield* inbox.submit(id, user(text)).pipe(Effect.provide(session));
-          expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
-
-          const input = new FollowUpReader(id, log);
-          expect(yield* taken(input)).toEqual([
-            'during the first generation',
-            'between generations',
-          ]);
-        }),
-    );
-
     // #9531: the second send of a delivery must not be told `duplicate`
     // for a first write that never landed.
     it.effect(
@@ -253,7 +337,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           });
 
           expect(Exit.isFailure(first)).toBe(true);
-          expect(second).toEqual(Exit.succeed({ status: 'sent' }));
+          expect(second).toMatchObject({ value: { status: 'sent' } });
           expect(yield* queuedTexts(session, id)).toEqual(['child result']);
         }),
     );

@@ -100,12 +100,21 @@ One researcher on their own machine, in the desktop app, the extension or the
 
 ### R3. A wake not yet due holds its project
 
+Done: the project's lease in `openProjects`
+(`packages/texra/src/controllers/server/serve.ts`) counts a held run that
+waits with input still queued, and follows every listing change, so a
+cancelled note releases the project. A drain does not wait for such a run.
+
 - The service holds a project while a run of it is at work or holds a wake
-  not yet due: one more condition where it reads `runsAtWork`
-  (`packages/texra/src/controllers/server/serve.ts`). The pending notes are
-  already in the session view (`queuedFollowUps`), so nothing is stored.
+  not yet due. The pending notes are already in the session view
+  (`queuedFollowUps`), so nothing is stored.
 - A wake missed while the machine was off is read late at the next open, as
   today.
+- Done: a wake not yet due when its process stopped is waited for again
+  from the next open of the project (`continueWakeHolders`,
+  `packages/texra/src/controllers/session/openProjectSession.ts`): the
+  conversation is resumed between turns, and its own reader delivers the
+  note. Opening starts no turn.
 - With no service reached, a project's tasks run in its window
   (`packages/texra/src/controllers/session/openProjectSession.ts`), and a
   wake fires only while that window is open. The window's existing notice
@@ -147,7 +156,8 @@ changed.
   project's agent is then that entry's run with nothing chosen. Built before
   phase 5, it is a run of whichever agent the first message started. This
   PRD adds no persona for phase 5 to delete.
-- **[The script is how an agent runs itself](../architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md),
+- **The script is how an agent runs itself
+  (`d54e7c5:.agents/docs/proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md`),
   section 4**, says an event starts one short run, not a resident loop. Both
   hold. A registered trigger starts a program for work that needs none of a
   conversation. A wake continues one run, and nothing runs between its
@@ -160,7 +170,7 @@ changed.
 
 1. R5 (done).
 2. R1 and R2, in the app and the three hosts.
-3. R3, in the service.
+3. R3, in the service (done, ahead of 2: it needs neither).
 4. R4's display, where a host does not already show the note.
 
 ## After

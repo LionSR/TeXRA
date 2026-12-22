@@ -1,6 +1,6 @@
 {
   "name": "texra-workspace",
-  "version": "1.0.0-preview.11",
+  "version": "1.0.0-preview.12",
   "private": true,
   "packageManager": "pnpm@11.25.0+sha512.5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956",
   "workspaces": [
@@ -41,7 +41,6 @@
   "devDependencies": {
     "@effect/language-service": "^0.87.5",
     "@effect/platform-node": "catalog:",
-    "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@electron/asar": "^4.3.4",
     "@jitl/quickjs-wasmfile-release-sync": "catalog:",
@@ -52,7 +51,7 @@
     "@types/node": "^22.20.5",
     "@types/vscode": "^1.125.0",
     "@typescript/native": "catalog:",
-    "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-electron": "^4.0.0",
     "effect": "catalog:",
     "esbuild": "catalog:",
     "jsdom": "^31.3.0",
@@ -60,7 +59,6 @@
     "oxfmt": "0.83.0",
     "oxlint": "1.97.0",
     "typescript": "catalog:",
-    "undici": "catalog:",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }

@@ -41,10 +41,19 @@ export const splitButtonTriggerStyles: CSSResult = css`
 
   .split-trigger::part(base) {
     padding-inline: 0;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  /* The skins set their radius on the part, over the one the group squares,
+     so the edge the two halves share is squared here. */
+  wa-button-group > wa-button:first-child:not(:last-child)::part(base) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
   }
 
   .split-trigger wa-icon {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     transition: transform var(--transition-fast);
   }
 

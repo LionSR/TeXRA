@@ -24,7 +24,7 @@ interface LatexToolHealth extends HealthLatexTool {
 /** What {@link latexToolchainHealth} found. */
 interface LatexToolchainHealth {
   /** A compiler `compileLatex2Pdf` can drive answers its probe: the
-   *  settings view's TeX Distribution row reads the same set. */
+   *  settings view's TeX distribution row reads the same set. */
   readonly compiler: boolean;
   /** Each dependency the report lists, in its row order. */
   readonly tools: readonly LatexToolHealth[];
@@ -62,8 +62,8 @@ export const latexToolchainHealth = Effect.fn('latex.latexToolchainHealth')(
 );
 
 /**
- * The tools TeXRA's features need that this machine lacks (latexindent,
- * Perl, Ghostscript, GraphicsMagick or ImageMagick), as the dependency
+ * The tools TeXRA's features need that this machine lacks (Ghostscript,
+ * GraphicsMagick or ImageMagick), as the dependency
  * banner lists them. Every probe answers `false` rather than failing, so
  * this has no failure of its own to mask; the banner is what tells the user.
  */

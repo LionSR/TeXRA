@@ -1,7 +1,7 @@
 /**
  * The host editor's capabilities TeXRA's tools use: a file's diagnostics, an
- * inline criticism, and a PDF in the host's viewer, read by a session's
- * storage root. A composition's reading is its window table's
+ * inline criticism, comment threads, and a PDF in the host's viewer, read by
+ * a session's storage root. A composition's reading is its window table's
  * (`makeWindowTable`): what the project's attached windows offer, routed to
  * the one focused last. The same reading serves the harness's
  * `HostCapabilities`, one capability per offered member, so a tool that
@@ -9,12 +9,10 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
-import {
-  MessagePageSchema,
-  NonNegativeIntSchema,
-  RUN_RECORDS,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import type {
+  CoordinateRequestSchema,
+  CoordinateResultSchema,
+} from './CoordinateTool';
 
 import {
   CriticismConfidenceSchema,
@@ -66,152 +64,56 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
-const folder = { project: Schema.NonEmptyString };
-const destination = { ...folder, task: RunIdSchema };
-const declined = Schema.Struct({
-  status: Schema.Literal('declined'),
-  message: Schema.String,
-});
-
-export const ProjectsInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list') }),
-  Schema.Struct({ action: Schema.Literal('open'), ...folder }),
-  Schema.Struct({ action: Schema.Literal('show'), ...folder }),
-  Schema.Struct({ action: Schema.Literal('close'), ...folder }),
-]);
-export const ProjectsResult = Schema.Union([
-  Schema.Struct({
-    open: Schema.Array(Schema.String),
-    active: Schema.NullOr(Schema.String),
-    remembered: Schema.Array(Schema.String),
-    recent: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({
-    ...folder,
-    status: Schema.Literals(['open', 'shown', 'closed']),
-  }),
-  declined,
-]);
-
-const page = {
-  offset: Schema.optional(Schema.NullOr(NonNegativeIntSchema)),
-  limit: Schema.optional(
-    Schema.NullOr(
-      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
-    ),
+/** A comment thread on a file range, in the editor's Comments UI. */
+export const CommentThreadSchema = Schema.Struct({
+  threadId: Schema.String,
+  absolutePath: Schema.String,
+  /** 1-based, as `endLine` is. */
+  line: Schema.Int,
+  endLine: Schema.Int,
+  resolved: Schema.Boolean,
+  comments: Schema.Array(
+    Schema.Struct({ author: Schema.String, body: Schema.String }),
   ),
-};
-export const ProjectExecutionsInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list'), ...folder, ...page }),
-  Schema.Struct({
-    action: Schema.Literal('conversation'),
-    ...destination,
-    ...page,
-  }),
-  Schema.Struct({ action: Schema.Literal('files'), ...destination, ...page }),
-  Schema.Struct({ action: Schema.Literal('report'), ...destination }),
-]);
-const taskSummary = {
-  task: RunIdSchema,
-  title: Schema.String,
-  status: Schema.String,
-  updated: Schema.Finite,
-  acceptsMessages: Schema.Boolean,
-};
-const paging = { total: Schema.Int, next: Schema.NullOr(Schema.Int) };
-export const ProjectExecutionsResult = Schema.Union([
-  Schema.Struct({
-    ...folder,
-    ...paging,
-    runs: Schema.Array(
-      Schema.Struct({
-        ...taskSummary,
-        kind: Schema.String,
-        parent: Schema.NullOr(RunIdSchema),
-        model: Schema.NullOr(Schema.String),
-      }),
-    ),
-  }),
-  Schema.Struct({
-    ...destination,
-    ...paging,
-    messages: MessagePageSchema.fields.messages,
-  }),
-  Schema.Struct({
-    ...destination,
-    ...paging,
-    files: RUN_RECORDS.readWorkspaceFiles,
-  }),
-  Schema.Struct({
-    ...destination,
-    report: Schema.NullOr(Schema.String),
-    truncated: Schema.Boolean,
-  }),
-]);
-
-export const TaskInput = Schema.Union([
-  Schema.Struct({
-    action: Schema.Literal('list'),
-    project: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  }),
-  Schema.Struct({ action: Schema.Literal('result'), ...destination }),
-  Schema.Struct({
-    action: Schema.Literal('start'),
-    ...folder,
-    instruction: Schema.NonEmptyString,
-  }),
-  Schema.Struct({
-    action: Schema.Literal('send'),
-    ...destination,
-    instruction: Schema.NonEmptyString,
-  }),
-]);
-export const TaskResult = Schema.Union([
-  Schema.Array(
-    Schema.Struct({
-      ...folder,
-      total: Schema.Int,
-      tasks: Schema.Array(Schema.Struct(taskSummary)),
-    }),
-  ),
-  Schema.Struct({
-    ...destination,
-    status: Schema.String,
-    reply: Schema.NullOr(Schema.String),
-    truncated: Schema.Boolean,
-    files: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({ ...destination, status: Schema.String }),
-  declined,
-]);
-
-/** Three script interfaces share one window capability and caller check. */
-export const CoordinateRequestSchema = Schema.Struct({
-  runId: RunIdSchema,
-  input: Schema.Union([
-    ...TaskInput.members,
-    Schema.Struct({
-      action: Schema.Literal('projects'),
-      request: ProjectsInput,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('executions'),
-      request: ProjectExecutionsInput,
-    }),
-  ]),
 });
-export const CoordinateResultSchema = Schema.Union([
-  ...ProjectsResult.members,
-  ...ProjectExecutionsResult.members,
-  ...TaskResult.members,
+export type CommentThread = typeof CommentThreadSchema.Type;
+
+/** One use of the editor's comment threads. */
+export const CommentRequestSchema = Schema.Union([
+  Schema.Struct({
+    command: Schema.Literal('add'),
+    absolutePath: Schema.String,
+    line: Schema.Int,
+    endLine: Schema.Int,
+    body: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literal('reply'),
+    threadId: Schema.String,
+    body: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literals(['resolve', 'unresolve']),
+    threadId: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literal('list'),
+    /** The one file whose threads are listed; absent for every file. */
+    absolutePath: Schema.optional(Schema.String),
+  }),
 ]);
+export type CommentRequest = typeof CommentRequestSchema.Type;
+
+type Coordinate = (
+  request: typeof CoordinateRequestSchema.Type,
+) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
 
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
-  readonly coordinate?: (
-    request: typeof CoordinateRequestSchema.Type,
-  ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
+  readonly coordinate?: Coordinate;
+  /** Use the connected member's Slack access. */
+  readonly slack?: Coordinate;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,
@@ -220,6 +122,11 @@ export interface EditorCapabilities {
   readonly addCriticism?: (
     entry: ManualCriticismEntry,
   ) => Effect.Effect<boolean, Error>;
+  /** Use the editor's comment threads. Answers the threads listed, or the
+   *  one opened or changed: none when no thread has the id. */
+  readonly inlineComments?: (
+    request: CommentRequest,
+  ) => Effect.Effect<readonly CommentThread[], Error>;
   /** Show the PDF at the absolute `path` in the host's viewer. */
   readonly openPdf?: (request: {
     readonly path: string;
@@ -251,9 +158,8 @@ export interface EditorRegistry extends EditorHostShape {
 }
 
 /** The members of a host-capability record it offers: the keys whose value
- *  the host left defined. One owner for "which members are offered", read by
- *  the editor registry and the setup plugin's `serves`. */
-export const offeredMembers = <R extends object>(record: R): string[] =>
+ *  the host left defined. */
+const offeredMembers = <R extends object>(record: R): string[] =>
   Object.entries(record).flatMap(([member, value]) =>
     value === undefined ? [] : [member],
   );

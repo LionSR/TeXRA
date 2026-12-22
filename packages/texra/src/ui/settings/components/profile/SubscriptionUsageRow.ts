@@ -4,6 +4,7 @@ import { customElement, property } from 'lit/decorators.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 
 import { joinFacts } from '@texra-ai/worldline/schemas';
+import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   PLAN_USAGE,
@@ -49,9 +50,6 @@ export class SubscriptionUsageRow extends TexraElement {
       .usage-card {
         display: grid;
         gap: var(--wa-space-xs);
-        padding: var(--wa-space-xs);
-        background-color: var(--color-bg-secondary);
-        border-radius: var(--border-radius);
       }
 
       .usage-window {
@@ -59,7 +57,7 @@ export class SubscriptionUsageRow extends TexraElement {
         grid-template-columns: 5rem minmax(0, 1fr) 5.5rem 8rem;
         align-items: center;
         gap: var(--wa-space-xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
       }
 
       .usage-percent,
@@ -134,13 +132,14 @@ export class SubscriptionUsageRow extends TexraElement {
 
     const now = this.ticker.now;
     const planName = planUsageName(snapshot);
-    // An account's windows sit under its row, which names it.
+    // An account's windows sit under its row, which names it; a coding
+    // plan has no account row.
     return html`
       <div class="settings-row subscription-usage-row">
         <div class="settings-row-text">
           <div class="usage-card">
             ${
-              snapshot.account === undefined
+              codingPlanForUsageRoute(snapshot.plan)
                 ? html`<span class="usage-plan"
                     ><bdi dir="auto">${PLAN_USAGE.of(planName)}</bdi></span
                   >`

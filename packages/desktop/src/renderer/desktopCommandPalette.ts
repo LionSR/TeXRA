@@ -15,7 +15,6 @@ import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
-import type { ProjectDisplay } from '@texra/shared/session/hostSnapshot';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandIcon,
@@ -23,17 +22,17 @@ import {
   paletteEntries,
   type DesktopCommandActions,
 } from '../shared/desktopCommandSurface';
+import type { RailProject } from './desktopShell';
 
-// Single row: a command, or a project the Switch Project command lists. `meta`
-// is the trailing label (an accelerator hint). `category` heads the row's
-// group and is searched, so a category name finds rows whose `meta` is an
-// accelerator.
+// Commands have keyboard shortcuts. History entries identify the
+// conversation by source and date, both of which are searchable.
 interface CommandPaletteEntry {
   /** Unique among the rows shown together. */
   readonly id: string;
   readonly label: string;
   readonly icon: IconName;
-  readonly meta?: string;
+  readonly shortcut?: string;
+  readonly detail?: string;
   readonly category: string;
   run(): void;
 }
@@ -41,11 +40,16 @@ interface CommandPaletteEntry {
 /** One list the palette shows: its rows and the words around them. */
 interface CommandPaletteList {
   readonly entries: readonly CommandPaletteEntry[];
+  readonly searchEntries?: readonly CommandPaletteEntry[];
   readonly searchLabel: string;
   /** Shown when the list has no rows at all, before any filtering. */
   readonly emptyLabel: string;
   readonly noMatchLabel: string;
 }
+
+// Keep opening history quick even after years of conversations. A search
+// covers the complete history, including conversations outside this list.
+const RECENT_CONVERSATIONS = 30;
 
 const NO_LIST: CommandPaletteList = {
   entries: [],
@@ -57,10 +61,11 @@ const NO_LIST: CommandPaletteList = {
 interface CommandPaletteController {
   element: HTMLElement;
   open(): void;
+  showBotHistory(): void;
   /** Lists `projects` in place of the commands; choosing one runs `select`.
    *  Opens the palette when it is closed. */
   showProjects(
-    projects: readonly ProjectDisplay[],
+    projects: readonly RailProject[],
     select: (key: string) => void,
   ): void;
 }
@@ -68,6 +73,7 @@ interface CommandPaletteController {
 interface DesktopCommandPaletteOptions {
   document: Document;
   actions: DesktopCommandActions;
+  botHistory(): readonly CommandPaletteEntry[];
   platform: OsPlatform;
 }
 
@@ -83,15 +89,14 @@ function commandPaletteOptionId(index: number): string {
   return `desktop-command-palette-option-${index}`;
 }
 
-/** A row matches on its label, category, trailing label and id, so a
- *  category name finds rows whose `meta` is an accelerator. */
+/** Search the visible labels as well as an exact command or task id. */
 function filterCommandPaletteEntries(
   entries: readonly CommandPaletteEntry[],
   query: string,
 ): CommandPaletteEntry[] {
   return entries.filter((entry) =>
     matchesQuery(
-      `${entry.label} ${entry.category} ${entry.meta ?? ''} ${entry.id}`,
+      `${entry.label} ${entry.category} ${entry.shortcut ?? entry.detail ?? ''} ${entry.id}`,
       query,
     ),
   );
@@ -100,15 +105,17 @@ function filterCommandPaletteEntries(
 export function createDesktopCommandPalette({
   document,
   actions,
+  botHistory,
   platform,
 }: DesktopCommandPaletteOptions): CommandPaletteController {
   const commandList = (): CommandPaletteList => ({
     ...NO_LIST,
+    searchEntries: botHistory(),
     entries: paletteEntries(platform).map((entry) => ({
       id: entry.id,
       label: entry.label,
       icon: entry.icon,
-      meta: formatDesktopAccelerator(entry.accelerator, platform),
+      shortcut: formatDesktopAccelerator(entry.accelerator, platform),
       category: entry.category,
       run: () => dispatchDesktopCommand(entry.id, actions),
     })),
@@ -139,7 +146,11 @@ export function createDesktopCommandPalette({
 
   const applyQuery = (nextQuery: string): void => {
     query = nextQuery;
-    visibleEntries = filterCommandPaletteEntries(list.entries, query);
+    const entries =
+      query.trim() && list.searchEntries
+        ? [...list.entries, ...list.searchEntries]
+        : list.entries;
+    visibleEntries = filterCommandPaletteEntries(entries, query);
     activeIndex = visibleEntries.length > 0 ? 0 : -1;
     renderTemplate();
   };
@@ -168,7 +179,9 @@ export function createDesktopCommandPalette({
   };
 
   const renderTemplate = (): void => {
-    const groups = [...Map.groupBy(visibleEntries, (entry) => entry.category)];
+    const groups = [
+      ...Map.groupBy(visibleEntries.entries(), ([, entry]) => entry.category),
+    ];
     const activeEntry =
       activeIndex >= 0 ? visibleEntries[activeIndex] : undefined;
     render(
@@ -195,7 +208,6 @@ export function createDesktopCommandPalette({
             @input=${handleFilterInput}
             @keydown=${handleFilterKeydown}
           ></wa-input>
-          <kbd class="desktop-command-palette-key">Esc</kbd>
         </div>
         <div
           class="desktop-command-palette-list"
@@ -226,9 +238,8 @@ export function createDesktopCommandPalette({
                 </h2>
                 ${repeat(
                   categoryEntries,
-                  (entry) => entry.id,
-                  (entry) => {
-                    const index = visibleEntries.indexOf(entry);
+                  ([, entry]) => entry.id,
+                  ([index, entry]) => {
                     return html`
                       <wa-button
                         class="desktop-command-palette-item"
@@ -254,13 +265,19 @@ export function createDesktopCommandPalette({
                           </span>
                         </span>
                         ${
-                          entry.meta
+                          entry.shortcut
                             ? html`<kbd
                                 slot="end"
                                 class="desktop-command-palette-meta truncate"
-                                >${entry.meta}</kbd
+                                >${entry.shortcut}</kbd
                               >`
-                            : nothing
+                            : entry.detail
+                              ? html`<span
+                                  slot="end"
+                                  class="desktop-command-palette-meta truncate"
+                                  >${entry.detail}</span
+                                >`
+                              : nothing
                         }
                       </wa-button>
                     `;
@@ -270,12 +287,6 @@ export function createDesktopCommandPalette({
             `,
           )}
         </div>
-        <footer class="desktop-command-palette-footer">
-          <div class="desktop-command-palette-help" aria-hidden="true">
-            <span><kbd>↑↓</kbd> Navigate</span>
-            <span><kbd>↵</kbd> Select</span>
-          </div>
-        </footer>
       `,
       dialog,
     );
@@ -304,9 +315,9 @@ export function createDesktopCommandPalette({
     select,
   ) =>
     show({
-      entries: projects.map(({ key, name }) => ({
+      entries: projects.map(({ display, surface: { session: key } }) => ({
         id: key,
-        label: name,
+        label: display.name,
         icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT),
         category: 'Open projects',
         run: () => select(key),
@@ -329,7 +340,21 @@ export function createDesktopCommandPalette({
   dialog.addEventListener('wa-after-show', focusFilter);
 
   renderTemplate();
-  return { element: dialog, open, showProjects };
+  return {
+    element: dialog,
+    open,
+    showProjects,
+    showBotHistory: () => {
+      const history = botHistory();
+      show({
+        entries: history.slice(0, RECENT_CONVERSATIONS),
+        searchEntries: history.slice(RECENT_CONVERSATIONS),
+        searchLabel: 'Search Bot history',
+        emptyLabel: 'No conversations yet',
+        noMatchLabel: 'No matching conversations',
+      });
+    },
+  };
 }
 
 function slugify(value: string): string {

@@ -50,7 +50,7 @@ const publishRun = (
       aggregateId,
       config: Schema.decodeUnknownSync(AgentConfigSchema)({
         label: agent,
-        model: 'deepseek/deepseek-v4-flash',
+        model: 'deepseek/deepseek-flash',
         inputFiles: ['paper.tex'],
         contextFiles: [],
         mediaFiles: [],
@@ -218,13 +218,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   children: [
                     {
                       childRunId,
-                      agentName: 'review',
                       identity: { kind: 'agent', agent: 'review' },
                       status: 'ready',
                     },
                   ],
                 },
-                contract: 4,
+                contract: 5,
               }),
             ]);
           }),
@@ -240,6 +239,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             });
             const session = yield* TestSession;
             const failing = {
+              ...session,
               view: {
                 ...session.view,
                 eventBatches: () =>
@@ -256,8 +256,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             // to reach it, and the tail has stopped. The detach is a
             // finalizer, so a hang there is the case's own timeout.
             yield* Effect.gen(function* () {
+              const runId = decodeRunId('e5e5e5');
               yield* attachCliSessionProgressProjection(failing);
-              yield* publishTestRows(handle, [runStart(decodeRunId('e5e5e5'))]);
+              yield* publishTestRows(handle, [runStart(runId)]);
             }).pipe(Effect.scoped, Effect.provide(Logger.layer([captured])));
             expect(warnings.join('\n')).toMatch(/disk I\/O error/);
           }),

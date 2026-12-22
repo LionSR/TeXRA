@@ -75,12 +75,9 @@ interface ActionMenuOptions {
     readonly icon: IconName;
     readonly label: string;
     readonly tooltip?: string;
-    readonly size?: 's' | 'm';
   };
   readonly items: readonly ActionMenuItem[];
   readonly className?: string;
-  /** What the menu shows above its items. */
-  readonly header?: TemplateResult;
 }
 
 /** A menu of actions behind an icon button, opening below its end edge. */
@@ -88,7 +85,6 @@ export function renderActionMenu({
   trigger,
   items,
   className,
-  header,
 }: ActionMenuOptions): TemplateResult {
   const menu = actionMenu(items);
   const button = renderIconActionButtonParts({ ...trigger, slot: 'trigger' });
@@ -96,6 +92,6 @@ export function renderActionMenu({
       class=${className ?? nothing}
       placement="bottom-end"
       @wa-select=${menu.onSelect}
-      >${button.button}${header ?? nothing}${menu.items}</wa-dropdown
+      >${button.button}${menu.items}</wa-dropdown
     >${button.tooltip}`;
 }

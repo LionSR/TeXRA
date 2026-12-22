@@ -1,6 +1,6 @@
 /**
- * One account of a subscription in Settings: its initial and name, badges
- * for the one in use and one that needs a sign-in, the one action it offers
+ * One account of a subscription in Settings: its initial and name, a badge
+ * for the one in use, else the one action it offers
  * (use it, or sign in to it again), the rest behind its menu, and what its
  * replies said of its quota.
  */
@@ -15,8 +15,7 @@ import {
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import { ACCOUNT_LIST } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraElement } from '@ui/litBase';
@@ -49,7 +48,7 @@ export class SubscriptionAccountRow extends TexraElement {
       }
 
       .account-row wa-avatar::part(base) {
-        background: var(--color-bg-secondary);
+        background: var(--wa-color-surface-lowered);
         color: var(--color-text-secondary);
       }
       .current wa-avatar::part(base) {
@@ -77,49 +76,33 @@ export class SubscriptionAccountRow extends TexraElement {
   /** What this account's replies said of its quota, when one did. */
   @property({ attribute: false }) usage?: PlanUsage;
 
-  /** Post an account command for this row's account. */
-  private post(
-    command:
-      | typeof SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION
-      | typeof SETTINGS_VIEW_COMMANDS.SIGN_OUT_SUBSCRIPTION
-      | typeof SETTINGS_VIEW_COMMANDS.USE_SUBSCRIPTION_ACCOUNT
-      | typeof SETTINGS_VIEW_COMMANDS.REMOVE_SUBSCRIPTION_ACCOUNT,
-  ): void {
-    postToHost({
-      command,
-      provider: this.provider,
-      account: this.account.key,
-    });
+  /** This row's account, as every account procedure names it. */
+  private get named() {
+    return { provider: this.provider, account: this.account.key };
   }
 
   /** The one action the row offers: use a signed-in account that is not in
    *  use, or sign in to a signed-out one again. */
   private renderPrimary(name: string): TemplateResult {
-    const commands = SETTINGS_VIEW_COMMANDS;
     if (!this.account.signedIn)
       return renderLabeledActionButton({
         icon: ACTION_ICON.signIn,
         text: ACCOUNT_LIST.signIn,
         label: ACCOUNT_LIST.signInLabel(name),
         kind: 'secondary',
-        onClick: () => this.post(commands.SIGN_IN_SUBSCRIPTION),
+        onClick: () => askHost((host) => host.signInSubscription(this.named)),
       });
     return renderLabeledActionButton({
       text: ACCOUNT_LIST.use,
       label: ACCOUNT_LIST.useLabel(name),
       kind: 'secondary',
-      onClick: () => this.post(commands.USE_SUBSCRIPTION_ACCOUNT),
+      onClick: () => askHost((host) => host.useSubscriptionAccount(this.named)),
     });
   }
 
   override render(): TemplateResult {
     const account = this.account;
     const name = subscriptionAccountLabel(this.provider, account);
-    const commands = SETTINGS_VIEW_COMMANDS;
-    const signInNeeded = renderStatusBadge({
-      tone: 'warning',
-      label: ACCOUNT_LIST.signInNeeded,
-    });
     return html`<div
         class="settings-row account-row ${this.inUse ? 'current' : ''}"
       >
@@ -129,7 +112,6 @@ export class SubscriptionAccountRow extends TexraElement {
         ></wa-avatar>
         <span class="settings-row-label">
           <bdi dir="auto">${name}</bdi>
-          ${account.signedIn ? nothing : signInNeeded}
         </span>
         <div class="settings-row-control">
           ${this.inUse ? renderStatusBadge({ tone: 'success', label: ACCOUNT_LIST.inUse }) : this.renderPrimary(name)}
@@ -144,7 +126,8 @@ export class SubscriptionAccountRow extends TexraElement {
               ? [
                   {
                     label: ACCOUNT_LIST.signOut,
-                    activate: () => this.post(commands.SIGN_OUT_SUBSCRIPTION),
+                    activate: () =>
+                      askHost((host) => host.signOutSubscription(this.named)),
                   },
                 ]
               : [
@@ -153,7 +136,9 @@ export class SubscriptionAccountRow extends TexraElement {
                     label: ACCOUNT_LIST.remove,
                     variant: 'danger',
                     activate: () =>
-                      this.post(commands.REMOVE_SUBSCRIPTION_ACCOUNT),
+                      askHost((host) =>
+                        host.removeSubscriptionAccount(this.named),
+                      ),
                   },
                 ],
           })}

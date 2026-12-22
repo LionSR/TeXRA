@@ -1,6 +1,6 @@
 /**
- * How the extension's manifest presents each TeXRA command: its codicon,
- * when VS Code enables it, and whether the command palette lists it. The
+ * How the extension's manifest presents each TeXRA command: its codicon
+ * and whether the command palette lists it. The
  * command itself (id, title, key chord, settings page) is the app's catalog;
  * `scripts/sync-package-contributes.mjs` writes the three exports below into
  * `package.json`, and its `--check` (in `npm run gate:invariants`) fails on
@@ -17,7 +17,6 @@ import {
 
 interface CommandPresentation {
   readonly icon?: `$(${string})`;
-  readonly enablement?: string;
   /**
    * `false` hides the command from VS Code's command palette: it is reached
    * from a button, a keybinding or a comment thread instead. Every other
@@ -34,24 +33,8 @@ const ACTIVATED = 'texra.activated';
 /** One row per catalog command, so a new command fails the type check until
  *  it says how the manifest shows it. */
 const PRESENTATION = {
-  'texra.createSampleProject': {},
   'texra.runSetupAssistant': { icon: '$(rocket)' },
-  'texra.openGettingStarted': { icon: '$(mortar-board)' },
-  'texra.cleanBuild': { icon: '$(close-all)' },
   'texra.cloneOverleafProject': { icon: '$(repo-clone)' },
-  'texra.indentCurrentTeX': {
-    icon: '$(indent)',
-    enablement: '!virtualWorkspace',
-  },
-  'texra.fixCompilation': {
-    icon: '$(wrench)',
-    enablement: '!virtualWorkspace',
-  },
-  'texra.getTeXCount': {
-    icon: '$(symbol-number)',
-    enablement: '!virtualWorkspace',
-  },
-  'texra.compileTikzFigures': {},
   'texra.downloadArXivSource': {},
   'texra.execute': { palette: false },
   'texra.setApiKey': {},
@@ -76,14 +59,13 @@ const presentation = (id: CommandId): CommandPresentation => PRESENTATION[id];
 /** The manifest's `contributes.commands`, in catalog order. Field order
  *  mirrors the manifest so the sync script writes a stable diff. */
 export const packageCommandContributions = COMMAND_CATALOG.map((entry) => {
-  const { icon, enablement } = presentation(entry.id);
+  const { icon } = presentation(entry.id);
   return {
     command: entry.id,
     title: entry.title,
     ...('shortTitle' in entry && { shortTitle: entry.shortTitle }),
     category: COMMAND_CATEGORY,
     ...(icon && { icon }),
-    ...(enablement && { enablement }),
   };
 });
 

@@ -29,7 +29,7 @@ import {
   type ToolResultPayload,
 } from '@shared/schemas';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import { Rejected } from '@shared/session/runtimeRequest';
+import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
 import { ensureError } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
@@ -240,7 +240,12 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
   bound: Pick<BoundModel, 'config' | 'origin'>,
   config: ConfigProvider,
 ): Effect.fn.Return<
-  MediaInputParts,
+  MediaInputParts & {
+    readonly images: readonly {
+      readonly index: number;
+      readonly name: string;
+    }[];
+  },
   MediaReadError,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
@@ -254,10 +259,18 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
     (location) => partsForFile(location, bound, maxImageDimension),
     { concurrency: 4 },
   );
-  return {
-    parts: loaded.flatMap((file) => file.parts),
-    kinds: loaded.flatMap((file) => file.kinds),
-  };
+  // Only original images get previews. A PDF may insert many image parts.
+  const parts: InputPart[] = [];
+  const images: { index: number; name: string }[] = [];
+  for (const [index, file] of loaded.entries()) {
+    if (file.kinds[0] === 'image')
+      images.push({
+        index: parts.length,
+        name: getBasename(locations[index].absolutePath),
+      });
+    parts.push(...file.parts);
+  }
+  return { parts, images, kinds: loaded.flatMap((file) => file.kinds) };
 });
 
 /**
@@ -270,7 +283,9 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
  */
 export const attachedMedia = Effect.fn('mediaInput.attached')(
   function* (
-    entries: readonly (string | StoredMedia)[],
+    entries: NonNullable<
+      Extract<RuntimeCommand, { kind: 'followUp.send' }>['media']
+    >,
     roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   ): Effect.fn.Return<
     { readonly media?: StoredMedia[]; readonly blobs?: DraftBlob[] },
@@ -288,15 +303,15 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
     const media = yield* Effect.forEach(
       entries,
       Effect.fnUntraced(function* (entry) {
-        if (typeof entry !== 'string') {
+        if ('digest' in entry) {
           blobs.link(entry.digest);
           return entry;
         }
         const path = yield* Effect.try({
-          try: () => pathToLocationIn(roots.workspace, entry).absolutePath,
+          try: () => pathToLocationIn(roots.workspace, entry.path).absolutePath,
           catch: (cause) =>
             new MediaConversionFailed({
-              message: `${entry}: ${ensureError(cause).message}`,
+              message: `${entry.path}: ${ensureError(cause).message}`,
               cause,
             }),
         });
@@ -316,11 +331,12 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
             ))
         )
           return yield* new MediaConversionFailed({
-            message: `Unsupported media file: ${entry}`,
+            message: `Unsupported media file: ${entry.path}`,
           });
         const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
         return {
           name: getBasename(path),
+          reference: entry.reference,
           mimeType,
           digest: blobs.store(base64),
         };
@@ -335,7 +351,7 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
  * What the bound model is sent for stored bytes (`base64`, held under
  * `digest`), as {@link mediaRoute} decides: the history's part naming them,
  * a PDF's page images, or why none is sent, which the caller names to the
- * model. An upload is no way around a refusal: a file id only ever stands
+ * model. An upload is no way around a rejection: a file id only ever stands
  * in for bytes the binding already takes.
  */
 export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (

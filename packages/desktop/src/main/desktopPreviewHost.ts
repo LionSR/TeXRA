@@ -33,6 +33,9 @@ interface DesktopPreviewHost {
   openPath(
     filePath: string,
   ): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
+  /** Show the PDF at `pdfPath` in the reader tab of the project whose
+   *  session is `session`. A file that is not there is the tab's to report. */
+  showPdf(session: string, pdfPath: string): void;
   /**
    * The build-and-show preview of one open project: a LaTeX source compiles
    * against `roots` (its workspace, its LaTeX settings) and its PDF opens in
@@ -44,8 +47,20 @@ interface DesktopPreviewHost {
 export function createDesktopPreviewHost(
   postToRenderer: (message: DesktopPush) => void,
 ): DesktopPreviewHost {
-  /** The builds this host has shown: each tab reload names the newest. */
+  /** The PDFs this host has shown: each tab reload names the newest. */
   let builds = 0;
+
+  // Every show gets its own number, so an open tab reloads a PDF that was
+  // rebuilt or rewritten under the same name. The tab is the renderer's pdf
+  // workbench tab (an `<iframe>` on Electron's built-in Chromium viewer).
+  const showPdf = (session: string, pdfPath: string): void =>
+    postToRenderer({
+      command: DESKTOP_PDF_COMMANDS.SHOW_PDF,
+      session,
+      title: path.basename(pdfPath),
+      pdfUrl: pathToFileURL(pdfPath).href,
+      build: ++builds,
+    });
 
   const openPath = Effect.fn('openPath')(function* (
     filePath: string,
@@ -92,24 +107,13 @@ export function createDesktopPreviewHost(
       );
       // The PDF lands beside its source; a failure's sentence is presented in
       // a native dialog (desktopWindowHost.ts's `presented`).
-      const pdfPath = yield* compileForDisplay(
-        roots,
-        fileLocation,
-        path.dirname(fileLocation.absolutePath),
-      );
+      const folder = path.dirname(fileLocation.absolutePath);
+      const pdfPath = yield* compileForDisplay(roots, fileLocation, folder);
 
-      // A successful build names a PDF on disk. Every build gets its own
-      // number, so its tab reloads however close in time two builds land.
-      // It opens in the renderer's pdf workbench tab (an `<iframe>` on
-      // Electron's built-in Chromium viewer).
-      postToRenderer({
-        command: DESKTOP_PDF_COMMANDS.SHOW_PDF,
-        session: roots.storage,
-        title: path.basename(pdfPath),
-        pdfUrl: pathToFileURL(pdfPath).href,
-        build: ++builds,
-      });
+      // A successful build names a PDF on disk.
+      showPdf(roots.storage, pdfPath);
+      return folder;
     });
 
-  return { openBuildDisplayIn, openExternal, openPath };
+  return { openBuildDisplayIn, openExternal, openPath, showPdf };
 }

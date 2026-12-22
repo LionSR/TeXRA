@@ -14,6 +14,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - transcript and presentation
 import {
+  isScriptCall,
   normalizeToolName,
   rowHeadline,
   type ToolRow,
@@ -21,19 +22,14 @@ import {
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
-import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
-import { buildDetailsCard } from '../htmlBuilders';
+import type { IconName } from '@ui/wa/iconNames';
+import { isIconName } from '@ui/wa/webAwesomeIcons';
+import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/ToolTimer';
-
-/** The names the toolkit draws: a plugin names its tools' icons as plain
- *  strings, since the app's modules do not import the toolkit. */
-const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
-  ICON_NAMES.map((name) => [name, name]),
-);
 
 /**
  * A tool or web search opens in place. An open call of an
@@ -46,19 +42,29 @@ export function formatToolUseTemplate(
 ): TemplateResult {
   if (row.kind === 'webSearch') {
     return buildDetailsCard({
-      summary: {
+      summary: buildDetailsSummary({
         iconName: 'globe',
         label: rowHeadline(row),
         labelClass: 'tool-use-title',
-      },
+      }),
       body: () => html`<div class="banner-content log-entry-content"></div>`,
       classes: { 'tool-use-details': true, 'activity-row': true },
     });
   }
   const { model } = row;
+  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
+  const body = (said: string) =>
+    renderToolSections(
+      model,
+      model.kind === 'bash' ||
+        tools.terminalOutput.includes(normalizedToolName),
+      said,
+    );
+  // The script stage already supplies the summary and disclosure. Its line
+  // is cut to the width it has, so the body says everything.
+  if (isScriptCall(row)) return body('');
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';
-  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
   const look = toolRowLook(model);
   const showAsError = look.tone === 'danger';
 
@@ -71,7 +77,7 @@ export function formatToolUseTemplate(
     iconName = statusGlyph(look);
   } else {
     const icon = tools.icons[normalizedToolName];
-    const own = icon === undefined ? undefined : DRAWN_ICONS.get(icon);
+    const own = icon !== undefined && isIconName(icon) ? icon : undefined;
     iconNamesTool = own !== undefined;
     iconName = own ?? 'wrench';
   }
@@ -93,17 +99,14 @@ export function formatToolUseTemplate(
   // sentence the call reports ("Read notes.tex") needs no "read_file" before
   // it; the name is spelled out where no icon of the tool's stands for it
   // (a generic or a state icon, a spinner) or the row has nothing else to say.
-  // Nor is it spelled out before a sentence that opens with it ("plan Plan
-  // approved").
+  // Nor is it spelled out before a sentence that opens with it.
   const opensWithName = headerPreview
     .toLowerCase()
     .startsWith(model.headerLabel.toLowerCase());
   const named =
     headerPreview === '' || (!opensWithName && (!iconNamesTool || running));
-  const terminal =
-    model.kind === 'bash' || tools.terminalOutput.includes(normalizedToolName);
   return buildDetailsCard({
-    summary: {
+    summary: buildDetailsSummary({
       iconName,
       running: running && model.userInstruction === undefined,
       label: named ? model.headerLabel : '',
@@ -111,16 +114,17 @@ export function formatToolUseTemplate(
       labelClass: 'tool-use-title',
       detail: headerPreview || undefined,
       extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
-    },
-    body: () => renderToolSections(model, terminal),
-    // Keep the live output and the change an edit makes in view.
-    open: running || model.isEdit,
+    }),
+    body: () => body(headerPreview),
+    // The script's source stays behind its title while its calls run, and a
+    // failed edit has no diff to open on.
+    open:
+      model.kind !== 'script' && (running || (model.isEdit && !showAsError)),
     classes: {
       'tool-use-details': true,
       'activity-row': true,
       'tool-use-error': showAsError,
       'tone-danger': showAsError,
-      'tool-use-user-feedback': model.userInstruction !== undefined,
       'tool-use-in-progress': running,
       [`tone-${TOOL_STATUS.in_progress.tone}`]: running,
       'tool-use-interrupted': stopped,

@@ -10,7 +10,7 @@ import { Effect, type FileSystem } from 'effect';
 // Local imports
 import {
   IS_WINDOWS,
-  runsInWsl,
+  isWsl,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import { toErrorMessage, causeChain } from '@texra-ai/worldline/schemas';
@@ -20,11 +20,12 @@ import { isModuleNotFoundError } from './vendorPackages';
 
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-/** The commands that install a CLI: `brew` where Homebrew is installed,
- *  `win32` on Windows, `default` anywhere else. */
+/** The commands that install a CLI: `brew` where Homebrew is installed
+ *  (for a CLI Homebrew ships), `win32` on Windows, `default` anywhere
+ *  else. */
 export interface InstallCommands {
   readonly default: string;
-  readonly brew: string;
+  readonly brew?: string;
   readonly win32: string;
 }
 
@@ -36,7 +37,9 @@ export interface InstallCommands {
 export function installCommandLines(commands: InstallCommands): string {
   const rows = [
     [commands.default, 'macOS, Linux'],
-    [commands.brew, 'Homebrew'],
+    ...(commands.brew === undefined
+      ? []
+      : [[commands.brew, 'Homebrew'] as const]),
     [commands.win32, 'Windows'],
   ] as const;
   const width = Math.max(...rows.map(([command]) => command.length));
@@ -47,7 +50,7 @@ export function installCommandLines(commands: InstallCommands): string {
 
 /** Appended to install hints when running under WSL, where side matters. */
 function wslInstallHint(): string {
-  return runsInWsl() ? ' (run this inside WSL, not on the Windows side)' : '';
+  return isWsl ? ' (run this inside WSL, not on the Windows side)' : '';
 }
 
 /** Resolved status of an SDK-backed CLI integration for the dashboard. */
@@ -134,7 +137,8 @@ export const probeSdkBinaryStatus = Effect.fn('probeSdkBinaryStatus')(
 export function preferredInstallCommand(commands: InstallCommands): string {
   if (IS_WINDOWS) return commands.win32;
   // A getter holds no runtime to read `CommandDirs` from.
-  return whichOnExtendedPath('brew', commandDirs()) !== null
+  return commands.brew !== undefined &&
+    whichOnExtendedPath('brew', commandDirs()) !== null
     ? commands.brew
     : commands.default;
 }

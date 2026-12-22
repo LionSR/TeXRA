@@ -14,9 +14,16 @@
   align-items: center;
   gap: var(--wa-space-s);
   min-width: 0;
-  padding: 0 var(--wa-space-s);
+  /* Clear of the window buttons Windows and Linux draw over the header, on
+     whichever side they stand. */
+  padding: 0
+    max(
+      var(--wa-space-s),
+      calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+    )
+    0 max(var(--wa-space-s), env(titlebar-area-x, 0px));
   background: var(--wa-color-surface-lowered);
-  border-bottom: var(--border-thin) solid var(--wa-color-surface-border);
+  border-bottom: var(--border-thin) solid var(--color-border);
   -webkit-app-region: drag;
 }
 body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
@@ -37,7 +44,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   flex: 1;
   min-width: 48px;
   color: var(--wa-color-text-normal);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   font-weight: var(--font-weight-medium);
 }
 .shell-view-switch {
@@ -75,7 +82,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   overflow: clip;
 }
 .shell-frame::part(divider) {
-  background: var(--wa-color-surface-border);
+  background: var(--color-border);
 }
 .shell-frame::part(divider):is(:hover, :focus-visible) {
   background: var(--wa-color-focus);
@@ -107,16 +114,43 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   gap: var(--wa-space-3xs);
   padding: var(--wa-space-xs) var(--wa-space-s) var(--wa-space-2xs);
 }
+/* One icon column and one text column down the rail: a project's mark, a
+   task's status and these rows' icons share them. */
+.shell-sidebar .btn-ghost.is-row:not(.is-row-content)::part(base) {
+  border-inline: 0;
+  padding-inline: 0 var(--wa-space-xs);
+}
+.shell-sidebar .btn-ghost.is-row:not(.is-row-content)::part(start) {
+  justify-content: center;
+  width: var(--height-control-compact);
+  margin: 0;
+}
+.shell-sidebar .btn-ghost.is-row:not(.is-row-content)::part(label) {
+  padding-inline-start: calc(var(--wa-space-2xs) + var(--wa-space-xs));
+}
 /* Search reads as a field: it opens the palette, where typing happens. */
 .shell-sidebar-search::part(base) {
   justify-content: flex-start;
-  background: var(--wa-color-surface-raised);
+  background: var(--control-fill);
   color: var(--color-text-secondary);
 }
 .shell-waiting {
-  margin-inline-start: var(--wa-space-s);
+  margin-inline-start: auto;
+}
+.shell-waiting::part(base) {
   color: var(--color-warning);
-  font-size: var(--font-size);
+}
+.shell-project-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--wa-space-xs);
+  min-width: 0;
+}
+/* A closed project still says how much of it is at work. */
+.shell-project-running {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
 }
 .shell-sidebar-scroll {
   min-height: 0;
@@ -131,9 +165,9 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: var(--row-height);
+  min-height: var(--height-control);
   gap: var(--wa-space-xs);
-  padding-inline: var(--wa-space-xs) var(--wa-space-2xs);
+  padding-inline-end: var(--wa-space-2xs);
 }
 .shell-project-item {
   display: grid;
@@ -142,9 +176,9 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
     var(--height-control-compact);
   gap: var(--wa-space-2xs);
   align-items: center;
-  min-height: var(--row-height);
+  min-height: var(--height-control);
   padding-inline-end: var(--wa-space-2xs);
-  border-radius: var(--row-radius);
+  border-radius: var(--control-radius);
 }
 .shell-project-item:hover {
   background: var(--surface-hover);
@@ -152,21 +186,29 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 .shell-project-item:not(:hover, :focus-within) .shell-project-toggle {
   opacity: 0;
 }
-.shell-project-item:is(:hover, :focus-within) .shell-project-mark {
+.shell-bot {
+  grid-template-columns: var(--height-control-compact) minmax(0, 1fr) repeat(
+      2,
+      var(--height-control-compact)
+    );
+}
+.shell-project-item:not(.shell-bot):is(:hover, :focus-within)
+  .shell-project-mark {
   visibility: hidden;
 }
+/* Centred over the toggle it stands in for, in either direction. */
 .shell-project-mark {
   position: absolute;
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset: 0;
+  margin: auto;
   pointer-events: none;
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 1.45rem;
-  height: 1.45rem;
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
   border-radius: var(--border-radius);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   line-height: 1;
   background: light-dark(
@@ -180,7 +222,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 .shell-project-name {
   display: block;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   font-weight: var(--font-weight-semibold);
 }
 /* A row's menu shows once the row is pointed at, focused or open. */
@@ -203,7 +245,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 .shell-project-runs {
   --run-tab-padding-inline-start: var(--wa-space-xs);
   --run-tab-row-gap: 0;
-  --run-tab-radius: var(--row-radius);
+  --run-tab-radius: var(--control-radius);
   --run-tab-status-width: var(--height-control-compact);
   --run-tab-layout: grid;
   --run-tab-idle-status-display: inline-flex;
@@ -211,8 +253,8 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   --run-tab-child-margin: var(--wa-space-s);
   --wa-color-list-active-bg: var(--surface-hover);
   --wa-color-list-active-fg: var(--wa-color-text-normal);
-  --run-node-shown-background: var(--wa-color-surface-raised);
-  --run-node-shown-border: var(--wa-color-surface-border);
+  --run-node-shown-background: var(--control-fill);
+  --run-node-shown-border: var(--color-border);
   margin-block-end: var(--wa-space-xs);
 }
 /* One task reads as shown in the rail: the shown project's. */
@@ -224,7 +266,6 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 .shell-sidebar-sessions > run-tabs {
   display: flex;
   min-width: 0;
-  --background-color: transparent;
   --color-border: transparent;
 }
 .shell-sidebar-footer {
@@ -247,21 +288,6 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   align-content: start;
   padding: var(--wa-space-xs);
 }
-.shell-editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-xs);
-  padding: 0 var(--wa-space-s);
-  border-top: var(--border-thin) solid var(--wa-color-surface-border);
-  background: var(--wa-color-surface-lowered);
-  min-width: 0;
-}
-.shell-editor-path {
-  flex: 1;
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-}
 .shell-workbench-pdf {
   display: grid;
   /* The notice row collapses to nothing while the PDF has no failure. */
@@ -274,7 +300,11 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 /* The footer keeps the last row while a failed PDF's frame is hidden. */
 .shell-workbench-pdf > footer {
+  display: flex;
+  justify-content: flex-end;
   grid-row: 3;
+  padding-inline: var(--wa-space-xs);
+  border-top: var(--border-thin) solid var(--color-border);
 }
 .shell-workbench-pdf-frame {
   display: block;
@@ -303,10 +333,10 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   min-width: 0;
   height: var(--height-control-compact);
   padding: 0 var(--wa-space-s);
-  border-top: var(--border-thin) solid var(--wa-color-surface-border);
+  border-top: var(--border-thin) solid var(--color-border);
   background: var(--wa-color-surface-lowered);
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
 }
 .shell-statusbar plan-usage-meters {
   height: 100%;

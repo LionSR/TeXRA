@@ -38,8 +38,8 @@ bbt() {  # bbt <method> <params as a JSON array>
 **Search** (`item.search`). The first parameter is either a quick-search string or a list of conditions:
 
 ```bash
-bbt item.search '["vidal entanglement"]'
-bbt item.search '[[["title","contains","renormalization"],["creator","contains","Vidal"],["date","is","2007"]]]'
+bbt item.search '["lastname entanglement"]'
+bbt item.search '[[["title","contains","renormalization"],["creator","contains","Lastname"],["date","is","2007"]]]'
 ```
 
 - A quick-search string matches title, creators and year at once, and every word must match: keep it to one or two terms, such as a surname or a citation key.
@@ -63,7 +63,7 @@ With metadata, one item per request:
 curl -s -o /dev/null -w '%{http_code}\n' --max-time 30 \
   http://127.0.0.1:23119/connector/saveItems \
   -H 'Content-Type: application/json' \
-  -d '{"items":[{"itemType":"preprint","title":"...","creators":[{"firstName":"Given","lastName":"Family","creatorType":"author"}],"date":"2024","abstractNote":"...","url":"https://arxiv.org/abs/2404.12175"}]}'
+  -d '{"items":[{"itemType":"preprint","title":"...","creators":[{"firstName":"Given","lastName":"Family","creatorType":"author"}],"date":"2024","abstractNote":"...","url":"https://arxiv.org/abs/YYMM.NNNNN"}]}'
 ```
 
 - `itemType` is one of `journalArticle`, `book`, `bookSection`, `conferencePaper`, `thesis`, `report`, `webpage`, `preprint`. An arXiv paper or any other preprint is `preprint`, never `webpage`.

@@ -2,12 +2,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 // Third-party imports
-import { Effect, Result, Schema, Stream } from 'effect';
+import { Effect, Stream } from 'effect';
 
 // Local imports - canonical model contract
 import { TurnResultSchema, type TurnEvent, type TurnResult } from '../turn.js';
-import { ModelError } from '../errors.js';
-import { parseInboundToolArguments } from './transport.js';
+import { fillModelError, ModelError } from '../errors.js';
+import { decodeWireOrFail, parseInboundToolArguments } from './transport.js';
 import {
   appendToSlot,
   keyOf,
@@ -41,7 +41,6 @@ export interface AssemblyOptions {
 interface Assembly {
   readonly options: AssemblyOptions;
   id: string | null | undefined;
-  model: string | undefined;
   announced: boolean;
   usage: TurnResult['usage'];
   finish: Extract<PartEvent, { kind: 'finish' }> | undefined;
@@ -60,31 +59,21 @@ const fail = (turn: Assembly, what: string) =>
   );
 
 /**
- * The id and model each fill once and never change. An empty
- * id or model is observed, so it cannot follow a real one, but identifies
- * nothing; only `null` means the event did not report the field.
+ * The id fills once and never changes. An empty id is observed, so it
+ * cannot follow a real one, but identifies nothing; only `null` means the
+ * event did not report it.
  */
 function identify(turn: Assembly, event: Of<'identity'>): Step {
-  const pairs = [
-    [turn.id, event.id],
-    [turn.model, event.model],
-  ];
-  if (
-    pairs.some(
-      ([known, seen]) => known != null && seen != null && known !== seen,
-    )
-  )
+  if (turn.id != null && event.id != null && turn.id !== event.id)
     return fail(turn, 'changed the response identity');
   turn.id ||=
     event.id || (turn.options.allowMissingResponseId ? null : undefined);
-  turn.model ||= event.model || undefined;
   if (turn.announced || turn.id == null) return Effect.void;
   turn.announced = true;
   return Effect.succeed({
     kind: 'identified',
     providerResponseId: turn.id,
     requestedOrigin: turn.options.origin,
-    returnedModel: turn.model ?? null,
   });
 }
 
@@ -157,10 +146,7 @@ function close(turn: Assembly, { index, content }: Of<'close'>): Step {
     return fail(turn, 'changed an output item identity');
   slot.part = content === undefined ? part : content;
   slot.closed = true;
-  if (content !== undefined || part?.kind !== 'local-call') return Effect.void;
-  return Effect.asVoid(
-    parseInboundToolArguments(part.argumentsText, turn.options.provider),
-  );
+  return Effect.void;
 }
 
 function finish(turn: Assembly, event: Of<'finish'>): Step {
@@ -247,6 +233,14 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
   if (turn.id === undefined || turn.finish === undefined)
     return yield* fail(turn, 'ended without an identified terminal result');
   const content = yield* finishedContent(turn, turn.finish.snapshot);
+  // Read here, not at the close: a wire that names its stop reason after the
+  // call fails first with why the call was cut.
+  for (const part of content)
+    if (part.kind === 'local-call')
+      yield* parseInboundToolArguments(
+        part.argumentsText,
+        turn.options.provider,
+      );
   const calls = content.some((part) => part.kind === 'local-call');
   const reason = turn.finish.finishReason ?? (calls ? 'tool-calls' : 'stop');
   // A tool-call finish names calls, and a plain stop leaves none.
@@ -255,21 +249,17 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
     calls !== (reason === 'tool-calls')
   )
     return yield* fail(turn, 'returned inconsistent tool calls and finish');
-  const result = Schema.decodeUnknownResult(TurnResultSchema)({
-    providerResponseId: turn.id,
-    requestedOrigin: turn.options.origin,
-    returnedModel: turn.model ?? null,
-    content,
-    finishReason: reason,
-    usage: turn.usage,
-  });
-  if (!Result.isSuccess(result))
-    return yield* new ModelError({
-      kind: 'provider-rejection',
-      message: `${turn.options.provider} returned inconsistent completed content.`,
-      cause: Result.isFailure(result) ? result.failure : undefined,
-    });
-  return result.success;
+  return yield* decodeWireOrFail(
+    TurnResultSchema,
+    `${turn.options.provider} returned inconsistent completed content.`,
+    {
+      providerResponseId: turn.id,
+      requestedOrigin: turn.options.origin,
+      content,
+      finishReason: reason,
+      usage: turn.usage,
+    },
+  );
 });
 
 /** One assembly per subscription, ending in the validated completed turn. */
@@ -281,7 +271,6 @@ export const assembleTurn = (
     const turn: Assembly = {
       options,
       id: options.observedResponseId,
-      model: undefined,
       announced: false,
       usage: null,
       finish: undefined,
@@ -306,7 +295,12 @@ export const assembleTurn = (
     return Stream.concat(
       progress,
       Stream.fromEffect(
-        Effect.flatMap(complete(turn), options.finalize ?? Effect.succeed).pipe(
+        complete(turn).pipe(
+          // The provider billed the response even when it cannot be used.
+          Effect.mapError((error) =>
+            fillModelError(error, { usage: turn.usage ?? undefined }),
+          ),
+          Effect.flatMap(options.finalize ?? Effect.succeed),
           Effect.map((result): TurnEvent => ({ kind: 'completed', result })),
         ),
       ),

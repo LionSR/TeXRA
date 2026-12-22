@@ -2,7 +2,7 @@
  * Node.js platform implementation and host building blocks for
  * `@texra-ai/worldline`.
  *
- * > **Guide:** Read [Philosophy & Architecture](/api/) for a minimal Node.js
+ * > **Guide:** Read [Worldline](/worldline) for a minimal Node.js
  * > embedding example using `nodePlatform` and `Sessions.layer`.
  *
  * ### Key exports by role
@@ -21,7 +21,6 @@
  *   [`executeCommand`](#executecommand),
  *   [`executeOutsideProject`](#executeoutsideproject),
  *   [`probeVersion`](#probeversion),
- *   [`writeFileAtomic`](#writefileatomic),
  *   [`readNormalizedFile`](#readnormalizedfile), and a workspace text
  *   file's [`readEditorText`](#readeditortext) and
  *   [`writeEditorText`](#writeeditortext).
@@ -63,7 +62,8 @@ export {
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
 // Running a program on this machine: run it, in the project or outside it,
-// and probe a tool's version.
+// probe a tool's version, and start one nobody approved without the
+// project's `.env`.
 export {
   executeCommand,
   executeOutsideProject,
@@ -73,10 +73,12 @@ export {
   type ExecResult,
   type ExecuteCommandBaseOptions,
 } from '@utils/system/execUtils';
+export { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 // The PATH any other child gets, extended with the directories an app adds;
-// the home directory, logged at warn where none resolves; and whether a
-// process id is running.
+// the home directory, logged at warn where none resolves, and another agent
+// tool's home folder under it; and whether a process id is running.
 export {
+  agentHome,
   CommandDirs,
   commandPath,
   existsAtAbsolute,
@@ -89,7 +91,8 @@ export {
   whichOnExtendedPath,
   withCommandDirs,
 } from '@utils/system/platformPaths';
-export { runsInWsl } from '@utils/system/wslDetect';
+// Whether this process runs inside Windows Subsystem for Linux.
+export { default as isWsl } from 'is-wsl';
 // The embedding app's name for what the harness persists and reads from the
 // environment: the settings catalog's namespace, as the process serves it.
 export { AppNamespace } from '@utils/system/appNamespace';
@@ -106,15 +109,7 @@ export {
 // git: the reads of a repository, under one timeout and never failing, and
 // the one runner of a command that changes something, under the machine git
 // environment (no helper-invoking key, no terminal prompt).
-export {
-  currentBranch,
-  isGitRepository,
-  localBranchExists,
-  machineGit,
-  originDefaultBranch,
-  originUrl,
-  repositoryRoot,
-} from '@utils/system/git';
+export { gitRepositoryName, machineGit } from '@utils/system/git';
 // The file reads `FileSystem` has no form for: crash-safe replace, existence
 // with a path under a file read as absent, text with a leading BOM kept and
 // line endings normalized and written back in the file's own line endings, a listing that types each entry from its dirent
@@ -126,7 +121,6 @@ export {
   readEditorText,
   readNormalizedFile,
   writeEditorText,
-  writeFileAtomic,
   type EditorText,
 } from '@utils/files/fsDurability';
 export {
@@ -147,6 +141,7 @@ export { effectDiagnosticsLayer } from '@logger/effectDiagnostics';
 // is set) and a line written straight to the sink; how an entry reads as
 // text is on `./schemas`.
 export {
+  logEntrySeverity,
   setLogSink,
   writeLogLine,
   type LogEntry,
@@ -163,5 +158,5 @@ export {
 // file-backed JSON store a host's configuration files open as, with the
 // Node file services both write through.
 export { FileSecrets, secretsDirectory } from '@platform/defaults/fileSecrets';
-export { JsonStore } from '@platform/defaults/jsonStore';
+export { JsonFileFailed, JsonStore } from '@platform/defaults/jsonStore';
 export { nodeFileServices } from '@utils/files/fsDurability';

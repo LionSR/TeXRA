@@ -11,7 +11,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 import { collapseWhitespace, headingText } from '@utils/text/stringUtils';
 
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
 
@@ -20,8 +20,8 @@ export interface Skill {
   /** Its file's name, or `<plugin>:<name>` once discovery qualifies an
    *  installed plugin's. */
   readonly name: string;
-  /** Collapsed, non-empty and at most {@link SKILL_DESCRIPTION_MAX_LENGTH}
-   *  characters (`normalizeSkillDescription`). */
+  /** Collapsed and non-empty; a long one is cut to
+   *  {@link SKILL_DESCRIPTION_MAX_LENGTH} characters and says so. */
   readonly description: string;
   /** Its instructions, trimmed and non-empty. */
   readonly body: string;
@@ -65,22 +65,19 @@ function extractFrontmatter(
 export type SkillIssueSeverity = 'error' | 'warning';
 
 /**
- * What a reader branches on, where it does: `source_error` is a skill source
- * that is missing, not the expected kind, or unreadable (the CLI's usage
- * exit); `read_error` is a directory or file that could not be read, which
- * becomes a `source_error` when it is a required source's own path. Every
- * other issue says what it is in its message.
+ * What a reader branches on, where it does: `source_error` is a required
+ * skill source that is missing, not the expected kind, or unreadable (the
+ * CLI's usage exit). Every other issue says what it is in its message.
  */
-export type SkillIssueCode = 'source_error' | 'read_error';
+export type SkillIssueCode = 'source_error';
 
-/** A problem skill discovery found: its message, and the skill or path
- *  it concerns when it names one. */
+/** A problem skill discovery found: its message, and the path it concerns
+ *  when it names one. */
 export interface SkillLoadIssue {
   severity: SkillIssueSeverity;
   code?: SkillIssueCode;
   message: string;
   path?: string;
-  name?: string;
 }
 
 interface LoadedSkill {
@@ -91,7 +88,7 @@ interface LoadedSkill {
 export function issue(
   severity: SkillIssueSeverity,
   message: string,
-  options: { path?: string; name?: string; code?: SkillIssueCode } = {},
+  options: { path?: string; code?: SkillIssueCode } = {},
 ): SkillLoadIssue {
   return { severity, message, ...options };
 }
@@ -112,7 +109,7 @@ function normalizeSkillName(
         issue(
           'warning',
           `Skill name "${name}" does not match directory "${directoryName}"`,
-          { path: skillPath, name },
+          { path: skillPath },
         ),
       );
     }
@@ -147,7 +144,6 @@ function normalizeSkillName(
 function normalizeSkillDescription(
   rawDescription: unknown,
   skillPath: string,
-  name: string,
 ): { description?: string; errors: SkillLoadIssue[] } {
   const errors: SkillLoadIssue[] = [];
   const description =
@@ -157,10 +153,7 @@ function normalizeSkillDescription(
 
   if (!description) {
     errors.push(
-      issue('error', 'Skill description is required', {
-        path: skillPath,
-        name,
-      }),
+      issue('error', 'Skill description is required', { path: skillPath }),
     );
     return { errors };
   }
@@ -170,11 +163,11 @@ function normalizeSkillDescription(
       issue(
         'warning',
         `Skill description exceeds ${SKILL_DESCRIPTION_MAX_LENGTH} characters and was truncated`,
-        { path: skillPath, name },
+        { path: skillPath },
       ),
     );
     return {
-      description: appendHead('', description, SKILL_DESCRIPTION_MAX_LENGTH),
+      description: headExcerpt(description, SKILL_DESCRIPTION_MAX_LENGTH),
       errors,
     };
   }
@@ -186,10 +179,12 @@ function normalizeSkillDescription(
  * Read one plugin command (`commands/<name>.md`, a Claude Code slash command)
  * as the skill its file name names: its frontmatter, when it has one, may
  * give a description, and otherwise its first line of text does. Never
- * fails, like {@link loadSkillDirectory}.
+ * fails, like {@link loadSkillDirectory}; a file that cannot be read is a
+ * `source_error` when the source is `required`.
  */
 export function loadCommandFile(
   file: string,
+  required: boolean,
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
   const directoryName = path.basename(file, '.md');
   return FileSystem.FileSystem.use((fs) => readNormalizedFile(fs, file)).pipe(
@@ -207,12 +202,7 @@ export function loadCommandFile(
       if (!nameResult.name) return { errors: nameResult.errors };
       if (!body)
         return {
-          errors: [
-            issue('error', 'Command file is empty', {
-              path: file,
-              name: nameResult.name,
-            }),
-          ],
+          errors: [issue('error', 'Command file is empty', { path: file })],
         };
       const firstLine = body
         .split('\n')
@@ -221,7 +211,6 @@ export function loadCommandFile(
       const descriptionResult = normalizeSkillDescription(
         frontmatter.description ?? firstLine,
         file,
-        nameResult.name,
       );
       const errors = [...nameResult.errors, ...descriptionResult.errors];
       if (parsed !== undefined && Result.isFailure(parsed))
@@ -229,7 +218,7 @@ export function loadCommandFile(
           issue(
             'warning',
             `Ignoring the command's frontmatter: ${parsed.failure.message}`,
-            { path: file, name: nameResult.name },
+            { path: file },
           ),
         );
       if (!descriptionResult.description) return { errors };
@@ -245,7 +234,10 @@ export function loadCommandFile(
     }),
     Effect.orElseSucceed((err): LoadedSkill => ({
       errors: [
-        issue('error', toErrorMessage(err), { path: file, code: 'read_error' }),
+        issue('error', toErrorMessage(err), {
+          path: file,
+          ...(required && { code: 'source_error' }),
+        }),
       ],
     })),
   );
@@ -293,7 +285,6 @@ export function loadSkillDirectory(
       const descriptionResult = normalizeSkillDescription(
         frontmatter.description,
         skillPath,
-        nameResult.name,
       );
       errors.push(...descriptionResult.errors);
       if (!descriptionResult.description) {

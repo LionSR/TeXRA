@@ -12,14 +12,18 @@ export const settingsCatalogStyles: CSSResult = css`
   }
 
   .catalog-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 8.5rem auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: end;
     gap: var(--wa-space-xs);
     margin-block-end: var(--wa-space-xs);
   }
-  .catalog-toolbar > * {
+  .catalog-toolbar > wa-input {
+    flex: 1 1 14rem;
     min-width: 0;
+  }
+  .catalog-toolbar > wa-select {
+    min-inline-size: 8.5rem;
   }
   .catalog-panel {
     display: grid;
@@ -80,22 +84,12 @@ export const settingsCatalogStyles: CSSResult = css`
     color: inherit;
     text-align: start;
   }
-  .catalog-row-text {
-    display: grid;
-    gap: var(--wa-space-3xs);
-    min-width: 0;
-    flex: 1;
-  }
-  .catalog-row-name,
-  .catalog-row-description {
-    ${truncateDeclarations}
-  }
   .catalog-row-name {
-    font-size: var(--font-size-sm);
+    flex: 1;
+    min-width: 0;
+    ${truncateDeclarations}
+    font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
-  }
-  .catalog-row-description {
-    ${captionDeclarations}
   }
   .catalog-row-toggle {
     justify-self: center;
@@ -104,11 +98,6 @@ export const settingsCatalogStyles: CSSResult = css`
     color: var(--color-text-secondary);
   }
 
-  .catalog-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-  }
   .catalog-row-control {
     display: flex;
     align-items: center;
@@ -136,11 +125,11 @@ export const settingsCatalogStyles: CSSResult = css`
     font-variant-numeric: tabular-nums;
   }
   @container settings-catalog (max-width: 560px) {
-    .catalog-toolbar {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
     .catalog-toolbar > wa-input {
-      grid-column: 1 / -1;
+      flex-basis: 100%;
+    }
+    .catalog-toolbar > wa-select {
+      flex: 1;
     }
     .catalog-panel {
       grid-template-columns: minmax(0, 1fr);

@@ -19,7 +19,6 @@ const ProviderSettingSchema = Schema.Struct({
   key: Schema.String,
   label: Schema.String,
   description: Schema.String,
-  warning: Schema.optional(Schema.String),
   link: Schema.optional(
     Schema.Struct({ url: Schema.String, label: Schema.String }),
   ),
@@ -40,7 +39,7 @@ const ProviderKeyStatusSchema = Schema.Struct({
 export type ProviderKeyStatus = typeof ProviderKeyStatusSchema.Type;
 
 // ============================================================
-// Outbound message schemas (backend → frontend)
+// The profile page
 // ============================================================
 
 /** The provider keys the profile lists. */

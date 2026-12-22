@@ -12,7 +12,7 @@ import { Predicate, Result, Schema, Struct } from 'effect';
 import { safeParseJson } from '@common/parsing/safeParseJson';
 import type { HookEvent, HookOutcome } from '@shared/schemas';
 import { NonNegativeIntSchema } from '@shared/schemas';
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 import { firstLine } from '@utils/text/stringUtils';
 
 // --------------------------------------------------------------------- input
@@ -244,7 +244,7 @@ const NO_ANSWER: Pick<HookVerdict, 'decision' | 'reason' | 'updatedInput'> =
 const CONTEXT_MAX = 10_000;
 
 const capped = (context: string | null) =>
-  context === null ? null : appendHead('', context, CONTEXT_MAX);
+  context === null ? null : headExcerpt(context, CONTEXT_MAX);
 
 const joined = (parts: readonly (string | undefined)[]) => {
   const text = parts

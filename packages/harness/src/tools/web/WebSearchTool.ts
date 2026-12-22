@@ -13,7 +13,6 @@ import { executed } from '@tools/core/result';
 import { ToolError } from '@shared/schemas';
 
 const DDG_TIMEOUT = Duration.seconds(15);
-const DDG_RETRIES = 2;
 
 const WebSearchInputSchema = Schema.Struct({
   query: Schema.String.annotate({
@@ -110,7 +109,6 @@ const searchDuckDuckGo = Effect.fn('WebSearchTool.searchDuckDuckGo')(
         return parsed.success;
       }),
       {
-        retries: DDG_RETRIES,
         minTimeout: 500,
         timeout: DDG_TIMEOUT,
       },
@@ -173,7 +171,7 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
 
   if (results.length === 0) {
     return executed(
-      'No results found. Note: This search uses DuckDuckGo Instant Answers API which works best for factual/entity queries. For general web searches, try rephrasing the query or use more specific terms.',
+      'No results found. This search uses the DuckDuckGo Instant Answers API, which answers entity and factual queries only. Try the plain name of the entity or term, or fetch a known page.',
       `Searched: "${query}" (no results)`,
     );
   }
@@ -187,7 +185,7 @@ export const WebSearchTool = defineTool({
   name: 'web_search',
   lane: 'parallel',
   description:
-    'Search the web and return top results from the DuckDuckGo Instant Answers API.',
+    'Look up an entity, term or short factual question through the DuckDuckGo Instant Answers API. Returns an abstract with its source link, related topics and key facts. It is not a full web search.',
   schema: WebSearchInputSchema,
   // The owning agent run's cancellation enters here as interruption —
   // without it, a cancelled run would wait out searches (and their

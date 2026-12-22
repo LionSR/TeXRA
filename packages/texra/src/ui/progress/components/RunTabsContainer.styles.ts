@@ -17,19 +17,18 @@ export const runTabsContainerStyles = css`
 
   /*
    * No own border-left: the single separator between this rail and the
-   * conversation is owned by the host layout — the wa-split-panel divider
-   * in the extension Progress view, and the desktop-rail border-right in
-   * the desktop shell. Drawing one here too produced a doubled seam.
+   * conversation is owned by the host layout, and one here would double
+   * it.
    */
   .tabs {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     height: 100%;
     overflow: hidden;
-    background-color: var(--background-color);
+    background-color: var(--wa-color-surface-lowered);
   }
 
   .tabs-content {

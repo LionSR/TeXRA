@@ -20,14 +20,14 @@ export const placeholderStyles: CSSResult = css`
     gap: var(--wa-space-xs);
     box-sizing: border-box;
     min-width: 0;
-    padding: var(--wa-space-l);
+    padding: var(--wa-space-m);
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     text-align: center;
   }
 
   .empty-state-icon {
-    font-size: var(--font-size-h1);
+    font-size: var(--font-size-title);
   }
 
   .empty-state-title {
@@ -44,11 +44,11 @@ export const placeholderStyles: CSSResult = css`
 
   .empty-state.is-compact {
     gap: var(--wa-space-2xs);
-    padding: var(--wa-space-m);
+    padding: var(--wa-space-s);
   }
 
   .empty-state.is-compact .empty-state-icon {
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 
   .empty-state.is-compact .empty-state-title {
@@ -61,19 +61,27 @@ export const placeholderStyles: CSSResult = css`
     margin: 0;
     padding: var(--wa-space-xs) var(--wa-space-s);
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     text-align: center;
   }
 
   .loading-state {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--wa-space-xs);
-    padding: var(--wa-space-l);
-    color: var(--color-text-secondary);
-    /* Held back 200 ms: a load that is already there shows no spinner. */
+    display: grid;
+    align-content: start;
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-m);
+    /* Held back 200 ms: a load that is already there shows no placeholder. */
     animation: loading-state-appear 0s 200ms both;
+  }
+
+  .loading-state wa-skeleton:last-child {
+    width: 60%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loading-state wa-skeleton::part(indicator) {
+      animation: none;
+    }
   }
 
   @keyframes loading-state-appear {

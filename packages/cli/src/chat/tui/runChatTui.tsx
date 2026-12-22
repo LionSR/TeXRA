@@ -23,19 +23,26 @@ import {
   runViewOf,
   APPROVAL_POLICY_SETTING,
   type RuntimeCommand,
-  type RunId,
-  type AgentConfig,
   type ApprovalPolicy,
   toErrorMessage,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
-import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
+import { isWorking, outcomeOf } from '@texra-ai/worldline/schemas';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   Settings,
+  ToolCatalog,
 } from '@texra-ai/worldline/plugins';
 import { type CliContext } from '@cli/runtime/platform/cliContext';
 import { linkedClient, linkOutage } from '@texra/controllers/server/client';
 
+import { Bot } from '@texra/tools/CoordinateTool';
+import {
+  runCodingAgent,
+  type CodingAgentLaunch,
+} from '@texra/tools/agentCli/externalAgents';
+import { cliBot } from '../cliBot';
+import type { readResumeSetup } from '@cli/runtime/history';
 import { resolveChatDefaults } from '@cli/runtime/models/launchDefaults';
 import type { CliProcessRuntime } from '@cli/runtime/platform/cliProcessRuntime';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
@@ -47,17 +54,18 @@ import { tuiOutputStreamForColor } from '@cli/tui/noColorOutput';
 import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
-import {
-  runsHereOnlyMessage,
-  sessionStoreMovedAsideMessage,
-} from '@ui/copy/sessionStore';
+import { texraPluginName } from '@ui/copy/plugins';
 
 import {
   createChatSessionController,
   type ChatSessionController,
 } from '../chatSessionController';
 import { App } from './App';
-import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import {
+  entryAgent,
+  SETUP_AGENT_NAME,
+  SETUP_INSTRUCTION,
+} from '@texra/agent/entryAgent';
 import { type ChatLaunch, chatOf } from '@texra/shared/session/surface';
 import { type SlashCommandContext } from './commands/handlers/slashContext';
 import { builtinSlashCommands } from './commands/registerBuiltins';
@@ -67,7 +75,7 @@ import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
 import { runAttentionLine } from '@ui/copy/runStatus';
 import { announceForegroundApprovals } from './state/subscribeApprovals';
-import { EMPTY_DRAFT } from './input/draftAttachments';
+import { EMPTY_DRAFT, resolveDraft } from './input/draftAttachments';
 import {
   rootRunId,
   selectedRunId as selectedRunIdSignal,
@@ -101,16 +109,15 @@ import { scopeRunner } from '../scopeRunner';
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
 export interface RunChatInit {
+  readonly agent?: CodingAgentLaunch;
+  readonly bot?: boolean;
   /** The setup conversation: the entry agent with the setup tools. */
   readonly setup?: boolean;
   /** `--model` override from the CLI; falls through `resolveChatDefaults`. */
   readonly modelOverride?: string;
   /** Startup resume from `texra resume <id>`, with the run's persisted
    *  config: its agent and model are the chat's. */
-  readonly initialResume?: {
-    readonly id: RunId;
-    readonly config: AgentConfig;
-  };
+  readonly initialResume?: Effect.Success<ReturnType<typeof readResumeSetup>>;
 }
 
 /** `runtime` is the one the command entry built and ran its program on;
@@ -130,52 +137,65 @@ export async function runChat(
       // windows see its task: the platform (`startsService`) starts it when
       // none runs and holds the link, which reaches the service again
       // (starting one when none answers) whenever it goes away. One the
-      // platform could not link runs here, and says so once.
+      // platform could not link runs here.
       const services = yield* cliPlatform;
       const { service } = services;
       const link = Result.getOrUndefined(service);
-      const served = link !== undefined;
       // Where this chat's runs run: the service's session, or this one.
       const runSession = yield* services.runSession;
       // Said once the view is bound, which the transcript rows need.
       const startupNotices: string[] = [];
-      // This chat's requests are decided under the project's persisted
-      // policy, here or in the service; what this invocation asked for rides
-      // each launch (`launchApproval`).
-      if (Result.isFailure(service)) {
-        // A store this process moved aside at open is said in the
-        // transcript, not on stderr before Ink mounts, where it would sit
-        // above the header.
-        const local = yield* services.session;
-        if (local.storeMovedAside)
-          startupNotices.push(
-            sessionStoreMovedAsideMessage(local.storeMovedAside),
-          );
-        startupNotices.push(
-          runsHereOnlyMessage('terminal', service.failure.message),
-        );
-      }
       // Without a usable credential the chat still opens: the "Connect a
       // model" panel takes the first foreground slot, and model resolution
       // waits for the connection instead of ending the process.
-      const credential = yield* checkModelConnection(services.roots);
+      const resumed = initialResume?.config;
+      // The service's initial listing may still be in flight. The resume
+      // command read the identity and configuration in the same record.
+      const externalAgent = initialResume
+        ? runCodingAgent(initialResume.identity)
+        : init.agent?.externalAgent;
+      const bot = resumed ? Bot.declared(resumed) : init.bot;
+      // /resume can switch between ordinary and Bot chats in either
+      // direction. The run declares its tools. This window serves them.
+      const attach = yield* cliBot(context, services, runSession).pipe(
+        Scope.provide(chatScope),
+      );
+      if (bot) {
+        const disabled = yield* (yield* ToolCatalog).disabled;
+        startupNotices.push(
+          disabled.has(Bot.id)
+            ? `Bot is off. Enable it with texra plugin enable ${texraPluginName(Bot.id)}.`
+            : 'Bot is active. Review project and task changes here.',
+        );
+      }
+      if (externalAgent) modelConnectionNeeded.set(false);
+      const credential = externalAgent
+        ? { setupModel: null, notice: undefined }
+        : yield* checkModelConnection(services.roots);
       if (credential.notice) startupNotices.push(credential.notice);
       const defaults = resolveChatDefaults({
         stores: services.roots,
-        modelOverride: initialResume?.config.model ?? init.modelOverride,
+        modelOverride:
+          resumed?.model ??
+          init.agent?.model ??
+          (init.setup ? credential.setupModel : undefined) ??
+          init.modelOverride,
         envModel: context.envModel,
       });
       // A resumed conversation keeps the system text and tools its run
       // recorded.
-      const resumed = initialResume?.config;
-      const chat: ChatLaunch =
-        resumed === undefined
-          ? entryAgent(init.setup ? SETUP_AGENT_NAME : undefined)
-          : chatOf(resumed);
+      const base =
+        init.agent?.chat ??
+        entryAgent(init.setup ? SETUP_AGENT_NAME : undefined);
+      const chat: ChatLaunch = resumed
+        ? chatOf(resumed)
+        : bot
+          ? Bot.launch(base, externalAgent)
+          : base;
       const modelSelectionExit = yield* Effect.exit(
-        credential.ready
+        credential.setupModel !== null
           ? selectCliRunnableModel([defaults], { stores: services.roots })
-          : Effect.succeed({ model: defaults.model, notice: undefined }),
+          : Effect.succeed({ ...defaults, notice: undefined }),
       );
       if (Exit.isFailure(modelSelectionExit)) {
         writeTextStderr(toErrorMessage(modelSelectionExit.cause));
@@ -184,8 +204,9 @@ export async function runChat(
       const modelSelection = modelSelectionExit.value;
       sessionMetaSignal.set({
         chat,
+        externalAgent,
         model: modelSelection.model,
-        modelSource: defaults.reason,
+        modelSource: modelSelection.reason,
       });
       if (modelSelection.notice) startupNotices.push(modelSelection.notice);
       // Stored until the platform closes, after the chat's scope: a graceful
@@ -208,10 +229,10 @@ export async function runChat(
       });
       return {
         startupNotices,
+        attach,
         services,
         runSession,
         link,
-        runsElsewhere: served,
         defaults,
         inputHistory,
         terminalCaps,
@@ -228,8 +249,8 @@ export async function runChat(
   if (startup.exitCode !== undefined) return startup.exitCode;
   const {
     services,
+    attach,
     runSession,
-    runsElsewhere,
     link,
     defaults,
     inputHistory,
@@ -253,6 +274,8 @@ export async function runChat(
   const setApprovalPolicy = (policy: ApprovalPolicy): Effect.Effect<void> => {
     const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
     chatPolicy = policy;
+    // The header names the policy, and is printed once: print it again.
+    restartScrollback();
     const run = runViewOf(listing.get(), rootRunId.get());
     if (run === undefined) return Effect.void;
     const bypass = (enabled: boolean): PolicyChange => ({
@@ -266,7 +289,7 @@ export async function runChat(
         ? [bypass(true)]
         : []),
       ...(leaving ? [bypass(false)] : []),
-      ...(policy !== 'yolo' && run.holder === 'here'
+      ...(policy !== 'yolo' && isHeld(run)
         ? [{ field: 'limit' as const, runId: run.id, limit: policy }]
         : []),
     ];
@@ -298,7 +321,7 @@ export async function runChat(
   // bridged into a signal, its transcript tier subscribed for the runs this
   // terminal paints. Bound before anything reads the view: the terminal
   // title below derives its attention state from it on install.
-  const session = new TuiSession(runsElsewhere);
+  const session = new TuiSession(link !== undefined);
   // A dead session view (`view.changes` failing) is the end of this session: the
   // composer closes on the reason, Ctrl-C still exits, and the exit is a
   // failure on every exit path (`TuiSession.exitCode` reads the failure).
@@ -317,13 +340,14 @@ export async function runChat(
       ).pipe(Effect.ensuring(Effect.sync(() => serviceOutage.set(null)))),
     );
   // A write to the project's approval policy in this process (`/config`, a
-  // settings view) is said in the transcript.
+  // settings view) is said in the transcript, under a header that names it.
   chat.fork(
     Stream.runForEach(appSignalStream('approvalPolicyChanged'), () =>
       Settings.get(services.roots, APPROVAL_POLICY_SETTING).pipe(
-        Effect.map((policy) =>
-          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy)),
-        ),
+        Effect.map((policy) => {
+          restartScrollback();
+          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy));
+        }),
         // The value is written: a failed read only leaves the line unsaid.
         Effect.ignore({
           log: 'Warn',
@@ -336,10 +360,8 @@ export async function runChat(
   // multi-session workflow hard to navigate: show project and attention state.
   // The terminal outlives session subscriptions: only the exit controller
   // releases it, and its `exit` hook covers every other death.
-  const terminal = acquireTuiTerminal({
-    kittyKeyboard: terminalCaps.kittyKeyboard,
-    title: installTerminalTitleUpdates(context.cwd),
-  });
+  const title = installTerminalTitleUpdates(context.cwd);
+  const releaseTerminal = acquireTuiTerminal(title.suspend);
   onChatClose(announceForegroundApprovals());
   // The terminal renders the bound view. Keep its painted runs in that
   // view for the chat's scope, replacing the set in place on focus changes.
@@ -353,13 +375,17 @@ export async function runChat(
   const getModelSwitchDisabledReason = (
     candidateModel: string,
   ): Effect.Effect<string | undefined, Error> => {
-    if (session.canStartRootRun() || !session.canSelectModel()) {
+    if (
+      sessionMetaSignal.get().externalAgent ||
+      session.canStartRootRun() ||
+      !session.canSelectModel()
+    ) {
       return Effect.undefined;
     }
     // The run's loop answers in this process; the service checks the
     // switch against the run when it is asked.
     const runId = rootRunId.get();
-    if (runId === undefined || runsElsewhere) return Effect.undefined;
+    if (runId === undefined || link !== undefined) return Effect.undefined;
     return Effect.flatMap(
       services.session,
       (local) =>
@@ -384,6 +410,7 @@ export async function runChat(
   const chatController: ChatSessionController = createChatSessionController({
     session,
     runSession,
+    attach,
     invocation: context,
     chat,
     untilShutdown,
@@ -397,7 +424,11 @@ export async function runChat(
 
   const revision = signal(0);
   const scrollback = {
-    processFacts: { cwd: context.cwd, version: context.version },
+    processFacts: {
+      cwd: context.cwd,
+      version: context.version,
+      approvalPolicy: getApprovalPolicy,
+    },
     revision,
   };
   const restartScrollback = () => revision.set(revision.get() + 1);
@@ -408,7 +439,7 @@ export async function runChat(
     const isRunPending = !session.canStartRootRun();
 
     if (
-      (isRunPending && activeRun?.position !== 'waiting') ||
+      (isRunPending && activeRun?.standing.kind !== 'waiting') ||
       (activeRun != null && isWorking(activeRun))
     ) {
       setTransientNotice(
@@ -456,6 +487,7 @@ export async function runChat(
         <App
           session={runSession}
           draft={draft}
+          onTakeBack={chatController.takeBack}
           onSubmit={(message, holdUntil) => {
             // Until shutdown, not until the chat's scope closes: a graceful
             // exit closes that scope first and then waits for the messages
@@ -470,7 +502,7 @@ export async function runChat(
           }}
           scrollback={scrollback}
           onCtrlC={() => exitController.handleSigint()}
-          onSuspend={() => exitController.handleSigtstp()}
+          title={title}
           history={inputHistory}
         />
       </ChatProcessProvider>
@@ -498,10 +530,6 @@ export async function runChat(
       // plain Enter stays a legacy `\r`, and Ink pops the protocol on unmount.
       kittyKeyboard: {
         mode: terminalCaps.kittyKeyboard ? 'enabled' : 'disabled',
-        // Pin the flags rather than relying on Ink's default: the SIGCONT
-        // re-push in terminalCleanup re-arms exactly this set, so the two
-        // must not drift apart.
-        flags: ['disambiguateEscapeCodes'],
       },
     },
   );
@@ -519,7 +547,7 @@ export async function runChat(
     chatScope,
     chat,
     untilShutdown,
-    terminal,
+    releaseTerminal,
     runtime,
     leaveProcess: services.leave,
     submitted: chatController.submitted,
@@ -528,7 +556,7 @@ export async function runChat(
     // process's (the service's publisher is its own), drained before
     // shutdown within the close budget; one that does not drain is said on
     // stderr.
-    flushArtifacts: (runsElsewhere
+    flushArtifacts: (link !== undefined
       ? Effect.void
       : Effect.flatMap(services.session, (local) => local.drained)
     ).pipe(
@@ -542,7 +570,6 @@ export async function runChat(
           ),
       }),
     ),
-    repaintAfterTerminalResume: restartScrollback,
     interruptActive: () => chatController.stop(),
   });
 
@@ -554,12 +581,20 @@ export async function runChat(
   if (initialResume) {
     untilShutdown.fork(chatController.resume(initialResume.id));
   }
+  // The person asked for setup, so its first message is sent for them, as a
+  // window's Run Setup sends it; without a model it waits for the connection.
+  if (init.setup)
+    untilShutdown.fork(
+      chatController.submit(
+        resolveDraft({ ...EMPTY_DRAFT, text: SETUP_INSTRUCTION }).message,
+      ),
+    );
 
   chat.fork(
     Stream.runForEach(runSession.view.attention, ({ finished }) =>
       Effect.sync(() => {
         const root = finished.find((run) => run.id === rootRunId.get());
-        if (root) notify(runAttentionLine(root, runStatusKey(root)));
+        if (root) notify(runAttentionLine(root, outcomeOf(root) ?? 'waiting'));
       }),
     ),
   );

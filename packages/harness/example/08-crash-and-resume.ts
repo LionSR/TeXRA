@@ -189,13 +189,18 @@ const resumeProgram = Effect.gen(function* () {
     [...HashMap.values(view.runs)].filter((run) => run.parentId === runId);
   const finished = yield* Stream.runHead(
     Stream.filter(session.view.listings, (view) =>
-      childrenOf(view).some((run) => run.outcome !== null),
+      childrenOf(view).some((run) => run.standing.kind === 'ended'),
     ),
   ).pipe(Effect.timeout('5 seconds'));
   const committed = childrenOf(Option.getOrThrow(finished));
-  if (committed.length !== 1 || committed[0]?.outcome !== 'completed')
+  const [first] = committed;
+  if (
+    committed.length !== 1 ||
+    first?.standing.kind !== 'ended' ||
+    first.standing.outcome !== 'completed'
+  )
     throw new Error(`expected one finished child, got ${committed.length}`);
-  const firstChild = committed[0].id;
+  const firstChild = first.id;
   console.log(`[08] child ${firstChild}'s result committed; ${signal} sent`);
 
   const resumed = yield* session.resume(runId);

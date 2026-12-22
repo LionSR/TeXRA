@@ -33,10 +33,19 @@ export const ConversationPane = memo(function ConversationPane({
   for (let i = transcript.length - 1; i >= from && remaining > 0; i -= 1) {
     const entry = transcript.rowAt(i);
     if (!isRenderableTranscriptEntry(entry)) continue;
+    // The row above, printed or live, may already leave the blank row
+    // between them.
+    let above = i - 1;
+    while (above >= 0 && !isRenderableTranscriptEntry(transcript.rowAt(above)))
+      above -= 1;
     // A failed layout uses the one line its boundary will print. Unwrap
     // inside the boundary so it reports the original error.
     const layout = Result.try(() =>
-      transcriptEntryLayout(entry, { mode: 'live', width }),
+      transcriptEntryLayout(entry, {
+        mode: 'live',
+        previousEntry: above < 0 ? undefined : transcript.rowAt(above),
+        width,
+      }),
     );
     const height = Result.isSuccess(layout)
       ? transcriptEntryLayoutRows(layout.success)

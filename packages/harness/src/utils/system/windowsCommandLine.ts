@@ -4,7 +4,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import which from 'which';
 
-import { IS_WINDOWS, isPathName } from '@utils/system/platformPaths';
+import { IS_WINDOWS, pathValue } from '@utils/system/platformPaths';
 
 // cmd.exe escaping: quote each argument, then caret-escape the cmd
 // metacharacters; a `.cmd`/`.bat` shim re-parses its line, so twice.
@@ -40,9 +40,7 @@ function toWindowsCommand(
   // On the PATH the child is handed (`Path` on Windows), extended already.
   const resolved = which.sync(argv0, {
     nothrow: true,
-    path: Object.entries(options.env ?? {}).find(([key]) =>
-      isPathName(key),
-    )?.[1],
+    path: pathValue(options.env ?? {}),
     pathExt: process.env.PATHEXT,
   });
   if (resolved === null) return ChildProcess.make(argv0, args, options);

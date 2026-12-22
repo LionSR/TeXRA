@@ -6,8 +6,7 @@
 // real pty (job control, TTY-aware programs, ANSI, resize) rather than a
 // buffered child process.
 //
-// node-pty is a native module, but it loads under Electron's ABI as shipped
-// (verified against the bundled Electron 43 before adopting it), so no
+// node-pty is a native module, but it loads under Electron's ABI as shipped, so no
 // electron-rebuild step is required. It is imported lazily all the same: a
 // user who never opens a terminal shouldn't pay for loading a native addon, and
 // if the addon is missing on some platform the failure surfaces as "terminal

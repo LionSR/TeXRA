@@ -3,12 +3,11 @@ import { transcriptOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Context, Schema, Stream } from 'effect';
 import { assert, describe, expect } from 'vitest';
-import { ModelError } from '@texra-ai/llm';
+import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
-import { MESSAGE_TYPES, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
+import { generateRunId, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import type { AgentEvent } from '@shared/session/agentEvent';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import {
   RunHistory,
@@ -18,7 +17,6 @@ import {
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
 import { ContextTool } from '@tools/codemode/ContextTool';
 import {
-  scriptedInvokerLayer,
   scriptedModel,
   startedRun,
   textTurn,
@@ -28,6 +26,7 @@ import {
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
 import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { captureLogEntries } from '@test/support/logSinkCapture';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
@@ -42,22 +41,16 @@ interface LoopInit extends Omit<ScriptedRunInit, 'model'> {
   readonly script: readonly ScriptedAttempt[];
 }
 
-/** Run one scripted tool-use run to completion, with what it asked for,
- *  under `invoker` (the production invoker over the run's own binding). */
-const runScript = Effect.fn('test.runScript')(function* (
-  init: LoopInit,
-  invoker: typeof scriptedInvokerLayer = scriptedInvokerLayer,
-) {
-  const { model, attempts } = scriptedModel(init.script);
+/** Run one scripted tool-use run to completion, with what it asked for. */
+const runScript = Effect.fn('test.runScript')(function* (init: LoopInit) {
+  const { model } = scriptedModel(init.script);
   const result = yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
-    Effect.provide(
-      toolUseLoopLayer({ stopAfterCycle: true, ...init, model }, invoker),
-    ),
+    Effect.provide(toolUseLoopLayer({ stopAfterCycle: true, ...init, model })),
   );
   const state = yield* Context.get(init.session, RunHistory)
     .load(init.runId)
     .pipe(Effect.orDie);
-  return { result, attempts, state };
+  return { result, state };
 });
 
 const quietSession = () => isolatedTestSession({ emit: () => {} });
@@ -66,43 +59,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   'tool-use progress events',
   (it) => {
     describe('the tool-use turn', () => {
-      // Failure mode: a script run (a background script) launched with media on
-      // a vision model opened with no user message, since its launch left
-      // the echo to a loop branch the script path never reached.
-      it.effect(
-        'opens a script run launched with media with its instruction',
-        () =>
-          Effect.gen(function* () {
-            const session = yield* quietSession();
-            const runId = yield* startedRun(session);
-            const events: AgentEvent[] = [];
-            yield* openToolUse().pipe(
-              Effect.provide(
-                toolUseLoopLayer({
-                  runId,
-                  session,
-                  model: scriptedModel([]).model,
-                  logger: new TraceEmitter((event) => events.push(event)),
-                  mediaFiles: ['figure.png'],
-                  scriptCall: {
-                    code: 'return 1;',
-                    title: 'draft',
-                    tools: [],
-                    kind: 'background',
-                  },
-                }),
-              ),
-            );
-            expect(
-              events.filter(
-                (event) =>
-                  event.type === 'log' &&
-                  event.messageType === MESSAGE_TYPES.USER_MESSAGE,
-              ),
-            ).toMatchObject([{ message: 'Do the thing.' }]);
-          }),
-      );
-
       it.effect(
         'keeps the text of an earlier turn when a later model turn fails',
         () =>
@@ -117,7 +73,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               session,
               tools: {
                 probe: {
-                  definition: { name: 'probe' },
+                  definition: { name: 'probe', description: '' },
                   call: () =>
                     Effect.succeed({
                       status: 'executed' as const,
@@ -160,7 +116,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             session,
             tools: {
               probe: {
-                definition: { name: 'probe' },
+                definition: { name: 'probe', description: '' },
                 call: () =>
                   Effect.succeed({
                     status: 'executed' as const,
@@ -192,6 +148,49 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }),
       );
 
+      // A provider can finish normally with a refusal part after some text.
+      // Treating it as a summary discarded the request and retried on that text.
+      it.effect(
+        'keeps the original conversation when the summary is refused',
+        () =>
+          Effect.gen(function* () {
+            const session = yield* quietSession();
+            const { result, state } = yield* runScript({
+              runId: yield* startedRun(session),
+              session,
+              tools: { context: ContextTool },
+              script: [
+                toolCallTurn([
+                  { id: 'check', name: 'context', input: { action: 'view' } },
+                ]),
+                new ModelError({
+                  kind: 'context-overflow',
+                  message: 'No room',
+                }),
+                {
+                  ...textTurn(''),
+                  content: [
+                    {
+                      kind: 'message',
+                      content: [
+                        { kind: 'text', text: 'I checked.' },
+                        { kind: 'refusal', text: 'I cannot summarize.' },
+                      ],
+                    },
+                  ],
+                },
+                textTurn('Retried.'),
+              ],
+            });
+            expect(result.outcome).toBe(RUN_OUTCOME.FAILED);
+            expect(state?.messages.map(({ role }) => role)).toEqual([
+              'user',
+              'assistant',
+              'tool',
+            ]);
+          }),
+      );
+
       it.effect(
         'a threshold summary keeps earlier summaries and the newest messages',
         () =>
@@ -202,7 +201,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             // threshold (150k) is passed after eight of them, and the tail
             // it leaves (50k) holds two.
             const probe = {
-              definition: { name: 'probe' },
+              definition: { name: 'probe', description: '' },
               call: () =>
                 Effect.succeed({
                   status: 'executed' as const,
@@ -272,13 +271,25 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       // Failure mode: a threshold summary near the window's edge asked for
       // every token its input left of the window, with no room for
       // tokenization differences, so the provider could refuse it.
-      it.effect('a summary asks for less than the window leaves', () =>
+      // A nested child routed to the intermediate run instead of the root.
+      // Its summary also dropped the key and rewrote the cached prefix.
+      it.effect('a child keeps its prefix and summary budget', () =>
         Effect.gen(function* () {
           const session = yield* quietSession();
-          const runId = yield* startedRun(session);
+          const rootId = yield* publishTestRunStart(session);
+          const parentId = yield* publishTestRunStart(
+            session,
+            generateRunId(),
+            {
+              parent: rootId,
+            },
+          );
+          const runId = yield* publishTestRunStart(session, generateRunId(), {
+            parent: parentId,
+          });
           // The compaction's debug entry goes to the process log.
           const log = yield* captureLogEntries;
-          const asked: number[] = [];
+          const requests: TurnRequest[] = [];
           const scripted = scriptedModel([
             ...Array.from({ length: 8 }, (_, i) =>
               toolCallTurn([{ id: `call-${i + 1}`, name: 'probe' }]),
@@ -289,8 +300,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const model: typeof scripted = {
             ...scripted,
             prepareTurn: (request) => {
-              if (request.maxOutputTokens !== undefined)
-                asked.push(request.maxOutputTokens);
+              requests.push(request);
               return scripted.prepareTurn(request);
             },
           };
@@ -299,6 +309,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               toolUseLoopLayer({
                 stopAfterCycle: true,
                 runId,
+                parentId,
                 session,
                 model,
                 // A model whose whole output does not fit beside the
@@ -308,7 +319,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 },
                 tools: {
                   probe: {
-                    definition: { name: 'probe' },
+                    definition: { name: 'probe', description: '' },
                     call: () =>
                       Effect.succeed({
                         status: 'executed' as const,
@@ -340,9 +351,20 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const [compacted] = compacting;
           assert(compacted !== undefined);
           const { inputTokens } = compacted;
-          expect(asked).toHaveLength(1);
-          const [limit] = asked;
-          assert(limit !== undefined);
+          const previous = requests.at(-3);
+          const summary = requests.at(-2);
+          assert(previous && summary);
+          expect(previous.cacheKey).toBe(rootId);
+          expect(summary.cacheKey).toBe(rootId);
+          expect(summary.continuation).toBeUndefined();
+          expect(summary.system).toBe(previous.system);
+          expect(summary.tools).toEqual(previous.tools);
+          // The first six exchanges precede the two left in the tail.
+          expect(summary.messages.slice(0, 13)).toEqual(
+            previous.messages.slice(0, 13),
+          );
+          const limit = summary.maxOutputTokens;
+          assert(limit != null);
           expect(limit + inputTokens).toBeLessThan(200_000);
         }),
       );
@@ -358,7 +380,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const session = yield* quietSession();
           const runId = yield* startedRun(session);
           const probe = {
-            definition: { name: 'probe' },
+            definition: { name: 'probe', description: '' },
             call: () =>
               Effect.succeed({ status: 'executed' as const, output: 'done' }),
           };

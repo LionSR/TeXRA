@@ -1,6 +1,6 @@
 // Third-party imports
 import { GoogleGenAI, type Interactions } from '@google/genai';
-import { Effect, Ref, Result, Schema, Stream } from 'effect';
+import { Effect, Ref, Result, Schema, Stream, Struct } from 'effect';
 
 // Local imports - canonical model contract
 import {
@@ -32,14 +32,16 @@ import {
 } from './googleInteractionsWire.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
 import {
+  mediaTypeOf,
   originOf,
   takesAudioType,
   takesImageInput,
   type ModelOrigin,
+  type TurnUsage,
 } from '../protocol.js';
 import {
+  fillModelError,
   ModelError,
-  remoteOperation,
   sdkModelError,
   type RemoteOperation,
   invalidRequest,
@@ -52,6 +54,7 @@ import {
   parseOutboundToolArguments,
   pullStream,
   readerAbortSignal,
+  rejectionUsage,
   wireFail as fail,
 } from './transport.js';
 import type { InputPart, Part, PartEvent } from './parts.js';
@@ -62,16 +65,16 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
   if (part.kind === 'text') {
     return { type: 'text', text: part.text } satisfies Interactions.TextContent;
   }
-  const mimeType = part.mimeType.split(';', 1)[0].trim().toLowerCase();
+  const mimeType = mediaTypeOf(part.mimeType);
   if (part.kind !== 'document' && !mimeType.startsWith(`${part.kind}/`)) {
     return yield* invalidRequest(
       'Google media kind disagrees with its MIME type.',
     );
   }
-  const data = { data: part.base64, mime_type: part.mimeType };
+  const data = { data: part.base64, mime_type: mimeType };
   switch (part.kind) {
     case 'image': {
-      if (!takesImageInput('google-interactions', { ...part, mimeType }))
+      if (!takesImageInput('google-interactions', part))
         return yield* invalidRequest(
           'Google takes PNG, JPEG, WEBP, GIF, HEIC, HEIF, BMP and TIFF images; this image attachment is none of those.',
         );
@@ -319,26 +322,41 @@ const stepPart = Effect.fn('llm.google.stepPart')(function* (
   }
 });
 
+const googleUsage = (usage: typeof WireUsageSchema.Type): TurnUsage => ({
+  inputTokens: usage.total_input_tokens ?? null,
+  outputTokens: usage.total_output_tokens ?? null,
+  totalTokens: usage.total_tokens ?? null,
+  cachedInputTokens: usage.total_cached_tokens ?? null,
+  cacheWriteTokens: null,
+  reasoningTokens: usage.total_thought_tokens ?? null,
+  toolUsePromptTokens: usage.total_tool_use_tokens ?? null,
+});
+
 /** A reported usage receipt; an absent one leaves the last in place. */
 const usageParts = (
   usage: typeof WireUsageSchema.Type | undefined,
 ): PartEvent[] =>
-  usage === undefined
-    ? []
-    : [
-        {
-          kind: 'usage',
-          usage: {
-            inputTokens: usage.total_input_tokens ?? null,
-            outputTokens: usage.total_output_tokens ?? null,
-            totalTokens: usage.total_tokens ?? null,
-            cachedInputTokens: usage.total_cached_tokens ?? null,
-            cacheWriteTokens: null,
-            reasoningTokens: usage.total_thought_tokens ?? null,
-            toolUsePromptTokens: usage.total_tool_use_tokens ?? null,
-          },
-        },
-      ];
+  usage === undefined ? [] : [{ kind: 'usage', usage: googleUsage(usage) }];
+
+/** Continuing at the decode limit takes another billed request with a
+ *  token. Resending the original would stop at the same limit. */
+const interactionFailure = ({
+  status,
+  usage,
+}: typeof WireStreamInteractionSchema.Type) =>
+  new ModelError({
+    kind: 'provider-rejection',
+    message:
+      status === CONTINUATION_STATUS
+        ? 'Google stopped the response at its per-request decode limit; continuing it is not supported.'
+        : `Google interaction ended with status ${status}.`,
+    retryable: status !== CONTINUATION_STATUS,
+    usage: usage === undefined ? undefined : googleUsage(usage),
+  });
+
+const InteractionReceiptSchema = WireInteractionSchema.mapFields(
+  Struct.pick(['id', 'status']),
+);
 
 const interactionEnd = (
   interaction: typeof WireStreamInteractionSchema.Type,
@@ -346,13 +364,16 @@ const interactionEnd = (
   {
     kind: 'identity',
     id: interaction.id || null,
-    model: interaction.model ?? null,
   },
   ...usageParts(interaction.usage),
   {
     kind: 'finish',
     finishReason:
-      interaction.status === 'requires_action' ? 'tool-calls' : 'stop',
+      interaction.status === 'requires_action'
+        ? 'tool-calls'
+        : interaction.status === 'incomplete'
+          ? 'length'
+          : 'stop',
   },
 ];
 
@@ -427,31 +448,16 @@ function googleWire() {
             {
               kind: 'identity',
               id: interaction.id || null,
-              model: interaction.model ?? null,
             },
             ...usageParts(interaction.usage),
           ];
         done = true;
-        // Finishing needs another billed request carrying the
-        // continuation token, which this one-request turn does not send;
-        // the same request resent would stop at the same limit.
-        if (event.interaction.status === CONTINUATION_STATUS)
-          return yield* new ModelError({
-            kind: 'provider-rejection',
-            retryable: false,
-            message:
-              'Google stopped the response at its per-request decode limit; continuing it is not supported.',
-          });
         if (!COMPLETED_STATUSES.includes(event.interaction.status))
-          return yield* fail(
-            'Google ended without an authoritative completed turn.',
-          );
+          return yield* interactionFailure(event.interaction);
         return interactionEnd(event.interaction);
       }
       case 'interaction.status_update':
-        return [
-          { kind: 'identity', id: event.interaction_id || null, model: null },
-        ];
+        return [{ kind: 'identity', id: event.interaction_id || null }];
       case 'error':
         return yield* new ModelError({
           kind: 'provider-rejection',
@@ -588,14 +594,10 @@ function googleHistory(origin: ModelOrigin) {
 }
 
 /** Direct Gemini Interactions protocol; it owns neither history nor local tools. */
-export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
+export function googleInteractionsModel(
   config: GoogleInteractionsConfiguration,
   transport: { readonly apiKey: string; readonly fetch?: typeof fetch },
-): Effect.fn.Return<Model, ModelError> {
-  if (!transport.apiKey)
-    return yield* invalidRequest(
-      'Google Interactions requires an explicit API key.',
-    );
+): Model {
   const origin = originOf(config);
   const { invocationInput, withContinuation } = googleHistory(origin);
   const client = new GoogleGenAI({
@@ -665,34 +667,47 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         );
       }),
     );
-  const snapshot = Effect.fn('llm.google.snapshot')(function* (
+  const checkedStatus = Effect.fn('llm.google.checkedStatus')(function* (
     raw: unknown,
     operation: RemoteOperation,
   ) {
     const invalid =
       'Google returned a malformed or mismatched interaction snapshot.';
-    const parsed = yield* decodeWireOrFail(WireInteractionSchema, invalid, raw);
+    const parsed = yield* decodeWireOrFail(
+      InteractionReceiptSchema,
+      invalid,
+      raw,
+    );
     if (parsed.id !== operation.providerResponseId) return yield* fail(invalid);
-    return parsed;
+    return parsed.status;
   });
   const completedSnapshot = Effect.fn('llm.google.completedSnapshot')(
-    function* (interaction: typeof WireInteractionSchema.Type) {
-      if (!COMPLETED_STATUSES.includes(interaction.status)) {
-        return yield* new ModelError({
-          kind: 'provider-rejection',
-          message: `Google background interaction ended with status ${interaction.status}.`,
-        });
-      }
-      const steps = yield* decodeWireOrFail(
+    function* (raw: unknown) {
+      const interaction = yield* decodeWireOrFail(
+        WireInteractionSchema,
+        'Google returned a malformed interaction snapshot.',
+        raw,
+      );
+      if (!COMPLETED_STATUSES.includes(interaction.status))
+        return yield* interactionFailure(interaction);
+      const parts = yield* decodeWireOrFail(
         WireSnapshotStepsSchema,
         'Google returned malformed or unsupported completed steps.',
         interaction.steps,
-      );
-      const parts = yield* Effect.forEach(steps, (step, index) =>
-        Effect.map(stepPart(step), (part): PartEvent[] => [
-          { kind: 'open', index, part },
-          { kind: 'close', index },
-        ]),
+      ).pipe(
+        Effect.flatMap((steps) =>
+          Effect.forEach(steps, (step, index) =>
+            Effect.map(stepPart(step), (part): PartEvent[] => [
+              { kind: 'open', index, part },
+              { kind: 'close', index },
+            ]),
+          ),
+        ),
+        Effect.mapError((error) =>
+          fillModelError(error, {
+            usage: interaction.usage && googleUsage(interaction.usage),
+          }),
+        ),
       );
       // The identity leads, so a failing step names the returned model.
       const [identity, ...end] = interactionEnd(interaction);
@@ -716,22 +731,29 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
           options,
         ),
       );
-      // Retain a real accepted identifier even if later snapshot validation fails.
-      const identity = yield* decodeWireOrFail(
-        Schema.Struct({ id: Schema.NonEmptyString }),
-        'Google returned no background interaction identifier.',
+      // A running job already exists. Only its eventual result needs the
+      // model, steps and usage, so an interim field cannot lose the job.
+      const { id, status } = yield* decodeWireOrFail(
+        InteractionReceiptSchema,
+        'Google returned no background interaction identifier or status.',
         raw,
       );
-      const operation = remoteOperation(origin, identity.id);
+      const operation = { origin, providerResponseId: id };
+      if (IN_FLIGHT_STATUSES.includes(status))
+        return { kind: 'accepted' as const, operation };
       yield* Ref.set(learned, { operation });
-      const interaction = yield* snapshot(raw, operation);
-      yield* Ref.set(learned, { operation, model: interaction.model });
-      return IN_FLIGHT_STATUSES.includes(interaction.status)
-        ? undefined
-        : yield* completedSnapshot(interaction);
+      if (status === 'failed')
+        return yield* interactionFailure({
+          status,
+          usage: yield* rejectionUsage(
+            WireInteractionSchema.fields.usage,
+            raw.usage,
+          ),
+        });
+      return { kind: 'completed' as const, result: completedSnapshot(raw) };
     }),
     observe: {
-      poll: Effect.fnUntraced(function* (operation, learned) {
+      poll: Effect.fnUntraced(function* (operation) {
         const raw = yield* googleRequest((options) =>
           client.interactions.get(
             operation.providerResponseId,
@@ -739,16 +761,10 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             options,
           ),
         );
-        const interaction = yield* snapshot(raw, operation);
-        const { model } = yield* Ref.get(learned);
-        // The newest name wins: Google names an alias such as
-        // `gemini-flash-latest` while the work runs and the model it resolved
-        // to (`gemini-3.8-flash`) once it completes.
-        const returned = interaction.model ?? model;
-        yield* Ref.set(learned, { operation, model: returned });
-        return IN_FLIGHT_STATUSES.includes(interaction.status)
+        const status = yield* checkedStatus(raw, operation);
+        return IN_FLIGHT_STATUSES.includes(status)
           ? undefined
-          : yield* completedSnapshot({ ...interaction, model: returned });
+          : yield* completedSnapshot(raw);
       }),
     },
     cancel: (operation) =>
@@ -758,10 +774,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
           undefined,
           options,
         ),
-      ).pipe(
-        Effect.flatMap((raw) => snapshot(raw, operation)),
-        Effect.map((interaction) => interaction.status),
-      ),
+      ).pipe(Effect.flatMap((raw) => checkedStatus(raw, operation))),
     finalize: (turn, result) =>
       preparedFinalizer(turn)?.(result) ?? withContinuation(turn, result),
   });
@@ -771,4 +784,4 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
     streamTurn,
     ...(background === undefined ? {} : { background }),
   });
-});
+}

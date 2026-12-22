@@ -1,15 +1,15 @@
 /**
  * One follow-up: input put on a run's queue and read at its next turn
- * boundary. Every producer — the user's composer, a child's report, a
- * parent's or peer's message, a host notice, the run's own note for a later
- * time — writes this one row, so messaging between runs and subagent
- * reporting are the same row: a message's text, or a child's report as its
- * typed delivery.
+ * boundary. Every producer (the user's composer, a child's report, a
+ * parent's or peer's message, the run's own note for a later time) writes
+ * this one row, so messaging between runs and subagent reporting are the
+ * same row: a message's text, or a child's report as its typed delivery.
  */
 import { Schema, Struct } from 'effect';
 
 import { DELIVERY_FAMILY_PATTERN } from '@shared/deliveryTags';
 import { ActivatedSkillsSchema } from './activeSkills';
+import { MessageSourceSchema } from './agentConfig';
 import { RunIdSchema } from './identifiers';
 import { ProcessExitSchema } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
@@ -21,21 +21,17 @@ import { TokenUsageStatsSchema } from './usage';
  * relative to the recipient changes nothing about how its message is read.
  */
 export const FollowUpSenderSchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('user') }),
+  Schema.Struct({
+    kind: Schema.Literal('user'),
+    /** The service that delivered this message. Omitted for local input. */
+    source: Schema.optional(MessageSourceSchema),
+  }),
   Schema.Struct({
     kind: Schema.Literal('run'),
     runId: RunIdSchema,
     /** A link requires the sender's identity when the message was sent.
      *  A source known only by name can still be displayed. */
     uid: Schema.optional(Schema.String.check(Schema.isUUID())),
-  }),
-  /** A host notice about the run's world (a watched PR's CI or review). It
-   *  informs the run and never becomes its instruction. */
-  Schema.Struct({
-    kind: Schema.Literal('notification'),
-    /** What sent it, as the sender names itself (`github`); nothing
-     *  branches on it. */
-    source: Schema.String,
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read
@@ -95,7 +91,7 @@ const ChildRunDeliverySchema = Schema.Struct({
 /** A child run's report to its parent ({@link ChildRunDeliverySchema}). */
 export type ChildRunDelivery = typeof ChildRunDeliverySchema.Type;
 
-/** A message: a user's or a run's text, or a host's notice. */
+/** A message: a user's or a run's text, or the run's own note. */
 const FollowUpMessageSchema = Schema.Struct({
   text: Schema.String,
   /** What the transcript and the queued list show instead of `text`. */
@@ -145,7 +141,8 @@ export const FollowUpRequestSchema = Schema.Struct({
  * `followup.consumed` row: it became part of a turn's user message
  * (`turn`); a child's prompt or delivery was answered by the report or tool
  * result committed beside it (`answered`); or it was dropped unread (`dropped`):
- * a wake note its run cancelled or a stop of its run ended. Who a run worked
+ * a message a person took back, or a wake note its run cancelled or a stop of
+ * its run ended. Who a run worked
  * for (`askedBy`) reads the first two.
  */
 export const FollowUpDispositionSchema = Schema.Literals([
@@ -166,7 +163,7 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * the run holds, and `cause` names its plugin, kind and stored version),
  * or `notResumable` (e.g. its input is closed).
  */
-export const ResumeRefusalSchema = Schema.Union([
+export const ResumeRejectionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('missing'),
     record: Schema.Literals(['run', 'configuration']),
@@ -180,18 +177,18 @@ export const ResumeRefusalSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('notResumable') }),
 ]);
-/** One reason a resume is refused ({@link ResumeRefusalSchema}). */
-export type ResumeRefusal = typeof ResumeRefusalSchema.Type;
+/** One reason a resume is rejected ({@link ResumeRejectionSchema}). */
+export type ResumeRejection = typeof ResumeRejectionSchema.Type;
 
-/** The reason a message or resume was refused, shared by hosts and tools. */
-export function describeRefusal(reason: ResumeRefusal): string {
+/** The reason a message or resume was rejected, shared by hosts and tools. */
+export function describeRejection(reason: ResumeRejection): string {
   switch (reason.kind) {
     case 'missing':
       return reason.record === 'run'
         ? 'This task is no longer in this project.'
         : 'This task has no saved configuration.';
     case 'finished':
-      return 'This run has finished. Start a new agent task to continue.';
+      return 'This run cannot be continued. Start it again, or start a new agent task.';
     case 'unusableCheckpoint':
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':

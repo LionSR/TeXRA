@@ -14,6 +14,7 @@ import {
   inRunTree,
   type SessionListing,
   heldRuns,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import type { SelectItem } from '@cli/tui/ui/Select';
@@ -48,6 +49,8 @@ export interface SessionMeta {
   /** What the chat's root runs are: their name, system text and tools,
    *  the entry agent's or a resumed run's. */
   readonly chat: ChatLaunch;
+  /** A coding agent handles its own login, model and thread. */
+  readonly externalAgent?: string;
   readonly model: string;
   readonly modelSource: RunModelDecisionReason;
 }
@@ -169,7 +172,7 @@ function inChat(
   root: RunId | undefined,
   run: RunView | undefined,
 ): boolean {
-  return run?.holder === 'here' || inRunTree(view, run, root);
+  return (run !== undefined && isHeld(run)) || inRunTree(view, run, root);
 }
 
 /** Decisions in this conversation or on another run the terminal holds. */
@@ -256,7 +259,7 @@ function listSessions(): SessionList {
     )
       detached.push(run);
   };
-  if (root && root.holder !== 'here') start(root);
+  if (root && !isHeld(root)) start(root);
   for (const held of heldRuns(view)) start(held);
   roots.sort(compareByNewestCreationTime);
   roots.push(...detached.sort(compareByNewestCreationTime));
@@ -378,7 +381,7 @@ export function closeInfoPane(): void {
 /** Passive reader target. Holding the captured run id rather than a text
  * snapshot keeps each reader live even if transcript focus moves elsewhere. */
 interface ForegroundReaderTarget {
-  readonly kind: 'transcript' | 'script' | 'workPlan';
+  readonly kind: 'transcript' | 'script';
   readonly runId: RunId;
 }
 
@@ -447,10 +450,6 @@ export function openScriptPopup(runId: RunId): void {
 export function updateScriptPopupView(patch: Partial<ScriptPopupView>): void {
   const current = SCRIPT_POPUP_VIEW.get();
   SCRIPT_POPUP_VIEW.set({ ...current, view: { ...current.view, ...patch } });
-}
-
-export function openWorkPlanReader(runId: RunId): void {
-  FOREGROUND_READER.set({ kind: 'workPlan', runId });
 }
 
 export function closeForegroundReader(): void {
@@ -552,12 +551,12 @@ export interface FormProgress {
   readonly status: 'running' | 'succeeded' | 'failed';
   readonly title: string;
   readonly message?: string;
-  /** A message that carries a sign-in link, the link its copy key takes,
-   *  and whether `archiveCopyable` has already written the message to
+  /** A message that carries a sign-in link or code, the text its copy key
+   *  takes, and whether `archiveCopyable` has already written the message to
    *  scrollback. */
   readonly copyable?: {
     readonly text: string;
-    readonly link: string;
+    readonly copies: string;
     readonly archived: boolean;
   };
   readonly archiveCopyable: () => void;

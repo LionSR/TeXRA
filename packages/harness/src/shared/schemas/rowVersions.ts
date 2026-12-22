@@ -51,65 +51,31 @@ export const unavailableFactReason = (fact: {
  *  version and its listing class, does not compile. */
 export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
   Object.freeze({
-    // v2: a run's grants carry no `never` limit.
-    // v3: no worktree (the working directory is the run config's), and a
-    // fork's provenance names no kind.
     'run.start': Object.freeze({ version: 3, listing: 'lifecycle' }),
     'run.activate': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: run config no longer carries attached memory paths.
-    // v3: nor output files or the launching app's own record.
     'run.config': Object.freeze({ version: 3, listing: 'own' }),
     'run.stop': Object.freeze({ ...V1, listing: 'own' }),
-    // A process run's exit is on its end (`exit`, optional), never a row
-    // of its own: an earlier build's end, which has none, reads right.
     'run.end': Object.freeze({ ...V1, listing: 'own' }),
     'run.removed': Object.freeze({ ...V1, listing: 'lifecycle' }),
-    // v2: a priced title's usage has no surface or response time.
     'run.description': Object.freeze({ version: 2, listing: 'own' }),
     'plugin.fact': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: a script delivery's files are paths, with no line counts.
-    'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
-    // v2: a disposition is its kind alone, with no turn or reason.
+    'followup.queued': Object.freeze({ version: 3, listing: 'pending' }),
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
     'followup.paused': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: a run's grants carry no `never` limit.
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: no `fileList` message; a script delivery's files are paths.
-    // v3: no `toolUse` message; a tool card is its call's rows.
-    // v4: a user message marks a script delivery, not its summary.
-    // No level is `debug`: an earlier build's debug row does not decode.
     log: Object.freeze({ version: 4, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: a report is its text, never null.
     'run.report': Object.freeze({ version: 2, listing: 'none' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
-    // v2: a call's dispatch fact names no duplicate, and no append is a
-    // blank-turn continuation.
-    // v3: a priced row's usage has no surface or response time.
-    // A response's dispatch facts name no call id or tool, which its call
-    // parts hold: an earlier build's facts, which restate them, read right.
     'model.message': Object.freeze({ version: 3, listing: 'none' }),
-    // v2: a union on its cause. v3: a compaction's usage has no surface or
-    // response time. v4: a summary or an agent's replacement is marked by
-    // its message's `kind`, not read off its text.
     'context.edit': Object.freeze({ version: 4, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
-    // v2: a script's host function's call names no card (`logId` null).
     'script.call': Object.freeze({ version: 2, listing: 'none' }),
-    // v3: no `duplicate` disposition. v4: a script's host function
-    // (`searchTools()`, `describeTool()`) answers in `value`, not `output`.
-    // v5: `skipped` in place of `disposition`, whose other two values
-    // restated `result.status`. v6: a `context` replacement is the
-    // result's `contextEdit`, not read off its `value` by the tool's name.
-    // v7: a submitted output is marked `submitsOutput`, not read off the
-    // `submit_output` tool's name.
     'tool.result': Object.freeze({ version: 7, listing: 'none' }),
-    // v2: a pinned hook stated its plugin, revision, id and event, not one
-    // string the resume parsed (hooks are no longer pinned).
     'tools.offered': Object.freeze({ version: 2, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is

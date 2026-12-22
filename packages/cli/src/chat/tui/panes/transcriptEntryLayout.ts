@@ -37,7 +37,6 @@ import type { TranscriptRowKind } from '@texra-ai/worldline/transcript';
 
 const USER_ENTRY_MARGIN_TOP_ROWS = 1;
 const USER_ENTRY_MARGIN_BOTTOM_ROWS = 1;
-const ASSISTANT_ENTRY_MARGIN_BOTTOM_ROWS = 0;
 const LIVE_TAIL_ROWS = 24;
 
 /**
@@ -63,7 +62,7 @@ const PROSE_GEOMETRY: RowGeometry = {
   firstPrefix: '',
   continuationPrefix: '',
   inset: 0,
-  marginBottomRows: ASSISTANT_ENTRY_MARGIN_BOTTOM_ROWS,
+  marginBottomRows: 0,
   marginTopRows: 0,
 };
 
@@ -89,12 +88,12 @@ const ROW_GEOMETRY = {
     marginBottomRows: 0,
     marginTopRows: 0,
   },
-  assistant: PROSE_GEOMETRY,
+  // An answer stands clear of the calls printed above it.
+  assistant: { ...PROSE_GEOMETRY, marginTopRows: 1 },
   log: PROSE_GEOMETRY,
   thinking: DETAIL_GEOMETRY,
   webSearch: DETAIL_GEOMETRY,
   contextManagement: DETAIL_GEOMETRY,
-  progressStatus: DETAIL_GEOMETRY,
   error: {
     firstPrefix: ERROR_ENTRY_PREFIX,
     continuationPrefix: hangingIndent(ERROR_ENTRY_PREFIX),
@@ -102,13 +101,7 @@ const ROW_GEOMETRY = {
     marginBottomRows: 0,
     marginTopRows: 0,
   },
-  tool: {
-    firstPrefix: '',
-    continuationPrefix: '',
-    inset: 0,
-    marginBottomRows: 0,
-    marginTopRows: 0,
-  },
+  tool: PROSE_GEOMETRY,
   user: {
     firstPrefix: USER_ENTRY_PREFIX,
     continuationPrefix: hangingIndent(USER_ENTRY_PREFIX),
@@ -287,8 +280,8 @@ function transcriptEntryLines(
         columns,
         lines:
           mode === 'reader'
-            ? wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns)
-            : toolUseDisplayLines(row, { width: columns }),
+            ? wrapDisplayLines(toolUseDisplayLines(row), columns)
+            : toolUseDisplayLines(row, columns),
       };
     default: {
       const geometry = ROW_GEOMETRY[row.kind];
@@ -337,10 +330,12 @@ export function readerEntryLines(
 /** Separator rows an entry offers to the row below it. */
 function transcriptEntryMarginBottomRows(
   row: TranscriptRow,
-  width?: number,
+  width: number,
 ): number {
-  if (row.kind === 'tool') return toolUseMarginBottomRows(row, width);
-  return ROW_GEOMETRY[row.kind].marginBottomRows;
+  const { inset, marginBottomRows } = ROW_GEOMETRY[row.kind];
+  return row.kind === 'tool'
+    ? toolUseMarginBottomRows(row, transcriptColumns(width, inset))
+    : marginBottomRows;
 }
 
 export function transcriptEntryLayout(
@@ -366,19 +361,16 @@ export function transcriptEntryLayout(
       ? base.marginTopRows
       : Math.max(
           0,
-          base.marginTopRows - transcriptEntryMarginBottomRows(previousEntry),
+          base.marginTopRows -
+            transcriptEntryMarginBottomRows(previousEntry, width),
         );
   const columns = transcriptColumns(width, inset);
-  const marginBottomRows = transcriptEntryMarginBottomRows(
-    row,
-    mode === 'reader' ? undefined : columns,
-  );
   return {
     columns,
     lines: transcriptEntryLines(row, mode, columns).lines,
     note: mode === 'printed' ? cutNote(row) : undefined,
     inset,
-    marginBottomRows,
+    marginBottomRows: transcriptEntryMarginBottomRows(row, width),
     marginTopRows,
     kind: row.kind,
   };

@@ -42,6 +42,7 @@ import {
   defineTool,
 } from '@texra-ai/worldline/plugins';
 import {
+  outcomeOf,
   runEndErrorMessage,
   RunIdSchema,
   type RunId,
@@ -199,7 +200,7 @@ const codemode = (dir: string) =>
       const evidence = yield* writeEvidence(dir, session, run.runId, workspace);
       const children = childrenOf(session, run.runId);
       const completed = children.filter(
-        (child) => child.outcome === 'completed',
+        (child) => outcomeOf(child) === 'completed',
       ).length;
       // The object the task asked for: a later script that only checks
       // something (a query, a listing, the count alone) does not replace it.
@@ -211,7 +212,7 @@ const codemode = (dir: string) =>
       // Each finished round's structured verdict, as its run ended with it.
       const verdicts: unknown[] = [];
       for (const child of children)
-        if (child.outcome === 'completed')
+        if (outcomeOf(child) === 'completed')
           verdicts.push(
             (yield* session.records.readRunEnd(child.id))?.output.structured,
           );
@@ -530,13 +531,13 @@ const crashResume = (dir: string) =>
       const finished = yield* Stream.runHead(
         Stream.filter(session.view.listings, (view) =>
           [...HashMap.values(view.runs)].some(
-            (run) => run.parentId === runId && run.outcome !== null,
+            (run) => run.parentId === runId && run.standing.kind === 'ended',
           ),
         ),
       ).pipe(Effect.timeoutOption('10 seconds'));
       const before = new Map<string, number>();
       for (const run of childrenOf(session, runId))
-        if (run.outcome !== null)
+        if (run.standing.kind === 'ended')
           before.set(
             run.id,
             (yield* session.records.readConversation(run.id)).length,
@@ -577,9 +578,9 @@ const crashResume = (dir: string) =>
           check(
             'a second round ran and completed after the resume',
             children.some(
-              (run) => !before.has(run.id) && run.outcome === 'completed',
+              (run) => !before.has(run.id) && outcomeOf(run) === 'completed',
             ),
-            children.map((run) => `${run.id}:${run.outcome}`),
+            children.map((run) => `${run.id}:${run.standing.kind}`),
           ),
           check(
             'the interrupted script finished from its saved source',

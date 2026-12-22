@@ -5,14 +5,12 @@
  * the event tables and its own current values; the global store
  * ({@link GLOBAL_SCHEMA}) holds current values and the input history alone.
  *
- * The physical stamp identifies incompatible DDL and the project store's
- * v1 baseline. Within that baseline, row kinds carry their own versions
- * (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
+ * The physical stamp identifies incompatible DDL. Row kinds carry their own
+ * versions (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
  * not read. An unstamped file gets the schema. A file stamped with another
  * schema fails the open unchanged: an earlier one has no step to this one
  * (there is no migration), a later one is a newer build's. A file SQLite
- * reports damaged is renamed aside and a fresh store opened. A file an
- * earlier build made may hold a `stored_kind` table, which nothing reads.
+ * reports damaged is renamed aside and a fresh store opened.
  * The activation index selects two row kinds by name. Only the codec
  * interprets their versions and payloads.
  */
@@ -32,7 +30,7 @@ import {
 const CHANNEL = 'sessionDatabase';
 
 /** A store's file name under its storage root: a project's names the row
- *  format it holds, the global store keeps its original name. */
+ *  format it holds, the global store's names none. */
 export const storeFileName = (
   namespace: string,
   kind: 'project' | 'global',
@@ -86,8 +84,7 @@ export const GLOBAL_SCHEMA: StoreSchema = Object.freeze({
  * insert rather than a surprise at read.
  *
  * `event_sequence` is one aggregate: a local integer surrogate `id` (never
- * outside the file), the `(kind, logical_id)` the codec maps a run id to
- * (`kind` is `run`; a row under any other kind is an earlier build's), the
+ * outside the file), the `logical_id` the codec maps a run id to, the
  * durable `uid`, its sequence counter, its parent
  * edge, and two lifecycle facts written by the transaction that makes
  * them: `start_commit` (the commit of seq 1) and `closed_by` (the
@@ -103,14 +100,12 @@ export const GLOBAL_SCHEMA: StoreSchema = Object.freeze({
 const PROJECT_TABLES = [
   `CREATE TABLE IF NOT EXISTS event_sequence (
     id           INTEGER PRIMARY KEY,
-    kind         TEXT NOT NULL CHECK (kind <> ''),
-    logical_id   TEXT NOT NULL CHECK (logical_id <> ''),
+    logical_id   TEXT NOT NULL UNIQUE CHECK (logical_id <> ''),
     uid          TEXT NOT NULL UNIQUE,
     seq          INTEGER NOT NULL CHECK (seq >= 1),
     start_commit INTEGER,
     parent_id    INTEGER REFERENCES event_sequence(id) ON DELETE CASCADE,
-    closed_by    INTEGER,
-    UNIQUE (kind, logical_id)
+    closed_by    INTEGER
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS blob (
     digest TEXT PRIMARY KEY CHECK (length(digest) = 64),
@@ -247,11 +242,6 @@ const PROJECT_ADDITIVE = [
     ON conversation_part(aggregate, role) WHERE role IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS conversation_open
     ON conversation_part(aggregate) WHERE status = 'in_progress'`,
-  // The superseded single count has triggers on conversation_part.
-  // Stop maintaining it when this projection is rebuilt.
-  `DROP TRIGGER IF EXISTS conversation_append`,
-  `DROP TRIGGER IF EXISTS conversation_visibility`,
-  `DROP TABLE IF EXISTS conversation_block`,
   // The full export and display pages number different messages. At
   // each boundary, count both in one scan of the preceding block.
   `CREATE TABLE IF NOT EXISTS conversation_counts (
@@ -345,9 +335,7 @@ const PROJECT_ADDITIVE = [
 /** A project's store: its runs' events, their projections, and the
  *  project's own current values. */
 export const PROJECT_SCHEMA: StoreSchema = Object.freeze({
-  // Refuse an earlier project file restored under the v1 filename: its rows
-  // use development versions, some with the same numbers as the baseline.
-  version: 108,
+  version: 109,
   tables: Object.freeze(PROJECT_TABLES),
   additive: Object.freeze(PROJECT_ADDITIVE),
 });
@@ -492,6 +480,9 @@ export const openStore = Effect.fnUntraced(function* <E, R>(
   path: string,
   filename: string,
   schema: StoreSchema,
+  /** Whether this open may create the store. One that may not leaves a
+   *  damaged file where it is, for the open that can tell the person. */
+  create = true,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const outer = yield* Effect.scope;
@@ -505,7 +496,7 @@ export const openStore = Effect.fnUntraced(function* <E, R>(
     Effect.exit,
   );
   if (Exit.isSuccess(first)) return { sql: first.value, movedAside: null };
-  if (filename === IN_MEMORY_STORE || !isDamaged(first.cause))
+  if (!create || filename === IN_MEMORY_STORE || !isDamaged(first.cause))
     return yield* Effect.failCause(first.cause);
   const aside = `${filename}.corrupt-${yield* Clock.currentTimeMillis}`;
   for (const suffix of STORE_FILE_SUFFIXES) {

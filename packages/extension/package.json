@@ -1,8 +1,8 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "An open-source AI theorist for LaTeX, derivations, and Lean 4.",
-  "version": "1.0.0-preview.11",
+  "description": "Open a new research direction with many models. Agents that work as a team on derivations, Lean 4 proofs and LaTeX.",
+  "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {
     "vscode": "^1.125.0"
@@ -30,59 +30,16 @@
   "contributes": {
     "commands": [
       {
-        "command": "texra.createSampleProject",
-        "title": "Create Sample Project",
-        "category": "TeXRA"
-      },
-      {
         "command": "texra.runSetupAssistant",
         "title": "Run Setup Assistant",
         "category": "TeXRA",
         "icon": "$(rocket)"
       },
       {
-        "command": "texra.openGettingStarted",
-        "title": "Open Getting Started Walkthrough",
-        "category": "TeXRA",
-        "icon": "$(mortar-board)"
-      },
-      {
-        "command": "texra.cleanBuild",
-        "title": "Delete All build/ Folders in Project",
-        "category": "TeXRA",
-        "icon": "$(close-all)"
-      },
-      {
         "command": "texra.cloneOverleafProject",
         "title": "Clone Overleaf/ShareLaTeX Project",
         "category": "TeXRA",
         "icon": "$(repo-clone)"
-      },
-      {
-        "command": "texra.indentCurrentTeX",
-        "title": "Format Current LaTeX File",
-        "category": "TeXRA",
-        "icon": "$(indent)",
-        "enablement": "!virtualWorkspace"
-      },
-      {
-        "command": "texra.fixCompilation",
-        "title": "Fix LaTeX Compilation Errors",
-        "category": "TeXRA",
-        "icon": "$(wrench)",
-        "enablement": "!virtualWorkspace"
-      },
-      {
-        "command": "texra.getTeXCount",
-        "title": "Count Words in Current LaTeX File",
-        "category": "TeXRA",
-        "icon": "$(symbol-number)",
-        "enablement": "!virtualWorkspace"
-      },
-      {
-        "command": "texra.compileTikzFigures",
-        "title": "Compile TikZ Figures from Current File",
-        "category": "TeXRA"
       },
       {
         "command": "texra.downloadArXivSource",
@@ -184,67 +141,6 @@
         "icon": "$(history)"
       }
     ],
-    "walkthroughs": [
-      {
-        "id": "texra.gettingStarted",
-        "title": "Get started with TeXRA",
-        "description": "Connect a model, open your project, run the setup assistant, and start your first task.",
-        "steps": [
-          {
-            "id": "texra.gettingStarted.signIn",
-            "title": "Connect a model",
-            "description": "Sign in with a ChatGPT or Grok subscription, or add an API key (Anthropic, OpenAI, Google, DeepSeek, Kimi, GLM, and more).\n\n[Sign in with ChatGPT](command:texra.auth.chatgpt.signIn)\n\n[Set API key](command:texra.setApiKey)",
-            "media": {
-              "image": "resources/walkthroughs/media/api-key-setup.png",
-              "altText": "Screenshot of the provider API key settings"
-            },
-            "completionEvents": [
-              "onCommand:texra.auth.chatgpt.signIn",
-              "onCommand:texra.setApiKey"
-            ]
-          },
-          {
-            "id": "texra.gettingStarted.openPaper",
-            "title": "Open a project",
-            "description": "Open your LaTeX project folder, or start with one of the options below.\n\n[Open folder](command:workbench.action.files.openFolder)\n\n[Create sample project](command:texra.createSampleProject)\n\n[Import Overleaf](command:texra.walkthroughWorkspaceAction?%5B%22texra.cloneOverleafProject%22%5D)\n\n[Import arXiv](command:texra.walkthroughWorkspaceAction?%5B%22texra.downloadArXivSource%22%5D)",
-            "media": {
-              "image": "resources/walkthroughs/media/file-selection.png",
-              "altText": "Screenshot of a project's files attached to a new task"
-            },
-            "completionEvents": [
-              "onContext:workspaceFolderCount == 1",
-              "onCommand:texra.createSampleProject",
-              "onCommand:texra.cloneOverleafProject",
-              "onCommand:texra.downloadArXivSource"
-            ]
-          },
-          {
-            "id": "texra.gettingStarted.setupAssistant",
-            "title": "Run the Setup Assistant",
-            "description": "Checks your LaTeX tools, helps install anything missing, and runs a quick test edit with diff preview.\n\n[Run Setup Assistant](command:texra.walkthroughWorkspaceAction?%5B%22texra.runSetupAssistant%22%5D)",
-            "media": {
-              "image": "resources/walkthroughs/media/texra-progressboard.png",
-              "altText": "Screenshot of a TeXRA task"
-            },
-            "completionEvents": [
-              "onCommand:texra.runSetupAssistant"
-            ]
-          },
-          {
-            "id": "texra.gettingStarted.firstTask",
-            "title": "Start your first task",
-            "description": "Open **New task**, describe what you need (e.g., \"tighten the introduction\"), and send. Track running or past work under **Tasks**.\n\n[New task](command:texra.walkthroughWorkspaceAction?%5B%22texra.showMainView%22%5D)\n\nNew projects default to **Auto-approve**; switch to **Ask** anytime in **Settings → General → Approval**.\n\n[Approval settings](command:texra.walkthroughWorkspaceAction?%5B%22texra.showApprovalSettings%22%5D)",
-            "media": {
-              "image": "resources/walkthroughs/media/vscode-compare.png",
-              "altText": "Screenshot of the VS Code diff view"
-            },
-            "completionEvents": [
-              "onCommand:texra.showMainView"
-            ]
-          }
-        ]
-      }
-    ],
     "viewsContainers": {
       "secondarySidebar": [
         {
@@ -265,48 +161,13 @@
       ]
     },
     "menus": {
-      "editor/title": [
-        {
-          "when": "texra.activated && editorLangId == latex",
-          "command": "texra.fixCompilation",
-          "group": "navigation"
-        }
-      ],
       "commandPalette": [
-        {
-          "command": "texra.createSampleProject",
-          "when": "texra.activated"
-        },
         {
           "command": "texra.runSetupAssistant",
           "when": "texra.activated"
         },
         {
-          "command": "texra.openGettingStarted",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.cleanBuild",
-          "when": "texra.activated"
-        },
-        {
           "command": "texra.cloneOverleafProject",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.indentCurrentTeX",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.fixCompilation",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.getTeXCount",
-          "when": "texra.activated"
-        },
-        {
-          "command": "texra.compileTikzFigures",
           "when": "texra.activated"
         },
         {
@@ -401,14 +262,14 @@
     "keybindings": [
       {
         "command": "texra.execute",
-        "key": "ctrl+alt+e",
-        "mac": "cmd+option+e",
+        "key": "ctrl+f6",
+        "mac": "cmd+f6",
         "when": "texra.activated"
       },
       {
         "command": "texra.showMainView",
-        "key": "ctrl+alt+m",
-        "mac": "cmd+option+m",
+        "key": "ctrl+shift+f6",
+        "mac": "cmd+shift+f6",
         "when": "texra.activated"
       },
       {

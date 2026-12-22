@@ -3,7 +3,7 @@
  * synchronization for UI renderers (CLI TUI, VS Code webviews, desktop
  * renderer, and static trace viewer).
  *
- * > **Guide:** Read [Views, Transcripts & Renderers](/api/views-and-transcripts)
+ * > **Guide:** Read [Live views](/api/views-and-transcripts)
  * > for how `SessionView`, `openSessionView`, and `TranscriptRow` fit
  * > together, with end-to-end rendering examples.
  *
@@ -22,9 +22,8 @@
  *   [`StreamingTextRow`](#streamingtextrow), [`ToolRow`](#toolrow),
  *   [`CompactionActivityRow`](#compactionactivityrow),
  *   [`ContextManagementRow`](#contextmanagementrow),
- *   [`WebSearchRow`](#websearchrow), [`ErrorRow`](#errorrow),
- *   [`LogRow`](#logrow), and
- *   [`ProgressStatusRow`](#progressstatusrow).
+ *   [`WebSearchRow`](#websearchrow), [`ErrorRow`](#errorrow), and
+ *   [`LogRow`](#logrow).
  * - **Structured tool cards**: [`ToolRowModel`](#toolrowmodel) and
  *   [`ToolSection`](#toolsection) (`ToolStatusSection`, `ToolBadgesSection`,
  *   `ToolDiffSection`, `ToolCodeSection`, `ToolTextSection`, `ToolFileSection`,
@@ -63,6 +62,7 @@ export {
   SessionSubscriptionSchema,
   SessionViewInputSchema,
   type CommitOrdinal,
+  type MessageSender,
   type SessionSubscription,
   type SessionViewInput,
   type TranscriptSubscription,
@@ -85,8 +85,6 @@ export type {
   ErrorRow,
   ErrorRowDetail,
   LogRow,
-  MessageSender,
-  ProgressStatusRow,
   StatItem,
   StreamingTextRow,
   ToolRow,

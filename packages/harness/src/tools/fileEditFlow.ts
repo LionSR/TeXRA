@@ -15,10 +15,10 @@ import {
   appendApprovalDiffNote,
   requestToolEditApproval,
 } from '@tools/approval/toolEditApproval';
-import { refusalResult } from '@tools/approval/refusalCopy';
+import { declineResult } from '@tools/approval/declineCopy';
 import { writeApprovedContent } from '@tools/approval/approvedWrite';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { readNormalizedFile } from '@utils/files/fsDurability';
+import { readEditorText } from '@utils/files/fsDurability';
 
 /** A file an edit tool may rewrite, with the content it holds now. */
 interface WritableFileTarget {
@@ -50,7 +50,7 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
     return {
       path,
       displayPath,
-      original: exists ? yield* readNormalizedFile(fs, absolutePath) : null,
+      original: exists ? (yield* readEditorText(fs, absolutePath)).text : null,
     };
   },
 );
@@ -92,7 +92,7 @@ export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
       sourceTool,
     });
     if (approval.action !== 'apply') {
-      return refusalResult('Tool edit', approval, {
+      return declineResult('Tool edit', approval, {
         rejected: `User rejected ${sourceTool} for ${displayPath}.`,
         target: `${sourceTool} for ${displayPath}.`,
       });
@@ -120,6 +120,7 @@ export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
           path: displayPath,
           lineChanges: approval.lineChanges,
           startLine: approval.startLine,
+          hunks: approval.hunks,
         },
       ],
     };

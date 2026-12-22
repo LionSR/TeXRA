@@ -69,7 +69,7 @@ export interface ExecuteAgentOptions {
       };
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on meaningful progress: plan changes and tool call milestones. */
+  /** Fires on the run's first model call and each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
   /** The caller asks a root to end after one model/tool cycle instead of
    *  waiting for input (a launch that is not interactive). A child, a
@@ -116,6 +116,21 @@ const withLaunchKeys = <A, E, R>(
     });
   });
 
+/** A resumed run's start: the call that awaited its first activation has
+ *  answered, so this one takes a permit and can receive replies. */
+const notAwaited = (
+  start: RunLaunch['entry']['start'],
+): RunLaunch['entry']['start'] =>
+  start.parent?.call == null
+    ? start
+    : {
+        ...start,
+        parent: {
+          ...start.parent,
+          call: { ...start.parent.call, awaited: false },
+        },
+      };
+
 /**
  * The opening of an agent run, on the run's own fiber: its launch
  * (`RunLaunch`), fresh (its opening registers it; a run that exists is
@@ -149,17 +164,16 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // A script's run (its call is its only turn) and a root its caller asks
   // to end after one cycle.
   const oneShot = runsScript(config) || options.stopAfterCycle === true;
-  // The run's `run.start` and how it opens: a fresh run's registration (a
-  // child takes a message as its resume, a one-shot root none), or a
-  // resume's activation of the start its rows hold.
+  // A child agent can resume for a message. A script has no turn to read
+  // one, even when it runs on behalf of a parent.
   const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
     entry.kind === 'resume'
-      ? { start: entry.start, opening: { kind: 'activate' } }
+      ? { start: notAwaited(entry.start), opening: { kind: 'activate' } }
       : yield* Effect.map(
           registrationRows(runId, {
             ...entry.registration,
             identity: identityOf(config),
-            takesFollowUps: entry.registration.parent !== undefined || !oneShot,
+            takesFollowUps: !oneShot,
           }),
           ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({
             start,
@@ -250,9 +264,8 @@ type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
 
 /**
  * The run over its opening: the loop with the per-run layer. A root run of
- * a session that labels its runs gets its description beside the run
- * (`withSessionDescription`); a resumed run whose process died before its
- * description was written gets one now. A background child runs under the
+ * a session that labels its runs and has no title yet gets its
+ * description beside the run (`withSessionDescription`). A background child runs under the
  * session's child-run budget; an awaited one rides its parent's turn, a
  * root takes none. The permit is taken inside the run, whose every exit
  * reaches the terminal: a stop that lands while the run waits for one
@@ -269,11 +282,7 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
   const { runId, config } = launch;
   const { start, opening: entered } = launch.entry;
   const { parent } = start;
-  // A root its launcher titled keeps that title.
-  const titled =
-    entered.kind === 'register' &&
-    entered.rows.some((row) => row.type === 'run.description');
-  const labelled = parent === null && !titled && (yield* LabelsRootRuns);
+  const labelled = parent === null && (yield* LabelsRootRuns);
   const loop = runToolUse(opening);
   const flow = (
     entered.kind === 'activate'
@@ -286,9 +295,7 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
       : Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow));
   // A labelled run is a root, so its flow takes no budget permit.
   return yield* labelled
-    ? budgeted.pipe(
-        withSessionDescription(runId, config, entered.kind === 'activate'),
-      )
+    ? budgeted.pipe(withSessionDescription(runId, config))
     : budgeted;
 });
 

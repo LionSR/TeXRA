@@ -20,9 +20,12 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import { Effect, Exit, type Schema } from 'effect';
+import { Context, Effect, Exit, Option, Schema, SubscriptionRef } from 'effect';
+import type { PlanRoute } from '@texra-ai/llm';
+import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
+import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
   RunRegistry,
@@ -36,20 +39,23 @@ import {
   type RegistrationError,
 } from '@agent/storage/runLifecycle';
 import { LaunchRefused } from '@common/errors/agentErrors';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
-import type { ToolContext, ToolEnv } from '@tools/core/ToolTypes';
-import { registeredAgent } from '@tools/toolTable';
+import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
+import { registeredAgent, ToolRegistry } from '@tools/toolTable';
+import { ToolAvailability } from '@tools/toolAvailabilityService';
+import { convertToolSchema } from '@tools/core/toolSchema';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
+import { logFollowUps, logUserMessage } from '@agent/trace/traceLogs';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import { classifyAgentError } from './agentErrorClassification';
+import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import {
   exitFailure,
   type AgentConfig,
   type CommitOrdinal,
   asToolError,
-  type ToolError,
+  ToolError,
   generateRunId,
   runEndErrorMessage,
   RUN_OUTCOME,
@@ -67,16 +73,22 @@ import {
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import type { LogWriteError } from '@shared/session/sessionLog';
+import { withMessageSource } from '@shared/transcript/conversationFormat';
 import {
   type CellError,
   RunHistory,
   SessionLog,
+  SessionViewAccess,
 } from '@shared/session/runHistory';
 import { parseWorkingDirectory } from './AgentLaunchContext';
 import { formatDelivery } from './deliveryEnvelope';
+import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
-import { workAutoApproved } from './requests';
+import { callRequests, workAutoApproved } from './requests';
+import { HostCapabilities } from './agentToolResolution';
+import { PlanQuotas } from './modelAccess/planQuotas';
+import { Interactions } from './HostInteractions';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -87,6 +99,9 @@ export interface ProcessReport {
   /** How a command exited, recorded on the run's `run.end`: a code other
    *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
+  /** An agent's guess at the message the person sends next, recorded on
+   *  the `run.end` of a turn that completed. */
+  readonly suggestedFollowUp?: string;
 }
 
 /** A process run's one turn, built around the run's trace. `R` is what an
@@ -133,6 +148,22 @@ export interface ExternalTurn {
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
   readonly env: ToolEnv;
+  /** The offered tools and their contributing plugins' prompt sections.
+   *  Read again on each call so a switch or a detached host revokes access. */
+  readonly tools: Effect.Effect<
+    {
+      readonly instructions: string;
+      readonly definitions: readonly {
+        readonly name: string;
+        readonly description?: string;
+        readonly inputSchema: Readonly<Record<string, unknown>>;
+        readonly call: (
+          input: unknown,
+        ) => Effect.Effect<string, Error, PlatformServices>;
+      }[];
+    },
+    StateReadFailed
+  >;
 }
 
 /**
@@ -144,7 +175,26 @@ export interface ExternalTurn {
  */
 export interface ExternalAgent<R = never> {
   readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
+  /** What is known now of the quota of the account the agent signs in
+   *  with, for an agent that can tell. It is read when someone asks (the
+   *  `resources` tool, for each agent whose plugin is on) and never on a
+   *  timer, so an agent that asks its CLI keeps the answer a while itself.
+   *  It runs in a tool's call, where the process's `PlanQuotas` is too. */
+  readonly quota?: Effect.Effect<AgentQuota, never, R | PlanQuotas>;
 }
+
+/** An external agent's account quota: the windows its account is metered
+ *  by and when the least recent of them was learned, in epoch
+ *  milliseconds, with the subscription plan that bills the same account
+ *  when there is one (the two then draw on one quota); or why nothing is
+ *  known. */
+export type AgentQuota =
+  | {
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+      readonly plan?: PlanRoute;
+    }
+  | { readonly unknown: string };
 
 /** What a process run's opening answers: its trace and its turn. */
 interface OpenedProcess {
@@ -177,11 +227,15 @@ const endProcessChild = Effect.fnUntraced(
       report,
       error,
       exit: processExit,
+      suggestedFollowUp,
     } = endingOf(turn, exit, verdict.thrown);
     yield* commitEnd(runId, {
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
       ...(processExit !== undefined && { exit: processExit }),
+      // A guess follows an answer: a failed or stopped turn offers none.
+      ...(verdict.outcome === RUN_OUTCOME.COMPLETED &&
+        suggestedFollowUp !== undefined && { suggestedFollowUp }),
       // An agent's answer is the run's reply, as a loop run's is.
       ...(report?.response !== undefined && {
         output: { response: report.response, files: [] },
@@ -220,6 +274,7 @@ const endingOf = (
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
   readonly exit?: ProcessExit;
+  readonly suggestedFollowUp?: string;
 } => {
   if (Exit.isSuccess(exit)) {
     const failure = failureOf(exit.value);
@@ -310,30 +365,39 @@ export const externalAgentRun = (
     const { agent, config } = entry;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
-    // The agent's plugin, on as the switches stand, held for the run.
-    const pinned = yield* (yield* ProjectTools).pin(
-      readDisabledTools(roots.globalState),
-    );
-    // A conversation stays with the plugin that started it: its start
-    // records the plugin beside the name, and only that plugin resumes it.
     const target =
       entry.kind === 'resume'
         ? externalAgentOf(agent)
         : { plugin: undefined, name: agent };
     const { plugin, name } = target;
-    const registered = registeredAgent(pinned.plugins, target);
-    if (registered === undefined)
+    const registered = yield* registeredAgent(target);
+    if (!registered?.enabled)
       return yield* new LaunchRefused({
         message:
           plugin === undefined
             ? `No plugin that is on runs the agent "${name}". Turn its plugin on in the settings.`
             : `This task runs on the agent "${name}" of the plugin "${plugin}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
       });
-    const services = yield* pinned.services(new Set([registered.owner.id]));
+    // The agent supplies its own tools. A listed plugin may explicitly
+    // share additional tools. Opening this turn loads no project MCP
+    // configuration, installed plugin or script.
+    const services = yield* (yield* ProjectTools).services(registered.owner);
     const workingDirectory = yield* Effect.fromResult(
       parseWorkingDirectory(config.workingDirectory),
     );
     const logger = new TraceEmitter((event) => log.publish(runId, event));
+    const env = {
+      roots,
+      workingDirectory,
+      cwd: workingDirectory ?? roots.workspace,
+    };
+    const tools = yield* externalTools(
+      config.tools,
+      runId,
+      registered.owner.id,
+      env,
+      logger,
+    );
     let activation: CommitOrdinal;
     let prompt: string;
     if (entry.kind === 'fresh') {
@@ -346,7 +410,16 @@ export const externalAgentRun = (
         },
         takesFollowUps: true,
       });
-      prompt = config.instruction;
+      // An agent CLI is sent no media: it reads the attached files by path.
+      prompt =
+        config.mediaFiles.length === 0
+          ? config.instruction
+          : [
+              config.instruction,
+              'Attached files, to read from disk:',
+              ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
+            ].join('\n');
+      logUserMessage(logger, getDisplayedInstruction(config));
     } else {
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
@@ -365,13 +438,16 @@ export const externalAgentRun = (
           return messages;
         }),
       );
+      logFollowUps(logger, queued);
       prompt = queued
         .map(({ content }) =>
           'delivery' in content
             ? formatDelivery(content.delivery)
             : (content.media ?? []).length > 0
               ? `${content.text}\n\n(This message had attachments, which are not passed to this agent.)`
-              : content.text,
+              : content.from.kind === 'user'
+                ? withMessageSource(content.text, content.from.source)
+                : content.text,
         )
         .join('\n\n');
     }
@@ -382,11 +458,8 @@ export const externalAgentRun = (
       model: config.model,
       previous: entry.kind === 'resume' ? entry.previous : null,
       autoApproved: yield* workAutoApproved(runId),
-      env: {
-        roots,
-        workingDirectory,
-        cwd: workingDirectory ?? roots.workspace,
-      },
+      env,
+      tools,
     });
     const opened = {
       logger,
@@ -396,3 +469,115 @@ export const externalAgentRun = (
       endProcessChild(runId, opened, exit),
     );
   });
+
+/** Hold only the contributing plugins for this turn. No RunCall is
+ * fabricated for an external process. Each tool sees the real run's
+ * scope, project, permissions and question channel. */
+const externalTools = Effect.fn('externalTools')(function* (
+  declared: readonly string[],
+  runId: RunId,
+  agent: string,
+  env: ToolEnv,
+  logger: AgentTrace,
+) {
+  if (declared.length === 0)
+    // @effect-diagnostics-next-line returnEffectInGen:off -- `ExternalTurn['tools']` is an effect each turn runs
+    return Effect.succeed({ definitions: [], instructions: '' });
+  const { roots } = env;
+  const table = yield* ToolRegistry;
+  const project = yield* ProjectTools;
+  const runScope = yield* Effect.scope;
+  const requests = yield* callRequests(runId);
+  const interactions = yield* Interactions;
+  const { results } = yield* ToolAvailability;
+  const shared = Context.pick(
+    ToolRegistry,
+    ToolAvailability,
+    PlanQuotas,
+    ProjectTools,
+    SessionRoots,
+    SessionViewAccess,
+    WorkspaceFs,
+    StorageFs,
+  )(yield* Effect.context<AgentRunServices>());
+  const disabled = readDisabledTools(roots.globalState);
+  const off = yield* disabled;
+  const contributors = [...table.entries.values()].flatMap((plugin) => {
+    const tools = plugin.externalTools?.filter(({ definition }) =>
+      declared.includes(definition.name),
+    );
+    return tools?.length && !off.has(plugin.id) ? [{ plugin, tools }] : [];
+  });
+  const entries = yield* Effect.forEach(
+    contributors,
+    Effect.fnUntraced(function* ({ plugin, tools }) {
+      const services = yield* project.services(plugin);
+      const host = Option.getOrUndefined(
+        Context.getOption(services, HostCapabilities),
+      );
+      return tools.map((tool) => {
+        const { name, description, schema } = tool.definition;
+        const inputSchema = convertToolSchema(tool.definition);
+        if (!schema || !inputSchema)
+          throw new Error(`Missing schema for external tool ${name}.`);
+        const call = Effect.fnUntraced(function* (input: unknown) {
+          const decoded = yield* Schema.decodeUnknownEffect(schema)(input, {
+            errors: 'all',
+          });
+          const result = yield* tool.call(decoded).pipe(
+            Effect.provideService(ToolContext, {
+              ...requests,
+              runId,
+              runScope,
+              env,
+              callId: crypto.randomUUID(),
+              canReceiveReplies: true,
+              emit: (text) => logger.output('stdout', text),
+            }),
+            Effect.provide(services),
+            Effect.provide(shared),
+            Effect.scoped,
+          );
+          if (result.status === 'error')
+            return yield* new ToolError(result.error);
+          return result.value === undefined
+            ? (result.output ?? result.summary ?? '')
+            : JSON.stringify(result.value);
+        });
+        return {
+          plugin,
+          available: () =>
+            (!tool.requiresApproval ||
+              !interactions.approvalPromptsUnavailable) &&
+            (tool.hostCapability === undefined ||
+              host?.of(roots.storage).has(tool.hostCapability) === true),
+          exposed: { name, description, inputSchema, call },
+        };
+      });
+    }),
+  ).pipe(Effect.map((groups) => groups.flat()));
+  const tools: ExternalTurn['tools'] = Effect.gen(function* () {
+    const off = yield* disabled;
+    const checks = (yield* SubscriptionRef.get(results)).get(roots.workspace);
+    const active = off.has(agent)
+      ? []
+      : entries.filter(
+          ({ plugin, available }) =>
+            !off.has(plugin.id) &&
+            available() &&
+            !checks?.some(
+              (check) => check.id === plugin.id && check.status === 'not-found',
+            ),
+        );
+    const definitions = active.map(({ exposed }) => exposed);
+    const sections = stepInstructions(
+      [...new Set(active.map(({ plugin }) => plugin))],
+      [],
+      null,
+      { offered: definitions.map(({ name }) => name), config: roots.config },
+    );
+    return { definitions, instructions: Object.values(sections).join('\n') };
+  });
+  // @effect-diagnostics-next-line returnEffectInGen:off -- each turn runs this effect for its offered tools
+  return tools;
+});

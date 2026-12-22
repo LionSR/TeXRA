@@ -13,6 +13,7 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "paths": {
+      "@cloud/slack": ["./supabase/functions/slack/contract.ts"],
       "@shared/*": [
         "./packages/harness/src/shared/*",
         "./packages/harness/src/shared/*.ts",
@@ -124,5 +125,5 @@
     "packages/extension/src/**/*.tsx",
     "oxlint.config.mts"
   ],
-  "exclude": ["node_modules", "src/test-kernel"]
+  "exclude": ["node_modules"]
 }

@@ -5,7 +5,7 @@
 Node.js entry of `@texra-ai/llm`: binding a catalog model to its wire
 protocol (`bindModel`) and running subscription OAuth sign-in flows.
 
-> **Guide:** Read [Model Layer (`@texra-ai/llm`)](/api/model-layer) for a
+> **Guide:** Read [Models](/api/model-layer) for a
 > complete `selectModel` $\to$ `bindModel` $\to$ `prepareTurn` $\to$
 > `streamTurn` example.
 
@@ -184,6 +184,37 @@ function fetchPlanUsage(
 >
 ```
 
+## loginWithLoopback
+
+The loopback sign-in flow end to end: bind, open the browser, wait for the
+callback, and exchange its code.
+
+```ts
+function loginWithLoopback<
+  Request extends { readonly url: string; readonly state: string },
+  S,
+  E = never,
+  R = never,
+  OpenError = never,
+>(options: {
+  readonly loopback: {
+    readonly displayName: string;
+    readonly ports: readonly number[];
+    readonly callbackPath: string;
+  };
+  readonly authorize: (port: number) => Effect.Effect<Request, E, R>;
+  readonly exchange: (
+    request: Request,
+    callback: SubscriptionCallback,
+  ) => Effect.Effect<S, E, R>;
+  readonly openBrowser: (url: string) => Effect.Effect<void, OpenError>;
+}): Effect.Effect<
+  S,
+  E | OpenError | LoopbackTransportUnavailableError | LoopbackSignInFailed,
+  R
+>
+```
+
 ## LoopbackSignInFailed
 
 The browser sign-in was started and delivered no usable code: the
@@ -199,10 +230,10 @@ class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
 
 ## LoopbackTransportUnavailableError
 
-The loopback route could never be established — the registered callback
-port(s) could not be bound, or the host could not reach a browser at all.
+The loopback route could never be established: no local port could be
+opened for the callback, or the host could not reach a browser at all.
 Distinct from every other sign-in failure because nothing was asked of the
-user yet: a host with a device-code transport can retry on that instead.
+user yet.
 
 ```ts
 class LoopbackTransportUnavailableError extends Schema.TaggedError<LoopbackTransportUnavailableError>()(
@@ -343,14 +374,25 @@ type SubscriptionAccountSession<S extends SubscriptionSession> = S & {
 One account a subscription holds on this machine.
 
 ```ts
-interface SubscriptionAccountStatus {
+interface SubscriptionAccountStatus extends Readonly<
+  Pick<SubscriptionSession, 'email' | 'accountId'>
+> {
   /** What `switchTo`, `signOut` and a pinned session read name it by. */
   readonly key: string;
-  readonly email?: string | undefined;
-  readonly accountId?: string | undefined;
   /** False once it was signed out, or the provider ended its session: it
-   *  needs a sign-in, which `signIn…(…, key)` does through its own client. */
+   *  needs a sign-in, which `signIn(…, key)` does through its own client. */
   readonly signedIn: boolean;
+}
+```
+
+## SubscriptionCallback
+
+What a loopback callback delivered: the code, and any client it named.
+
+```ts
+interface SubscriptionCallback {
+  readonly code: string;
+  readonly clientId: string | undefined;
 }
 ```
 
@@ -397,17 +439,22 @@ interface SubscriptionCoordinator<S extends SubscriptionSession> {
   /** Forget a signed-out `account`, and the client it registered. */
   remove(account: string): Effect.Effect<void, SubscriptionFailure>;
   /**
-   * Sign in through a browser: bind the provider's loopback callback, show
-   * the consent URL with `openBrowser`, and store the session the callback's
-   * code grants as the active account. With `account`, sign in again to that
-   * stored account, through the client it registered; a grant for another
-   * account is rejected. A callback that cannot be bound fails with
+   * Sign in as the provider does it and store the session as the active
+   * account. Through a browser: bind the provider's loopback callback and
+   * show the consent URL with `show.browser`, whose own failure is the
+   * sign-in's. A callback that cannot be bound fails with
    * {@link LoopbackTransportUnavailableError} before anything is asked of
-   * the user, and `openBrowser`'s own failure is the sign-in's; a callback
-   * that brings no code is {@link LoopbackSignInFailed}.
+   * the user; one that brings no code is {@link LoopbackSignInFailed}. With
+   * a one-time device code (RFC 8628): `show.device` shows the code, and the
+   * user approves it elsewhere. With `account`, sign in again to that stored
+   * account, through the client it registered; a grant for another account
+   * is rejected.
    */
-  readonly signInWithBrowser: <E>(
-    openBrowser: (url: string) => Effect.Effect<void, E>,
+  readonly signIn: <E>(
+    show: {
+      readonly browser: (url: string) => Effect.Effect<void, E>;
+      readonly device: SubscriptionDeviceCodeHandler;
+    },
     account?: string,
   ) => Effect.Effect<
     SubscriptionAccountSession<S>,
@@ -415,20 +462,6 @@ interface SubscriptionCoordinator<S extends SubscriptionSession> {
     | LoopbackTransportUnavailableError
     | LoopbackSignInFailed
     | SubscriptionFailure,
-    HttpClient.HttpClient
-  >;
-  /**
-   * Sign in with a one-time device code (RFC 8628): `onPrompt` shows the
-   * code, and the session is stored as the active account once the user
-   * approves; with `account`, only a grant for that stored account is.
-   * Absent where the provider has no device-code sign-in.
-   */
-  readonly signInWithDeviceCode?: (
-    onPrompt: SubscriptionDeviceCodeHandler,
-    account?: string,
-  ) => Effect.Effect<
-    SubscriptionAccountSession<S>,
-    SubscriptionFailure,
     HttpClient.HttpClient
   >;
 }

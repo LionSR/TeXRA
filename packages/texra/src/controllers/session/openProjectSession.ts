@@ -6,7 +6,7 @@
  * scope. The window's state carries the answer (`GuiSession.where`), so its
  * banner says when a folder's tasks run here.
  */
-import { type Context, Effect, Result, type Scope } from 'effect';
+import { Clock, type Context, Effect, Result, type Scope } from 'effect';
 
 import {
   type LocalSession,
@@ -16,6 +16,8 @@ import {
 } from '@texra-ai/worldline';
 import {
   type ConfigStore,
+  GlobalDatabase,
+  type JsonFileFailed,
   openNodeWorkspaceRoots,
   readHomeDirectory,
 } from '@texra-ai/worldline/node';
@@ -34,10 +36,7 @@ import {
   openTexraWorkspaceConfigStores,
 } from '@texra/platform/defaults/nodeStores';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import {
-  runsHereOnlyMessage,
-  sessionStoreMovedAsideMessage,
-} from '@ui/copy/sessionStore';
+import { runsHereOnlyMessage } from '@ui/copy/sessionStore';
 import type { ServiceLink } from '@texra/controllers/server/client';
 import type { GuiSession } from './openGuiWindow';
 
@@ -98,6 +97,10 @@ export const windowWorkingDirectory = (
         ),
       );
 
+/** Why a project did not open: a config file could not be read, or its
+ *  session's store would not open. */
+export type ProjectOpenError = JsonFileFailed | SessionOpenError;
+
 /**
  * Open the roots of the project at `workspaceRoot` (undefined: a window with
  * no folder) for the caller's scope: its project and local config stores
@@ -139,14 +142,11 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
 
 /**
  * Open the session of the project at `roots`. `reached` is the host's one
- * attempt to reach the background service; `warn` tells the user what
- * opening a session here found (a store moved aside at open), as each host
- * shows a warning.
+ * attempt to reach the background service.
  */
 export const openProjectSession = Effect.fn('openProjectSession')(function* (
   roots: WorkspaceRoots,
   reached: Result.Result<ServiceLink, Error>,
-  warn: Warn,
 ): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {
   const { workspace } = roots;
   if (workspace !== undefined && Result.isSuccess(reached)) {
@@ -169,9 +169,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   if (local !== null)
     yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
   const session = yield* openLocalSession(yield* Sessions, roots);
-  // A damaged store moved aside at open is said once.
-  if (session.storeMovedAside)
-    yield* warn(sessionStoreMovedAsideMessage(session.storeMovedAside));
+  yield* continueWakeHolders(session);
   const hosts = yield* HostWindows;
   return {
     where: { local },
@@ -183,11 +181,63 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
 });
 
 /**
+ * Continue each conversation of `session` that waits for a note it wrote
+ * itself for a later time (`wake`) and that no process drives, so its own
+ * reader here delivers the note when due: without this a wake arranged
+ * before a restart would wait until a person continued the conversation.
+ * Only a conversation between turns whose every queued input is such a
+ * note still in the future is continued, so opening a project starts no
+ * turn: a note already due, a message or an interrupted turn waits for a
+ * person, as before. One that cannot continue keeps its note queued.
+ */
+export const continueWakeHolders = Effect.fn('continueWakeHolders')(
+  function* (session: LocalSession) {
+    // The initial listing can still be empty while the store is read.
+    // Test the due times only after that first complete view arrives.
+    const { listing } = yield* session.view.applied(session.view.head());
+    const now = yield* Clock.currentTimeMillis;
+    for (const [runId, run] of listing.runs) {
+      if (
+        run.standing.kind === 'waiting' &&
+        !run.standing.held &&
+        run.queuedFollowUps.length > 0 &&
+        run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
+      ) {
+        // One model's setup must not delay another conversation's reader.
+        yield* session
+          .resume(runId, { interactive: true })
+          .pipe(
+            Effect.catch(
+              logFailure(
+                CHANNEL,
+                `The task ${runId} was not continued to wait for its wake. Its note stays queued until a person continues it.`,
+              ),
+            ),
+            Effect.forkScoped,
+          );
+      }
+    }
+  },
+  Effect.forkScoped(),
+  Effect.asVoid,
+);
+
+/** What a host says at startup when its open of the global store moved a
+ *  damaged one aside, or null. */
+export const damagedSettingsNotice = Effect.map(
+  GlobalDatabase,
+  ({ movedAside }) =>
+    movedAside &&
+    `TeXRA's saved settings and project list were damaged and moved to ${movedAside.aside}. Starting fresh.`,
+);
+
+/**
  * Open the persistent session of the project at `roots` in this process,
  * closed with the caller's scope, and record the onboarding milestone its
  * first completed run marks: the one local open every host makes (a GUI
- * window, the CLI's platform, a project of the background service). Each
- * says a store moved aside at open (`storeMovedAside`) in its own place.
+ * window, the CLI's platform, a project of the background service). A
+ * damaged store moved aside at open is said here, to the first host that
+ * attaches; the store's own warning is in the log.
  */
 export const openLocalSession = (
   sessions: Context.Service.Shape<typeof Sessions>,
@@ -199,4 +249,15 @@ export const openLocalSession = (
     // shutdown deadline, the ones still live past it ended, its
     // artifacts flushed, its entry released.
     (opened) => sessions.close(opened.roots),
-  ).pipe(Effect.tap(recordFirstCompletedRun));
+  ).pipe(
+    Effect.tap(recordFirstCompletedRun),
+    Effect.tap((session) => {
+      const moved = session.storeMovedAside;
+      return moved === null
+        ? Effect.void
+        : session.emit('requestShowInstruction', {
+            key: `store-moved-aside-${moved.aside}`,
+            message: `Saved task history for this project was damaged and moved to ${moved.aside}. Starting fresh.`,
+          });
+    }),
+  );

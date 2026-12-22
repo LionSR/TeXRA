@@ -6,12 +6,14 @@ import { Predicate } from 'effect';
 import {
   EXECUTIONS_TOOL_NAME,
   TOOL_CALL_STATUS,
+  type DiffHunk,
   type LineChanges,
   type ProposalFileGroup,
   type ToolCallLog,
   type ToolCallStatus,
 } from '@shared/schemas';
 import {
+  asString,
   BASH_TOOL_DEFAULT_TIMEOUT_MS,
   EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS,
   executionsWaitTimeoutSeconds,
@@ -98,6 +100,9 @@ export interface ToolFileSection extends ToolSectionBase {
   readonly startLine?: number;
   readonly endLine?: number;
   readonly namespace: ToolFileNamespace;
+  /** What the call changed in this file, when its result records it
+   *  (`EditRecordSchema.hunks`): what a host opens as the edit's diff. */
+  readonly hunks?: readonly DiffHunk[];
 }
 
 /** A section of files in labeled groups (a proposal's input, context and
@@ -365,10 +370,8 @@ function prepareInput({ toolName: raw, input, card, status }: ToolCallLog) {
   const mcp = isMcpToolName(toolName);
   const executions = normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME;
   const description =
-    kind === 'bash' &&
-    Predicate.isObject(input) &&
-    typeof input.description === 'string'
-      ? collapseWhitespace(input.description)
+    kind === 'bash' && Predicate.isObject(input)
+      ? collapseWhitespace(asString(input.description) ?? '')
       : '';
   return {
     headerLabel: card?.title ?? displayToolName(toolName),
@@ -413,15 +416,18 @@ export function toolRow(
   const inputPreview = labeled ?? prepared.preview;
   // A script is named only by its title. A shell command takes precedence
   // over the summary, even when a description replaces it in the header:
-  // output that repeats the description is still a result.
+  // output that repeats the description is still a result. A failed call is
+  // named by what it was asked: its error has a place of its own.
+  const failed = log.status === TOOL_CALL_STATUS.FAILED;
   const echoPreview =
-    kind === 'script' || (kind === 'bash' && inputPreview)
+    kind === 'script' || ((kind === 'bash' || failed) && inputPreview)
       ? inputPreview
       : headerSummaryText(texts.headerSummary) || inputPreview;
   const { sections, output: sectionsOutput } = dispatchSections(
     body,
     output,
-    log.status === TOOL_CALL_STATUS.FAILED,
+    failed,
+    texts.userInstructionText !== undefined,
     prepared.mcp,
   );
   const shownOutput = rowOutput(

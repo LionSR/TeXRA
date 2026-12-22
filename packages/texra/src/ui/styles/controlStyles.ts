@@ -15,7 +15,7 @@
  * from this one definition.
  *
  * `renderLabeledActionButton` and `renderIconActionButton` (`@ui/wa/actionButtons`)
- * emit these classes: a caller names a `kind` and a `size`, never a class.
+ * emit these classes: a caller names a `kind`, never a skin class.
  */
 
 import { css, unsafeCSS, type CSSResult } from 'lit';
@@ -25,12 +25,10 @@ import {
   fieldFocusDeclarations,
 } from './selectStyles';
 
-/**
- * The five selectors that share the button skins — declared once so the
- * rules below cannot drift from each other.
- */
+/** The two base classes, one of which every skinned button carries
+ *  (`actionButtons.ts`) beside the class of its kind. */
 const INTERACTIVE_CONTROLS: CSSResult = unsafeCSS(
-  '.btn-primary, .btn-secondary, .btn-ghost, .action-button, .action-icon-button',
+  '.action-button, .action-icon-button',
 );
 
 /**
@@ -100,11 +98,11 @@ export const iconBoxDeclarations: CSSResult = css`
 `;
 
 /** The small-icon square beside a label: an icon that neither grows nor
- *  shrinks and takes `--font-size-icon-sm` each way. */
+ *  shrinks and takes `--font-size-icon` each way. */
 export const smallIconBoxDeclarations: CSSResult = css`
-  flex: 0 0 var(--font-size-icon-sm);
-  width: var(--font-size-icon-sm);
-  height: var(--font-size-icon-sm);
+  flex: 0 0 var(--font-size-icon);
+  width: var(--font-size-icon);
+  height: var(--font-size-icon);
 `;
 
 /**
@@ -143,10 +141,10 @@ export const visuallyHiddenDeclarations: CSSResult = css`
 `;
 
 /**
- * Four button skins plus two modifiers.
+ * The button skins and their modifiers.
  *
  *   .btn-primary    the one accent fill; at most one per view
- *   .btn-secondary  neutral fill with a quiet border
+ *   .btn-secondary  neutral fill
  *   .btn-ghost      transparent until hovered — the workhorse
  *   .action-icon-button  square, icon-only, sized by --control-size
  *   .is-link        on .btn-ghost: reads as a text link
@@ -202,10 +200,10 @@ export const buttonStyles: CSSResult = css`
 
   wa-button::part(base) {
     box-sizing: border-box;
-    height: var(--height-button);
-    min-height: var(--height-button);
+    height: var(--height-control);
+    min-height: var(--height-control);
     padding: 0 var(--control-padding-inline);
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
     line-height: var(--line-height-normal);
@@ -235,12 +233,10 @@ export const buttonStyles: CSSResult = css`
 
   .btn-primary::part(base),
   .btn-secondary::part(base) {
-    min-height: var(--height-button);
-    padding-inline: var(--control-padding-inline);
-    border: var(--border-thin) solid transparent;
-    border-radius: var(--border-radius-medium);
-    font-size: var(--font-size);
-    font-weight: var(--font-weight-medium);
+    /* A filled button needs air around its label that a ghost, whose fill
+       shows only on hover, does not. */
+    padding-inline: calc(var(--control-padding-inline) * 1.5);
+    border: var(--border-thin) solid var(--control-outline);
     transition:
       background-color var(--transition-normal),
       border-color var(--transition-normal),
@@ -279,37 +275,23 @@ export const buttonStyles: CSSResult = css`
   }
 
   .btn-secondary::part(base) {
-    border-color: var(--wa-form-control-border-color);
     background: var(--control-fill);
     color: var(--wa-color-text-normal);
   }
 
-  .btn-secondary::part(base):hover {
-    border-color: var(--wa-form-control-border-color);
-    background: var(--control-fill-hover);
-  }
-
-  .btn-secondary::part(base):active {
+  .btn-secondary::part(base):is(:hover, :active) {
     background: var(--surface-selected);
   }
 
-  .btn-ghost,
   .action-button {
     flex-shrink: 0;
   }
 
-  /* :where keeps the unkinded .action-button at the weight of .btn-ghost, so
-     the modifiers below (.is-row-content, .is-row, .is-compact, .is-link)
-     outrank it on a helper-built button as on a hand-built one. */
-  .btn-ghost::part(base),
+  /* A text button that is not filled. :where adds no weight, so the modifiers
+     below (.is-row-content, .is-row, .is-compact, .is-link) outrank it. */
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base) {
-    gap: 0;
-    min-height: var(--height-button);
-    padding-inline: var(--control-padding-inline);
     border: var(--border-thin) solid transparent;
-    border-radius: var(--border-radius-medium);
     background: transparent;
-    font-size: var(--font-size);
     font-weight: var(--font-weight-normal);
     transition:
       background-color var(--transition-normal),
@@ -317,14 +299,12 @@ export const buttonStyles: CSSResult = css`
       color var(--transition-normal);
   }
 
-  .btn-ghost::part(base):hover,
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base):hover {
     background: var(--surface-hover);
   }
 
-  .btn-ghost::part(base):active,
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base):active {
-    background: var(--surface-active);
+    background: var(--surface-selected);
   }
 
   /* A select button inside a row whose container owns hover/selection.
@@ -334,30 +314,23 @@ export const buttonStyles: CSSResult = css`
     background: transparent;
     border: 0;
     padding: 0 var(--wa-space-xs);
-    min-height: var(--row-height);
-    height: var(--row-height);
   }
 
   /* A row of a navigation list or tree: it fills its column, the label
      starts at the leading edge and a long name truncates. The current row
      takes the selected fill unless its container owns the row's fills. */
-  .btn-ghost.is-row,
   .action-button.is-row {
     display: block;
     width: 100%;
     min-width: 0;
   }
 
-  .btn-ghost.is-row::part(base),
   .action-button.is-row::part(base) {
     width: 100%;
-    height: var(--row-height);
-    min-height: var(--row-height);
     justify-content: flex-start;
     padding-inline: var(--wa-space-xs);
   }
 
-  .btn-ghost.is-row::part(label),
   .action-button.is-row::part(label) {
     min-width: 0;
     text-align: start;
@@ -368,24 +341,21 @@ export const buttonStyles: CSSResult = css`
     background: var(--surface-selected);
   }
 
-  .btn-ghost wa-icon,
   .action-button wa-icon {
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
   }
 
   /* Dense toolbars opt in together; a ghost action is not automatically
-     shorter than the outlined button beside it. */
-  .btn-ghost.is-compact::part(base),
+     shorter than the filled button beside it. */
   .action-button.is-compact::part(base) {
     height: var(--height-control-compact);
     min-height: var(--height-control-compact);
-    font-size: var(--font-size-sm);
   }
 
   .action-icon-button {
     flex-shrink: 0;
     /* Toolbar actions share a square target, independently of label size. */
-    --control-size: var(--control-size-s);
+    --control-size: var(--height-control-compact);
     width: var(--control-size);
     height: var(--control-size);
   }
@@ -413,7 +383,7 @@ export const buttonStyles: CSSResult = css`
     min-height: 0;
     padding: 0;
     border: var(--border-thin) solid transparent;
-    border-radius: var(--row-radius);
+    border-radius: var(--control-radius);
     background: transparent;
     color: var(--color-text-secondary);
     transition:
@@ -439,9 +409,10 @@ export const buttonStyles: CSSResult = css`
   /* Pressed and toggled-on are the shared overlays, like every state. */
   button.action-icon-button:active,
   .action-icon-button::part(base):active {
-    background: var(--surface-active);
+    background: var(--surface-selected);
   }
 
+  .btn-ghost[aria-pressed='true']::part(base),
   .action-icon-button[aria-pressed='true']::part(base) {
     background: var(--surface-selected);
     color: var(--wa-color-text-normal);
@@ -449,29 +420,12 @@ export const buttonStyles: CSSResult = css`
 
   .action-icon-button .icon-glyph,
   .action-icon-button wa-icon {
-    font-size: var(--font-size-icon-sm);
-  }
-
-  /* The three size steps. A caller picks one via the size option on
-     renderIconActionButton; anything needing a fourth
-     sets --control-size on the host rather than a width/height pair, so the
-     radius and icon size stay in proportion. */
-  .action-icon-button.is-size-s {
-    --control-size: var(--control-size-s);
-  }
-
-  .action-icon-button.is-size-m {
-    --control-size: var(--control-size-m);
-  }
-
-  .action-icon-button.is-size-l {
-    --control-size: var(--control-size-l);
+    font-size: var(--font-size-icon);
   }
 
   :is(
       .btn-primary,
       .btn-secondary,
-      .btn-ghost,
       .action-button:not(.btn-primary):not(.btn-secondary),
       .action-icon-button
     )[disabled]::part(base) {
@@ -489,7 +443,6 @@ export const buttonStyles: CSSResult = css`
   }
 
   :is(
-      .btn-ghost,
       .action-button:not(.btn-primary):not(.btn-secondary),
       .action-icon-button
     )[disabled]::part(base):is(:hover, :active) {
@@ -497,7 +450,6 @@ export const buttonStyles: CSSResult = css`
     color: var(--color-text-secondary);
   }
 
-  .btn-ghost.is-link::part(base),
   .action-button.is-link::part(base) {
     height: auto;
     min-height: 0;
@@ -512,7 +464,6 @@ export const buttonStyles: CSSResult = css`
     transition: color var(--transition-fast);
   }
 
-  .btn-ghost.is-link::part(base):hover,
   .action-button.is-link::part(base):hover {
     background: transparent;
     color: var(--color-text-link-active);
@@ -523,6 +474,19 @@ export const buttonStyles: CSSResult = css`
   :is(${INTERACTIVE_CONTROLS}):focus-visible::part(base) {
     outline: var(--focus-ring-width) solid var(--wa-color-focus);
     outline-offset: var(--focus-ring-offset);
+  }
+
+  /* A status or label chip: its tint is its shape, with no outline, so it
+     never reads as a button. */
+  wa-tag {
+    height: auto;
+    padding: var(--wa-space-3xs) var(--wa-space-xs);
+    border-color: var(--control-outline);
+    border-radius: var(--wa-border-radius-pill);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-normal);
+    white-space: nowrap;
   }
 
   /* A copy button's confirmation, wherever it sits. */
@@ -542,17 +506,10 @@ export const buttonStyles: CSSResult = css`
     color: var(--color-error);
   }
 
-  /* Primary composer action shared by the initial request and follow-up
-     composers. The accessible label carries the host-specific verb; the
-     visible affordance is deliberately identical. */
-  .action-icon-button.composer-primary-action {
-    margin-inline-start: auto;
-  }
-
-  /* Send is the view's primary action, so it wears the one accent fill that
-     .btn-primary wears (the editor's button color in VS Code). */
+  /* Send, in the initial request and in a follow-up, is the view's primary
+     action, so it wears the one accent fill that .btn-primary wears (the
+     editor's button color in VS Code). */
   .action-icon-button.composer-primary-action::part(base) {
-    border-radius: var(--field-radius);
     background: var(--wa-color-brand-fill-loud);
     color: var(--wa-color-brand-on-loud);
   }
@@ -569,26 +526,49 @@ export const buttonStyles: CSSResult = css`
     background: var(--wa-color-brand-fill-loud);
     color: var(--wa-color-brand-on-loud);
   }
+
+  /* A composer chip: a compact ghost trigger whose label truncates
+     (renderChipTrigger in wa/actionButtons.ts). */
+  .chip-trigger {
+    flex: none;
+    max-width: 100%;
+  }
+  .chip-trigger::part(label) {
+    min-width: 0;
+  }
+  .chip-trigger::part(base) {
+    gap: var(--wa-space-2xs);
+    padding-inline: var(--wa-space-xs);
+  }
+  .chip-trigger wa-icon {
+    flex: none;
+    font-size: var(--font-size);
+  }
+  .chip-trigger::part(caret) {
+    flex: none;
+  }
+  .chip-label {
+    display: block;
+    max-width: 22ch;
+    ${truncateDeclarations}
+  }
 `;
 
 /**
  * Bordered surface for a decorative leading icon.
  *
  * This is deliberately separate from `.action-icon-button`: it is presentation, not
- * an interactive target, so it has no hover/focus/pressed states. The shared
- * size classes let call sites align decorative icons with adjacent controls
- * without repeating one-off width/height/radius declarations.
+ * an interactive target, so it has no hover/focus/pressed states. It is the
+ * size of a compact control.
  */
 export const iconSurfaceStyles: CSSResult = css`
   .icon-surface {
-    --icon-surface-size: var(--control-size-m);
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: var(--icon-surface-size);
-    height: var(--icon-surface-size);
-    border: var(--border-thin) solid var(--border-hairline);
-    border-radius: var(--row-radius);
+    width: var(--height-control-compact);
+    height: var(--height-control-compact);
+    border-radius: var(--control-radius);
     background: var(--control-fill);
     color: var(--color-text-secondary);
   }
@@ -598,18 +578,6 @@ export const iconSurfaceStyles: CSSResult = css`
     min-width: 1em;
     height: 1em;
     min-height: 1em;
-    font-size: var(--font-size-icon-sm);
-  }
-
-  .icon-surface.is-size-m {
-    --icon-surface-size: var(--control-size-m);
-  }
-
-  .icon-surface.is-size-l {
-    --icon-surface-size: var(--control-size-l);
-  }
-
-  .icon-surface.is-size-l wa-icon {
     font-size: var(--font-size-icon);
   }
 `;
@@ -636,7 +604,7 @@ export const formControlStyles: CSSResult = css`
     height: var(--height-control-compact);
     padding: var(--wa-space-3xs) var(--wa-space-2xs);
     border: var(--border-thin) solid var(--wa-form-control-border-color);
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     background: var(--wa-form-control-background-color);
     color: var(--wa-color-text-normal);
     font: inherit;
@@ -661,15 +629,12 @@ export const formControlStyles: CSSResult = css`
     line-height: var(--line-height-normal);
   }
 
-  /* One option-row definition, sized by the host's own bridge token. The
-     fallback is the desktop's roomier row; the extension overrides it at
-     :root, which reaches here because the token is not re-declared on
-     :host. */
+  /* One option-row definition, as tall as any other menu row. */
   wa-option::part(base) {
-    min-height: var(--wa-height-option, 32px);
+    min-height: var(--height-control);
     padding: var(--wa-space-3xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }
 
@@ -677,17 +642,17 @@ export const formControlStyles: CSSResult = css`
      Icons have a square canvas; glyph width must never move the label. */
   wa-dropdown-item {
     box-sizing: border-box;
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    border-radius: var(--row-radius);
+    border-radius: var(--border-radius);
     font-family: var(--font-family);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }
 
   wa-dropdown-item > [slot='icon'] {
     ${smallIconBoxDeclarations}
-    font-size: var(--font-size-icon-sm);
+    font-size: var(--font-size-icon);
   }
 
   /* Web Awesome draws checkmarks into a reserved leading gutter. Preserve
@@ -729,13 +694,13 @@ export const formControlStyles: CSSResult = css`
 
   .input-plain::part(input) {
     padding: 0;
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 `;
 
 /**
  * The settings row primitive: label (plus optional help text) on the left, the
- * control on the right, a hairline between adjacent rows, and nothing else — no
+ * control on the right, a seam between adjacent rows, and nothing else — no
  * per-row card, no per-row radius, no per-row background.
  *
  * Reaches the settings tabs through `commonViewStyles`, which every tab already
@@ -758,11 +723,7 @@ export const settingsRowStyles: CSSResult = css`
   /* Only separate peer rows. A following card, disclosure, or custom element
      owns its own boundary; a row must not add a second line around it. */
   .settings-row + .settings-row {
-    border-block-start: var(--border-thin) solid var(--border-hairline);
-  }
-
-  .settings-row.is-compact {
-    padding-block: var(--wa-space-2xs);
+    border-block-start: var(--border-thin) solid var(--color-border);
   }
 
   .settings-row-text {
@@ -778,7 +739,7 @@ export const settingsRowStyles: CSSResult = css`
     align-items: center;
     gap: var(--wa-space-2xs);
     font-size: var(--font-size);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-normal);
     color: var(--wa-color-text-normal);
   }
 
@@ -787,7 +748,7 @@ export const settingsRowStyles: CSSResult = css`
   }
 
   .settings-row-help {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--color-text-secondary);
     line-height: var(--line-height-normal);
   }
@@ -814,6 +775,11 @@ export const settingsRowStyles: CSSResult = css`
     flex-basis: 52%;
   }
 
+  /* The switch's label is hidden, so the gap before it would keep the
+     switch off the edge the other controls end on. */
+  .settings-row.is-toggle wa-switch::part(base) {
+    gap: 0;
+  }
   .settings-row.is-toggle wa-switch::part(label) {
     margin-inline-start: 0;
   }
@@ -822,6 +788,39 @@ export const settingsRowStyles: CSSResult = css`
      only names its inner radio group. */
   .settings-choice::part(form-control-label) {
     ${visuallyHiddenDeclarations}
+  }
+
+  /* The choices: one quiet track as tall as a control, the chosen part a
+     selected fill inset in it. */
+  .settings-choice::part(form-control-input) {
+    box-sizing: border-box;
+    gap: var(--wa-space-3xs);
+    width: fit-content;
+    min-height: var(--height-control);
+    padding: var(--wa-space-3xs);
+    border: var(--border-thin) solid var(--control-outline);
+    border-radius: var(--control-radius);
+    background: var(--control-fill);
+  }
+
+  .settings-choice > wa-radio {
+    min-height: 0;
+    margin: 0;
+    padding-inline: calc(var(--control-padding-inline) * 1.5);
+    border-color: transparent;
+    border-radius: var(--border-radius);
+    background: transparent;
+    font-size: var(--font-size);
+  }
+
+  .settings-choice > wa-radio:hover {
+    background: var(--surface-hover);
+  }
+
+  .settings-choice > wa-radio:state(checked) {
+    border-color: var(--control-outline);
+    background: var(--surface-selected);
+    font-weight: var(--font-weight-medium);
   }
 
   @container settings (max-width: 520px) {
@@ -844,16 +843,14 @@ export const settingsRowStyles: CSSResult = css`
     }
   }
 
-  /* Skins for the hooks renderSettingsNumberRow hardcodes. They live here
-     rather than per-tab because every tab is its own shadow root and the
-     helper emits the classes for any caller. A tab that needs a different
-     width still overrides locally (latex-tab does). */
+  /* Skins for the hooks renderSettingsNumberRow emits, here because every
+     tab is its own shadow root and any of them may call it. */
   .setting-number-input {
     width: 80px;
   }
 
   .setting-unit {
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 `;

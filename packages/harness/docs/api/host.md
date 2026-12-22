@@ -100,17 +100,6 @@ item's outcome, in listing order.
 const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "asides" | "orphans">) => Effect<({ message: string; outcome: "failed"; path: string; } | { outcome: "deleted"; path: string; } | { outcome: "kept"; path: string; })[], DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>
 ```
 
-## enableableModels
-
-The registry models a person can switch on, which is every one a run can be
-served on ({@link setModelEnabled} refuses the rest): the rows the Models
-tab, `texra models enabled` and `/models` list. A surface names a row's
-provider with `resolveModelSource`.
-
-```ts
-function enableableModels(): readonly ModelConfig[]
-```
-
 ## ExternalToolCheckResult
 
 Result of running a single external tool check.
@@ -162,7 +151,7 @@ function formatFatalErrorDetail(error: unknown): string
 ## getEnabledModels
 
 The models a person has switched on: the list the Models tab and
-`texra models enabled` edit — the single reader of
+the terminal's `/config` edit — the single reader of
 `MODEL_SELECTION_KEY` for every host. The picker also checks which of
 these models the signed-in account serves.
 
@@ -241,7 +230,7 @@ session's `WorkspaceRoots` is one), so a host acts on the record its
 process opened.
 
 ```ts
-const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string | undefined, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
+const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string | undefined, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<({ fetched: { from: string; to: string; }; name: string; } | { fetched?: undefined; name: string; })[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
 ```
 
 ## isOfficeDocument
@@ -256,9 +245,21 @@ a dotfile with no stem (`.doc`).
 function isOfficeDocument(filePath: string): boolean
 ```
 
+## keyPlanOn
+
+Whether a key plan pays for its models: its switch is on. A switch a
+person turned on stays on without the plan's key, and the bind then says
+the key is missing instead of billing the per-token key. A switch left at
+its default was nobody's choice, so it is on only once the key is there;
+a key that cannot be read counts as there, and fails the bind.
+
+```ts
+const keyPlanOn: (stores: SettingsStores, route: KeyPlanRoute) => Effect<boolean, StateReadFailed, Secrets>
+```
+
 ## listRunGeneratedFiles
 
-List the generated (non-KV) files under a run's storage directory, sorted by
+List the generated files under a run's storage directory, sorted by
 path. Returns `[]` when the run has no storage directory at all.
 
 `storage` is the session's storage directory (`WorkspaceRoots.storage`),
@@ -306,7 +307,7 @@ serve. `plans` lists the plans in use for these decisions. A provider
 failure affects only its models. A catalog failure reaches the caller.
 
 ```ts
-const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
+const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, StateReadFailed, Secrets | SubscriptionAccounts>
 ```
 
 ## modelPickerChanges
@@ -398,12 +399,11 @@ function onAppSignal<K extends AppSignal>(
 
 ## ownKeyCredential
 
-The user's own key for `config` and the endpoint they set for its
-provider, for a request llm does not model (audio transcription): the
-route `config` takes with every preference off.
+The user's own key for `provider` and the endpoint they set for it, for a
+request llm does not model (audio transcription).
 
 ```ts
-const ownKeyCredential: (stores: SettingsStores, config: ModelConfig) => Effect<{ readonly bearer: string; readonly endpoint: string; }, RouteUnavailable, Secrets>
+const ownKeyCredential: (stores: SettingsStores, provider: ApiKeyProviderId) => Effect<{ readonly bearer: string; readonly endpoint: string; }, RouteUnavailable, Secrets>
 ```
 
 ## PlanQuota
@@ -481,6 +481,23 @@ interface PlanQuotasShape {
     never,
     SubscriptionAccounts
   >;
+  /** The limits of the account the Codex CLI at `binary` is signed in to,
+   *  as it answered within the last minute, with when; readers that ask
+   *  meanwhile share one answer. When that is the account a plan bills now,
+   *  `plan` names the plan and the reading is the account's latest, a later
+   *  reply's included: the two draw on one quota. Undefined when the CLI is
+   *  signed out, names no window, cannot start or does not answer in
+   *  time. */
+  readonly codexCli: (binary: string) => Effect.Effect<
+    | {
+        readonly at: number;
+        readonly windows: readonly PlanUsageWindow[];
+        readonly plan?: ReplyPlanRoute;
+      }
+    | undefined,
+    never,
+    SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
@@ -507,9 +524,8 @@ client, plus the standard library's `FileSystem`,
 `Path` and `ChildProcessSpawner`, which the same install provides from
 `@effect/platform-node` so a program that reads a file or starts a child
 process takes them from context instead of building a Node layer of its
-own, and `GlobalStorageFs`, the cross-workspace storage view every session
-of the process shares, `GlobalDatabase`, that same root's one database
-handle, which the app's records and the CLI's input history read through,
+own, `GlobalDatabase`, the global storage root's one database handle,
+which the app's records and the CLI's input history read through,
 and `AppSignals`, the process's app-lifecycle signal hub. Every run and
 session of the process is provided these, beneath the run-level services
 the agent runtime adds (`RunServices`) and the `ProcessServices` a
@@ -521,7 +537,6 @@ type PlatformServices =
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner
-  | GlobalStorageFs
   | GlobalDatabase
   | HttpClient.HttpClient
   | Secrets
@@ -1041,8 +1056,8 @@ function sessionFsLayer(
 Enable or disable one model — the only writer of
 `MODEL_SELECTION_KEY`.
 
-Two invariants: at least one model stays enabled, and an unserved model is
-never enabled. Either violation fails with `StateWriteFailed`.
+Two invariants: at least one model stays enabled, and a model the
+catalog lacks is never enabled. Either violation fails with `StateWriteFailed`.
 
 ```ts
 function setModelEnabled(input: {
@@ -1063,14 +1078,12 @@ const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffo
 
 ## SkillIssueCode
 
-What a reader branches on, where it does: `source_error` is a skill source
-that is missing, not the expected kind, or unreadable (the CLI's usage
-exit); `read_error` is a directory or file that could not be read, which
-becomes a `source_error` when it is a required source's own path. Every
-other issue says what it is in its message.
+What a reader branches on, where it does: `source_error` is a required
+skill source that is missing, not the expected kind, or unreadable (the
+CLI's usage exit). Every other issue says what it is in its message.
 
 ```ts
-type SkillIssueCode = 'source_error' | 'read_error';
+type SkillIssueCode = 'source_error';
 ```
 
 ## SkillIssueSeverity
@@ -1084,8 +1097,8 @@ type SkillIssueSeverity = 'error' | 'warning';
 
 ## SkillLoadIssue
 
-A problem skill discovery found: its message, and the skill or path
-it concerns when it names one.
+A problem skill discovery found: its message, and the path it concerns
+when it names one.
 
 ```ts
 interface SkillLoadIssue {
@@ -1093,7 +1106,6 @@ interface SkillLoadIssue {
   code?: SkillIssueCode;
   message: string;
   path?: string;
-  name?: string;
 }
 ```
 
@@ -1179,15 +1191,6 @@ const subscribeModelAccessChanges: Effect.Effect<
   never,
   AppSignals | Scope.Scope
 >
-```
-
-## SubscriptionPreference
-
-Each subscription's "prefer my subscription" switch: its read (`get`) and
-its write in the scope that controls it (`set`).
-
-```ts
-const SubscriptionPreference: Readonly<{ get: (provider: SubscriptionAuthProvider, stores: SettingsStores) => boolean; set: (provider: SubscriptionAuthProvider, stores: SettingsStores, enabled: boolean) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; }>
 ```
 
 ## ToolAvailability

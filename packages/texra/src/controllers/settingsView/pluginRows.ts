@@ -23,12 +23,14 @@ import {
   ToolCatalog,
 } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
+import type { CliAgent } from '@texra/shared/pickerOptions';
 import type {
   PluginRow,
   ToolCommandKind,
   ToolDashboardItem,
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
+import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import type { PluginCard, TexraPlugin } from '@texra/tools/registry';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
@@ -111,7 +113,7 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
     const result = resultById.get(plugin.id);
     if (result === undefined) continue;
     const { status, statusLabel, statusDetail } = result;
-    const { actions, configNotes, authNote } = card.setup ?? { actions: [] };
+    const { actions, configNotes } = card.setup ?? { actions: [] };
     externalItems.push({
       ...shown,
       setup: {
@@ -125,7 +127,6 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
         ),
         configNotes,
         statusDetail,
-        authNote,
       },
       switch:
         plugin.toggle === undefined
@@ -137,6 +138,42 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
   }
 
   return [...builtinItems, ...externalItems];
+});
+
+/**
+ * The coding-agent CLIs found on this machine: the plugins that run an
+ * external agent a new task can start (`codingAgent`), whose availability
+ * probe found their CLI. What the Models page lists under its subscriptions
+ * and the welcome page under its models, with the probe's detail and whether
+ * the plugin is on.
+ */
+export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
+  results: readonly ExternalToolCheckResult[],
+) {
+  const resultById = new Map(results.map((result) => [result.id, result]));
+  const disabled = yield* Effect.flatMap(
+    ToolCatalog,
+    (catalog) => catalog.disabled,
+  );
+  // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
+  const plugins = [
+    ...(yield* ToolRegistry).entries.values(),
+  ] as readonly TexraPlugin[];
+  return plugins.flatMap((plugin): CliAgent[] => {
+    const launchesAgent = Object.keys(plugin.externalAgents ?? {}).some(
+      (name) => codingAgent(name) !== undefined,
+    );
+    const result = resultById.get(plugin.id);
+    if (!launchesAgent || result?.status !== 'available') return [];
+    return [
+      {
+        id: plugin.id,
+        name: plugin.dashboard?.name ?? plugin.id,
+        detail: result.statusDetail ?? '',
+        enabled: !disabled.has(plugin.id),
+      },
+    ];
+  });
 });
 
 /** The roots a plugins page reads: the install record and switches in its
@@ -175,8 +212,8 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
     ...installed.map((plugin): PluginRow => {
       const recorded = {
         name: plugin.name,
-        source: plugin.source,
-        commit: plugin.commit,
+        origin: plugin.origin,
+        path: plugin.path,
         version: plugin.version,
         enabled: plugin.enabled,
       };

@@ -96,6 +96,18 @@ export const EventSchema = Schema.Union([
         role: Schema.Literal('assistant'),
         content: Schema.Array(Schema.Unknown).check(Schema.isMaxLength(0)),
         usage: UsageSchema,
+        // What the API changed in the request before the model read it.
+        // Open strings: later checks add values, and none fails a turn.
+        input_transformations: Schema.optional(
+          Schema.NullOr(
+            Schema.Array(
+              Schema.Struct({
+                type: Schema.String,
+                reason: Schema.optional(Schema.String),
+              }),
+            ),
+          ),
+        ),
       }),
     ),
   }),
@@ -145,12 +157,17 @@ type WireUsage = typeof UsageSchema.Type;
 /**
  * The SDK's types pin these runtime lists, so an SDK upgrade that renames,
  * adds or drops one fails the typecheck here. The schemas stay: the SDK
- * types the stream but validates none of it. `stop_sequence` is the one
- * stop reason left out, since no request sends `stop_sequences`.
+ * types the stream but validates none of it. Two stop reasons are left out
+ * because no request can cause them: `stop_sequence` (none sends
+ * `stop_sequences`) and `schema_enforcement_failed` (none sends a strict tool
+ * or an output format). Either would fail the turn before a tool runs.
  */
 type _WireMatchesSdk = AssertNever<
   | Exclude<WireStopReason, StopReason>
-  | Exclude<StopReason, WireStopReason | 'stop_sequence'>
+  | Exclude<
+      StopReason,
+      WireStopReason | 'stop_sequence' | 'schema_enforcement_failed'
+    >
   | Exclude<keyof WireUsage, keyof Usage>
   | Exclude<keyof NonNullable<WireUsage['cache_creation']>, keyof CacheCreation>
   | Exclude<

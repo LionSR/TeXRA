@@ -6,8 +6,8 @@ Exports: 7
 
 - `codemode` — `const codemode: Plugin`
 - `fileOps` — `const fileOps: Plugin`
-- `goal` — `const goal: Plugin`
 - `harnessBuiltins` — `const harnessBuiltins: readonly Plugin[]`
 - `memoryWorkflow` — `const memoryWorkflow: Plugin`
 - `multiAgent` — `const multiAgent: Plugin`
+- `ResourcesTool` — `const ResourcesTool: DefinedTool<{}, HttpClient | PlanQuotas | Secrets | SubscriptionAccounts | ToolContext | ToolRegistry, "resources">`
 - `web` — `const web: Plugin`

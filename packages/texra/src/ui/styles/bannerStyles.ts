@@ -4,6 +4,7 @@
 
 import { css, type CSSResult } from 'lit';
 import { noticeStyles } from './surfaceStyles';
+import { detailTextDeclarations } from './commonViewStyles';
 
 const bannerFrameStyles: CSSResult = css`
   ${noticeStyles}
@@ -26,8 +27,7 @@ const bannerFrameStyles: CSSResult = css`
 
   .banner-row .hint {
     width: 100%;
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 
@@ -52,8 +52,8 @@ export const bannerStyles: CSSResult = css`
   ${bannerFrameStyles}
 `;
 
-/** Canonical Settings banner composition: one callout, title/description
- * hierarchy, optional detail content, and a wrapping action row. */
+/** The LaTeX page's package-manager hint: one callout, title/description
+ * hierarchy, and an action row. */
 export const settingsBannerStyles: CSSResult = css`
   ${bannerFrameStyles}
 
@@ -72,7 +72,7 @@ export const settingsBannerStyles: CSSResult = css`
 
   .settings-banner-layout {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--wa-space-s);
     min-width: 0;
@@ -96,31 +96,17 @@ export const settingsBannerStyles: CSSResult = css`
   }
 
   .settings-banner-description {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }
 
+  /* Under the text, whatever the width: an install command is longer than
+     the room beside it. */
   .settings-banner-actions {
+    grid-column: 2;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
     gap: var(--wa-space-2xs);
     min-width: 0;
-  }
-
-  @container settings (max-width: 720px) {
-    .settings-banner-layout {
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: start;
-    }
-
-    .settings-banner-actions {
-      grid-column: 2;
-      width: 100%;
-      justify-content: flex-start;
-      max-width: none;
-    }
   }
 `;

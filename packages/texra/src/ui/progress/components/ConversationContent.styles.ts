@@ -3,15 +3,16 @@
 // Third-party imports
 import { css, type CSSResult } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
-import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  fillColumnDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 export const conversationContentStyles: CSSResult = css`
+  /* The log scroller stays full-width; its contents use the conversation's
+     gutter (--conversation-gutter). */
   :host {
-    /* One reading measure across the request dock, transcript and footer.
-       The log scroller stays full-width; its contents use the same gutter. */
-    --conversation-width: 760px;
-    --conversation-gutter: var(--wa-space-m);
     container-type: inline-size;
     ${fillColumnDeclarations}
     flex-basis: 0%;
@@ -21,7 +22,7 @@ export const conversationContentStyles: CSSResult = css`
 
   @container (max-width: 520px) {
     :host {
-      --conversation-gutter: var(--wa-space-s);
+      --wa-conversation-gutter: var(--wa-space-s);
     }
   }
 
@@ -71,9 +72,8 @@ export const conversationContentStyles: CSSResult = css`
   }
 
   /* Pending approvals sit where the conversation ends, above the composer,
-     and are not height-capped with the plan. A shared prelude max-height used to clip the Approve
-     row when command details filled the pane (sticky actions alone could
-     not recover once the whole card sat below the fold). */
+     with a height cap of their own, so the prelude never pushes the Approve
+     row out of the pane. */
   .conversation-approval-dock {
     flex: 0 1 auto;
     min-height: 0;
@@ -148,11 +148,10 @@ export const conversationContentStyles: CSSResult = css`
     flex-wrap: wrap;
     align-items: center;
     gap: var(--wa-space-s);
-    min-height: var(--height-button);
+    min-height: var(--height-control);
     padding: var(--wa-space-s) 0 0;
     border-top: var(--border-thin) solid var(--color-border);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   /* A fork's first line, where its own transcript begins. */
@@ -161,8 +160,7 @@ export const conversationContentStyles: CSSResult = css`
     align-items: baseline;
     gap: var(--wa-space-2xs);
     margin: var(--wa-space-xs) 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   .conversation-ended > span {

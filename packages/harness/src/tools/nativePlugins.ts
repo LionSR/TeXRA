@@ -75,6 +75,7 @@ import {
 // Local imports
 import {
   NAMED_KINDS,
+  namedContribution,
   NATIVE_ENTRY_FILE,
   SINGLE_KINDS,
   type NativeEntry,
@@ -85,9 +86,10 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { installedPluginId } from '@common/plugins/pluginTrust';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import type { ToolResult } from '@shared/schemas';
 import { findStorageWriteError } from '@shared/session/runHistory';
-import { failedCall, logCrash } from '@tools/core/result';
+import { toolEntry } from '@tools/catalogEntries';
+import { declarationOf } from '@tools/codemode/declarations';
+import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
 import * as plugins from '@tools/pluginSurface';
@@ -195,7 +197,10 @@ const NativeShape = Schema.Struct({
   tools: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        definition: Schema.Struct({ name: Schema.String }),
+        definition: Schema.Struct({
+          name: Schema.String,
+          description: Schema.String,
+        }),
         call: FunctionValue,
       }),
     ),
@@ -219,12 +224,12 @@ const NativeShape = Schema.Struct({
 
 /** What a native plugin may not declare, and why, by field. */
 const REFUSED_FIELDS = {
+  externalTools:
+    'it exports tools to external agents, which only listed plugins can do',
   externalAgents:
     'it registers external agents, which a native entry cannot declare in provides',
   factKinds:
     'it declares row kinds, which a store reads when it opens and which outlive the plugin',
-  retiredFactKinds:
-    'it declares retired row kinds, which a store reads when it opens',
   toggle:
     'it declares a switch; a native plugin is switched by enabling or disabling its installed plugin',
   availability:
@@ -246,8 +251,8 @@ const NAMED = {
 
 /** What a plugin contributes, in `provides` words. */
 const contributions = (plugin: Plugin): readonly string[] => [
-  ...Object.entries(NAMED).flatMap(([word, names]) =>
-    names(plugin).map((name) => `${word}:${name}`),
+  ...Struct.keys(NAMED).flatMap((word) =>
+    NAMED[word](plugin).map((name) => namedContribution(word, name)),
   ),
   ...Struct.keys(SINGLE_KINDS).filter((word) => plugin[word] !== undefined),
 ];
@@ -257,9 +262,8 @@ const contributions = (plugin: Plugin): readonly string[] => [
  * gate and deadline an MCP server's tool gets (`@tools/thirdPartyTool`).
  * Each call is a command the loop's one guard puts to the session's
  * approval policy, every call is a barrier, and it is not a script
- * function. Kept from the definition: its contract, whether a repeat is
- * safe, the host capability it needs and the paths it writes, which only
- * narrow what it may do. However its call ends but by interruption or a
+ * function. Kept from the tool: its definition and the host capability it
+ * needs. However its call ends but by interruption or a
  * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names
  * the plugin.
@@ -270,10 +274,7 @@ const hostRun = (
 ): ITool<Error, PluginToolServices> => {
   const { definition, hostCapability } = tool;
   const what = `${definition.name} of plugin ${name}`;
-  const failed = (message: string): ToolResult => ({
-    status: 'error',
-    error: `${what} failed: ${message}`,
-  });
+  const failed = (message: string) => errorResult(`${what} failed: ${message}`);
   return thirdPartyTool(
     what,
     (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
@@ -311,8 +312,29 @@ const hostRun = (
   );
 };
 
-/** `value` as the plugin `source`'s native entry may return it, or why
- *  not. */
+/**
+ * Why a native tool's definition cannot be offered, or `undefined`. A step
+ * converts its input schema and renders its return type, and either
+ * conversion throwing would fail every launch once the plugin's layers had
+ * started, so the import runs both first.
+ */
+const unreadableDefinition = (
+  plugin: string,
+  tool: NonNullable<Plugin['tools']>[number],
+): string | undefined => {
+  const { definition } = tool;
+  // As the command guard reads it: a null `parameters` is none.
+  if (!definition.schema && !definition.parameters)
+    return 'declares neither a schema nor parameters';
+  try {
+    toolEntry(plugin, tool, '');
+    declarationOf(definition, true);
+    return undefined;
+  } catch (cause) {
+    return `has a schema that cannot be shown: ${ensureError(cause).message}`;
+  }
+};
+
 const checked = (
   value: unknown,
   source: LoadablePlugin,
@@ -356,6 +378,13 @@ const checked = (
             ]),
       ].join('; '),
     );
+  for (const tool of plugin.tools ?? []) {
+    const unreadable = unreadableDefinition(name, tool);
+    if (unreadable !== undefined)
+      return Result.fail(
+        `its tool ${JSON.stringify(tool.definition.name)} ${unreadable}`,
+      );
+  }
   return Result.succeed({
     ...plugin,
     id: installedPluginId(name),

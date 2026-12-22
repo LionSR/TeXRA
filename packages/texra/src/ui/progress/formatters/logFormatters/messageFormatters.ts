@@ -25,7 +25,7 @@ import {
 import { errorRowText } from '@ui/copy/modelAccess';
 import { statusGlyph } from '@ui/copy/runStatus';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import type { SurfaceAction } from '@texra/shared/session/surface';
+import type { ConversationOrigin } from '@ui/progress/sessionSurfaces';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -39,12 +39,11 @@ import {
   wrapInPre,
 } from '../htmlBuilders';
 import { renderMarkdownHtml } from '../markdownRenderer';
-import type { LogLevel } from '@texra-ai/worldline/schemas';
+import type { LogLevel, RunView } from '@texra-ai/worldline/schemas';
 import type {
   ErrorRow,
   LogRow,
   MessageSender,
-  ProgressStatusRow,
   UserRow,
 } from '@texra-ai/worldline/transcript';
 
@@ -74,49 +73,72 @@ function logLineTimestamp(
 
 const SENDER_ICON = {
   run: 'reply',
-  notification: 'circle-info',
   self: 'clock',
 } as const satisfies Record<MessageSender['kind'], IconName>;
 
 /**
- * A message the run took from another run, a host's notice or its own
- * note: one line, as a tool call is, naming who sent it and how it starts.
- * A desktop job expands in place. Other runs link to their conversation.
+ * A message the run took from another run or its own note: one line, as a
+ * tool call is, naming who sent it and how it starts. A desktop job expands
+ * in place. Other runs link to their conversation.
  */
 export function formatReceivedMessageTemplate(
   row: UserRow,
   sender: MessageSender,
-  action?: Extract<SurfaceAction, { kind: 'select' }> | (() => TemplateResult),
+  action?:
+    | { from: RunView; to: RunView; historyId: string; bot?: string }
+    | (() => TemplateResult),
 ): TemplateResult {
   const text = row.text.full.trim();
-  const from = messageSenderLabel(sender);
+  const link = typeof action === 'object' ? action : undefined;
+  const agent = link?.from.identity.kind === 'agent' ? link : undefined;
+  const name = (run: RunView) =>
+    agent?.bot &&
+    run.launch === null &&
+    run.identity.kind === 'agent' &&
+    !run.identity.tool
+      ? agent.bot
+      : run.label;
+  const sameName = agent && name(agent.from) === name(agent.to);
+  const from = agent
+    ? sameName
+      ? agent.from.title
+      : name(agent.from)
+    : messageSenderLabel(sender);
   const result = typeof action === 'function' ? action : undefined;
-  const open =
-    action && typeof action !== 'function'
-      ? renderIconActionButton({
-          id: `open-${row.id}`,
-          icon: 'arrow-right',
-          label: `Open ${from}`,
-          onClick: (event) => {
-            // The line's own click opens the message; this opens the run.
-            event.stopPropagation();
-            event.currentTarget?.dispatchEvent(SessionUiEvents.surface(action));
-          },
-        })
-      : undefined;
+  const open = link
+    ? renderIconActionButton({
+        id: `open-${row.id}`,
+        icon: 'arrow-right',
+        label: `Open ${from}`,
+        onClick: (event) => {
+          // The line's own click opens the message; this opens the run.
+          event.stopPropagation();
+          event.currentTarget?.dispatchEvent(
+            SessionUiEvents.surface({
+              kind: 'select',
+              runId: link.from.id,
+              target: {
+                historyId: link.historyId,
+                createdAt: link.from.createdAt,
+              },
+            }),
+          );
+        },
+      })
+    : undefined;
   const [head = ''] = text.split('\n', 1);
-  const summary = {
-    iconName: SENDER_ICON[sender.kind],
-    label: messageSenderHeading(sender, text) ?? '',
+  const summary = buildDetailsSummary({
+    iconName: agent ? 'robot' : SENDER_ICON[sender.kind],
+    label: agent
+      ? `${from} → ${sameName ? agent.to.title : name(agent.to)}`
+      : (messageSenderHeading(sender, text) ?? ''),
     labelClass: 'tool-use-title',
     detail: head,
     extraContent: open,
-  };
+  });
   const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
   if (fits && !result)
-    return html`<div class="activity-row received-line">
-      ${buildDetailsSummary(summary)}
-    </div>`;
+    return html`<div class="activity-row received-line">${summary}</div>`;
   return buildDetailsCard({
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.
@@ -131,22 +153,13 @@ export function formatReceivedMessageTemplate(
 }
 
 /** A received message or a person's own message. */
-export function formatUserMessageTemplate(row: UserRow): TemplateResult {
+export function formatUserMessageTemplate(
+  row: UserRow,
+  origin?: ConversationOrigin,
+): TemplateResult {
   if (row.sender !== undefined)
     return formatReceivedMessageTemplate(row, row.sender);
-  return html`<user-message .row=${row}></user-message>`;
-}
-
-/** Format progress status entry as TemplateResult. */
-export function formatProgressStatusTemplate(
-  row: ProgressStatusRow,
-): TemplateResult {
-  const { level, timestamp } = row;
-  const summaryText = row.summary.full;
-
-  // prettier-ignore
-  return html`<div
-    ><div class="log-line">${logLineTimestamp(timestamp, level, true)} <span class=${`message-${level}`}>${summaryText}</span></div></div>`;
+  return html`<user-message .row=${row} .origin=${origin}></user-message>`;
 }
 
 /**

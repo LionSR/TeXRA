@@ -16,9 +16,7 @@ import { Schema } from 'effect';
 import {
   AGENT_SKILLS_ENABLED_SETTING,
   APPROVAL_POLICY_SETTING,
-  CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
-  GOAL_MAX_COST_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   type HarnessRowKey,
@@ -29,25 +27,20 @@ import {
   GIT_AUTHOR_EMAIL_SETTING,
   GIT_AUTHOR_NAME_SETTING,
   GIT_MARK_COMMITS_SETTING,
-  GLM_CODING_PLAN_SETTING,
   GLM_REGION_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
   HELPER_MODEL_SETTING,
-  KIMI_CODE_PREFER_SETTING,
   MEMORY_ENABLED_SETTING,
   MINIMAX_REGION_SETTING,
   MOONSHOT_REGION_SETTING,
   OPENAI_FAST_TIER_SETTING,
   PROVIDER_ENDPOINT_SETTINGS,
   WEBSOCKET_OPENAI_SETTING,
-  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  GOAL_STRATEGY_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
-  XAI_PREFER_SUBSCRIPTION_SETTING,
+  PLAN_SETTINGS,
 } from '@texra-ai/worldline/schemas';
 import { KEY_PAGES } from '@texra/shared/model/keyPages';
-import type { SettingsViewSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
 
 /**
  * One provider's control in the Models tab. `label` and `description` default
@@ -59,8 +52,7 @@ interface ModelsTabSurface {
   readonly provider: string;
   readonly label?: string;
   readonly description?: string;
-  readonly warning?: string;
-  /** A page the control points to, shown after its warning when it has one. */
+  /** A page the control points to, shown after its description. */
   readonly link?: { readonly url: string; readonly label: string };
 }
 
@@ -75,14 +67,18 @@ export const CliConfigGroupSchema = Schema.Literals([
 ]);
 export type CliConfigGroup = typeof CliConfigGroupSchema.Type;
 
+/** The page of the settings view's host state that carries a row's value:
+ *  `models` for a row in the Models page's own data, else `settings`. */
+type SettingsViewPlacement = 'settings' | 'models';
+
 /** The TeXRA UIs that render a row. */
 interface SettingSurfaces {
   /**
-   * Rendered by the extension/desktop settings view; the value names the
-   * snapshot rebroadcast after a write. Presence also makes the row writable
-   * through the generic `UPDATE_STATE_SETTING` boundary.
+   * Rendered by the extension/desktop settings view, which may write the row
+   * through the generic `updateStateSetting` procedure. It names the page that
+   * carries the row's value.
    */
-  readonly settingsView?: SettingsViewSnapshot;
+  readonly settingsView?: SettingsViewPlacement;
   /** Listed as an editable row in the CLI `/config` panel, under this group. */
   readonly cliConfig?: CliConfigGroup;
   /** Shown as a per-provider toggle in the Models tab. */
@@ -97,11 +93,8 @@ interface Placement {
    *  so the settings write handlers have hosts recompute their cached model
    *  options. */
   readonly invalidatesModelOptions?: true;
-  /**
-   * The CLI `/config` panel edits the row in this list form instead of the
-   * scalar read/write accessor. The skills form is the only one.
-   */
-  readonly openForm?: 'skills';
+  /** The CLI's `/config` edits the row in its skills form. */
+  readonly skillsForm?: true;
 }
 
 /** A catalog row at least one TeXRA UI renders, with where and how. */
@@ -110,24 +103,24 @@ export type TexraSettingRow<A = unknown> = SettingRow<A> & Placement;
 /** A row the extension/desktop settings view owns the write path for. */
 export type SettingsViewRow = TexraSettingRow & {
   readonly surfaces: SettingSurfaces & {
-    readonly settingsView: SettingsViewSnapshot;
+    readonly settingsView: SettingsViewPlacement;
   };
 };
 
-/** A row on one settings-view snapshot and in one `/config` group. */
+/** A row in the settings view and in one `/config` group. */
 const shown = (
-  settingsView: SettingsViewSnapshot,
+  settingsView: SettingsViewPlacement,
   cliConfig: CliConfigGroup,
 ): Placement =>
   Object.freeze({ surfaces: Object.freeze({ settingsView, cliConfig }) });
 /** One of the rows the `/config` skills form edits as a list. */
 const SKILLS_FORM: Placement = Object.freeze({
-  ...shown('skills', 'tools'),
-  openForm: 'skills',
+  ...shown('settings', 'tools'),
+  skillsForm: true,
 });
 /** Every backend's custom-endpoint row: on the profile page and in `/config`. */
 const ENDPOINT_PLACEMENTS = Object.fromEntries(
-  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown('profile', 'model')]),
+  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown('models', 'model')]),
   // cast: one entry per endpoint row, under that row's key.
 ) as Record<(typeof PROVIDER_ENDPOINT_SETTINGS)[number]['key'], Placement>;
 
@@ -139,7 +132,7 @@ function providerToggle(
   return Object.freeze({
     ...(invalidatesModelOptions && { invalidatesModelOptions }),
     surfaces: Object.freeze({
-      settingsView: 'profile',
+      settingsView: 'models',
       cliConfig: 'model',
       model: Object.freeze({
         ...model,
@@ -158,40 +151,35 @@ export const HARNESS_ROW_SURFACES: Readonly<
   Record<HarnessRowKey, Placement | null>
 > = Object.freeze({
   // --- Config-file-backed rows ---------------------------------------------
-  [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('agents', 'agents'),
-  // The approval card shows one goal's budget. Its default and the strategy
-  // that checks it are set only in the user's global `config.json`.
-  [GOAL_MAX_COST_SETTING.key]: null,
-  [GOAL_STRATEGY_SETTING.key]: null,
+  [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('settings', 'agents'),
   [GOOGLE_INTERACTIONS_SERVER_STATE_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({
-      settingsView: 'profile',
+      settingsView: 'models',
       model: Object.freeze({ provider: 'google' }),
     }),
   }),
   [OPENAI_FAST_TIER_SETTING.key]: providerToggle({ provider: 'openai' }),
-  [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('agents', 'model'),
-  [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('agents', 'model'),
+  [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('settings', 'model'),
+  [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('settings', 'model'),
   // The subscription switches have their own controls on the Models page.
-  [CHATGPT_PREFER_SUBSCRIPTION_SETTING.key]: null,
-  [XAI_PREFER_SUBSCRIPTION_SETTING.key]: null,
-  [CHATGPT_CODEX_CONTEXT_WINDOW_SETTING.key]: null,
+  [PLAN_SETTINGS['chatgpt-subscription'].key]: null,
+  [PLAN_SETTINGS['xai-subscription'].key]: null,
   // Written by the setup assistant's `update_config`, read by their tools.
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
   // Debugging switches, set in `config.json`.
   [SAVE_MODEL_IO_SETTING.key]: null,
-  [AGENT_SKILLS_ENABLED_SETTING.key]: shown('skills', 'tools'),
-  [APPROVAL_POLICY_SETTING.key]: shown('approval', 'tools'),
+  [AGENT_SKILLS_ENABLED_SETTING.key]: shown('settings', 'tools'),
+  [APPROVAL_POLICY_SETTING.key]: shown('settings', 'tools'),
 
   // --- Git ------------------------------------------------------------------
-  [GIT_MARK_COMMITS_SETTING.key]: shown('git-author', 'git'),
-  [GIT_AUTHOR_NAME_SETTING.key]: shown('git-author', 'git'),
-  [GIT_AUTHOR_EMAIL_SETTING.key]: shown('git-author', 'git'),
+  [GIT_MARK_COMMITS_SETTING.key]: shown('settings', 'git'),
+  [GIT_AUTHOR_NAME_SETTING.key]: shown('settings', 'git'),
+  [GIT_AUTHOR_EMAIL_SETTING.key]: shown('settings', 'git'),
 
-  // --- Memory and code mode --------------------------------------------------
+  // --- Memory ----------------------------------------------------------------
   // Memory has no `/config` row.
   [MEMORY_ENABLED_SETTING.key]: Object.freeze({
-    surfaces: Object.freeze({ settingsView: 'memory' }),
+    surfaces: Object.freeze({ settingsView: 'settings' }),
   }),
 
   // --- Providers --------------------------------------------------------------
@@ -199,20 +187,18 @@ export const HARNESS_ROW_SURFACES: Readonly<
     provider: 'openai',
     label: 'WebSocket transport',
     description:
-      'Use a persistent WebSocket connection for lower-latency tool-use loops. Requires direct OpenAI API (not compatible with custom endpoints).',
+      'Lower latency when a task makes many tool calls. Not available with a custom endpoint.',
   }),
   ...ENDPOINT_PLACEMENTS,
   [HELPER_MODEL_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({ settingsView: 'models' }),
   }),
-  [KIMI_CODE_PREFER_SETTING.key]: providerToggle(
+  [PLAN_SETTINGS['kimi-code-subscription'].key]: providerToggle(
     { provider: 'kimiCode', label: 'Use Kimi Code' },
     true,
   ),
   [MOONSHOT_REGION_SETTING.key]: providerToggle({
     provider: MOONSHOT_REGION_SETTING.provider,
-    warning:
-      'A platform.moonshot.cn key does not work with the international endpoint, and vice versa.',
     link: {
       url: KEY_PAGES.moonshot.international,
       label: 'International console',
@@ -223,15 +209,13 @@ export const HARNESS_ROW_SURFACES: Readonly<
   }),
   [MINIMAX_REGION_SETTING.key]: providerToggle({
     provider: MINIMAX_REGION_SETTING.provider,
-    warning:
-      'International keys do not work with the China endpoint, and vice versa. Coding Plan keys are also region-specific.',
     link: { url: KEY_PAGES.minimax.international, label: 'Get API key' },
   }),
   [GLM_REGION_SETTING.key]: providerToggle({
     provider: GLM_REGION_SETTING.provider,
     link: { url: KEY_PAGES.glm.china, label: 'BigModel console' },
   }),
-  [GLM_CODING_PLAN_SETTING.key]: providerToggle(
+  [PLAN_SETTINGS['glm-coding-plan-subscription'].key]: providerToggle(
     {
       provider: 'glm',
       label: 'Use GLM Coding Plan',

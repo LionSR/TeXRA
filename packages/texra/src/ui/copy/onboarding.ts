@@ -18,21 +18,19 @@
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HistorySource } from '@texra/shared/session/hostSnapshot';
 import type { IconName } from '@ui/wa/iconNames';
-import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { formatWordList } from '@texra-ai/worldline/schemas';
 import { OWN_API_KEYS } from './modelAccess';
 
 /** The credential prompt's name: the CLI's connect panel's title, and what
  *  the extension's welcome view and status bar call the step. */
 export const ONBOARDING_CARD_TITLE = 'Connect a model';
 
-/** The extension/desktop first-run page's title. */
+/** The title of the first-run page and of the CLI's first-run panel. */
 export const WELCOME_TITLE = 'Welcome to TeXRA';
 
 /**
  * What TeXRA is, in one line, wherever a first impression forms.
  */
-export const TEXRA_TAGLINE = 'Your AI theorist. Hand it the problem.';
+export const TEXRA_TAGLINE = 'Open a new research direction with many models.';
 
 /**
  * The own-keys choice. Same name as the model-access setting's option, so the
@@ -45,7 +43,8 @@ export const ONBOARDING_CHOICE_API_KEY = {
   description: 'Anthropic, OpenAI, Google, DeepSeek, and more',
 } as const;
 
-/** The two ways to connect a model, as every first-run surface names them. */
+/** The two ways to connect a model, in the setup pill's tooltip and the
+ *  CLI's first-run panel. */
 export const ONBOARDING_WAYS = 'Connect a subscription or add an API key.';
 
 /**
@@ -72,25 +71,12 @@ export const ONBOARDING_SETUP_HANDOFF =
 
 /** Button label and leading icon for each project-starter action. */
 export const GETTING_STARTED_ACTION_PRESENTATION = Object.freeze({
-  createSampleProject: Object.freeze({
-    label: 'Create sample project',
-    icon: 'file-circle-plus',
-  }),
-  cloneOverleaf: Object.freeze({
-    label: 'Import Overleaf',
-    icon: 'cloud-arrow-down',
-  }),
+  cloneOverleaf: Object.freeze({ label: 'Import Overleaf', icon: 'download' }),
   downloadArxiv: Object.freeze({ label: 'Import arXiv', icon: 'download' }),
 } as const satisfies Record<
   GettingStartedAction,
   { readonly label: string; readonly icon: IconName }
 >);
-
-/** The welcome page's link to the host's getting-started guide. */
-export const ONBOARDING_OPEN_WALKTHROUGH = Object.freeze({
-  label: 'Open walkthrough',
-  icon: ACTION_ICON.guide,
-} as const satisfies { readonly label: string; readonly icon: IconName });
 
 /** The agents whose local history TeXRA checks for folders, as
  *  a person knows them. */
@@ -101,9 +87,5 @@ export const HISTORY_SOURCE_NAMES = Object.freeze({
   'kimi-code': 'Kimi Code',
   grok: 'Grok',
   opencode: 'OpenCode',
+  orca: 'Orca',
 } as const satisfies Record<HistorySource, string>);
-
-export const HISTORY_SOURCES = formatWordList(
-  Object.values(HISTORY_SOURCE_NAMES),
-  'and',
-);

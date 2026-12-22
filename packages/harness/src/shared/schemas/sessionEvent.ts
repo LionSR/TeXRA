@@ -9,7 +9,7 @@
  * the trace (`AgentEvent`) shapes field for field where the session view reads
  * them, so a publisher translates by naming fields.
  *
- * One run owns one aggregate, `('run', runId)`:
+ * One run owns one aggregate, its `runId`:
  * display rows and the run's private records land on the same aggregate, and
  * whether a row reaches a renderer is a property of its type
  * (`isDisplayRow`), not of a second aggregate.
@@ -256,8 +256,8 @@ const DisplayRowDraftSchema = Schema.Union([
     ...FollowUpRequestSchema.fields,
   }),
   /** The follow-up left the queue, in the batch of the rows that took it,
-   *  and why (`disposition`: part of a turn's message, answered, applied,
-   *  or dropped): never delivered twice. */
+   *  and why (`disposition`: part of a turn's message, answered or
+   *  dropped): never delivered twice. */
   durable('followup.consumed', {
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
@@ -270,8 +270,8 @@ const DisplayRowDraftSchema = Schema.Union([
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
    * renderers read: the session view derives the live phase from it (`waiting`
-   * waits the run, any other position is running) and `RunView.position`
-   * carries its coordinates; its five siblings below are run-history-private.
+   * waits the run, any other position is running) and its turn. The kinds
+   * below are run-history-private.
    */
   durable('run.position', { payload: RunPositionPayloadSchema }),
   ...TraceRowFieldsSchema.mapMembers(Tuple.map(onRunAggregate)).members,
@@ -401,12 +401,13 @@ export function listingKeyOf(event: SessionRow): string | null {
   return type;
 }
 
-/** The kinds of row a model call's spend is recorded on: {@link pricedUsage}
- *  has a case for each, which the compiler checks. */
+/** The rows that record spend, including a process turn's own charge.
+ *  {@link pricedUsage} has a case for each, which the compiler checks. */
 export const PRICED_ROW_TYPES = Object.freeze([
   'model.message',
   'context.edit',
   'run.description',
+  'usage',
 ] as const);
 const PRICED_KINDS: readonly string[] = PRICED_ROW_TYPES;
 const isPricedRow = (
@@ -429,6 +430,7 @@ export function pricedUsage(event: SessionRow): TokenUsageStats | null {
     case 'context.edit':
       if (event.payload.cause === 'compaction') priced = event.payload.usage;
       break;
+    case 'usage':
     case 'run.description':
       priced = event.usage;
       break;
@@ -448,7 +450,7 @@ export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
   ),
 );
 
-/** A run's private records and the profile-state rows never enter display transport. */
+/** A run's private records never enter display transport. */
 export function isDisplayRow(event: SessionRow): event is DisplayRow {
   return event.type === 'response' || DISPLAY_ROW_TYPES.includes(event.type);
 }

@@ -12,7 +12,7 @@
 import { type RunIdentity } from '@shared/schemas';
 import {
   isInterrupted,
-  runStatusWord,
+  outcomeOf,
   type RunView,
 } from '@shared/session/sessionView';
 import { formatUtcSecond } from '@utils/text/stringUtils';
@@ -40,14 +40,14 @@ export function runDisplayCategory(run: RunView): RunDisplayCategory {
 
 /**
  * What may be said about a run's status, in the session view's own words: how
- * it ended or its status word (`runStatusWord`), plus the clause naming the fact that forbids a terminal
+ * it ended or the kind of its standing, plus the clause naming the fact that forbids a terminal
  * reading — interrupted (nobody owns it and nothing recorded how it ended),
  * held by another process, or unreadable. "No handle in this process" is never
  * on its own a reason to call a run finished, and the session view is what
  * knows the difference.
  */
 export function formatRunStatus(run: RunView): string {
-  const word = run.outcome ?? runStatusWord(run);
+  const word = outcomeOf(run) ?? run.standing.kind;
   const notice = describeRunNotice(run);
   return notice === null ? word : `${word}: ${notice}`;
 }
@@ -56,7 +56,9 @@ export function formatRunStatus(run: RunView): string {
  *  model reads it; null when there is none. Hosts word it through the app's copy. */
 export function describeRunNotice(run: RunView): string | null {
   if (isInterrupted(run))
-    return 'the process running it stopped before it finished; resume it to continue';
+    return run.actions.includes('resume')
+      ? 'the process running it stopped before it finished; resume it to continue'
+      : 'the process running it stopped before it finished, so its outcome is unknown';
   return run.statusNotice;
 }
 
@@ -64,9 +66,10 @@ export function describeRunNotice(run: RunView): string | null {
  *  relative to the caller: its relation and unread input. */
 export function formatListingLine(run: RunView, marks: string): string {
   const ts = formatUtcSecond(run.launchedAt);
-  const modelTag = run.model === null ? '' : `  ${run.model}`;
+  const modelTag = run.modelLabel === null ? '' : `  ${run.model}`;
   const parentSuffix = run.parentId === null ? '' : `  parent=${run.parentId}`;
+  const service = run.messageSource ? `  via ${run.messageSource.service}` : '';
   const markSuffix = marks ? `  ${marks}` : '';
   const descSuffix = run.description ? `: ${run.description}` : '';
-  return `${run.id}  ${ts}  ${run.label}  ${runDisplayCategory(run)}${modelTag}  [${formatRunStatus(run)}]${parentSuffix}${markSuffix}${descSuffix}`;
+  return `${run.id}  ${ts}  ${run.label}  ${runDisplayCategory(run)}${modelTag}  [${formatRunStatus(run)}]${parentSuffix}${service}${markSuffix}${descSuffix}`;
 }

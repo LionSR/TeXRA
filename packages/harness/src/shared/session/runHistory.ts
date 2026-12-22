@@ -156,6 +156,12 @@ export type CellError =
   | DatabaseWriteFailed
   | DatabaseReadFailed;
 
+/** A batch ready to write, or the rows a synchronous database read selects
+ *  inside the publisher transaction. Do all external work before appending. */
+export type RunBatch =
+  | readonly RunHistoryDraft[]
+  | Effect.Effect<readonly RunHistoryDraft[], DatabaseReadFailed>;
+
 /**
  * One run's state holder and the writer of the run's own rows: the opening,
  * every step, tool result and delivery, the input it consumes, a
@@ -200,9 +206,7 @@ export interface RunCell {
    *   keys them by `callId`.
    */
   readonly append: (
-    rows:
-      | readonly RunHistoryDraft[]
-      | ((state: RunState) => readonly RunHistoryDraft[]),
+    rows: RunBatch | ((state: RunState) => readonly RunHistoryDraft[]),
     alongside?: Alongside,
   ) => Effect.Effect<RunState, CellError>;
 }
@@ -227,7 +231,7 @@ export class RunHistory extends Context.Service<
      * Rebuild a run's state from its rows. `null` only when no run history
      * row was applied; a run's input changes no state. Run history rows
      * without an opening `run.position` are corrupt history and fail
-     * `inconsistent`, because applying an `attempt` or a `response` to a
+     * `inconsistent`, because applying a `response` to a
      * fresh run is how a paid invocation gets issued twice. Reads the run
      * aggregate in full: the state comes from every row.
      */

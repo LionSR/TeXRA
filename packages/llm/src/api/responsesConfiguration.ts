@@ -6,7 +6,6 @@
 import { absurd, Number as Num } from 'effect';
 import { ModelProvider } from 'llm-zoo';
 
-import { codexBackendModelId } from '../models/modelRoute.js';
 import {
   type BACKEND_PROTOCOLS,
   type BackendProviderId,
@@ -16,8 +15,8 @@ import type { Facts } from './configuration.js';
 import type { OpenAIResponsesConfiguration } from '../turn.js';
 
 /**
- * OpenAI's own endpoint (the API or a ChatGPT plan): it routes its prompt
- * cache by `prompt_cache_key` and takes `developer` messages mid-run.
+ * OpenAI's own endpoint (the API or a ChatGPT plan) accepts
+ * `prompt_cache_key` and `developer` messages mid-run.
  */
 export const onOpenAiEndpoint = (
   configuration: Pick<
@@ -95,7 +94,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
       // token reaches no Files API either.
       return {
         ...base,
-        requestedModel: codexBackendModelId(config),
+        requestedModel: config.id,
         protocol: 'openai-responses',
         background: false,
         // The plan's backend takes no input files.
@@ -127,19 +126,16 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
   // xAI stores and chains too, but has no background mode or summary
   // control; a chained request reuses the stored instructions.
   const xai = config.provider === ModelProvider.XAI;
-  // Only a GPT-family model is submitted in the background; another model on
-  // this case (OpenAI's o3 and chat-latest, Meta's) streams in the foreground.
-  // llm-zoo carries no capability for background mode, so the id decides.
+  // Only OpenAI's own models are submitted in the background.
+  const openai = config.provider === ModelProvider.OPENAI;
   return {
     ...base,
     protocol: 'openai-responses',
-    background: !xai && config.id.toLowerCase().startsWith('gpt'),
+    background: openai,
     supportsDocumentInput: config.capabilities.supportsNativePdf,
     // Other providers may accept audio through a different protocol. Only
     // OpenAI documents the inline Responses audio format used here.
-    supportsAudioInput:
-      config.provider === ModelProvider.OPENAI &&
-      config.capabilities.supportsNativeAudio,
+    supportsAudioInput: openai && config.capabilities.supportsNativeAudio,
     allowedReasoningEfforts: facts.acceptedEfforts,
     continuationInheritsInstructions: xai,
     supportsForcedToolChoice: true,
@@ -158,7 +154,12 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
     },
     defaults: {
       maxOutputTokens: controls.maxOutputTokens,
-      temperature: controls.temperature,
+      // An OpenAI reasoning model refuses a temperature even at effort `none`.
+      temperature:
+        config.provider === ModelProvider.OPENAI &&
+        config.reasoning !== undefined
+          ? null
+          : controls.temperature,
       // Stored server-side, which `previous_response_id` chaining and
       // background submission read; the Codex case above is stateless.
       store: true,
@@ -199,8 +200,7 @@ const RESPONSES_ROUTES: {
       temperature: facts.controls.temperature,
       reasoning: effortOnly(facts.effort),
     }),
-  // Kimi fixes its sampling. Its `thinking` switch is not part of this
-  // request shape, so `@none` is refused by the reasoning choice.
+  // Kimi fixes its sampling.
   moonshot: (facts) =>
     vendorRoute(facts, {
       supportsForcedToolChoice: false,
@@ -219,16 +219,15 @@ const RESPONSES_ROUTES: {
           : Math.min(1, facts.controls.temperature),
       reasoning: effortOnly(facts.effort),
     }),
-  // DashScope stores by default; Qwen keeps its own thinking default.
+  // DashScope stores by default; `none` turns thinking off.
   dashscope: (facts) =>
     vendorRoute(facts, {
       supportsForcedToolChoice: false,
       stores: true,
       temperature: facts.controls.temperature,
-      reasoning: null,
+      reasoning: effortOnly(facts.effort),
     }),
-  // MiniMax reasons only when asked, and omits the field otherwise; its
-  // temperature range is (0, 1].
+  // `none` turns thinking off. MiniMax's temperature range is (0, 1].
   minimax: (facts) => {
     const { options } = facts;
     return vendorRoute(facts, {
@@ -238,7 +237,7 @@ const RESPONSES_ROUTES: {
         options.temperature === undefined
           ? null
           : Num.clamp(options.temperature, { minimum: 0.01, maximum: 1 }),
-      reasoning: options.reasoning.thinking ? effortOnly(facts.effort) : null,
+      reasoning: effortOnly(facts.effort),
     });
   },
 };

@@ -14,7 +14,7 @@ import {
 } from './openaiResponsesRequest.js';
 
 /** OpenAI's speech-to-text model; no other provider serves the endpoint. */
-const TRANSCRIPTION_MODEL = 'gpt-4o-transcribe';
+const TRANSCRIPTION_MODEL = 'gpt-transcribe';
 
 /**
  * The text of an audio file, from OpenAI's transcription endpoint with an

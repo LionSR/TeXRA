@@ -6,6 +6,7 @@ import { inRunSession } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
+  fileReadFailure,
   resolveToolPath,
   type ToolPathResolution,
 } from '@tools/pathResolution';
@@ -14,9 +15,13 @@ import {
   buildBytesAttachment,
   buildFileAttachment,
 } from '@tools/attachments';
-import { formatFileView, LineRangeSchema } from '@tools/formatting';
+import {
+  formatFileView,
+  LineRangeSchema,
+  READ_FILE_MAX_LINES,
+} from '@tools/formatting';
 import { parseEml } from '@tools/emlParser';
-import { formatBytes } from '@utils/text/stringUtils';
+import { formatBytes, formatCount } from '@utils/text/stringUtils';
 import { hasExtension } from '@utils/core/pathBasics';
 import {
   getMimeType,
@@ -38,7 +43,7 @@ const ReadInputSchema = Schema.Struct({
 
 type ReadInput = typeof ReadInputSchema.Type;
 
-type AttachmentKind = 'pdf' | 'image' | 'document';
+type AttachmentKind = 'pdf' | 'image' | 'audio';
 
 const ATTACHMENT_COPY: Record<
   AttachmentKind,
@@ -61,11 +66,11 @@ const ATTACHMENT_COPY: Record<
     coreOutput:
       'Returned the image as a file attachment. Vision-capable models can analyze the visual content directly.',
   },
-  document: {
-    label: 'Document',
-    plural: 'office documents',
+  audio: {
+    label: 'Audio',
+    plural: 'audio files',
     coreOutput:
-      'Returned the document as a file attachment. Models with file input support can extract and analyze the document content.',
+      'Returned the audio as a file attachment. Models with audio input can listen to it directly.',
   },
 };
 
@@ -81,25 +86,33 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   const displayPath = resolved.display;
 
   const fs = yield* FileSystem.FileSystem;
-  const attachmentKind = getAttachmentConfig(resolved.absolute);
-  // An office extension names a container format, but `.key` is also a PEM
-  // or GPG key: a file whose first bytes open no office container is read
-  // as the text it is.
+  // No model takes an office document as an attachment (the stored media
+  // routes deliver PDFs, images and audio), so it is refused here rather
+  // than attached and dropped. An office extension names a container
+  // format, but `.key` is also a PEM or GPG key: a file whose first bytes
+  // open no office container is read as the text it is.
   if (
-    attachmentKind &&
-    (attachmentKind !== 'document' ||
-      (yield* startsAsOfficeContainer(fs, resolved.absolute)))
+    isOfficeDocument(resolved.absolute) &&
+    (yield* startsAsOfficeContainer(fs, resolved.absolute))
   )
+    return yield* new ToolError(
+      `${displayPath} is an office document, which read_file cannot give a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
+    );
+  const attachmentKind = getAttachmentConfig(resolved.absolute);
+  if (attachmentKind)
     return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
+  const unreadable = fileReadFailure(displayPath);
   if (!hasExtension(resolved.absolute, '.eml'))
     return yield* formatFileView({
       path: displayPath,
       content: { fs, file: resolved.absolute },
       range: input.range,
-    });
+    }).pipe(Effect.mapError(unreadable));
 
-  const stats = yield* fs.stat(resolved.absolute);
+  const stats = yield* fs
+    .stat(resolved.absolute)
+    .pipe(Effect.mapError(unreadable));
   if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
     return yield* new ToolError(
       `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
@@ -107,7 +120,7 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   }
   // Each MIME part names its own charset. Decode it before selecting lines.
   const { text, images } = yield* parseEml(
-    yield* fs.readFile(resolved.absolute),
+    yield* fs.readFile(resolved.absolute).pipe(Effect.mapError(unreadable)),
   );
   const result = yield* formatFileView({
     path: displayPath,
@@ -145,10 +158,8 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
     return 'image';
   }
 
-  // Office documents are binary formats that cannot be read as text.
-  // Return them as attachments so models with file input support can process them.
-  if (isOfficeDocument(filePath)) {
-    return 'document';
+  if (mimeType?.startsWith('audio/')) {
+    return 'audio';
   }
 
   return null;
@@ -156,16 +167,17 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
 
 /** The signatures every office format (`isOfficeDocument`) starts with:
  *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
- *  `.ppt`) or RTF's `{\\rtf`. */
+ *  `.ppt`) or RTF's `{\\rtf`, also after a UTF-8 byte-order mark. */
 const OFFICE_SIGNATURES = [
   [0x50, 0x4b, 0x03, 0x04],
   [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1],
   [0x7b, 0x5c, 0x72, 0x74, 0x66],
+  [0xef, 0xbb, 0xbf, 0x7b, 0x5c, 0x72, 0x74, 0x66],
 ] as const;
 
 /** Whether the file's first bytes are an office container's. Only the
- *  signature's bytes are read. A file that cannot be opened counts as one,
- *  so the attachment read reports why it is missing or unreadable. */
+ *  signature's bytes are read. A file that cannot be opened counts as
+ *  none, so the text read reports why it is missing or unreadable. */
 const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
   Effect.scoped(
     Effect.flatMap(fs.open(path), (file) => file.readAlloc(8)),
@@ -179,7 +191,7 @@ const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
           ),
       }),
     ),
-    Effect.catch(() => Effect.succeed(true)),
+    Effect.catch(() => Effect.succeed(false)),
   );
 
 const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
@@ -214,8 +226,7 @@ const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
 export const ReadFileTool = defineTool({
   name: 'read_file',
   lane: 'parallel',
-  description:
-    'Read a text file, optionally with an inclusive line range. PDFs, images, and office documents are returned as attachments without line ranges. Supported formats depend on the model and access route.',
+  description: `Read a text file, optionally with an inclusive line range. Each line starts with its number and a tab, and one call returns at most ${formatCount(READ_FILE_MAX_LINES)} lines. PDFs, images, and audio are returned as attachments without line ranges. Supported formats depend on the model and access route.`,
   schema: ReadInputSchema,
   execute: read,
 });

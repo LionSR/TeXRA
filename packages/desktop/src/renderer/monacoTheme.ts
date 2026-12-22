@@ -29,7 +29,7 @@ export function applyMonacoTheme(
   target: HTMLElement,
 ): string {
   const base = monacoThemeForHostTheme(theme);
-  if (base === 'hc-black') {
+  if (base === 'hc-black' || base === 'hc-light') {
     monaco.editor.setTheme(base);
     return base;
   }
@@ -40,7 +40,7 @@ export function applyMonacoTheme(
   const foreground = color('--wa-color-text-normal');
   const quiet = color('--wa-color-text-quiet');
   const surface = color('--wa-color-surface-default');
-  const border = color('--wa-color-surface-border');
+  const border = color('--color-border');
   const accent = color('--wa-color-focus');
   const selected = color('--wa-color-brand-fill-quiet');
   const menu = color('--menu-background');
@@ -143,7 +143,7 @@ export function applyMonacoTheme(
         'list.activeSelectionBackground': selected,
         'list.activeSelectionForeground': foreground,
         'list.inactiveSelectionBackground': selected,
-        'list.hoverBackground': color('--wa-color-surface-raised'),
+        'list.hoverBackground': color('--surface-hover'),
         'list.highlightForeground': accent,
         'list.focusOutline': '#00000000',
         'menu.background': menu,

@@ -48,20 +48,19 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
 import {
+  isHeld,
   runViewOf,
   childRuns,
   type RunView,
   type SessionListing,
 } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
-import { assertNoParentTraversal } from '@tools/pathResolution';
-import { entryExists } from '@utils/files/fsEntryExists';
+import { fileReadFailure } from '@tools/pathResolution';
 import {
   executed,
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
@@ -218,10 +217,10 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: CALLING_KINDS,
     actions: {
       view: ({ input, run }) =>
-        input.view_range
+        input.range
           ? Effect.fail(
               new ToolError(
-                'Conversation pagination is message-based. Use offset and limit; view_range applies only to file and background-command output.',
+                'Conversation pagination is message-based. Use offset and limit; range applies only to file and background-command output.',
               ),
             )
           : showConversation(run.id, input.offset, input.limit),
@@ -269,7 +268,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
       'stdout/stderr of a background command, readable WHILE IT RUNS (report/result only exist once it finishes)',
     kinds: ['process'],
     actions: {
-      view: ({ input, run }) => showOutput(run, input.view_range ?? undefined),
+      view: ({ input, run }) => showOutput(run, input.range ?? undefined),
     },
   },
   {
@@ -284,7 +283,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: ALL_KINDS,
     actions: {
       view: ({ input, run, rest }) =>
-        readFile(run.id, rest, input.view_range ?? undefined),
+        readFile(run.id, rest, input.range ?? undefined),
     },
   },
   {
@@ -301,7 +300,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: CALLING_KINDS,
     actions: {
       view: ({ input, run, facts, rest }) =>
-        readWorkspaceFile(run.id, facts, rest, input.view_range ?? undefined),
+        readWorkspaceFile(run.id, facts, rest, input.range ?? undefined),
     },
   },
 ];
@@ -471,7 +470,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
     const run = runViewOf(initial, id);
     if (runs.get(id) === undefined) {
       if (!run) return yield* runNotFound(id);
-    } else if (run?.outcome == null) {
+    } else if (run?.standing.kind !== 'ended') {
       // A local launch may not have published its first row yet.
       pending.set(id, run);
     }
@@ -495,8 +494,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
           before !== after &&
           (before?.activation !== after?.activation ||
             before?.forkPoint !== after?.forkPoint ||
-            before?.position !== after?.position ||
-            before?.outcome !== after?.outcome)
+            before?.standing.kind !== after?.standing.kind)
         )
           return true;
         active ||= runs.get(id) !== undefined;
@@ -521,13 +519,11 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   // The report is a private record row, never part of the session view.
   const report = yield* readRunReport(facts);
   const category = runDisplayCategory(run);
-  // One line set for every run, running or finished, because one view
-  // answers for both.
   const lines = [
     `Run ID: ${run.id}`,
     `Agent: ${run.label}`,
     `Category: ${category}`,
-    ...(run.model === null ? [] : [`Model: ${run.model}`]),
+    ...(run.modelLabel === null ? [] : [`Model: ${run.model}`]),
     `Timestamp: ${formatUtcSecond(run.launchedAt)}`,
     `Status: ${formatRunStatus(run)}`,
     ...(run.description ? [`Description: ${run.description}`] : []),
@@ -540,7 +536,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
     lines.push(
       '',
       'Script:',
-      JSON.stringify(scriptCallsView(calls, run.holder === 'here'), null, 2),
+      JSON.stringify(scriptCallsView(calls, isHeld(run)), null, 2),
     );
   }
 
@@ -622,22 +618,15 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
   viewRange?: LineRange,
 ) {
   const displayPath = `/executions/${runId}/files/${filePath}`;
-  yield* assertNoParentTraversal(filePath);
+  if (getPathSegments(filePath).includes('..'))
+    return yield* new ToolError(`path must not contain '..': ${filePath}`);
   const storageFs = yield* StorageFs;
   const storagePath = nodePath.posix.join(
     WORKSPACE_STORAGE_LAYOUT.runs,
     runId,
     filePath,
   );
-  if (!(yield* entryExists(storageFs, storagePath))) {
-    return yield* new ToolError(`File not found: ${displayPath}`);
-  }
-
-  return yield* readFileContent(storageFs, storagePath, {
-    directoryErrorPath: displayPath,
-    resultPath: displayPath,
-    viewRange,
-  });
+  return yield* readFileContent(storageFs, storagePath, displayPath, viewRange);
 });
 
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
@@ -684,11 +673,8 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
     return yield* readFileContent(
       yield* FileSystem.FileSystem,
       resolved.absolutePath,
-      {
-        directoryErrorPath: `/executions/${runId}/workspace-files/${filePath}`,
-        resultPath: `/executions/${runId}/workspace-files/${resolved.path}`,
-        viewRange,
-      },
+      `/executions/${runId}/workspace-files/${resolved.path}`,
+      viewRange,
     );
   },
 );
@@ -701,7 +687,7 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), files and command output with view_range: [start, end].
+Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), files and command output with range: [start, end].
 
 Actions:
 - "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
@@ -722,42 +708,27 @@ Background results arrive as follow-ups. For an independent task, wait for a sta
  * `readWorkspaceFile`, which differ only in which filesystem resolves the
  * path: the session's rooted storage view for a run-storage path, the process
  * filesystem for an already-absolute workspace path (a workspace file may sit
- * in a worktree, outside every root). `directoryErrorPath` and `resultPath`
- * can differ (a workspace-file read reports the raw requested path on error
- * but the canonical resolved path on success).
+ * in a worktree, outside every root). `displayPath` is the path the model
+ * reads in the result and in an error alike.
  */
 const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
   fs: FileSystem.FileSystem,
   fullPath: string,
-  {
-    directoryErrorPath,
-    resultPath,
-    viewRange,
-  }: {
-    directoryErrorPath: string;
-    resultPath: string;
-    viewRange: LineRange | undefined;
-  },
+  displayPath: string,
+  viewRange: LineRange | undefined,
 ) {
-  // A recorded file the user since deleted is an outcome the model reads, not
-  // a defect.
-  const unreadable = (cause: unknown) =>
-    new ToolError(
-      `Cannot read ${directoryErrorPath}: ${toErrorMessage(cause)}`,
-    );
+  const unreadable = fileReadFailure(displayPath);
   const stats = yield* fs.stat(fullPath).pipe(Effect.mapError(unreadable));
-  // A symlink to a directory counts, which is what the bitmask probe this
-  // replaced answered for: the standard `stat` follows the link.
+  // A symlink to a directory counts: `stat` follows the link.
   if (stats.type === 'Directory') {
     return yield* new ToolError(
-      `Path is a directory: ${directoryErrorPath}. Use without trailing path to list.`,
+      `Path is a directory: ${displayPath}. Use without trailing path to list.`,
     );
   }
 
   return yield* formatFileView({
-    path: resultPath,
+    path: displayPath,
     content: { fs, file: fullPath },
     range: viewRange,
-    maxLines: Infinity,
   }).pipe(Effect.mapError(unreadable));
 });

@@ -19,7 +19,7 @@ import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
 import { Context, Effect, Schedule } from 'effect';
-import { afterEach, expect, vi } from 'vitest';
+import { afterEach, assert, expect, vi } from 'vitest';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
@@ -32,7 +32,10 @@ import { persistentTestSession } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { SessionLog } from '@shared/session/runHistory';
 import { AntigravitySessions } from '@texra/tools/agentCli/agentCliSessionStores';
-import { antigravityCli } from '@texra/tools/agentCli/antigravity';
+import {
+  antigravityCli,
+  AntigravityQuota,
+} from '@texra/tools/agentCli/antigravity';
 import { texraHosted } from '@test/support/texraApp';
 import { sessionHandleOf, TestSession } from '@test/support/testKernel';
 
@@ -77,10 +80,83 @@ const installFakeAgy = () => {
   vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
 };
 
+/** An `agy` that states `version`, answers `usage` as 1.5.22 does, and
+ *  records what it was run with beside itself. Its answer has a log line
+ *  before it, a window with no reset scheduled and a window the account is
+ *  not metered by. */
+const installUsageAgy = (version: string) => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-agy-'));
+  fs.writeFileSync(
+    path.join(bin, 'agy'),
+    `#!/usr/bin/env node
+const args = process.argv.slice(2).join(' ');
+require('node:fs').appendFileSync(__dirname + '/calls', args + '\\n');
+if (args === '--version') console.log('agy ${version}');
+if (args === 'usage --output-format json') {
+  console.log('Checking the sign-in...');
+  console.log(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { name: 'Gemini models', buckets: [
+      { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.25, reset_time: '2100-01-01T12:00:00Z' },
+      { id: 'gemini-5h', window: '5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' },
+      { id: '3p-5h', window: '5h', remaining_fraction: 0, disabled: true }
+    ] }
+  ] } } }));
+}
+`,
+    { mode: 0o755 },
+  );
+  vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+  return () => fs.readFileSync(path.join(bin, 'calls'), 'utf8');
+};
+
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'antigravity tool',
   (it) => {
     it.layer(FakeHost.layer({}), { buildPerTest: true })((it) => {
+      // An `agy` before 1.5.22 has no `usage` command and may take the
+      // word for a prompt, so it is asked its version and nothing else.
+      it.effect.skipIf(process.platform === 'win32')(
+        "asks the CLI for its account's quota only when its version answers it",
+        () =>
+          Effect.gen(function* () {
+            const [agent] = Object.values(antigravityCli.plugin.externalAgents);
+            assert(agent.quota);
+            const quota = agent.quota.pipe(
+              Effect.provide(AntigravityQuota.layer),
+              Effect.provideService(
+                AntigravitySessions,
+                () => Effect.undefined,
+              ),
+              Effect.provide(nativeToolTestLayer()),
+            );
+
+            const early = installUsageAgy('1.5.21');
+            expect(yield* quota).toStrictEqual({
+              unknown:
+                'Antigravity CLI 1.5.21 cannot report its quota; 1.5.22 or later can.',
+            });
+            expect(early()).toBe('--version\n');
+
+            installUsageAgy('1.6.0');
+            expect(yield* quota).toMatchObject({
+              windows: [
+                {
+                  name: 'weekly',
+                  model: 'Gemini models',
+                  percentUsed: 75,
+                  resetAt: 4102488000000,
+                  windowMinutes: 10080,
+                },
+                {
+                  name: '5h',
+                  model: 'Gemini models',
+                  percentUsed: 0,
+                  windowMinutes: 300,
+                },
+              ],
+            });
+          }),
+      );
       it.effect.skipIf(process.platform === 'win32')(
         'delivers the turn with its session id, and refuses what the agent asks for',
         () =>

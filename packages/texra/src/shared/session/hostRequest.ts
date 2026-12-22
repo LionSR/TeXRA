@@ -9,11 +9,12 @@
  * Only the cases the shell components dispatch are declared; each new
  * component adds its case here with its first dispatch.
  */
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
   APPROVAL_BYPASS_KINDS,
+  DiffHunkSchema,
   SUBSCRIPTION_AUTH_PROVIDERS,
   RunIdSchema,
   SelectedRunSchema,
@@ -26,7 +27,6 @@ import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget'
 import { LaunchSurfaceSchema } from './surface';
 
 const GettingStartedActionSchema = Schema.Literals([
-  'createSampleProject',
   'cloneOverleaf',
   'downloadArxiv',
 ]);
@@ -43,6 +43,14 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('openFile'),
     path: Schema.NonEmptyString,
     line: Schema.optional(PositiveIntSchema),
+  }),
+  /** Show what finished edits changed in a file, in the host's diff view:
+   *  the hunks of each edit, oldest first. One edit is that edit's diff;
+   *  a turn's edits to the file are everything the turn changed in it. */
+  Schema.Struct({
+    kind: Schema.Literal('showEdit'),
+    path: Schema.NonEmptyString,
+    edits: Schema.Array(Schema.Array(DiffHunkSchema)),
   }),
   Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),
@@ -91,6 +99,12 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('refreshUsage'),
     force: Schema.Boolean,
   }),
+  /** One model for Bot. An open conversation uses the pick now. */
+  Schema.Struct({
+    kind: Schema.Literal('setBotModel'),
+    model: Schema.NonEmptyString,
+    runId: Schema.optional(RunIdSchema),
+  }),
   /** Remember `level` as a model's reasoning level: every later run on the
    *  model starts at it, until another is picked. */
   Schema.Struct({
@@ -128,7 +142,11 @@ export const HostCommandSchema = Schema.Union([
    *  instruction among them; the host validates them and runs. */
   Schema.Struct({
     kind: Schema.Literal('launch'),
-    launch: LaunchSurfaceSchema,
+    // The form starts chats only; it shows its file lists only while open
+    // on a program's proposal, so a launch carries none of them.
+    launch: LaunchSurfaceSchema.mapFields(
+      Struct.omit(['inputFiles', 'contextFiles']),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal('polish'), text: Schema.String }),
   /** A pasted image, stored host-side; the outcome names the file the
@@ -138,13 +156,18 @@ export const HostCommandSchema = Schema.Union([
     fileName: Schema.NonEmptyString,
     base64: Schema.NonEmptyString,
   }),
-  /** The desktop editor pane's file I/O on the session's workspace: a
-   *  directory's entries, a file's contents, or a write. */
+  /** File I/O on the session's workspace: for the desktop editor pane a
+   *  directory's entries, a file's contents, or a write; for a message that
+   *  names a picture by its path, the picture. */
   Schema.Struct({
     kind: Schema.Literal('workspaceFile'),
     action: Schema.Union([
       Schema.Struct({ kind: Schema.Literal('list'), directory: Schema.String }),
       Schema.Struct({ kind: Schema.Literal('read'), path: Schema.String }),
+      Schema.Struct({
+        kind: Schema.Literal('readImage'),
+        path: Schema.String,
+      }),
       Schema.Struct({
         kind: Schema.Literal('write'),
         path: Schema.String,
@@ -155,6 +178,11 @@ export const HostCommandSchema = Schema.Union([
         base: Schema.NullOr(Schema.String),
       }),
     ]),
+  }),
+  /** A sent message's stored media, read by content address. */
+  Schema.Struct({
+    kind: Schema.Literal('readMedia'),
+    media: StoredMediaSchema,
   }),
   /** A tool-edit prompt's verbs over the preview the host staged: the
    *  approval applies the proposed file as the user left it, so the host
@@ -175,7 +203,6 @@ export const HostCommandSchema = Schema.Union([
   }),
   // The New-task state's banners and the welcome page (host-owned state,
   // HostSnapshot.banners, .onboarding, .setup and .foundProjects).
-  Schema.Struct({ kind: Schema.Literal('openKeyGuide') }),
   Schema.Struct({ kind: Schema.Literal('recheckDependencies') }),
   Schema.Struct({ kind: Schema.Literal('openInstallGuide') }),
   Schema.Struct({
@@ -197,7 +224,6 @@ export const HostCommandSchema = Schema.Union([
       'skip',
       'runSetup',
       'skipSetup',
-      'openGettingStarted',
       'findProjects',
     ]),
   }),

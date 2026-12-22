@@ -18,7 +18,7 @@
 
 import * as path from 'node:path';
 
-import { Effect, type FileSystem, Option, Predicate } from 'effect';
+import { Effect, type FileSystem } from 'effect';
 
 import { inheritedEnv, IS_WINDOWS } from '@texra-ai/worldline/node';
 import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
@@ -28,6 +28,7 @@ import {
   importForeignSdk,
   resolvePackageDir,
 } from './vendorPackages';
+import type { AgentMcp } from './agentMcp';
 
 type PlatformInfo = { pkg: string; triple: string };
 
@@ -90,8 +91,7 @@ const CODEX_BINARY_NAME = IS_WINDOWS ? 'codex.exe' : 'codex';
 
 /**
  * Locate the native Codex binary inside a resolved package directory.
- * Current packages use `vendor/<triple>/bin/<binaryName>`; the second
- * candidate keeps older installs usable. When `platformPkgDir` is the
+ * It is `vendor/<triple>/bin/<binaryName>`. When `platformPkgDir` is the
  * `@openai/codex` meta-package, follow its nested platform package.
  */
 const codexBinaryInPlatformPackage = Effect.fn(
@@ -100,20 +100,16 @@ const codexBinaryInPlatformPackage = Effect.fn(
   platformPkgDir: string,
   platformInfo: PlatformInfo,
 ): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem> {
-  const findInPlatformPackage = Effect.fnUntraced(function* (
-    packageDir: string,
-  ) {
-    const vendorDir = path.join(packageDir, 'vendor', platformInfo.triple);
-    const found = yield* Effect.findFirst(
-      [
-        path.join(vendorDir, 'bin', CODEX_BINARY_NAME),
-        path.join(vendorDir, 'codex', CODEX_BINARY_NAME),
-      ],
-      (candidate) =>
-        binaryIfPresent(candidate).pipe(Effect.map(Predicate.isNotUndefined)),
+  const findInPlatformPackage = (packageDir: string) =>
+    binaryIfPresent(
+      path.join(
+        packageDir,
+        'vendor',
+        platformInfo.triple,
+        'bin',
+        CODEX_BINARY_NAME,
+      ),
     );
-    return Option.getOrUndefined(found);
-  });
 
   const direct = yield* findInPlatformPackage(platformPkgDir);
   if (direct) return direct;
@@ -155,17 +151,19 @@ export function findCodexBinaryPath() {
 }
 
 /**
- * A Codex client over the native binary, and the binary's path. The CLI gets
+ * A Codex client over the native binary. The CLI gets
  * an explicit environment: the SDK would otherwise hand it all of
  * `process.env`, other providers' keys included, and what its commands print
- * comes back as a tool result. OPENAI_API_KEY stays: it is one of the CLI's
- * own sign-in routes.
+ * comes back as a tool result. OPENAI_API_KEY stays for a model provider the
+ * user's Codex config reads it for; the CLI's own sign-in is CODEX_API_KEY.
  *
  * An SDK that will not import, a binary lookup that fails, or a client the
  * SDK refuses to build (with no binary found it looks for its own, and
  * throws when there is none) is the call's error, as Claude Code's are.
  */
-export const openCodexClient = Effect.fn('codex.openClient')(function* () {
+export const openCodexClient = Effect.fn('codex.openClient')(function* (
+  mcp?: AgentMcp,
+) {
   const CodexClass = yield* importCodexClass().pipe(
     Effect.mapError(asToolError),
   );
@@ -178,9 +176,32 @@ export const openCodexClient = Effect.fn('codex.openClient')(function* () {
     ),
   );
   const env = yield* inheritedEnv('openai');
-  const codex = yield* Effect.try({
-    try: () => new CodexClass({ codexPathOverride: codexPath, env }),
+  return yield* Effect.try({
+    // The SDK flattens config into argv. Only the variable's name may go there.
+    try: () =>
+      new CodexClass({
+        codexPathOverride: codexPath,
+        env: mcp ? { ...env, TEXRA_MCP_TOKEN: mcp.token } : env,
+        ...(mcp && {
+          config: {
+            // Only the MCP client needs this credential. Clear this one
+            // variable in shells, preserving the user's filters and grants.
+            shell_environment_policy: { set: { TEXRA_MCP_TOKEN: '' } },
+            mcp_servers: {
+              [mcp.name]: {
+                url: mcp.url,
+                bearer_token_env_var: 'TEXRA_MCP_TOKEN',
+                required: true,
+                // Codex exec cannot answer its own MCP prompts. Only these
+                // names go to TeXRA, where the host reviews each change.
+                enabled_tools: [...mcp.tools],
+                default_tools_approval_mode: 'approve',
+                tool_timeout_sec: 610,
+              },
+            },
+          },
+        }),
+      }),
     catch: asToolError,
   });
-  return { codex, codexPath };
 });

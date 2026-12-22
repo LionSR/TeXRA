@@ -1,6 +1,6 @@
 // What the project rail does across every open project: a row's `+` and `⋯`
-// actions, the Files toggle, and reopening a collapsed rail when a request
-// lands off screen.
+// actions, the Files toggle, showing the next waiting task, and reopening a
+// collapsed rail when a request lands off screen.
 
 import { postToMain } from './messageRoutes';
 import { shownRun } from '@texra/shared/session/surface';
@@ -55,6 +55,27 @@ export function createProjectRail(deps: {
       }
     },
 
+    /** Show the next run with a pending request, in any open project: the
+     *  one after the run on screen, so repeated use visits each in turn. */
+    showNextRequest(projects: readonly RailProject[]): void {
+      const waiting = projects.flatMap(({ surface, view }) =>
+        [...new Set(view.requests.map(({ runId }) => runId))].map((runId) => ({
+          key: surface.session,
+          runId,
+        })),
+      );
+      const { active } = deps.shell();
+      const shownProject = projects.find(
+        ({ surface }) => surface.session === active,
+      );
+      const selected = shownProject && shownRun(shownProject.surface);
+      const shownAt = waiting.findIndex(
+        ({ key, runId }) => key === active && runId === selected,
+      );
+      const next = waiting[(shownAt + 1) % waiting.length];
+      if (next) sessions.act(next.key, { kind: 'select', runId: next.runId });
+    },
+
     /**
      * Auto-reveals a collapsed sidebar when a pending request lands on a run
      * other than the one on screen, in this project or another. That is the
@@ -70,10 +91,9 @@ export function createProjectRail(deps: {
     ): void {
       const offScreen = new Set<string>();
       let isNewRequest = false;
-      for (const project of projects) {
-        const selected =
-          project.display.key === visible ? shownRun(project.surface) : null;
-        for (const { runId, requestId } of project.view.requests) {
+      for (const { surface, view } of projects) {
+        const selected = surface.session === visible ? shownRun(surface) : null;
+        for (const { runId, requestId } of view.requests) {
           if (runId === selected) continue;
           offScreen.add(requestId);
           if (!sidebarRevealedForRequestIds.has(requestId)) isNewRequest = true;

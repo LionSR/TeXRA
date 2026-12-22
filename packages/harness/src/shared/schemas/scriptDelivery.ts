@@ -8,7 +8,7 @@ import {
 /** How a background script's calls ended, by outcome: every call counts
  *  under one. */
 const ScriptTallySchema = Schema.Struct({
-  ok: NonNegativeIntSchema,
+  completed: NonNegativeIntSchema,
   failed: NonNegativeIntSchema,
   cancelled: NonNegativeIntSchema,
   /** Skipped by the user. */

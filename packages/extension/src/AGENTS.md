@@ -3,22 +3,42 @@
 Folder-scoped addition to the root [AGENTS.md](../../../AGENTS.md) for the VS Code
 extension host and its webviews (`progressView`, `settingsView`).
 
-## Directory organization
-
-- `packages/extension/src/frontend/` - Extension-host adapters behind the shared UI flows: `hosts/` (the app's dialogs and the browser opener over VS Code), `approval/` (tool-edit previews and diff tabs), `editor/` and `vscode/` (editor and event helpers), `latex/` (LaTeX build, inline criticism), `comments/` (inline comment threads), `auth/`, `statusBar/`, `system/` and `ui/`. Use them instead of duplicating logic in commands or webviews.
-- `packages/extension/src/common/` - Extension-only helpers: the webview content provider (`webview/BundledViewContentProvider.ts`, which also builds the webview HTML) and shared styles.
+- `packages/extension/src/frontend/` holds the extension-host adapters behind the
+  shared UI flows (dialogs, approvals, editors, LaTeX, comments, auth, status
+  bar), and `packages/extension/src/common/` the extension-only helpers. Use them
+  instead of duplicating logic in commands or webviews.
 
 ## Webviews
 
-Generate HTML through `BundledViewContentProvider` and include every common module path in `localResourceRoots` (a missing one is a 401). There is no shared message-handler base class; two architectures coexist, so match the view you are touching:
+Generate HTML through `BundledViewContentProvider` and include every common
+module path in `localResourceRoots` (a missing one is a 401). Both frontends are
+app code that the desktop mounts too, and both call their host over `effect/rpc`
+(`packages/texra/src/shared/rpcOverMessages.ts`):
 
-- **`settingsView`** is request/response. `SettingsViewProvider` (`packages/extension/src/settingsView/`) owns its panel, host bindings and inbound dispatch over the shared settings body (`packages/texra/src/controllers/settingsView/settingsViewBody.ts`) and its page modules, which answer every command; VS Code's editor side (its extensions and recommended LaTeX settings) is the `EditorIntegration` service the process layer serves (`packages/texra/src/hosts/editorIntegration.ts`), from what the extension passes it, `packages/extension/src/frontend/vscodeEditorIntegration.ts`. Commands are the `SETTINGS_VIEW_COMMANDS` constants in `packages/texra/src/shared/ipc.ts`. Its frontend is app code the desktop mounts too (`packages/texra/src/ui/settings/`): state is module-level `trackedSignal`s in `settingsState.ts`, and `messageDispatcher.ts` handles each outbound message in one `switch` over the decoded union, exhaustive through the schema.
-- **`progressView`** (sidebar and editor-tab conversation) is event-driven. `ProgressViewProvider` implements `vscode.WebviewViewProvider` directly over `BundledViewContentProvider` and routes through `SessionBridge` / `HostDraftRequests`: the session channel is `effect/rpc` (`SessionRpcs` in `packages/texra/src/shared/session/sessionFrames.ts`), one server per port, with typed `session.request` / `host.request` calls (`.agents/docs/implemented/architecture/2026-09-03-prd-one-fold-three-renderers.md`). Its frontend is app code that the desktop renderer and the trace viewer mount too (`packages/texra/src/ui/progress/`); its Lit components (`ui/progress/components/`) take the `SessionView` (`packages/harness/src/shared/session/sessionView.ts`) and `Surface` records as properties.
-- Name classes `[Domain]View[Component]` (`SettingsViewProvider`, `ProgressViewProvider`). A genuinely new pattern updates this section, not a silent third variant.
-- Icons are Web Awesome (`waIcon()` from `@ui/wa/webAwesomeIcons`). Shared helpers come from `@texra-ai/worldline/schemas` (paths, text), `@ui/copy/format` (sizes, relative times) and `@texra-ai/worldline/transcript` (`formatCompactDuration`). Per-component styles are TypeScript beside the view's components; shared tokens are in `packages/extension/src/common/styles/common.css`. Read `packages/texra/src/ui/README.md` before adding a control or a local style override.
+- **`settingsView`** calls `SettingsRpcs`
+  (`packages/texra/src/shared/settingsView/settingsViewMessages.ts`): one stream
+  of the whole host state and one procedure per command. `SettingsViewProvider`
+  serves them from the shared settings body
+  (`packages/texra/src/controllers/settingsView/settingsViewBody.ts`), and a
+  command outlives the panel it was asked from. Its frontend
+  (`packages/texra/src/ui/settings/`) reads the state in `settingsState.ts` and
+  asks through `askHost` (`settingsHost.ts`).
+- **`progressView`** (sidebar and editor-tab conversation) is event-driven.
+  `ProgressViewProvider` routes through `SessionBridge` / `HostDraftRequests`
+  (`SessionRpcs` in
+  `packages/texra/src/shared/session/sessionFrames.ts`). Its Lit components
+  (`packages/texra/src/ui/progress/`) take the `SessionView` and `Surface` records
+  as properties and dispatch typed request events.
+
+Name classes `[Domain]View[Component]`. A genuinely new pattern updates this
+section, not a silent third variant. Read `packages/texra/src/ui/README.md` before
+adding a control, an icon or a local style override.
 
 ## Errors and commands
 
-- Surface errors with `showLoggedErrorMessage` (`packages/extension/src/frontend/ui/errorHandlingUtils.ts`) for consistent telemetry.
-- Run VS Code commands with `safeExecuteCommand` (`packages/extension/src/frontend/system/commandUtils.ts`) and shell commands with `executeCommand` (`packages/harness/src/utils/system/execUtils.ts`).
-- Notices are `vscodeUi` (`packages/extension/src/frontend/hosts/VscodeUiHost.ts`) and the logged helpers above; `packages/extension/src/frontend/ui/dialogs.ts` holds the pickers.
+- Surface errors with `showLoggedErrorMessage`
+  (`packages/extension/src/frontend/ui/errorHandlingUtils.ts`); notices go through
+  `vscodeUi` (`packages/extension/src/frontend/hosts/VscodeUiHost.ts`).
+- Run VS Code commands with `executeVscodeCommand`
+  (`packages/extension/src/frontend/system/commandUtils.ts`) and shell commands
+  with `executeCommand` (`packages/harness/src/utils/system/execUtils.ts`).

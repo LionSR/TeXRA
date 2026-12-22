@@ -95,15 +95,16 @@ const LeanInspectInputSchema = Schema.Struct({
 
 type LeanInspectInput = typeof LeanInspectInputSchema.Type;
 
-/** What Lean reports on a declaration that a `sorry` stands in for. */
-const SORRY = "declaration uses 'sorry'";
+/** What Lean reports on a declaration that a `sorry` stands in for. The
+ *  quotes were straight before they became backticks. */
+const SORRY = /declaration uses ['`]sorry['`]/;
 
 const NO_DIAGNOSTICS_HELP = `No errors, warnings, or hints for this file.
 
 If you expected errors:
 1. Import/dependency errors may not surface as diagnostics: check imports manually
 2. Make sure the file is saved
-3. Try \`lean_file\` on it to refresh the Lean server`;
+3. If a file it imports changed, call \`lean_file\` on it so Lean reads its imports again`;
 
 /** What a call answers a script: the verdict besides the prose. */
 const LeanDiagnosticsReturnsSchema = Schema.Struct({
@@ -150,8 +151,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
       summary,
       complete,
       errors: report.errors,
-      sorries: diagnostics.filter(({ message }) => message.includes(SORRY))
-        .length,
+      sorries: diagnostics.filter(({ message }) => SORRY.test(message)).length,
       axioms,
     },
   });
@@ -182,7 +182,7 @@ Commands:
 - "count": Summary counts only (faster for checking if file compiles)
 
 Tips:
-- If diagnostics seem stale, use lean_file on the file to refresh the Lean server
+- Lean checks the file as it is on disk now. When a file it imports has changed, call lean_file on it first
 - Lean reports nothing about axioms here. In a script, \`axioms\` lists what the file's text declares with \`axiom\`, each as its name and statement; \`#print axioms <name>\` in the file is what makes Lean list what a declaration depends on
 - Import/dependency errors may not surface as diagnostics: check imports manually`,
   schema: LeanDiagnosticsInputSchema,
@@ -194,7 +194,7 @@ export const LeanFileTool = defineTool({
   name: 'lean_file',
   description: `Refresh the Lean language server's state for one file by closing and reopening it with its current contents. Lean then re-reads its imports and re-elaborates the file.
 
-Use this when diagnostics appear stale or after editing imports.`,
+Call it when a file it imports has changed. Edits to the file itself are picked up without it.`,
   schema: LeanFileInputSchema,
   execute: ({ file }: LeanFileInput) =>
     Effect.gen(function* () {

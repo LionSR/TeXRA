@@ -71,7 +71,7 @@ function sessionOf(
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: { own: {}, goal: [] },
+      grants: { own: {} },
     });
     log.emit(chat.id, start, {
       type: 'run.config',

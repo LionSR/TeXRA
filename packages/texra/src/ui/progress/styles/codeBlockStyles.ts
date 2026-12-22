@@ -13,7 +13,7 @@ export const codeBlockStyles = css`
      it is. Copy shows while the block is pointed at or focused. */
   .code-block {
     position: relative;
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     overflow: hidden;
     max-width: 100%;
     min-width: 0;
@@ -32,7 +32,7 @@ export const codeBlockStyles = css`
 
   .code-block pre {
     margin: 0;
-    padding: var(--wa-space-2xs);
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
     background-color: var(--wa-color-surface-lowered);
     border: 0;
     border-radius: 0;
@@ -45,6 +45,7 @@ export const codeBlockStyles = css`
   .code-block pre code {
     display: block;
     min-width: 0;
+    font-family: var(--wa-font-family-mono);
   }
 
   .code-block pre.tool-command-input {
@@ -66,9 +67,7 @@ export const codeBlockStyles = css`
   }
 
   /* Highlight.js theme - VS Code colors for Shadow DOM */
-  pre.hljs,
   .hljs {
-    background: var(--wa-color-surface-default);
     color: var(--wa-color-text-normal);
   }
 
@@ -154,7 +153,7 @@ export const codeBlockStyles = css`
   }
 
   .hljs-strong {
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-semibold);
   }
 
   .hljs-symbol,

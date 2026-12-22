@@ -3,7 +3,6 @@ import { Effect } from 'effect';
 import type { SettingRow, SettingsCatalog } from '@shared/state/stateSettings';
 import {
   ConfigWriteFailed,
-  type ConfigInspection,
   type ConfigProvider,
   type ConfigTarget,
 } from '@shared/config/settings';
@@ -102,22 +101,10 @@ export class JsonConfigProvider implements ConfigProvider {
       Effect.mapError(
         (cause) =>
           new ConfigWriteFailed({
-            key: storedKey,
-            target,
             message: `The ${target} configuration store refused the write of "${storedKey}": ${toErrorMessage(cause)}`,
             cause,
           }),
       ),
     );
-  }
-
-  inspect<T = unknown>(key: string): ConfigInspection<T> {
-    const storedKey = this.catalog.storedKey(key);
-    const inspection: ConfigInspection = {
-      globalValue: this.globalStore.get(storedKey),
-      workspaceValue: this.workspaceStore.get(storedKey),
-    };
-    // cast: the caller names the value type of the key it inspects.
-    return inspection as ConfigInspection<T>;
   }
 }

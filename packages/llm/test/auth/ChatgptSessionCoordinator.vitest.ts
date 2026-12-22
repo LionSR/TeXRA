@@ -24,6 +24,11 @@ import type { HttpClient } from 'effect/http';
 const NOW = 0;
 const FIVE_MIN = 5 * 60 * 1000;
 
+const NO_PROMPTS = {
+  browser: () => Effect.void,
+  device: () => Effect.void,
+};
+
 /** The subject and workspace every grant below names, and the key its
  *  account is stored under. */
 const SUBJECT = 'user-1';
@@ -139,9 +144,8 @@ const withHttp = <A>(
   );
 
 /**
- * Start a coordinator program on its own fiber, synchronously — the old
- * Promise surface began its work at the call site, and these interleavings
- * depend on that: the fiber must be parked (or queued) before the test's next
+ * Start a coordinator program on its own fiber, synchronously:
+ * these interleavings need the fiber waiting (or queued) before the test's next
  * statement runs.
  */
 const forkNow = <A>(
@@ -271,10 +275,7 @@ describe('ChatGPT session coordinator', () => {
 
         // A sign-in whose grant completed stores it after the exchange in
         // flight.
-        const signedIn = yield* forkNow(
-          coordinator.signInWithDeviceCode?.(() => Effect.void) ??
-            Effect.die('The coordinator has no device-code sign-in.'),
-        );
+        const signedIn = yield* forkNow(coordinator.signIn(NO_PROMPTS));
         pending.resolve(revoked());
 
         const error = yield* joinFailure(token);
@@ -441,10 +442,7 @@ describe('ChatGPT session coordinator', () => {
           const coordinator = yield* makeCoordinator(storage);
 
           const failure = yield* Effect.flip(
-            withHttp(
-              coordinator.signInWithDeviceCode?.(() => Effect.void, 'k2') ??
-                Effect.die('The coordinator has no device-code sign-in.'),
-            ),
+            withHttp(coordinator.signIn(NO_PROMPTS, 'k2')),
           );
 
           expect(failure).toMatchObject({ kind: 'config' });

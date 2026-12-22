@@ -13,7 +13,6 @@ import {
   SubscriptionRef,
 } from 'effect';
 import type { Scope } from 'effect';
-import { MODEL_CONFIGS } from '@texra-ai/llm';
 import { transcribeAudio } from '@texra-ai/llm/node';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
@@ -100,9 +99,7 @@ export class HostDraftRequests {
   > {
     switch (request.kind) {
       case 'polish': {
-        const text = yield* polishTextWithAI(request.text, roots).pipe(
-          Effect.mapError((error) => new Rejected({ reason: error.message })),
-        );
+        const text = yield* polishTextWithAI(request.text, roots);
         return { kind: 'text', text };
       }
       case 'savePastedImage':
@@ -157,21 +154,23 @@ export class HostDraftRequests {
             return yield* new Rejected({
               reason: 'A recording is already in progress.',
             });
+          // Reserve the recorder during setup, but don't show a live mic yet.
           return [
             undefined,
-            { stopped, session: roots.storage, target },
+            { stopped, session: roots.storage, target: null },
           ] as const;
         }),
       ),
-      () => this.runTake(roots, stopped),
+      () => this.runTake(roots, { stopped, session: roots.storage, target }),
       () => SubscriptionRef.set(this.active, undefined),
     );
   });
 
   /** Another view of this project can stop the take. Start receives its text. */
   private readonly runTake = Effect.fn('HostDraftRequests.take')(function* (
+    this: HostDraftRequests,
     roots: WorkspaceRoots,
-    stopped: Latch.Latch,
+    take: ActiveTake,
   ): Effect.fn.Return<
     HostOutcome,
     Rejected,
@@ -179,12 +178,26 @@ export class HostDraftRequests {
   > {
     const reject = (error: { message: string }) =>
       new Rejected({ reason: error.message });
+    // Resolve once, before touching the microphone. Keep the credential
+    // local to the take, out of the state shared by windows.
+    const credential = yield* ownKeyCredential(roots, 'openai').pipe(
+      Effect.mapError((error) =>
+        error.missingApiKey
+          ? new Rejected({
+              reason:
+                'Dictation requires an OpenAI API key. Add one in Settings → Models → API keys.',
+            })
+          : reject(error),
+      ),
+    );
+    const active = this.active;
     // Closing this scope stops sox and waits for its file before transcription.
     const captured = yield* Effect.scoped(
       Effect.gen(function* () {
         const recorder = yield* startRecording(roots).pipe(
           Effect.mapError(reject),
         );
+        yield* SubscriptionRef.set(active, take);
         const unexpectedExit = recorder.handle.exitCode.pipe(
           Effect.match({
             onFailure: (error) => error.message,
@@ -199,18 +212,12 @@ export class HostDraftRequests {
           ),
           Effect.tapError((error) => Effect.logWarning(error.reason)),
         );
-        yield* Effect.raceFirst(stopped.await, unexpectedExit);
+        yield* Effect.raceFirst(take.stopped.await, unexpectedExit);
         return recorder.path;
       }),
     );
-    const recordingPath = yield* validateRecordingFile(captured).pipe(
-      Effect.mapError(reject),
-    );
-    const credential = yield* ownKeyCredential(
-      roots,
-      MODEL_CONFIGS['openai/gpt-4o-2024-11-20'],
-    ).pipe(Effect.mapError(reject));
-    const text = yield* transcribeAudio(recordingPath, credential).pipe(
+    yield* validateRecordingFile(captured).pipe(Effect.mapError(reject));
+    const text = yield* transcribeAudio(captured, credential).pipe(
       Effect.tapError((error) =>
         Effect.logError(`Transcription failed: ${error.message}`),
       ),

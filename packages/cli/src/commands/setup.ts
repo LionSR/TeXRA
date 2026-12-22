@@ -21,9 +21,9 @@ function runSetup(context: CliContext) {
 
   // The setup conversation owns the session: environment checks and the
   // first task. Same chat startup path as `texra chat`, started with the
-  // setup tools. A credential is the one step no agent can do for the user
-  // without one the chat opens on its "Connect a model" panel, and the first
-  // message waits for the connection.
+  // setup tools and its first message. A credential is the one step no agent
+  // can do for the user: without one the chat opens on its "Connect a model"
+  // panel, and the first message waits for the connection.
   return Effect.succeed({ chat: { setup: true } });
 }
 
@@ -32,7 +32,7 @@ export const setupCommand = cliCommand('setup', {
   onHeadlessFlags: 'reject',
   config: {},
   // The same chat platform as `texra chat`.
-  platform: { startsService: true, presentsStoreMovedAside: true },
+  platform: { startsService: true },
   run: runSetup,
 }).pipe(
   Command.withExamples([
@@ -42,8 +42,8 @@ export const setupCommand = cliCommand('setup', {
     },
     ...SUBSCRIPTION_LOGIN_COMMANDS,
     {
-      command: 'texra auth chatgpt status',
-      description: 'show ChatGPT subscription sign-in status',
+      command: 'texra auth status',
+      description: 'show the signed-in accounts',
     },
   ]),
 );

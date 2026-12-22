@@ -2,13 +2,12 @@
  * `<script-stage>`: the calls one `script` call issued, painted from the
  * shared script-stage model (`scriptStages` in `@texra-ai/worldline/transcript`): the card's
  * summary line, then each section's calls in issue order, one row a call.
- * A call that launched a child is a summary row: its agent, what it last
- * said, its model and cost. It opens its child run; Review opens the run
- * that is asking; "Stop this agent", in a running row's menu, stops the
- * call's child, which the call then answers as `Skipped`. Any other call,
- * a `subagent` call that launched nothing included, is its own tool card, which its host slots in under the call's id: the card is
- * the row, and its disclosure opens the call's output in place. Holds no
- * state: every send is a surface or runtime event.
+ * Every call reads as one row: its status, label, last line and facts. A call
+ * that launched a child opens it; a call with a tool result keeps a
+ * disclosure that renders the result when first opened. Review opens the
+ * run that is asking; "Stop this agent", in a running row's menu, stops the
+ * call's child, which the call then answers as `Skipped`. Holds no state:
+ * every send is a surface or runtime event.
  */
 
 // Third-party imports
@@ -31,14 +30,16 @@ import {
   scriptCallSummary,
 } from '@ui/copy/scriptStage';
 import { designTokens } from '@ui/styles';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import {
-  buttonStyles,
-  focusRingStyles,
-  formControlStyles,
-  truncateDeclarations,
-} from '@ui/styles/controlStyles';
-import { toneStyles } from '@ui/styles/toneStyles';
+  captionDeclarations,
+  overlineDeclarations,
+} from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  buildDetailsCard,
+  formatRenderError,
+} from '../formatters/htmlBuilders';
+import { toolCardStyles } from '../styles/logStyles';
 import { isActivationKey } from '@ui/wa/keyActivation';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderActionMenu } from '@ui/wa/actionMenu';
@@ -50,6 +51,7 @@ import type {
 import type { RunId } from '@texra-ai/worldline/schemas';
 
 // Side-effect imports - register Web Awesome components
+import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 const scriptStageStyles = css`
@@ -57,13 +59,14 @@ const scriptStageStyles = css`
     display: block;
     min-width: 0;
     container-type: inline-size;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
   }
 
+  /* A group heading, as the task list's are. */
   .section {
     padding: var(--wa-space-xs) var(--wa-space-2xs) var(--wa-space-3xs);
-    ${captionDeclarations}
+    ${overlineDeclarations}
   }
 
   .summary {
@@ -76,29 +79,51 @@ const scriptStageStyles = css`
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
-    min-height: 28px;
+    width: 100%;
+    min-height: var(--height-control-compact);
     min-width: 0;
     padding: 0 var(--wa-space-2xs);
     border-radius: var(--border-radius);
+  }
+
+  wa-details.call-details::part(base) {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+  }
+
+  wa-details.call-details::part(header) {
+    padding: 0;
+    gap: var(--wa-space-2xs);
+  }
+
+  wa-details.call-details::part(content) {
+    padding-inline-start: var(--wa-space-xs);
+  }
+
+  .row.is-linked {
     cursor: pointer;
   }
 
-  .row:hover {
+  .row.is-linked:hover {
     background: var(--surface-hover);
   }
 
   .row-icon {
     display: inline-flex;
     flex: 0 0 auto;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     color: var(--tone-color);
   }
 
   .row-label {
     flex: 0 1 auto;
-    max-width: 60%;
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-normal);
     ${truncateDeclarations}
+  }
+
+  .is-linked .row-label {
+    max-width: 60%;
   }
 
   .row-open {
@@ -128,28 +153,29 @@ const scriptStageStyles = css`
     flex: 0 1 auto;
     min-width: min(8em, 25%);
     max-width: 35%;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Narrow: the facts drop to their own line under the label. */
+  /* A linked child can put its facts below the label in a narrow pane.
+     A command keeps its single line, with the full text in the body. */
   @container (max-width: 480px) {
-    .row {
+    .row.is-linked {
       flex-wrap: wrap;
     }
 
-    .row-meta {
+    .is-linked .row-meta {
       order: 1;
       flex: 1 0 100%;
       max-width: none;
       box-sizing: border-box;
-      padding-left: calc(var(--font-size-xs) + var(--wa-space-xs));
+      padding-left: calc(var(--font-size-caption) + var(--wa-space-xs));
     }
   }
 
   .row-rejected {
     flex: 0 1 auto;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .row-actions {
@@ -161,17 +187,13 @@ const scriptStageStyles = css`
 
 @customElement('script-stage')
 class ScriptStage extends LitElement {
-  static override styles = [
-    designTokens,
-    buttonStyles,
-    formControlStyles,
-    focusRingStyles,
-    toneStyles,
-    scriptStageStyles,
-  ];
+  static override styles = [designTokens, ...toolCardStyles, scriptStageStyles];
 
   @property({ attribute: false }) summary!: string;
-  @property({ attribute: false }) linkedCalls!: ReadonlySet<string>;
+  @property({ attribute: false }) bodies!: ReadonlyMap<
+    string,
+    () => TemplateResult
+  >;
   @property({ attribute: false }) sections!: readonly ScriptSectionView[];
   @property({ attribute: false }) controls!: Surface['runs'];
 
@@ -216,28 +238,12 @@ class ScriptStage extends LitElement {
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {
-    if (call.child === undefined || !this.linkedCalls.has(call.id))
-      return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
-    // A row opens the run that is asking, else its child: for an agent,
-    // its conversation, where the composer talks to it.
-    const target = call.askingRunId ?? call.child.id;
-    const talk = call.talkable;
+    const body = this.bodies.get(call.id);
+    const { child } = call;
     const last = scriptCallSummary(call) ?? '';
-    const rejected = this.controls.get(call.child.id)?.rejected;
+    const rejected = child && this.controls.get(child.id)?.rejected;
     const look = scriptCallLook(call);
-    return html`<div
-      class="row tone-${look.tone}"
-      role="listitem"
-      title=${talk ? TALK_TO_AGENT : nothing}
-      data-call-id=${call.id}
-      tabindex="0"
-      @click=${() => this.select(target)}
-      @keydown=${(event: KeyboardEvent) => {
-        if (!isActivationKey(event)) return;
-        event.preventDefault();
-        this.select(target);
-      }}
-    >
+    const content = html`
       <span class="row-icon"
         >${waIcon(statusGlyph(look), {
           label: SCRIPT_CALL_STATUS_LABEL[call.status],
@@ -264,7 +270,37 @@ class ScriptStage extends LitElement {
           : nothing
       }
       ${this.renderActions(call)}
-      ${waIcon(talk ? 'comments' : 'chevron-right', {
+    `;
+    if (body !== undefined) {
+      return html`<div role="listitem" data-call-id=${call.id}>
+        ${buildDetailsCard({
+          summary: html`<div slot="summary" class="row tone-${look.tone}">
+            ${content}
+          </div>`,
+          body,
+          classes: { 'call-details': true },
+        })}
+      </div>`;
+    }
+    if (!child)
+      return formatRenderError('script call', `Missing result for ${call.id}`);
+    const target = call.askingRunId ?? child.id;
+    const talk = call.talkable;
+    return html`<div
+      class="row is-linked tone-${look.tone}"
+      role="listitem"
+      title=${talk ? TALK_TO_AGENT : nothing}
+      data-call-id=${call.id}
+      tabindex="0"
+      @click=${() => this.select(target)}
+      @keydown=${(event: KeyboardEvent) => {
+        if (!isActivationKey(event)) return;
+        event.preventDefault();
+        this.select(target);
+      }}
+    >
+      ${content}
+      ${waIcon(talk ? 'comment' : 'chevron-right', {
         className: 'row-open',
         label: talk ? TALK_TO_AGENT : undefined,
       })}

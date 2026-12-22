@@ -14,6 +14,7 @@ import {
 } from '@shared/schemas';
 import { DatabaseAggregateClosed } from '@shared/session/database';
 import {
+  type RunBatch,
   type RunCell,
   type RunHistory,
   RunHistoryRefused,
@@ -38,7 +39,6 @@ import {
   storedDraft,
   unpreparedHistory,
 } from './providerMessages';
-import { activationPolicy } from './runGrants';
 import { endpointViolation, type ModelOrigin } from '@texra-ai/llm';
 
 const isResponse = (row: RunHistoryDraft): boolean =>
@@ -186,14 +186,10 @@ const loaded = Effect.fn('RunHistory.loaded')(function* (
 const broken = (detail: string) =>
   Effect.die(new Error(`RunCell.append contract: ${detail}`));
 
-/** One checked batch, committed with its registration on the first write. */
-const commit = Effect.fn('RunCell.commit')(function* (
-  sessionLog: Pick<SessionLogShape, 'transact'>,
+/** Check and convert the batch before writing any of it. */
+const prepare = Effect.fnUntraced(function* (
   run: RunId,
-  state: RunState,
   rows: readonly RunHistoryDraft[],
-  registration: readonly SessionRowDraft[] | undefined,
-  alongside: Alongside,
 ) {
   const violation = contractViolation(run, rows);
   if (violation !== null) return yield* broken(violation);
@@ -208,25 +204,33 @@ const commit = Effect.fn('RunCell.commit')(function* (
           runId: run,
           detail: `a ${row.type} origin is not a scheme, host and path alone: ${unsafe}`,
         });
-  // Converted before the job: a row this build cannot store is refused
-  // with its reason, nothing written.
   const drafts = Result.all(Iterable.map(rows, storedDraft));
-  if (Result.isFailure(drafts))
-    return yield* new RunHistoryRefused({
-      reason: 'inconsistent',
-      runId: run,
-      detail: drafts.failure.detail,
-      cause: drafts.failure,
-    });
+  if (Result.isFailure(drafts)) return yield* inconsistent(run, drafts.failure);
+  return { rows, drafts: drafts.success };
+});
+
+/** One checked batch, committed with its registration on the first write. */
+const commit = Effect.fn('RunCell.commit')(function* (
+  sessionLog: Pick<SessionLogShape, 'transact'>,
+  run: RunId,
+  state: RunState,
+  input: RunBatch,
+  registration: readonly SessionRowDraft[] | undefined,
+  alongside: Alongside,
+) {
   const stray = registration?.find((row) => row.aggregateId !== run);
   if (stray !== undefined)
     return yield* broken(`a registration targets ${stray.aggregateId}`);
+  // Keep conversion outside the transaction unless the rows depend on
+  // a read that must see the same commit as the write.
+  const ready = Effect.isEffect(input)
+    ? Effect.flatMap(input, (rows) => prepare(run, rows))
+    : Effect.succeed(yield* prepare(run, input));
   const job = Effect.fn('job')(function* (append: Append) {
+    const { rows, drafts } = yield* ready;
     const beside = yield* alongside;
     const written = yield* runStateAppend(append)(
-      registration === undefined
-        ? drafts.success
-        : [...registration, ...drafts.success],
+      registration === undefined ? drafts : [...registration, ...drafts],
     );
     yield* append(beside);
     // `load`'s answer with the batch in, at the commits the publisher
@@ -235,10 +239,7 @@ const commit = Effect.fn('RunCell.commit')(function* (
     // again. A delivery its results do not match is the writer's own
     // batch: a defect.
     const batch = applyStored(state, written.filter(isRunStateRow));
-    if (
-      Result.isFailure(batch) &&
-      batch.failure.reason === 'mismatched-delivery'
-    )
+    if (Result.isFailure(batch) && batch.failure.mismatchedDelivery)
       return yield* broken(batch.failure.detail);
     const after = yield* loaded(run, batch, false);
     if (after === null) return yield* broken('its batch left no run state');
@@ -288,8 +289,8 @@ export function makeRunHistory(
     let state: RunState | null;
     if (opening === undefined) state = yield* load(run);
     else if ('activation' in opening) {
-      // A resume keeps the stored configuration. An activation and the
-      // grants it ends cannot change the messages already checked by load.
+      // A resume keeps the stored configuration. An activation cannot
+      // change the messages already checked by load.
       state = yield* sessionLog
         .transact((append) =>
           Effect.gen(function* () {
@@ -298,12 +299,9 @@ export function makeRunHistory(
             if (stopping(run)) return yield* Effect.interrupt;
             const before = yield* load(run);
             yield* opening.activation(before);
-            const policy = yield* activationPolicy(sessionLog, run);
-            const rows: SessionRowDraft[] = [
+            const written = yield* runStateAppend(append)([
               { type: 'run.activate', aggregateId: run },
-            ];
-            if (policy) rows.push(policy);
-            const written = yield* runStateAppend(append)(rows);
+            ]);
             return yield* loaded(
               run,
               applyStored(

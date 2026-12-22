@@ -6,7 +6,7 @@ import { Deferred, Effect, Fiber, Context } from 'effect';
 import { assert, expect, vi } from 'vitest';
 
 // Local imports
-import { generateRunId } from '@texra-ai/worldline/schemas';
+import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { RunHistory } from '@shared/session/runHistory';
 import {
@@ -59,32 +59,28 @@ function blockingTool(name: string) {
     Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
   );
 
-  const tool: ITool = { call, definition: { name } };
+  const tool: ITool = { call, definition: { name, description: '' } };
   return { call, started: Deferred.await(started), tool };
 }
 
 /** The commit of the run's delivering `append`: its tool results. */
-const deliveryCommit = (storage: string) => {
-  const delivery = storedRows(storage).find((row) => {
-    // cast: a `model.message` row's data holds its payload's kind and source.
-    const { payload } = JSON.parse(row.data) as {
-      payload: { kind?: string; sourceResponse?: string | null };
-    };
-    return (
-      row.type === 'model.message' &&
-      payload.kind === 'append' &&
-      payload.sourceResponse != null
+const deliveryCommit = (storage: string, runId: RunId) =>
+  Effect.map(storedRows(storage, runId), (rows) => {
+    const delivery = rows.find(
+      (row) =>
+        row.type === 'model.message' &&
+        row.payload.kind === 'append' &&
+        row.payload.sourceResponse != null,
     );
+    assert(delivery !== undefined);
+    return delivery.commit;
   });
-  assert(delivery !== undefined);
-  return delivery.commit;
-};
 
 function executedTool(name: string) {
   const call = vi.fn(() =>
     Effect.succeed({ status: 'executed' as const, output: `${name} done` }),
   );
-  const tool: ITool = { call, definition: { name } };
+  const tool: ITool = { call, definition: { name, description: '' } };
   return { call, tool };
 }
 
@@ -93,8 +89,7 @@ function executedTool(name: string) {
  *
  * An assistant turn persisted with N tool_use blocks and fewer than N
  * tool_result entries is unresumable: providers with strict pairing (and
- * OpenAI's response chaining) refuse the next request. The retired engine
- * defended this by synthesizing cancelled results at the interrupt. The
+ * OpenAI's response chaining) refuse the next request. The
  * run history defends it by construction: a response that requested tools enters
  * the conversation only through the delivering `append`, which carries the
  * complete tool group, so an interrupt mid-dispatch leaves no assistant tool
@@ -209,11 +204,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   output: 'submitted',
                   endTurn: true,
                 }),
-              definition: { name: 'finish' },
+              definition: { name: 'finish', description: '' },
             },
           };
           const committed = join(roots.storage, 'committed.db');
-          yield* Effect.scoped(
+          const delivered = yield* Effect.scoped(
             Effect.gen(function* () {
               const session = yield* persistentTestSession({
                 ...roots,
@@ -238,12 +233,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               readStoreSnapshot(clean, (db) =>
                 db.exec(`VACUUM INTO '${committed}'`),
               );
+              return yield* deliveryCommit(clean, runId);
             }),
           );
 
           // The process died once the results were delivered.
           const cut = join(roots.storage, 'cut');
-          crashAt(committed, cut, deliveryCommit(clean));
+          crashAt(committed, cut, delivered);
           const session = yield* persistentTestSession({
             ...roots,
             storage: cut,

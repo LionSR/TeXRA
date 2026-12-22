@@ -30,7 +30,7 @@ export function readCliSkillsOffNotice(
     (enabled) =>
       enabled
         ? undefined
-        : `Skills are off (${TEXRA_SETTINGS.catalog.storedKey(AGENT_SKILLS_ENABLED_SETTING.key)}); ${enableWith} turns them on for agents.`,
+        : `Agents do not pick skills themselves (${TEXRA_SETTINGS.catalog.storedKey(AGENT_SKILLS_ENABLED_SETTING.key)} is off; ${enableWith} turns it on). One you activate with /skills still applies.`,
   );
 }
 

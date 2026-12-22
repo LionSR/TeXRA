@@ -48,9 +48,8 @@ export class ClaudeBackgroundTaskTracker {
       return;
     }
 
-    const card = this.active ?? this.logger.openToolCard(log);
-    card.update(log);
-    this.active = card;
+    if (this.active) this.active.update(log);
+    else this.active = this.logger.openToolCard(log);
   }
 
   /** Close the card because every query starts with an empty background set. */

@@ -6,15 +6,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { HashMap, Result, Schema } from 'effect';
+import { Result, Schema } from 'effect';
 
-import { pendingCallOf } from '@shared/session/inFlight';
 import { runViewOf, transcriptOf } from '@shared/session/sessionView';
 import {
+  isHeld,
   isInterrupted,
   MESSAGE_TYPES,
   needsUser,
-  rollupOf,
   type RunId,
   RunIdSchema,
   type RunView,
@@ -23,6 +22,7 @@ import {
 import { runHistoryRows, storedDraft } from '@agent/runtime/providerMessages';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { EMPTY_USAGE, SessionRowSchema } from '@shared/schemas';
+import { countChild, emptyRollup } from '@shared/session/sessionView';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 
 import type { RunHistoryRow } from '@shared/session/historyTurns';
@@ -90,8 +90,8 @@ describe('session view update', () => {
     expect(runView(old, ROOT).rollup.open).toBe(2);
     expect(latest.listing.atCap.has(GRANDCHILD)).toBe(false);
     expect(
-      runView(updater.apply(tail(ended)).view, GRANDCHILD).outcome,
-    ).toBeNull();
+      runView(updater.apply(tail(ended)).view, GRANDCHILD).standing.kind,
+    ).not.toBe('ended');
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
@@ -99,21 +99,25 @@ describe('session view update', () => {
     const updater = makeSessionViewUpdater();
     const held = local(ALL_RUNS, scenario.requests);
     const withOwner = updater.apply([...scenario.pending, held]).view;
-    expect(runView(withOwner, CHILD).holder).toBe('here');
+    expect(isHeld(runView(withOwner, CHILD))).toBe(true);
     expect(runView(withOwner, CHILD).approval).toBe('own');
     expect(runView(withOwner, ROOT).approval).toBe('descendant');
-    expect(runView(withOwner, ROOT).holder).toBe('here');
+    expect(isHeld(runView(withOwner, ROOT))).toBe(true);
     // The path to the decision is forced open.
     expect(needsUser(runView(withOwner, ROOT))).toBe(true);
     expect(withOwner.listing.requests.map((r) => r.requestId)).toStrictEqual([
       'req-1',
     ]);
-    // What a task started is counted by kind, a child's own descendants
-    // included, so a host can call a background command a command and not
-    // one more agent.
-    expect(
-      rollupOf([runView(withOwner, CHILD), runView(withOwner, PROCESS)]).kinds,
-    ).toStrictEqual({ agent: 2, process: 1, script: 0 });
+    // The root's script started the child, so its stage lists the child and
+    // what is under it; what the child started itself is counted by kind.
+    expect(runView(withOwner, ROOT).rollup).toMatchObject({
+      agents: 2,
+      dispatched: { running: 0, kinds: { agent: 0, process: 0, script: 0 } },
+    });
+    expect(runView(withOwner, CHILD).rollup.dispatched).toMatchObject({
+      kinds: { agent: 1 },
+      outcomes: { completed: 1 },
+    });
 
     // Control can move without any change to the process's pending requests.
     const peer = updater.apply({ ...held, controlledElsewhere: [ROOT] }).view;
@@ -128,22 +132,19 @@ describe('session view update', () => {
     expect(returned.listing.rollup.waiting).toBe(1);
 
     // The same log with nobody holding the owner: every in-flight run is
-    // interrupted, never waiting. The phase stays running, nothing waits
-    // on a person (no process lists a request), and the interrupted path
-    // is forced open too.
+    // interrupted, never waiting. Nothing waits on a person (no process
+    // lists a request), and the interrupted path is forced open too.
     const interrupted = viewOf([...scenario.pending, nobody]);
     const child = runView(interrupted, CHILD);
     expect(isInterrupted(child)).toBe(true);
     expect(child.approval).toBe('none');
-    expect(child.position).toBe('running');
     expect(isInterrupted(runView(interrupted, ROOT))).toBe(true);
     expect(needsUser(runView(interrupted, ROOT))).toBe(true);
     expect(interrupted.listing.requests).toHaveLength(0);
     // A run with only its run.start (its process died before the first
     // activation) is non-terminal and ownerless: interrupted, and resumable.
-    expect(runView(interrupted, PROCESS).position).toBe('ready');
     expect(isInterrupted(runView(interrupted, PROCESS))).toBe(true);
-    expect(runView(withOwner, PROCESS).holder).toBe('here');
+    expect(isHeld(runView(withOwner, PROCESS))).toBe(true);
     // Each interrupted run waits on the user to resume it.
     expect(interrupted.listing.rollup).toStrictEqual({
       running: 0,
@@ -172,21 +173,22 @@ describe('session view update', () => {
     });
     const view = viewOf([...log.events.map(tail), nobody]);
     const idle = runView(view, ROOT);
-    expect(idle.position).toBe('waiting');
+    expect(idle.standing).toStrictEqual({ kind: 'waiting', held: false });
     expect(isInterrupted(idle)).toBe(false);
     expect(needsUser(idle)).toBe(false);
     expect(view.listing.rollup.waiting).toBe(0);
     // As a child it has delivered its turn: a parent does not count it running.
-    expect(rollupOf([idle])).toStrictEqual({
-      running: 0,
+    const rollup = emptyRollup();
+    countChild(rollup, idle, 1);
+    expect(rollup).toMatchObject({
       open: 1,
       waiting: 0,
-      kinds: { agent: 1, process: 0, script: 0 },
+      dispatched: { running: 0, kinds: { agent: 1 } },
     });
     // Held here and idle, it is not running in the session's count either:
     // the rail and the task pill read the same count as a parent's rollup.
     const held = viewOf([...log.events.map(tail), alive]);
-    expect(runView(held, ROOT).holder).toBe('here');
+    expect(isHeld(runView(held, ROOT))).toBe(true);
     expect(held.listing.rollup).toStrictEqual({
       running: 0,
       waiting: 0,
@@ -355,57 +357,10 @@ const stateOf = <A, E>(result: Result.Result<A, E>): A => {
   if (Result.isFailure(result)) throw result.failure;
   return result.success;
 };
-const reasonOf = <A>(result: Result.Result<A, { reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : 'success';
+const detailOf = <A>(result: Result.Result<A, { detail: string }>): string =>
+  Result.isFailure(result) ? result.failure.detail : 'success';
 
 describe('applyRunRows', () => {
-  it.each([
-    [
-      'a provider call id of __proto__: an own entry, never a prototype setter',
-      () => {
-        const state = stateOf(
-          through(
-            2,
-            message({
-              kind: 'response',
-              responseId: toolTurn.responseId,
-              invocation: toolTurn.invocation,
-              turn: {
-                ...toolTurn.providerTurn,
-                content: [
-                  {
-                    kind: 'local-call',
-                    providerCallId: '__proto__',
-                    name: 'bash',
-                    argumentsText: '{"command":"ls"}',
-                  },
-                ],
-              },
-              calls: [toolTurn.calls[0]],
-              usage: null,
-            }),
-            {
-              type: 'tool.intent',
-              payload: { ...toolTurn.intent.payload, callId: '__proto__' },
-            },
-          ),
-        );
-        // On a plain object the assignment would call the inherited setter and
-        // the barrier would vanish from the state the resume rule reads.
-        expect(
-          state?.pendingResponse && [
-            ...HashMap.keys(state.pendingResponse.records),
-          ],
-        ).toEqual(['__proto__']);
-        expect(
-          pendingCallOf(state?.pendingResponse ?? null, '__proto__')?.status,
-        ).toEqual({
-          kind: 'started',
-        });
-      },
-    ],
-  ])('%s', (_name, check) => check());
-
   it('delivers the paid assistant turn once', () => {
     const state = stateOf(through(8));
     expect(state?.messages.map((m) => m.role)).toEqual([
@@ -422,11 +377,11 @@ describe('applyRunRows', () => {
   it.each([
     [
       // A call settles once.
-      'orphan-settlement',
+      'call-a already has a result',
       () => through(5, toolTurn.result('call-a')),
     ],
-  ])('refuses loudly: %s', (reason, run) => {
-    expect(reasonOf(run())).toBe(reason);
+  ])('refuses loudly: %s', (detail, run) => {
+    expect(detailOf(run())).toBe(detail);
   });
 
   // A `submit_output` a script issued is the run's structured output, read

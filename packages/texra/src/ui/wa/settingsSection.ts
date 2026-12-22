@@ -10,16 +10,12 @@ import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 
-// Local imports - utils
-import type { IconName } from '@ui/wa/iconNames';
-
 // Local imports - Web Awesome
 import { waIcon } from './webAwesomeIcons';
 
 interface SettingsSectionHeadingOptions {
-  readonly title: string;
+  readonly title: string | TemplateResult;
   readonly description?: string | TemplateResult;
-  readonly icon: IconName;
   readonly actions?: TemplateResult | typeof nothing;
   readonly id?: string;
 }
@@ -31,7 +27,6 @@ export function renderSettingsSectionHeading(
   return html`
     <header class="settings-section-heading">
       <div class="settings-section-heading-row">
-        ${waIcon(options.icon, { className: 'settings-section-heading-icon' })}
         <h2 id=${options.id ?? nothing} class="settings-section-heading-title">
           ${options.title}
         </h2>
@@ -83,7 +78,7 @@ export function renderDisclosureToggle(
 }
 
 interface SettingsRowOptions {
-  readonly label: string;
+  readonly label: string | TemplateResult;
   /** The id of the control the label names. A control that carries its own
    *  label (a radio group, a select) gives none, and the row's label is then
    *  for the eye only. */
@@ -181,22 +176,14 @@ export function renderSettingsToggleRow(
 export interface SettingsNumberRowOptions {
   readonly label: string;
   readonly description: string;
-  /** `null` shows an empty field with {@link placeholder}. */
-  readonly value: number | null;
-  readonly placeholder?: string;
+  readonly value: number;
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
   /** Optional unit text rendered beside the input. */
   readonly unit?: string;
-  /**
-   * What a cleared field means: `'revert'` (the default) shows the last
-   * committed value again; `'zero'` commits 0 through the normal step/clamp
-   * math, so a row with a positive `min` commits that minimum: for a setting
-   * where 0 is a meaningful value; a function resets the setting.
-   */
-  readonly onEmpty?: 'revert' | 'zero' | (() => void);
-  readonly onChange: (value: number) => void;
+  /** Takes the field's text as typed; a cleared field is empty text. */
+  readonly onChange: (text: string) => void;
   /** The parent's acknowledgement generation: a bump repaints the saved
    *  value over a rejected edit even when the host rebroadcast it unchanged.
    *  Required: without one, a rejected edit would stay painted. */
@@ -204,59 +191,22 @@ export interface SettingsNumberRowOptions {
 }
 
 /**
- * Shared numeric settings row used by the catalog-bound rows and the
- * subscription section. What cleared input does is `onEmpty`'s.
- * `onChange` receives the parsed, stepped, and clamped value. The visible label
- * is a real `<label for>` (see the toggle row for the accessibility rationale).
+ * The numeric settings row the catalog-bound rows use. The visible label is
+ * a real `<label for>` (see the toggle row for the accessibility rationale).
  */
 export function renderSettingsNumberRow(
   options: SettingsNumberRowOptions,
 ): TemplateResult {
   const id = settingsRowId('number', options.label);
-  const shown = options.value === null ? '' : String(options.value);
-
-  const commit = (input: WaInput, raw: string): void => {
-    const parsed = Number(raw);
-    if (Number.isNaN(parsed)) {
-      input.value = shown;
-      return;
-    }
-    const stepOrigin = options.min ?? 0;
-    const stepped =
-      options.step === undefined
-        ? parsed
-        : stepOrigin +
-          Math.round((parsed - stepOrigin) / options.step) * options.step;
-    const value = Math.max(
-      options.min ?? -Infinity,
-      Math.min(options.max ?? Infinity, stepped),
-    );
-    if (value !== parsed) input.value = String(value);
-    options.onChange(value);
-  };
+  const shown = String(options.value);
 
   const handleChange = (event: Event): void => {
     const input = event.target;
     if (!(input instanceof WaInput)) return;
-    const raw = input.value;
-    if (typeof raw !== 'string' || raw.trim() === '') {
-      // A number input reads empty for unparseable text too; only a field
-      // the user emptied clears the setting.
-      const { onEmpty = 'revert' } = options;
-      if (typeof onEmpty === 'function' && !input.input.validity.badInput) {
-        onEmpty();
-        return;
-      }
-      if (onEmpty === 'zero') {
-        commit(input, '0');
-        return;
-      }
-      // Treat a cleared field as "no change" — `Number('')` would silently
-      // coerce to 0/min and overwrite the saved value.
-      input.value = shown;
-      return;
-    }
-    commit(input, raw);
+    // A number input reads empty for unparseable text too; only a field the
+    // user emptied is a change.
+    if (input.input.validity.badInput) input.value = shown;
+    else options.onChange(input.value ?? '');
   };
 
   return renderSettingsRow({
@@ -274,7 +224,6 @@ export function renderSettingsNumberRow(
           // typed but not yet committed.
           guard([shown, options.ackGeneration], () => live(shown))
         }
-        placeholder=${options.placeholder ?? nothing}
         min=${options.min ?? nothing}
         max=${options.max ?? nothing}
         step=${options.step ?? nothing}
@@ -291,7 +240,7 @@ export function renderSettingsNumberRow(
 
 interface SettingsChoiceRowOptions<T extends string> {
   readonly label: string;
-  /** What the setting decides; the chosen option's description follows it. */
+  /** What the setting decides, for a chosen option that says nothing itself. */
   readonly description?: string;
   readonly value: T;
   readonly choices: readonly {
@@ -305,7 +254,7 @@ interface SettingsChoiceRowOptions<T extends string> {
 /**
  * The row of a Settings page for two to four exclusive options, all visible:
  * label and help on the left, a segmented radio group in the control slot.
- * The help is the setting's description followed by the chosen option's.
+ * The help is the chosen option's description, else the setting's.
  * The group carries the label as well, visually hidden, because Web Awesome
  * names its internal radio group from it.
  */
@@ -316,9 +265,7 @@ export function renderSettingsChoiceRow<T extends string>(
   const chosen = options.choices.find(
     (choice) => choice.value === options.value,
   );
-  const help = [options.description, chosen?.description]
-    .filter(Boolean)
-    .join(' ');
+  const help = chosen?.description ?? options.description;
   return renderSettingsRow({
     label: options.label,
     help,

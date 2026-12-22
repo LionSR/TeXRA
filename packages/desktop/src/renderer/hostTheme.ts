@@ -28,11 +28,9 @@ import {
  * way.
  */
 export function applyHostBodyTheme(theme: Theme): void {
-  if (typeof document === 'undefined') return;
   const body = document.body;
-  if (!body) return;
   body.classList.remove(...THEME_CLASSES);
   body.classList.add(`vscode-${theme}`);
-  body.dataset.vscodeThemeKind = theme;
+  body.dataset.vscodeThemeKind = `vscode-${theme}`;
   setWaColorScheme(themeIsDark(theme));
 }

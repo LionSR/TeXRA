@@ -1,14 +1,14 @@
 /**
  * What the service asks of a window: the host capabilities a run uses while
- * it runs in the service (a file's diagnostics, an inline criticism, a PDF
- * to open, a notice to show). The window serves them (`WindowRpcs`) and the
- * service calls them, over the service's own protocol turned around: a
- * window offers the capabilities it has when it attaches (`host.attach`),
- * the service's `rpc` messages reach it as frames of that stream, and the
- * window's replies go back with `host.answer`. A call's result enters the
+ * it runs in the service (a file's diagnostics, an inline criticism, comment
+ * threads, a PDF to open, a notice to show). The window serves them
+ * (`WindowRpcs`) and the service calls them, over the service's own protocol
+ * turned around: a window offers the capabilities it has when it attaches
+ * (`host.attach`), the service's `rpc` messages reach it as frames of that
+ * stream, and the window's replies go back with `host.answer`. A call's result enters the
  * run's history only through the tool result that used it.
  */
-import { type Duration, Schema } from 'effect';
+import { Duration, Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 import {
@@ -19,6 +19,10 @@ import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,
+} from '@texra/tools/CoordinateTool';
+import {
+  CommentRequestSchema,
+  CommentThreadSchema,
   DiagnosticReadSchema,
   ManualCriticismEntrySchema,
 } from '@texra/tools/editorHost';
@@ -46,7 +50,9 @@ export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
 /**
  * The calls a window serves its project's tasks, one procedure per
  * capability. A run waits on the requests below, each for as long as
- * {@link ASKED_WITHIN} says; `notices` and `filesWritten` are told: the
+ * {@link ASKED_WITHIN} says: `slack` as long as `coordinate`, and an
+ * instruction to another task or a Slack send `BOT_REVIEW_WINDOW` longer,
+ * for a member to review it. `notices` and `filesWritten` are told: the
  * service waits only until the window has them, and the window says itself
  * when it could not carry one out.
  */
@@ -61,7 +67,17 @@ export const WindowRpcs = RpcGroup.make(
     success: Schema.Boolean,
     error: HostCallFailed,
   }),
+  Rpc.make('inlineComments', {
+    payload: { request: CommentRequestSchema },
+    success: Schema.Array(CommentThreadSchema),
+    error: HostCallFailed,
+  }),
   Rpc.make('coordinate', {
+    payload: CoordinateRequestSchema,
+    success: CoordinateResultSchema,
+    error: HostCallFailed,
+  }),
+  Rpc.make('slack', {
     payload: CoordinateRequestSchema,
     success: CoordinateResultSchema,
     error: HostCallFailed,
@@ -85,21 +101,23 @@ export const WindowRpcs = RpcGroup.make(
 export const HostCapabilitySchema = Schema.Literals([
   'readDiagnostics',
   'addCriticism',
+  'inlineComments',
   'coordinate',
+  'slack',
   'openPdf',
   'notices',
   'filesWritten',
 ] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag']>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
-/** How long a run waits for each call it waits on. A Coordinator request
- *  can wait for the user to confirm a new task or follow-up. */
+/** Time for the host to do the work, excluding a remote review. */
 export const ASKED_WITHIN = Object.freeze({
-  readDiagnostics: '2 minutes',
-  addCriticism: '10 seconds',
-  coordinate: '10 minutes',
-  openPdf: '30 seconds',
-} as const satisfies Partial<Record<HostCapability, Duration.Input>>);
+  readDiagnostics: Duration.minutes(2),
+  addCriticism: Duration.seconds(10),
+  inlineComments: Duration.seconds(10),
+  coordinate: Duration.minutes(10),
+  openPdf: Duration.seconds(30),
+} satisfies Partial<Record<HostCapability, Duration.Duration>>);
 
 /** A frame of `host.attach`: the attachment's id first, then the service's
  *  calls on the window, each one of `rpc`'s messages to the window's

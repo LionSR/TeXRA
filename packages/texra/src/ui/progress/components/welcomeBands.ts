@@ -5,7 +5,10 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { GETTING_STARTED_ACTION_PRESENTATION } from '@ui/copy/onboarding';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -32,16 +35,15 @@ export const welcomeBandStyles = css`
   .band {
     display: grid;
     gap: var(--wa-space-2xs) var(--wa-space-xl);
-    padding-block: var(--wa-space-s);
+    padding-block: var(--wa-space-xs);
     border-bottom: var(--border-thin) solid var(--color-border);
   }
 
   .band-name {
     margin: 0;
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-normal);
-    line-height: var(--row-height);
-    color: var(--color-text-secondary);
+    line-height: var(--height-control);
   }
 
   .band-rows {
@@ -60,7 +62,7 @@ export const welcomeBandStyles = css`
     display: flex;
     align-items: center;
     gap: var(--wa-space-s);
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     padding-block: var(--wa-space-3xs);
   }
 
@@ -90,7 +92,16 @@ export const welcomeBandStyles = css`
   }
 
   .row-end {
+    display: flex;
     flex: none;
+    align-items: center;
+  }
+
+  /* A button without a fill ends on its label, as the statuses do. */
+  .row-end > .btn-ghost {
+    margin-inline-end: calc(
+      -1 * (var(--control-padding-inline) + var(--border-thin))
+    );
   }
 
   /* A row's buttons when it has several: under its text, in its column. */
@@ -119,7 +130,7 @@ export function renderBand(band: {
 export function renderRow(row: {
   readonly lead: TemplateResult;
   readonly name: string;
-  readonly detail?: string;
+  readonly detail?: string | TemplateResult;
   readonly end?: TemplateResult;
 }): TemplateResult {
   return html`<div class="row">
@@ -137,8 +148,8 @@ export function renderRow(row: {
 }
 
 /**
- * The ways to get a paper into a folder with no LaTeX files: a sample, an
- * Overleaf clone, an arXiv download. `dismiss` is given where the offer
+ * The ways to get a paper into a folder with no LaTeX files: an Overleaf
+ * clone, an arXiv download. `dismiss` is given where the offer
  * stays on screen beside the prompt.
  */
 export function renderProjectStarter(starter: {
@@ -156,10 +167,8 @@ export function renderProjectStarter(starter: {
   };
   const { dismiss } = starter;
   return html`${renderRow({
-      lead: waIcon('file-circle-plus'),
+      lead: waIcon('file'),
       name: 'No LaTeX files yet',
-      detail:
-        'Start from a sample, or bring a paper in from Overleaf or arXiv.',
       end:
         dismiss === undefined
           ? undefined
@@ -177,7 +186,7 @@ export function renderProjectStarter(starter: {
       role="group"
       aria-label="Getting started actions"
     >
-      ${action('createSampleProject', 'secondary')}
-      ${action('cloneOverleaf', 'ghost')} ${action('downloadArxiv', 'ghost')}
+      ${action('cloneOverleaf', 'secondary')}
+      ${action('downloadArxiv', 'ghost')}
     </div>`;
 }

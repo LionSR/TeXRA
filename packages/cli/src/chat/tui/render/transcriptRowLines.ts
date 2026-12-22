@@ -89,13 +89,15 @@ export function transcriptRowBodyLines(
     case 'thinking':
       return cornerBlock(elidedTextLines(row.text, elide));
     case 'error': {
-      // The headline says what failed. The reader shows the diagnostics.
-      const { detailText } = errorRowText(row);
+      // The headline and the reason say what failed. The reader shows the
+      // diagnostics.
+      const { reason, detailText } = errorRowText(row);
       if (!elide) return cornerBlock(elidedTextLines(detailText, false));
       const hiddenLines = countLines(safeTranscriptText(detailText).full);
-      return hiddenLines > 0
-        ? cornerBlock([hiddenLinesMarker(hiddenLines)])
-        : [];
+      return cornerBlock([
+        ...(reason === undefined ? [] : [safeTerminalText(reason)]),
+        ...(hiddenLines > 0 ? [hiddenLinesMarker(hiddenLines)] : []),
+      ]);
     }
     case 'contextManagement':
       return cornerBlock(
@@ -103,7 +105,6 @@ export function transcriptRowBodyLines(
           safeTerminalText(`${item.label}: ${item.value}`),
         ),
       );
-    case 'progressStatus':
     case 'assistant':
     case 'user':
     case 'tool':

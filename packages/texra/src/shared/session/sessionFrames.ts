@@ -46,9 +46,9 @@ import { LaunchPatchSchema } from './surface';
 
 /** What the host answers a `host.request` with: the pickers and
  *  the drop return the paths they accepted, a polish returns its text, a
- *  stored image its absolute path, the editor's file I/O a listing, a file's
- *  contents, or a write refused because the file changed since it was
- *  read; everything else is done. */
+ *  stored image its absolute path, the workspace's file I/O a listing, a
+ *  file's contents, a picture, or a write refused because the file changed
+ *  since it was read; everything else is done. */
 const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   Schema.Struct({
@@ -67,6 +67,8 @@ const HostOutcomeSchema = Schema.Union([
     ),
   }),
   Schema.Struct({ kind: Schema.Literal('contents'), contents: Schema.String }),
+  /** A picture of the project as a `data:` address an `<img>` draws. */
+  Schema.Struct({ kind: Schema.Literal('image'), url: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('changedOnDisk') }),
 ]);
 export type HostOutcome = typeof HostOutcomeSchema.Type;
@@ -74,7 +76,10 @@ export type HostOutcome = typeof HostOutcomeSchema.Type;
 /** The host-initiated surface actions, and only these. */
 const HostSurfaceActionSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('selectNew') }),
-  Schema.Struct({ kind: Schema.Literal('select'), runId: RunIdSchema }),
+  Schema.Struct({
+    kind: Schema.Literal('select'),
+    runId: Schema.NullOr(RunIdSchema),
+  }),
   /** A run the window started, in the host's view as of commit `cursor`:
    *  the surface's view, framed after the host's, selects it on arrival. */
   Schema.Struct({
@@ -86,7 +91,10 @@ const HostSurfaceActionSchema = Schema.Union([
       Schema.Struct({
         text: Schema.String,
         images: Schema.Array(
-          Schema.Struct({ fileName: Schema.String, media: StoredMediaSchema }),
+          Schema.Struct({
+            ...StoredMediaSchema.fields,
+            reference: Schema.NonEmptyString,
+          }),
         ),
       }),
     ),

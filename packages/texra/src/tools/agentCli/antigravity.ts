@@ -17,15 +17,25 @@
  */
 
 // Third-party imports
-import { Effect, Option, Schema } from 'effect';
+import {
+  Cache,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Struct,
+} from 'effect';
 import { EFFORT_SCALE, type ReasoningEffort } from '@texra-ai/llm';
+import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import {
   CommandDirs,
-  executeOutsideProject,
   inheritedEnv,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
@@ -34,6 +44,7 @@ import {
   connectJsonRpcProcess,
   optionalInput,
   ToolError,
+  type AgentQuota,
   type AgentTrace,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
@@ -44,18 +55,21 @@ import {
   type ToolCallStatus,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
+import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
 import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
-  agentCliCallCard,
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
   namedThread,
+  type AgentCliAccess,
   type AgentCliTurn,
 } from './agentCliShared';
+import { runAgy } from './cliAccounts';
+import type { AgentMcp } from './agentMcp';
 
 // ============================================================================
 // Schema
@@ -105,7 +119,18 @@ const ACP_VERSION = 1;
 // Protocol
 // ============================================================================
 
-const InitializedSchema = Schema.Struct({ protocolVersion: Schema.Finite });
+const InitializedSchema = Schema.Struct({
+  protocolVersion: Schema.Finite,
+  agentCapabilities: Schema.optional(
+    Schema.Struct({
+      mcpCapabilities: Schema.optional(
+        Schema.Struct({
+          http: Schema.optional(Schema.Boolean),
+        }),
+      ),
+    }),
+  ),
+});
 
 /** What `session/new` and `session/resume` answer. The protocol's resume
  *  answer names no session: the caller sent its id. */
@@ -141,6 +166,7 @@ const PromptResultSchema = Schema.Struct({
 const ToolCallUpdateSchema = Schema.Struct({
   sessionUpdate: Schema.Literals(['tool_call', 'tool_call_update']),
   toolCallId: Schema.String,
+  name: Schema.optional(Schema.NullOr(Schema.String)),
   title: Schema.optional(Schema.NullOr(Schema.String)),
   kind: Schema.optional(Schema.NullOr(Schema.String)),
   status: Schema.optional(Schema.NullOr(Schema.String)),
@@ -178,10 +204,22 @@ const SessionUpdateSchema = Schema.Struct({
 });
 const decodeSessionUpdate = Schema.decodeUnknownOption(SessionUpdateSchema);
 
-const PermissionRequestSchema = Schema.Struct({
-  toolCall: Schema.Struct({
-    title: Schema.optional(Schema.NullOr(Schema.String)),
+// ACP labels both shell commands and MCP calls as "execute". Only the
+// structured call identifies a server and tool. A title conveys no grant.
+const McpCallSchema = Schema.Struct({
+  name: Schema.Literal('call_mcp_tool'),
+  rawInput: Schema.Struct({
+    ServerName: Schema.String,
+    ToolName: Schema.String,
+    Arguments: Schema.Unknown,
   }),
+});
+const isMcpCall = Schema.is(McpCallSchema);
+
+const PermissionRequestSchema = Schema.Struct({
+  toolCall: ToolCallUpdateSchema.mapFields(
+    Struct.pick(['title', 'name', 'rawInput']),
+  ),
   options: Schema.Array(
     Schema.Struct({ optionId: Schema.String, kind: Schema.String }),
   ),
@@ -210,6 +248,14 @@ function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
     ...(output && { output }),
     status,
   };
+  if (isMcpCall(call)) {
+    const { ServerName, ToolName, Arguments } = call.rawInput;
+    return {
+      toolName: buildMcpToolName(ServerName, ToolName),
+      input: Arguments,
+      ...shared,
+    };
+  }
   return call.kind === 'execute'
     ? {
         toolName: 'bash',
@@ -221,6 +267,7 @@ function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
 }
 
 interface AntigravityLaunch {
+  readonly mcp?: AgentMcp;
   readonly binary: string;
   readonly cwd: string;
   readonly additionalDirectories: readonly string[];
@@ -240,7 +287,7 @@ function runTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
   return Effect.gen(function* () {
-    const turn = yield* AgentCliTurnRecord.make(logger, launch.prompt);
+    const turn = yield* AgentCliTurnRecord.make(logger);
 
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
@@ -267,9 +314,16 @@ function runTurn(
           const request = Option.getOrUndefined(
             decodePermissionRequest(params),
           );
-          const wanted = launch.autoApproved ? 'allow_once' : 'reject_once';
+          const call = request?.toolCall;
+          const delegated =
+            launch.mcp &&
+            isMcpCall(call) &&
+            call.rawInput.ServerName === launch.mcp.name &&
+            launch.mcp.tools.includes(call.rawInput.ToolName);
+          const allowed = launch.autoApproved || delegated;
+          const wanted = allowed ? 'allow_once' : 'reject_once';
           const option = request?.options.find(({ kind }) => kind === wanted);
-          if (!launch.autoApproved) {
+          if (!allowed) {
             const title = request?.toolCall.title ?? 'a tool';
             refused.push(title);
             logger.warn(
@@ -359,7 +413,7 @@ function runTurn(
           Effect.mapError(asToolError),
         );
 
-    const { protocolVersion } = yield* ask(
+    const { protocolVersion, agentCapabilities } = yield* ask(
       'initialize',
       {
         protocolVersion: ACP_VERSION,
@@ -373,12 +427,28 @@ function runTurn(
         `The Antigravity CLI speaks Agent Client Protocol version ${protocolVersion}; TeXRA speaks version ${ACP_VERSION}. Update TeXRA or the CLI.`,
       );
     }
+    const { mcp } = launch;
+    if (mcp && !agentCapabilities?.mcpCapabilities?.http)
+      return yield* new ToolError(
+        'This Antigravity CLI cannot connect to TeXRA tools over HTTP. Update agy.',
+      );
     const session = yield* ask(
       launch.sessionId === undefined ? 'session/new' : 'session/resume',
       {
         ...(launch.sessionId !== undefined && { sessionId: launch.sessionId }),
         cwd: launch.cwd,
-        mcpServers: [],
+        mcpServers: mcp
+          ? [
+              {
+                type: 'http',
+                name: mcp.name,
+                url: mcp.url,
+                headers: [
+                  { name: 'Authorization', value: `Bearer ${mcp.token}` },
+                ],
+              },
+            ]
+          : [],
       },
       SessionSchema,
     ).pipe(
@@ -480,11 +550,7 @@ export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
       return yield* new ToolError(
         'Install the Antigravity CLI to list models.',
       );
-    const result = yield* executeOutsideProject([binary, 'models'], {
-      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-      quiet: true,
-      timeout: 10000,
-    });
+    const result = yield* runAgy(binary, ['models'], 10_000);
     if (!result.success)
       return yield* new ToolError(
         `Could not list Antigravity models. ${result.stderr.trim() || result.end._tag}`,
@@ -542,7 +608,7 @@ export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   input: AntigravityInput,
   env: ToolEnv,
-  autoApproved: boolean,
+  { autoApproved, mcp }: AgentCliAccess,
 ) {
   const binary = yield* findAntigravityBinary;
   if (binary === undefined) {
@@ -558,6 +624,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   }
   const model = input.model ?? undefined;
   const launch: AntigravityLaunch = {
+    mcp,
     binary,
     cwd: workspace.workingDirectory,
     additionalDirectories: workspace.additionalDirectories ?? [],
@@ -580,42 +647,170 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
 });
 
-/** Antigravity as a tool and as a task's own agent. */
-export const antigravityCli = agentCliTool({
-  name: ANTIGRAVITY_AGENT_NAME,
-  description:
-    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
-  schema: AntigravityInputSchema,
-  cwd: 'unknown',
-  card: (input) =>
-    agentCliCallCard(
-      ANTIGRAVITY_AGENT_NAME,
-      input.prompt,
-      namedThread(input.session_id) !== undefined,
-    ),
-  label: 'Antigravity',
-  threadLabel: 'Antigravity session',
-  idField: 'session_id',
-  store: AntigravitySessions,
-  resumeId: (input: AntigravityInput) => namedThread(input.session_id),
-  // A task's model is the CLI's own id, with or without the launch
-  // reference's prefix. Any other name reaches the CLI, which refuses one
-  // it lacks.
-  input: ({ prompt, model, thread }) => ({
-    prompt,
-    model:
-      model === ANTIGRAVITY_DEFAULT_MODEL
-        ? null
-        : model.startsWith(MODEL_REF_PREFIX)
-          ? model.slice(MODEL_REF_PREFIX.length)
-          : model,
-    session_id: thread,
+// ============================================================================
+// Account quota
+// ============================================================================
+
+/** The first `agy` whose `usage` command reads the account's quota with the
+ *  sign-in it already has and does nothing else. An earlier one has no such
+ *  command, and may take the word for a prompt or open a browser to sign
+ *  in, so it is never asked. */
+const USAGE_MIN_VERSION = [1, 5, 22] as const;
+
+/** `agy usage --output-format json`: one line, each group a family of
+ *  models and each bucket one of its windows. */
+const UsageReplySchema = Schema.fromJsonString(
+  Schema.Struct({
+    status: Schema.Literal('SUCCESS'),
+    command: Schema.Struct({
+      name: Schema.Literal('usage'),
+      data: Schema.Struct({
+        groups: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            buckets: Schema.Array(
+              Schema.Struct({
+                /** `weekly`, `5h`. */
+                window: Schema.String,
+                remaining_fraction: Schema.Finite,
+                reset_time: Schema.optional(Schema.NullOr(Schema.String)),
+                /** A window the account is not metered by. */
+                disabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+              }),
+            ),
+          }),
+        ),
+      }),
+    }),
   }),
-  prepare: prepareLaunch,
+);
+
+/** The CLI's own word on a failed read. */
+const UsageErrorSchema = Schema.fromJsonString(
+  Schema.Struct({ status: Schema.Literal('ERROR'), error: Schema.String }),
+);
+
+const USAGE_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
+  weekly: 10_080,
+  '5h': 300,
 });
+
+/** What the CLI at `binary` says of its account's quota now. */
+const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
+  binary: string,
+): Effect.fn.Return<AgentQuota, never, ChildProcessSpawner> {
+  const stated = yield* runAgy(binary, ['--version'], 5000);
+  const version = /(\d+)\.(\d+)\.(\d+)/
+    .exec(stated.stdout)
+    ?.slice(1)
+    .map((part) => Number.parseInt(part, 10));
+  if (!stated.success || version === undefined)
+    return { unknown: 'The Antigravity CLI did not state its version.' };
+  const behind = USAGE_MIN_VERSION.findIndex(
+    (part, index) => version[index] !== part,
+  );
+  if (behind !== -1 && version[behind] < USAGE_MIN_VERSION[behind])
+    return {
+      unknown: `Antigravity CLI ${version.join('.')} cannot report its quota; ${USAGE_MIN_VERSION.join('.')} or later can.`,
+    };
+  const result = yield* runAgy(
+    binary,
+    ['usage', '--output-format', 'json'],
+    30_000,
+  );
+  const at = yield* Clock.currentTimeMillis;
+  // The CLI may print log lines around its answer.
+  const lines = result.stdout.split(/\r?\n/).map((line) => line.trim());
+  for (const line of lines) {
+    const reply = Schema.decodeUnknownOption(UsageReplySchema)(line);
+    if (Option.isNone(reply)) continue;
+    const windows = reply.value.command.data.groups.flatMap((group) =>
+      group.buckets.flatMap((bucket): PlanUsageWindow[] => {
+        if (bucket.disabled === true) return [];
+        const reset = Date.parse(bucket.reset_time ?? '');
+        const minutes = USAGE_WINDOW_MINUTES[bucket.window];
+        return [
+          {
+            name: bucket.window,
+            model: group.name,
+            percentUsed:
+              Math.round(
+                Math.min(1, Math.max(0, 1 - bucket.remaining_fraction)) * 1000,
+              ) / 10,
+            // A window with no reset scheduled states the zero time.
+            ...(reset > 0 && { resetAt: reset }),
+            ...(minutes !== undefined && { windowMinutes: minutes }),
+          },
+        ];
+      }),
+    );
+    return windows.length === 0
+      ? { unknown: 'The Antigravity CLI named no metered window.' }
+      : { at, windows };
+  }
+  const failed = lines
+    .map((line) => Schema.decodeUnknownOption(UsageErrorSchema)(line))
+    .find(Option.isSome);
+  return {
+    unknown: `The Antigravity CLI did not report its quota: ${failed?.value.error ?? (result.stderr.trim() || result.end._tag)}`,
+  };
+});
+
+/** Each binary's last answer, kept a minute while the plugin is on: the CLI
+ *  is asked when someone reads the quota, and readers that ask meanwhile
+ *  share one answer. */
+export class AntigravityQuota extends Context.Service<
+  AntigravityQuota,
+  Cache.Cache<string, AgentQuota>
+>()('@texra-ai/texra/tools/agentCli/AntigravityQuota') {
+  static readonly layer = Layer.effect(
+    AntigravityQuota,
+    Cache.makeWith(readAccountQuota, {
+      capacity: 4,
+      timeToLive: () => Duration.minutes(1),
+    }),
+  );
+}
+
+const accountQuota = Effect.gen(function* () {
+  const binary = yield* findAntigravityBinary;
+  return binary === undefined
+    ? { unknown: 'The Antigravity CLI is not installed.' }
+    : yield* Cache.get(yield* AntigravityQuota, binary);
+});
+
+/** Antigravity as a tool and as a task's own agent. */
+export const antigravityCli = agentCliTool(
+  {
+    name: ANTIGRAVITY_AGENT_NAME,
+    description:
+      'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
+      "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+      'Each call runs one turn.',
+    schema: AntigravityInputSchema,
+    cwd: 'unknown',
+    label: 'Antigravity',
+    threadLabel: 'Antigravity session',
+    idField: 'session_id',
+    store: AntigravitySessions,
+    resumeId: (input: AntigravityInput) => namedThread(input.session_id),
+    // A task's model is the CLI's own id, with or without the launch
+    // reference's prefix. Any other name reaches the CLI, which refuses one
+    // it lacks.
+    input: ({ prompt, model, thread }) => ({
+      prompt,
+      model:
+        model === ANTIGRAVITY_DEFAULT_MODEL
+          ? null
+          : model.startsWith(MODEL_REF_PREFIX)
+            ? model.slice(MODEL_REF_PREFIX.length)
+            : model,
+      session_id: thread,
+    }),
+    prepare: prepareLaunch,
+  },
+  accountQuota,
+);
 
 /** The icons of the tool's own call and of the steps it reports as calls. */
 export const ANTIGRAVITY_ICONS: Readonly<Record<string, string>> =

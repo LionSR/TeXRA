@@ -125,9 +125,8 @@ In the order they should land. Each is its own PR.
    view.
 2. **One plan table.** The sign-in description, the usage adapter and the
    settings copy for a plan become columns of the row `PLAN_ROUTES` already
-   has, in `packages/llm`. The two app catalogs go. This takes
-   [layer misplacements](../simplification/2026-11-15-layer-misplacements-left-open.md)
-   item 3 (the Kimi and GLM usage endpoints move to llm) with it.
+   has, in `packages/llm`. The two app catalogs go. The Kimi and GLM usage
+   endpoints move to llm with it.
 3. **ChatGPT is no longer experimental.** Change the copy and the label.
    Grok keeps its warning, and the note about the borrowed client id stays
    where a user reads it before signing in.
@@ -180,8 +179,7 @@ In the order they should land. Each is its own PR.
    readout can show? Not verified.
 3. Can the xAI plan token serve transcription? One peer documents reusing
    it for speech; this ties to the transcription-credential question in
-   [layer misplacements](../simplification/2026-11-15-layer-misplacements-left-open.md)
-   item 1.
+   the owner's decisions (`394e9068:.agents/docs/proposed/simplification/owner-decisions.md`).
 4. Should the SDK ship a file secret store, so a process that embeds the
    harness can use a plan the user signed in to with `texra`?
 

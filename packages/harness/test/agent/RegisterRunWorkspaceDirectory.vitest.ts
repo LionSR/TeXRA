@@ -19,7 +19,7 @@ import {
 
 const baseConfig = Schema.decodeUnknownSync(AgentConfigSchema)({
   label: 'chat',
-  model: 'deepseek/deepseek-v4-flash',
+  model: 'deepseek/deepseek-flash',
   instruction: 'Check the proof.',
 });
 const runId = Schema.decodeUnknownSync(RunIdSchema)('abc123');

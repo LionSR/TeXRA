@@ -32,12 +32,12 @@ import {
   toErrorMessage,
   NonNegativeIntSchema,
 } from '@texra-ai/worldline/schemas';
-import { readOrCreateInstallId } from '@texra/telemetry/installId';
+import { CLOUD_FUNCTIONS, readOrCreateInstallId } from '@texra/cloud';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 
 const CHANNEL = 'UsageLogService';
 
-const USAGE_LOG_ENDPOINT = 'https://remote.texra.ai/functions/v1/log-usage-v2';
+const USAGE_LOG_ENDPOINT = `${CLOUD_FUNCTIONS}/log-usage-v2`;
 
 /**
  * One entry of the usage log's wire, a body of the `log-usage-v2` edge

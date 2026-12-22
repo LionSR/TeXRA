@@ -1,26 +1,21 @@
 /**
- * The settings view's installed-plugin messages: one installed plugin as the
- * Plugins page lists it, and the one action message its buttons send.
- * Installing, enabling (which asks for trust in a host dialog), disabling,
- * updating and removing all run through `@common/plugins`, the same code
- * `texra plugin` runs, over the same install record; `openMcpConfig` opens
- * the user's MCP config file, which the page lists read-only.
+ * One installed plugin as the Plugins page lists it. Its actions are
+ * procedures of `SettingsRpcs` and run the same code `texra plugin` runs,
+ * over the same install record.
  */
 // Third-party imports
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 
-import { SkillNameSchema } from '@texra-ai/worldline/schemas';
-// Local imports - shared contracts
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { InstalledPluginSchema } from '@texra-ai/worldline/schemas';
 
 /** What the install record says of a plugin, read or not. */
-const recorded = {
-  name: SkillNameSchema,
-  source: Schema.String,
-  commit: Schema.optional(Schema.String),
-  version: Schema.optional(Schema.String),
-  enabled: Schema.Boolean,
-};
+const recorded = Struct.pick(InstalledPluginSchema.fields, [
+  'name',
+  'origin',
+  'path',
+  'version',
+  'enabled',
+]);
 
 /** One installed plugin as the Plugins page lists it: read now, with what
  *  it carries and its trust, or unreadable, with why. */
@@ -46,19 +41,3 @@ export const PluginListItemSchema = Schema.Union([
     problem: Schema.String,
   }),
 ]);
-
-/** Inbound: one plugin action. `install` asks the host for a source and
- *  `openMcpConfig` opens the MCP config file, neither naming a plugin; every
- *  other action names one. */
-export const PluginActionMessageSchema = Schema.Union([
-  Schema.Struct({
-    command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION),
-    action: Schema.Literals(['install', 'openMcpConfig']),
-  }),
-  Schema.Struct({
-    command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION),
-    action: Schema.Literals(['enable', 'disable', 'update', 'remove']),
-    name: SkillNameSchema,
-  }),
-]);
-export type PluginActionMessage = typeof PluginActionMessageSchema.Type;

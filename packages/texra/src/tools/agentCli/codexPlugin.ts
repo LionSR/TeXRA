@@ -2,7 +2,7 @@
  *  availability check, its icons and its card. */
 
 // Third-party imports
-import { Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
@@ -13,11 +13,11 @@ import {
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
+import { codexAccountLine } from './cliAccounts';
 import { CODEX_ICONS, codexCli } from './codex';
-import { CodexRouteEfforts, codexRouteEffortsLayer } from './codexConfig';
+import { CODEX_DEFAULT_MODEL, codexModelOptions } from './codexConfig';
 import { findCodexBinaryPath, importCodexClass } from './codexImport';
 import { CliBinaries, cliBinariesLayer } from './vendorPackages';
-import type { TexraPlugin } from '../registry';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
@@ -32,39 +32,38 @@ const CODEX_INSTALL: InstallCommands = {
   default: 'npm install -g @openai/codex',
 };
 
-export const codex: TexraPlugin = texraPlugin({
-  ...definePlugin<CliBinaries | CodexRouteEfforts, CodexThreads>({
+export const codex = texraPlugin({
+  defaultModel: CODEX_DEFAULT_MODEL,
+  listModels: codexModelOptions,
+  ...definePlugin<CliBinaries, CodexThreads>({
     ...codexCli.plugin,
     id: 'codex',
-    // The binary found and the levels each binary serves, kept while the
-    // plugin is on.
-    processLayer: Layer.merge(cliBinariesLayer, codexRouteEffortsLayer),
+    // The binary found, kept while the plugin is on.
+    processLayer: cliBinariesLayer,
     // A binary lookup that errors (EACCES, EMFILE) stays on the error
     // channel, so the dashboard reports the check as failed rather than the
     // tool as not installed.
     availability: {
       check: () =>
-        Effect.map(
-          probeSdkBinaryStatus({
+        Effect.gen(function* () {
+          const status = yield* probeSdkBinaryStatus({
             importSdk: importCodexClass,
             findBinary: findCodexBinaryPath,
             importFailedLabel: 'Codex SDK import failed',
             binaryLabel: 'Codex SDK loaded but native binary',
             install: CODEX_INSTALL,
-          }),
-          (status) => ({
-            available: status.ok,
-            statusDetail: status.ok
-              ? `Codex CLI ready. Binary: ${status.binaryPath}`
-              : status.message,
-          }),
-        ),
+          });
+          if (!status.ok)
+            return { available: false, statusDetail: status.message };
+          const account = yield* codexAccountLine();
+          return { available: true, statusDetail: account };
+        }),
     },
   }),
   icons: CODEX_ICONS,
   terminalOutput: [codexCli.tool.definition.name],
   dashboard: {
-    name: 'OpenAI Codex CLI',
+    name: 'Codex',
     description:
       'OpenAI Codex agent runtime. Required by the Codex SDK for local code generation and analysis.',
     setup: {
@@ -80,7 +79,7 @@ export const codex: TexraPlugin = texraPlugin({
               'See: https://developers.openai.com/codex/cli\n\n' +
               'Authentication (choose one):\n' +
               '  • codex login       : sign in with ChatGPT account (recommended)\n' +
-              '  • OPENAI_API_KEY    : environment variable with API key',
+              '  • CODEX_API_KEY     : environment variable with API key',
           },
           { kind: 'install', command: preferredInstallCommand(CODEX_INSTALL) },
           { kind: 'auth', command: 'codex login' },
@@ -89,7 +88,6 @@ export const codex: TexraPlugin = texraPlugin({
       },
       configNotes:
         'Requires the native `codex` binary, which @openai/codex-sdk drives.',
-      authNote: 'Uses ChatGPT subscription (included with Plus/Pro)',
     },
   },
 });

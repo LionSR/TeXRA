@@ -36,11 +36,8 @@ its kind is its `type` column.
 - **Storage root**: One directory holding one store file.
 - **Session**: The process's handle on one storage root: its store connection,
   its one publisher, its fold and its live runs.
-- **Aggregate**: A keyed sequence of rows. Every aggregate this build writes is
-  a run's, stored as kind `run` and its run id; in memory its key is the run
-  id (`controllers/session/rowCodec.ts#aggregateColumns`). A row under any
-  other kind (a plugin's own aggregate, which an earlier build wrote) is
-  skipped (`controllers/session/rowCodec.ts#skipReason`).
+- **Aggregate**: A keyed sequence of rows. Every aggregate is a run's, keyed
+  by its run id (`controllers/session/storeSchema.ts#PROJECT_TABLES`).
 - **Run**: One `run` aggregate. It exists while its `run.start` row exists and
   no `run.removed` has closed it
   (`controllers/session/databaseLayer.ts#START_SEQUENCE`,
@@ -94,7 +91,7 @@ settings namespace: `<namespace>.project-v1.db` for projects and `<namespace>.db
 session runs the same schema in memory
 (`controllers/session/storeSchema.ts#IN_MEMORY_STORE`).
 
-A project store MUST carry schema version 108 in SQLite's `user_version`
+A project store MUST carry schema version 109 in SQLite's `user_version`
 (`controllers/session/storeSchema.ts#PROJECT_SCHEMA`), and the global
 storage root's store, which holds current values and the input history and
 no event table, version 107 (`#GLOBAL_SCHEMA`). A process gives the
@@ -228,8 +225,9 @@ the same two functions (`controllers/session/rowCodec.ts#listedConfig`,
 event by its run, commit, sequence and kind.
 The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
-An activation's result counts its calls in sequence order, then its title
-if priced. A program also counts the children it started during that
+An activation's result counts its charges in sequence order, including
+standalone `usage` rows from external agents, then its title if priced.
+A program also counts the children it started during that
 activation, newest first, through the program's end. The order fixes
 floating-point rounding. Each charge interval ends at a particular
 `run.end` commit so a reused id cannot bring in another run's charges
@@ -312,9 +310,7 @@ only if the plugin reads it. Later rows have no effect on that choice.
 
 A stored row this build cannot read is skipped, never refused
 (`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
-version (lower or higher), a payload or blob that does not decode, a row under
-another aggregate kind, or a plugin fact of a kind its plugin retired
-(`tools/plugins.ts#retiredFactKinds`). The reader logs one warning per kind
+version (lower or higher), or a payload or blob that does not decode. The reader logs one warning per kind
 and reason and returns the rest. A skipped `run.start` reads as a
 bare one of `unknown` identity, so its run still lists
 (`controllers/session/rowReader.ts#bareStart`). A run therefore lists, reads
@@ -378,12 +374,13 @@ The private rows themselves are never sent to a renderer
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
 - `tools.offered` (folded: yes): The step's offered tools, skills, system
-  text, prompt context and script modules, when they changed
+  text and prompt context, when they changed
   (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`). The opening
   script declaration lists visible modules and launchable programs. Until
   compaction a change to those lists, including a revised program description,
-  reaches the model in a system message after the cached prefix. A change to
-  module source alone updates the pinned source without repeating its name.
+  reaches the model in a system message after the cached prefix. The step
+  reads module source for execution. The history keeps the listing the
+  model saw, with no copy of that source.
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
 
@@ -439,7 +436,14 @@ back, even if the message arrived before the previous end
 (`controllers/session/rowReader.ts#READ_INBOX`,
 `controllers/session/databaseLayer.ts#asking`).
 
-A loop waiting for input wakes when a message is queued for that run.
+A scheduled note is a message the run sends itself. After checking for a
+duplicate, the inbox counts pending notes in the transaction that queues the
+new one. A background script shares its parent's limit of twenty. A user's
+Stop drops pending notes and prevents late sends from putting them back
+before the next activation (`agent/followUp/Inbox.ts#queueMessage`).
+
+A loop waiting for input wakes when a message is queued for that run or
+its earliest scheduled note comes due. Only the run's reader delivers it.
 A caller waiting for the result observes activations and ends of the same
 run. Both subscribe before reading the current commit, so a write between
 the initial read and the wait is visible
@@ -490,7 +494,10 @@ also read by `applyRunRows`.
   after this pause can start the run automatically.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or dropped unread (a wake note cancelled
-  or ended by a stop). A person's `/compact` and model switch are no rows: the
+  or ended by a stop). A wake stays cancellable until its message commits.
+  That transaction delivers only selected items still pending. If none
+  remain, the selection adds no message and starts no turn.
+  A person's `/compact` and model switch are no rows: the
   loop that runs the run holds them in memory until it takes them
   (`agent/followUp/FollowUpReader.ts#FollowUpReader`), and a switch of a run
   nobody runs is its `run.config`.
@@ -558,11 +565,18 @@ or submits a request. Selecting a context the run already holds writes no blob
 `agent/runtime/run/recordedRequest.ts#requestContext`). Background work the
 provider accepted MUST commit its `accepted` row, with the context digest
 (`request`) and origin, before it is observed
-(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). Failed submissions
-leave no attempt rows. A resume observes an accepted operation or sends
-the turn anew. A compaction summary or helper call records no row
+(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). A valid receipt
+naming a queued or running job is enough to commit acceptance. Interim
+output and token counts can change before retrieval. The binding validates
+the terminal result when it arrives. A provider rejection can also carry
+an ID, so an ID alone cannot establish acceptance.
+
+Failed submissions leave no attempt rows. A resume observes an accepted
+operation or sends the turn anew. A compaction summary or helper call records
+no row
 (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`). A summary's
-usage rides the `context.edit` that lands it
+usage rides the `context.edit` that lands it. A summary can replace history
+only on a normal stop with nonempty text, no refusal parts and no tool calls
 (`agent/runtime/run/compaction.ts#'compaction.compact'`).
 
 **W2.** A completed provider turn of a loop invocation (one invocation's answer;
@@ -617,7 +631,7 @@ delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
 delivery its settlements do not match is a defect
-(`agent/runtime/makeRunHistory.ts#'mismatched-delivery'`).
+(`agent/runtime/makeRunHistory.ts#mismatchedDelivery`).
 
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
 (`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
@@ -654,7 +668,9 @@ turn anew instead of observing work that is gone
 (`agent/runtime/run/backgroundTurn.ts#observeBackground`,
 `agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`). A `retired` row that
 names another operation changes nothing
-(`shared/session/turnRowHandlers.ts#retired`).
+(`shared/session/turnRowHandlers.ts#retired`). Cancellation requires the
+provider to report `cancelled` for the same operation. The cancellation
+receipt needs only its identity and status.
 
 ## 5. The fold
 
@@ -674,12 +690,11 @@ folded kind has one handler in a table keyed by row type: the state it requires
 (any state, an existing one, or an opened run) and its move
 (`shared/session/runState.ts#RowHandler`, `#ROW_HANDLERS`). A handler that
 requires an opened run refuses a row before the opening `run.position`
-(`shared/session/runState.ts#applyRow`). A row of any other kind is refused as
-`unknown-run-row`: its reader selects the kinds the fold reads
+(`shared/session/runState.ts#applyRow`). A row of any other kind is refused: its reader selects the kinds the fold reads
 (`shared/session/runState.ts#RUN_STATE_ROW_TYPES`, `#isRunStateRow`), so no
-display row reaches it. A refusal is a typed `RunHistoryInconsistent` with a
-reason: `out-of-order`, `orphan-settlement`, `unknown-run-row`,
-`mismatched-delivery` or `unreadable-turn`
+display row reaches it. A rejection is a typed `RunHistoryInconsistent` whose
+`detail` says what broke; only a delivery its results do not match is marked
+(`mismatchedDelivery`), the one case a writer reads
 (`shared/session/runState.ts#RunHistoryInconsistent`). The fold never defaults a
 row it cannot apply (`shared/session/runState.ts#applyRow`).
 
@@ -763,6 +778,10 @@ What follows a failure is decided once, in the loop
 - A failed observation of an accepted operation always stops. Both the
   first retrieval and one after a restart retire the matching invocation
   and attempt. Neither can trigger a resend or overflow compaction.
+- For an immediate background reply, the binding applies the provider's
+  retry policy to an explicit rejection. Invalid usage on a rejection
+  produces a warning and no counts. It cannot change the retry decision.
+  Cancellation and an unreadable completed result stop the submission.
 - A `continuation-gone` failure of an attempt that sent a continuation answers
   `unchain`, once per turn: the next attempt sends the full transcript.
 - A retryable failure answers `retry` while the turn's earlier failures,
@@ -894,13 +913,13 @@ previous process left waiting went with it: nothing of it is stored, so
 there is nothing to cancel, and the call that asked asks again only if it
 runs again (section 8.3).
 
-### 7.3 Refusals
+### 7.3 Rejections
 
 A write to a closed aggregate gets a `RunHistoryRefused` from the
 run's next append, with nothing written
 (`agent/runtime/makeRunHistory.ts#notOwner`,
 `shared/session/runHistory.ts#runWriteError`). A tool call that meets a storage
-refusal fails the dispatch instead of settling
+rejection fails the dispatch instead of settling
 (`agent/runtime/loop/toolCall.ts#readCause`). A request on a
 run a launch here holds that would need the run stopped first is refused as
 `RunActive` (`agent/runtime/runRegistry.ts#remove`).
@@ -914,24 +933,24 @@ visits the children separately only when the parent could not be removed.
 
 The request kinds are a closed set the harness declares
 (`shared/schemas/request.ts#RequestPayloadSchema`), each with the answers it
-takes besides the three refusals (`shared/schemas/request.ts#REQUEST_ANSWERS`):
+takes besides the two declines, `reject` and `deny`
+(`shared/schemas/request.ts#REQUEST_ANSWERS`):
 
-| Kind           | Asks                                    | Answered with                 |
-| -------------- | --------------------------------------- | ----------------------------- |
-| `toolEdit`     | approval of a file edit                 | `approve`                     |
-| `bash`         | approval of a command                   | `approve`                     |
-| `pluginTrust`  | trust of a plugin, or enabling it again | `approve`                     |
-| `proposal`     | approval of a proposed agent run        | `approve`                     |
-| `planApproval` | approval of a plan                      | `approve`, `approve_and_goal` |
-| `userQuestion` | answers to questions                    | `submit`, `skip`              |
+| Kind           | Asks                                    | Answered with    |
+| -------------- | --------------------------------------- | ---------------- |
+| `toolEdit`     | approval of a file edit                 | `approve`        |
+| `bash`         | approval of a command                   | `approve`        |
+| `pluginTrust`  | trust of a plugin, or enabling it again | `approve`        |
+| `proposal`     | approval of a proposed agent run        | `approve`        |
+| `userQuestion` | answers to questions                    | `submit`, `skip` |
 
 Every request blocks the tool call that opened it, and one decision answers
 it and lets that one waiting call go on.
 
 ### 8.2 Decisions
 
-A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
-`reject`, `deny` and `cancel`
+A decision is one of `approve`, `submit`, `skip`,
+`reject` and `deny`
 (`shared/schemas/request.ts#RequestDecisionSchema`).
 
 ### 8.3 Protocol

@@ -34,6 +34,3 @@ export interface EditorIntegrationShape {
 export const EditorIntegration = Context.Reference<
   EditorIntegrationShape | undefined
 >('@texra-ai/texra/hosts/EditorIntegration', { defaultValue: () => undefined });
-
-/** The host capability a tool that needs the editor's extensions names. */
-export const EDITOR_EXTENSIONS_CAPABILITY = 'extensions';

@@ -1,15 +1,15 @@
-import { absurd, Predicate } from 'effect';
+import { Predicate } from 'effect';
 import stringWidth from 'string-width';
-import type { BillingRoute } from '@texra-ai/llm';
+import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
-  isChildRun,
   runBypasses,
   type ContextStateData,
   formatCompactDuration,
   formatCostUsd,
   formatResultCount,
+  isWorking,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
-import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
@@ -17,7 +17,6 @@ import {
   UP_DOWN_KEYS,
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
-import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
@@ -32,7 +31,7 @@ import {
   roundedContextPercent,
 } from '@ui/copy/contextGauge';
 import { isPlanRoute } from '@ui/copy/modelAccess';
-import { queuedMessagesCount } from '@ui/copy/queuedMessages';
+import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import {
   limitingUsageWindow,
   planUsageName,
@@ -61,44 +60,18 @@ import type {
   SessionListing,
 } from '@texra-ai/worldline/schemas';
 
-/** What the pending-interaction count names: approvals, questions, or both. */
-type ApprovalQueueStatusKind = 'approval' | 'question' | 'request';
-
-function statusKindForApproval(
-  kind: RequestKind,
-): Exclude<ApprovalQueueStatusKind, 'request'> {
-  switch (kind) {
-    case 'userQuestion':
-      return 'question';
-    case 'bash':
-    case 'toolEdit':
-    case 'planApproval':
-    case 'proposal':
-    case 'pluginTrust':
-      return 'approval';
-    default:
-      return absurd(kind);
-  }
-}
-
-function approvalQueueStatusKind(
-  kinds: Iterable<RequestKind>,
-): ApprovalQueueStatusKind {
-  let sawApproval = false;
-  let sawQuestion = false;
-  for (const kind of kinds) {
-    const status = statusKindForApproval(kind);
-    sawApproval ||= status === 'approval';
-    sawQuestion ||= status === 'question';
-    if (sawApproval && sawQuestion) return 'request';
-  }
-  return sawQuestion ? 'question' : 'approval';
+/** What the count of waiting requests names: approvals, questions, or both. */
+function waitingRequestNoun(kinds: readonly RequestKind[]): string {
+  if (!kinds.includes('userQuestion')) return 'approval';
+  return kinds.every((kind) => kind === 'userQuestion')
+    ? 'question'
+    : 'request';
 }
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
 type StatusBarColor = (typeof TONE_PAINT)[RunTone]['color'];
-type CtrlCAction = 'exit' | 'stop' | 'stop root';
+type CtrlCAction = 'exit' | 'stop' | 'stop main';
 
 /**
  * How a segment yields when the row is narrower than the bar: a `drop`
@@ -120,8 +93,6 @@ interface StatusBarSegment {
   /** Shorter replacement text tried (in priority order) before any segment
    *  yields when the bar overflows the terminal width. */
   readonly compactText?: string;
-  /** Purely visual glyphs hidden from screen readers (`aria-hidden`). */
-  readonly decorative?: boolean;
 }
 
 /**
@@ -138,9 +109,9 @@ interface StatusBarChrome {
   /** The active model and its effective reasoning level (matching the desktop
    *  composer chip), omitted when no model is known yet. */
   readonly modelChip?: { readonly label: string; readonly compact: string };
-  readonly modelAccess: BillingRoute | undefined;
-  /** The prospective subscription route could not be resolved. */
-  readonly subscriptionProbeFailed: boolean;
+  /** How the model is paid for; `probeFailed` when no usage named a route
+   *  and the prospective subscription route could not be resolved. */
+  readonly modelAccess: UsageRoute | 'probeFailed' | undefined;
   /** The usage of the plan serving this model, with the windows still
    *  running (`currentUsageWindows`). */
   readonly subscriptionQuota: PlanUsage | undefined;
@@ -149,6 +120,9 @@ interface StatusBarChrome {
   /** The SIGINT handler's own predicate (`canStopRootRun`), so the Ctrl-C
    *  hint cannot disagree with what the key does. */
   readonly canStop: boolean;
+  /** The displayed run's name when it is not the chat's own task: Esc leaves
+   *  it, and Ctrl-C still stops the chat's own. */
+  readonly visiting: string | undefined;
   /** Which surface currently owns input and global chat shortcuts: a
    *  foreground surface (approval, detail, form, slash palette, reverse
    *  search; `foregroundInputActive`) or the persistent child list. Neither
@@ -187,7 +161,7 @@ interface StatusBarDisplay {
 // The bar names how the call is paid for, not which provider; the /login form
 // and /status name the subscription itself.
 function accessModeSegment(
-  access: BillingRoute | undefined,
+  access: UsageRoute | undefined,
 ): StatusBarSegment | undefined {
   return isPlanRoute(access)
     ? {
@@ -241,27 +215,25 @@ function contextGaugeSegment(
   };
 }
 
-// The task's total. A subscription that billed nothing
-// already reads as `subscription`, so a zero total earns no segment.
-function taskCostSegment(
+// The displayed run's total, its agents included. A subscription that billed
+// nothing already reads as `subscription`, so a zero total earns no segment.
+function runCostSegment(
   run: RunView | undefined,
-  view: Pick<SessionListing, 'runs'>,
 ): StatusBarSegment | undefined {
-  const cost = rootRunOf(view, run)?.treeUsage.cost ?? 0;
+  const cost = run?.treeUsage.cost ?? 0;
   if (cost <= 0) return undefined;
   return {
     text: formatCostUsd(cost),
     dim: true,
-    slot: 'taskCost',
+    slot: 'runCost',
   };
 }
 
 // Each kind of segment's place in the fitting: lower priorities yield first
 // when the left status group exceeds the row, each by its policy.
 const STATUS_BAR_SLOTS = {
-  // The task's total is also in `/status` and the exit summary: on a narrow
-  // bar it gives way first.
-  taskCost: { priority: 15, policy: 'drop' },
+  // The run's total is also in `/status`: on a narrow bar it gives way first.
+  runCost: { priority: 15, policy: 'drop' },
   activeSubagent: { priority: 20, policy: 'drop' },
   usage: { priority: 40, policy: 'drop' },
   queuedFollowUp: { priority: 50, policy: 'drop' },
@@ -282,9 +254,7 @@ const STATUS_BAR_SLOTS = {
   bypassBadge: { priority: 85, policy: 'keep' },
   // A notice must not hide the only indication that an active run is alive.
   liveness: { priority: 88, policy: 'keep' },
-  // Exiting drops queued messages silently: the warning outlasts the rest.
-  discardWarning: { priority: 95, policy: 'truncate' },
-  // The diamond and the run's status word.
+  // The run's status word.
   chrome: { priority: 100, policy: 'keep' },
 } as const satisfies Record<
   string,
@@ -394,12 +364,12 @@ function statusBarKeyHints(
     scriptAvailable,
     transcriptAvailable,
   }: StatusBarShortcutsInput,
+  visiting: boolean,
   ctrlC: KeyHint,
   maxColumns: number,
 ): readonly KeyHint[] {
-  // Bare Escape focuses the displayed run's immediate parent.
-  const parentBack = isChildRun(run)
-    ? { key: 'Esc', action: AGENT_LIST.parentAction }
+  const parentBack = visiting
+    ? { key: 'Esc', action: AGENT_LIST.leaveAction }
     : undefined;
   const childList = childNavigationAvailable
     ? { key: 'Tab', action: AGENT_LIST.openAction }
@@ -494,7 +464,13 @@ function resolveStatusBarBindings(
   if (input.childList.focused) {
     return childListKeyHints(input.childList, ctrlC, maxColumns);
   }
-  return statusBarKeyHints(run, input.shortcuts, ctrlC, maxColumns);
+  return statusBarKeyHints(
+    run,
+    input.shortcuts,
+    input.visiting !== undefined,
+    ctrlC,
+    maxColumns,
+  );
 }
 
 /**
@@ -509,11 +485,11 @@ export function buildStatusBarDisplay(
   const { now, transientNotice: notice } = input;
   const active = run != null && isWorking(run);
   // A turn with no start time yet shows no clock and no spin frame.
-  const startedAt = active ? (run.runStartedAt ?? undefined) : undefined;
+  const startedAt = active ? (turnStartedAt(run) ?? undefined) : undefined;
   const ctrlCAction: CtrlCAction = !input.canStop
     ? 'exit'
-    : isChildRun(run)
-      ? 'stop root'
+    : input.visiting !== undefined
+      ? 'stop main'
       : 'stop';
   const queuedCount = run?.queuedFollowUps.length ?? 0;
   const elapsed =
@@ -521,30 +497,28 @@ export function buildStatusBarDisplay(
       ? undefined
       : formatCompactDuration(now - startedAt);
 
-  // No run yet: the root keeps its status slot.
-  const statusLabel = run ? runStatus(run).word : '-';
+  const statusLabel = run === undefined ? undefined : runStatus(run).word;
   const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
 
-  // Everything the displayed run started, directly or below, by kind, and
-  // how many of them are live: the view's rollup, the count every surface
-  // reads.
-  const started = run?.rollup.kinds;
+  // What the displayed run started, directly or below, by kind, and how many
+  // of them are live. A script's calls are listed under the script.
+  const started = run?.rollup.dispatched.kinds;
   const counts = started && nestedCountsLabel(started);
-  const running = run?.rollup.running ?? 0;
+  const running = run?.rollup.dispatched.running ?? 0;
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
     [
-      {
-        text: STATUS_DIAMOND,
-        color: COLOR_HINT,
-        decorative: true,
-        slot: 'chrome',
-      },
       // A notice must not hide the only indication that an active run is
       // still alive. Keep that liveness compact so the notice remains the
       // focal text.
       notice === undefined
-        ? { text: `${spinPrefix}${statusLabel}`, dim: true, slot: 'chrome' }
+        ? statusLabel === undefined
+          ? undefined
+          : {
+              text: `${spinPrefix}${statusLabel}`,
+              dim: true,
+              slot: 'chrome',
+            }
         : active
           ? {
               text: `${spinPrefix}${statusLabel}${elapsed === undefined ? '' : ` ${elapsed}`}`,
@@ -571,18 +545,9 @@ export function buildStatusBarDisplay(
             color: TONE_PAINT.warning.color,
             slot: 'notice',
           },
-      // Exiting drops queued messages silently: warn before the user
-      // confirms with the second Ctrl-C.
-      notice?.kind === 'exit' && queuedCount > 0
+      ctrlCAction === 'stop main' && !active
         ? {
-            text: `${queuedMessagesCount(queuedCount)} will be discarded`,
-            color: TONE_PAINT.danger.color,
-            slot: 'discardWarning',
-          }
-        : undefined,
-      ctrlCAction === 'stop root' && !active
-        ? {
-            text: 'root active',
+            text: 'main running',
             color: TONE_PAINT.warning.color,
             slot: 'rootActive',
           }
@@ -595,7 +560,7 @@ export function buildStatusBarDisplay(
             dim: true,
             slot: 'modelChip',
           },
-      input.subscriptionProbeFailed
+      input.modelAccess === 'probeFailed'
         ? {
             text: 'subscription status unavailable',
             compactText: 'sub unknown',
@@ -606,14 +571,14 @@ export function buildStatusBarDisplay(
       subscriptionQuotaSegment(input.subscriptionQuota),
       // Nested-session location: on the root, the header already names the
       // conversation.
-      !isChildRun(run)
+      input.visiting === undefined
         ? undefined
-        : { text: run.label, dim: true, slot: 'location' },
+        : { text: input.visiting, dim: true, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),
-      taskCostSegment(run, view),
+      runCostSegment(run),
       queuedCount > 0
         ? {
-            text: queuedMessagesCount(queuedCount, 'narrow'),
+            text: queuedInputLabel(run?.queuedFollowUps ?? [], 'narrow'),
             color: TONE_PAINT.warning.color,
             slot: 'queuedFollowUp',
           }
@@ -638,7 +603,7 @@ export function buildStatusBarDisplay(
         ? {
             text: formatResultCount(
               input.approvalKinds.length,
-              approvalQueueStatusKind(input.approvalKinds),
+              waitingRequestNoun(input.approvalKinds),
             ),
             color: TONE_PAINT.warning.color,
             slot: 'approvalDepth',

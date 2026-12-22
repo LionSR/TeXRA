@@ -14,6 +14,8 @@ import {
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
+import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
+import { makeInlineComments } from '@frontend/comments/inlineComments';
 import { openBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
@@ -31,7 +33,6 @@ import {
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
-import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import {
@@ -159,6 +160,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       const scope = yield* Scope.Scope;
       const fork = yield* scopedFork<ProcessServices>();
       const draftRequests = yield* HostDraftRequests.make;
+      const showEdit = yield* finishedEditDiff;
       const contentProvider = new BundledViewContentProvider(
         context,
         'TeXRA Tasks',
@@ -172,11 +174,13 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         act: (view: ProgressViewProvider) => Effect.Effect<A, E, R>,
       ) => Effect.flatMap(Deferred.await(built), act);
       // What this window does for a run, whether it runs here or in the
-      // service: notices, and the editor's diagnostics, inline criticism and
-      // PDF viewer, which the editor tools read through the registry.
+      // service: notices, and the editor's diagnostics, inline criticism,
+      // comment threads and PDF viewer, which the editor tools read through
+      // the registry.
       const editor: EditorCapabilities = {
         readDiagnostics: getLinterMessages,
         addCriticism: (payload) => Effect.sync(() => addCriticism(payload)),
+        inlineComments: yield* makeInlineComments,
         openPdf: ({ path: pdfPath, preserveFocus }) =>
           executeVscodeCommand('vscode.open', vscode.Uri.file(pdfPath), {
             viewColumn: vscode.ViewColumn.Beside,
@@ -191,12 +195,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             ),
           ),
       };
-      const focusChanged = eventStream(
-        vscode.window.onDidChangeWindowState,
-      ).pipe(
-        Stream.filter((state) => state.focused),
-        Stream.as(undefined),
-      );
       // Only input files affect the project starter.
       const filePattern = `**/*.{${getFilterExtensions('input').join(',')}}`;
       const gui = yield* openGuiWindow({
@@ -236,20 +234,18 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         ),
         focus: {
           now: () => vscode.window.state.focused,
-          gained: Stream.suspend(() =>
-            vscode.window.state.focused
-              ? Stream.concat(Stream.succeed(undefined), focusChanged)
-              : focusChanged,
+          gained: eventStream(vscode.window.onDidChangeWindowState).pipe(
+            Stream.filter((state) => state.focused),
+            Stream.as(undefined),
           ),
         },
         draftRequests,
         host: {
           ...createExtensionHostRequests({
             roots,
-            extensionId: context.extension.id,
-            resourcesRoot: yield* ResourcesRoot,
             ...settings,
           }),
+          showEdit,
           // The placement commands the sidebar and the editor tab share.
           placement: {
             popOut: onView((view) => view.popOutToEditor()),
@@ -469,7 +465,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     return undefined;
   }
 
-  /** `texra.execute` with no configuration (Cmd+Alt+E): the composer's
+  /** `texra.execute` with no configuration: the composer's
    *  Send in the view the user is in, which is the visible surface and its
    *  own draft. With none showing, the sidebar, shown first so the action
    *  has a surface to land on. */

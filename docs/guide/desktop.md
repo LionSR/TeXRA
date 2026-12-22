@@ -1,83 +1,98 @@
 <script setup>
 import DesktopDownloadCard from '../.vitepress/components/DesktopDownloadCard.vue';
-import FlowSteps from '../.vitepress/components/FlowSteps.vue';
 import { DESKTOP_RELEASE } from '../.vitepress/downloads.js';
 </script>
 
-# Desktop App
+# Desktop
 
-The TeXRA desktop app is a standalone application for researchers who want the full TeXRA workspace without installing VS Code. It shares your settings (`.texra/config.json` and `~/.texra`), credentials (`~/.texra/secrets/`), and task history with the VS Code extension and the CLI.
+Run all your projects from one window, and from your phone through Slack.
 
 <DesktopDownloadCard />
 
-## Availability & installation
+<AppShot name="society" :beats="5" :width="1240" :height="690" alt="The desktop app: projects on the left, a task with its groups of agents in the middle, and their activity on the right." />
 
-Preview installers for macOS and Linux are available now on the <a :href="DESKTOP_RELEASE.releasePageUrl" target="_blank" rel="noopener">GitHub releases page</a>.
+## Install
 
-| Platform | Artifact                                                                                                                                                                                                           | Notes                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| macOS    | <a :href="DESKTOP_RELEASE.macDmg.href">Universal `.dmg`</a> ({{ DESKTOP_RELEASE.macDmg.size }}) · <a :href="DESKTOP_RELEASE.macZip.href">Universal `.zip`</a> ({{ DESKTOP_RELEASE.macZip.size }})                  | Apple Silicon & Intel · Signed and notarized |
-| Linux    | <a :href="DESKTOP_RELEASE.linuxAppImage.href">`x86_64` AppImage</a> ({{ DESKTOP_RELEASE.linuxAppImage.size }}) · <a :href="DESKTOP_RELEASE.linuxDeb.href">`amd64` `.deb`</a> ({{ DESKTOP_RELEASE.linuxDeb.size }}) | Manual install/update                        |
-| Windows  | x64 NSIS installer                                                                                                                                                                                                 | Coming soon (pending code signing setup)     |
+- **macOS**: open the `.dmg` and drag **TeXRA** into **Applications**. One build covers Apple silicon and Intel.
+- **Linux, AppImage**: run `chmod +x TeXRA-*.AppImage`, then open the file.
+- **Linux, `.deb`**: run `sudo apt install ./TeXRA-*.deb`.
+- **Windows**: there is no signed installer yet. Use [VS Code](./vscode.md) or the [terminal](./texra-cli.md).
 
-On macOS, open the `.dmg`, drag **TeXRA** into **Applications**, and launch it. On Linux, make the `.AppImage` executable (`chmod +x TeXRA-*.AppImage`) or install the `.deb` with `sudo apt install ./TeXRA-*.deb`. For LaTeX system dependencies, see [Installation](/guide/installation).
+Older versions are on the <a :href="DESKTOP_RELEASE.releasePageUrl" target="_blank" rel="noopener">releases page</a>. To compile papers, also install [LaTeX](./installation.md).
 
-## First run
+On first launch, [connect a model](./models.md), open a folder and [ask your first question](./quick-start.md). **Run Setup Assistant** can guide you.
 
-<FlowSteps :steps="[
-  { n: 1, icon: 'folder-open', title: 'Choose where to work', desc: 'Chat with Coordinator or open a project folder.', chips: [{ text: 'project folder', variant: 'info', icon: 'folder-tree' }] },
-  { n: 2, icon: 'key', title: 'Connect a model', desc: 'Sign in with ChatGPT/Grok or add API keys under Settings → Models (or a project .env).', chips: [{ text: 'Models', variant: 'accent' }, { text: '.env', variant: 'info', icon: 'file-code' }] },
-  { n: 3, icon: 'gear', title: 'Review settings', desc: 'Check Agents, Plugins, Memory, LaTeX, and General (Approval & Git) in Settings.', chips: [{ text: 'Settings', variant: 'accent' }] },
-  { n: 4, icon: 'play', title: 'Start a task', desc: 'Ask TeXRA to tighten a section or check a proof and review the diff.', chips: [{ text: 'Tasks', variant: 'success', icon: 'list-check' }] }
-]" />
+## Projects and layout {#layout-and-projects}
 
-On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, and **Set up with Coordinator**. Coordinator checks model access and missing dependencies, asks before making changes, and helps you choose a first task. You can also ask for setup help in any Coordinator chat.
+A project is a folder. Choose **+** beside **Projects** to open one. The sidebar marks the projects that are waiting for you.
 
-Choose **Open project settings** on the welcome page or go to **Settings → Projects**. Select **Find my projects** to search. TeXRA looks for local working folders in Claude Code, Codex, Antigravity, Kimi Code, Grok, and OpenCode session records. It groups matches by folder and skips projects already open. Review the paths, select the folders you want, and choose **Open**. This adds the projects to the sidebar without importing conversations. Use **Search again** to refresh the list.
+Panes for files, PDFs, review and a terminal open from a pane's **⋯** menu, and each project remembers its layout.
 
-### Shared with VS Code and CLI
+::: details Shortcuts
 
-Opening the same project folder in the desktop app, VS Code extension, or CLI automatically shares:
+| Action              | macOS          | Linux, Windows  |
+| ------------------- | -------------- | --------------- |
+| Search all commands | `Cmd+K`        | `Ctrl+K`        |
+| New task            | `Cmd+Shift+F6` | `Ctrl+Shift+F6` |
+| Open project folder | `Cmd+O`        | `Ctrl+O`        |
+| Save                | `Cmd+S`        | `Ctrl+S`        |
+| Show files          | `Cmd+Option+B` | `Ctrl+Alt+B`    |
+| Show terminal       | `Cmd+J`        | `Ctrl+J`        |
 
-- Project and user settings (`.texra/config.json` and `~/.texra`), plus `AGENTS.md`
-- Saved API keys and subscription sign-ins (`~/.texra/secrets/`)
-- Task history and generated outputs
+:::
 
-### Layout and projects
+::: details Find projects you already have
 
-The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Review**, **Terminal**, and **Logs** in split panes whose layout persists across restarts and project switches.
+**Settings → Projects → Find my projects** lists folders you used with other coding agents, and your local Orca projects. Conversations are not imported.
 
-Choose **Coordinator** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
+:::
 
-Use a top-level Coordinator chat controlled by this window to work across projects. You can keep your conversation in view.
+## Bot
 
-- **Projects** (`projects`) lists open, remembered and recent folders. Adding a folder keeps the current project selected, including at the next launch. Showing a folder also selects it. Save edits and finish active work before closing a project. Closing removes it from the sidebar and keeps its files and history.
-- **Execution history** (`project_executions`) lists runs in an open project, including completed subtasks. You can read conversation pages, a report or the list of edited workspace files.
-- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Coordinator’s model or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
+One conversation for all your projects:
 
-Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may be closed in this window. Ask Coordinator to open it before reading its tasks.
+```text
+Which of my projects are waiting for me? In the tensor-notes project, start a task that checks the signs in Appendix B.
+```
 
-The sidebar shows each project with its initials. Use its **⋯** menu to start a new task or close the project. Closing a project keeps its task history. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
+Bot shows you the project and the text first. Nothing happens until you confirm.
 
-Open **Activity** at the top right of a conversation to see its plan, agents and running background work. Select an agent to open its conversation. Agents appear directly under the conversation that started them, even when a script launched them. If a job was interrupted, open it in **Activity** to inspect it and resume it when available. When a script or command finishes, it leaves **Activity**. Its summary stays in the conversation. Expand a script’s message to read its full result.
+## Slack
 
-The cost next to the context gauge includes subtasks. Select it to see token counts and the billing route.
+Talk to Bot from your phone. The work runs on your computer, so keep TeXRA open.
 
-### Background service
+1. Open **Settings → Slack** and choose **Connect Slack**.
+2. Approve the request in your browser, on the same computer.
+3. Send **@texra** a direct message, or invite it to a channel and mention it.
 
-On macOS and Linux, the desktop app runs tasks through the shared background TeXRA service (starting it automatically if needed). Tasks continue running if you close the app and can be monitored from `texra chat` (`/tasks`) or a VS Code window open to the same project. If the service cannot start, the app falls back to running tasks locally.
+Everyone in a channel sees Bot's replies there. Only you can give it work or approve something.
 
-The window or terminal that starts or resumes a conversation controls it and its subtasks. Other clients can follow the transcript live. To continue elsewhere, quit the controlling client. The task keeps running and becomes available in the other client automatically. Other conversations in the project remain independent.
+::: details What Bot can read and send
 
-## Logs
+- **From a direct message or the app,** it can search every channel and conversation your account can access. **From a channel,** it can read only that channel.
+- **It sends as you** only after you see the text and choose **Send**.
+- **Files:** attach PNG, JPEG, WebP or GIF images up to 8 MB. It can post files up to 8 MiB after you choose **Send**.
+- **Buttons** work for 24 hours, until you quit TeXRA.
+- **If your computer is offline,** Bot says so after about five minutes. Requests wait up to 24 hours.
 
-TeXRA writes desktop logs to `texra-desktop.log`. Open **View → Show Logs** (or run **Show Logs** from **Commands**) to inspect them in-app, or **Help → Open Logs Folder** to reveal the log directory.
+:::
 
-## Updates
+### Slack privacy
 
-Packaged builds check the public releases page on launch and notify you with a link when a newer version is available (updates are not downloaded or installed automatically). Set `TEXRA_NO_UPDATE_CHECK=1` to disable update checks.
+Slack traffic passes through TeXRA Cloud, a relay between Slack and your computer:
 
-## Related Docs
+- Slack sends the relay message events from every channel **@texra** has joined. The relay discards the ones that are not for Bot.
+- Your requests and button clicks are held until they are delivered, for at most 24 hours. Their content is then removed. Delivery receipts are kept for up to 24 hours.
+- Searches, results, replies, outgoing messages and shared files pass through the relay.
+- Until you disconnect, it stores your workspace and member IDs, the channel and thread IDs needed for replies, encrypted Slack tokens and a hash of this computer's credential.
+- Your model provider receives the Slack content Bot uses.
 
-- [Configuration](/guide/configuration)
-- [Troubleshooting](/guide/troubleshooting)
+Each Slack account connects to one computer at a time. **Disconnect** in **Settings → Slack** deletes your personal token and pending deliveries. The workspace's encrypted bot token stays while another account in that workspace is connected. Messages in Slack and conversations on your computer are not deleted.
+
+## Background service
+
+On macOS and Linux, tasks continue after you quit the app. You can watch them from the desktop app, VS Code or the terminal. To continue one elsewhere, quit the app that started it.
+
+## Updates and logs
+
+TeXRA tells you when there is a new version. Set `TEXRA_NO_UPDATE_CHECK=1` to turn the check off. If something goes wrong, open **View → Show Logs**, or see [Troubleshooting](./troubleshooting.md).

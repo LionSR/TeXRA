@@ -24,13 +24,16 @@
  * (`results.final`).
  */
 
-import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
+import * as path from 'node:path';
+
+import { Clock, Effect, Exit, Ref, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
 import { ensureError } from '@utils/errors/errorMessage';
+import { normalizeFilePath } from '@utils/core/pathBasics';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import type {
@@ -43,6 +46,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import {
   type CommitOrdinal,
   type MediaAttachmentKind,
+  type StoredMedia,
   RUN_OUTCOME,
   type RunId,
   type RunOutcome,
@@ -65,6 +69,7 @@ import {
   agentEditsAtBoundary,
   compactAfterOverflow,
   compactAtBoundary,
+  type Unsummarized,
 } from '../run/compaction';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
@@ -73,6 +78,7 @@ import type { AcceptedOperation } from '@shared/session/inFlight';
 import type { InvokeRequest } from '../run/recordedRequest';
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
+import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { ModelInvoker } from '../ModelInvoker';
 import { appendRow, handedDown, positionRow } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch';
@@ -80,7 +86,7 @@ import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
 import { applyPendingModelSwitch } from './modelSwitch';
 import type { AgentRunServices } from '../runRegistry';
-import type { RunReport } from '../runReport';
+import type { RunReport } from '../childDelivery';
 
 const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
 
@@ -248,14 +254,18 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // history or a script's call inserts none).
     // A child's instruction is its parent's message, not the person's.
     const parent = run.entry.start.parent;
-    const echo = (attachments: readonly MediaAttachmentKind[] = []) => {
+    const echo = (
+      attachments: readonly MediaAttachmentKind[] = [],
+      media?: readonly StoredMedia[],
+    ) => {
       const text = getDisplayedInstruction(run.config);
       if (text)
         logUserMessage(logger, text, {
-          ...(parent && {
-            from: { kind: 'run', runId: parent.id, uid: parent.uid },
-          }),
+          from: parent
+            ? { kind: 'run', runId: parent.id, uid: parent.uid }
+            : { kind: 'user', source: run.config.messageSource },
           attachments,
+          media,
         });
     };
     const bound = yield* ScopedRef.get(run.model);
@@ -313,7 +323,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 });
               // The skills its user activated lead it, each as its
               // activation block.
-              const skills = run.config.skills ?? [];
+              const skills = run.config.skills;
               const request =
                 skills.length === 0
                   ? userRequest
@@ -327,8 +337,16 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 run.config.mediaFiles.length
                   ? Effect.try({
                       try: () =>
+                        // Relative to the directory the run works in, as
+                        // its tools read its input files, with either
+                        // separator.
                         run.config.mediaFiles.map((p) =>
-                          sourceLocationUnder(roots, p),
+                          sourceLocationUnder(
+                            roots,
+                            run.cwd === undefined
+                              ? p
+                              : path.resolve(run.cwd, normalizeFilePath(p)),
+                          ),
                         ),
                       catch: (cause) =>
                         new LaunchRefused({
@@ -339,18 +357,32 @@ export const openToolUse = Effect.fn('toolUse.open')(
                         mediaInputParts(files, bound, roots.config),
                       ),
                     )
-                  : Effect.succeed({ parts: [], kinds: [] }),
+                  : Effect.succeed({ parts: [], kinds: [], images: [] }),
               );
-              echo(Exit.isSuccess(media) ? media.value.kinds : []);
-              if (Exit.isFailure(media))
+              if (Exit.isFailure(media)) {
+                echo();
                 return yield* Effect.failCause(media.cause);
+              }
               content.push(...media.value.parts, {
                 kind: 'text',
-                text: request,
+                text: withMessageSource(
+                  request,
+                  parent ? undefined : run.config.messageSource,
+                ),
               });
               content.push(...(yield* step.tools.hooks.opening(request)));
+              const row = promptRow(content, step.baseDigest);
+              const message = row.payload.messages[0];
+              const previews = media.value.images.flatMap(({ index, name }) => {
+                const part =
+                  message.role === 'user' ? message.content[index] : undefined;
+                return part?.kind === 'image'
+                  ? [{ name, mimeType: part.mimeType, digest: part.digest }]
+                  : [];
+              });
+              echo(media.value.kinds, previews);
               return {
-                lead: [promptRow(content, step.baseDigest), ...step.rows],
+                lead: [row, ...step.rows],
                 handed: [],
               };
             }),
@@ -396,14 +428,14 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // The failure that ended the last turn, kept in memory as Codex keeps it:
   // the next turn clears it, and a resume starts without one.
   let lastError: ModelFailure | null = null;
+  const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
     lastError = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
-    const begins = state.at === 'turn.ready' || state.at === 'waiting';
-    if (begins) {
+    if (state.at === 'turn.ready') {
       state = yield* cell.append([
         positionRow(runId, { ...state, turn: state.turn + 1 }, 'turn.begin'),
       ]);
@@ -459,7 +491,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // compaction the history may need or a `/compact` asks for, the
         // invocation.
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
-        state = yield* compactAtBoundary(cell, followUps.reader.takeCompact());
+        state = yield* compactAtBoundary(
+          cell,
+          followUps.reader.takeCompact(),
+          { system: step.system, tools: step.tools.sent },
+          unsummarized,
+        );
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
@@ -551,7 +588,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           yield* applyPendingModelSwitch(cell, followUps.reader.takeModel());
           continue;
         }
-        yield* followUps.consume(cell, batch);
+        // The last selected note may have been cancelled before the write.
+        if ((yield* followUps.consume(cell, batch)).at === 'waiting') continue;
       }
       const turn: RunExit = yield* runTurn(cell);
       state = turn.state;

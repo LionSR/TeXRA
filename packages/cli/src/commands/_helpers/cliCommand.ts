@@ -37,6 +37,7 @@ import {
   CLI_OUTPUT_FORMAT_DEFAULT,
   CLI_OUTPUT_FORMATS,
 } from '@texra/shared/cliOutputFormat';
+import { CodingAgentName } from '@texra/tools/agentCli/externalAgents';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 
 // Local imports - CLI
@@ -93,6 +94,16 @@ export const modelFlag = (description: string) =>
     Flag.optional,
   );
 
+/** The coding agent that supplies its own model access and tools. */
+export const AGENT_CONFIG = {
+  agent: Flag.Literals('agent', CodingAgentName.literals).pipe(
+    Flag.withDescription(
+      'Use a signed-in coding agent and its own tools. No TeXRA API key required.',
+    ),
+    Flag.optional,
+  ),
+};
+
 /** The `id` argument of a command that names one task: its full id or a
  *  prefix only one task has, as `listCommand` lists them. */
 export const taskIdArgument = (listCommand: string) =>
@@ -105,7 +116,7 @@ export const taskIdArgument = (listCommand: string) =>
 const Print = GlobalFlag.Setting('print')({
   flag: boolFlag(
     'print',
-    'For headless commands, run non-interactively and print the result to stdout',
+    'For headless commands, never prompt; print the result to stdout',
   ).pipe(Flag.withAlias('p')),
 });
 const Quiet = GlobalFlag.Setting('quiet')({
@@ -138,12 +149,6 @@ const Color = GlobalFlag.Setting('color')({
     Flag.withDescription(
       'Colorize output (honors NO_COLOR / FORCE_COLOR; --no-color disables)',
     ),
-  ),
-});
-const NoInput = GlobalFlag.Setting('no-input')({
-  flag: boolFlag(
-    'no-input',
-    'For headless commands, never prompt (as --print does)',
   ),
 });
 /**
@@ -192,7 +197,6 @@ export const CLI_GLOBAL_FLAGS = [
   Cwd,
   OutputFormat,
   Color,
-  NoInput,
 ] as const;
 
 /** The flags of effect/cli's own the CLI takes on every command: `--help`
@@ -231,7 +235,6 @@ export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
           )
         : undefined,
     noColor: !(yield* Color),
-    noInput: yield* NoInput,
     skillSourcePaths:
       Predicate.hasProperty(input, 'skillSources') &&
       Array.isArray(input.skillSources)
@@ -245,7 +248,6 @@ function headlessOnlyFlags(globalArgs: CliGlobalArgs): string[] {
   return [
     globalArgs.print === true ? '--print' : undefined,
     globalArgs.outputFormat !== undefined ? '--output-format' : undefined,
-    globalArgs.noInput === true ? '--no-input' : undefined,
   ].filter((label) => label !== undefined);
 }
 

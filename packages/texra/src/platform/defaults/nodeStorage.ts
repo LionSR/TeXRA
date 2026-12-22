@@ -1,6 +1,10 @@
 // Node imports
-import * as os from 'node:os';
 import * as path from 'node:path';
+
+// Third-party imports
+import { Result } from 'effect';
+
+import { readHomeDirectory } from '@texra-ai/worldline/node';
 
 /** Directory name for TeXRA data, both global (`~/.texra`) and per-project (`<workspace>/.texra`). */
 export const TEXRA_STORAGE_DIR_NAME = '.texra';
@@ -9,10 +13,13 @@ export const TEXRA_STORAGE_DIR_NAME = '.texra';
 export const TEXRA_CONFIG_FILE_NAME = 'config.json';
 
 /** The global TeXRA data root, `~/.texra`, read from the home directory at
- *  each call so nothing caches a home resolved before the environment set. */
+ *  each call so nothing caches a home resolved before the environment set.
+ *  Throws `HomeDirectoryUnresolved` where none resolves. */
 export function defaultNodeStorageRoot(): string {
-  const home = os.homedir();
-  return path.join(home, TEXRA_STORAGE_DIR_NAME);
+  return path.join(
+    Result.getOrThrow(readHomeDirectory()),
+    TEXRA_STORAGE_DIR_NAME,
+  );
 }
 
 /**

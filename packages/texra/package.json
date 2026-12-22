@@ -1,6 +1,6 @@
 {
   "name": "@texra-ai/texra",
-  "version": "1.0.0-preview.11",
+  "version": "1.0.0-preview.12",
   "private": true,
   "description": "TeXRA, the app: its plugins, LaTeX, the UI kit and the host-side controllers over @texra-ai/worldline",
   "license": "Apache-2.0",
@@ -30,6 +30,7 @@
     "sortablejs": "^1.15.7"
   },
   "devDependencies": {
-    "@types/sortablejs": "^1.15.9"
+    "@types/sortablejs": "^1.15.9",
+    "undici": "catalog:"
   }
 }

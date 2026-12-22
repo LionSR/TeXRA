@@ -14,8 +14,10 @@ import {
   sessionMeta as sessionMetaSignal,
   type SessionMeta,
 } from '../state/cliState';
-import { runLabelOf, useRun } from '../state/sessionView';
+import { runLabelOf, visitedRun } from '../state/sessionRunState';
+import { useRun } from '../state/sessionView';
 import type { ConversationRows } from '../state/transcript';
+import { modelConnectionNeeded } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import {
@@ -25,8 +27,10 @@ import {
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
+import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import {
   isChildRun,
+  type ApprovalPolicy,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -50,29 +54,38 @@ function shortenCwd(cwd: string): string {
 }
 
 /** The header's identity line for the run the scrollback shows: the
- *  session's agent and model, or a child's name, parent and model. A child
+ *  session's model (and coding agent, when one answers) and whether it asks
+ *  before acting, or a visited run's name, parent and model. A visited
  *  agent whose model the session view has not applied yet has none: only an
  *  agent identity carries a model (the view's `run.config` rule), so a
  *  process or workflow child paints at once. */
 function headerIdentityLine(
-  child: RunView | undefined,
+  visited: RunView | undefined,
   parent: RunView | undefined,
   meta: SessionMeta,
+  approvalPolicy: ApprovalPolicy,
 ): string | undefined {
-  if (!isChildRun(child)) {
-    const model = meta.model ? modelSelectionLabel(meta.model) : '-';
+  if (visited === undefined) {
+    // The default model answers nothing until a model is connected.
+    const model =
+      meta.model && !modelConnectionNeeded.get()
+        ? modelSelectionLabel(meta.model)
+        : 'none yet';
     return joinFacts([
-      `agent: ${meta.chat.label || 'chat'}`,
+      meta.externalAgent !== undefined && `agent: ${meta.chat.label}`,
       `model: ${model}`,
+      `approval: ${approvalPolicyLabel(approvalPolicy)}`,
     ]);
   }
-  if (child.identity.kind === 'agent' && child.model === null) return undefined;
-  // A child the view gives no model (a process) names none: the session's
+  if (visited.identity.kind === 'agent' && visited.model === null)
+    return undefined;
+  // A run the view gives no model (a process) names none: the session's
   // model is another run's.
   return joinFacts([
-    `${runNoun(child)}: ${child.label}`,
-    `parent: ${parent === undefined ? 'main' : runLabelOf(parent)}`,
-    child.modelLabel !== null && `model: ${child.modelLabel}`,
+    `${runNoun(visited)}: ${runLabelOf(visited)}`,
+    isChildRun(visited) &&
+      `parent: ${parent === undefined ? 'main' : runLabelOf(parent)}`,
+    visited.modelLabel !== null && `model: ${visited.modelLabel}`,
   ]);
 }
 
@@ -80,12 +93,10 @@ function SessionHeaderBlock({
   compact,
   identityLine,
   processFacts,
-  width,
 }: {
   readonly compact: boolean;
   readonly identityLine: string;
   readonly processFacts: ChatProcessFacts;
-  readonly width: number;
 }): React.JSX.Element {
   if (compact) {
     return (
@@ -102,31 +113,19 @@ function SessionHeaderBlock({
   }
 
   return (
-    <Box flexDirection="column">
-      <Box
-        aria-hidden
-        width={width}
-        borderStyle="single"
-        borderTop
-        borderBottom={false}
-        borderLeft={false}
-        borderRight={false}
-        borderColor={COLOR_HINT}
-      />
-      <Box flexDirection="column" paddingX={1}>
-        <Box gap={2}>
-          <Text bold color={COLOR_HINT}>
-            {TEXRA_WORDMARK}
-          </Text>
-          <Text dimColor>v{processFacts.version}</Text>
-        </Box>
-        <Box>
-          <Text wrap="truncate-end">{identityLine}</Text>
-        </Box>
-        <Text dimColor wrap="truncate-end">
-          {shortenCwd(processFacts.cwd)}
+    <Box flexDirection="column" marginTop={1} paddingX={1}>
+      <Box gap={2}>
+        <Text bold color={COLOR_HINT}>
+          {TEXRA_WORDMARK}
         </Text>
+        <Text dimColor>v{processFacts.version}</Text>
       </Box>
+      <Box>
+        <Text wrap="truncate-end">{identityLine}</Text>
+      </Box>
+      <Text dimColor wrap="truncate-end">
+        {shortenCwd(processFacts.cwd)}
+      </Text>
     </Box>
   );
 }
@@ -146,14 +145,19 @@ export function StaticConversationTranscript({
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);
   const sessionMeta = useSignal(sessionMetaSignal);
-  const run = useRun(scrollbackRunId);
+  const visited = useSignal(visitedRun);
+  const run = visited?.id === scrollbackRunId ? visited : undefined;
   const parent = useRun(run?.parentId ?? undefined);
   const [current, setCurrent] = useState(EMPTY_SCROLLBACK);
   const next = advanceScrollback(current, {
     maxRows,
-    processFacts,
     source: transcript,
-    identityLine: headerIdentityLine(run, parent, sessionMeta),
+    identityLine: headerIdentityLine(
+      run,
+      parent,
+      sessionMeta,
+      processFacts.approvalPolicy(),
+    ),
     width: normalizedWidth,
   });
   // Ink must see only the new rows. Adjust state before React commits the
@@ -172,8 +176,7 @@ export function StaticConversationTranscript({
               <SessionHeaderBlock
                 compact={item.compact}
                 identityLine={item.identityLine}
-                processFacts={item.processFacts}
-                width={normalizedWidth}
+                processFacts={processFacts}
               />
             </EntryErrorBoundary>
           );

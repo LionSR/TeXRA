@@ -1,17 +1,25 @@
-import { computed } from '@lit-labs/signals';
-import { Deferred, Effect } from 'effect';
+import { computed, signal } from '@lit-labs/signals';
+import { Deferred, Effect, HashMap } from 'effect';
 
 import {
+  isChildRun,
   runViewOf,
   isInterrupted,
   type RunId,
   type RunView,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
 
-import { chatField, rootRunId, sessionViewFailure } from './cliState';
+import {
+  chatField,
+  rootRunId,
+  selectedRunId,
+  sessionViewFailure,
+} from './cliState';
 import { listing } from './sessionView';
+import type { InputDraft } from '../input/draftAttachments';
 
 /**
  * The chat's latest root launch, a fresh run or a resume, while it says
@@ -34,8 +42,7 @@ export type RootLaunch =
       /** Ended without a run, or its root's result could not be read: the
        *  code the chat exits with unless a later root replaces it (a
        *  refused resume is a usage error, a failed launch an agent error,
-       *  a resume with nothing to resume a usage error, a program run's
-       *  resume a success). */
+       *  a resume with nothing to resume a usage error). */
       readonly exitCode: CliExitCode;
     };
 
@@ -43,8 +50,8 @@ export type RootLaunch =
  *  the chat exits with `exitCode`. */
 type LaunchEnd = { readonly runId: RunId } | { readonly exitCode: CliExitCode };
 
-/** How the chat leaves, once decided: on its own (`/exit`, a Ctrl-C with
- *  nothing to stop), or on a signal with that signal's exit code. */
+/** How the chat leaves, once decided: on its own (`/exit`, a second
+ *  Ctrl-C), or on a signal with that signal's exit code. */
 export type ChatExit =
   | { readonly kind: 'graceful' }
   | { readonly kind: 'signal'; readonly exitCode: number };
@@ -63,13 +70,86 @@ const launchInFlight = (): Deferred.Deferred<RunId | null> | undefined => {
 const rootRun = (): RunView | undefined =>
   runViewOf(listing.get(), rootRunId.get());
 
+/**
+ * The run on screen when it is not the chat's own task: one of its agents,
+ * or another task opened from the agent list. Its history is what the
+ * terminal shows, what is typed goes to it, and Esc leaves it.
+ */
+export const visitedRun = computed((): RunView | undefined => {
+  const run = runViewOf(listing.get(), selectedRunId.get());
+  if (run === undefined || isChildRun(run)) return run;
+  // A launch selects its run before that run becomes the root.
+  return run.id === rootRunId.get() || launchInFlight() !== undefined
+    ? undefined
+    : run;
+});
+
+/** The draft of each message this chat sent, by the id its run queued it
+ *  under: taken back, it returns with its attachments and skills. */
+const sentDrafts = signal<ReadonlyMap<string, InputDraft>>(new Map());
+
+/** Keep the draft of a message a run accepted, and drop those of messages
+ *  that have left every queue. */
+export function keepSentDraft(id: string, draft: InputDraft): void {
+  const drafts = sentDrafts.get();
+  const kept = new Map<string, InputDraft>();
+  if (drafts.size > 0)
+    for (const run of HashMap.values(listing.get().runs))
+      for (const { followUpId } of run.queuedFollowUps) {
+        const waiting = drafts.get(followUpId);
+        if (waiting) kept.set(followUpId, waiting);
+      }
+  sentDrafts.set(kept.set(id, draft));
+}
+
+/** Forget a draft that is on its way back to the input, so a second key
+ *  takes back the message before it. */
+export function forgetSentDraft(id: string): void {
+  const drafts = new Map(sentDrafts.get());
+  drafts.delete(id);
+  sentDrafts.set(drafts);
+}
+
+/** A message this chat sent that its run has yet to read. */
+export interface WaitingMessage {
+  readonly runId: RunId;
+  readonly id: string;
+  readonly draft: InputDraft;
+}
+
+/** The messages this chat has waiting for `run`, oldest first. */
+export const waitingMessages = (
+  run: RunView | undefined,
+): readonly WaitingMessage[] => {
+  const drafts = sentDrafts.get();
+  if (run === undefined) return [];
+  return run.queuedFollowUps.flatMap(({ followUpId: id }) => {
+    const draft = drafts.get(id);
+    return draft === undefined ? [] : [{ runId: run.id, id, draft }];
+  });
+};
+
+/** The newest message waiting for the run on screen: what ↑ takes back. */
+export const newestWaiting = computed(() =>
+  waitingMessages(
+    visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get()),
+  ).at(-1),
+);
+
+/** The name a run goes by in the chat: `main` for the chat's own task, an
+ *  agent's label, and another task's title. */
+export function runLabelOf(run: RunView): string {
+  if (isChildRun(run)) return run.label;
+  return run.id === rootRunId.get() ? 'main' : run.title;
+}
+
 /** The root waits between turns in a launch the session holds. */
 const rootWaiting = (): boolean => {
   const root = rootRun();
   return (
     launchInFlight() === undefined &&
-    root?.holder === 'here' &&
-    root.position === 'waiting'
+    root?.standing.kind === 'waiting' &&
+    root.standing.held
   );
 };
 
@@ -79,7 +159,7 @@ const rootWaiting = (): boolean => {
 export const canStopRootRun = computed((): boolean => {
   if (launchInFlight() !== undefined) return true;
   const root = rootRun();
-  return root?.holder === 'here' && root.position !== 'waiting';
+  return root?.standing.kind === 'created' || root?.standing.kind === 'running';
 });
 
 /**
@@ -119,7 +199,8 @@ export class TuiSession {
     const root = rootRun();
     if (root === undefined || isInterrupted(root))
       return CliExitCode.AgentError;
-    if (root.outcome !== null) return runOutcomeExitCode(root.outcome);
+    if (root.standing.kind === 'ended')
+      return runOutcomeExitCode(root.standing.outcome);
     return this.isResumableIdle()
       ? CliExitCode.Success
       : CliExitCode.AgentError;
@@ -133,7 +214,8 @@ export class TuiSession {
   /** No launch is on its way and the session holds no root of the chat:
    *  a message starts a fresh run, and the agent can change. */
   canStartRootRun(): boolean {
-    return launchInFlight() === undefined && rootRun()?.holder !== 'here';
+    const root = rootRun();
+    return launchInFlight() === undefined && !(root && isHeld(root));
   }
 
   /**

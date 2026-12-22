@@ -8,39 +8,9 @@ import { AppSignals, Secrets, Settings } from '@texra-ai/worldline/plugins';
 import { DISABLED_SKILLS_SETTING } from '@texra-ai/worldline/schemas';
 import { FakeSecrets } from '@test/support/FakePlatform';
 import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
-import {
-  applyStateSettingUpdate,
-  setSkillEnabled,
-} from '@texra/controllers/settingsView/stateSettingWrite';
-import { LATEX_FORMATTER_SETTING } from '@texra/shared/settings/texraSettings';
+import { setSkillEnabled } from '@texra/controllers/settingsView/stateSettingWrite';
 
-describe('applyStateSettingUpdate', () => {
-  it.effect('uses null as an explicit reset', () =>
-    Effect.gen(function* () {
-      const fake = makeFakeSettingsStores();
-      const roots = { ...fake.stores, workspace: '/workspace' };
-
-      yield* applyStateSettingUpdate(
-        LATEX_FORMATTER_SETTING,
-        'latexindent',
-        roots,
-      );
-      expect(
-        yield* fake.workspaceState.get(LATEX_FORMATTER_SETTING.key),
-      ).toBeDefined();
-
-      expect(
-        yield* applyStateSettingUpdate(LATEX_FORMATTER_SETTING, null, roots),
-      ).toMatchObject({ kind: 'applied' });
-      expect(
-        yield* fake.workspaceState.get(LATEX_FORMATTER_SETTING.key),
-      ).toBeUndefined();
-    }).pipe(
-      Effect.provide(AppSignals.layer),
-      Effect.provideService(Secrets, new FakeSecrets()),
-    ),
-  );
-
+describe('setSkillEnabled', () => {
   it.effect('toggles a skill over the stored list, not a stale copy', () =>
     Effect.gen(function* () {
       const fake = makeFakeSettingsStores();

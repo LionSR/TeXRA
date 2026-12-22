@@ -21,9 +21,7 @@ import type { ProcessServices } from '@texra-ai/worldline/host';
 
 /**
  * Run a command body with centralized echo and error persistence. A typed
- * failure and a throw from the body alike reach the transcript, which is what
- * the `try`/`catch` around the awaited handler did before it became a
- * program. Interruption is not turned into a failure: a fiber the runtime is tearing down
+ * failure and a throw from the body alike reach the transcript. Interruption is not turned into a failure: a fiber the runtime is tearing down
  * did not fail the command.
  */
 function runGuardedSlashCommand(
@@ -66,15 +64,9 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
       setTransientNotice(
         `For safety, /${redactedIntent.name} accepts credentials only through its masked form.`,
       );
-      if (
-        !openRegisteredCliSlashForm(redactedIntent, () =>
-          appendSlashCommandEcho(commands, line),
-        )
-      ) {
-        setTransientNotice(
-          `/${redactedIntent.name} is not available in this CLI view yet.`,
-        );
-      }
+      openRegisteredCliSlashForm(redactedIntent, () =>
+        appendSlashCommandEcho(commands, line),
+      );
       return true;
     }
 
@@ -84,8 +76,7 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
       const { handler } = registered;
       if (
         handler === undefined ||
-        (registered.formComponent !== undefined &&
-          (!rest || registered.formRemainders?.includes(rest.toLowerCase())))
+        (registered.formComponent !== undefined && !rest)
       ) {
         openRegisteredCliSlashForm(registered, () =>
           appendSlashCommandEcho(commands, line),

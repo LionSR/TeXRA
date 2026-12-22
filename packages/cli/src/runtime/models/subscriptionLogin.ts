@@ -7,10 +7,7 @@
 import { Effect } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import {
-  ensureError,
-  SUBSCRIPTION_AUTH_PROVIDERS,
-} from '@texra-ai/worldline/schemas';
+import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import {
   subscriptionProvider,
   verificationTarget,
@@ -61,8 +58,7 @@ export function loginStartMessage(
 /**
  * The transport a sign-in runs on. A request that names one keeps it; `auto`
  * becomes a device code when the browser callback is likely unreachable:
- * remote shells, non-text output, non-TTY/headless/dumb terminals, or
- * `--no-input`.
+ * remote shells, non-text output, or non-TTY/headless/dumb terminals.
  */
 function resolveLoginTransport(
   context: CliContext,
@@ -115,7 +111,7 @@ export const signInCliSubscription = Effect.fn(
           false,
         );
         writeProgress(`${steps}\nWaiting for approval... (Ctrl-C cancels)`, {
-          copy: verificationUrl,
+          copy: prompt.userCode,
         });
       }),
     // A device request reaches the browser flow only for a provider without
@@ -148,10 +144,7 @@ export const signOutCliSubscription = Effect.fn(
   'subscriptionLogin.signOutCliSubscription',
 )(function* (providerId: SubscriptionProviderId, account?: string) {
   const provider = subscriptionProvider(providerId);
-  const key =
-    account ??
-    (yield* provider.getStatus().pipe(Effect.mapError(ensureError))).active
-      ?.key;
+  const key = account ?? (yield* provider.getStatus()).active?.key;
   if (key === undefined) return undefined;
-  return yield* provider.signOut(key).pipe(Effect.mapError(ensureError));
+  return yield* provider.signOut(key);
 });

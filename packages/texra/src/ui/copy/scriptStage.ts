@@ -20,22 +20,25 @@ import {
   REQUEST_ASK,
 } from '@ui/copy/requestCards';
 import {
+  runStatusLabel,
   runStatusLook,
   sectionCountLabel,
   type StatusLook,
 } from '@ui/copy/runStatus';
 
+/** A call's status in one word: a run's own word wherever a run has the
+ *  same status. */
 export const SCRIPT_CALL_STATUS_LABEL = Object.freeze({
   queued: 'Queued',
-  running: 'Running',
-  interrupted: 'Interrupted',
-  finished: 'Finished',
+  running: runStatusLabel('running'),
+  interrupted: runStatusLabel('interrupted'),
+  completed: runStatusLabel('completed'),
   reused: 'Reused',
   skipped: 'Skipped',
-  cancelled: 'Cancelled',
-  failed: 'Failed',
+  cancelled: runStatusLabel('cancelled'),
+  failed: runStatusLabel('failed'),
   'not run': 'Not run',
-} as const satisfies Record<ScriptCallStatus, string>);
+} satisfies Record<ScriptCallStatus, string>);
 
 /** How each call status is painted. A queued call has not started and a
  *  reused one ran nothing this time, so neither shows its tone's glyph. */
@@ -44,7 +47,7 @@ const SCRIPT_CALL_STATUS_LOOK: Readonly<Record<ScriptCallStatus, StatusLook>> =
     queued: Object.freeze({ tone: 'neutral', glyph: 'circle-dot' }),
     running: Object.freeze({ tone: 'running' }),
     interrupted: Object.freeze({ tone: 'warning' }),
-    finished: Object.freeze({ tone: 'success' }),
+    completed: Object.freeze({ tone: 'success' }),
     reused: Object.freeze({ tone: 'success', glyph: 'clock-rotate-left' }),
     skipped: Object.freeze({ tone: 'neutral' }),
     cancelled: Object.freeze({ tone: 'neutral' }),
@@ -66,7 +69,7 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
   if (detail.kind !== 'request')
     return detail.kind === 'notRun'
       ? 'The task ended before this call started.'
-      : 'Stopped with the task. Resume to continue.';
+      : 'Stopped with the task.';
   // The ask its card leads with, in the card's words.
   const { payload } = detail;
   switch (payload.kind) {
@@ -76,8 +79,6 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
       return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
     case 'proposal':
       return proposalAsk(payload.data);
-    case 'planApproval':
-      return REQUEST_ASK.plan;
     case 'userQuestion':
       return REQUEST_ASK.questions(payload.data.questions.length);
     case 'pluginTrust':

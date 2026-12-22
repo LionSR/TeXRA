@@ -1,5 +1,3 @@
-import * as path from 'node:path';
-
 import { Effect, Iterable } from 'effect';
 
 import {
@@ -18,6 +16,7 @@ import {
   serializeFilteredConfig,
   type AgentRunListingEntry,
   takeAgentRuns,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import type {
   ConversationExcerpt,
@@ -54,14 +53,8 @@ export interface CliHistoryEntry {
   /** What every surface names the run by (`RunView.title`): the user's
    *  title, else the model's, else its agent's label; on one line. */
   readonly title: string;
-  /** Its first input file's name, `-` with none: a field of the JSON
-   *  entry, which no surface titles a task by. */
-  readonly inputBasename: string;
   /** A program's run, or a chat. */
   readonly kind: 'task' | 'chat';
-  /** The user's or the model's title, absent before either: a field of the
-   *  JSON entry; surfaces read `title`. */
-  readonly description?: string;
 }
 
 interface CliHistoryDetails {
@@ -90,19 +83,16 @@ export interface CliHistoryConversation extends ConversationExcerpt {
 }
 
 function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
-  const firstInputFile = entry.inputFiles.at(0);
   return {
     id: entry.id,
     timestamp: new Date(entry.launchedAt).toISOString(),
     agent: entry.agentLabel,
     model: entry.model,
-    outcome: entry.outcome,
+    outcome: outcomeOf(entry),
     statusKey: runStatusKey(entry),
     continuation: entry.continuation,
     title: collapseWhitespace(entry.title),
-    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
     kind: runKindOf(entry.program),
-    description: entry.description ?? undefined,
   };
 }
 
@@ -169,7 +159,9 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   const task = yield* taskFromMatches(matches, given, (entry) => entry.id);
   if (task) return task.id;
   if (id !== undefined) return id;
-  return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
+  return yield* new CliUsageError({
+    message: `Task not found: ${given}. Run \`texra history list\` to see this project's tasks.`,
+  });
 });
 
 /** The history readers take the project's records
@@ -187,7 +179,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     const { records } = session;
     const setup = yield* records.readSetup(id);
     if (!setup) return null;
-    const { config, model, launchedAt, parentId, description, outcome } = setup;
+    const { config, model, launchedAt, parentId, description } = setup;
     const { result, report, workspaceFiles, generatedFiles } =
       yield* Effect.all(
         {
@@ -200,7 +192,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       );
     return {
       id,
-      outcome,
+      outcome: outcomeOf(setup),
       continues: config !== null && setup.continues,
       run: {
         launchedAt,
@@ -252,7 +244,7 @@ export function taskNotFoundText(
 /**
  * The saved setup a resume of `id` continues under (`readRelaunchSetup`).
  * A run the project's store does not list is not found, as `texra history
- * show` says; one it cannot relaunch is a usage refusal that says how to
+ * show` says; one it cannot relaunch is a usage error that says how to
  * inspect it.
  */
 export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
@@ -273,7 +265,7 @@ export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
     return yield* new CliUsageError({
       message: taskNotFoundText(id, invocation),
     });
-  return setup;
+  return { id, ...setup };
 });
 
 /** What a run that continues can take: a finished conversation another

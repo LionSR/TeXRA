@@ -2,7 +2,7 @@
  * Node.js entry of `@texra-ai/llm`: binding a catalog model to its wire
  * protocol (`bindModel`) and running subscription OAuth sign-in flows.
  *
- * > **Guide:** Read [Model Layer (`@texra-ai/llm`)](/api/model-layer) for a
+ * > **Guide:** Read [Models](/api/model-layer) for a
  * > complete `selectModel` $\to$ `bindModel` $\to$ `prepareTurn` $\to$
  * > `streamTurn` example.
  *
@@ -122,15 +122,19 @@ export interface Binding {
   readonly acceptsContinuation: boolean;
 }
 
-/** The key of a non-Responses protocol: only a fixed API key serves one. */
-const fixedKey = (bearer: string | SessionToken, protocol: string) =>
-  typeof bearer === 'string'
-    ? Effect.succeed(bearer)
-    : Effect.fail(
-        invalidRequest(
-          `A subscription session token cannot authenticate the ${protocol} protocol.`,
-        ),
-      );
+/** The key of a connection only a fixed API key serves: a non-Responses
+ *  protocol's, or the Responses WebSocket's. */
+const fixedKey = (bearer: string | SessionToken, connection: string) => {
+  if (typeof bearer !== 'string')
+    return Effect.fail(
+      invalidRequest(
+        `A subscription session token cannot authenticate ${connection}.`,
+      ),
+    );
+  return bearer === ''
+    ? Effect.fail(invalidRequest(`An API key is required for ${connection}.`))
+    : Effect.succeed(bearer);
+};
 
 /** The model one configuration builds, over its protocol's module. */
 const construct = Effect.fn('llm.construct')(function* (
@@ -141,25 +145,32 @@ const construct = Effect.fn('llm.construct')(function* (
 ): Effect.fn.Return<Model, ModelError, Scope.Scope> {
   switch (configuration.protocol) {
     case 'anthropic-messages': {
-      const apiKey = yield* fixedKey(bearer, configuration.protocol);
+      const apiKey = yield* fixedKey(
+        bearer,
+        `the ${configuration.protocol} protocol`,
+      );
       const { anthropicMessagesModel } = yield* Effect.promise(
         () => import('./api/anthropicMessages.js'),
       );
       return yield* anthropicMessagesModel(configuration, { apiKey, fetch });
     }
     case 'google-interactions': {
-      const apiKey = yield* fixedKey(bearer, configuration.protocol);
+      const apiKey = yield* fixedKey(
+        bearer,
+        `the ${configuration.protocol} protocol`,
+      );
       const { googleInteractionsModel } = yield* Effect.promise(
         () => import('./api/googleInteractions.js'),
       );
-      return yield* googleInteractionsModel(configuration, { apiKey, fetch });
+      return googleInteractionsModel(configuration, { apiKey, fetch });
     }
     case 'openai-responses': {
       if (webSocket) {
+        const apiKey = yield* fixedKey(bearer, 'the Responses WebSocket');
         const { openaiResponsesWebSocketModel } = yield* Effect.promise(
           () => import('./api/openaiResponsesWebSocket.js'),
         );
-        return yield* openaiResponsesWebSocketModel(configuration, bearer);
+        return yield* openaiResponsesWebSocketModel(configuration, apiKey);
       }
       const { openaiResponsesModel } = yield* Effect.promise(
         () => import('./api/openaiResponses.js'),
@@ -214,12 +225,14 @@ export type {
   SubscriptionDeviceCodePrompt,
 } from './oauth/deviceAuthorization.js';
 export {
+  loginWithLoopback,
   LoopbackSignInFailed,
   LoopbackTransportUnavailableError,
 } from './oauth/loopbackLogin.js';
 export type {
   SubscriptionAccountSession,
   SubscriptionAccountStatus,
+  SubscriptionCallback,
   SubscriptionCoordinator,
   SubscriptionFailure,
   SubscriptionSession,

@@ -68,6 +68,7 @@ export {
   buildDiffHunks,
   countLineChanges,
   reportDiffTimeout,
+  undoHunks,
   type DiffHunks,
   type Hunk,
 } from '@tools/unifiedDiff';
@@ -80,9 +81,9 @@ export {
   type JsonRpcProcessOptions,
   type JsonRpcRequestError,
 } from '@tools/jsonRpc';
-// What a request of each kind is answered with, and the three ways any
+// What a request of each kind is answered with, and the two ways any
 // request is declined.
-export type { DecisionOf, RefusalDecision } from '@shared/schemas';
+export type { DecisionOf, DeclineDecision } from '@shared/schemas';
 export { asToolError, ToolError } from '@shared/schemas';
 export {
   describedString,
@@ -100,7 +101,7 @@ export type { PluginToolServices } from '@agent/runtime/ToolServices';
 // What a tool body and a plugin layer read beyond their call: the rooted
 // file systems, catalog settings against the caller's stores, the
 // process's secrets and app signals, and the log channel its entries name.
-export { GlobalStorageFs, StorageFs, WorkspaceFs } from '@platform/rootedFs';
+export { StorageFs, WorkspaceFs } from '@platform/rootedFs';
 export type { RootedFileSystem } from '@utils/files/rootedFileSystem';
 // Settings, the config and state store ports they are read and written
 // through (a `WorkspaceRoots` carries them), and those ports' failures.
@@ -151,6 +152,7 @@ export { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 // (`Plugin.externalAgents`), whose turns are the same.
 export {
   launchProcessChild,
+  type AgentQuota,
   type ExternalAgent,
   type ExternalTurn,
   type ProcessChildLaunch,

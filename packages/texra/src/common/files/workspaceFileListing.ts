@@ -50,7 +50,7 @@ export const listedTargetType = (target: string) =>
  * Listings a user picks from follow links. Anything that can rewrite or
  * delete files skips links, so it never acts outside the tree it was given.
  */
-export function workspacePaths(
+function workspacePaths(
   root: string,
   filters: Pick<FileFilterConfig, 'excludeDirs'>,
   links: 'follow' | 'skip',

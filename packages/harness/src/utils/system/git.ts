@@ -65,31 +65,16 @@ function gitOutput(
   );
 }
 
-/** The trimmed stdout of a successful, non-empty `git` read, or null. */
-const gitValue = (cwd: string, ...args: readonly string[]) =>
-  Effect.map(gitOutput(cwd, ...args), (value) => (value === '' ? null : value));
-
-/**
- * Whether `cwd` is inside a git work tree. A bare repository and the inside
- * of `.git` are not: nothing there can be checked out or written to.
- * `undefined` means "no folder", which is not a repository.
- */
-export function isGitRepository(
-  cwd: string | undefined,
-): Effect.Effect<boolean, never, ChildProcessSpawner> {
-  if (!cwd) return Effect.succeed(false);
-  return Effect.map(
-    gitValue(cwd, 'rev-parse', '--is-inside-work-tree'),
-    (value) => value === 'true',
+/** The repository name, which can differ from the checkout folder. Only
+ * return the last path component. The remote URL may contain credentials. */
+export const gitRepositoryName = (cwd: string) =>
+  Effect.map(
+    gitOutput(cwd, 'remote', 'get-url', 'origin'),
+    (url) =>
+      url
+        ?.split(/[?#]/u, 1)[0]
+        .match(/\/([\p{L}\p{N}_.-]+?)(?:\.git)?\/?$/u)?.[1] ?? null,
   );
-}
-
-/** The top-level directory of the work tree holding `cwd`, or null. */
-export function repositoryRoot(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
-  return gitValue(cwd, 'rev-parse', '--show-toplevel');
-}
 
 /**
  * The absolute git directory and top level of the checkout holding `cwd`, or
@@ -123,80 +108,67 @@ export const gitDirAndTopLevel = Effect.fn('git.gitDirAndTopLevel')(function* (
   return null;
 });
 
-/** The URL of the `origin` remote, or null when there is none. */
-export function originUrl(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
-  return gitValue(cwd, 'remote', 'get-url', 'origin');
-}
-
-/** The checked-out branch, or null when HEAD is detached or unreadable. */
-export function currentBranch(
-  cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
-  return Effect.map(
-    gitValue(cwd, 'rev-parse', '--abbrev-ref', 'HEAD'),
-    (branch) => (branch === 'HEAD' ? null : branch),
-  );
-}
-
 /**
- * The default branch `origin/HEAD` points at (`main` for `origin/main`), or
- * null when the clone has no such ref.
+ * The checked-out branch (null when HEAD is detached) and whether the work
+ * tree has changes `git status` reports, read by one command. Null when `cwd`
+ * is in no work tree or git could not say.
  */
-export function originDefaultBranch(
+export function workTreeStatus(
   cwd: string,
-): Effect.Effect<string | null, never, ChildProcessSpawner> {
+): Effect.Effect<
+  { readonly branch: string | null; readonly dirty: boolean } | null,
+  never,
+  ChildProcessSpawner
+> {
   return Effect.map(
-    gitValue(cwd, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'),
-    (ref) =>
-      ref?.startsWith('origin/') && ref.length > 'origin/'.length
-        ? ref.slice('origin/'.length)
-        : null,
-  );
-}
-
-/** Whether the local branch `branch` exists. */
-export function localBranchExists(
-  cwd: string,
-  branch: string,
-): Effect.Effect<boolean, never, ChildProcessSpawner> {
-  return Effect.map(
-    gitOutput(cwd, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`),
-    (value) => value !== null,
-  );
-}
-
-/** Whether the work tree has changes `git status` reports, or null when git
- *  could not say. */
-export function workTreeDirty(
-  cwd: string,
-): Effect.Effect<boolean | null, never, ChildProcessSpawner> {
-  return Effect.map(gitOutput(cwd, 'status', '--porcelain'), (value) =>
-    value === null ? null : value !== '',
+    gitOutput(cwd, 'status', '--porcelain=v2', '--branch'),
+    (output) => {
+      if (output === null) return null;
+      const head = /^# branch\.head (.+)$/m.exec(output)?.[1];
+      return {
+        branch: head === undefined || head === '(detached)' ? null : head,
+        dirty: /^[^#]/m.test(output),
+      };
+    },
   );
 }
 
 /**
- * Environment keys that let git invoke arbitrary helper programs (editors,
- * pagers, askpass, external-diff, config overrides). Stripped before handing
- * the environment to a non-interactive git subprocess so an inherited value
- * can't run a helper or redirect config during automated operations.
+ * Environment keys stripped before handing the environment to a
+ * non-interactive git subprocess: those that let git invoke arbitrary helper
+ * programs or override its config (editors, pagers, askpass, external-diff),
+ * and those that locate a repository (`git rev-parse --local-env-vars`),
+ * which git sets for its hooks and which would win over the folder a command
+ * names. `GIT_SSH_COMMAND` stays: it is the user's own, never a project's
+ * `.env`, and may name the key a private plugin repository needs.
  */
 const GIT_UNSAFE_ENV_KEYS = new Set([
   'editor',
+  'git_alternate_object_directories',
   'git_askpass',
+  'git_common_dir',
   'git_config_global',
   'git_config_system',
   'git_config_count',
+  'git_config_parameters',
   'git_config',
+  'git_dir',
   'git_editor',
   'git_exec_path',
   'git_external_diff',
+  'git_graft_file',
+  'git_implicit_work_tree',
+  'git_index_file',
+  'git_no_replace_objects',
+  'git_object_directory',
   'git_pager',
+  'git_prefix',
   'git_proxy_command',
+  'git_replace_ref_base',
   'git_sequence_editor',
+  'git_shallow_file',
   'git_template_dir',
+  'git_work_tree',
   'pager',
   'prefix',
   'ssh_askpass',
@@ -204,20 +176,26 @@ const GIT_UNSAFE_ENV_KEYS = new Set([
 
 /**
  * The environment of a non-interactive git subprocess: the current
- * environment without the helper-invoking keys, `GIT_TERMINAL_PROMPT=0` so git
- * never blocks on a tty prompt, and `PATH` extended via {@link withCommandDirs}
- * so a GUI-launched host (whose minimal PATH may omit Homebrew,
- * `/usr/local/bin`, or Windows' `Git\cmd`) still resolves `git`. It strips only
- * because it replaces the child's environment (`extendEnv: false`).
+ * environment without {@link GIT_UNSAFE_ENV_KEYS}, `GIT_TERMINAL_PROMPT=0` so git
+ * never blocks on a tty prompt, the caller's `env` over them, and `PATH`
+ * extended via {@link withCommandDirs} so a GUI-launched host (whose minimal
+ * PATH may omit Homebrew, `/usr/local/bin`, or Windows' `Git\cmd`) still
+ * resolves `git`, after the merge so the child gets one PATH spelling. It
+ * strips only because it replaces the child's environment (`extendEnv: false`).
  */
-const machineGitEnv: Effect.Effect<NodeJS.ProcessEnv> = Effect.suspend(() => {
-  const env: NodeJS.ProcessEnv = EffectRecord.filter(
-    process.env,
-    (_, key) => !GIT_UNSAFE_ENV_KEYS.has(key.toLowerCase()),
+const machineGitEnv = (
+  extra: Readonly<Record<string, string>> | undefined,
+): Effect.Effect<NodeJS.ProcessEnv> =>
+  Effect.suspend(() =>
+    withCommandDirs({
+      ...EffectRecord.filter(
+        process.env,
+        (_, key) => !GIT_UNSAFE_ENV_KEYS.has(key.toLowerCase()),
+      ),
+      GIT_TERMINAL_PROMPT: '0',
+      ...extra,
+    }),
   );
-  env.GIT_TERMINAL_PROMPT = '0';
-  return withCommandDirs(env);
-});
 
 /** How a {@link machineGit} command ended. */
 interface MachineGitResult {
@@ -245,7 +223,7 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
   const { end, stdout, stderr } = yield* runProcess(
     argvCommand('git', args, {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-      env: { ...(yield* machineGitEnv), ...options.env },
+      env: yield* machineGitEnv(options.env),
       // A merge with `process.env` would bring back the stripped keys.
       extendEnv: false,
     }),

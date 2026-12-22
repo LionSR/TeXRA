@@ -17,12 +17,15 @@ import {
 } from 'effect';
 
 // Local imports
+import type { PlanQuotas } from '@texra-ai/worldline/host';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
+import type { PlatformServices } from '@texra-ai/worldline/host';
 import {
   defineTool,
   launchProcessChild,
   type AgentTrace,
   type DefinedTool,
+  type AgentQuota,
   type ExternalAgent,
   type PluginHold,
   type PluginToolServices,
@@ -43,11 +46,11 @@ import {
   truncateWithEllipsis,
   type RunId,
   type TokenUsageStats,
-  type ToolCard,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
 import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
+import { openAgentMcp, type AgentMcp } from './agentMcp';
 
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
@@ -67,17 +70,12 @@ export class AgentCliTurnRecord {
     this.logger = logger;
   }
 
-  /** A record that has logged `prompt`, whose open cards fail when the
-   *  enclosing scope closes. */
+  /** Fail any open cards at the end of the turn. */
   static make(
     logger: AgentTrace,
-    prompt: string,
   ): Effect.Effect<AgentCliTurnRecord, never, Scope.Scope> {
     return Effect.acquireRelease(
-      Effect.sync(() => {
-        logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
-        return new AgentCliTurnRecord(logger);
-      }),
+      Effect.sync(() => new AgentCliTurnRecord(logger)),
       (record) => Effect.sync(() => record.closeCards()),
     );
   }
@@ -137,28 +135,6 @@ export class AgentCliTurnRecord {
   }
 }
 
-/**
- * The card of an agent-CLI call: its prompt, and a badge when it continues
- * an existing thread.
- */
-export function agentCliCallCard(
-  title: string,
-  prompt: string,
-  followUp: boolean,
-): ToolCard {
-  return {
-    title,
-    sections: [
-      ...(prompt
-        ? [{ kind: 'text' as const, label: 'Prompt:', text: prompt }]
-        : []),
-      ...(followUp
-        ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
-        : []),
-    ],
-  };
-}
-
 interface AgentWorkspaceOptions {
   workingDirectory?: string;
   additionalDirectories?: string[];
@@ -203,6 +179,9 @@ export interface AgentCliTurn {
   readonly lines?: readonly string[];
   /** Set when the provider reported the turn failed without throwing. */
   readonly failure?: string;
+  /** The agent's guess at the message the person sends next, when the
+   *  launch asked for one and the agent made it. */
+  readonly suggestedFollowUp?: string;
 }
 
 /** A launch the provider prepared from the call's input. */
@@ -217,6 +196,13 @@ interface AgentCliLaunch {
   readonly turn: (logger: AgentTrace) => Effect.Effect<AgentCliTurn, ToolError>;
 }
 
+/** The run’s approval policy and the tools offered to its own agent. */
+export interface AgentCliAccess {
+  readonly autoApproved: boolean;
+  readonly answersPerson: boolean;
+  readonly mcp?: AgentMcp;
+}
+
 /** What a provider supplies to be an agent-CLI tool. */
 interface AgentCliProvider<I, S, R> {
   /** The agent and its driving tool's name; its delivery's envelope family
@@ -229,8 +215,6 @@ interface AgentCliProvider<I, S, R> {
   /** Where the approved command runs, when the call's own directory is not
    *  it (`ToolCommand.cwd`). */
   readonly cwd?: 'unknown';
-  /** The card a call states from its input. */
-  readonly card?: (input: I) => ToolCard;
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -251,11 +235,14 @@ interface AgentCliProvider<I, S, R> {
   }): I;
   /** The launch for `input`, working in `place`. `autoApproved` says
    *  whether the run's work is auto-approved, which decides how much the
-   *  launch lets the CLI do unasked. */
+   *  launch lets the CLI do unasked. `answersPerson` says a person reads
+   *  the turn's answer and writes the next message (a task's own agent), so
+   *  a guess at that message is worth asking the agent for; a model that
+   *  called the tool has no use for one. */
   prepare(
     input: I,
     place: ToolEnv,
-    autoApproved: boolean,
+    access: AgentCliAccess,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
 
@@ -271,6 +258,15 @@ const deliveryNames = ({
   family: name.replaceAll('_', '-'),
   attribute: idField.replaceAll('_', '-'),
 });
+
+// Both the tool description and the launch receipt reach the calling
+// model. The receipt's run ID cannot continue the provider's thread.
+function followUpInstructions<I, S, R>(
+  provider: AgentCliProvider<I, S, R>,
+): string {
+  const { attribute } = deliveryNames(provider);
+  return `Wait for the result in a follow-up message. If it includes a ${attribute} attribute, pass its value as ${provider.idField} on a later call to continue the ${provider.threadLabel}.`;
+}
 
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
@@ -290,20 +286,34 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
     `^<[\\w-]+(?: [\\w-]+="[^"]*")*? ${attribute}="([^"]+)"`,
   );
   return {
-    turn: ({ logger, runId, prompt, model, previous, autoApproved, env }) => {
+    turn: ({
+      logger,
+      runId,
+      prompt,
+      model,
+      previous,
+      autoApproved,
+      env,
+      tools,
+    }) => {
       const thread = previous?.match(threadIn)?.[1];
-      const turn = childTurn({
+      return childTurn<R | S>({
         family,
         attribute,
         prompt,
         runId,
         logger,
+        resumeId: thread,
         claim: undefined,
         turn: Effect.gen(function* () {
           const launch = yield* provider.prepare(
             provider.input({ prompt, model, thread }),
             env,
-            autoApproved,
+            {
+              autoApproved,
+              answersPerson: true,
+              mcp: yield* openAgentMcp(tools),
+            },
           );
           if (thread === undefined) return yield* launch.turn(logger);
           // The thread is this task's own, so only a tool call that named
@@ -322,22 +332,8 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
             (claim, exit) =>
               claim === undefined ? Effect.void : Scope.close(claim, exit),
           );
-        }),
+        }).pipe(Effect.scoped),
       });
-      if (thread === undefined) return turn;
-      return {
-        ...turn,
-        reportError: (error) => {
-          const report = turn.reportError(error);
-          return {
-            ...report,
-            attributes: [
-              ...(report.attributes ?? []),
-              { name: attribute, value: thread },
-            ],
-          };
-        },
-      };
     },
   };
 }
@@ -350,8 +346,16 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
  * its result as a follow-up. The command a call gets approved is its prompt
  * after the tool's name, asked by the loop-side guard, not a step in here.
  */
-export function agentCliTool<I extends { readonly prompt: string }, S, R>(
+export function agentCliTool<
+  I extends { readonly prompt: string },
+  S,
+  R,
+  Q = never,
+>(
   provider: AgentCliProvider<I, S, R>,
+  /** What the CLI says of its own account's quota (`ExternalAgent.quota`),
+   *  with the services it reads beside the process's `PlanQuotas`. */
+  quota?: Effect.Effect<AgentQuota, never, Q | PlanQuotas>,
 ): {
   readonly tool: DefinedTool<I, R | S | PluginToolServices>;
   /** The provider's part of its plugin, which the plugin spreads: the tool,
@@ -359,16 +363,27 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
    *  claims its session layer serves, and off until a person turns it on. */
   readonly plugin: {
     readonly tools: readonly [DefinedTool<I, R | S | PluginToolServices>];
-    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S>>>;
+    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S | Q>>>;
     readonly sessionLayer: Layer.Layer<S, never, PluginHold>;
     readonly toggle: 'off';
   };
 } {
   const tool = defineTool({
     name: provider.name,
-    description: provider.description,
+    description: `${provider.description} Requires follow-up support. The launch returns a run ID. ${followUpInstructions(provider)}`,
     schema: provider.schema,
-    card: provider.card,
+    // Its prompt, and a badge when it continues an existing thread.
+    card: (input) => ({
+      title: provider.name,
+      sections: [
+        ...(input.prompt
+          ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
+          : []),
+        ...(provider.resumeId(input) !== undefined
+          ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
+          : []),
+      ],
+    }),
     command: {
       text: (input) => `[${provider.name}] ${input.prompt}`,
       ...(provider.cwd !== undefined && { cwd: provider.cwd }),
@@ -379,7 +394,12 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
     tool,
     plugin: {
       tools: [tool],
-      externalAgents: { [provider.name]: agentCliAgent(provider) },
+      externalAgents: {
+        [provider.name]: {
+          ...agentCliAgent(provider),
+          ...(quota !== undefined && { quota }),
+        },
+      },
       sessionLayer: threadClaimsLayer(provider.store),
       toggle: 'off',
     },
@@ -414,7 +434,9 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
             `${provider.threadLabel} '${resumeId}' is still processing a turn. Wait for its result (a follow-up message) before sending it another instruction.`,
           );
         return yield* restore(
-          Effect.suspend(() => launchTurn(provider, input, claim)),
+          Effect.suspend(() =>
+            launchTurn(provider, input, { thread: resumeId, scope: claim }),
+          ),
         ).pipe(
           Effect.onError((cause) => Scope.close(claim, Exit.failCause(cause))),
         );
@@ -428,11 +450,16 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
 function launchTurn<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
   input: I,
-  claim: Scope.Closeable | undefined,
+  claim:
+    | { readonly thread: string; readonly scope: Scope.Closeable }
+    | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
     const { env, autoApproved } = yield* ToolContext;
-    const launch = yield* provider.prepare(input, env, yield* autoApproved);
+    const launch = yield* provider.prepare(input, env, {
+      autoApproved: yield* autoApproved,
+      answersPerson: false,
+    });
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
@@ -453,8 +480,13 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
           prompt: input.prompt,
           runId,
           logger,
-          turn: launch.turn(logger),
-          claim,
+          turn: Effect.sync(() =>
+            logger.info(input.prompt, {
+              messageType: MESSAGE_TYPES.USER_MESSAGE,
+            }),
+          ).pipe(Effect.andThen(launch.turn(logger))),
+          resumeId: claim?.thread,
+          claim: claim?.scope,
         }),
     }).pipe(
       Effect.mapError(
@@ -469,7 +501,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
       [
         launch.launchedLine,
         `Run ID: ${runId}`,
-        `Result will be delivered as a follow-up message when the call completes. The delivery includes the ${provider.idField}. Pass it back on a later call to continue the ${provider.threadLabel}.`,
+        followUpInstructions(provider),
       ].join('\n'),
       `Launched ${provider.label}: ${previewLabel(input.prompt)}`,
     );
@@ -487,8 +519,10 @@ function childTurn<R = never>(params: {
   prompt: string;
   runId: RunId;
   logger: AgentTrace;
-  turn: Effect.Effect<AgentCliTurn, ToolError, R>;
-  /** The claim on the thread this turn continues, closed as it ends. */
+  turn: Effect.Effect<AgentCliTurn, ToolError, R | PlatformServices>;
+  /** A failed launch can retry the requested thread. A fork has none. */
+  resumeId: string | undefined;
+  /** A tool transfers its claim to the child. A direct task claims inside its turn. */
   claim: Scope.Closeable | undefined;
 }): ProcessTurn<R> {
   const { family, attribute, runId, logger, claim } = params;
@@ -498,24 +532,23 @@ function childTurn<R = never>(params: {
     name: 'prompt',
     value: truncateWithEllipsis(params.prompt, DELIVERY_PROMPT_MAX),
   };
+  const delivery = (thread: string | undefined) => ({
+    family,
+    runId,
+    attributes:
+      thread === undefined
+        ? [prompt]
+        : [prompt, { name: attribute, value: thread }],
+  });
   const run = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
     const turn = yield* params.turn;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    const attributes = [
-      prompt,
-      ...(turn.thread === undefined
-        ? []
-        : [{ name: attribute, value: turn.thread }]),
-    ];
     if (turn.failure !== undefined) {
       logger.error(turn.failure);
       return {
         report: {
-          family,
-          runId,
-          // The thread it ran on, so a later turn can continue it.
-          attributes,
+          ...delivery(turn.thread ?? params.resumeId),
           lines: turn.lines,
           message: turn.failure,
         },
@@ -523,14 +556,13 @@ function childTurn<R = never>(params: {
     }
     return {
       report: {
-        family,
-        runId,
-        attributes,
+        ...delivery(turn.thread),
         wallTimeMs,
         response: turn.response,
         ...(turn.usage !== null && { usage: turn.usage }),
         lines: turn.lines,
       },
+      suggestedFollowUp: turn.suggestedFollowUp,
     };
   }).pipe(
     Effect.onExit((exit) =>
@@ -540,9 +572,7 @@ function childTurn<R = never>(params: {
   return {
     run,
     reportError: (error) => ({
-      family,
-      runId,
-      attributes: [prompt],
+      ...delivery(params.resumeId),
       message: toErrorMessage(error),
     }),
   };

@@ -64,6 +64,7 @@ import {
 } from './childLaunch';
 import {
   CALL_FIELDS,
+  CHILD_REJECTIONS,
   CHILD_TIMING,
   fileList,
   rejectUnusableWorkingDirectory,
@@ -222,7 +223,7 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
       new Error(`The agent run ${runId} completed without a report.`),
     );
   return {
-    ...executed(report, `Completed '${agentName}'`),
+    ...executed(report, `'${agentName}' finished`),
     value: {
       ...result.output,
       runId,
@@ -368,13 +369,13 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   // one-shot run, which has no later turn for a follow-up to reach.
   const awaited =
     !call.canReceiveReplies ||
-    (script !== undefined && launch.background !== true);
+    (script !== undefined && launch.run_in_background !== true);
   // A time limit is how long a call waits: a background child has no such
   // call, and a limit nothing enforces is rejected. Its spend cap is the
   // run's own and holds either way.
   if (!awaited && launch.timeoutMs != null)
     return errorResult(
-      '`timeoutMs` limits how long a call waits for its child, and this call runs in the background. Call it from a script without `background: true`, or drop the limit; `maxCostUsd` holds for a background child too.',
+      '`timeoutMs` limits how long a call waits for its child, and this call runs in the background. Call it from a script without `run_in_background: true`, or drop the limit; `maxCostUsd` holds for a background child too.',
     );
   // A completed call with the same prompt, options and file bytes is reused.
   // The requested model, not the one availability resolves to, so a reuse
@@ -483,14 +484,12 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       config.model === model
         ? config.model
         : `${config.model} (overridden from ${model})`;
-    const approval =
-      decided.childApproval === 'inherit' ? 'user-approved' : 'auto-approved';
     return {
       ...executed(
         [
           `Subagent '${label}' launched. Result will be delivered automatically as a follow-up message when complete.`,
           `Run ID: ${runId}`,
-          `Approval: ${approval}. Model: ${shownModel}.`,
+          `Model: ${shownModel}.`,
           `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
           `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
         ].join('\n'),
@@ -524,7 +523,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
 
 In a script, \`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
-Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),

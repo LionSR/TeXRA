@@ -15,6 +15,7 @@ import {
   MESSAGE_TYPES,
   type ErrorLogData,
   type FollowUpSender,
+  type MessageSender,
   modelFailureMessage,
   reasonPhrase,
   type LogPayload,
@@ -33,7 +34,6 @@ import {
   type ErrorRow,
   type ErrorRowDetail,
   type LogRow,
-  type MessageSender,
   type StatItem,
   type TranscriptRow,
   type TranscriptRowBase,
@@ -155,7 +155,6 @@ function messageSender(
 ): MessageSender | undefined {
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
-  if (from.kind === 'notification') return from;
   const { kind, runId, uid } = from;
   const sender = uid && lookupRun?.(runId, uid);
   if (!sender) return { kind, runId };
@@ -177,11 +176,13 @@ export function logPayloadRow(
 ): TranscriptRow | undefined {
   switch (payload.messageType) {
     case MESSAGE_TYPES.USER_MESSAGE: {
-      const sender = messageSender(payload.data?.from, lookupRun);
+      const from = payload.data?.from;
+      const sender = messageSender(from, lookupRun);
       return {
         ...base,
         kind: 'user',
         ...(sender === undefined ? {} : { sender }),
+        ...(from?.kind === 'user' ? { source: from.source ?? null } : {}),
         text: transcriptText(text),
         ...(payload.data?.scriptDelivery ? { scriptDelivery: true } : {}),
         attachments: payload.data?.attachments ?? [],
@@ -231,13 +232,6 @@ export function logPayloadRow(
         items,
       };
     }
-
-    case MESSAGE_TYPES.PROGRESS_STATUS:
-      return {
-        ...base,
-        kind: 'progressStatus',
-        summary: transcriptText(text.trim() || 'Status update'),
-      };
 
     case MESSAGE_TYPES.DEFAULT:
       return plainLogRow(base, text);

@@ -3,6 +3,7 @@
 import { css, type CSSResult } from 'lit';
 
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 export const latexTabStyles: CSSResult = css`
   :host {
@@ -10,8 +11,8 @@ export const latexTabStyles: CSSResult = css`
   }
 
   .dependency-card {
-    padding-block: var(--wa-space-s);
-    border-bottom: var(--border-thin) solid var(--border-hairline);
+    padding-block: var(--wa-space-xs);
+    border-bottom: var(--border-thin) solid var(--color-border);
   }
 
   .dependency-row {
@@ -22,7 +23,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-icon {
     flex-shrink: 0;
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 
   .dependency-info {
@@ -36,8 +37,7 @@ export const latexTabStyles: CSSResult = css`
   }
 
   .dependency-description {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     margin-top: var(--wa-space-3xs);
   }
 
@@ -45,11 +45,15 @@ export const latexTabStyles: CSSResult = css`
     margin-top: var(--wa-space-2xs);
   }
 
+  .dependency-guide-details::part(header) {
+    padding-inline: 0;
+  }
+
   .dependency-guide {
     padding: var(--wa-space-xs);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
     border-radius: var(--border-radius);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     line-height: var(--line-height-normal);
     ${preservedTextDeclarations}
@@ -58,8 +62,7 @@ export const latexTabStyles: CSSResult = css`
   .dependency-path {
     margin-top: var(--wa-space-3xs);
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     overflow-wrap: anywhere;
   }
 
@@ -74,36 +77,19 @@ export const latexTabStyles: CSSResult = css`
     flex: 1;
     min-width: 0;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
     border-radius: var(--border-radius);
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     direction: ltr;
     overflow-wrap: anywhere;
     unicode-bidi: isolate;
   }
 
-  /* The shared settings banner owns the callout; this view only lets the
-     install command consume the remaining action-row width. */
-  .prerequisite-hint {
-    margin-bottom: var(--wa-space-xs);
-  }
-
-  .prerequisite-hint .settings-banner-actions {
-    flex-wrap: nowrap;
-  }
-
-  .setting-config-key {
+  .setting-config {
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
-    margin-bottom: var(--wa-space-2xs);
-  }
-
-  .setting-value {
-    font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-link);
+    ${detailTextDeclarations}
+    overflow-wrap: anywhere;
   }
 `;

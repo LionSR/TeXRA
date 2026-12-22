@@ -14,7 +14,11 @@ import { Effect, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
-import { isAuthFailureStatus, toErrorMessage } from '../errors.js';
+import {
+  isAuthFailureStatus,
+  isRetryableStatus,
+  toErrorMessage,
+} from '../errors.js';
 import {
   SubscriptionOAuthErrorKindSchema,
   type SubscriptionOAuthErrorKind,
@@ -50,6 +54,12 @@ export type OAuthRequestError =
   | OAuthNetworkError
   | OAuthHttpError
   | OAuthUnexpectedResponse;
+
+/** Whether repeating the same request can succeed: the endpoint was not
+ *  reached, or answered with a retryable status. */
+export const isTransientOAuthError = (error: OAuthRequestError): boolean =>
+  error._tag === 'OAuthNetworkError' ||
+  (error._tag === 'OAuthHttpError' && isRetryableStatus(error.status));
 
 /** A grant rejection (a 400, or a rejected credential) is the session's
  *  end; everything else may pass. */
@@ -106,8 +116,6 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       orElse: () =>
         Effect.fail(
           new OAuthNetworkError({
-            // The wording `AbortSignal.timeout` produced, so the message the
-            // provider error carries is unchanged.
             message: `${networkErrorMessage}: The operation was aborted due to timeout`,
             cause: undefined,
           }),

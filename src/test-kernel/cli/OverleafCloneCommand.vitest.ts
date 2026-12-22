@@ -73,7 +73,12 @@ function cloneCalls(): ChildProcess.StandardCommand[] {
 const expectClonedInto = (cwd: string) =>
   Effect.sync(() => {
     const clone = overleafGitClone(
-      { host: 'git.overleaf.com', path: `/${PROJECT_ID}`, isOverleaf: true },
+      {
+        protocol: 'https',
+        host: 'git.overleaf.com',
+        path: `/${PROJECT_ID}`,
+        isOverleaf: true,
+      },
       'olp_secret',
     );
     const [command] = cloneCalls();
@@ -159,7 +164,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               workspaceRoot,
               '--output-format',
               'json',
-              '--no-input',
+              '--print',
             ]),
           );
 
@@ -187,7 +192,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         });
 
         const result = yield* Effect.promise(() =>
-          runCli(['clone', PROJECT_ID, '--cwd', workspaceRoot, '--no-input']),
+          runCli(['clone', PROJECT_ID, '--cwd', workspaceRoot, '--print']),
         );
 
         expect(result.exitCode).toBe(CliExitCode.AgentError);

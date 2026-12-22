@@ -7,6 +7,7 @@ import {
 } from '@ui/styles/messageHeaderStyles';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /**
  * Tool-use section styles for tool calls, diffs, etc.
@@ -17,6 +18,11 @@ export const toolUseStyles = css`
   ${messageMetaStyles}
   .tool-use-section {
     margin: var(--wa-space-2xs) 0;
+  }
+
+  .tool-use-section :is(pre, .run-id) {
+    margin: 0;
+    font-family: var(--wa-font-family-mono);
   }
 
   .tool-use-title {
@@ -35,20 +41,19 @@ export const toolUseStyles = css`
   }
 
   .tool-use-sublabel {
+    margin-inline-end: var(--wa-space-2xs);
     font-weight: var(--font-weight-medium);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   /* Single-line facts the model carries beside the output block. */
   .tool-exit-code {
     color: var(--color-error);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .tool-no-output {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   :is(.tool-use-error, .banner-details--error) > .details-summary > wa-icon {
@@ -84,19 +89,14 @@ export const toolUseStyles = css`
     margin: 0;
     padding: 0;
     background: transparent;
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
     line-height: var(--line-height-normal);
     ${preservedTextDeclarations}
   }
 
-  .tool-use-user-feedback > .details-summary :is(.tool-use-title, wa-icon) {
-    color: var(--color-text-link);
-  }
-
-  .tool-use-in-progress > .details-summary :is(.tool-use-title, wa-icon),
-  .tool-use-in-progress > .details-summary :is(wa-spinner, tool-timer) {
+  /* The state's colour is its icon's: a sentence in it reads as a link. */
+  .tool-use-in-progress > .details-summary > wa-spinner {
     color: var(--tone-color);
   }
 
@@ -106,18 +106,22 @@ export const toolUseStyles = css`
   }
 
   .tool-interrupted {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     margin-inline-start: var(--wa-space-xs);
   }
 
   :is(.tool-user-feedback, .tool-error-content, .tool-output-full) {
-    margin: 0;
     ${preservedTextDeclarations}
   }
 
   :is(.tool-user-feedback, .tool-error-content) {
     ${panelFrameStyles}
     padding: var(--panel-padding-block) var(--panel-padding-inline);
+  }
+
+  /* The person's own words, not code. */
+  .tool-use-section > .tool-user-feedback {
+    font-family: inherit;
   }
 
   .tool-output-full {
@@ -127,6 +131,7 @@ export const toolUseStyles = css`
 
   .tool-output-terminal {
     display: block;
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
     overflow: hidden;
     background: var(--wa-color-surface-default);
@@ -136,13 +141,20 @@ export const toolUseStyles = css`
   /* A tool call or a thought is one quiet line that opens in place: icon,
      what it did, what to. Consecutive lines sit close; the gap to a
      message is the transcript's. */
+  /* The row's box is what its painting is clipped to, so the hover fill's
+     reach past the text column is its own padding. */
   wa-details.activity-row {
-    margin: 0;
+    margin: 0 calc(-1 * var(--wa-space-xs));
+    padding-inline: var(--wa-space-xs);
+  }
+
+  wa-details.activity-row::part(header):focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   /* A received message that fits its line: the same line, nothing to open. */
   .received-line > .details-summary {
-    min-height: var(--control-size-s);
+    min-height: var(--height-control-compact);
   }
 
   .activity-row + :not(.activity-row) {
@@ -155,7 +167,7 @@ export const toolUseStyles = css`
     gap: var(--wa-space-2xs);
     margin-inline: calc(-1 * var(--wa-space-xs));
     padding: 0 var(--wa-space-xs);
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
   }
 
   wa-details.activity-row::part(header):hover {
@@ -165,7 +177,7 @@ export const toolUseStyles = css`
   /* The chevron follows the line and shows once the row is pointed at,
      focused or open. */
   wa-details.activity-row::part(icon) {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     opacity: var(--opacity-hover-reveal);
   }
 
@@ -175,13 +187,19 @@ export const toolUseStyles = css`
 
   wa-details.activity-row::part(content) {
     padding: var(--wa-space-3xs) 0 var(--wa-space-xs)
-      calc(var(--font-size-icon-sm) + var(--wa-space-xs));
+      calc(var(--font-size-icon) + var(--wa-space-xs));
   }
 
   /* A spinner takes its icon's column, so running lines stay aligned. */
   .activity-row > .details-summary > .icon {
-    flex: 0 0 var(--font-size-icon-sm);
-    width: var(--font-size-icon-sm);
+    flex: 0 0 var(--font-size-icon);
+    width: var(--font-size-icon);
+  }
+
+  /* A glyph's box is wider than that column; the text beside it still
+     starts where the opened content does. */
+  .activity-row > .details-summary > wa-icon {
+    margin-inline-end: calc(var(--font-size-icon) - 1.25em);
   }
 
   /* A finished turn's work: the line between a message and its answer,
@@ -189,6 +207,12 @@ export const toolUseStyles = css`
      lines, so it takes no indent. */
   wa-details.work-fold {
     margin-block-end: var(--message-gap);
+  }
+
+  /* Inside the padding, so the rule is as wide as the text it closes. */
+  wa-details.work-fold::after {
+    content: '';
+    display: block;
     border-block-end: var(--border-thin) solid var(--color-border);
   }
 
@@ -198,15 +222,11 @@ export const toolUseStyles = css`
 
   .tool-run-failed {
     color: var(--tone-color);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .summary-detail {
     color: var(--wa-color-text-normal);
-  }
-
-  .tool-use-in-progress .summary-detail {
-    color: inherit;
   }
 
   /* Diff styles */
@@ -228,10 +248,7 @@ export const toolUseStyles = css`
   }
 
   .diff-inline-view {
-    margin: 0;
-    padding: var(--wa-space-2xs);
-    border-radius: var(--border-radius);
-    background-color: var(--wa-color-surface-default);
+    padding-block: var(--wa-space-2xs);
     ${preservedTextDeclarations}
     line-height: var(--line-height-normal);
   }

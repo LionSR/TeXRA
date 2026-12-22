@@ -1,6 +1,7 @@
 import { Effect, type FileSystem, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
+import { ToolCatalog, ToolRegistry } from '@texra-ai/worldline/plugins';
 import {
   InstalledPlugins,
   PluginRequestError,
@@ -9,6 +10,7 @@ import {
   type PluginUpdate,
 } from '@texra-ai/worldline/host';
 import {
+  formatResultCount,
   pluginSourceText,
   shortPluginId,
   type PluginTrustRequest,
@@ -18,9 +20,11 @@ import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages'
 import { installPluginsFrom } from '@texra/controllers/settingsView/settingsPluginCommands';
 import {
   PLUGINS_PAGE,
+  pluginRowName,
   pluginRowProblem,
   pluginRowState,
   pluginRowTrust,
+  texraPluginName,
 } from '@ui/copy/plugins';
 import { formatPluginTrustSummary } from '../runtime/approval/approvalSummaries';
 
@@ -41,7 +45,7 @@ import {
   writeTextStderr,
 } from '../runtime/platform/logSinks';
 
-import { cliCommand } from './_helpers/cliCommand';
+import { boolFlag, cliCommand } from './_helpers/cliCommand';
 import {
   cliResult,
   commandResult,
@@ -92,8 +96,7 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
         const row: PluginRow = { kind: 'installed', plugin };
         const trust = pluginRowTrust(row);
         const header = [
-          `${plugin.name} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
-          plugin.version,
+          `${pluginRowName(row)} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
           pluginSourceText(plugin),
         ]
           .filter(Boolean)
@@ -102,11 +105,29 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
         const lines =
           problem === null ? [header] : [header, `  problem: ${problem}`];
         if ('problem' in plugin) return lines.join('\n');
+        const names = (kind: string, listed: readonly string[]) =>
+          listed.length > 0 && `${kind} (${listed.join(', ')})`;
+        const contents = [
+          plugin.skillCount > 0 &&
+            formatResultCount(plugin.skillCount, 'skill'),
+          plugin.commandCount > 0 &&
+            formatResultCount(plugin.commandCount, 'command'),
+          plugin.agentCount > 0 &&
+            formatResultCount(plugin.agentCount, 'agent'),
+          names('programs', plugin.programs),
+          names('MCP servers', plugin.mcpServers),
+          plugin.hooks.length > 0 &&
+            formatResultCount(plugin.hooks.length, 'hook'),
+          plugin.native !== null &&
+            `native code (${InstalledPlugins.describeNative(plugin.native.provides)})`,
+        ].filter(Boolean);
         const unloaded = [...plugin.code, ...plugin.ignored];
         return [
           ...lines,
-          `  contains: skills (${plugin.skillCount}), commands (${plugin.commandCount}), agents (${plugin.agentCount}), programs (${plugin.programs.length === 0 ? 'none' : plugin.programs.join(', ')}), MCP servers (${plugin.mcpServers.length === 0 ? 'none' : plugin.mcpServers.join(', ')}), hooks (${plugin.hooks.length}), native code (${plugin.native === null ? 'none' : InstalledPlugins.describeNative(plugin.native.provides)})`,
-          `  not loaded: ${unloaded.length === 0 ? 'none' : unloaded.join(', ')}`,
+          `  contains: ${contents.join(', ') || 'nothing TeXRA loads'}`,
+          ...(unloaded.length === 0
+            ? []
+            : [`  not loaded: ${unloaded.join(', ')}`]),
         ].join('\n');
       })
       .join('\n'),
@@ -124,10 +145,9 @@ function formatPluginUpdate(update: PluginUpdate): string {
 
 /** Show what a plugin declares on stderr and ask to trust it, on stdin. An
  *  answer that is not yes, or no answer at all, declines; so does a run
- *  that takes no input (`--no-input`, `--print`, CI, piped stdin), which
+ *  that takes no input (`--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
-  // The review reads as `texra run`'s prompt for the same request.
   writeTextStderr(visibleControlText(formatPluginTrustSummary(review)));
   if (context.mode !== 'interactive') {
     writeTextStderr(
@@ -148,7 +168,9 @@ const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
 };
 
 const NAME_ARG = Argument.String('name').pipe(
-  Argument.withDescription('Plugin name from `texra plugin list`'),
+  Argument.withDescription(
+    'Plugin name from `texra plugin list` or `texra plugin list --built-in`',
+  ),
 );
 
 const pluginInstallCommand = cliCommand('install', {
@@ -215,20 +237,75 @@ const pluginInstallCommand = cliCommand('install', {
     ),
 });
 
-const pluginListCommand = cliCommand('list', {
-  description: 'List installed plugins',
-  config: {},
-  catchExitCode: pluginExitCode,
-  run: () =>
-    withPluginEnv((env) =>
-      InstalledPlugins.list([], env).pipe(
-        Effect.flatMap((plugins) =>
-          emitCliResult(
-            cliResult('plugin', plugins, formatPluginList(plugins)),
-          ),
-        ),
+/** The switches and declarations, even when a CLI is missing. Listing
+ * them neither runs a probe nor starts an agent or an MCP server. */
+const switches = Effect.gen(function* () {
+  const disabled = yield* (yield* ToolCatalog).disabled;
+  const registry = yield* ToolRegistry;
+  return [...registry.entries.values()].flatMap((plugin) => {
+    if (plugin.toggle === undefined) return [];
+    const listing = {
+      name: texraPluginName(plugin.id),
+      enabled: !disabled.has(plugin.id),
+      agents: Object.keys(plugin.externalAgents ?? {}),
+      tools: (plugin.tools ?? []).map(({ definition }) => definition.name),
+      externalTools: (plugin.externalTools ?? []).map(
+        ({ definition }) => definition.name,
       ),
+      programs: Object.keys(plugin.programs ?? {}),
+    };
+    const text = [
+      `${listing.name} (${listing.enabled ? 'on' : 'off'})`,
+      listing.agents.length && `  --agent ${listing.agents.join(', ')}`,
+      listing.tools.length && `  tools  ${listing.tools.join(', ')}`,
+      listing.externalTools.length &&
+        `  MCP    ${listing.externalTools.join(', ')}`,
+      listing.programs.length && `  programs  ${listing.programs.join(', ')}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return [{ id: plugin.id, listing, text }];
+  });
+});
+const builtin = Effect.fn('plugin.builtin')(function* (name: string) {
+  if (!name.includes(':')) return undefined;
+  const all = yield* switches;
+  const match = all.find(({ listing }) => listing.name === name);
+  if (!match)
+    return yield* new CliUsageError({
+      message: `Choose a switchable plugin from ${all.map(({ listing }) => listing.name).join(', ')}.`,
+    });
+  return match;
+});
+
+const pluginListCommand = cliCommand('list', {
+  description: 'List installed plugins or built-in switches',
+  config: {
+    builtIn: boolFlag(
+      'built-in',
+      'List built-in switches, agent names and tool declarations',
     ),
+  },
+  catchExitCode: pluginExitCode,
+  run: Effect.fn('plugin.list')(function* (_, { builtIn }) {
+    if (builtIn) {
+      const all = yield* switches;
+      return yield* emitCliResult(
+        cliResult(
+          'plugin',
+          all.map(({ listing }) => listing),
+          all.map(({ text }) => text).join('\n'),
+        ),
+      );
+    }
+    const plugins = yield* InstalledPlugins.list(
+      [],
+      (yield* cliPlatform).roots,
+    );
+    return yield* emitCliResult(
+      cliResult('plugin', plugins, formatPluginList(plugins)),
+    );
+  }),
 });
 
 /** One plugin in full: its listing, each hook it runs, and every hook or
@@ -260,20 +337,23 @@ const formatPluginShow = Effect.fn('formatPluginShow')(function* (
 });
 
 const pluginShowCommand = cliCommand('show', {
-  description:
-    'Show one installed plugin: what it contains, its hooks, and what TeXRA does not run',
+  description: 'Show one plugin, including its tools or installed hooks',
   config: { name: NAME_ARG },
   catchExitCode: pluginExitCode,
-  run: (_, input) =>
-    withPluginEnv((env) =>
-      InstalledPlugins.list([input.name], env).pipe(
-        Effect.flatMap(([plugin]) =>
-          Effect.flatMap(formatPluginShow(plugin), (text) =>
-            emitCliResult(cliResult('plugin', plugin, text)),
-          ),
-        ),
-      ),
-    ),
+  run: Effect.fn('plugin.show')(function* (_, { name }) {
+    const selected = yield* builtin(name);
+    if (selected)
+      return yield* emitCliResult(
+        cliResult('plugin', selected.listing, selected.text),
+      );
+    const [plugin] = yield* InstalledPlugins.list(
+      [name],
+      (yield* cliPlatform).roots,
+    );
+    return yield* emitCliResult(
+      cliResult('plugin', plugin, yield* formatPluginShow(plugin)),
+    );
+  }),
 });
 
 const pluginRemoveCommand = cliCommand('remove', {
@@ -296,54 +376,50 @@ const pluginRemoveCommand = cliCommand('remove', {
     ),
 });
 
-const pluginEnableCommand = cliCommand('enable', {
-  description: 'Enable an installed plugin (prompts to trust if needed)',
-  config: { name: NAME_ARG },
-  catchExitCode: pluginExitCode,
-  run: (context, input) =>
-    withPluginEnv((env) =>
-      InstalledPlugins.enable(input.name, env, askTrust(context)).pipe(
-        Effect.flatMap((outcome) => {
-          const result = {
-            name: input.name,
-            enabled: outcome === 'enabled',
-          };
-          return emitCliResult(
+/** The Plugins view's texra:<id> keys unambiguously name built-in
+ * switches. A bare name still refers to an installed plugin and must pass
+ * its trust review. */
+const pluginSwitch = (action: 'enable' | 'disable') =>
+  cliCommand(action, {
+    description:
+      action === 'enable'
+        ? 'Enable a built-in (texra:<id>) or installed plugin, reviewing trust if needed'
+        : 'Disable a built-in (texra:<id>) or installed plugin without removing it',
+    config: { name: NAME_ARG },
+    catchExitCode: pluginExitCode,
+    run: Effect.fn('plugin.switch')(function* (context, { name }) {
+      const enable = action === 'enable';
+      const { roots } = yield* cliPlatform;
+      const selected = yield* builtin(name);
+      if (selected) {
+        yield* (yield* ToolCatalog).setEnabled(selected.id, enable);
+      } else if (enable) {
+        const outcome = yield* InstalledPlugins.enable(
+          name,
+          roots,
+          askTrust(context),
+        );
+        if (outcome !== 'enabled') {
+          yield* emitCliResult(
             commandResult(
               'plugin enable',
-              result,
-              outcome === 'enabled'
-                ? `Enabled ${input.name}.`
-                : PLUGINS_PAGE.declined(input.name),
-            ),
-          ).pipe(
-            Effect.as(
-              outcome === 'enabled'
-                ? CliExitCode.Success
-                : CliExitCode.AgentError,
+              { name, enabled: false },
+              PLUGINS_PAGE.declined(name),
             ),
           );
-        }),
-      ),
-    ),
-});
-
-const pluginDisableCommand = cliCommand('disable', {
-  description: 'Disable an installed plugin without removing it',
-  config: { name: NAME_ARG },
-  catchExitCode: pluginExitCode,
-  run: (_, input) =>
-    withPluginEnv((env) =>
-      InstalledPlugins.disable(input.name, env).pipe(
-        Effect.flatMap(() => {
-          const result = { name: input.name, enabled: false };
-          return emitCliResult(
-            commandResult('plugin disable', result, `Disabled ${input.name}.`),
-          );
-        }),
-      ),
-    ),
-});
+          return CliExitCode.AgentError;
+        }
+      } else yield* InstalledPlugins.disable(name, roots);
+      yield* emitCliResult(
+        commandResult(
+          `plugin ${action}`,
+          { name, enabled: enable },
+          `${enable ? 'Enabled' : 'Disabled'} ${name}.`,
+        ),
+      );
+      return CliExitCode.Success;
+    }),
+  });
 
 const pluginUpdateCommand = cliCommand('update', {
   description:
@@ -376,6 +452,9 @@ const pluginUpdateCommand = cliCommand('update', {
 });
 
 const EXAMPLES: readonly (readonly [string, string])[] = [
+  ['texra plugin list --built-in', 'list switches and agent names'],
+  ['texra plugin show texra:bot', 'see which tools Bot shares over MCP'],
+  ['texra plugin enable texra:codex', 'enable a built-in coding agent'],
   [
     'texra plugin install github.com/LionSR/AgenticPublicationProtocol',
     'install from GitHub, pinned to the fetched commit',
@@ -402,7 +481,7 @@ const EXAMPLES: readonly (readonly [string, string])[] = [
 
 export const pluginCommand = Command.make('plugin').pipe(
   Command.withDescription(
-    'Install Claude Code and Codex plugins: their skills, commands, agents, MCP servers and hooks',
+    'Manage built-in integrations and installed Claude Code and Codex plugins',
   ),
   Command.withSubcommands([
     pluginInstallCommand,
@@ -410,8 +489,8 @@ export const pluginCommand = Command.make('plugin').pipe(
     pluginShowCommand,
     pluginRemoveCommand,
     pluginUpdateCommand,
-    pluginEnableCommand,
-    pluginDisableCommand,
+    pluginSwitch('enable'),
+    pluginSwitch('disable'),
   ]),
   Command.withExamples(
     EXAMPLES.map(([command, description]) => ({ command, description })),
