@@ -21,7 +21,3 @@ that landed or that an older note holds, so the numbers are not stable.
     while the terminal offers one only where the kind declines with a note
     the agent reads (`packages/cli/src/chat/tui/modals/ConfirmCardState.ts`):
     a question's Skip takes a note on the web and none in the terminal.
-
-### Small, or not clearly simpler
-
-Each was verified and is a few lines; take one with other work in its file.

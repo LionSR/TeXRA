@@ -13,8 +13,6 @@ whose code was gone or already fixed was dropped.
 
 ## Open
 
-### Settings
-
 ### The background service and the hosts
 
 41. **The terminal attaches to a task beside the session, not through
