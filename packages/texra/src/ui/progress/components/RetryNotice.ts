@@ -1,5 +1,5 @@
 /**
- * `<next-step>`: what happens next on a task whose model call failed, at the
+ * `<retry-notice>`: what happens next on a task whose model call failed, at the
  * end of its conversation. It counts down to a retry the task makes by
  * itself, or offers the person's: Try again, and the settings page that
  * holds what failed (a key, a sign-in, a plan). The transcript's error row
@@ -14,7 +14,7 @@ import type { ModelFailure, RunView } from '@texra-ai/worldline/schemas';
 import { usedUpPlanOf } from '@texra-ai/worldline/schemas';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { nextStep, TRY_AGAIN } from '@ui/copy/modelRetry';
+import { retryNotice, TRY_AGAIN } from '@ui/copy/modelRetry';
 import { TexraElement } from '@ui/litBase';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -34,8 +34,8 @@ function settingsOf(failure: ModelFailure): SettingsTarget | undefined {
     : undefined;
 }
 
-@customElement('next-step')
-export class NextStep extends TexraElement {
+@customElement('retry-notice')
+export class RetryNotice extends TexraElement {
   static override styles = [
     TexraElement.styles,
     css`
@@ -62,21 +62,21 @@ export class NextStep extends TexraElement {
     const failed = standing.kind === 'waiting' ? standing.failed : undefined;
     // Only a time to count down to starts the clock.
     const timed = retrying !== null || failed?.resendAt !== undefined;
-    const next = nextStep(run, timed ? this.ticker.now : 0);
-    if (next === undefined) return nothing;
+    const notice = retryNotice(run, timed ? this.ticker.now : 0);
+    if (notice === undefined) return nothing;
     const settings = failed && settingsOf(failed.failure);
     // prettier-ignore
-    const body = html`<span class="time" role="timer" aria-live="off">${next.text}</span>`;
+    const body = html`<span class="time" role="timer" aria-live="off">${notice.text}</span>`;
     return html`<div class="slot">
       ${renderNotice({
-        ...next,
+        ...notice,
         body,
         actions: run.actions.includes('retry')
           ? html`${
               settings === undefined
                 ? nothing
                 : renderLabeledActionButton({
-                    id: 'nextStepSettings',
+                    id: 'retryNoticeSettings',
                     icon: ACTION_ICON.settings,
                     text: 'Model settings',
                     onClick: () =>
@@ -88,7 +88,7 @@ export class NextStep extends TexraElement {
                       ),
                   })
             }${renderLabeledActionButton({
-              id: 'nextStepRetry',
+              id: 'retryNoticeRetry',
               icon: ACTION_ICON.retry,
               text: TRY_AGAIN,
               kind: 'secondary',
@@ -105,6 +105,6 @@ export class NextStep extends TexraElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'next-step': NextStep;
+    'retry-notice': RetryNotice;
   }
 }

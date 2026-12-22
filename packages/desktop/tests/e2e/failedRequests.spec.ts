@@ -50,7 +50,7 @@ test('counts down each retry, then says what failed and tries again', async ({
     const launched = await launch();
     const { page } = launched;
     const conversation = await startTask(launched, 'Check the proof');
-    const next = conversation.locator('next-step');
+    const next = conversation.locator('retry-notice');
 
     await expect(next).toContainText(/Retrying in \ds \(attempt 1 of 2\)/, {
       timeout: 30_000,

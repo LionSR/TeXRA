@@ -26,16 +26,16 @@ export const retryAttemptText = ({
   `(attempt ${attempt} of ${of}): ${modelFailureReason(failure)}`;
 
 /** What happens next, and how it is painted. */
-interface NextStep extends StatusLook {
+interface RetryNotice extends StatusLook {
   readonly text: string;
 }
 
 /** What happens next on `run`, read at `now`; undefined where no model
  *  call failed. */
-export function nextStep(
+export function retryNotice(
   { retrying, standing }: Pick<RunView, 'retrying' | 'standing'>,
   now: number,
-): NextStep | undefined {
+): RetryNotice | undefined {
   if (retrying !== null) {
     // Whole seconds left, so the last one reads `1s` and not `0s`.
     const left = Math.ceil((retrying.at - now) / 1000) * 1000;

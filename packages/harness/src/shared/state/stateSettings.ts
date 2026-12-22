@@ -209,7 +209,7 @@ export const MODEL_RETRY_AT_RESET_SETTING = {
 } as const satisfies SettingRow<boolean>;
 
 /**
- * Whether a run waiting for a person offers messages they may send next
+ * Whether a run waiting for a person offers the next steps to choose from
  * (`suggestFollowUps`, `agent/runtime/run/followUpSuggestions.ts`): one more
  * model request a turn, so it is off unless the app or the person turns it on.
  */
@@ -218,9 +218,9 @@ export const SUGGEST_FOLLOW_UPS_SETTING = {
   slot: 'config',
   schema: booleanWithDefault(false),
   configTarget: 'global',
-  title: 'Suggest next messages',
+  title: 'Offer next steps',
   description:
-    'Offer messages you might send next after each reply. Uses one extra model request, mostly read from the prompt cache.',
+    'List the next steps to choose from after each reply. Uses one extra model request, mostly read from the prompt cache.',
 } as const satisfies SettingRow<boolean>;
 
 const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {

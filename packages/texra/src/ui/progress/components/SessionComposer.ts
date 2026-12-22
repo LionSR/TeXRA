@@ -58,9 +58,11 @@ import {
   nextImageNumber,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
+import { MAP_PROJECT_STEP } from '@ui/copy/nextSteps';
 import { TexraSignalElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import {
+  buttonResetDeclarations,
   growingTextareaDeclarations,
   truncateDeclarations,
 } from '@ui/styles/controlStyles';
@@ -95,6 +97,15 @@ const LONG_PASTE = { lines: 10, characters: 1000 } as const;
  *  pastes of the same length differ. */
 const pastedTextChip = (count: number, size: string): string =>
   `[Paste ${count} · ${size}]`;
+
+/** The tasks a new task offers to continue. */
+const TASK_STEPS = 3;
+
+/** A message to send with one press, in `task` where it was offered there. */
+interface NextStep {
+  readonly text: string;
+  readonly task?: RunView;
+}
 
 @customElement('session-composer')
 export class SessionComposer extends TexraSignalElement {
@@ -175,91 +186,66 @@ export class SessionComposer extends TexraSignalElement {
         color: var(--color-text-secondary);
       }
 
-      /* The likeliest message stands in the empty field, and the others take
-         the line the field keeps spare: nothing around the composer moves
-         when suggestions arrive or a person starts to type. */
-      .field {
+      /* What to do next, over the field where a person writes something else
+         instead. Each step shows whole, since choosing it sends it; a long
+         list scrolls, so the field stays in reach. */
+      .steps {
+        display: grid;
+        gap: var(--wa-space-3xs);
+        max-height: min(40vh, 20em);
+        margin: 0 0 var(--wa-space-2xs);
+        padding: 0;
+        overflow-y: auto;
+        list-style: none;
+        animation: steps-appear var(--transition-normal);
+      }
+      @keyframes steps-appear {
+        from {
+          opacity: 0;
+        }
+      }
+      .step {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        align-items: start;
+        align-items: center;
+        padding-inline-end: var(--wa-space-3xs);
+        border-radius: var(--control-radius);
+        background: var(--control-fill);
+      }
+      .step:hover {
+        background: var(--surface-hover);
+      }
+      .step.is-current {
+        background: var(--surface-selected);
+      }
+      .step-send {
+        ${buttonResetDeclarations}
+        padding: var(--wa-space-2xs) var(--wa-space-s);
+        border-radius: inherit;
+        color: var(--wa-color-text-normal);
         font-size: var(--font-size-reading);
         line-height: var(--line-height-normal);
+        text-align: start;
+        overflow-wrap: anywhere;
       }
-      .field:has(.suggestions) {
-        min-height: calc(2lh + 2 * var(--wa-space-2xs));
-        align-content: space-between;
-      }
-      .field:has(.suggestions) textarea {
-        --textarea-min-height: calc(1lh + var(--wa-space-2xs));
-        padding-block-end: 0;
-      }
-      .suggestions {
-        grid-column: 1 / -1;
-        display: flex;
-        gap: var(--wa-space-2xs);
-        min-width: 0;
-        padding-inline: var(--wa-space-2xs);
-      }
-      /* Half each, so that a long message does not squeeze a short one. */
-      .suggestions > wa-button {
-        max-width: calc(50% - var(--wa-space-2xs) / 2);
-      }
-      .suggestions > wa-button:only-of-type {
-        max-width: 100%;
-      }
-      .suggestions > wa-button::part(base) {
-        width: 100%;
-      }
-      .suggestions > wa-button::part(label) {
+      .step-task {
+        display: block;
+        ${captionDeclarations}
         ${truncateDeclarations}
       }
-      /* Centered on the message's first line. */
-      .suggestion-key {
-        --rise: calc(
-          var(--wa-space-2xs) + (1lh - var(--height-control-compact)) / 2
-        );
-        margin-block: var(--rise) calc(-1 * var(--rise));
-      }
-      /* Over the empty field, and not its placeholder: a browser cuts no
-         placeholder with an ellipsis. It takes the lines the field has; the
-         whole message shows on hover, and in the draft once taken. */
-      .draft {
-        display: grid;
-      }
-      .draft > * {
-        grid-area: 1 / 1;
-      }
-      .suggested-text {
-        display: -webkit-box;
-        overflow: hidden;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        margin: var(--wa-space-2xs);
+      .step-send:disabled {
         color: var(--color-text-secondary);
-        overflow-wrap: anywhere;
-        pointer-events: none;
+        cursor: default;
       }
-      .field:has(.suggestions) .suggested-text {
-        -webkit-line-clamp: 1;
-        margin-block-end: 0;
+      .step .action-icon-button {
+        opacity: var(--opacity-hover-reveal);
       }
-      /* A message to read, not a name: wider, so it covers less above it. */
-      .field wa-tooltip {
-        --max-width: min(60ch, 90cqi);
+      .step:is(:hover, :focus-within) .action-icon-button {
+        opacity: var(--opacity-full);
       }
       .suggested wa-dropdown-item {
         max-inline-size: min(60ch, 90cqi);
         white-space: normal;
-      }
-      .suggestions,
-      .suggestion-key,
-      .suggested-text {
-        animation: suggestion-appear var(--transition-normal);
-      }
-      @keyframes suggestion-appear {
-        from {
-          opacity: 0;
-        }
       }
       .composer:not(.is-compact) textarea {
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
@@ -327,19 +313,13 @@ export class SessionComposer extends TexraSignalElement {
           --control-size: var(--height-control-compact);
         }
       }
-      @container (width <= 440px) {
-        .suggestions {
-          flex-wrap: wrap;
-        }
-        .suggestions > wa-button {
-          max-width: 100%;
-        }
-      }
     `,
   ];
 
   @property({ attribute: false }) run: RunView | null = null;
   @property({ attribute: false }) parent?: RunView;
+  /** The project's tasks, on the launcher. */
+  @property({ attribute: false }) tasks: readonly RunView[] = [];
   /** The session `run` is in; absent on the launcher. */
   @property({ attribute: false })
   snapshots?: Signal.State<SessionView | null>;
@@ -348,7 +328,7 @@ export class SessionComposer extends TexraSignalElement {
 
   @state() private announcement = '';
 
-  /** What this conversation suggested and the person has not sent. A signal of
+  /** The steps this conversation offered and the person has not sent. A signal of
    *  its own, so an answer streaming into the transcript renders nothing here. */
   private unsent = computed((): readonly string[] => []);
 
@@ -364,16 +344,6 @@ export class SessionComposer extends TexraSignalElement {
     return this.run
       ? runDraft(this.surface, this.run.id)
       : launchDraft(this.surface);
-  }
-
-  /** The messages the agent expects next, while the composer offers them:
-   *  the draft is empty, or is one of them, which another can replace. */
-  private get suggestions(): RunView['suggestedFollowUps'] {
-    const { text, images } = this.draft;
-    const offered = this.run?.suggestedFollowUps ?? [];
-    return images.length === 0 && (text === '' || offered.includes(text))
-      ? offered
-      : [];
   }
 
   /** What this composer writes to, as the busy sets and the recorder name
@@ -479,16 +449,20 @@ export class SessionComposer extends TexraSignalElement {
       }
     }
     if (
-      (event.key === 'Tab' || event.key === 'ArrowRight') &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
       !event.isComposing &&
       !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
     ) {
-      // Either takes the message the empty field shows. Otherwise Tab moves
-      // focus on and the arrow moves the caret.
-      const [first] = this.suggestions;
-      if (first === undefined || this.draft.text !== '') return;
+      // The arrows step through what to do next while the field is empty or
+      // shows a step; Enter sends the one it shows.
+      const steps = this.run?.suggestedFollowUps ?? [];
+      const { text, images } = this.draft;
+      const fields = ['', ...steps];
+      const at = fields.indexOf(text);
+      if (steps.length === 0 || images.length > 0 || at < 0) return;
       event.preventDefault();
-      this.takeSuggestion(first);
+      const by = event.key === 'ArrowDown' ? 1 : -1;
+      this.setText(fields.at((at + by) % fields.length) ?? '');
       return;
     }
     if (!isCommitEnter(event) || event.shiftKey) return;
@@ -741,51 +715,125 @@ export class SessionComposer extends TexraSignalElement {
     </div>`;
   }
 
-  /** Put a suggested message in the draft, where the person edits or sends
-   *  it as any typed one. It takes the place of another suggestion, and
-   *  follows what the person wrote. */
-  private takeSuggestion(message: string): void {
+  /** Put a step in the draft, where the person edits or sends it as any
+   *  typed message. It takes the place of another step, and follows what the
+   *  person wrote. */
+  private takeStep(step: string): void {
     const { draft } = this;
     const written = this.unsent.get().includes(draft.text)
       ? EMPTY_DRAFT
       : draft;
     this.setText(
-      this.fold(appendDraft(written, { ...EMPTY_DRAFT, text: message }).text),
+      this.fold(appendDraft(written, { ...EMPTY_DRAFT, text: step }).text),
     );
     this.textArea?.focus();
   }
 
-  /** The unsent suggestions the field does not show, the latest first: a
-   *  message leaves the field once the person writes or sends another. */
+  /** What to do next. A conversation offers its agent's steps, the one it
+   *  recommends first. A new task offers the step recommended in each of the
+   *  latest tasks, which continues there, and one that starts from nothing. */
+  private get steps(): readonly NextStep[] {
+    const { run, surface, host } = this;
+    if (run) return run.suggestedFollowUps.map((text) => ({ text }));
+    // A bot's tasks belong to the people who write to it.
+    if (!host || host.project.bot || surface.shown._tag === 'Proposal')
+      return [];
+    const steps: NextStep[] = this.tasks
+      .filter(acceptsFollowUp)
+      .toSorted((a, b) => b.lastTimestamp - a.lastTimestamp)
+      .flatMap((task) =>
+        task.suggestedFollowUps.slice(0, 1).map((text) => ({ text, task })),
+      )
+      .slice(0, TASK_STEPS);
+    // Only TeXRA's own agent keeps the project's memory.
+    return surface.launch.agent
+      ? steps
+      : [...steps, { text: MAP_PROJECT_STEP }];
+  }
+
+  private select(task: RunView): void {
+    this.dispatchEvent(
+      SessionUiEvents.surface({ kind: 'select', runId: task.id }),
+    );
+  }
+
+  /** Send a step, in its task when it has one, which opens. What the person
+   *  has written is not sent with it. */
+  private sendStep({ text, task }: NextStep): void {
+    if (task) this.select(task);
+    this.dispatchEvent(SessionUiEvents.submit(text));
+  }
+
+  private editStep({ text, task }: NextStep): void {
+    if (!task) {
+      this.takeStep(text);
+      return;
+    }
+    this.dispatchEvent(
+      SessionUiEvents.surface({
+        kind: 'draft',
+        runId: task.id,
+        patch: appendDraft(runDraft(this.surface, task.id), {
+          ...EMPTY_DRAFT,
+          text,
+        }),
+      }),
+    );
+    this.select(task);
+  }
+
+  private renderSteps(
+    steps: readonly NextStep[],
+    sending: boolean,
+  ): TemplateResult | typeof nothing {
+    if (steps.length === 0) return nothing;
+    const { text } = this.draft;
+    return html`<ul class="steps" aria-label="Next steps">
+      ${steps.map(
+        (step, index) =>
+          html`<li
+            class=${classMap({ step: true, 'is-current': step.text === text })}
+          >
+            <button
+              type="button"
+              class="step-send focus-ring-inset"
+              ?disabled=${sending}
+              @click=${() => this.sendStep(step)}
+            >
+              ${step.text}
+              ${step.task ? html`<span class="step-task">${step.task.title}</span>` : nothing}
+            </button>
+            ${renderIconActionButton({
+              id: `edit-step-${index}`,
+              icon: ACTION_ICON.edit,
+              label: 'Edit before sending',
+              onClick: () => this.editStep(step),
+            })}
+          </li>`,
+      )}
+    </ul>`;
+  }
+
+  /** The steps offered earlier and not taken, the latest first. */
   private renderUnsent(): TemplateResult | typeof nothing {
-    const shown = [...this.suggestions, this.draft.text];
-    const messages = this.unsent
-      .get()
-      .filter((message) => !shown.includes(message));
-    if (messages.length === 0) return nothing;
+    const shown = [...(this.run?.suggestedFollowUps ?? []), this.draft.text];
+    const steps = this.unsent.get().filter((step) => !shown.includes(step));
+    if (steps.length === 0) return nothing;
     return renderActionMenu({
       trigger: {
         id: 'composer-suggested',
         icon: 'lightbulb',
-        label: 'Suggested messages',
+        label: 'Earlier next steps',
       },
       className: 'suggested',
       placement: 'top-end',
-      items: messages.map((message) => ({
-        label: message,
+      items: steps.map((step) => ({
+        label: step,
         focusesOwn: true,
-        activate: () => this.takeSuggestion(message),
+        activate: () => this.takeStep(step),
       })),
     });
   }
-
-  /** The hint repeats the suggested message, so it stays away while the field
-   *  shows all of it. */
-  private readonly showOnlyWhatIsCut = (event: Event): void => {
-    const shown = this.renderRoot.querySelector('.suggested-text');
-    if (shown === null || shown.scrollHeight <= shown.clientHeight)
-      event.preventDefault();
-  };
 
   /** Show the picture behind each reference. Removing its last occurrence
    *  from the text removes the picture. */
@@ -826,11 +874,9 @@ export class SessionComposer extends TexraSignalElement {
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
     const sending = this.surface.sending.has(this.target);
-    const { suggestions } = this;
-    const [likeliest] = text === '' ? suggestions : [];
-    const others = suggestions.filter(
-      (message) => message !== (likeliest ?? text),
-    );
+    const { steps } = this;
+    let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
+    if (steps.length > 0) placeholder = 'Or write your own';
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -845,6 +891,7 @@ export class SessionComposer extends TexraSignalElement {
             ></queued-follow-ups>`
           : nothing
       }
+      ${this.renderSteps(steps, sending)}
       <div
         class=${classMap({
           composer: true,
@@ -855,71 +902,23 @@ export class SessionComposer extends TexraSignalElement {
           >${compact ? 'Follow-up message' : 'Instruction'}</label
         >
         ${this.renderPastedImages()}
-        <div class="field">
-          <div id="composer-draft" class="draft">
-            <textarea
-              id="composer-text"
-              name=${compact ? 'follow-up-message' : 'instruction'}
-              placeholder=${likeliest === undefined ? (compact ? 'Follow-up' : 'Ask TeXRA…') : ''}
-              rows="2"
-              autocomplete="off"
-              spellcheck="true"
-              aria-describedby="composer-text-hint"
-              .value=${guard([run?.id, text], () => live(this.fold(text)))}
-              @input=${this.handleInput}
-              @keydown=${this.handleKeydown}
-              @paste=${this.handlePaste}
-            ></textarea>
-            ${likeliest === undefined ? nothing : html`<div class="suggested-text" aria-hidden="true">${likeliest}</div>`}
-          </div>
-          ${
-            likeliest === undefined
-              ? nothing
-              : html`<wa-tooltip
-                    for="composer-draft"
-                    trigger="hover"
-                    @wa-show=${this.showOnlyWhatIsCut}
-                    >${likeliest}</wa-tooltip
-                  >
-                  ${renderLabeledActionButton({
-                    id: 'suggestion-likeliest',
-                    text: 'Tab',
-                    label: `Tab to use: ${likeliest}`,
-                    tooltip: 'Use this message',
-                    kind: 'secondary',
-                    className: 'suggestion-key is-compact is-quiet',
-                    onClick: () => this.takeSuggestion(likeliest),
-                  })}`
-          }
-          ${
-            others.length === 0
-              ? nothing
-              : html`<div
-                  class="suggestions"
-                  role="group"
-                  aria-label="Other suggested messages"
-                >
-                  ${others.map((message, index) =>
-                    renderLabeledActionButton({
-                      id: `suggestion-${index}`,
-                      text: message,
-                      tooltip: message,
-                      kind: 'secondary',
-                      className: 'is-compact is-quiet',
-                      onClick: () => this.takeSuggestion(message),
-                    }),
-                  )}
-                </div>`
-          }
-        </div>
+        <textarea
+          id="composer-text"
+          name=${compact ? 'follow-up-message' : 'instruction'}
+          placeholder=${placeholder}
+          rows="2"
+          autocomplete="off"
+          spellcheck="true"
+          aria-describedby="composer-text-hint"
+          .value=${guard([run?.id, text], () => live(this.fold(text)))}
+          @input=${this.handleInput}
+          @keydown=${this.handleKeydown}
+          @paste=${this.handlePaste}
+        ></textarea>
         <div id="composer-text-hint" class="visually-hidden">
           Press Enter to send or Shift+Enter for a new line. Paste images to
           attach them. A long paste shows as one chip and is sent in full.
-          ${
-            likeliest === undefined
-              ? nothing
-              : `Suggested message: ${likeliest} Press Tab or Right Arrow to use it.`
-          }
+          ${compact && steps.length > 0 ? 'Press Down Arrow to step through the next steps.' : nothing}
         </div>
         <div class="row">
           ${this.renderChips()}

@@ -57,7 +57,7 @@ Because a project file can arrive with a cloned repository, it cannot set your a
 | Continue when a limit resets     | `texra.model.retry.atReset`              | `true`                  | Either                               |
 | Compaction threshold (%)         | `texra.model.compactionThresholdPercent` | `75` (`0` is off)       | Either                               |
 | Agents at once                   | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
-| Suggest next messages            | `texra.suggestFollowUps`                 | `true`                  | User                                 |
+| Offer next steps                 | `texra.suggestFollowUps`                 | `true`                  | User                                 |
 | Skills for agents                | `texra.skills.enabled`                   | `false`                 | Either                               |
 | Memory                           | `texra.memory.enabled`                   | `true`                  | App                                  |
 | Mark agent commits               | `texra.git.markCommits`                  | `true`                  | App                                  |

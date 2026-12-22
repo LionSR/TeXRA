@@ -130,16 +130,20 @@ Everything below is relative to 0.40.10.
 - **A failed model request says what went wrong and what to do.** You see each
   automatic retry count down. If the retries run out, **Try again**, or `/retry` in
   the terminal, goes on from the same point.
-- **It suggests what to send next.** When a turn ends, the empty input shows the message
-  you are likeliest to send, with up to two others beside it. `Tab` or `→` takes the
-  first (`→` in the terminal), a click takes any, and pointing at a long one shows all
-  of it. It fills your draft and sends nothing. The ones you did not send stay under the
-  light bulb beside the input, and behind `↓` in the terminal. When a proof or an answer
-  is harder to follow than it needs to be, it may offer to clean it up or look for a
-  simpler one. The model sees which of its suggestions you used, and offers fewer or
-  none when they are of no use. Each message you send costs at most one short extra
-  request, and a long conversation your provider has not cached gets none. Turn it off
-  under **Settings → Agents → Advanced**.
+- **It tells you what to do next, and you choose.** When a turn ends, two to four next
+  steps stand over the input, the one TeXRA recommends first. Click one and it is sent;
+  the pencil beside it puts it in your draft to change first. `↓` steps through them and
+  `Enter` sends the one shown, also in the terminal. You can always write your own. The
+  steps you did not take stay under the light bulb beside the input, and behind `↓` in the
+  terminal. The steps look at the whole problem, not only the last answer: a different
+  approach when the current one keeps needing repairs, or one idea that replaces several.
+  For that the task's model also reads the titles and the start of the last answer of up
+  to eight other tasks in the project. It sees which steps you took, and aims the next
+  ones there. Each message you send costs at most one short extra request, and a long
+  conversation your provider has not cached gets none. Turn the steps after a reply off
+  under **Settings → Agents → Advanced**. **New Task** offers steps too: the one
+  recommended in each of your three latest tasks, which goes on in that task, and one that
+  maps the project into its memory.
 - **Conversations in different open projects can message each other.** TeXRA asks you
   before each message, also under Auto-approve, and the answer comes back by itself.
 - **A message you send is read at the agent's next step.** Until then you can edit or

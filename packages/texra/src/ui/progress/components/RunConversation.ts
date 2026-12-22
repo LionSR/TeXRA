@@ -34,7 +34,7 @@ import type { ForkFromHere } from './UserMessage';
 import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
 import '@ui/liveView/LiveView';
 import { conversationContentStyles } from './ConversationContent.styles';
-import './NextStep';
+import './RetryNotice';
 import './SessionComposer';
 import './RequestPanels';
 import './StageList';
@@ -100,7 +100,7 @@ export class RunConversation extends LitElement {
           process
             ? nothing
             : html`<div class="conversation-column conversation-next">
-                <next-step .run=${run}></next-step>
+                <retry-notice .run=${run}></retry-notice>
               </div>`
         }
         ${
