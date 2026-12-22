@@ -173,14 +173,18 @@ export function runMessages(
           { holdUntil, skills, through, facts },
         );
         const commit = log.transact((append) =>
-          Effect.tap(message, (rows) =>
-            rows.length ? append(rows) : Effect.void,
-          ),
+          Effect.gen(function* () {
+            const rows = yield* message;
+            if (rows.length) yield* append(rows);
+            // The holder may have left during a wait above, and nothing
+            // opens the run for this message before it commits.
+            return { row: rows[0], held: runs.get(runId) !== undefined };
+          }),
         );
         return yield* commit.pipe(
-          // The holder may have left during preparation. Ask for the wake
-          // before releasing the sender, without waiting for the new run.
-          Effect.tap(([row]) =>
+          // Ask for the wake before releasing the sender, without waiting
+          // for the new run.
+          Effect.tap(({ row }) =>
             runs.wake(
               runId,
               row && item.from.kind === 'user'
@@ -189,9 +193,9 @@ export function runMessages(
             ),
           ),
           Effect.map(
-            ([row]) =>
+            ({ row, held }) =>
               ({
-                status: row && !live ? 'queued' : 'sent',
+                status: row && !held ? 'queued' : 'sent',
                 ...(row && { followUpId: row.followUpId }),
                 cursor: log.now(),
               }) as const,
