@@ -225,7 +225,7 @@ const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
 
 /**
  * The models a person has switched on: the list the Models tab and
- * `texra models enabled` edit — the single reader of
+ * the terminal's `/config` edit — the single reader of
  * `MODEL_SELECTION_KEY` for every host. The picker also checks which of
  * these models the signed-in account serves.
  */

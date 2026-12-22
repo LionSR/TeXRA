@@ -36,7 +36,7 @@ come first.
 ### Models, plans, credentials and cost
 
 28. **The list of models a person can enable is ordered twice**
-    (`packages/cli/src/runtime/models/enabledModels.ts`,
+    (`packages/cli/src/chat/tui/forms/EnabledModelsForm.tsx`,
     `packages/texra/src/controllers/settingsView/modelSelection.ts`), over
     the one catalog, with two sort orders.
 29. **A billing route's name has three writers.** In

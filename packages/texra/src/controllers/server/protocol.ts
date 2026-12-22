@@ -1,6 +1,6 @@
 /**
  * The TeXRA service protocol: one `RpcGroup`, served over the per-user
- * socket by `texra serve`. It names no transport, so the same handlers
+ * socket by `texra service run`. It names no transport, so the same handlers
  * also serve an in-memory client (`RpcTest.makeClient`) for a host that
  * embeds the engine. Every window is a client of it; the service owns
  * every task it starts.

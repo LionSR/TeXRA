@@ -25,7 +25,7 @@ import { SettingsRequestFailed } from './settingsHostBindings';
 /**
  * Every model a person can switch on, with the selection read once: which
  * are enabled, and the one that cannot be switched off. The catalog the
- * Models tab and the terminal's `texra models enabled` and `/config` both
+ * Models tab and the terminal's `/config` both
  * list; it reads no credential.
  */
 export const enableableModelRows = Effect.fn('enableableModelRows')(function* (

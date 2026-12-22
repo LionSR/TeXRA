@@ -49,7 +49,7 @@ Enter `/help` for every command. The ones you need most:
 | --------------------- | ----------------------------------------------------- |
 | `/help`               | Show commands and keys                                |
 | `/clear`              | Start a new task                                      |
-| `/model`, `/effort`   | Choose the model or its reasoning effort              |
+| `/model`              | Choose the model and its reasoning level              |
 | `/key`, `/login`      | Add an API key or sign in to a subscription           |
 | `/approval`           | Change the approval policy                            |
 | `/status`             | Show the current task's state                         |

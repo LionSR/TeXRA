@@ -34,10 +34,7 @@ const listSkills = Effect.fn('listSkills')(function* (
     for (const issue of result.issues) {
       writeTextStderr(formatCliSkillIssue(issue));
     }
-    const offNotice = yield* readCliSkillsOffNotice(
-      roots,
-      '`texra config edit`',
-    );
+    const offNotice = yield* readCliSkillsOffNotice(roots, '`texra config`');
     if (offNotice !== undefined) writeTextStderr(offNotice);
   }
 

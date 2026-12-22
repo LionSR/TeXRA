@@ -15,7 +15,7 @@ const reactDevtoolsStub = path.join(
 
 const {
   values: {
-    // `--serve` bundles the headless background service (`texra serve` with no
+    // `--serve` bundles the headless background service (`texra service run` with no
     // chat TUI), the file the VS Code extension and the desktop app ship.
     serve,
   },

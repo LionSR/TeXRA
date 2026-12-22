@@ -3641,14 +3641,14 @@
     },
     {
       "id": "CLI-root-shortcuts-as-effect-cli",
-      "candidate": "expandRootShortcuts and the --no-color scan before the parse as effect/cli features",
+      "candidate": "expandVersionFlag and the --no-color scan before the parse as effect/cli features",
       "why": "effect/cli has no rewrite from a flag to a subcommand, and the presenter must exist before the parse that reads --no-color.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
       "symbols": [
         {
           "file": "packages/cli/src/commands/root.ts",
-          "symbol": "expandRootShortcuts",
-          "signature": "function expandRootShortcuts(argv: readonly string[]): readonly string[] {…}"
+          "symbol": "expandVersionFlag",
+          "signature": "function expandVersionFlag(argv: readonly string[]): readonly string[] {…}"
         }
       ]
     },
@@ -7691,19 +7691,6 @@
         }
       ],
       "reopenWhen": "the trace viewer shell subscribes to runs other than the trace's own."
-    },
-    {
-      "id": "LAYER-one-model-selection-writer",
-      "candidate": "one writer of a model selection string for the effort form and the picker rows",
-      "why": "llm-zoo's formatter takes a model reference and the picker's rows carry a plain string, so each site would need a cast or a second lookup. Tried and reverted.",
-      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/cli/src/chat/tui/forms/EffortListForm.tsx",
-          "symbol": "EffortListForm",
-          "signature": "export function EffortListForm(props: EffortListFormProps): React.JSX.Element {…}"
-        }
-      ]
     },
     {
       "id": "LAYER-task-attach-off-chat-layout",

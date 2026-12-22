@@ -5,10 +5,7 @@ import { formatResultCount } from '@texra-ai/worldline/schemas';
 import { setLogSink } from '@texra-ai/worldline/node';
 import { entryLine } from '@texra-ai/worldline/schemas';
 import { holdSignals } from '@cli/runtime/platform/processSignals';
-import {
-  SERVICE_SUBCOMMAND,
-  servicePaths,
-} from '@texra/controllers/server/discovery';
+import { servicePaths } from '@texra/controllers/server/discovery';
 import { serve } from '@texra/controllers/server/serve';
 import { PROTOCOL, type ServiceInfo } from '@texra/controllers/server/protocol';
 
@@ -105,9 +102,9 @@ const runServe = Effect.fn('runServe')(function* (
   );
 });
 
-export const serveCommand = cliCommand(SERVICE_SUBCOMMAND, {
+const runCommand = cliCommand('run', {
   description:
-    'Run the TeXRA service in the foreground (windows start it on their own)',
+    'Run the service in the foreground (windows start it on their own)',
   config: {
     idleTimeout: Flag.Int('idle-timeout').pipe(
       Flag.filter(
@@ -210,5 +207,10 @@ export const serviceCommand = Command.make('service').pipe(
   Command.withDescription(
     'Manage the TeXRA service that runs tasks for every window',
   ),
-  Command.withSubcommands([statusCommand, stopCommand, restartCommand]),
+  Command.withSubcommands([
+    statusCommand,
+    stopCommand,
+    restartCommand,
+    runCommand,
+  ]),
 );

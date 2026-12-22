@@ -39,9 +39,8 @@ import { historyCommand } from './history';
 import { modelsCommand } from './models';
 import { pluginCommand } from './plugin';
 import { resumeCommand } from './resume';
-import { serveCommand, serviceCommand } from './service';
+import { serviceCommand } from './service';
 import { setupCommand } from './setup';
-import { SUBSCRIPTION_LOGIN_COMMANDS } from '../runtime/models/subscriptionLogin';
 import { skillsCommand } from './skills';
 import { tasksCommand } from './tasks';
 import { versionCommand } from './version';
@@ -49,31 +48,9 @@ import { headlessRunCommand } from './run';
 
 const EXAMPLES = [
   ['texra', 'start an interactive chat session'],
-  [
-    'texra chat --bot --agent codex',
-    'manage TeXRA projects with a signed-in coding agent',
-  ],
-  ['texra setup', 'choose ChatGPT or add a key (guided)'],
-  ...SUBSCRIPTION_LOGIN_COMMANDS.map(
-    ({ command, description }) => [command, description] as const,
-  ),
-  [
-    'texra clone <project> ./project',
-    'clone an Overleaf or ShareLaTeX project',
-  ],
-  [
-    'texra run <program> --input file.tex --instruction "<text>"',
-    'run a program headless',
-  ],
+  ['texra setup', 'sign in to a subscription or add an API key (guided)'],
+  ['texra run --instruction "<text>"', 'get one answer without the chat'],
   ['texra tasks list', "list every project's tasks"],
-  [
-    'texra tasks attach <id>',
-    'follow a task live, whichever window started it',
-  ],
-  [
-    'texra plugin install github.com/<owner>/<repo>',
-    'install a Claude Code or Codex plugin for its skills',
-  ],
   ['texra doctor', 'check your environment and configuration'],
 ] as const;
 
@@ -122,7 +99,6 @@ const rootCommand = Command.make('texra', ROOT_CONFIG, startChatOrHelp).pipe(
     headlessRunCommand,
     resumeCommand,
     setupCommand,
-    serveCommand,
     serviceCommand,
     tasksCommand,
     configCommand,
@@ -155,24 +131,17 @@ const ROOT_VALUE_FLAGS: ReadonlySet<string> = new Set(
     ]),
 );
 
-/**
- * The root's shortcuts, ahead of any command name: `-v` and `--version` are
- * `texra version`, `--resume <id>` is `texra resume <id>`.
- */
-function expandRootShortcuts(argv: readonly string[]): readonly string[] {
+/** `-v` and `--version` ahead of any command name are `texra version`. */
+function expandVersionFlag(argv: readonly string[]): readonly string[] {
   // An index loop: a flag's value is skipped with its flag.
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    // A command name or the end of options: no shortcut after it.
+    // A command name or the end of options: not the root's flag.
     if (arg === undefined || arg === '--' || !arg.startsWith('-')) return argv;
     const before = argv.slice(0, index);
     const after = argv.slice(index + 1);
     if (arg === '-v' || arg === '--version')
       return [...before, 'version', ...after];
-    if (arg === '--resume') return [...before, 'resume', ...after];
-    if (arg.startsWith('--resume=')) {
-      return [...before, 'resume', arg.slice('--resume='.length), ...after];
-    }
     if (ROOT_VALUE_FLAGS.has(arg)) index += 1;
   }
   return argv;
@@ -182,5 +151,5 @@ function expandRootShortcuts(argv: readonly string[]): readonly string[] {
 export function runCli(
   argv: readonly string[] = readCliArgv(),
 ): Promise<{ exitCode: number }> {
-  return runCliCommandLine(rootCommand, expandRootShortcuts(argv));
+  return runCliCommandLine(rootCommand, expandVersionFlag(argv));
 }

@@ -24,7 +24,6 @@ import {
   type ApprovalFormValue,
 } from '../forms/ApprovalPolicyForm';
 import { CliConfigForm } from '../forms/CliConfigForm';
-import { EffortListForm } from '../forms/EffortListForm';
 import { ModelListForm } from '../forms/ModelListForm';
 import { PluginsListForm } from '../forms/PluginsListForm';
 import { ResumeListForm } from '../forms/ResumeListForm';
@@ -34,7 +33,6 @@ import { selectedRunId } from '../state/cliState';
 import { listing } from '../state/sessionView';
 import { appendLocalNotice } from '../state/transcript';
 import {
-  applyCliEffortSelection,
   applyCliModelPick,
   applyCliModelSelection,
   currentChatModel,
@@ -136,19 +134,6 @@ export function builtinSlashCommands(options: {
     );
   }
 
-  function EffortListFormAdapter(props: SlashFormProps): React.JSX.Element {
-    const context = useSlashContext();
-    return (
-      <EffortListForm
-        currentModel={currentChatModel(context.session)}
-        availableRows={props.availableRows}
-        selectable={context.session.canSelectModel()}
-        onSelect={bindSelection(context, props, applyCliEffortSelection)}
-        onClose={() => props.onDone()}
-      />
-    );
-  }
-
   // The plain list pickers differ only by their form and their selection
   // action.
   function makeSelectFormAdapter<T>(
@@ -238,7 +223,7 @@ export function builtinSlashCommands(options: {
 
   const model: SlashCommand = {
     name: 'model',
-    description: 'Choose the model for this chat',
+    description: 'Choose the model and reasoning level for this chat',
     category: 'configuration',
     echo: true,
     handler: applyCliModelSelection,
@@ -267,15 +252,6 @@ export function builtinSlashCommands(options: {
         }),
     },
     model,
-    {
-      name: 'effort',
-      description: 'Choose the reasoning effort for this chat',
-      aliases: ['reasoning'],
-      category: 'configuration',
-      echo: true,
-      handler: applyCliEffortSelection,
-      formComponent: EffortListFormAdapter,
-    },
     modelAccess.key,
     modelAccess.login,
     {
@@ -284,7 +260,6 @@ export function builtinSlashCommands(options: {
       category: 'configuration',
       echo: true,
       handler: applyCliApprovalPolicySelection,
-      formRemainders: ['status'],
       formComponent: ApprovalPolicyFormAdapter,
     },
     {
@@ -328,7 +303,6 @@ export function builtinSlashCommands(options: {
     {
       name: 'plugins',
       description: 'Switch plugins on or off, or add one',
-      aliases: ['plugin'],
       category: 'configuration',
       echo: true,
       handler: addPlugin,
@@ -337,14 +311,12 @@ export function builtinSlashCommands(options: {
     {
       name: 'skills',
       description: 'List skills or activate one',
-      aliases: ['skill'],
       category: 'configuration',
       formComponent: SkillsListFormAdapter,
     },
     {
       name: 'config',
       description: 'Change settings, API keys and the models /model lists',
-      aliases: ['settings'],
       category: 'configuration',
       formComponent: ConfigFormAdapter,
     },
