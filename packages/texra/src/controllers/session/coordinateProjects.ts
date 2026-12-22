@@ -169,7 +169,7 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
         ...summary(run),
         kind: runDisplayCategory(run),
         parent: run.parentId,
-        model: run.model,
+        model: run.modelLabel === null ? null : run.model,
       })),
     };
   }

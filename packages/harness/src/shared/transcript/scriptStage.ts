@@ -215,7 +215,7 @@ function callView(
       : undefined;
   const facts = [
     agent ? nameOf(input) : undefined,
-    agent ? (child?.modelLabel ?? modelOf(input)) : undefined,
+    agent ? (child ? child.modelLabel : modelOf(input)) : undefined,
     agent
       ? formatScriptCallFiles({
           input: namesOf(input.inputFiles),
@@ -229,7 +229,7 @@ function callView(
     ended !== undefined && ended.treeUsage.cost > 0
       ? formatCostUsd(ended.treeUsage.cost)
       : undefined,
-  ].filter(Predicate.isNotUndefined);
+  ].filter(Predicate.isNotNullish);
   const label = agent
     ? (asNonEmptyString(input.label) ?? nameOf(input) ?? toolName)
     : [row.model.headerLabel, row.model.headerPreview]

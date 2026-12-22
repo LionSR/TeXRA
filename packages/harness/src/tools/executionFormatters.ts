@@ -64,7 +64,7 @@ export function describeRunNotice(run: RunView): string | null {
  *  relative to the caller: its relation and unread input. */
 export function formatListingLine(run: RunView, marks: string): string {
   const ts = formatUtcSecond(run.launchedAt);
-  const modelTag = run.model === null ? '' : `  ${run.model}`;
+  const modelTag = run.modelLabel === null ? '' : `  ${run.model}`;
   const parentSuffix = run.parentId === null ? '' : `  parent=${run.parentId}`;
   const service = run.messageSource ? `  via ${run.messageSource.service}` : '';
   const markSuffix = marks ? `  ${marks}` : '';
