@@ -9,8 +9,8 @@ import { runStatusLabel } from '@ui/copy/runStatus';
 import { CliExitCode } from '../platform/exitCodes';
 
 /**
- * The plugins that load as a run result names them, read the way this
- * invocation's steps read them and without their local paths. A disabled
+ * The plugins that load as a run result names them (name, origin and
+ * folder), read the way this invocation's steps read them. A disabled
  * plugin, or one whose current version is not trusted, contributes nothing
  * to the run, so it is not listed.
  */
