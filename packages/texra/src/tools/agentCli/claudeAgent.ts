@@ -48,7 +48,6 @@ import {
   GlobalValues,
   optionalInput,
   ToolError,
-  withLogChannel,
   type AgentTrace,
   type CurrentValues,
   type ToolEnv,

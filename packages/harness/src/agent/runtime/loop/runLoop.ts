@@ -309,7 +309,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               // and stores its base text.
               const step = yield* stepFor(run, opening, false, (offered) =>
                 buildOpeningSystemPrompt(run.config.system, {
-                  cwd: run.cwd,
+                  cwd: run.env.cwd,
                   roots,
                   textOnly: bound.textOnly,
                   offered,
@@ -343,9 +343,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
                         run.config.mediaFiles.map((p) =>
                           sourceLocationUnder(
                             roots,
-                            run.cwd === undefined
+                            run.env.cwd === undefined
                               ? p
-                              : path.resolve(run.cwd, normalizeFilePath(p)),
+                              : path.resolve(run.env.cwd, normalizeFilePath(p)),
                           ),
                         ),
                       catch: (cause) =>
@@ -643,7 +643,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       }),
     },
     ...(outcome === RUN_OUTCOME.FAILED && lastError !== null
-      ? { failure: { kind: 'model' as const, failure: lastError } }
+      ? { error: { kind: 'model' as const, failure: lastError } }
       : {}),
   });
 

@@ -30,6 +30,7 @@ import {
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionRoots } from '@platform/rootedFs';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
@@ -241,7 +242,7 @@ const testEntry = (
  */
 export function testLaunch(
   runId: RunId,
-  over: Partial<RunLaunch> = {},
+  over: Partial<RunLaunch> & Pick<RunLaunch, 'env'>,
 ): RunLaunch {
   const logger = over.logger ?? noopTrace;
   const config = over.config ?? testConfig();
@@ -253,8 +254,6 @@ export function testLaunch(
     stopAfterCycle: false,
     entry: testEntry(runId, config),
     ...over,
-    // A fixture names no session roots: it works in its working directory.
-    cwd: over.cwd ?? over.workingDirectory,
   };
 }
 
@@ -264,12 +263,15 @@ export function testLaunch(
  * case under test reads.
  */
 export function testAgentRun(
-  base: Pick<AgentRunShape, 'runId' | 'logger' | 'model' | 'steps' | 'scope'>,
+  base: Pick<
+    AgentRunShape,
+    'runId' | 'env' | 'logger' | 'model' | 'steps' | 'scope'
+  >,
   over: Partial<AgentRunShape> = {},
 ): AgentRunShape {
-  const { runId, logger, model, steps, scope } = base;
+  const { runId, env, logger, model, steps, scope } = base;
   return {
-    ...testLaunch(runId, { logger }),
+    ...testLaunch(runId, { env, logger }),
     model,
     steps,
     scope,
@@ -313,7 +315,14 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
         tools: Object.keys(init.tools ?? {}),
       });
       return testAgentRun(
-        { runId: init.runId, logger, model, steps: yield* noStep(), scope },
+        {
+          runId: init.runId,
+          env: { roots: yield* SessionRoots, cwd: undefined },
+          logger,
+          model,
+          steps: yield* noStep(),
+          scope,
+        },
         {
           config,
           stopAfterCycle: init.stopAfterCycle === true,

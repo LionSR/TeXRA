@@ -17,7 +17,7 @@ import {
   Semaphore,
 } from 'effect';
 
-import type { ITool } from '@tools/core/ToolTypes';
+import type { ITool, ToolEnv } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import type { LaunchRefused } from '@common/errors/agentErrors';
@@ -100,11 +100,8 @@ export interface RunLaunch {
   /** End this activation after its cycle. A background child can still
    *  resume on delivery of a later message. */
   readonly stopAfterCycle: boolean;
-  /** Absolute or absent, parsed once at launch. */
-  readonly workingDirectory?: string;
-  /** The directory the run works in: its working directory, else its
-   *  session's workspace folder; absent when it has neither. */
-  readonly cwd: string | undefined;
+  /** Where the run and each of its tool calls work (`launchEnv`). */
+  readonly env: ToolEnv;
   /** How the launch enters the run's cell. */
   readonly entry: LaunchEntry;
 }
@@ -162,10 +159,10 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
   '@texra-ai/worldline/agent/AgentRun',
 ) {}
 
-interface AgentRunLayerInput {
-  /** Caller-supplied tools available only to this run. */
+export interface AgentRunLayerInput {
+  /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on meaningful progress; carried onto the run's `onProgress`. */
+  /** Fires on the run's first model call and each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
 }
 

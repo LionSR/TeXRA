@@ -29,9 +29,11 @@ import {
   grantAnswering,
   type RequestDecision,
   type RunId,
-  type ToolEditContent,
 } from '@shared/schemas';
-import type { SessionApprovals } from '@shared/session/sessionApprovals';
+import type {
+  SessionApprovals,
+  WaitingRequest,
+} from '@shared/session/sessionApprovals';
 import { runViewOf, type PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -61,11 +63,8 @@ export function runPolicy(
   return project;
 }
 
-/** A request waiting on a person here: what the view lists, what its
- *  preview shows, and the answer its asker waits on. */
-interface Waiting {
-  readonly request: PendingRequest;
-  readonly preview: ToolEditContent | undefined;
+/** A waiting request with the answer its asker waits on. */
+interface Waiting extends WaitingRequest {
   readonly answer: Deferred.Deferred<RequestDecision>;
 }
 
@@ -177,12 +176,7 @@ export const sessionApprovals = (
               if (held && waiting.delete(held.request.requestId)) list();
             }),
         ),
-      waiting: (runId, requestId) => {
-        const held = forRun(runId, requestId);
-        return held === undefined
-          ? undefined
-          : { request: held.request, preview: held.preview };
-      },
+      waiting: forRun,
       answer,
     };
   });

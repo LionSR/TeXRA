@@ -13,7 +13,6 @@
 import { Effect, ScopedRef } from 'effect';
 
 import { callRequests } from '@agent/runtime/requests';
-import { SessionRoots } from '@platform/rootedFs';
 import type { DispatchFacts, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
@@ -247,11 +246,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
       canReceiveReplies:
         !run.stopAfterCycle ||
         (parent !== null && parent.call?.awaited !== true),
-      env: {
-        roots: yield* SessionRoots,
-        workingDirectory: run.workingDirectory,
-        cwd: run.cwd,
-      },
+      env: run.env,
       ...(yield* callRequests(run.runId)),
     },
   };

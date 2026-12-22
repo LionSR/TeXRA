@@ -4257,7 +4257,7 @@
         {
           "file": "packages/harness/src/agent/runtime/childDelivery.ts",
           "symbol": "RunReport",
-          "signature": "export type RunReport = Pick<RunEnd, 'outcome' | 'output'> & { readonly failure?: RunEndError; };"
+          "signature": "export type RunReport = Pick<RunEnd, 'outcome' | 'output' | 'error'>;"
         }
       ]
     },

@@ -96,11 +96,6 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
   };
 });
 
-/** The report of a run that ended before its loop produced an output. */
-function emptyReport(outcome: RunOutcome): RunReport {
-  return { outcome, output: emptyRunEndOutput() };
-}
-
 /**
  * The one end both run programs commit, with the outcome their verdict
  * reached ({@link endVerdict}) and the report they built from it: the
@@ -154,7 +149,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   const verdict = yield* endVerdict(
     runId,
     Exit.map(exit, (result) =>
-      result.failure ? RUN_OUTCOME.FAILED : result.outcome,
+      result.error ? RUN_OUTCOME.FAILED : result.outcome,
     ),
   );
   if (verdict === null) return;
@@ -162,7 +157,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   // cause it died with, classified, an unexpected one named by the agent
   // it stopped. Only a death is logged here: a model failure the loop
   // reports was logged where its call failed (`ModelInvoker`).
-  let error: RunEndError | undefined = carried?.failure;
+  let error: RunEndError | undefined = carried?.error;
   const { thrown } = verdict;
   if (thrown !== undefined) {
     const classified = classifyAgentError(thrown);
@@ -197,16 +192,13 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   // The run's failure rides its report, the error its delivery reports: a
   // run that died before returning one reports that, root or child; one
   // with no failure of its own reports the rows the store refused.
-  const failure = error ?? verdict.lost;
   const report: RunReport = {
-    ...(carried ?? emptyReport(verdict.outcome)),
     outcome: verdict.outcome,
-    ...(failure !== undefined && { failure }),
+    output: carried?.output ?? emptyRunEndOutput(),
+    error: error ?? verdict.lost,
   };
   yield* commitEnd(runId, {
-    outcome: verdict.outcome,
-    error: failure,
-    output: carried?.output,
+    ...report,
     // What the run tells the runs it worked for.
     report: yield* childEndReport(
       ctx,

@@ -18,6 +18,8 @@ import {
 } from '@shared/schemas';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { pluralize } from '@utils/text/stringUtils';
+import { SessionRoots } from '@platform/rootedFs';
+import type { ToolEnv } from '@tools/core/ToolTypes';
 import { ToolRegistry } from '@tools/toolTable';
 
 /**
@@ -71,3 +73,15 @@ export function parseWorkingDirectory(
   }
   return Result.succeed(trimmed);
 }
+
+/** Where a run of `config` works, decided once at its launch. Every tool
+ *  call carries it and trusts it rather than checking it again. */
+export const launchEnv = Effect.fn('launchEnv')(function* (
+  config: AgentConfig,
+): Effect.fn.Return<ToolEnv, ToolError, SessionRoots> {
+  const workingDirectory = yield* Effect.fromResult(
+    parseWorkingDirectory(config.workingDirectory),
+  );
+  const roots = yield* SessionRoots;
+  return { roots, workingDirectory, cwd: workingDirectory ?? roots.workspace };
+});
