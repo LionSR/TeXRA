@@ -29,6 +29,9 @@ are in `.agents/docs/`.
 - Be exact about who signs in where. ChatGPT and Grok sign in to TeXRA. Kimi Code
   and GLM plans use a key. Codex, Claude Code and Antigravity run as their own
   programs with their own sign-in: never write that TeXRA signs in to Claude.
+- Scale comes second: up to 1,000 agents from one script
+  (`AGENT_CALL_LIMIT`), on those plans. Do not quote anyone else's number.
 - These are common now, so never lead with them: AI proofs that may be wrong,
-  checking in Lean, line counts, many agents, agents that start agents. Mention
-  one where it serves a task.
+  checking in Lean, line counts. Mention one where it serves a task.
+- Pictures show plans at work: name GPT, Grok and Claude Code in the agents'
+  labels (`packages/desktop/design-harness/scenes/site.ts`).

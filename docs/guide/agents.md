@@ -6,7 +6,7 @@ Use more than one agent to work from several sides at once. Each can run on a di
 Try to prove Conjecture 2 with GPT, and to refute it with Grok. Have Claude Code test small cases. Then have each one look for the mistake in the others' work.
 ```
 
-<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
+<AppShot name="script" :beats="4" alt="One conjecture in the app: GPT tries to prove it, Grok to refute it, Claude Code tests small cases, and Grok finds the gap in GPT's proof." />
 
 You do not have to ask for agents. The assistant starts them when the work divides into parts. Select one to read its work.
 
@@ -20,7 +20,7 @@ Work on this conjecture with six groups: literature, two different proof strateg
 
 <AppShot name="society" :beats="5" :width="1240" :height="690" alt="One task in TeXRA, with groups of agents that started agents of their own." />
 
-Each group can use a different model. [Set a spending cap](#spending-limits) first.
+Each group can use a different subscription, and one script can start up to 1,000 agents. With API keys, [set a spending cap](#spending-limits) first. A subscription stops at its own limit.
 
 ## Long tasks
 

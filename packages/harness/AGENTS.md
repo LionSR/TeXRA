@@ -22,34 +22,24 @@ Lint also refuses runtime import cycles.
 
 ## Configuration, storage, and workspace files
 
-- **Raw config paths.** Read with `config.get(path)` on the `ConfigProvider` the
-  caller holds and write with its `update(...)`. There is no change-notification
-  API.
-- **Catalog settings.** A setting is a row declared by its owner: the harness's
-  in `packages/harness/src/shared/state/stateSettings.ts` (provider rows in
-  `providerSettings.ts` beside it), TeXRA's in
+- **Settings.** A setting is a row declared by its owner: the harness's in
+  `packages/harness/src/shared/state/stateSettings.ts`, TeXRA's in
   `packages/texra/src/shared/settings/texraSettings.ts`, a plugin's in its own
-  settings module.
-  - Read and write with `Settings.get(stores, ROW)` / `.set` / `.reset`
-    (`packages/harness/src/shared/config/settings.ts`), passing the row, never
-    its key. `stores` are the slots the caller holds; there is no ambient reader.
-  - Keys in code are relative to the catalog's `namespace`; the catalog's
-    `storedKey` adds it where a key is stored or shown. Look a stored key up
-    once with `byStoredKey`.
-  - Every row carries a `title` and `description`. Where TeXRA shows a harness
-    row is the app's fact, in
-    `packages/texra/src/shared/settings/settingSurfaces.ts`.
-  - The config provider alone decides which scope answers for a key: a
-    `configTarget: 'global'` or `'local'` row ignores the project file, except
-    that a `projectMayOptOut` row takes a project's opt-out, never its opt-in.
-  - A write reachable from a settings UI goes through `applyStateSettingUpdate`
-    (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which
-    guards the open workspace and announces the write's consequences.
-- **Files.** Inside Effect, use the rooted services (`WorkspaceFs` and
-  `StorageFs` in `@platform/rootedFs`), which refuse a path escaping their root.
-  Outside it, the helpers in `@utils/files/workspaceFS` and
-  `@common/storage/storageLayout` take the root as an argument. In the app,
-  discover files with `workspaceFiles`
+  module. Read and write with `Settings.get(stores, ROW)` / `.set` / `.reset`,
+  passing the row, never its key. Every row has a `title` and `description`; where
+  TeXRA shows it is in `packages/texra/src/shared/settings/settingSurfaces.ts`.
+- **Keys** in code are relative to the catalog's `namespace`. `storedKey` adds it
+  where a key is stored or shown, and `byStoredKey` looks one up.
+- **Scope.** The config provider alone decides which file answers. A
+  `configTarget: 'global'` or `'local'` row ignores the project file, except that a
+  `projectMayOptOut` row takes a project's opt-out, never its opt-in.
+- **A write a settings UI can reach** goes through `applyStateSettingUpdate`
+  (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which guards
+  the open workspace and announces the consequences.
+- **Files.** Inside Effect use `WorkspaceFs` and `StorageFs` (`@platform/rootedFs`),
+  which refuse a path that escapes their root. Outside it, `@utils/files/workspaceFS`
+  and `@common/storage/storageLayout` take the root as an argument. The app discovers
+  files with `workspaceFiles`
   (`packages/texra/src/common/files/workspaceFileListing.ts`).
 
 ## Agent execution
@@ -59,13 +49,12 @@ Lint also refuses runtime import cycles.
   `tools` and `label`, so a resume reads nothing else. Which options a start
   takes is stated on `StartOptionsSchema`
   (`packages/harness/src/shared/session/runtimeRequest.ts`).
-- Launch a root run with `session.start`, and resume a stored one with
-  `session.resume`. Only a caller that owns the `runId` reaches `executeAgent`.
-- Every child is a run that ends. Its `run.end` transaction queues its report on
-  the input of each run it worked for, and a later message to it is a resume.
-- Attach presentation and approval behavior to the session's `Interactions`.
-- A new provider or subscription plan is data, not a handler class:
-  `docs/dev/adding-a-model-provider.md` lists what each one touches.
+- Launch a root run with `session.start` and resume one with `session.resume`. Only a
+  caller that owns the `runId` reaches `executeAgent`.
+- Every child is a run that ends. Its `run.end` transaction queues its report on the
+  input of each run it worked for, and a later message to it is a resume.
+- A new provider or plan is data, not a handler class:
+  `docs/dev/adding-a-model-provider.md`.
 
 ## Run loop architecture
 
@@ -113,19 +102,16 @@ The plugins a run sees are the app's listed ones (`processLayer`'s `plugins`)
 and the native ones the process loaded
 (`packages/harness/src/tools/nativePlugins.ts`).
 
-- Native plugins load once per process, from their own copy, when the table is
-  first read. Trusting, enabling, disabling or editing one takes effect at the
-  next process start, and listing, installing or reviewing one runs none of its
-  code. One that fails to load is withheld with its reason in every step's
-  warnings; nothing stands in for it.
-- A native plugin contributes no row kinds, switch, probe, external agents or
-  injected tools. The host, not its definition, decides how its tool runs: every
-  call has the gate and deadline of an MCP server's tool.
+- They load once per process, when the table is first read. Trusting, enabling,
+  disabling or editing one takes effect at the next start, and listing, installing or
+  reviewing one runs none of its code. One that fails to load is withheld with its
+  reason in every step's warnings.
+- One contributes no row kinds, switch, probe, external agents or injected tools, and
+  its tools run under the gate and deadline of an MCP server's.
 - A resumed step offers a native tool only while the trust digest it recorded is
-  loaded. A resume runs no started call again: it ends with its outcome unknown.
-- Only a person can trust native code, whatever the approval policy, and that
-  includes enabling again one they disabled. If no person can be asked, it is
-  denied.
+  loaded. A call that had started is not run again: its outcome is unknown.
+- Only a person can trust native code, whatever the policy, and that includes
+  enabling again one they disabled. With nobody to ask, it is denied.
 
 ## Event channels and cards
 

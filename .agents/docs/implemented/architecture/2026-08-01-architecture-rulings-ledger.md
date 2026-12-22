@@ -5,7 +5,8 @@ Status: implemented
 Questions that are closed. A proposal that contradicts an entry cites it and
 brings new evidence. How the code works today is in the code,
 `packages/harness/docs/spec.md` and the `AGENTS.md` files, not here. When a
-ruling is reversed or its code is deleted, delete the entry.
+ruling is reversed or its code is deleted, delete the entry. Where an entry and
+the code disagree, the code is right and the entry is a bug.
 
 On 2026-12-22 the design notes behind these rulings were deleted and this file
 was shortened. The full text, evidence and dates are at
@@ -25,28 +26,27 @@ in [`refuted-candidates.json`](../../refuted-candidates.json).
 - **A child is not bounded by its parent's tools.** It is offered what its own
   definition declares, under the session's gates. What it may do is the approval
   policy's. Do not pass a parent's offered list into a launch.
-- **Awaited children belong to the call that awaits them**: resuming one goes
-  through its parent. A detached child resumes on its own.
-- **Child runs share one count budget per session**, taken around each turn. A
-  launch over it waits. Partitioning by provider key was rejected.
+- **When a parent resumes, children that a dead process left open are ended**, with
+  their outcome unknown. Any child can be resumed as itself.
+- **Background children share one count budget per session**, held for a whole
+  activation. A launch over it waits. Awaited children are bounded per run instead.
+  Partitioning by provider key was rejected.
 - **Nothing resumes at open.** Interrupted runs are listed and a person resumes
   them. A blocked resume leaves the run interrupted with its reason; it does not
   fail it.
-- **An interrupted call re-runs only when marked safe to replay.** Otherwise its
-  outcome is unknown and the model decides. No person is asked.
-- **Fork only at a finished position.** Reset and handoff were removed: fork,
-  compaction and `/clear` cover them.
+- **A call whose body started never runs again on resume.** Its outcome is unknown
+  and the model decides. No person is asked.
+- **A person forks only at a finished position**; `self()` also forks at the start of
+  a turn. Reset and handoff were removed: fork, compaction and `/clear` cover them.
 - **A context overflow forces a compaction and a retry**, not a failed run.
-- **`replay` and `parallelSafe` stay two flags.** One read/write/external class
-  would delete neither.
 - **Retained outputs live in SQLite.** Files hold compiler scratch only.
 - **SQLite stays on the host thread** until a measured stall it causes exceeds
   100 ms.
 - **An orphaned project store is removed only by `texra doctor
   --prune-storage`.** An unmounted drive looks like a deleted root.
-- **The run's model binding has one writer**, `run.swapModel`
-  (`packages/harness/src/agent/runtime/run/AgentRun.ts`). A swap closes the old
-  binding's scope at once, and its rows commit inside the swap.
+- **The run's model binding has one writer**, `applyPendingModelSwitch`
+  (`packages/harness/src/agent/runtime/loop/modelSwitch.ts`). The row naming the new
+  model commits inside the swap.
 - **`stream_id` in the `log-usage` edge function is frozen**, the one external
   spelling of the run id.
 
@@ -56,12 +56,16 @@ documents as a second owner of run state, streamed text as rows.
 
 ## Messages between runs
 
-- **A message is one row on the recipient's own input**, whoever sent it. The
-  recipient's side decides the relation; the sender never states it.
+- **A message is one row on the recipient's own input**, whoever sent it. The sender
+  names only itself, and its place in the tree changes nothing about how the message
+  is read.
+- **`executions send` is the one way a run messages a run.** No second message tool
+  and no per-run PubSub.
 - **Any run may message any run in the project.** There is no hop limit, mailbox
   cap, kill switch or multicast address. A person stops a loop by stopping the
   runs.
-- **Messages land at a turn boundary**, never mid-turn.
+- **A message is read before the run's next model request**, or at the turn's end with
+  `holdUntil: 'turn'`. It never interrupts a request or a call.
 - **Relay between processes is deferred.** It needs its own ruling against
   single ownership.
 
@@ -71,15 +75,17 @@ documents as a second owner of run state, streamed text as rows.
   order.
 - **Only finished agent calls are reused** by a corrected script, keyed by
   prompt, options and the bytes of the files they name.
-- **One approval per script** covers the agents it starts. Its other calls ask on
-  their own.
+- **Starting an agent asks nobody.** The agent's own commands and edits follow the
+  approval policy. Only a hook's `ask` puts a delegation to a person.
 - **A script the model writes has no file.** A program is a file, started by name.
 - **No per-call restart.** Stopping a child and asking again covers it.
-- **Script-only is the default** (2026-11-14). The two measured rounds are at
-  `e7d8900a:.agents/docs/evidence/`: every clean script-only run passed, at 18%
-  and 66% lower cost per pass on the two models tried.
+- **Script-only is the only mode** (2026-11-14). In the two rounds measured, at
+  `e7d8900a:.agents/docs/evidence/`, every clean run passed, at 11% to 18% lower cost
+  per pass on one model and 56% to 66% on the other.
 - **QuickJS on a worker**, not `node:vm` (no security boundary) or
   `isolated-vm` (native rebuilds on three hosts).
+- **`searchTools` ranks in memory with BM25**, not SQLite FTS5, whose tokenizer does
+  not split camelCase.
 
 ## Plugins and tools
 
@@ -87,9 +93,10 @@ documents as a second owner of run state, streamed text as rows.
   withdraws everything it contributes. There is no runtime register call and no
   manifest format of our own.
 - **Changes apply at the next step and are recorded there.** Nothing changes
-  mid-call.
-- **Plugin state is a typed case of the one closed event schema**, readable
-  whether the plugin is on or off. A plugin has no event channel.
+  mid-call. A native module's change waits for the next process start.
+- **Plugin state is a `plugin.fact` row** that the plugin's `factKinds` decode. A kind
+  no loaded plugin registers is kept as written and blocks resume. A plugin has no
+  event channel.
 - **Descriptions are not part of a tool's identity.**
 
 <a id="typed-rpc-deferral"></a>
@@ -98,12 +105,14 @@ documents as a second owner of run state, streamed text as rows.
   out-of-process hooks. Typed-RPC plugins, `History.writer` and an open schema
   registry wait for a named plugin that cannot be those three. A native module
   runs in the process only once a person trusts it at its digest.
-- **Hooks speak Claude Code's protocol unchanged.** Trusting them trusts a child
-  process with the user's own rights, and the prompt says so. LSP servers, the
-  non-command handler types, async hooks, output rewriting and prompt blocking
-  are not supported.
-- **MCP is stdio only**, from the user's own `mcp.json`. A checked-in
-  `.texra/mcp.json` is not read: it would start processes nobody approved.
+- **Hooks speak Claude Code's protocol unchanged**, out of process. Trusting them
+  trusts a child process with the user's own rights, and the prompt says so. LSP
+  servers, the non-command handler types, async hooks, output rewriting and prompt
+  blocking are not supported. There are no in-process hooks: typed extension points
+  cover them.
+- **MCP is stdio only**, from the user's own `mcp.json` and from installed plugins a
+  person trusted. A checked-in `.texra/mcp.json` is not read: it would start processes
+  nobody approved.
 - **`defineTool`'s default `R` is SDK surface.** A cleanup does not retype it. It
   may carry guard kinds for network, process and MCP calls.
 - **No provider-hosted web tools.** The local `web_search` and `web_fetch` are
@@ -138,8 +147,8 @@ documents as a second owner of run state, streamed text as rows.
 - **Signing in again reuses an account's client id only when the person picked
   that account.** Adding one always registers a new client. Reuse on a guess
   locked people out.
-- **Never read another tool's login files.** Codex and Claude Code run as their
-  own programs with their own sign-in.
+- **Never use another tool's login.** Codex and Claude Code run as their own programs
+  with their own sign-in. A settings card may read an account's name from it.
 - **Copilot is not a model route.** The undocumented API needs a borrowed client
   id and risks the user's account. What was removed, its cost and the options
   are at
@@ -175,19 +184,20 @@ Also closed:
 - **Each composition root holds its runtime in a local.** No
   `ApplicationRuntime`, no process-wide runtime or workspace-roots accessor.
 - **Files go through Effect's `FileSystem` and `Path`.** No port of our own.
-- **Settings are read synchronously.** Effect `Config` is for `process.env` only.
-- **`eventlog`, `workflow`, `cluster` and `ai` stay out**: they duplicate the run
-  history, resume and `packages/llm`. A new unstable family needs a stated exit.
-- **`ModelRetryGate` is not a `Schedule`.** It is a circuit breaker across
-  fibers. The ±20% capped backoff and the `[1, 2)` one are two contracts.
-- **The desktop PTY host stays synchronous**: its resize and dispose calls are.
+- **`ConfigProvider.get` stays synchronous.** Effect `Config` is for `process.env`
+  only.
+- **`eventlog`, `workflow` and `cluster` stay out**: they duplicate the run history
+  and resume. `effect/ai` is used for MCP only. A new unstable family needs a stated
+  exit.
+- **Each model call counts its own resends.** The ±20% capped backoff and the
+  `[1, 2)` one are two contracts.
+- **The desktop PTY host's session map, resize and dispose stay synchronous.**
 
 ## Errors
 
 - **Classify once, at the provider boundary. Retry in one loop. Record a run's
   failure once, on its `run.end`. Present it once per host.**
 - **Only error kinds with a real producer exist.**
-- **The `Symbol.for` marks on errors stay.** `instanceof` fails across bundles.
 - **Provider SDK retries stay off.** They hide attempts from the budget.
 
 **Catch budget.** Only these catch; everything else returns typed failures:
@@ -198,10 +208,10 @@ else is classified under §15 of the review checklist.
 ## Packages and state
 
 - **App → harness → llm, one way.** The harness names no app plugin. Execution
-  and storage ports wait for an embedder that needs them.
-- **No registry of `PersistedState` instances**, and no duplicate-key assert:
-  sessions legitimately reopen a key.
-- **`ExternalRoots` stays a module**, not a service.
+  and storage ports wait for an embedder that needs them, as does a `./testing`
+  entry.
+- **A tool checks `working_directory` when it runs**, not in its schema, which cannot
+  know the project.
 - **`config.json` is additive-only from 1.0.** A released key keeps its meaning.
 - **A project file has one write operation**, run by the process that holds the
   project. While the service link is down the window writes and logs a warning.
@@ -215,7 +225,9 @@ else is classified under §15 of the review checklist.
 - **A script is shown as its title and calls.** The code is one click away.
 - **Fork from the person's own messages and from a task's end**, nothing finer.
 - **MCP servers are read-only in Settings**, with a button to open the file.
-- **The TUI never takes the alternate screen.**
+- **The chat TUI never takes the alternate screen.** One-shot prompts do.
+- **The host transport carries the view's inputs**, never a view or a patch, which
+  would be a second reducer.
 
 ## Process
 
