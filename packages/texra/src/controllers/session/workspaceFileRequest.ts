@@ -14,7 +14,15 @@
  */
 
 // Node imports
-import { basename, dirname, extname, isAbsolute, join } from 'node:path';
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  sep,
+} from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
@@ -263,7 +271,9 @@ const readImage = Effect.fn('workspaceFileRequest.readImage')(function* (
 
 /**
  * A file of the project as a live view's page reads it: any kind, and none
- * outside the project, since the page is code the model wrote. The type
+ * outside the project, since the page is code the model wrote. Nor one whose
+ * name or folder starts with a dot, where a project keeps its keys (`.env`,
+ * `.git/config`). The type
  * matters for the two a browser is strict about, a script and a picture.
  */
 const readData = Effect.fn('workspaceFileRequest.readData')(function* (
@@ -275,6 +285,16 @@ const readData = Effect.fn('workspaceFileRequest.readData')(function* (
       Effect.fail(new Rejected({ reason: 'No such file in the project.' })),
     ),
   );
+  const root = yield* (yield* WorkspaceFs).realPath('.').pipe(atBoundary);
+  if (
+    relative(root, absolutePath)
+      .split(sep)
+      .some((name) => name.startsWith('.'))
+  )
+    return yield* new Rejected({
+      reason:
+        'A page cannot read a file or folder whose name starts with a dot.',
+    });
   const extension = extname(absolutePath).toLowerCase();
   const mimeType =
     IMAGE_TYPES[extension] ??

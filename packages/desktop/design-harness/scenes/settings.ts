@@ -156,7 +156,11 @@ const SUBSCRIPTION_AUTH: SettingsHostState['subscriptionAuth'] = {
     active: { key: 'a', email: 'ada@example.com', signedIn: true },
     preferSubscription: true,
   },
-  grok: { accounts: [], preferSubscription: true },
+  grok: {
+    accounts: [{ key: 'c', email: 'ada@example.com', signedIn: true }],
+    active: { key: 'c', email: 'ada@example.com', signedIn: true },
+    preferSubscription: true,
+  },
 };
 
 const CLI_AGENTS: SettingsHostState['cliAgents'] = [

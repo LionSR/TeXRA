@@ -161,15 +161,19 @@ const MAX_PAGE_STATE = 4000;
 /**
  * What a message says of the pages used since the last one: their names, and
  * the state each keeps with `tell`. It is part of the message, so the person
- * sees what was sent. The state is the page's own data, which could say
- * anything, so it stays JSON in a code span that it cannot close.
+ * sees what was sent. The page wrote its title and its state, which could say
+ * anything, so each stays on one line in a code span that it cannot close.
  */
 function pagesUsed(pages: Iterable<ShownPage>): string {
-  const uses = Array.from(pages, ({ name, state }) => {
+  const code = (text: string) =>
+    `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
+  const uses = Array.from(pages, (page) => {
+    const name = code(page.name);
+    const { state } = page;
     if (state === undefined) return name;
     if (state.length > MAX_PAGE_STATE)
       return `${name} (its state is too long to send: ${state.length} characters)`;
-    return `${name} \`${state.replaceAll('`', '\\u0060')}\``;
+    return `${name} ${code(state)}`;
   });
   return uses.length === 0 ? '' : `\n\n[Pages used: ${uses.join(', ')}]`;
 }
@@ -647,10 +651,22 @@ export function createSessionSurfaces(
     const fromForm =
       request.kind === 'request.decide' &&
       isProposalForm(entry.surface$.get(), request.requestId);
+    // The message says which pages were used. One used while it is on its way
+    // belongs to the next; a message not accepted gives its own back.
+    const pages =
+      request.kind === 'followUp.send'
+        ? entry.pagesUsed.get(request.runId)
+        : undefined;
+    if (request.kind === 'followUp.send') entry.pagesUsed.delete(request.runId);
     const answered = (result: Answer<Outcome>) =>
-      Effect.sync(() =>
-        applyRuntimeAnswer(entry, request, result, submitted, fromForm),
-      );
+      Effect.sync(() => {
+        if (Result.isFailure(result) && runId !== null && pages)
+          entry.pagesUsed.set(
+            runId,
+            new Map([...pages, ...(entry.pagesUsed.get(runId) ?? [])]),
+          );
+        applyRuntimeAnswer(entry, request, result, submitted, fromForm);
+      });
     const exchange = Effect.flatMap(
       Effect.result(entry.runtimeRequest(request)),
       answered,
@@ -714,7 +730,6 @@ export function createSessionSurfaces(
       });
     }
     if (Result.isFailure(result)) return;
-    if (request.kind === 'followUp.send') entry.pagesUsed.delete(request.runId);
     if (request.kind === 'followUp.remove' && request.draft !== undefined) {
       const { runId, draft } = request;
       act(entry, {
@@ -852,7 +867,9 @@ export function createSessionSurfaces(
   function look(entry: Held, asked: PageLook): Effect.Effect<PageReport> {
     if (!asked.open) return drawPage(asked, pageSession(entry));
     const pages = [...entry.pages];
-    const page = pages.findLast(({ name }) => name === asked.path);
+    const page = pages.findLast(
+      ({ name }) => name === asked.path || name === asked.title,
+    );
     if (page) return page.look(asked.script);
     return Effect.succeed({
       errors: [],

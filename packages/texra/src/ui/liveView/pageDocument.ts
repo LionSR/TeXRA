@@ -45,14 +45,19 @@ export function themeStyles(element: Element): string {
   return `:root{color-scheme:${style.colorScheme};--font-size:${style.fontSize};${variables.join(';')}}`;
 }
 
-/** An address without a scheme, which names a file of the project. */
-const LOCAL = String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)[^"'\s>]+`;
+/** An attribute's value, quoted or not, that names a file of the project: an
+ *  address without a scheme. */
+const local = (ending = ''): string => {
+  const inside = (excluded: string) =>
+    String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)([^${excluded}>]+?${ending})`;
+  return `(?:"${inside('"')}"|'${inside("'")}'|${inside(String.raw`"'\s`)}(?=[\\s>]))`;
+};
 const LOCAL_SCRIPT = new RegExp(
-  String.raw`(<script\b[^>]*?\ssrc\s*=\s*["']?)(${LOCAL})([^>]*>)`,
+  String.raw`(<script\b[^>]*?\ssrc\s*=\s*)${local()}([^>]*>)`,
   'gi',
 );
 const LOCAL_STYLES = new RegExp(
-  String.raw`<link\b[^>]*?\shref\s*=\s*["']?(${LOCAL}\.css)\b[^>]*>`,
+  String.raw`<link\b[^>]*?\shref\s*=\s*${local(String.raw`\.css(?:[?#][^"'\s>]*)?`)}[^>]*>`,
   'gi',
 );
 
@@ -93,16 +98,18 @@ const withProjectFiles = Effect.fnUntraced(function* (
   // The page's own closing tag ends whichever script stands here.
   const scripts = yield* Effect.forEach(
     [...html.matchAll(LOCAL_SCRIPT)],
-    ([, before, address, after]) =>
-      filled(address, (url) => Effect.succeed(before + url + after)),
+    ([, before, double, single, bare, after]) =>
+      filled(double ?? single ?? bare, (url) =>
+        Effect.succeed(`${before}"${url}"${after}`),
+      ),
     { concurrency: 'unbounded' },
   );
   // With the link's attributes, its `media` among them, and on one line, so
   // the page's own lines keep their numbers.
   const styles = yield* Effect.forEach(
     [...html.matchAll(LOCAL_STYLES)],
-    ([link, address]) =>
-      filled(address, (url) =>
+    ([link, double, single, bare]) =>
+      filled(double ?? single ?? bare, (url) =>
         Effect.map(
           textOf(url),
           (css) =>

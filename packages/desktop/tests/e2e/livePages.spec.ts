@@ -85,10 +85,14 @@ const answer = (web: string) => `The period grows with the length.
 
 const PAGE = `<link rel="stylesheet" href="wide.css" media="(min-width: 5000px)">
 <div id="plot"></div>
+<p id="keys"></p>
 <img src="missing.png" alt="">
-<script src="draw.js"></script>
+<script src="draw plot.js"></script>
 <script>
   fetch('periods.json').then((file) => file.json()).then(draw);
+  fetch('../.env').then(() => 'read', (error) => error.message).then((said) => {
+    document.getElementById('keys').textContent = said;
+  });
 </script>
 `;
 
@@ -119,9 +123,10 @@ test('draws the pages of an answer, which read the project and answer back', asy
   writeFileSync(join(bin, 'answer.md'), answer(`http://127.0.0.1:${port}`));
   const figures = join(profile.workspaceRoot, 'figures');
   mkdirSync(figures);
+  writeFileSync(join(profile.workspaceRoot, '.env'), 'KEY=secret');
   writeFileSync(join(figures, 'periods.html'), PAGE);
   writeFileSync(join(figures, 'wide.css'), '#plot { display: none; }');
-  writeFileSync(join(figures, 'draw.js'), DRAW);
+  writeFileSync(join(figures, 'draw plot.js'), DRAW);
   writeFileSync(
     join(figures, 'periods.json'),
     JSON.stringify([1, 2, 3].map((l) => ({ l, t: Math.sqrt(l) }))),
@@ -167,11 +172,19 @@ test('draws the pages of an answer, which read the project and answer back', asy
   await inline.locator('#use').press('Enter');
   await expect(message).toHaveValue('Use a length of 9 m.');
 
+  // One that reads the project's files does so once the person lets it, and
+  // never the ones that hold keys.
   const file = views.nth(1);
+  await expect(file).toContainText('first figures/');
+  await expect(file.locator('iframe')).toHaveCount(0);
+  await file.getByRole('button', { name: 'Let it read' }).click();
   await expect(
     file.frameLocator('iframe').locator('#plot svg circle'),
   ).toHaveCount(3);
   await expect(file).toContainText('figures/missing.png: No such file');
+  await expect(file.frameLocator('iframe').locator('#keys')).toContainText(
+    'starts with a dot',
+  );
   await expect(views.nth(2)).toContainText('No such file in the project.');
   // Its style sheet is for a wider page than this one.
   await expect(file.frameLocator('iframe').locator('#plot svg')).toBeVisible();
@@ -185,7 +198,8 @@ test('draws the pages of an answer, which read the project and answer back', asy
 
   // The agent learns what the person did, in words the person sees too.
   await message.press('Enter');
-  const sent = 'Use a length of 9 m.\n\n[Pages used: Pendulum `{"length":9}`]';
+  const sent =
+    'Use a length of 9 m.\n\n[Pages used: `Pendulum` `{"length":9}`]';
   await expect
     .poll(() => JSON.parse(readFileSync(join(bin, 'prompt.json'), 'utf8')))
     .toContainEqual({ type: 'text', text: sent });

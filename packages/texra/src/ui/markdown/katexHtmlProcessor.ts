@@ -70,7 +70,11 @@ function addDisplayMathParagraphInterruptions(md: MarkdownItInstance): void {
   }
 }
 
-export function createKatexHtmlProcessor(): MarkdownProcessor {
+/** `livePages` draws the web pages a text holds or names, which run their
+ *  code as they are shown: for the assistant's finished answers only. */
+export function createKatexHtmlProcessor({
+  livePages = false,
+} = {}): MarkdownProcessor {
   // texmath hands this one object to every KaTeX call, and KaTeX writes a
   // `\gdef` into its `macros`. Each document starts from a fresh copy of the
   // project set, so a definition lasts for the document that makes it.
@@ -135,7 +139,7 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         const path = md.utils.lib.mdurl.decode(src);
         const alt = self.renderInlineAsText(token.children ?? [], options, env);
         // A page of the project is drawn live, as a fence that holds one is.
-        if (/\.html?$/i.test(path))
+        if (livePages && /\.html?$/i.test(path))
           return `<live-view path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></live-view>`;
         return `<project-image path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></project-image>`;
       };
@@ -147,7 +151,7 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         const { info, content, map } = tokens[idx];
         const lines = content.split('\n').length - 1;
         const closed = map !== null && map[1] - map[0] === lines + 2;
-        if (closed && info.trim() === LIVE_VIEW_FENCE)
+        if (livePages && closed && info.trim() === LIVE_VIEW_FENCE)
           return `<live-view source="${escapeAttr(content)}"></live-view>`;
         return drawFence?.(tokens, idx, options, env, self) ?? '';
       };

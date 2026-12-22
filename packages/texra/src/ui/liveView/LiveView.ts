@@ -8,7 +8,7 @@
  */
 
 // Third-party imports
-import { Duration, Effect, Result, Schema } from 'effect';
+import { Duration, Effect, Latch, Result, Schema } from 'effect';
 import katex from 'katex';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
@@ -29,7 +29,9 @@ import {
   type PageSession,
   type ShownPage,
 } from '@ui/progress/uiEvents';
+import { noticeStyles } from '@ui/styles/surfaceStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderNotice } from '@ui/wa/notice';
 import { onWaColorSchemeChange } from '@ui/wa/waColorScheme';
 import { pageDocument, textOf, themeStyles } from './pageDocument';
 
@@ -94,6 +96,7 @@ const scriptNonce = (): string =>
 export class LiveView extends TexraElement implements ShownPage {
   static override styles = [
     TexraElement.styles,
+    noticeStyles,
     css`
       :host {
         display: block;
@@ -125,6 +128,12 @@ export class LiveView extends TexraElement implements ShownPage {
   @state() private height = FIRST_HEIGHT;
   /** What went wrong first, which the rest usually follows from. */
   @state() private failure = '';
+  /** The project file it waits to be let read, '' when it waits for none. */
+  @state() private asking = '';
+  /** Open once the page may read the project's files. A page is code that a
+   *  person may not have read, and the frame cannot close every way out of
+   *  it (WebRTC, a DNS lookup), so what it reads could leave the machine. */
+  private readonly mayRead = Latch.makeUnsafe();
   @query('iframe') private readonly frame?: HTMLIFrameElement;
 
   private stopFollowingTheme?: () => void;
@@ -143,7 +152,7 @@ export class LiveView extends TexraElement implements ShownPage {
   get name(): string {
     const title = () =>
       new DOMParser().parseFromString(this.source, 'text/html').title;
-    return this.path || title() || 'an untitled page';
+    return this.path || title().slice(0, 100) || 'an untitled page';
   }
 
   get state(): string | undefined {
@@ -175,12 +184,27 @@ export class LiveView extends TexraElement implements ShownPage {
     this.answerLooks(this.unfinished(['The page was closed.']));
   }
 
-  private load({ readFile }: PageSession): Effect.Effect<void> {
+  /** Let the page read the project's files: a person's click, or the
+   *  approval of the model's call that draws it. */
+  letRead(): void {
+    this.asking = '';
+    this.mayRead.openUnsafe();
+  }
+
+  private readFile(
+    session: PageSession,
+    path: string,
+  ): ReturnType<PageSession['readFile']> {
+    if (!this.mayRead.isOpen()) this.asking ||= path || '.';
+    return Effect.andThen(this.mayRead.await, session.readFile(path));
+  }
+
+  private load(session: PageSession): Effect.Effect<void> {
     const { path } = this;
     const source =
       path === ''
         ? Effect.succeed(this.source)
-        : Effect.flatMap(readFile(path), textOf);
+        : Effect.flatMap(session.readFile(path), textOf);
     return source.pipe(
       Effect.flatMap((html) =>
         pageDocument({
@@ -188,7 +212,7 @@ export class LiveView extends TexraElement implements ShownPage {
           folder: path.slice(0, path.lastIndexOf('/') + 1),
           theme: themeStyles(this),
           nonce: scriptNonce(),
-          readFile,
+          readFile: (file) => this.readFile(session, file),
         }),
       ),
       Effect.match({
@@ -220,7 +244,9 @@ export class LiveView extends TexraElement implements ShownPage {
           Effect.sync(() =>
             this.unfinished([
               ...(this.failure === '' ? [] : [this.failure]),
-              `The page was still busy after ${Duration.format(LOOK_WITHIN)}.`,
+              this.asking === ''
+                ? `The page was still busy after ${Duration.format(LOOK_WITHIN)}.`
+                : `The page waits for the user to let it read ${this.asking}.`,
             ]),
           ),
       }),
@@ -279,7 +305,7 @@ export class LiveView extends TexraElement implements ShownPage {
         if (event.userActivation?.isActive) session.used(this);
         break;
       case 'file':
-        this.answer(message.id, session.readFile(message.path));
+        this.answer(message.id, this.readFile(session, message.path));
         break;
       case 'tex':
         this.answer(
@@ -299,6 +325,18 @@ export class LiveView extends TexraElement implements ShownPage {
 
   override render(): TemplateResult {
     return html`${
+      this.asking === ''
+        ? nothing
+        : renderNotice({
+            tone: 'warning',
+            body: `This page wants to read files of your project, first ${this.asking}. What it reads could leave your computer, so allow only a page you trust.`,
+            actions: renderLabeledActionButton({
+              kind: 'secondary',
+              text: 'Let it read',
+              onClick: () => this.letRead(),
+            }),
+          })
+    }${
       this.page === ''
         ? nothing
         : html`<iframe
@@ -349,6 +387,7 @@ export const drawPage = (
     Effect.sync(() => {
       const view = document.createElement('live-view');
       view.path = path;
+      view.letRead();
       // Not among the pages the person sees.
       view.session = { ...session, pages: new Set() };
       view.inert = true;

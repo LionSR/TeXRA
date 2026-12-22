@@ -50,15 +50,13 @@ import AppShot from './AppShot.vue';
       :beats="5"
       :width="1240"
       :height="690"
-      alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents that started agents of their own. One group proved the easy case, one found the main argument wrong, and a new group starts on a new idea."
+      alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents on GPT, Grok, Gemini and Claude Code. GPT and Grok each proved the easy case, the main argument turned out wrong, and a new group starts on a new idea."
     />
     <p>
-      OpenAI reports
-      <a
-        href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html"
-        >10,000 agents on Navier–Stokes</a
-      >. Above, an illustration of that many on the Yang–Mills mass gap, and the
-      app on an example task.
+      One script can start up to
+      <a :href="withBase('/guide/agents#large-teams')">1,000 agents</a>, as far
+      as your plans allow. The lights are an illustration, and the task is an
+      example.
     </p>
   </div>
 </template>

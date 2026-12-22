@@ -12,6 +12,9 @@
   }
 
   body {
+    /* A page as tall as its window, with padding, would otherwise grow the
+       frame, and with it its window, at every step. */
+    box-sizing: border-box;
     margin: 0;
   }
 
