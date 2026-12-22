@@ -173,7 +173,7 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       runViewOf(session.view.current().listing, runId),
     );
     if (grant) {
-      if (grant === 'superYolo')
+      if (grant === 'all')
         lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
       offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
     }

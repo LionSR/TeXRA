@@ -898,7 +898,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
               mediaFiles: [],
             },
           },
-          answeredBy: 'superYolo',
+          answeredBy: 'all',
         },
       ]),
     ]);

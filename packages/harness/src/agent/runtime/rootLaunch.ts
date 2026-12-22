@@ -81,7 +81,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   const { runId, continues, approval } = launch;
   // A chat round takes the human grants of the round it continues, never
   // its launch limit: the round asks with the chat's policy now. A launch
-  // whose delegated work starts approved grants every bypass over them.
+  // that asks for Auto-approve turns every grant on over them.
   const inherited =
     continues !== undefined && continues !== runId
       ? inheritedGrants(

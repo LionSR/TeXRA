@@ -79,14 +79,14 @@ const narrows = (change: PolicyChange): boolean =>
   change.field === 'limit' || !change.enabled;
 
 /** The edit a policy change makes to a run's grants: a limit only lowers;
- *  the delegated-work grant covers the command and edit grants too. */
+ *  `all` sets the command and edit grants with it. */
 const policyEdit = (
   change: PolicyChange,
 ): ((grants: ApprovalGrants) => ApprovalGrants) =>
   change.field === 'limit'
     ? (grants) => ({ ...grants, limit: change.limit })
     : humanGrant(
-        change.bypass === 'superYolo' ? APPROVAL_BYPASS_KINDS : [change.bypass],
+        change.bypass === 'all' ? APPROVAL_BYPASS_KINDS : [change.bypass],
         change.enabled,
       );
 

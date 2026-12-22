@@ -97,10 +97,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     );
 
     // The grant that approves a request as it opens answers it while it
-    // waits: a call of a tool with no command grant is the delegated-work
-    // grant's, at open and when that grant is turned on later.
+    // waits: a call of a tool with no command grant is `all`'s, at open and
+    // when that grant is turned on later.
     it.effect(
-      'the delegated-work grant turned on answers a waiting call of a tool with no command grant',
+      'the `all` grant turned on answers a waiting call of a tool with no command grant',
       () =>
         Effect.gen(function* () {
           yield* setTestApprovalPolicy('ask');
@@ -123,7 +123,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* requests.firstOpened;
           yield* Context.get(session, Approvals).change(
             runId,
-            humanGrant(['superYolo'], true),
+            humanGrant(['all'], true),
           );
           expect(yield* Fiber.join(call)).toMatchObject({
             status: 'executed',
@@ -134,7 +134,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 );
 
 /** A tool whose calls are asked about as commands but declares no command
- *  grant: only the delegated-work grant answers them. */
+ *  grant: only the `all` grant answers them. */
 const callTool = defineTool({
   name: 'other_command',
   description: 'Run a command of another tool.',

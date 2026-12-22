@@ -118,14 +118,13 @@ const policyAnswer = (
 
 /** The policy's answer for a run's approval-gated tools: whether a step
  *  withholds them, and whether the run's work runs unasked
- *  ({@link workAutoApproved}). A run whose delegated work is bypassed (an
- *  Auto-approve launch) is asked nothing: every approval it would open is
- *  granted. */
+ *  ({@link workAutoApproved}). A run granted `all` (an Auto-approve launch)
+ *  is asked nothing: every approval it would open is granted. */
 const decideExecutable = (
   owners: PolicyOwners,
   runId: RunId,
   policy = owners.approvals.policy(runId),
-  granted = owners.approvals.bypass(runId, 'superYolo'),
+  granted = owners.approvals.bypass(runId, 'all'),
 ): ApprovalDecision =>
   policyAnswer(
     owners,
@@ -166,13 +165,13 @@ function answererOf(
   if (hook === 'ask') return 'person';
   switch (request.kind) {
     case 'bash':
-      return request.grant ?? 'superYolo';
+      return request.grant ?? 'all';
     case 'toolEdit':
       return 'toolEdit';
     case 'proposal':
-      return 'superYolo';
+      return 'all';
     case 'pluginTrust':
-      return request.data.native ? 'person' : 'superYolo';
+      return request.data.native ? 'person' : 'all';
     case 'userQuestion':
       return 'person';
   }
@@ -232,7 +231,7 @@ export const approvalPromptsUnavailable = Effect.fn(
       ? [start.grants, ...ancestry(view, start.parent?.id)]
       : [...ancestry(view, runId)];
   const policy = runPolicy(owners.approvals.policy(), line);
-  const bypassed = resolveBypass(line, 'superYolo');
+  const bypassed = resolveBypass(line, 'all');
   return typeof decideExecutable(owners, runId, policy, bypassed) === 'object';
 });
 

@@ -284,7 +284,7 @@ export async function runChat(
     const bypass = (enabled: boolean): PolicyChange => ({
       field: 'bypass',
       runId: run.id,
-      bypass: 'superYolo',
+      bypass: 'all',
       enabled,
     });
     const changes: PolicyChange[] = [

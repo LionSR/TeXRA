@@ -41,7 +41,7 @@ export const THIRD_PARTY_CALL_TIMEOUT = Duration.seconds(60);
 
 /**
  * `tool` as the host runs it, `what` naming it. Each call is a command
- * spelled by `text`: no standing grant answers it but the delegated-work one
+ * spelled by `text`: no standing grant answers it but `all`
  * (it is never the shell's), and the prompt names no directory, as the host
  * cannot say where the call acts. A call still running at the deadline is
  * stopped and answers that `what` did not finish; a call that never yields

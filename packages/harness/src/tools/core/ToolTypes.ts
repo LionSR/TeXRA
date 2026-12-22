@@ -24,9 +24,9 @@ export interface ToolCommand<T> {
   /**
    * The standing grant that answers this tool's commands. `'bash'`: the
    * run's command grant ("approve all commands in this task"), which the
-   * shell declares. Omitted: each call is asked about and only the
-   * delegated-work grant covers it, so a tool whose prompt looks like a
-   * command (an MCP tool, an agent CLI) never inherits shell permission.
+   * shell declares. Omitted: each call is asked about and only the `all`
+   * grant covers it, so a tool whose prompt looks like a command (an MCP
+   * tool, an agent CLI) never inherits shell permission.
    */
   readonly grant?: 'bash';
   /**
@@ -155,7 +155,7 @@ export interface ToolContextShape {
   readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
-  /** Whether the run's policy or a current grant allows delegated work
+  /** Whether the run's policy or its `all` grant lets its work run
    *  without asking. Read this when choosing a child process's permissions. */
   readonly autoApproved: Effect.Effect<boolean>;
   /** Ask a person for input. A grant cannot answer a question. */

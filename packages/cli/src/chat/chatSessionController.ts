@@ -422,13 +422,9 @@ export function createChatSessionController(
         );
         const launch = Effect.gen(function* () {
           const config = yield* prepared;
-          // Each chat round mints a fresh root run id, so bash/tool-edit/
-          // super-YOLO bypass, which is keyed per stream, would otherwise
-          // reset every round even though the user is continuing the same
-          // conversation. The new round continues the previous one, so bypass
-          // resolution falls through to whatever the prior round had, unless
-          // this round sets its own explicit value. A launch that fails is
-          // shown by the run actions.
+          // Each chat round is a fresh root run, and a grant is its run's, so
+          // the round names the one it continues and starts with its grants
+          // (`rootRun`). A launch that fails is shown by the run actions.
           const run = yield* runActions.runValidated(config, {
             runId,
             externalAgent: sessionMetaSignal.get().externalAgent,

@@ -1,21 +1,20 @@
 /**
- * Shared bypass-kind vocabulary for per-stream approval grants.
- *
- * Serialized wire values (`bash` | `toolEdit` | `superYolo`) are pinned —
- * rename the TypeScript aliases freely, but do not change these strings.
- * `superYolo` here is the delegated-work scoped bypass, not an approval
- * policy value.
+ * The approvals a run can stand granted, and how its own grants and its
+ * ancestry's resolve.
  */
 import { HashMap, Option, Schema } from 'effect';
 
 import type { RunId } from './schemas/identifiers';
 
 /** The kinds of approval a run can stand granted: shell commands, tool
- *  edits, and everything (`superYolo`). */
+ *  edits, and `all`, which answers every request a grant can answer: those
+ *  two, a delegation, a call of any other tool that asks. A question, a
+ *  hook's ask and trust in native code are a person's. Rows store these
+ *  names. */
 export const APPROVAL_BYPASS_KINDS = Object.freeze([
   'bash',
   'toolEdit',
-  'superYolo',
+  'all',
 ] as const);
 
 /** One of {@link APPROVAL_BYPASS_KINDS}. */
@@ -112,6 +111,6 @@ export function runBypasses(
   return {
     bash: resolveBypass(line, 'bash'),
     toolEdit: resolveBypass(line, 'toolEdit'),
-    superYolo: resolveBypass(line, 'superYolo'),
+    all: resolveBypass(line, 'all'),
   };
 }

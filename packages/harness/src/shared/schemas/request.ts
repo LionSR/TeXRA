@@ -176,22 +176,12 @@ export const PendingRequestSchema = Schema.Struct({
   answeredBy: AnsweredBySchema,
 });
 
-/** The grants that stand for each grant: its own, and the delegated-work
- *  grant, which stands for every one. */
-const STANDS_FOR: Readonly<
-  Record<ApprovalBypassKind, readonly ApprovalBypassKind[]>
-> = {
-  bash: ['bash', 'superYolo'],
-  toolEdit: ['toolEdit', 'superYolo'],
-  superYolo: ['superYolo'],
-};
-
-/** Whether a grant `held` answers a request `answeredBy` names: one that
- *  stands for its grant. None answers a person's. */
+/** Whether a grant `held` answers a request `answeredBy` names: that grant,
+ *  or `all`. None answers a person's. */
 export const grantAnswering = (
   held: (bypass: ApprovalBypassKind) => boolean,
   answeredBy: AnsweredBy,
-): boolean => answeredBy !== 'person' && STANDS_FOR[answeredBy].some(held);
+): boolean => answeredBy !== 'person' && (held(answeredBy) || held('all'));
 
 /** The run grant a request offers to turn on ("approve all in this
  *  task"): the one that answers it, none for a person's, and none while
