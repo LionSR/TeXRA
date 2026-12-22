@@ -11,7 +11,6 @@ import {
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import { runsHereOnlyMessage } from '@ui/copy/sessionStore';
 
 import { executeCliRun } from './run';
 import {
@@ -89,13 +88,8 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
 ) {
   // A conversation continues in the service, which every chat is a client
   // of: the platform starts it when none runs. A program run resumes
-  // headless, in this process; a service this process holds none of is
-  // said, since nothing after this would say it.
+  // headless, in this process.
   const stores = yield* cliPlatform;
-  if (Result.isFailure(stores.service))
-    writeTextStderr(
-      runsHereOnlyMessage('terminal', stores.service.failure.message),
-    );
   const runSession = yield* stores.runSession;
   const id = yield* resolveTaskId(runSession, given);
   const setupResult = yield* Effect.result(

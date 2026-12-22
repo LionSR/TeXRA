@@ -163,11 +163,12 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
 
 /** The signatures every office format (`isOfficeDocument`) starts with:
  *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
- *  `.ppt`) or RTF's `{\\rtf`. */
+ *  `.ppt`) or RTF's `{\\rtf`, also after a UTF-8 byte-order mark. */
 const OFFICE_SIGNATURES = [
   [0x50, 0x4b, 0x03, 0x04],
   [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1],
   [0x7b, 0x5c, 0x72, 0x74, 0x66],
+  [0xef, 0xbb, 0xbf, 0x7b, 0x5c, 0x72, 0x74, 0x66],
 ] as const;
 
 /** Whether the file's first bytes are an office container's. Only the

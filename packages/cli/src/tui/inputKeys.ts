@@ -1,10 +1,6 @@
-export interface ReturnKeyInput {
-  readonly return?: boolean;
-  readonly ctrl?: boolean;
-  readonly meta?: boolean;
-  readonly shift?: boolean;
-  readonly escape?: boolean;
-}
+import type { Key } from 'ink';
+
+export type ReturnKeyInput = Partial<Key>;
 
 const RAW_CONTROL_INPUTS = new Map<number, string>([
   [1, 'a'],

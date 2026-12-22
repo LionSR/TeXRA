@@ -11418,6 +11418,123 @@
           "signature": "export function getStderrColumns(): number | undefined {…}"
         }
       ]
+    },
+    {
+      "id": "CLI-NAME-in-runtime-hints",
+      "candidate": "name the invoked program in every CLI hint instead of `texra`",
+      "why": "Only the development build has another name. Passing the invocation into every hint costs more than the hint gains.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/commands/tasks.ts",
+          "symbol": "tasksCommand",
+          "signature": "export const tasksCommand = Command.make('tasks').pipe("
+        }
+      ]
+    },
+    {
+      "id": "CLI-TITLE-scoped-activity",
+      "candidate": "have the terminal title read `sessionActivity`",
+      "why": "In service mode the view holds other terminals' runs; the title counts this terminal's own on purpose, and no second reader wants a scoped form.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/sessionView.ts",
+          "symbol": "sessionActivity",
+          "signature": "export function sessionActivity(view: SessionListing): SessionTitleState {"
+        }
+      ]
+    },
+    {
+      "id": "CLI-STRIP-control-sequences-once",
+      "candidate": "strip control sequences once, where the session view writes text",
+      "why": "Ink drops them from what it renders, and the web needs the text as written. The print sites that bypass Ink are the ones that strip.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/terminal/terminalText.ts",
+          "symbol": "safeTerminalText",
+          "signature": "export function safeTerminalText(text: string): string {"
+        }
+      ]
+    },
+    {
+      "id": "CLI-SILENCED-notices",
+      "candidate": "have the terminal honour a window's \"Never remind again\"",
+      "why": "Only TeXRA's own notice can be silenced, a store moved aside, and it happens once per damaged store. The two handlers would each need a store read.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/windowNotices.ts",
+          "symbol": "askUnlessSilenced",
+          "signature": "export const askUnlessSilenced = Effect.fn('askUnlessSilenced')(function* ("
+        }
+      ]
+    },
+    {
+      "id": "CLI-TASKS-FORM-one-request-map",
+      "candidate": "one map per request id in the `/tasks` form",
+      "why": "`presentedPayload` takes a map of previews, shared with the chat's own queue, so the merged map would be split again at each render.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/forms/TasksForm.tsx",
+          "symbol": "TasksForm",
+          "signature": "export function TasksForm(props: TasksFormProps): React.JSX.Element {"
+        }
+      ]
+    },
+    {
+      "id": "CLI-RUN-CHAT-INIT-union",
+      "candidate": "a union on `kind` for how a chat starts",
+      "why": "It deletes no reader branch: each field is read where it applies.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/runChatTui.tsx",
+          "symbol": "RunChatInit",
+          "signature": "export interface RunChatInit {"
+        }
+      ]
+    },
+    {
+      "id": "CLI-ENDED-RUN-explanation",
+      "candidate": "repeat the web's sentence for an ended run in the terminal",
+      "why": "The status bar names the run, its state and how to leave, and the agent list offers Resume, which is all the sentence says.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/RunConversation.ts",
+          "symbol": "RunConversation",
+          "signature": "export class RunConversation extends LitElement {"
+        }
+      ]
+    },
+    {
+      "id": "CLI-STATUS-COST-route",
+      "candidate": "add the billing route to the status bar's cost",
+      "why": "The bar shows the access mode in its own segment, and the cost is dropped first on a narrow terminal.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-11-15-layer-misplacements-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/panes/statusBarDisplay.ts",
+          "symbol": "taskCostSegment",
+          "signature": "function taskCostSegment("
+        }
+      ]
+    },
+    {
+      "id": "CLI-SCRIPT-CARD-result-last",
+      "candidate": "print a script's returned value under its calls",
+      "why": "The scrollback is append-only and a card is one row. The calls would have to print before the header that names them, or the card would split into two rows.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/panes/toolRenderers.tsx",
+          "symbol": "isHeaderRedundantSection",
+          "signature": "function isHeaderRedundantSection("
+        }
+      ]
     }
   ]
 }

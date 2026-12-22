@@ -9,6 +9,7 @@ import {
   commandKey,
   completionFlagTokens,
   completionSourceListing,
+  valueFlagTokens,
   type CompletionCommand,
   type CompletionFlag,
 } from './completionCommandTree';
@@ -76,10 +77,7 @@ export function zshCompletion(commands: readonly CompletionCommand[]): string {
         ...(positionalSpec ? [positionalSpec] : []),
       ];
       const args = specs.length ? `_arguments ${shellWords(specs)}` : 'true';
-      // \`_arguments\` counts positions from the word after \`words[1]\`, so
-      // the command's own words are dropped first.
-      const depth = command.path.length;
-      return `${shellWords([key])}) shift ${depth} words; (( CURRENT -= ${depth} )); ${subs}; ${args} ;;`;
+      return `${shellWords([key])}) ${subs}; ${args} ;;`;
     })
     .join('\n    ');
   const commandKeys = commands
@@ -98,14 +96,22 @@ _texra() {
   # hide \`texra\` and \`awk\` from the dynamic completion helpers.
   # The longest command the finished words name; the word being completed
   # is not one of them.
-  local command_path="" next i=2
+  local command_path="" next i=2 last=1
   while (( i < CURRENT )); do
+    case "\${words[i]}" in
+      ${valueFlagTokens(commands).join('|')}) (( i += 2 )); continue ;;
+      -*) (( i++ )); continue ;;
+    esac
     next="\${command_path:+$command_path }\${words[i]}"
     case "$next" in
-      ${commandKeys.join('|')}) command_path="$next"; (( i++ )) ;;
+      ${commandKeys.join('|')}) command_path="$next"; last=$i; (( i++ )) ;;
       *) break ;;
     esac
   done
+  # \`_arguments\` counts positions from the word after \`words[1]\`, so what
+  # stands before the command's last word is dropped first.
+  shift $(( last - 1 )) words
+  (( CURRENT -= last - 1 ))
 
   case "$command_path" in
     ${pathCases}

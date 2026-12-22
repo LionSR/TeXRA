@@ -33,7 +33,10 @@ import type {
   ServiceLink,
   ServiceUnavailable,
 } from '@texra/controllers/server/client';
-import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
+import {
+  runsHereOnlyMessage,
+  sessionStoreMovedAsideMessage,
+} from '@ui/copy/sessionStore';
 
 // Local file imports
 import type { CliProcessRuntime } from './cliProcessRuntime';
@@ -165,6 +168,13 @@ export const cliPlatform = CliPlatform.use((open) => open);
 const SERVICE_HOLDS_PROJECT =
   'The TeXRA service has this project open, and this command needs it to itself. Start the task in the service with `texra tasks start --instruction …`, or stop the service with `texra service stop`.';
 
+/** Write a sentence to stderr. The terminal would break a long line in the
+ *  middle of a word. */
+function writeNotice(text: string): void {
+  const columns = getStderrColumns();
+  writeTextStderr(columns ? wrapAnsiToWidth(text, columns) : text);
+}
+
 const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   context: CliPlatformContext,
   options: CliPlatformOptions,
@@ -181,6 +191,16 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     options.startsService === true,
   ).pipe(Scope.provide(scope), Effect.result);
   const link = Result.getOrUndefined(service);
+  // Said once, when this process opens the project itself or cannot: a store
+  // another process holds would otherwise hide the cause. Where no service is
+  // possible, or none runs and the command starts none, there is nothing to
+  // say.
+  const sayRunsHere = yield* Effect.cached(
+    Effect.sync(() => {
+      if (Result.isFailure(service) && service.failure.failure.kind !== 'none')
+        writeNotice(runsHereOnlyMessage('terminal', service.failure.message));
+    }),
+  );
   // One process, one project: the process roots are the `--cwd` workspace,
   // over the config provider the startup read already opened — the project
   // `.texra/config.json` layered over the user-level
@@ -195,7 +215,10 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     ...(link !== undefined && {
       workspaceState: serviceProjectState(link, context.cwd),
     }),
-  }).pipe(Scope.provide(scope));
+  }).pipe(
+    Effect.tapError(() => sayRunsHere),
+    Scope.provide(scope),
+  );
   // The one open of the process session, memoized so the first step that
   // needs a session opens it and every later one gets the same handle. Its
   // close is registered after the roots', so the session closes first (its
@@ -204,7 +227,7 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // and desktop hosts do — a background `bash` run is its own process group
   // (see execUtils), which its lifeline kills only once `texra` is gone.
   const openSession = yield* Effect.cached(
-    openLocalSession(sessions, roots).pipe(
+    Effect.andThen(sayRunsHere, openLocalSession(sessions, roots)).pipe(
       Scope.provide(scope),
       Effect.mapError((error) =>
         link && error instanceof DatabaseOpenFailed && error.held
@@ -238,10 +261,7 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // flag. A quiet run neither prints it nor marks it shown.
   if (!isQuiet(context)) {
     const notice = yield* telemetryNoticeIfDue(roots.config);
-    const columns = getStderrColumns();
-    // The terminal would break a long line in the middle of a word.
-    if (notice)
-      writeTextStderr(columns ? wrapAnsiToWidth(notice, columns) : notice);
+    if (notice) writeNotice(notice);
   }
 
   // `process.exit` returns `never`, which the check reads as a promise.

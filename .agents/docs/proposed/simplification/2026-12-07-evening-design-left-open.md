@@ -13,19 +13,6 @@ whose code was gone or already fixed was dropped.
 
 ## Open
 
-### Ready to take
-
-These need no design decision. Most were held back only because the file
-belonged to another sweep that evening.
-
-2. **`texra config edit` restates the headless-flag rejection.**
-   `onHeadlessFlags` (`packages/cli/src/commands/_helpers/cliCommand.ts`)
-   takes `'reject'` or a scripting form. `config edit`
-   (`packages/cli/src/commands/config.ts`) passes a function that throws
-   its own `CliUsageError`, because the `'reject'` message names only the
-   leaf command (`texra edit`). Giving `selectCliCommand` the command's
-   full path lets `config edit` pass `'reject'` and deletes the function.
-
 ### Session storage and reads
 
 18. **"The store was moved aside" is said by each host, with an option for

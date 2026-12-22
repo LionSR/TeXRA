@@ -55,10 +55,7 @@ import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
 import { texraPluginName } from '@ui/copy/plugins';
-import {
-  runsHereOnlyMessage,
-  sessionStoreMovedAsideMessage,
-} from '@ui/copy/sessionStore';
+import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
 
 import {
   createChatSessionController,
@@ -137,7 +134,7 @@ export async function runChat(
       // windows see its task: the platform (`startsService`) starts it when
       // none runs and holds the link, which reaches the service again
       // (starting one when none answers) whenever it goes away. One the
-      // platform could not link runs here, and says so once.
+      // platform could not link runs here.
       const services = yield* cliPlatform;
       const { service } = services;
       const link = Result.getOrUndefined(service);
@@ -158,9 +155,6 @@ export async function runChat(
           startupNotices.push(
             sessionStoreMovedAsideMessage(local.storeMovedAside),
           );
-        startupNotices.push(
-          runsHereOnlyMessage('terminal', service.failure.message),
-        );
       }
       // Without a usable credential the chat still opens: the "Connect a
       // model" panel takes the first foreground slot, and model resolution
@@ -209,7 +203,7 @@ export async function runChat(
       const modelSelectionExit = yield* Effect.exit(
         credential.ready
           ? selectCliRunnableModel([defaults], { stores: services.roots })
-          : Effect.succeed({ model: defaults.model, notice: undefined }),
+          : Effect.succeed({ ...defaults, notice: undefined }),
       );
       if (Exit.isFailure(modelSelectionExit)) {
         writeTextStderr(toErrorMessage(modelSelectionExit.cause));
@@ -220,7 +214,7 @@ export async function runChat(
         chat,
         externalAgent,
         model: modelSelection.model,
-        modelSource: defaults.reason,
+        modelSource: modelSelection.reason,
       });
       if (modelSelection.notice) startupNotices.push(modelSelection.notice);
       // Stored until the platform closes, after the chat's scope: a graceful

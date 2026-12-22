@@ -94,11 +94,8 @@ interface Placement {
    *  so the settings write handlers have hosts recompute their cached model
    *  options. */
   readonly invalidatesModelOptions?: true;
-  /**
-   * The CLI `/config` panel edits the row in this list form instead of the
-   * scalar read/write accessor. The skills form is the only one.
-   */
-  readonly openForm?: 'skills';
+  /** The CLI's `/config` edits the row in its skills form. */
+  readonly skillsForm?: true;
 }
 
 /** A catalog row at least one TeXRA UI renders, with where and how. */
@@ -120,7 +117,7 @@ const shown = (
 /** One of the rows the `/config` skills form edits as a list. */
 const SKILLS_FORM: Placement = Object.freeze({
   ...shown('skills', 'tools'),
-  openForm: 'skills',
+  skillsForm: true,
 });
 /** Every backend's custom-endpoint row: on the profile page and in `/config`. */
 const ENDPOINT_PLACEMENTS = Object.fromEntries(
