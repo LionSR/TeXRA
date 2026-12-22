@@ -142,9 +142,6 @@ export async function runChat(
       const runSession = yield* services.runSession;
       // Said once the view is bound, which the transcript rows need.
       const startupNotices: string[] = [];
-      // This chat's requests are decided under the project's persisted
-      // policy, here or in the service; what this invocation asked for rides
-      // each launch (`launchApproval`).
       // Without a usable credential the chat still opens: the "Connect a
       // model" panel takes the first foreground slot, and model resolution
       // waits for the connection instead of ending the process.

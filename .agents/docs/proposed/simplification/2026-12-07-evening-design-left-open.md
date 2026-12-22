@@ -13,19 +13,6 @@ whose code was gone or already fixed was dropped.
 
 ## Open
 
-### The transcript and tool calls
-
-21. **`TranscriptText` is a one-field wrapper.**
-    (`packages/harness/src/shared/transcript/transcriptText.ts`.) It holds
-    `full` alone, and every reader writes `.full`. It stays an object
-    because the terminal keys its sanitized copies by the text object
-    (`SAFE_TEXT_CACHE`,
-    `packages/cli/src/chat/tui/render/transcriptRowLines.ts`), which a
-    string cannot be in a `WeakMap`. Proposed: rows carry strings, and the
-    terminal sanitizes per paint or keys a bounded cache by row id. A
-    public `./transcript` change across about forty reads; it needs the
-    terminal's paint cost measured first.
-
 ### Settings
 
 40. **A settings-view placement names a snapshot that is never sent.** A
