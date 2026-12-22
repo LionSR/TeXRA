@@ -12,7 +12,11 @@ import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
+import {
+  type Command,
+  executeOutsideProject,
+  probeVersion,
+} from '@utils/system/execUtils';
 
 /*
  * A media file as base64 model input: an image resized to a longest side, a
@@ -123,7 +127,7 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
         const tempPath = path.join(tempDir, `resized${ext}`);
         // ImageMagick v7+: magick input -resize ... output
         // GraphicsMagick: gm convert input -resize ... output
-        const convertArgs = [
+        const convertArgs: Command = [
           tool,
           ...(tool === 'gm' ? ['convert'] : []),
           imagePath,
@@ -202,7 +206,7 @@ const singlePagePdf2Png = Effect.fn('mediaConversion.singlePagePdf2Png')(
     const fs = yield* FileSystem.FileSystem;
     const outputPath = path.join(tempDir, `page-${pageNum}.png`);
     // Density is an input option; `>` fits the page inside 1024×1024.
-    const convertArgs = [
+    const convertArgs: Command = [
       tool,
       ...(tool === 'gm' ? ['convert'] : []),
       '-density',

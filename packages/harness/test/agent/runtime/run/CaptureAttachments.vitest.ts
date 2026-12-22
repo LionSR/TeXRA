@@ -22,7 +22,9 @@ describe('captureAttachments oversized-image handling', () => {
       const { attachments, blobs } = captureAttachments([
         { path: 'screenshot.png', mimeType: 'image/png', bytes },
       ]);
-      expect(attachments[0].content.kind).toBe('metadata-only');
+      expect(attachments.map(({ content }) => content.kind)).toEqual([
+        'metadata-only',
+      ]);
       expect(blobs).toEqual([]);
     }
   });

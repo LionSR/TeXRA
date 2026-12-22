@@ -187,7 +187,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         // The result records the change itself: taken back out of the
         // file as written, it gives the file a diff view shows beside it.
         assert.strictEqual(
-          undoHunks(writes[0].content, result.edits?.[0]?.hunks ?? []),
+          undoHunks(writes[0]?.content ?? '', result.edits?.[0]?.hunks ?? []),
           '\uFEFF\\section{Old}\nbody\n',
         );
       }),
@@ -219,6 +219,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         const request = yield* ask('beta\n');
         yield* Queue.take(edits);
         const [earlier, opened] = openedEdits();
+        assert.ok(earlier && opened);
         const late = yield* api
           .request({
             kind: 'request.decide',

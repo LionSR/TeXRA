@@ -199,12 +199,11 @@ function liveAssistantDisplayLines(
   const cut = Math.max(0, text.length - budget);
   const lineStart = cut === 0 ? 0 : text.lastIndexOf('\n', cut - 1) + 1;
   const start = lineStart + Math.floor((cut - lineStart) / budget) * budget;
-  const lines = text.slice(start).split('\n');
   const visible: string[] = [];
-  for (let i = lines.length - 1; i >= 0; i--) {
+  for (const line of text.slice(start).split('\n').reverse()) {
     const remaining = LIVE_TAIL_ROWS - visible.length;
     if (remaining === 0) break;
-    const wrapped = wrapAnsiToWidth(lines[i], columns).split('\n');
+    const wrapped = wrapAnsiToWidth(line, columns).split('\n');
     visible.unshift(...wrapped.slice(-remaining));
   }
   return visible;

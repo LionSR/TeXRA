@@ -45,6 +45,7 @@ export function noticeOf(row: DisplayRow) {
       runId: row.aggregateId,
       edits: row.result.edits,
     };
+  return undefined;
 }
 
 /** Display rows or notices in commit order. `through` is the last commit

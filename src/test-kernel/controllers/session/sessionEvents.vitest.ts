@@ -1067,12 +1067,10 @@ describe('the session event table and its one publisher', () => {
     () => {
       const storage = workspace();
       const runId = Schema.decodeUnknownSync(RunIdSchema);
-      const [parent, child, grandchild, deletedFirst] = [
-        'a1a1a1',
-        'b2b2b2',
-        'c3c3c3',
-        'd4d4d4',
-      ].map((id) => runId(id));
+      const parent = runId('a1a1a1');
+      const child = runId('b2b2b2');
+      const grandchild = runId('c3c3c3');
+      const deletedFirst = runId('d4d4d4');
       const under = (id: RunId, over: RunId) =>
         runStart(id, { parent: { id: over, call: null } });
       return Effect.gen(function* () {

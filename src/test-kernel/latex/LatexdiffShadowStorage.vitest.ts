@@ -40,7 +40,7 @@ describe('latexdiff shadow output', () => {
         return [
           await stage(sourceDir, 'base.tex', 'old'),
           await stage(sourceDir, 'revised.tex', 'new'),
-        ];
+        ] as const;
       });
       const { roots } = Context.get(
         yield* Layer.build(
@@ -99,7 +99,7 @@ describe('latexdiff shadow output', () => {
             'revised.tex',
             'See refs. % \\bibliography{old}\n\\bibliography{refs}',
           ),
-        ];
+        ] as const;
       });
       const { roots } = Context.get(
         yield* Layer.build(

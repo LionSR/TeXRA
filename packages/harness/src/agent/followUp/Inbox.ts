@@ -3,7 +3,7 @@
  * when a recipient needs a reader.
  */
 // Third-party imports
-import { Context, Effect } from 'effect';
+import { Array as Arr, Context, Effect } from 'effect';
 
 // Local imports
 import type { RunRegistry } from '@agent/runtime/runRegistry';
@@ -184,8 +184,8 @@ export function runMessages(
           Effect.gen(function* () {
             const [row] = yield* message;
             if (!row) return;
-            const [{ commit: cursor }] = yield* append([row]);
-            return { followUpId: row.followUpId, cursor };
+            const { commit } = Arr.getUnsafe(yield* append([row]), 0);
+            return { followUpId: row.followUpId, cursor: commit };
           }),
         );
         return yield* commit.pipe(

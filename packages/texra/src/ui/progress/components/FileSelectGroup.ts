@@ -115,7 +115,7 @@ export class FileSelectGroup extends LitElement {
     this.patchLaunch({
       [this.listId]: files
         .toSpliced(index, 1)
-        .toSpliced(target, 0, files[index]),
+        .toSpliced(target, 0, ...files.slice(index, index + 1)),
     });
   }
 

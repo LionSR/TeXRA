@@ -166,8 +166,7 @@ export const buildPluginLayer = <R>(
     () => Effect.logDebug(`Plugin ${name}: services down.`),
   ).pipe(
     Effect.andThen(Layer.build(layer)),
-    // cast: erased; a plugin's layer serves its own code, which names its tags.
-    Effect.map((services) => services as PluginContext),
+
     withLogChannel('PluginLayers'),
   );
 };
@@ -316,16 +315,14 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     plugins,
     modules: Object.fromEntries([
       ...plugins.flatMap(({ scriptModules = {} }) =>
-        Object.entries(scriptModules).map(([name, source]) => [
-          scriptModuleSpecifier(name),
-          source,
-        ]),
+        Object.entries(scriptModules).map(
+          ([name, source]) => [scriptModuleSpecifier(name), source] as const,
+        ),
       ),
       ...read.installed.plugins.flatMap(({ source }) =>
-        source.plugin.programs.loaded.map(({ name, source: text }) => [
-          name,
-          text,
-        ]),
+        source.plugin.programs.loaded.map(
+          ({ name, source: text }) => [name, text] as const,
+        ),
       ),
     ]),
     installed: new Map(

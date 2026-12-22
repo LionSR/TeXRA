@@ -90,7 +90,7 @@ export const programLines = (
 
 // A section reaches the model as its text alone, so an update names the
 // earlier one by the line it opened with, never by its key.
-const opening = (text: string) => text.trim().split('\n', 1)[0];
+const opening = (text: string) => text.trim().replace(/\n.*/s, '');
 
 /** The instructions for the opening prompt. Once the model has seen a
  *  context, send only changes to it after the cached prefix. */

@@ -5,7 +5,7 @@
  * message and report reads it from there. The agent it runs
  * (`AgentConfig.label`), which hooks match on, stays as launched.
  */
-import { Effect } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { RunId } from '@shared/schemas';
@@ -49,7 +49,7 @@ export const nameChild = Effect.fn('nameChild')(function* (
   return yield* runs.takeName(
     root,
     (index) => {
-      const base = bases[index % bases.length];
+      const base = Arr.getUnsafe(bases, index % bases.length);
       const round = Math.floor(index / bases.length) + 1;
       return round === 1 ? base : `${base} ${round}`;
     },

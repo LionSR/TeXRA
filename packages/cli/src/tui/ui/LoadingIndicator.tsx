@@ -3,6 +3,7 @@
 // (useLiveNowMs), the same clock the status bar uses for active-run liveness,
 // instead of an interval per component.
 
+import { Array as Arr } from 'effect';
 import { Box, Text } from 'ink';
 
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
@@ -21,7 +22,7 @@ export function loadingFrameAt(
   nowMs: number,
   frames: readonly string[] = LOADING_FRAMES,
 ): string {
-  return frames[Math.floor(nowMs / 1000) % frames.length];
+  return Arr.getUnsafe(frames, Math.floor(nowMs / 1000) % frames.length);
 }
 
 interface LoadingIndicatorProps {

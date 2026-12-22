@@ -65,10 +65,10 @@ function restorePlaceholders(
   // out of the items, so the loop terminates.
   let restored = content;
   for (;;) {
-    const next = restored.replaceAll(placeholder, (match, rawIndex) => {
-      const item = items[Number(rawIndex)];
-      return item ?? match;
-    });
+    const next = restored.replaceAll(
+      placeholder,
+      (match, rawIndex: string) => items[Number(rawIndex)] ?? match,
+    );
     if (next === restored) return restored;
     restored = next;
   }

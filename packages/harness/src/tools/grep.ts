@@ -14,7 +14,7 @@ import {
 import { resolveToolPath, type ToolPathCall } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
-import { executeCommand } from '@utils/system/execUtils';
+import { type Command, executeCommand } from '@utils/system/execUtils';
 import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import { withLogChannel } from '@logger/effectLog';
 import { headExcerpt } from '@utils/text/appendTail';
@@ -164,7 +164,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   // searched file (code execution via this non-approval-gated tool). Our own
   // flags in args/ignoreArgs precede it and are unaffected; a leading-dash
   // literal pattern (e.g. "-foo") now searches correctly instead of erroring.
-  const command = [
+  const command: Command = [
     'rg',
     ...args,
     ...ignoreArgs,

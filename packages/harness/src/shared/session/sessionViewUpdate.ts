@@ -374,7 +374,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       selected.content = next;
       // Further text in an open row leaves the summary intact.
       // An earlier change in this batch may still require it.
-      const touched = (u.transcripts ??= new Map());
+      const touched: TouchedTranscripts = (u.transcripts ??= new Map());
       if (transcriptTail(next).base === next) touched.set(run.id, 'summary');
       else if (!touched.has(run.id)) touched.set(run.id, 'text');
       return true;
@@ -401,7 +401,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
           for (const key of work.queue.keys()) {
             if (listed.has(deliveryKey(id, key))) continue;
             work.queue.delete(key);
-            (u.queues ??= new Map()).set(work, work.queue);
+            queueChanged(u, work, work.queue);
             u.changed.add(id);
           }
       }
@@ -588,6 +588,9 @@ function emptySessionState(): SessionState {
 /** The view one `apply` call builds: a fresh envelope, written field by field. */
 type ViewDraft = Types.Mutable<SessionView>;
 
+/** What of each run's transcript a batch changed. */
+type TouchedTranscripts = Map<RunId, 'summary' | 'text'>;
+
 /** One batch of inputs. */
 interface Update {
   /** The view being built: a fresh envelope whose containers are shared
@@ -600,7 +603,7 @@ interface Update {
    *  the same run remains blocked on an answer. */
   local?: Set<RunId>;
   /** Text can change without changing the summary of the run. */
-  transcripts?: Map<RunId, 'summary' | 'text'>;
+  transcripts?: TouchedTranscripts;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
   liveActivity?: boolean;
@@ -615,6 +618,15 @@ interface Update {
   /** The containers this `apply` call created, written in place. Any other
    *  belongs to a view already returned and is copied on its first write. */
   readonly owned: WeakSet<object>;
+}
+
+/** The run's transcript changed in a way its summary shows. */
+function summaryChanged(u: Update, id: RunId): void {
+  (u.transcripts ??= new Map()).set(id, 'summary');
+}
+
+function queueChanged(u: Update, work: RunWork, queue: PendingQueue): void {
+  (u.queues ??= new Map()).set(work, queue);
 }
 
 function editListing(u: Update): Types.Mutable<SessionListing> {
@@ -832,7 +844,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
     transcriptWork(u, next, selected),
     selected.content,
   );
-  (u.transcripts ??= new Map()).set(run.id, 'summary');
+  summaryChanged(u, run.id);
 }
 
 /** A pending request pauses the timer for every client. Only the client
@@ -920,7 +932,7 @@ function applyRunEvent(
       return run;
     case 'followup.queued':
     case 'followup.consumed': {
-      const queue = (work.queue ??= new Map());
+      const queue: PendingQueue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued') {
         run.suggestedFollowUps = NO_SUGGESTIONS;
@@ -942,7 +954,7 @@ function applyRunEvent(
           },
         });
       } else queue.delete(followUpId);
-      (u.queues ??= new Map()).set(work, queue);
+      queueChanged(u, work, queue);
       return run;
     }
     case 'followup.suggested':
@@ -1023,7 +1035,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
   )
     return false;
   if (event.type === 'run.removed') {
-    const removed = (u.state.removed ??= new Map());
+    const removed: Map<RunId, number> = (u.state.removed ??= new Map());
     const ids = new Set(event.runIds).add(runId);
     for (const id of ids) {
       const latest = u.state.runs.get(id)?.run.createdAt ?? removed.get(id);
@@ -1071,7 +1083,10 @@ function applyEvent(u: Update, input: EventInput): boolean {
   if (starts && existing) removeRuns(u, new Set([runId]));
   const work = starts ? createRun(u, event) : existing;
   if (!work) return false;
-  if (!starts) (work.latest ??= new Map()).set(listingType, event.commit);
+  if (!starts) {
+    const latest: Map<string, number> = (work.latest ??= new Map());
+    latest.set(listingType, event.commit);
+  }
   if (event.type === 'run.position') {
     const problem = turnRegression(
       work.record.position?.payload.turn ?? 0,
@@ -1087,7 +1102,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
     work.queue &&
     (pausedAt !== work.record.pausedAt || end !== work.record.end)
   )
-    (u.queues ??= new Map()).set(work, work.queue);
+    queueChanged(u, work, work.queue);
   const next = applyRunEvent(u, work, input);
   // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
@@ -1138,7 +1153,7 @@ function applyTranscriptRow(
   // A filtered row advances the sequence without touching any visible state.
   if (next === selected.content) return true;
   selected.content = next;
-  (u.transcripts ??= new Map()).set(id, 'summary');
+  summaryChanged(u, id);
   if (
     event.type !== 'run.description' &&
     event.type !== 'followup.suggested' &&
@@ -1172,7 +1187,7 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
     // must read its own transcript from the beginning.
     if (state.transcripts.has(id)) {
       state.transcripts.set(id, { seq: 0, content: emptyTranscript() });
-      (u.transcripts ??= new Map()).set(id, 'summary');
+      summaryChanged(u, id);
     }
     if (run.parentId === null || !removed.has(run.parentId))
       parents.add(run.parentId);
@@ -1262,12 +1277,12 @@ function applySubscriptions(
       seq: Math.max(0, fromSeq - 1),
       content: emptyTranscript(),
     });
-    (u.transcripts ??= new Map()).set(id, 'summary');
+    summaryChanged(u, id);
   }
   for (const [id, selected] of state.transcripts) {
     if (subscribed.has(id)) continue;
     state.transcripts.delete(id);
-    (u.transcripts ??= new Map()).set(id, 'summary');
+    summaryChanged(u, id);
     const run = state.runs.get(id)?.run;
     if (!run) continue;
     const { latestLine } = publishTranscript(selected, run, turnIsOver(run));

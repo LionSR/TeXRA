@@ -101,7 +101,7 @@ export class SortableController implements ReactiveController {
     this.onReorder({
       items: items
         .toSpliced(oldIndex, 1)
-        .toSpliced(newIndex, 0, items[oldIndex]),
+        .toSpliced(newIndex, 0, ...items.slice(oldIndex, oldIndex + 1)),
     });
   }
 }

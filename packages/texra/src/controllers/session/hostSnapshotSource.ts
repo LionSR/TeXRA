@@ -279,10 +279,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
      *  a new array, which is not a change. */
     const write = (patch: Partial<Inputs>) =>
       SubscriptionRef.updateSome(inputs, (current) =>
-        Object.entries(patch).some(
-          // cast: `Object.entries` widens keys to string; `patch` is a
-          // `Partial<Inputs>`, so each key is one of `Inputs`.
-          ([key, value]) => !Equal.equals(current[key as keyof Inputs], value),
+        Struct.keys(patch).some(
+          (key) => !Equal.equals(current[key], patch[key]),
         )
           ? Option.some({ ...current, ...patch })
           : Option.none(),
