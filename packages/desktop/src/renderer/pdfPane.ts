@@ -6,8 +6,8 @@ import { nothing, render } from 'lit';
 
 import { filePathOfFileUrl } from '@texra-ai/worldline/schemas';
 
+import { renderNotice } from '@ui/wa/notice';
 import type { WorkbenchTabOf } from '../shared/desktopShellState';
-import { renderNoticeCallout } from './editorFileNotice';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
@@ -29,7 +29,9 @@ export function createPdfPane(options: {
   function report(view: PdfView, failure: string | undefined): void {
     view.frame.hidden = failure !== undefined;
     render(
-      failure === undefined ? nothing : renderNoticeCallout(failure),
+      failure === undefined
+        ? nothing
+        : renderNotice({ tone: 'danger', role: 'alert', body: failure }),
       view.notice,
     );
   }

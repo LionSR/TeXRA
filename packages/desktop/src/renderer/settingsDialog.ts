@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import '@ui/progress/components/ProjectFinder';
 import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { SettingsApp } from '@ui/settings/SettingsApp';
@@ -90,14 +89,10 @@ export function createDesktopSettingsDialog(
     return view;
   };
 
-  const { dialog } = createOverlayDialog({
-    appRoot,
-    prefix: 'desktop-settings',
-    closeLabel: 'Close settings',
-    title: 'Settings',
-    content,
-  });
+  const dialog = createOverlayDialog('desktop-settings-overlay', 'Settings');
   dialog.lightDismiss = true;
+  dialog.append(content);
+  appRoot.append(dialog);
 
   return {
     async open(tab) {

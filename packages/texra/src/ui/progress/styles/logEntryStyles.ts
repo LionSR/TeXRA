@@ -172,7 +172,7 @@ export const logEntryStyles = css`
     contain-intrinsic-size: auto 40px;
   }
 
-  /* Base/content resets and the header's padding come from
+  /* The content's reset and the header's padding come from
      commonViewStyles, which every consumer of this sheet loads first. Only
      the compact header height is specific to log banners. */
   wa-details.banner-details::part(header) {
@@ -242,10 +242,6 @@ export const logEntryStyles = css`
     display: inline-block;
     width: 100%;
     vertical-align: top;
-  }
-
-  .banner-details:not([open]) .banner-content {
-    display: none;
   }
 
   /* Terminal-style output: monospace font, tighter spacing, no log bullets.

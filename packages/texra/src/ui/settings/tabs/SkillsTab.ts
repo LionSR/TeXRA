@@ -186,6 +186,7 @@ export class SkillsTab extends TexraSignalElement {
       ${
         issues.length
           ? html`<wa-details
+              appearance="plain"
               class="collapsible-quiet skill-issues"
               summary=${skillLoadIssuesLabel(issues.length)}
               ><ul>
@@ -195,6 +196,7 @@ export class SkillsTab extends TexraSignalElement {
           : nothing
       }
       <wa-details
+        appearance="plain"
         class="collapsible-quiet skill-source-settings"
         summary="Skill sources"
       >
