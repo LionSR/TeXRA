@@ -1,6 +1,6 @@
 {
   "name": "@texra-ai/llm",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "Call models from ten providers through one interface. A TypeScript library in Effect.",
   "keywords": [

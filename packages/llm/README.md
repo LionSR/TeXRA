@@ -27,7 +27,7 @@ import {
 } from '@texra-ai/llm';
 import { bindModel } from '@texra-ai/llm/node';
 
-const selected = selectModel('anthropic/claude-sonnet-5-5');
+const selected = selectModel('anthropic/claude-sonnet-5-6');
 if (!selected) throw new Error('Unknown model.');
 
 const route = decideModelRoute(selected.config, OWN_KEY_ROUTE_FACTS);
