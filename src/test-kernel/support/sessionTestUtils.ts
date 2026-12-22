@@ -1,5 +1,5 @@
 import { Effect, Context, type Scope, Stream } from 'effect';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import { agentTrace } from '@agent/trace/AgentTrace';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import {
@@ -115,9 +115,11 @@ export function createTestRunTrace(runId: RunId) {
     { type: 'run.start', identity: { kind: 'agent', agent: 'test' } },
   ];
   const record = (fact: object) => rows.push(fact);
-  const trace = new TraceEmitter((event) => {
-    if (isTranscriptEvent(event)) record(event);
-  });
+  const trace = agentTrace((event) =>
+    Effect.sync(() => {
+      if (isTranscriptEvent(event)) record(event);
+    }),
+  );
   const transcript = () =>
     buildRunTranscript(
       rows.map((fact, index) => ({

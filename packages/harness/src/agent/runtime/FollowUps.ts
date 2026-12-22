@@ -205,7 +205,8 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         );
       }),
     );
-    for (const { row, kinds } of messages) logFollowUp(logger, row, kinds);
+    for (const { row, kinds } of messages)
+      yield* logFollowUp(logger, row, kinds);
     return committed;
   });
 

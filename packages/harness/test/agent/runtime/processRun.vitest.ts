@@ -41,15 +41,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             config: { name: 'echo', instruction: 'echo done' },
             description: 'Echo',
             turn: ({ logger, runId }) => ({
-              run: Effect.sync(() => {
-                logger.output('stdout', 'done\n');
-                return {
-                  report: {
-                    family: 'background',
-                    runId,
-                    response: 'Echoed.',
-                  },
-                };
+              run: Effect.as(logger.output('stdout', 'done\n'), {
+                report: {
+                  family: 'background',
+                  runId,
+                  response: 'Echoed.',
+                },
               }),
               reportError: (error) => ({
                 family: 'background',

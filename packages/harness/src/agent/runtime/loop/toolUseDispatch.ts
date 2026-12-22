@@ -193,10 +193,8 @@ const deliver = Effect.fn('toolUse.deliver')(function* ({
           base64: bytes(part.digest),
         }).pipe(
           Effect.catchTag('ModelError', (error) =>
-            Effect.sync(() =>
-              logger.warn(
-                `Sending "${path}" as bytes: the provider did not accept it as an upload (${error.message}).`,
-              ),
+            logger.warn(
+              `Sending "${path}" as bytes: the provider did not accept it as an upload (${error.message}).`,
             ),
           ),
           Effect.tap(Effect.sync(() => pendingUploads.delete(path))),
@@ -206,7 +204,7 @@ const deliver = Effect.fn('toolUse.deliver')(function* ({
       Effect.timeoutOrElse({
         duration: UPLOAD_DEADLINE,
         orElse: () =>
-          Effect.sync(() =>
+          Effect.suspend(() =>
             logger.warn(
               `Sending ${[...pendingUploads].map((path) => `"${path}"`).join(', ')} as bytes: their uploads did not finish within ${UPLOAD_DEADLINE} in all.`,
             ),

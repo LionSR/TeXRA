@@ -99,7 +99,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           ? Effect.succeed([])
           : transact((append) => append(work));
       },
-      ...makeRunTrace(storage, events),
+      ...(yield* makeRunTrace(storage, events)),
       drained: Effect.suspend(() => shown(events.head())),
       presented: shown,
       now: events.head,
@@ -150,6 +150,8 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       changed: events.changed,
       liveText: events.liveText,
       recentRows: events.recentRows,
+      streamText: events.streamText,
+      endStream: events.endStream,
     };
     /**
      * Delete the run that `startCommit` started, with its tree: commit its

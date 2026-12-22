@@ -150,7 +150,7 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
 ): Effect.fn.Return<Outcome, RequestError, Approvals | SessionViewAccess> {
   const { runId, requestId, decision, grant } = req;
   const approvals = yield* Approvals;
-  const waiting = approvals.waiting(runId, requestId);
+  const waiting = yield* approvals.waiting(runId, requestId);
   if (waiting === undefined) return yield* notWaiting(runId, runs);
   const reason = answerMismatch(waiting.request, decision, grant);
   if (reason) return yield* new Rejected({ reason });
@@ -159,7 +159,7 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
       { field: 'bypass', runId, bypass: grant, enabled: true },
       requestId,
     );
-  if (!approvals.answer(runId, requestId, decision))
+  if (!(yield* approvals.answer(runId, requestId, decision)))
     return yield* notWaiting(runId, runs);
   return done;
 });
@@ -422,10 +422,15 @@ const request = Effect.fn('SessionRequests.request')(function* (
     case 'request.decide':
       return yield* decideSurfaceRequest(req, runs);
     case 'request.preview':
-      return yield* Approvals.useSync((approvals): Outcome => ({
-        kind: 'preview',
-        preview: approvals.waiting(req.runId, req.requestId)?.preview ?? null,
-      }));
+      return yield* Approvals.use((approvals) =>
+        Effect.map(
+          approvals.waiting(req.runId, req.requestId),
+          (held): Outcome => ({
+            kind: 'preview',
+            preview: held?.preview ?? null,
+          }),
+        ),
+      );
     case 'policy.set':
       return yield* Effect.as(setPolicy(req.change), done);
   }

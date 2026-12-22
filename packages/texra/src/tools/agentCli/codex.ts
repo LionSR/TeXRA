@@ -18,7 +18,17 @@
  */
 
 // Third-party imports
-import { Clock, Effect, Result, Schema } from 'effect';
+import {
+  Clock,
+  Effect,
+  Option,
+  Predicate,
+  Queue,
+  Ref,
+  Result,
+  Schema,
+  Stream,
+} from 'effect';
 
 // Local imports
 import {
@@ -55,7 +65,8 @@ import {
 import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,
-  AgentCliTurnRecord,
+  agentCliTurnRecord,
+  type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
   namedThread,
   type AgentCliAccess,
@@ -74,6 +85,7 @@ import type {
   McpToolCallItem,
   SandboxMode,
   Thread,
+  ThreadEvent,
   ThreadItem,
   ThreadOptions,
   ThreadStartedEvent,
@@ -377,67 +389,68 @@ function buildCodexTurnToolLog({
  * newer and send a type the union does not name: that one is warned about
  * once per turn (`unknownTypes`) and logged as raw data.
  */
-function showCodexItem(
+const showCodexItem = Effect.fnUntraced(function* (
   item: ThreadItem,
   completed: boolean,
   turn: AgentCliTurnRecord,
   logger: AgentTrace,
   unknownTypes: Set<string>,
-): void {
+) {
   switch (item.type) {
     case 'command_execution':
-      turn.show(item.id, buildCodexCommandToolLog(item));
+      yield* turn.show(item.id, buildCodexCommandToolLog(item));
       return;
     case 'file_change': {
       const log = buildCodexFileChangeToolLog(
         item,
         completed ? 'completed' : 'in_progress',
       );
-      if (log) turn.show(item.id, log);
+      if (log) yield* turn.show(item.id, log);
       return;
     }
     case 'mcp_tool_call':
-      turn.show(item.id, buildCodexMcpToolLog(item));
+      yield* turn.show(item.id, buildCodexMcpToolLog(item));
       return;
     case 'tool_call':
-      turn.show(item.id, buildCodexToolCallLog(item, completed));
+      yield* turn.show(item.id, buildCodexToolCallLog(item, completed));
       return;
     case 'collab_tool_call':
-      turn.show(item.id, buildCodexCollabToolLog(item));
+      yield* turn.show(item.id, buildCodexCollabToolLog(item));
       return;
     case 'agent_message':
-      if (completed) turn.said(item.text);
+      if (completed) yield* turn.said(item.text);
       return;
     case 'reasoning':
-      if (completed) turn.thought(item.text);
+      if (completed) yield* turn.thought(item.text);
       return;
     case 'web_search':
       if (completed)
-        logger.info('', {
+        yield* logger.info('', {
           messageType: MESSAGE_TYPES.WEB_SEARCH,
           data: { query: item.query },
         });
       return;
     case 'error':
       if (!completed) return;
-      if (item.severity === 'warning') logger.warn(item.message);
-      else logger.error(item.message);
+      if (item.severity === 'warning') yield* logger.warn(item.message);
+      else yield* logger.error(item.message);
       return;
     case 'function_call_output':
       if (completed)
-        logger.info(`Codex received the result of ${item.name}`, {
+        yield* logger.info(`Codex received the result of ${item.name}`, {
           data: item,
         });
       return;
     case 'hook_prompt':
-      if (completed) logger.info('Codex ran a hook prompt', { data: item });
+      if (completed)
+        yield* logger.info('Codex ran a hook prompt', { data: item });
       return;
     case 'sub_agent_activity':
       if (!completed) return;
       // An interrupted subagent is a warning, not an error and not a success.
       if (item.kind === 'interrupted')
-        logger.warn('Codex subagent interrupted', { data: item });
-      else logger.info(`Codex subagent ${item.kind}`, { data: item });
+        yield* logger.warn('Codex subagent interrupted', { data: item });
+      else yield* logger.info(`Codex subagent ${item.kind}`, { data: item });
       return;
     case 'todo_list':
       // Deliberately not projected: Codex's own task list has no TeXRA
@@ -447,14 +460,15 @@ function showCodexItem(
       const unknown: { readonly type: string } = item satisfies never;
       if (!unknownTypes.has(unknown.type)) {
         unknownTypes.add(unknown.type);
-        logger.warn(
+        yield* logger.warn(
           `Codex sent an item of a type this TeXRA build does not know (${unknown.type}); it is shown as raw data.`,
         );
       }
-      if (completed) logger.info(`Codex ${unknown.type}`, { data: unknown });
+      if (completed)
+        yield* logger.info(`Codex ${unknown.type}`, { data: unknown });
     }
   }
-}
+});
 
 // The SDK requires usage on turn.completed. Only run() makes usage nullable.
 // Check the installed CLI's counts before publishing a charge.
@@ -468,119 +482,140 @@ const decodeCodexUsage = Schema.decodeUnknownResult(
   }),
 );
 
+/** What Codex says while it answers `prompt`, its child stopped when the
+ *  reader stops. The SDK starts its child when the iterator is read, so that
+ *  whole loop is one promise under one signal: aborting it again once the loop
+ *  is over can hit the child after the SDK has removed its error listener. */
+const threadEvents = (thread: Thread, prompt: string) =>
+  Stream.callback<ThreadEvent, ToolError>((queue) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const { events } = await thread.runStreamed(prompt, { signal });
+        for await (const event of events) {
+          signal.throwIfAborted();
+          Queue.offerUnsafe(queue, event);
+        }
+      },
+      catch: asToolError,
+    }).pipe(Queue.into(queue)),
+  );
+
 const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   thread: Thread,
   prompt: string,
   logger: AgentTrace,
 ) {
-  const clock = yield* Clock.Clock;
-  const turn = yield* AgentCliTurnRecord.make(logger);
-  let completed: AgentCliTurn | undefined;
-  let active: { card: ToolCardHandle; startedAt: number } | undefined;
-  const closeTurn = (state: 'completed' | 'failed', error?: string) => {
-    if (!active) return;
-    active.card.update(
-      buildCodexTurnToolLog({
-        state,
-        wallTimeMs: clock.currentTimeMillisUnsafe() - active.startedAt,
-        error,
-      }),
+  const turn = yield* agentCliTurnRecord(logger);
+  // The turn Codex is in, and the last one it completed.
+  const active = yield* Ref.make<
+    { readonly card: ToolCardHandle; readonly startedAt: number } | undefined
+  >(undefined);
+  const completed = yield* Ref.make<AgentCliTurn | undefined>(undefined);
+  const unknownItemTypes = new Set<string>();
+  const closeTurn = Effect.fnUntraced(function* (
+    state: 'completed' | 'failed',
+    error?: string,
+  ) {
+    const open = yield* Ref.getAndSet(active, undefined);
+    if (!open) return;
+    const wallTimeMs = (yield* Clock.currentTimeMillis) - open.startedAt;
+    yield* open.card.update(() =>
+      buildCodexTurnToolLog({ state, wallTimeMs, error }),
     );
-    active = undefined;
-  };
-  const failed = (failure: string) => {
-    closeTurn('failed', failure);
-    return turn.finish({
-      failure,
-      usage: null,
-      thread: namedThread(thread.id),
-    });
-  };
+  });
+  yield* Effect.addFinalizer(() => closeTurn('failed'));
+  const failed = (failure: string) =>
+    Effect.andThen(
+      closeTurn('failed', failure),
+      Effect.suspend(() =>
+        turn.finish({ failure, usage: null, thread: namedThread(thread.id) }),
+      ),
+    );
 
-  // The SDK starts its child when the iterator is read. Give that whole
-  // operation the interruption signal. Aborting it again on scope close
-  // can hit the child after the SDK has removed its error listener.
-  return yield* Effect.tryPromise({
-    try: async (signal) => {
-      const { events } = await thread.runStreamed(prompt, { signal });
-      signal.throwIfAborted();
-      const unknownItemTypes = new Set<string>();
-      for await (const event of events) {
-        signal.throwIfAborted();
-        switch (event.type) {
-          case 'thread.started':
-            logger.openToolCard(buildCodexThreadToolLog(event));
-            break;
-          case 'turn.started':
-            if (active)
-              return failed(
-                'Codex started a new turn before finishing the previous one.',
-              );
-            unknownItemTypes.clear();
-            active = {
-              startedAt: clock.currentTimeMillisUnsafe(),
-              card: logger.openToolCard(
-                buildCodexTurnToolLog({ state: 'in_progress' }),
-              ),
-            };
-            break;
-          case 'item.started':
-          case 'item.updated':
-          case 'item.completed':
-            showCodexItem(
-              event.item,
-              event.type === 'item.completed',
-              turn,
-              logger,
-              unknownItemTypes,
-            );
-            break;
-          case 'turn.completed': {
-            if (!active)
-              return failed('Codex completed a turn it had not started.');
-            const counts = decodeCodexUsage(event.usage);
-            if (Result.isFailure(counts))
-              return failed(
-                `Invalid Codex turn usage. ${counts.failure.message}`,
-              );
-            const usage = counts.success;
-            closeTurn('completed');
-            completed = turn.finish({
-              usage: {
-                inputTokens: usage.input_tokens,
-                outputTokens: usage.output_tokens,
-                cost: 0, // The SDK reports no cost.
-                cacheWriteTokens: usage.cache_write_input_tokens,
-                reasoningTokens: usage.reasoning_output_tokens,
-                cachedInputTokens: usage.cached_input_tokens,
-              },
-              thread: namedThread(thread.id),
-            });
-            break;
-          }
-          case 'turn.failed':
-            return failed(event.error.message ?? 'Codex turn failed');
-          case 'error':
-            return failed(event.message ?? 'Codex stream error');
-        }
+  /** Show one event, answering the result of an event that ends the
+   *  invocation as a failure. */
+  const onEvent = Effect.fnUntraced(function* (event: ThreadEvent) {
+    switch (event.type) {
+      case 'thread.started':
+        yield* logger.openToolCard(buildCodexThreadToolLog(event));
+        return;
+      case 'turn.started':
+        if (yield* Ref.get(active))
+          return yield* failed(
+            'Codex started a new turn before finishing the previous one.',
+          );
+        unknownItemTypes.clear();
+        yield* Ref.set(active, {
+          startedAt: yield* Clock.currentTimeMillis,
+          card: yield* logger.openToolCard(
+            buildCodexTurnToolLog({ state: 'in_progress' }),
+          ),
+        });
+        return;
+      case 'item.started':
+      case 'item.updated':
+      case 'item.completed':
+        yield* showCodexItem(
+          event.item,
+          event.type === 'item.completed',
+          turn,
+          logger,
+          unknownItemTypes,
+        );
+        return;
+      case 'turn.completed': {
+        if (!(yield* Ref.get(active)))
+          return yield* failed('Codex completed a turn it had not started.');
+        const counts = decodeCodexUsage(event.usage);
+        if (Result.isFailure(counts))
+          return yield* failed(
+            `Invalid Codex turn usage. ${counts.failure.message}`,
+          );
+        const usage = counts.success;
+        yield* closeTurn('completed');
+        const result = yield* turn.finish({
+          usage: {
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+            cost: 0, // The SDK reports no cost.
+            cacheWriteTokens: usage.cache_write_input_tokens,
+            reasoningTokens: usage.reasoning_output_tokens,
+            cachedInputTokens: usage.cached_input_tokens,
+          },
+          thread: namedThread(thread.id),
+        });
+        yield* Ref.set(completed, result);
+        return;
       }
-      signal.throwIfAborted();
-      return active === undefined ? completed : undefined;
-    },
-    catch: asToolError,
-  }).pipe(
-    Effect.filterOrFail(
-      (result) => result !== undefined,
-      () => new ToolError('Codex ended before completing its turn.'),
+      case 'turn.failed':
+        return yield* failed(event.error.message ?? 'Codex turn failed');
+      case 'error':
+        return yield* failed(event.message ?? 'Codex stream error');
+    }
+  });
+
+  return yield* threadEvents(thread, prompt).pipe(
+    Stream.mapEffect(onEvent),
+    Stream.filter(Predicate.isNotUndefined),
+    Stream.runHead,
+    Effect.flatMap(
+      Effect.fnUntraced(function* (failure) {
+        if (Option.isSome(failure)) return failure.value;
+        const last = yield* Ref.get(completed);
+        return last === undefined || (yield* Ref.get(active))
+          ? yield* new ToolError('Codex ended before completing its turn.')
+          : last;
+      }),
     ),
     // Codex can emit thread.started before it creates a transcript. If
     // the stream breaks, only a completed turn establishes a new ID.
     Effect.catch((error) =>
-      completed === undefined
-        ? Effect.fail(error)
-        : Effect.succeed({ ...completed, failure: error.message }),
+      Effect.flatMap(Ref.get(completed), (last) =>
+        last === undefined
+          ? Effect.fail(error)
+          : Effect.succeed({ ...last, failure: error.message }),
+      ),
     ),
-    Effect.ensuring(Effect.sync(() => closeTurn('failed'))),
   );
 }, Effect.scoped);
 

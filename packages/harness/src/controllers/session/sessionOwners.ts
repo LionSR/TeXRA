@@ -167,12 +167,12 @@ export const sessionOwnersLayer = (
       // reads: the requests waiting here (the approvals') and the runs held
       // here (the registry's).
       const approvals = yield* sessionApprovals((requests) =>
-        events.setLocal({ requests }),
+        events.setLocal(() => ({ requests: requests() })),
       ).pipe(Effect.provide(project));
       // The child-run budget, sized from the setting at open; a setting
       // that cannot be read leaves the default and says so.
       const budget = yield* resolveChildRunConcurrencyBudget(roots).pipe(
-        Effect.map((permits) => Semaphore.makeUnsafe(permits)),
+        Effect.flatMap(Semaphore.make),
         Effect.catch((error) =>
           logFailure(
             CHANNEL,

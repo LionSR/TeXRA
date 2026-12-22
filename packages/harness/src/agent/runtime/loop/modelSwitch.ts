@@ -48,7 +48,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     if (refused !== null) {
       const message = `The switch to ${model} was not applied: ${refused}`;
       yield* Effect.logWarning(message).pipe(withLogChannel('ModelSwitch'));
-      run.logger.warn(message);
+      yield* run.logger.warn(message);
       return state;
     }
     let switched = state;

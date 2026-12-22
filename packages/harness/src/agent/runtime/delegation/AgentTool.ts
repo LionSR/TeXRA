@@ -188,7 +188,7 @@ export const childModel = Effect.fn('AgentTool.childModel')(function* (
       name: 'ModelUnavailable',
     });
   if (selected.success._tag === 'Fallback')
-    run.logger.warn(selected.success.notice);
+    yield* run.logger.warn(selected.success.notice);
   return selected.success.model;
 });
 

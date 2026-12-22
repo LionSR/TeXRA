@@ -429,9 +429,7 @@ const makeRuns = Effect.fnUntraced(function* ({
   /** Tell the view the runs held here, as a run enters (before its opening
    *  commits, so the view shows it held by the time its rows apply) and as
    *  it leaves. */
-  const publishHeld = Effect.sync(() =>
-    events.setLocal({ runsHere: heldIds() }),
-  );
+  const publishHeld = events.setLocal(() => ({ runsHere: heldIds() }));
 
   /** Let go of what `by` holds of `runId`, if it still does: a hold, or the
    *  claim of a stop on its live run, whose reason stands unless the stop

@@ -154,13 +154,10 @@ at a time, the table's commit order is the order of the calls, and a job's
 appends commit together or not at all
 (`controllers/session/databaseLayer.ts#job`).
 
-The publisher offers these doors:
+The publisher offers these:
 
 - `transact(job)`: Run a job and return its value
   (`agent/runtime/sessionEventsLayer.ts#'transact'`).
-- `detach(job)`: Run a job from synchronous code, for a producer with no fiber;
-  the job has committed or failed when the call returns
-  (`agent/runtime/sessionEventsLayer.ts#detach`).
 - `close`: Take no publication from here on; nothing is left to wait for
   (`agent/runtime/sessionEventsLayer.ts#closed`).
 
@@ -168,10 +165,11 @@ A job MUST NOT open another publication; doing so is a defect
 (`agent/runtime/sessionEventsLayer.ts#reentered`). A job body MUST be
 database-only: what must follow its commit runs after the transaction
 returns, and a body that awaited would let another job run inside its
-transaction (`agent/runtime/sessionEventsLayer.ts#commit`). An awaited job
-given after close is a defect; a detached one is logged and dropped
-(`agent/runtime/sessionEventsLayer.ts#'Session publication after the session events closed'`,
-`#'Session publication dropped: the session events have closed'`).
+transaction (`agent/runtime/sessionEventsLayer.ts#commit`). A job given after
+close is a defect
+(`agent/runtime/sessionEventsLayer.ts#'Session publication after the session events closed'`),
+except a run's trace row, which is not written: the first one says so
+(`controllers/session/runTrace.ts#warnClosed`).
 
 Once a job's transaction commits, the publisher SHALL keep what the job
 wrote, from memory, for the session's readers, one entry per job in commit
@@ -535,12 +533,12 @@ issues a call as its `tool.start`, with the card the call's tool states for
 its input read off the process's tool table
 (`controllers/session/databaseLayer.ts#shownOver`), and its `tool.result`
 as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
-(`agent/trace/TraceEmitter.ts#openToolCard`).
+(`agent/trace/AgentTrace.ts#openToolCard`).
 
 A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
 model's thinking or answer as it arrives, or a running tool's output. It is
 not an arm of the stored vocabulary and never a row
-(`agent/trace/TraceEmitter.ts#runEventDraft`); what a run keeps of a model's
+(`shared/session/agentEvent.ts#StoredAgentEvent`); what a run keeps of a model's
 text is its response. An attempt that fails mid-stream leaves nothing of what
 it streamed.
 

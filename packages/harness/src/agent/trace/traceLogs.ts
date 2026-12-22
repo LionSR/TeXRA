@@ -45,10 +45,10 @@ export function logSdkError(
   err: unknown,
   operation: string,
 ): Effect.Effect<void> {
-  return Effect.suspend(() => {
-    logErrorData(trace, message, buildErrorLogData(err, operation));
-    return logProviderBody(message, normalizeProviderError(err).rawErrorBody);
-  });
+  return Effect.andThen(
+    logErrorData(trace, message, buildErrorLogData(err, operation)),
+    logProviderBody(message, normalizeProviderError(err).rawErrorBody),
+  );
 }
 
 /** Log a model call's failure: its verdict on the stream log, the vendor's
@@ -59,10 +59,10 @@ export function logProviderError(
   failure: ModelFailure,
   rawErrorBody: unknown,
 ): Effect.Effect<void> {
-  return Effect.suspend(() => {
-    logErrorData(trace, message, { failure });
-    return logProviderBody(message, rawErrorBody);
-  });
+  return Effect.andThen(
+    logErrorData(trace, message, { failure }),
+    logProviderBody(message, rawErrorBody),
+  );
 }
 
 /** The provider's raw response body stays out of the stream log and every
@@ -75,13 +75,8 @@ function logProviderBody(message: string, body: unknown): Effect.Effect<void> {
 }
 
 /** Emit an error log row. The vendor's raw body never rides `data`. */
-function logErrorData(
-  trace: AgentTrace,
-  message: string,
-  data: ErrorLogData,
-): void {
+const logErrorData = (trace: AgentTrace, message: string, data: ErrorLogData) =>
   trace.error(message, { messageType: MESSAGE_TYPES.ERROR, data });
-}
 
 const COMPACTION_ACTIVITY_LOG_TEXT: Record<
   CompactionActivityData['state'],
@@ -102,38 +97,22 @@ type CompactionActivityEnd =
       'operationId'
     >;
 
-interface CompactionActivityOperation {
-  /** Emit the first terminal result; later calls are no-ops. */
-  finish(end: CompactionActivityEnd): void;
-}
-
-/** Start one idempotently-terminalized context-compaction operation. */
-export function startCompactionActivity(
+/** Say that a context compaction started, and answer what says how it
+ *  ended. */
+export const startCompactionActivity = Effect.fnUntraced(function* (
   trace: AgentTrace,
-): CompactionActivityOperation {
+) {
   const operationId = `compaction-${crypto.randomUUID()}`;
-  let finished = false;
-  const emit = (
-    end: CompactionActivityEnd | { readonly state: 'started' },
-  ): void => {
-    trace.info(COMPACTION_ACTIVITY_LOG_TEXT[end.state], {
+  const say = (
+    activity: CompactionActivityEnd | { readonly state: 'started' },
+  ) =>
+    trace.info(COMPACTION_ACTIVITY_LOG_TEXT[activity.state], {
       messageType: MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
-      data: {
-        operationId,
-        ...end,
-      } satisfies CompactionActivityData,
+      data: { operationId, ...activity } satisfies CompactionActivityData,
     });
-  };
-
-  emit({ state: 'started' });
-  return {
-    finish: (end) => {
-      if (finished) return;
-      finished = true;
-      emit(end);
-    },
-  };
-}
+  yield* say({ state: 'started' });
+  return (end: CompactionActivityEnd) => say(end);
+});
 
 /**
  * Echo a user instruction back into the transcript at the run boundary.
@@ -160,7 +139,7 @@ export function logUserMessage(
     readonly media?: readonly StoredMedia[];
     readonly scriptDelivery?: boolean;
   } = {},
-): void {
+): Effect.Effect<void> {
   const data = {
     ...(from?.kind === 'user' && from.source
       ? {
@@ -176,7 +155,7 @@ export function logUserMessage(
     ...(media?.length ? { media } : {}),
     ...(scriptDelivery === true ? { scriptDelivery } : {}),
   };
-  trace.info(message, {
+  return trace.info(message, {
     messageType: MESSAGE_TYPES.USER_MESSAGE,
     ...(Object.keys(data).length > 0 ? { data } : {}),
   });
@@ -189,7 +168,7 @@ export const logFollowUp = (
   logger: AgentTrace,
   { content }: QueuedFollowUp,
   attachments?: readonly MediaAttachmentKind[],
-): void =>
+) =>
   logUserMessage(logger, followUpDisplay(content), {
     from: content.from,
     attachments,
@@ -205,13 +184,11 @@ export const logFollowUp = (
  * in `ModelInvoker`, builds `text` and `data` from token counts, never from
  * provider or tool text, so no secret can reach this row; keep it that way.
  */
-export function logContextManagementEvent(
+export const logContextManagementEvent = (
   trace: AgentTrace,
   text: string,
   data: ContextManagementData,
-): void {
-  trace.info(text, { messageType: MESSAGE_TYPES.CONTEXT_MANAGEMENT, data });
-}
+) => trace.info(text, { messageType: MESSAGE_TYPES.CONTEXT_MANAGEMENT, data });
 
 /** What an error row carries: a model failure's verdict, else the error's
  *  message, with where it happened. */

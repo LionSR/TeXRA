@@ -304,24 +304,6 @@ describe('session events and view', () => {
     ),
   );
 
-  it.effect('commits a detached job before the call returns', () =>
-    Effect.gen(function* () {
-      const events = yield* SessionEvents;
-      const before = events.head();
-      events.detach((append) =>
-        runStateAppend(append)([
-          {
-            type: 'run.position',
-            aggregateId: RUN,
-            payload: { at: 'turn.begin', turn: 1 },
-          },
-        ]),
-      );
-      // The synchronous door's order is the call: nothing is left queued.
-      expect(events.head()).toBeGreaterThan(before);
-    }).pipe(Effect.provide(graph([runStartRow]))),
-  );
-
   // Failure mode: a change's signal waited behind one a stalled reader had
   // not taken, so a reader that was up to date never heard the next change.
   it.effect('wakes a reader for each change while another reader stalls', () =>
@@ -349,7 +331,7 @@ describe('session events and view', () => {
         ),
       );
       for (const [step, reached] of steps.entries()) {
-        if (step > 0) events.setLocal({ runsHere: [] });
+        if (step > 0) yield* events.setLocal(() => ({ runsHere: [] }));
         yield* Deferred.await(reached);
       }
     }).pipe(Effect.provide(graph([runStartRow]))),
@@ -413,7 +395,8 @@ describe('session events and view', () => {
         ).toBe('RunChanged');
         yield* removeRun(NEWER, start - 1, (step) => step);
         expect(yield* database.aggregateState([NEWER])).toEqual([]);
-        for (let turn = 1; turn < jobs; turn++) events.detach(position(turn));
+        for (let turn = 1; turn < jobs; turn++)
+          yield* events.transact(position(turn));
         yield* Deferred.succeed(resume, undefined);
         expect(events.head()).toBe(start + jobs);
         // A missing prefix means a gap, even if the latest row is held.

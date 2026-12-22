@@ -90,7 +90,7 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
   if (matched.length === 0) return [];
   const { workspace, globalStorage } = yield* SessionRoots;
   if (workspace === undefined) {
-    run.logger.warn(
+    yield* run.logger.warn(
       `Not running ${formatResultCount(matched.length, `${event} hook`)}: this run has no workspace to run them in.`,
     );
     return [];
@@ -110,9 +110,12 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
         asked,
         ended,
       );
-      if (warning !== null) run.logger.warn(`${warning} (plugin ${step.name})`);
+      if (warning !== null)
+        yield* run.logger.warn(`${warning} (plugin ${step.name})`);
       if (systemMessage !== null)
-        run.logger.info(`${event} hook of ${step.name}: ${systemMessage}`);
+        yield* run.logger.info(
+          `${event} hook of ${step.name}: ${systemMessage}`,
+        );
       return { event, plugin: step.plugin, ...said } satisfies HookOutcome;
     }),
     { concurrency: 'unbounded' },

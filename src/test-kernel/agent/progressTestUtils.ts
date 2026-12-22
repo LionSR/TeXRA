@@ -96,18 +96,20 @@ export const decideRequest = (
   request: { readonly runId: RunId; readonly requestId: string },
   decision: RequestDecision,
 ): Effect.Effect<void> =>
-  Effect.suspend(() =>
+  Effect.flatMap(
     Context.get(session, Approvals).answer(
       request.runId,
       request.requestId,
       decision,
-    )
-      ? Effect.void
-      : Effect.die(
-          new Error(
-            `No request ${request.requestId} of run ${request.runId} waits here.`,
+    ),
+    (answered) =>
+      answered
+        ? Effect.void
+        : Effect.die(
+            new Error(
+              `No request ${request.requestId} of run ${request.runId} waits here.`,
+            ),
           ),
-        ),
   );
 
 /**

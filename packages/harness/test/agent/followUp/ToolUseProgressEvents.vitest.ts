@@ -7,7 +7,7 @@ import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
 import { generateRunId, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import { agentTrace } from '@agent/trace/AgentTrace';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import {
   RunHistory,
@@ -526,7 +526,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runId,
                 session,
                 tools: {},
-                logger: new TraceEmitter((event) => log.publish(runId, event)),
+                logger: agentTrace((event) => log.publish(runId, event)),
                 model: {
                   ...model,
                   streamTurn: (turn) =>

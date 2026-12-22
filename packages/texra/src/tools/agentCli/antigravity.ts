@@ -63,7 +63,7 @@ import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliTool,
-  AgentCliTurnRecord,
+  agentCliTurnRecord,
   buildAgentWorkspaceOptions,
   namedThread,
   type AgentCliAccess,
@@ -288,76 +288,77 @@ function runTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
   return Effect.gen(function* () {
-    const turn = yield* AgentCliTurnRecord.make(logger);
+    const turn = yield* agentCliTurnRecord(logger);
 
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
     let open:
       | { readonly thought: boolean; readonly id: string; text: string }
       | undefined;
-    const closeMessage = () => {
-      if (open === undefined) return;
+    const closeMessage = Effect.suspend(() => {
+      if (open === undefined) return Effect.void;
       const { thought, text } = open;
       open = undefined;
-      if (thought) turn.thought(text);
-      else turn.said(text);
-    };
+      return thought ? turn.thought(text) : turn.said(text);
+    });
     // An update names only the fields that changed, so each call's card is
     // built from everything said about it so far.
     const calls = new Map<string, ToolCallUpdate>();
     const refused: string[] = [];
 
     // The agent's one request: may it run this tool call.
-    const onRequest = (method: string, params: unknown) =>
-      Effect.sync((): Option.Option<unknown> => {
-        if (method !== 'session/request_permission') return Option.none();
-        const request = Option.getOrUndefined(decodePermissionRequest(params));
-        const call = request?.toolCall;
-        const delegated =
-          launch.mcp &&
-          isMcpCall(call) &&
-          call.rawInput.ServerName === launch.mcp.name &&
-          launch.mcp.tools.includes(call.rawInput.ToolName);
-        const allowed = launch.autoApproved || delegated;
-        const wanted = allowed ? 'allow_once' : 'reject_once';
-        const option = request?.options.find(({ kind }) => kind === wanted);
-        if (!allowed) {
-          const title = request?.toolCall.title ?? 'a tool';
-          refused.push(title);
-          logger.warn(
-            `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
-          );
-        }
-        return Option.some({
-          outcome: option
-            ? { outcome: 'selected', optionId: option.optionId }
-            : { outcome: 'cancelled' },
-        });
+    const onRequest = Effect.fnUntraced(function* (
+      method: string,
+      params: unknown,
+    ): Effect.fn.Return<Option.Option<unknown>> {
+      if (method !== 'session/request_permission') return Option.none();
+      const request = Option.getOrUndefined(decodePermissionRequest(params));
+      const call = request?.toolCall;
+      const delegated =
+        launch.mcp &&
+        isMcpCall(call) &&
+        call.rawInput.ServerName === launch.mcp.name &&
+        launch.mcp.tools.includes(call.rawInput.ToolName);
+      const allowed = launch.autoApproved || delegated;
+      const wanted = allowed ? 'allow_once' : 'reject_once';
+      const option = request?.options.find(({ kind }) => kind === wanted);
+      if (!allowed) {
+        const title = request?.toolCall.title ?? 'a tool';
+        refused.push(title);
+        yield* logger.warn(
+          `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
+        );
+      }
+      return Option.some({
+        outcome: option
+          ? { outcome: 'selected', optionId: option.optionId }
+          : { outcome: 'cancelled' },
       });
-    const onNotification = (method: string, params: unknown) =>
-      Effect.sync(() => {
-        if (method !== 'session/update') return;
-        const update = Option.getOrUndefined(
-          decodeSessionUpdate(params),
-        )?.update;
-        if (update === undefined) return;
-        if ('toolCallId' in update) {
-          closeMessage();
-          const call = { ...calls.get(update.toolCallId), ...update };
-          const log = antigravityToolLog(call);
-          if (log.status === 'in_progress') calls.set(update.toolCallId, call);
-          else calls.delete(update.toolCallId);
-          turn.show(update.toolCallId, log);
-        } else if ('content' in update) {
-          const thought = update.sessionUpdate === 'agent_thought_chunk';
-          const id = update.messageId ?? '';
-          if (open?.thought !== thought || open.id !== id) {
-            closeMessage();
-            open = { thought, id, text: '' };
-          }
-          open.text += update.content.text ?? '';
+    });
+    const onNotification = Effect.fnUntraced(function* (
+      method: string,
+      params: unknown,
+    ) {
+      if (method !== 'session/update') return;
+      const update = Option.getOrUndefined(decodeSessionUpdate(params))?.update;
+      if (update === undefined) return;
+      if ('toolCallId' in update) {
+        yield* closeMessage;
+        const call = { ...calls.get(update.toolCallId), ...update };
+        const log = antigravityToolLog(call);
+        if (log.status === 'in_progress') calls.set(update.toolCallId, call);
+        else calls.delete(update.toolCallId);
+        yield* turn.show(update.toolCallId, log);
+      } else if ('content' in update) {
+        const thought = update.sessionUpdate === 'agent_thought_chunk';
+        const id = update.messageId ?? '';
+        if (open?.thought !== thought || open.id !== id) {
+          yield* closeMessage;
+          open = { thought, id, text: '' };
         }
-      });
+        open.text += update.content.text ?? '';
+      }
+    });
 
     const handle = yield* (yield* ChildProcessSpawner)
       .spawn(
@@ -427,7 +428,7 @@ function runTurn(
     const http = agentCapabilities?.mcpCapabilities?.http === true;
     const mcp = http ? launch.mcp : undefined;
     if (launch.mcp && !mcp)
-      logger.warn(
+      yield* logger.warn(
         `This Antigravity CLI cannot connect to TeXRA over HTTP, so it works without these TeXRA tools: ${launch.mcp.tools.join(', ')}. Update agy to use them.`,
       );
     const session = yield* ask(
@@ -499,11 +500,11 @@ function runTurn(
       { sessionId, prompt: [{ type: 'text', text: launch.prompt }] },
       PromptResultSchema,
     );
-    closeMessage();
+    yield* closeMessage;
 
     // The CLI counts cache reads beside the input; the usage record counts
     // them inside it.
-    return turn.finish({
+    return yield* turn.finish({
       usage: usage
         ? {
             inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0),

@@ -66,7 +66,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
-import { ClaudeBackgroundTaskTracker } from './claudeAgentBackgroundTasks';
+import { claudeBackgroundTasks } from './claudeAgentBackgroundTasks';
 import {
   importClaudeAgentSdk,
   findClaudeBinaryPath,
@@ -75,7 +75,8 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
-  AgentCliTurnRecord,
+  agentCliTurnRecord,
+  type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
   type AgentCliAccess,
   type AgentCliTurn,
@@ -541,14 +542,13 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   limits: ClaudeAccountLimits['Service'];
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
   const { logger, prompt, options, values, limits } = params;
-  const clock = yield* Clock.Clock;
-  const turn = yield* AgentCliTurnRecord.make(logger);
+  const turn = yield* agentCliTurnRecord(logger);
 
   const query = yield* importClaudeAgentSdk().pipe(
     Effect.mapError(asToolError),
   );
 
-  const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
+  const showBackgroundTasks = yield* claudeBackgroundTasks(logger);
   // A resumed or forked session's spend before the CLI adds to it.
   let baseline =
     options.resume === undefined
@@ -557,7 +557,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           .get(CLAUDE_SESSION_SPEND, options.resume)
           .pipe(Effect.mapError(asToolError));
   if (options.resume !== undefined && baseline === undefined)
-    logger.warn(
+    yield* logger.warn(
       `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
     );
 
@@ -567,17 +567,17 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   let account: AccountInfo | undefined;
   let route: UsageRoute | undefined;
 
-  const progress = (
+  const progress = Effect.fnUntraced(function* (
     raw: Exclude<SDKMessage, SDKResultMessage>,
     windows: AccountWindows,
-  ): void => {
+  ) {
     switch (raw.type) {
       case 'assistant':
-        handleAssistantBlocks(raw.message.content, logger, turn);
+        yield* handleAssistantBlocks(raw.message.content, logger, turn);
         break;
       case 'user':
         if (Array.isArray(raw.message.content)) {
-          handleToolResults(raw.message.content, turn);
+          yield* handleToolResults(raw.message.content, turn);
         }
         break;
       case 'conversation_reset':
@@ -588,7 +588,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         const window = limitWindow(raw.rate_limit_info);
         if (window !== undefined)
           windows.set(window.name, {
-            at: clock.currentTimeMillisUnsafe(),
+            at: yield* Clock.currentTimeMillis,
             window,
           });
         break;
@@ -604,26 +604,26 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       case 'system':
         switch (raw.subtype) {
           case 'init':
-            logger.info(`Claude session ${raw.session_id} started`);
+            yield* logger.info(`Claude session ${raw.session_id} started`);
             route = turnRoute(account, raw.apiKeySource);
             if (route === undefined)
-              logger.info(
+              yield* logger.info(
                 'Claude Code did not say what pays for this turn, so its own cost estimate is recorded.',
               );
             // Claude Code starts a model or account without auto mode in
             // its default mode, which refuses edits and most commands.
             if (raw.permissionMode !== options.permissionMode)
-              logger.warn(
+              yield* logger.warn(
                 `Claude Code started in ${raw.permissionMode} mode, not ${options.permissionMode}: auto mode is unavailable for ${raw.model} or for this account, so edits and commands that need approval are refused. The default model, ${CLAUDE_AGENT_DEFAULT_MODEL}, has auto mode.`,
               );
             break;
           case 'background_tasks_changed':
-            backgroundTasks.replace(raw.tasks);
+            yield* showBackgroundTasks(raw.tasks);
             break;
         }
         break;
     }
-  };
+  });
 
   const record = Effect.fnUntraced(function* (raw: SDKResultMessage) {
     if (result !== undefined)
@@ -646,7 +646,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     const estimate = spend === null ? null : claudeTurnUsage(spend, baseline);
     const lowerEstimate = estimate !== null && estimate.cost < 0;
     if (lowerEstimate)
-      logger.warn(
+      yield* logger.warn(
         'Claude Code lowered its estimated session cost. This turn records its tokens with zero additional cost.',
       );
     // A subscription paid for the turn, so its estimate is not a cost.
@@ -676,7 +676,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           : raw.result.trim() || 'Claude Code returned an error.',
       );
     } else {
-      turn.answer(raw.result);
+      yield* turn.answer(raw.result);
     }
 
     // On startup failure the CLI can emit a provisional ID before it
@@ -702,7 +702,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         if (!options.forkSession) thread = options.resume;
       }
     }
-    result = turn.finish({
+    result = yield* turn.finish({
       usage,
       thread,
       lines:
@@ -722,10 +722,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         )
         .pipe(
           Effect.catch((failed) =>
-            Effect.sync(() =>
-              logger.warn(
-                `Could not record Claude session ${thread}'s spend. A later turn may count it again: ${failed.message}`,
-              ),
+            logger.warn(
+              `Could not record Claude session ${thread}'s spend. A later turn may count it again: ${failed.message}`,
             ),
           ),
         );
@@ -745,27 +743,23 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           (raw) =>
             raw.type === 'result'
               ? record(raw)
-              : Effect.try({
-                  try: () => progress(raw, windows),
-                  catch: asToolError,
-                }),
+              : Effect.catchDefect(progress(raw, windows), (defect) =>
+                  Effect.fail(asToolError(defect)),
+                ),
         );
       }),
     // Ending iteration alone does not stop a running CLI and its MCP
     // servers. On normal completion let it finish writing its session.
     (running, exit) =>
       Exit.isFailure(exit) ? Effect.sync(() => running.close()) : Effect.void,
-  ).pipe(
-    Effect.ensuring(Effect.sync(() => backgroundTasks.finish())),
-    Effect.result,
-  );
+  ).pipe(Effect.result);
   if (Result.isFailure(stream)) {
     if (result === undefined) return yield* stream.failure;
     // The SDK also throws for an error result. Report that error once.
     const { message } = stream.failure;
     if (result.failure === undefined) return { ...result, failure: message };
     if (!message.includes(result.failure))
-      logger.warn(
+      yield* logger.warn(
         `Claude Code also failed while closing the stream: ${message}`,
       );
   }
@@ -774,18 +768,19 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   return result;
 }, Effect.scoped);
 
-function handleAssistantBlocks(
+const handleAssistantBlocks = Effect.fnUntraced(function* (
   blocks: SDKAssistantMessage['message']['content'],
   logger: AgentTrace,
   turn: AgentCliTurnRecord,
-): void {
+) {
   for (const block of blocks) {
     switch (block.type) {
       case 'text':
-        if (typeof block.text === 'string') turn.said(block.text);
+        if (typeof block.text === 'string') yield* turn.said(block.text);
         break;
       case 'thinking':
-        if (typeof block.thinking === 'string') turn.thought(block.thinking);
+        if (typeof block.thinking === 'string')
+          yield* turn.thought(block.thinking);
         break;
       case 'tool_use': {
         if (typeof block.name !== 'string') break;
@@ -795,27 +790,22 @@ function handleAssistantBlocks(
           input: block.input,
           status: 'in_progress',
         });
-        // The run's own trace: this runs inside the SDK stream's drain,
-        // where no fiber is current.
-        if (violation !== undefined) logger.warn(violation);
-        turn.show(block.id, log);
+        if (violation !== undefined) yield* logger.warn(violation);
+        yield* turn.show(block.id, log);
         break;
       }
     }
   }
-}
+});
 
-function handleToolResults(
+const handleToolResults = Effect.fnUntraced(function* (
   blocks: Exclude<SDKUserMessage['message']['content'], string>,
   turn: AgentCliTurnRecord,
-): void {
+) {
   for (const block of blocks) {
     if (block.type !== 'tool_result') continue;
     const id = block.tool_use_id;
     if (typeof id !== 'string') continue;
-    const log = turn.last(id);
-    if (!log) continue;
-
     const isError = block.is_error === true;
     const update: Partial<ToolUseLog> = {
       ...(block.content !== undefined && { output: block.content }),
@@ -823,13 +813,13 @@ function handleToolResults(
         error: extractToolErrorMessage(block.content) ?? 'Tool error',
       }),
     };
-    turn.show(id, {
-      ...log,
+    yield* turn.update(id, (shown) => ({
+      ...shown,
       ...update,
       status: isError ? 'failed' : 'completed',
-    });
+    }));
   }
-}
+});
 
 function extractToolErrorMessage(content: unknown): string | undefined {
   if (typeof content === 'string') return content;

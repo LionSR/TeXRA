@@ -202,17 +202,15 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   // card, capped, never a row, refused once the call returned.
   let accepting = false;
   let streamed = 0;
-  const onToolOutput = (chunk: string): void => {
+  const onToolOutput = Effect.fnUntraced(function* (chunk: string) {
     if (!accepting) return;
     const text = appendHead('', chunk, STREAMED_OUTPUT_MAX - streamed);
     // A chunk cut short is the last one: a cut moved off a surrogate pair
     // stops one short of the cap, and the next chunk must not fill it.
     streamed =
       text.length < chunk.length ? STREAMED_OUTPUT_MAX : streamed + text.length;
-    if (text.length === 0) return;
-    const { logId: id } = fact;
-    log.publish(runId, { type: 'stream.chunk', id, text });
-  };
+    yield* log.streamText(runId, { id: fact.logId, text });
+  });
   // Its step's PreToolUse hooks, run before the chain decides.
   const pre =
     tool &&

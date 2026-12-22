@@ -102,7 +102,7 @@ export type {
   StreamEndEvent,
   StreamStartEvent,
 } from '@shared/session/agentEvent';
-export { responseText } from '@agent/trace/TraceEmitter';
+export { responseText } from '@agent/trace/AgentTrace';
 export type { RunEnd } from '@shared/schemas';
 
 // A session's stored runs: their listing, records, and deletion.

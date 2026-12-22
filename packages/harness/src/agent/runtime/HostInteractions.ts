@@ -4,6 +4,7 @@ import {
   Option,
   Predicate,
   Queue,
+  Ref,
   type Scope,
   Semaphore,
   SubscriptionRef,
@@ -210,8 +211,10 @@ export class Interactions extends Context.Service<
     const notices = yield* Queue.sliding<PresentationProgram>(
       MAX_PENDING_PRESENTATION_REPLAYS,
     );
+    const closed = yield* Ref.make(false);
     yield* Effect.addFinalizer(() =>
-      SubscriptionRef.set(host, Option.none()).pipe(
+      Ref.set(closed, true).pipe(
+        Effect.andThen(SubscriptionRef.set(host, Option.none())),
         Effect.andThen(Queue.shutdown(notices)),
       ),
     );
@@ -230,25 +233,26 @@ export class Interactions extends Context.Service<
           : attached.approvalPromptsUnavailable === true;
       },
       emit: (event, payload, options) =>
-        Effect.suspend(() => {
+        Effect.gen(function* () {
           const notice = noticeOf(event, payload, options);
           const live = attachedNow();
           if (live !== undefined && isPresenter(live))
-            return presentLogged(notice, live, 'Live presentation emit failed');
-          if (notices.state._tag === 'Done') return Effect.void;
-          const dropsOldest = Queue.isFullUnsafe(notices);
-          Queue.offerUnsafe(notices, notice);
-          return dropsOldest
-            ? Effect.logWarning(
-                `Dropped the oldest queued presentation notice: more than ${MAX_PENDING_PRESENTATION_REPLAYS} ` +
-                  'notices are waiting for an interaction host to attach.',
-              ).pipe(withLogChannel(CHANNEL))
-            : Effect.void;
+            return yield* presentLogged(
+              notice,
+              live,
+              'Live presentation emit failed',
+            );
+          if (yield* Queue.isFull(notices))
+            yield* Effect.logWarning(
+              `Dropped the oldest queued presentation notice: more than ${MAX_PENDING_PRESENTATION_REPLAYS} ` +
+                'notices are waiting for an interaction host to attach.',
+            ).pipe(withLogChannel(CHANNEL));
+          yield* Queue.offer(notices, notice);
         }).pipe(turn.withPermits(1)),
       attach: (attaching) =>
         Effect.acquireRelease(
           Effect.gen(function* () {
-            if (notices.state._tag === 'Done') return;
+            if (yield* Ref.get(closed)) return;
             if (attachedNow() !== undefined)
               return yield* Effect.die(
                 new Error(

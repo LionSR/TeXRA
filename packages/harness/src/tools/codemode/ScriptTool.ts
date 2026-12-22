@@ -284,12 +284,12 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         );
       },
       onLog: (lines, dropped) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           tail.push(...lines);
           const overflow = Math.max(0, tail.length - RUN_LOG_MAX_LINES);
           tail.splice(0, overflow);
           tailOmitted += dropped + overflow;
-          if (lines.length > 0) emit(`${lines.join('\n')}\n`);
+          return lines.length > 0 ? emit(`${lines.join('\n')}\n`) : Effect.void;
         }),
     })
     .pipe(

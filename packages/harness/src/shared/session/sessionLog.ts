@@ -7,7 +7,7 @@
 
 import type { RunId, CommitOrdinal, RunEnd, SessionRow } from '@shared/schemas';
 import type { Effect } from 'effect';
-import type { AgentEvent } from './agentEvent';
+import type { StoredAgentEvent } from './agentEvent';
 import type {
   DatabaseAggregateClosed,
   DatabaseWriteFailed,
@@ -32,7 +32,10 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
 export interface SessionLogShape
   extends
     RunReads,
-    Pick<SessionEventsShape, 'changed' | 'recentRows' | 'liveText'> {
+    Pick<
+      SessionEventsShape,
+      'changed' | 'recentRows' | 'liveText' | 'streamText' | 'endStream'
+    > {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
@@ -45,11 +48,10 @@ export interface SessionLogShape
   transact<A, E>(
     job: (append: Append) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
-  /** Publish one trace event (display rows only: no {@link AgentEvent} is
-   *  part of the run's state) as its row, a stream's as the publisher's
-   *  live text; its order is this call, a rejection the run's own
-   *  ({@link lost}). */
-  publish(runId: RunId, event: AgentEvent): void;
+  /** Append one trace event of `runId` as its row (display rows only: none
+   *  is part of the run's state). A row the store refuses is the run's own
+   *  to hear ({@link lost}), so this never fails. */
+  publish(runId: RunId, event: StoredAgentEvent): Effect.Effect<void>;
   /** The first row of `runId` the store refused, taken, as its `run.end`
    *  error. */
   lost(runId: RunId): Effect.Effect<RunEnd['error'] | undefined>;

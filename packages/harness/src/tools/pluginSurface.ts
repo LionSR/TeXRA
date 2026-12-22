@@ -154,11 +154,7 @@ export {
 // What a process child's turn delivers to its parent, typed.
 export type { ChildRunDelivery } from '@shared/schemas';
 // A process turn's trace and the cards it can open.
-export type {
-  AgentTrace,
-  StreamHandle,
-  ToolCardHandle,
-} from '@agent/trace/AgentTrace';
+export type { AgentTrace, ToolCardHandle } from '@agent/trace/AgentTrace';
 export type { LogOptions } from '@shared/schemas/logPayload';
 export type { ProcessOutputStream } from '@shared/schemas/traceEvent';
 // A run's status and kind as a model reads them, for a tool that tells a

@@ -202,13 +202,13 @@ interface ProcessRun {
 }
 
 /**
- * A consumer for each output stream, called with each decoded chunk as it
+ * A consumer for each output stream, run with each decoded chunk as it
  * arrives. The command retains a stream only when the caller has no consumer
  * for it: the result's `stdout` or `stderr` is then empty.
  */
 export interface CommandOutput {
-  readonly stdout?: (chunk: string) => void;
-  readonly stderr?: (chunk: string) => void;
+  readonly stdout?: (chunk: string) => Effect.Effect<void>;
+  readonly stderr?: (chunk: string) => Effect.Effect<void>;
   /** Decoded character ceiling on each stream, even when consumed; absent,
    *  the shared ceiling of 100,000,000. */
   readonly maxChars?: number;
@@ -298,20 +298,24 @@ function drain(
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
   const consume =
     options[name] ??
-    ((text: string) => {
-      captured[name] += text;
-    });
+    ((text: string) =>
+      Effect.sync(() => {
+        captured[name] += text;
+      }));
   const limit = options.maxChars ?? MAX_OUTPUT_CHARS;
   let room = limit;
-  const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
-    if (text === '') return Effect.void;
-    consume(text.slice(0, Math.max(room, 0)));
-    room -= text.length;
-    return room < 0
-      ? Effect.fail(new OutputLimitExceeded({ stream: name, limit }))
-      : Effect.void;
-  };
-  return source.pipe(Stream.decodeText(), Stream.runForEach(emit));
+  return source.pipe(
+    Stream.decodeText(),
+    Stream.runForEach(
+      Effect.fnUntraced(function* (text) {
+        if (text === '') return;
+        yield* consume(text.slice(0, Math.max(room, 0)));
+        room -= text.length;
+        if (room < 0)
+          return yield* new OutputLimitExceeded({ stream: name, limit });
+      }),
+    ),
+  );
 }
 
 /** The command for a log or a message: argv quoted as this platform's

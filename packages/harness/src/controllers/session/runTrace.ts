@@ -1,14 +1,13 @@
 /**
- * Each run's trace sink (the session log's `publish` and `lost`): its rows
- * in the publisher's order, and what it streams as the publisher's live
- * text. A row the store refused is the run's own to hear at its end
- * (`lost`), never another writer's. The trace's one read side is those rows
- * and that text read back (`replayTrace`).
+ * Each run's trace as rows (the session log's `publish` and `lost`), in the
+ * publisher's order. A row the store refused is the run's own to hear at its
+ * end (`lost`), never another writer's. The trace's one read side is those
+ * rows and the publisher's live text read back (`replayTrace`).
  */
-import { Effect, Stream, Struct } from 'effect';
+import { Cause, Effect, Ref, Stream, Struct } from 'effect';
 
-import { runEventDraft } from '@agent/trace/TraceEmitter';
-import { writeLogLine } from '@logger/logSink';
+import { runEventDraft } from '@agent/trace/AgentTrace';
+import { withLogChannel } from '@logger/effectLog';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import {
   TOOL_CALL_STATUS,
@@ -25,66 +24,58 @@ import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { ensureError } from '@utils/errors/errorMessage';
 
-/** Build a session's trace sink over its publisher: past the publisher's
- *  close, an event writes nothing. `storage` names the root in what the
- *  sink logs. */
-export function makeRunTrace(
+const CHANNEL = 'runTrace';
+
+/** A session's traces over its publisher. `storage` names the root in what
+ *  a run that outlived its session's close is told. */
+export const makeRunTrace = Effect.fnUntraced(function* (
   storage: string,
-  events: Pick<SessionEventsShape, 'detach' | 'streamText' | 'closed'>,
-): Pick<SessionLogShape, 'publish' | 'lost'> {
+  events: Pick<SessionEventsShape, 'transact' | 'closed'>,
+): Effect.fn.Return<Pick<SessionLogShape, 'publish' | 'lost'>> {
   /** Each run's first refused row, until its end takes it. */
-  const lost = new Map<RunId, Error>();
-  const keep = (runId: RunId, failure: unknown) => {
-    if (!lost.has(runId)) lost.set(runId, ensureError(failure));
-  };
-  let reportedLateWrite = false;
-  /** A row after the doors shut writes nothing, and the first says so: what
-   *  still publishes then is a run that outlived its session's close. */
-  const refusedAfterClose = (): boolean => {
-    if (!events.closed()) return false;
-    if (!reportedLateWrite) {
-      reportedLateWrite = true;
-      writeLogLine(
-        'runTrace',
-        `Session ${storage} is closed; a run still running published into it and nothing was written`,
-      );
-    }
-    return true;
-  };
+  const lost = yield* Ref.make<ReadonlyMap<RunId, Error>>(new Map());
+  const warnClosed = yield* Effect.cached(
+    Effect.logWarning(
+      `Session ${storage} is closed; a run still running published into it and nothing was written`,
+    ).pipe(withLogChannel(CHANNEL)),
+  );
   return {
-    publish: (runId, event) => {
-      if (refusedAfterClose()) return;
-      switch (event.type) {
-        case 'stream.start':
-        case 'stream.chunk':
-        case 'stream.end':
-          events.streamText(runId, event);
-          return;
-      }
-      // The first lost row's error is kept.
-      events.detach(
-        (append) => {
-          const draft = runEventDraft(runId, event);
-          return draft === null ? Effect.void : append([draft]);
-        },
-        // A refused row or a failed transaction loses the row; the first
-        // loss is kept for the run's end.
-        (error) => keep(runId, error),
-      );
-    },
+    publish: (runId, event) =>
+      Effect.suspend(() =>
+        events.closed()
+          ? warnClosed
+          : events.transact((append) => append([runEventDraft(runId, event)])),
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.andThen(
+            Effect.logError('A row of a run was not written').pipe(
+              Effect.annotateLogs({ data: cause }),
+              withLogChannel(CHANNEL),
+            ),
+            Ref.update(lost, (held) =>
+              held.has(runId)
+                ? held
+                : new Map(held).set(runId, ensureError(Cause.squash(cause))),
+            ),
+          ),
+        ),
+        Effect.asVoid,
+      ),
     lost: (runId) =>
-      Effect.sync(() => {
-        const failure = lost.get(runId);
-        lost.delete(runId);
-        return failure === undefined
-          ? undefined
-          : {
-              kind: 'result-lost' as const,
-              message: `Rows this run published were not written: ${failure.message}`,
-            };
+      Ref.modify(lost, (held) => {
+        const failure = held.get(runId);
+        const kept = new Map(held);
+        kept.delete(runId);
+        return [
+          failure && {
+            kind: 'result-lost' as const,
+            message: `Rows this run published were not written: ${failure.message}`,
+          },
+          kept,
+        ];
       }),
   };
-}
+});
 
 /** The rows a trace event is stored as: every one but a stream's. */
 const STORED_TRACE: ReadonlySet<string> = new Set(TRACE_ROW_TYPES);

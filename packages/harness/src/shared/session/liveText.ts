@@ -2,8 +2,8 @@
  * The text a session's runs are streaming: what a model has written of a
  * response not yet committed and what a running tool has printed on its
  * card. Never stored. It is one immutable value, held by the session's
- * publisher (`SessionEvents`), which is its only writer: a stream's event
- * extends it ({@link withStreamEvent}) and the rows a job commits drop what
+ * publisher (`SessionEvents`), which is its only writer: a stream's text
+ * extends it ({@link withText}) and the rows a job commits drop what
  * they are done with ({@link withoutClosedText}), both in the publisher's
  * own turn, so the value is always the text of the rows still open. A reader
  * keeps the value it last read and asks for what was added since
@@ -22,11 +22,6 @@ import {
   type TextChunk,
 } from '@shared/schemas';
 
-import type {
-  StreamChunkEvent,
-  StreamEndEvent,
-  StreamStartEvent,
-} from './agentEvent';
 import { standingAfter } from './runRowReads';
 
 /** One append to a row's text and the appends before it. Successive values
@@ -37,8 +32,8 @@ interface TextNode {
   /** The row's whole length through this append. */
   readonly length: number;
   /** A model's stream: what its row shows; a card's output has none. */
-  readonly kind?: StreamKind;
-  /** The stream ended with nothing to fill its row (`stream.end`). */
+  readonly kind: StreamKind | undefined;
+  /** The stream ended with nothing to fill its row. */
   readonly ended?: true;
 }
 
@@ -48,35 +43,45 @@ export type LiveText = ReadonlyMap<RunId, ReadonlyMap<string, TextNode>>;
 /** Each publisher and reader starts with its own empty set of streams. */
 export const emptyLiveText = (): LiveText => new Map();
 
-/** `held` after one event of a stream: a start begins the row's text anew, a
- *  chunk extends it, and an end marks it ended, which its readers close the
- *  row on. `held` itself when the event changes nothing. */
-export function withStreamEvent(
+/** Text a running row gained: a model's stream names its `kind`, and a tool
+ *  card's output has none. */
+export interface StreamedText {
+  readonly id: string;
+  readonly text: string;
+  readonly kind?: StreamKind;
+}
+
+/** `held` with `text` appended to the row `id` of `runId`, which its first
+ *  text opens. `held` itself when `text` is empty. */
+export function withText(
   held: LiveText,
   runId: RunId,
-  event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
+  { id, text, kind }: StreamedText,
+): LiveText {
+  if (text === '') return held;
+  const rows = held.get(runId);
+  const previous = rows?.get(id);
+  const length = (previous?.length ?? 0) + text.length;
+  return new Map(held).set(
+    runId,
+    new Map(rows).set(id, { previous, text, length, kind }),
+  );
+}
+
+/** `held` with the stream on row `id` ended, which its readers close the row
+ *  on. `held` itself when the stream had no text. */
+export function withStreamEnded(
+  held: LiveText,
+  runId: RunId,
+  id: string,
 ): LiveText {
   const rows = held.get(runId);
-  const tail = rows?.get(event.id);
-  let next: TextNode;
-  switch (event.type) {
-    case 'stream.start':
-      next = { previous: undefined, text: '', length: 0, kind: event.kind };
-      break;
-    case 'stream.chunk':
-      next = {
-        previous: tail,
-        text: event.text,
-        length: (tail?.length ?? 0) + event.text.length,
-        ...(tail?.kind === undefined ? {} : { kind: tail.kind }),
-      };
-      break;
-    case 'stream.end':
-      if (tail === undefined) return held;
-      next = { ...tail, previous: tail, text: '', ended: true };
-      break;
-  }
-  return new Map(held).set(runId, new Map(rows).set(event.id, next));
+  const previous = rows?.get(id);
+  if (previous === undefined) return held;
+  return new Map(held).set(
+    runId,
+    new Map(rows).set(id, { ...previous, previous, text: '', ended: true }),
+  );
 }
 
 /** `held` without the text the committed `rows` are done with: the streams a

@@ -1,12 +1,13 @@
-import { Schema } from 'effect';
+import { beforeEach, describe, expect, it } from '@effect/vitest';
+import { Effect, Schema } from 'effect';
 import { RpcSerialization } from 'effect/rpc';
-import { assert, beforeEach, describe, expect, it } from 'vitest';
+import { assert } from 'vitest';
 
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
-import { TraceEmitter, runEventDraft } from '@agent/trace/TraceEmitter';
+import { agentTrace, runEventDraft } from '@agent/trace/AgentTrace';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { prepareEventDraft } from '@controllers/session/rowCodec';
-import type { AgentEvent } from '@shared/session/agentEvent';
+import type { StoredAgentEvent } from '@shared/session/agentEvent';
 import { SessionViewInputSchema } from '@texra-ai/worldline/transcript';
 import { runStart } from '@test/support/sessionRows';
 import {
@@ -31,73 +32,80 @@ describe('logUserMessage', () => {
 
   // A live RPC frame must not turn absent JSON data into null and replace
   // the user's message with a malformed-payload diagnostic.
-  it('keeps a payload-free user message through the live JSON RPC codec', () => {
-    const events: AgentEvent[] = [];
-    const trace = new TraceEmitter((event) => events.push(event));
-    logUserMessage(trace, 'Second message');
-    const event = events[0];
-    assert(event);
-    const draft = runEventDraft(
-      Schema.decodeUnknownSync(RunIdSchema)('a5e0e5'),
-      event,
-    );
-    assert(draft);
-    const prepared = prepareEventDraft(draft);
-    const inputs = Schema.Array(SessionViewInputSchema);
-    const frame = Schema.decodeUnknownSync(inputs)([
-      {
-        _tag: 'event',
-        read: 'all',
-        event: {
-          ...runStart(draft.aggregateId, { takesFollowUps: true }),
-          uid: crypto.randomUUID(),
-          seq: 1,
-          commit: 1,
-          at: 0,
-        },
-      },
-      {
-        _tag: 'event',
-        read: 'all',
-        event: { ...prepared.draft, seq: 2, commit: 2, at: 1 },
-      },
-    ]);
-    const codec = RpcSerialization.ndjson.codecFor(inputs);
-    const parser = RpcSerialization.ndjson.makeUnsafe();
-    const wire = parser.encode(Schema.encodeSync(codec)(frame));
-    assert(wire !== undefined);
-    const received = Schema.decodeUnknownSync(codec)(parser.decode(wire));
-    const rows = buildRunTranscript(
-      received.flatMap((input) =>
-        input._tag === 'event' ? [input.event] : [],
-      ),
-    ).rows;
-    expect(rows).toMatchObject([
-      { kind: 'user', text: { full: 'Second message' } },
-    ]);
-  });
+  it.effect(
+    'keeps a payload-free user message through the live JSON RPC codec',
+    () =>
+      Effect.gen(function* () {
+        const events: StoredAgentEvent[] = [];
+        const trace = agentTrace((event) =>
+          Effect.sync(() => events.push(event)),
+        );
+        yield* logUserMessage(trace, 'Second message');
+        const event = events[0];
+        assert(event);
+        const draft = runEventDraft(
+          Schema.decodeUnknownSync(RunIdSchema)('a5e0e5'),
+          event,
+        );
+        const prepared = prepareEventDraft(draft);
+        const inputs = Schema.Array(SessionViewInputSchema);
+        const frame = Schema.decodeUnknownSync(inputs)([
+          {
+            _tag: 'event',
+            read: 'all',
+            event: {
+              ...runStart(draft.aggregateId, { takesFollowUps: true }),
+              uid: crypto.randomUUID(),
+              seq: 1,
+              commit: 1,
+              at: 0,
+            },
+          },
+          {
+            _tag: 'event',
+            read: 'all',
+            event: { ...prepared.draft, seq: 2, commit: 2, at: 1 },
+          },
+        ]);
+        const codec = RpcSerialization.ndjson.codecFor(inputs);
+        const parser = RpcSerialization.ndjson.makeUnsafe();
+        const wire = parser.encode(Schema.encodeSync(codec)(frame));
+        assert(wire !== undefined);
+        const received = Schema.decodeUnknownSync(codec)(parser.decode(wire));
+        const rows = buildRunTranscript(
+          received.flatMap((input) =>
+            input._tag === 'event' ? [input.event] : [],
+          ),
+        ).rows;
+        expect(rows).toMatchObject([
+          { kind: 'user', text: { full: 'Second message' } },
+        ]);
+      }),
+  );
 
   // #13662, #13874: "Fork from here" refills the fork's composer from the
   // row, so the row keeps what the follow-up attached, by blob address: a
   // pasted file swept from storage leaves the fork its media.
-  it('records the attached media a fork puts back in its composer', () => {
-    const pasted = {
-      name: 'pasted-image-1.png',
-      reference: '[Image #2]',
-      mimeType: 'image/png',
-      digest: 'a'.repeat(64),
-    };
-    logUserMessage(logger, 'Literal [Image #1], see [Image #2]', {
-      attachments: ['image'],
-      media: [pasted],
-    });
+  it.effect('records the attached media a fork puts back in its composer', () =>
+    Effect.gen(function* () {
+      const pasted = {
+        name: 'pasted-image-1.png',
+        reference: '[Image #2]',
+        mimeType: 'image/png',
+        digest: 'a'.repeat(64),
+      };
+      yield* logUserMessage(logger, 'Literal [Image #1], see [Image #2]', {
+        attachments: ['image'],
+        media: [pasted],
+      });
 
-    expect(runTrace.rows()[0]).toMatchObject({
-      kind: 'user',
-      attachments: ['image'],
-      media: [pasted],
-    });
-  });
+      expect(runTrace.rows()[0]).toMatchObject({
+        kind: 'user',
+        attachments: ['image'],
+        media: [pasted],
+      });
+    }),
+  );
 });
 
 // Failure mode (#14999 review): a plugin's tool card enters the trace through
@@ -106,29 +114,35 @@ describe('logUserMessage', () => {
 // call and break its run: the card ends failed with a bounded diagnostic
 // naming the invalid field, never its value.
 describe('a plugin tool card the schema rejects', () => {
-  it('records a failed card with a diagnostic instead of throwing', () => {
-    const events: AgentEvent[] = [];
-    const trace = new TraceEmitter((event) => events.push(event));
-    const card = trace.openToolCard({
-      toolName: 'plugin:probe',
-      status: 'in_progress',
-    });
-    const malformed = {
-      toolName: 'plugin:probe',
-      card: { title: 'Probe', sections: [{ kind: 'gauge', label: 'x' }] },
-      status: 'completed',
-    };
-    // cast: a plugin's JavaScript can hand the trace a card its types reject.
-    expect(() => card.update(malformed as never)).not.toThrow();
-    expect(events.at(-1)).toMatchObject({
-      type: 'tool.end',
-      status: 'failed',
-      log: {
+  it.effect('records a failed card with a diagnostic instead of throwing', () =>
+    Effect.gen(function* () {
+      const events: StoredAgentEvent[] = [];
+      const trace = agentTrace((event) =>
+        Effect.sync(() => events.push(event)),
+      );
+      const card = yield* trace.openToolCard({
         toolName: 'plugin:probe',
-        error: expect.stringContaining('Malformed tool payload (invalid card'),
-      },
-    });
-  });
+        status: 'in_progress',
+      });
+      const malformed = {
+        toolName: 'plugin:probe',
+        card: { title: 'Probe', sections: [{ kind: 'gauge', label: 'x' }] },
+        status: 'completed',
+      };
+      // cast: a plugin's JavaScript can hand the trace a card its types reject.
+      yield* card.update(() => malformed as never);
+      expect(events.at(-1)).toMatchObject({
+        type: 'tool.end',
+        status: 'failed',
+        log: {
+          toolName: 'plugin:probe',
+          error: expect.stringContaining(
+            'Malformed tool payload (invalid card',
+          ),
+        },
+      });
+    }),
+  );
 });
 
 // Failure mode: a card opened while its tool runs showed only its name and
@@ -136,19 +150,26 @@ describe('a plugin tool card the schema rejects', () => {
 // with were lost (an agent CLI's first background-task snapshot, a Codex
 // item's first state).
 describe('a tool card opened in progress', () => {
-  it('states the summary and output it was opened with', () => {
-    const events: AgentEvent[] = [];
-    const trace = new TraceEmitter((event) => events.push(event));
-    trace.openToolCard({
-      toolName: 'plugin:probe',
-      summary: '2 tasks',
-      output: { tasks: ['a', 'b'] },
-      status: 'in_progress',
-    });
-    expect(events.map(({ type }) => type)).toEqual(['tool.start', 'tool.end']);
-    expect(events[1]).toMatchObject({
-      status: 'in_progress',
-      log: { summary: '2 tasks', output: { tasks: ['a', 'b'] } },
-    });
-  });
+  it.effect('states the summary and output it was opened with', () =>
+    Effect.gen(function* () {
+      const events: StoredAgentEvent[] = [];
+      const trace = agentTrace((event) =>
+        Effect.sync(() => events.push(event)),
+      );
+      yield* trace.openToolCard({
+        toolName: 'plugin:probe',
+        summary: '2 tasks',
+        output: { tasks: ['a', 'b'] },
+        status: 'in_progress',
+      });
+      expect(events.map(({ type }) => type)).toEqual([
+        'tool.start',
+        'tool.end',
+      ]);
+      expect(events[1]).toMatchObject({
+        status: 'in_progress',
+        log: { summary: '2 tasks', output: { tasks: ['a', 'b'] } },
+      });
+    }),
+  );
 });

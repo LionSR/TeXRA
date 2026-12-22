@@ -51,7 +51,7 @@ import { convertToolSchema } from '@tools/core/toolSchema';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import { openTrace } from '@agent/trace/AgentTrace';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import {
   exitFailure,
@@ -293,9 +293,7 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
           parent,
           description: launch.description,
         });
-        const logger = yield* TraceEmitter.open((event) =>
-          log.publish(runId, event),
-        );
+        const logger = yield* openTrace((event) => log.publish(runId, event));
         const turn = launch.turn({ logger, runId });
         return openedRun(runId, turn.run, (exit) =>
           endProcessChild(runId, turn, exit),
@@ -365,9 +363,7 @@ export const externalAgentRun = (
     // configuration, installed plugin or script.
     const services = yield* (yield* ProjectTools).services(registered.owner);
     const env = yield* launchEnv(config);
-    const logger = yield* TraceEmitter.open((event) =>
-      log.publish(runId, event),
-    );
+    const logger = yield* openTrace((event) => log.publish(runId, event));
     const tools = yield* externalTools(
       config.tools,
       runId,
@@ -402,7 +398,7 @@ export const externalAgentRun = (
             ]),
       ].join('\n');
       asked = getDisplayedInstruction(config);
-      logUserMessage(logger, asked, {
+      yield* logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
       });
     } else {
@@ -423,7 +419,7 @@ export const externalAgentRun = (
           return messages;
         }),
       );
-      for (const row of queued) logFollowUp(logger, row);
+      for (const row of queued) yield* logFollowUp(logger, row);
       asked = queued
         .map(({ content }) => followUpDisplay(content))
         .join('\n\n');

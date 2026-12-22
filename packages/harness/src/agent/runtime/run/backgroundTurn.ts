@@ -64,11 +64,9 @@ export const observeBackground = (
   // the operation for a resume to observe again.
   const retire = retireBackground(cell, invocation).pipe(
     Effect.catchCause((cause) =>
-      Effect.sync(() =>
-        run.logger.warn(
-          `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
-          { data: cause },
-        ),
+      run.logger.warn(
+        `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
+        { data: cause },
       ),
     ),
   );
@@ -77,11 +75,9 @@ export const observeBackground = (
     Effect.matchCauseEffect({
       onSuccess: () => retire,
       onFailure: (cause) =>
-        Effect.sync(() =>
-          run.logger.warn(
-            `Could not cancel the stopped background response ${id}; it may keep running and billing until it finishes.`,
-            { data: cause },
-          ),
+        run.logger.warn(
+          `Could not cancel the stopped background response ${id}; it may keep running and billing until it finishes.`,
+          { data: cause },
         ),
     }),
   );

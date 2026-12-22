@@ -119,7 +119,10 @@ const openFixtureStep = (session: Context.Context<SessionServices>) =>
       {
         runId: Schema.decodeSync(RunIdSchema)(crypto.randomUUID()),
         env: { roots: Context.get(session, SessionRoots), cwd: undefined },
-        logger: { ...noopTrace, warn: (message) => warnings.push(message) },
+        logger: {
+          ...noopTrace,
+          warn: (message) => Effect.sync(() => warnings.push(message)),
+        },
         model: yield* ScopedRef.make(() =>
           testBinding(scriptedModel([textTurn('')]).model),
         ),

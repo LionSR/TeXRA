@@ -445,7 +445,7 @@ const openStep = Effect.fn('Step.open')(function* (
   // Reported where the change is recorded, not at every step.
   for (const message of warnings) {
     yield* Effect.logWarning(message).pipe(withLogChannel('Step'));
-    run.logger.warn(message);
+    yield* run.logger.warn(message);
   }
   return {
     step,
