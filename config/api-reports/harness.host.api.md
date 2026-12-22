@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 79
+Exports: 78
 
 - `appSignalStream` — `function appSignalStream: <K extends AppSignal>(signal: K) => Stream<AppSignalPayloads[K], never, AppSignals>`
 - `AvailabilityResults` — `type AvailabilityResults = ReadonlyMap<string | undefined, readonly ExternalToolCheckResult[]>; ≡ AvailabilityResults`
@@ -47,10 +47,9 @@ Exports: 79
 - `presenterOn` — `function presenterOn: (host: HostInteractions) => Notices`
 - `presentRunFailure` — `function presentRunFailure: (interactions: Notices, error: unknown, prefix?: string) => Effect<void, never, never>`
 - `processLayer` — `function processLayer: (options: ProcessLayerOptions) => Layer<ProcessServices | Sessions, PluginsRefused, ChildProcessSpawner | FileSystem | Path>`
-- `ProcessLayerOptions` — `interface ProcessLayerOptions extends Omit<ProcessServicesOptions, 'appState'> { readonly skills?: HostSkillOptions; readonly appState?: ProcessServicesOptions['appState']; }`
+- `ProcessLayerOptions` — `interface ProcessLayerOptions { readonly storageRoot: string; readonly settings: SettingsCatalog; readonly plugins: readonly Plugin[]; readonly secrets: Layer.Layer<Secrets | SubscriptionAccounts, never, AppSignals>; readonly appState?: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>; readonly toolAvailability?: typeof toolAvailabilityLayer; readonly usageLog?: Layer.Layer<UsageLog, never, HttpClient.HttpClient | AppState>; readonly minimumLogLevel?: LogLevel.LogLevel; readonly workspace?: string; readonly skills?: HostSkillOptions; }`
 - `ProcessRuntime` — `type ProcessRuntime = ManagedRuntime.ManagedRuntime<ProcessServices | Sessions, never>; ≡ ProcessRuntime`
 - `ProcessServices` — `type ProcessServices = RunServices | ToolCatalog; ≡ ProcessServices`
-- `ProcessServicesOptions` — `interface ProcessServicesOptions { readonly storageRoot: string; readonly settings: SettingsCatalog; readonly plugins: readonly Plugin[]; readonly secrets: Layer.Layer<Secrets | SubscriptionAccounts, never, AppSignals>; readonly appState: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>; readonly toolAvailability?: typeof toolAvailabilityLayer; readonly usageLog?: Layer.Layer<UsageLog, never, HttpClient.HttpClient | AppState>; readonly minimumLogLevel?: LogLevel.LogLevel; readonly workspace?: string; }`
 - `programLaunch` — `const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { args: Readonly<Record<string, Json>>; kind: "program"; name: string; }; }, LaunchRefused, AppState | FileSystem | ToolRegistry>`
 - `ProviderError` — `interface ProviderError { readonly message: string; readonly rawErrorBody?: unknown; }`
 - `readMcpConfig` — `const readMcpConfig: (file: string) => Effect<null | { servers: McpServerConfig[]; warnings: string[]; }, never, FileSystem>`
