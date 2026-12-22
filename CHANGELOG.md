@@ -418,6 +418,11 @@ relative to 0.40.10.
 
 ### Features
 
+- **Answers written to be understood.** The assistant now spends about a fifth
+  of its effort making a result simpler: it builds the answer around the one or
+  two ideas that matter, explains new terms, and for long or hard results asks
+  a fresh agent to explain the text back and fixes what was unclear.
+
 - **Longer turns and a steadier assistant, on every model.** A turn with tools
   may now write up to 128,000 tokens where the model allows it (it was half
   the model's limit, so 64,000 on Claude and GPT), so thinking at high effort
