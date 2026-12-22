@@ -89,17 +89,14 @@ export const claudeAccountLine = Effect.fn('cliAccounts.claude')(function* (
     quiet: true,
     timeout: ACCOUNT_TIMEOUT_MS,
   });
-  if (!result.success) {
-    yield* warn('Claude account status did not succeed', {
-      end: result.end._tag,
-    });
-    return ACCOUNT_UNREAD;
-  }
+  // Signed out, it exits with 1 and prints the same report.
   const status = Schema.decodeUnknownOption(ClaudeAuthStatus)(
     result.stdout.trim(),
   );
   if (Option.isNone(status)) {
-    yield* warn('Claude account status could not be read');
+    yield* warn('Claude account status could not be read', {
+      end: result.end._tag,
+    });
     return ACCOUNT_UNREAD;
   }
   if (status.value.loggedIn === false) return NOT_SIGNED_IN;

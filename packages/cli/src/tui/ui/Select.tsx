@@ -11,10 +11,11 @@
 // Third-party imports
 import { Number as Num } from 'effect';
 import { Box, Text, useInput, useWindowSize } from 'ink';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Local imports - shared utilities
 import { isPlainReturnInput } from '@cli/tui/inputKeys';
+import { TypingAhead } from '@cli/tui/typingPause';
 import {
   moreRowsText,
   previousRowsText,
@@ -296,6 +297,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
     visibleItemCount,
   });
 
+  const typingAhead = useContext(TypingAhead);
   const moveHighlight = (direction: -1 | 1): void => {
     const current = highlightRef.current;
     const next = nextSelectHighlightIndex({
@@ -368,7 +370,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         }
       }
     },
-    { isActive: props.isActive ?? true },
+    { isActive: (props.isActive ?? true) && !typingAhead },
   );
 
   return (

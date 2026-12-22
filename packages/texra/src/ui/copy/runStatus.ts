@@ -86,10 +86,16 @@ export function sectionCountLabel(section: RunSection, count: string): string {
   return `${count} ${RUN_SECTIONS[section].word.toLowerCase()}`;
 }
 
-/** Task list headings in the order shared by the terminal and the sidebar. */
+/** Task list headings in the order shared by the terminal and the sidebar.
+ *  A task between turns is still open, so its heading does not say that it
+ *  runs. */
 export const RUN_LIST_SECTIONS = Object.freeze(
   Struct.keys(RUN_SECTIONS).map((section) =>
-    Object.freeze({ section, ...RUN_SECTIONS[section] }),
+    Object.freeze({
+      section,
+      ...RUN_SECTIONS[section],
+      ...(section === 'running' && { word: 'Active' }),
+    }),
   ),
 );
 

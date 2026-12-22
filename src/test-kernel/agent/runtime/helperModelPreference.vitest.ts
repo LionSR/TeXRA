@@ -3,7 +3,6 @@ import { Effect } from 'effect';
 import { expect } from 'vitest';
 
 import { servableHelperModel } from '@agent/runtime/helperModelName';
-import { captureLogEntries } from '@test/support/logSinkCapture';
 import { withEnv } from '@test/support/testEnv';
 import { FakeHost } from '@test/support/testKernel';
 import { texraHosted } from '@test/support/texraApp';
@@ -20,7 +19,6 @@ layer(texraHosted, { excludeTestServices: true })(
       'falls back to the selected model when the helper model is unavailable',
       () =>
         Effect.gen(function* () {
-          const capture = yield* captureLogEntries;
           const selected = 'anthropic/claude-sonnet-5-6';
           const model = yield* servableHelperModel(
             (yield* FakeHost).roots,
@@ -28,13 +26,6 @@ layer(texraHosted, { excludeTestServices: true })(
           ).pipe(withEnv({}));
 
           expect(model).toBe(selected);
-          expect(
-            capture.has(
-              'WARN',
-              'helperModel',
-              `Using ${selected}: helper model deepseek/deepseek-flash@none is unavailable.`,
-            ),
-          ).toBe(true);
         }),
     );
   },

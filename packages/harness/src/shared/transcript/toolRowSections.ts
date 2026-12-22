@@ -307,6 +307,13 @@ function mcpResultSections({ parsed: raw, text }: ToolOutput): ToolSection[] {
   return sections;
 }
 
+/** A tool's answer handed on whole: read as its text, since JSON would show
+ *  the text on one line with its breaks escaped. */
+const ToolAnswer = Schema.Struct({
+  output: Schema.optional(Schema.String),
+  summary: Schema.String,
+});
+
 /**
  * A finished script's output, read apart by the value its result carries:
  * the value as JSON, and what the output says around it (a note before the
@@ -321,9 +328,14 @@ function scriptReturn({ parsed, text }: ToolOutput): ToolSection[] {
   if (at === -1) return [];
   const note = text.slice(0, at).replace(SCRIPT_RETURNED_HEADING, '').trim();
   const log = text.slice(at + json.length).trim();
+  const answer = Schema.decodeUnknownOption(ToolAnswer)(parsed.value, {
+    onExcessProperty: 'error',
+  });
   return [
     ...(note ? [textSection('', note)] : []),
-    codeSection('Returned:', json, 'json'),
+    Option.isSome(answer)
+      ? textSection('Returned:', answer.value.output ?? answer.value.summary)
+      : codeSection('Returned:', json, 'json'),
     ...(log ? [textSection('', log)] : []),
   ];
 }

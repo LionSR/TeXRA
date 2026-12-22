@@ -136,7 +136,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   });
 
   /** Prepare media, hook context and skill activations once, outside the
-   *  write transaction. Only a wake note can be withdrawn meanwhile. */
+   *  write transaction. A message can be taken back meanwhile. */
   const consume = Effect.fn('FollowUps.consume')(function* (
     cell: RunCell,
     batch: FollowUpBatch,
@@ -195,13 +195,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           : [positionRow(runId, state, 'turn.ready')]),
       ];
     };
-    // A person or a background call can cancel a note even after selection.
+    // A person or a background call can remove a message after selection.
     // Intersect with the inbox at commit so a later send stays for the next
     // read and the message, consumed rows and trace all name the same items.
     const selected = rows();
     const committed = yield* cell.append(
-      batch.kind === 'followUps' &&
-        followUps.some((row) => wakeNoteOf(row) !== undefined)
+      batch.kind === 'followUps'
         ? Effect.gen(function* () {
             if (log.now() === batch.from) return selected;
             const inbox = yield* log.inbox(runId);

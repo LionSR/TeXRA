@@ -103,7 +103,7 @@ export function modelAvailabilityLabel({
  * recorded: a used-up plan (the plan, its tier and when it resets), or a
  * subscription that could not bill (the session's failure, and whether a
  * sign-in fixes it), in these words; any other failure in the harness's
- * plain words.
+ * plain words, with what to do about a credential the provider rejected.
  */
 function modelFailureText(failure: ModelFailure): string {
   if (failure.source === 'route' && failure.session !== undefined) {
@@ -118,9 +118,11 @@ function modelFailureText(failure: ModelFailure): string {
     return `${subscriptionLabel} unavailable: ${detail} ${remedy}, or turn off "${subscriptionLabel}".`;
   }
   const used = usedUpPlanOf(failure);
-  return used === undefined
-    ? modelFailureMessage(failure)
-    : usageLimitMessage(used, PLAN_NAMES[used.plan]);
+  if (used !== undefined) return usageLimitMessage(used, PLAN_NAMES[used.plan]);
+  const plain = modelFailureMessage(failure);
+  return failure.source === 'model' && failure.kind === 'authentication'
+    ? `${plain.replace(/\.$/, '')}. Check the API key or sign in again.`
+    : plain;
 }
 
 /** A failure a host shows: a model call's in {@link modelFailureText}'s

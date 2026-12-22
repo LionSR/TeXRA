@@ -26,6 +26,7 @@ import {
   type RunRows,
 } from '@shared/session/runRowsShape';
 import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
+import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
 import type {
@@ -63,11 +64,11 @@ type InboxItem = (
  * queue for its next turn (the resume the send started, or an explicit
  * one), or it was not accepted, with the words that say why. A delivery the
  * acceptance boundary had already accepted is `sent`. A resume the input
- * started that the run refused is told by the resume itself.
+ * started that the run refused is told by the resume itself. An accepted
+ * message carries the id a removal names, unless it was a repeat.
  */
 type SubmitFollowUpResult =
-  | { status: 'sent' }
-  | { status: 'queued' }
+  | { status: 'sent' | 'queued'; followUpId?: string }
   | { status: 'failed'; message: string };
 
 type UserMessage = Extract<RuntimeCommand, { kind: 'followUp.send' }>;
@@ -177,16 +178,19 @@ export function runMessages(
           { holdUntil, skills, through, facts },
         );
         const commit = log.transact((append) =>
-          Effect.flatMap(message, (rows) =>
-            rows.length ? Effect.as(append(rows), true) : Effect.succeed(false),
+          Effect.tap(message, (rows) =>
+            rows.length ? append(rows) : Effect.void,
           ),
         );
         return yield* commit.pipe(
-          Effect.map((queued) => {
+          Effect.map(([row]) => {
             // The holder may have left during preparation. Schedule the wake
             // before releasing the sender, without waiting for the new run.
             wake(runId, keys);
-            return { status: queued && !live ? 'queued' : 'sent' } as const;
+            return {
+              status: row && !live ? 'queued' : 'sent',
+              ...(row && { followUpId: row.followUpId }),
+            } as const;
           }),
           Effect.catchTag('Rejected', ({ reason }) =>
             Effect.succeed(failed(reason)),
@@ -197,26 +201,26 @@ export function runMessages(
     });
   }
 
-  /** Drop the run's pending wake note `id`, unread, in one job
-   *  ({@link cancelWakeRows}). Answers the note, or null when the run has
-   *  none pending under that id. */
-  function cancelWake(
+  /** Drop the run's queued message `id`, unread, when `accepts` takes it.
+   *  Answers the message, or null when no such message is waiting. */
+  function remove(
     runId: RunId,
     id: string,
-  ): Effect.Effect<WakeNote | null, LogWriteError | DatabaseReadFailed> {
+    accepts: (message: QueuedFollowUp) => boolean,
+  ): Effect.Effect<QueuedFollowUp | null, LogWriteError | DatabaseReadFailed> {
     return log.transact((append) =>
       Effect.gen(function* () {
-        const note = wakeNotes((yield* log.inbox(runId)).followUps).find(
-          (pending) => pending.id === id,
+        const message = (yield* log.inbox(runId)).followUps.find(
+          (pending) => pending.followUpId === id && accepts(pending),
         );
-        if (note === undefined) return null;
-        yield* append(cancelWakeRows(runId, [note]));
-        return note;
+        if (message === undefined) return null;
+        yield* append([consumedRow(runId, id, 'dropped')]);
+        return message;
       }),
     );
   }
 
-  return { submit, cancelWake };
+  return { submit, remove };
 }
 
 /** Decide one send inside the transaction that will write it. A child
@@ -229,7 +233,10 @@ export const queueMessage = Effect.fnUntraced(function* (
     readonly through: CommitOrdinal;
     readonly facts: RunRows;
   },
-): Effect.fn.Return<readonly RunInputDraft[], Rejected | DatabaseReadFailed> {
+): Effect.fn.Return<
+  readonly Extract<RunInputDraft, { readonly type: 'followup.queued' }>[],
+  Rejected | DatabaseReadFailed
+> {
   const { from, deliveryId } = item;
   // With no intervening commit, only a repeated delivery needs a lookup.
   const unchanged = accepted && accepted.through === log.now();
@@ -288,9 +295,8 @@ export const queueMessage = Effect.fnUntraced(function* (
   ];
 });
 
-/** The rows that drop `notes` from `runId`'s queue unread:
- *  what the run's own cancel commits, and a stop of the run for every note
- *  it has pending. */
+/** The rows that drop `notes` from `runId`'s queue unread, which a stop of
+ *  the run commits for every note it has pending. */
 export const cancelWakeRows = (runId: RunId, notes: readonly WakeNote[]) =>
   notes.map(({ id }) => consumedRow(runId, id, 'dropped'));
 

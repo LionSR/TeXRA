@@ -14,7 +14,8 @@ import {
   sessionMeta as sessionMetaSignal,
   type SessionMeta,
 } from '../state/cliState';
-import { runLabelOf, useRun } from '../state/sessionView';
+import { runLabelOf, visitedRun } from '../state/sessionRunState';
+import { useRun } from '../state/sessionView';
 import type { ConversationRows } from '../state/transcript';
 import { modelConnectionNeeded } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
@@ -54,17 +55,17 @@ function shortenCwd(cwd: string): string {
 
 /** The header's identity line for the run the scrollback shows: the
  *  session's model (and coding agent, when one answers) and whether it asks
- *  before acting, or a child's name, parent and model. A child
+ *  before acting, or a visited run's name, parent and model. A visited
  *  agent whose model the session view has not applied yet has none: only an
  *  agent identity carries a model (the view's `run.config` rule), so a
  *  process or workflow child paints at once. */
 function headerIdentityLine(
-  child: RunView | undefined,
+  visited: RunView | undefined,
   parent: RunView | undefined,
   meta: SessionMeta,
   approvalPolicy: ApprovalPolicy,
 ): string | undefined {
-  if (!isChildRun(child)) {
+  if (visited === undefined) {
     // The default model answers nothing until a model is connected.
     const model =
       meta.model && !modelConnectionNeeded.get()
@@ -76,13 +77,15 @@ function headerIdentityLine(
       `approval: ${approvalPolicyLabel(approvalPolicy)}`,
     ]);
   }
-  if (child.identity.kind === 'agent' && child.model === null) return undefined;
-  // A child the view gives no model (a process) names none: the session's
+  if (visited.identity.kind === 'agent' && visited.model === null)
+    return undefined;
+  // A run the view gives no model (a process) names none: the session's
   // model is another run's.
   return joinFacts([
-    `${runNoun(child)}: ${child.label}`,
-    `parent: ${parent === undefined ? 'main' : runLabelOf(parent)}`,
-    child.modelLabel !== null && `model: ${child.modelLabel}`,
+    `${runNoun(visited)}: ${runLabelOf(visited)}`,
+    isChildRun(visited) &&
+      `parent: ${parent === undefined ? 'main' : runLabelOf(parent)}`,
+    visited.modelLabel !== null && `model: ${visited.modelLabel}`,
   ]);
 }
 
@@ -142,7 +145,8 @@ export function StaticConversationTranscript({
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);
   const sessionMeta = useSignal(sessionMetaSignal);
-  const run = useRun(scrollbackRunId);
+  const visited = useSignal(visitedRun);
+  const run = visited?.id === scrollbackRunId ? visited : undefined;
   const parent = useRun(run?.parentId ?? undefined);
   const [current, setCurrent] = useState(EMPTY_SCROLLBACK);
   const next = advanceScrollback(current, {

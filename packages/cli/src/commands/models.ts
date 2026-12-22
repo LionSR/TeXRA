@@ -1,5 +1,5 @@
 import { Effect, Option } from 'effect';
-import { Argument, Command } from 'effect/cli';
+import { Argument, Command, Flag } from 'effect/cli';
 
 import { MODEL_CONFIGS, modelRefOf } from '@texra-ai/llm';
 
@@ -227,7 +227,9 @@ const showModel = Effect.fn('showModel')(function* (id: string) {
 const modelsListCommand = cliCommand('list', {
   description: 'List available models',
   config: {
-    ...AGENT_CONFIG,
+    agent: AGENT_CONFIG.agent.pipe(
+      Flag.withDescription("List a coding agent's own models instead"),
+    ),
     all: boolFlag('all', 'Include unavailable models with their access status'),
   },
   run: (context, input) =>

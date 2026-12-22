@@ -272,10 +272,7 @@ function kindOf(
 /** The message to show: an overflow's own, the GLM plan's pause, else the reply's. */
 function messageOf(reply: Reply, terminalOverflow: boolean): string {
   if (terminalOverflow)
-    return (
-      (reply.source instanceof Error ? reply.source.message.trim() : '') ||
-      'Conversation exceeds the model context window.'
-    );
+    return reply.message || 'Conversation exceeds the model context window.';
   const busyPlan = envelopes(reply.body).some((fields) =>
     GLM_PLAN_BUSY.has(stringField(fields, 'code') ?? ''),
   );

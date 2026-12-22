@@ -8,7 +8,6 @@ import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
 import {
-  isChildRun,
   planOf,
   planSummaryLine,
   type RunId,
@@ -36,6 +35,7 @@ import {
   slashPaletteOpen as slashPaletteOpenSignal,
   focusChildList,
 } from '../state/cliState';
+import { newestWaiting, visitedRun } from '../state/sessionRunState';
 import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
@@ -83,11 +83,11 @@ export function ConversationRegion({
   const childListFocused = list !== undefined;
   const activeRun = useRun(activeRunId);
   // Ink appends to the root's scrollback before the root id is known.
-  // Keep its key stable when the id arrives. A focused child owns its own.
-  const scopedTranscript = isChildRun(activeRun);
+  // Keep its key stable when the id arrives. A visited run owns its own.
+  const visitedId = useSignal(visitedRun)?.id;
   const revision = useSignal(scrollback.revision);
-  const owner = scopedTranscript ? `run:${activeRunId}` : 'root';
-  const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
+  const owner = visitedId ? `run:${visitedId}` : 'root';
+  const historyId = visitedId ?? rootRunId ?? activeRunId;
   const history = useConversationRows(historyId);
 
   const activePlan =
@@ -95,6 +95,7 @@ export function ConversationRegion({
       ? planOf(activeRun)
       : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
+  const canTakeBack = useSignal(newestWaiting) !== undefined;
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
@@ -107,7 +108,7 @@ export function ConversationRegion({
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.
   const staticTranscriptRows =
-    scopedTranscript ||
+    visitedId !== undefined ||
     foregroundOpen ||
     rows > COMPACT_STATIC_TRANSCRIPT_MAX_ROWS
       ? undefined
@@ -191,6 +192,7 @@ export function ConversationRegion({
         {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}
+            canTakeBack={canTakeBack}
             followUps={queuedFollowUps}
           />
         ) : null}

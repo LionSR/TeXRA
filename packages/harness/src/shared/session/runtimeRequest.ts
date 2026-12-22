@@ -128,10 +128,11 @@ export const RuntimeCommandSchema = Schema.Union([
      *  with if this message wakes it. Never stored. */
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
-  /** Drop the note `id` the run wrote itself for a later time (the `wake`
-   *  tool), unread: a person's cancel of the turn it would start. */
+  /** Take the message `id` out of the run's queue, unread: one a person
+   *  sent, or a note the run wrote itself for a later time (`removable` in
+   *  `RunView.queuedFollowUps`). */
   Schema.Struct({
-    kind: Schema.Literal('wake.cancel'),
+    kind: Schema.Literal('followUp.remove'),
     ...runScoped,
     id: Schema.NonEmptyString,
   }),
@@ -188,10 +189,12 @@ export type RuntimeCommand = typeof RuntimeCommandSchema.Type;
 export const OutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   /** A message accepted: `sent` to a run a launch here holds, `queued` for
-   *  the run's next resume. */
+   *  the run's next resume. `followUpId` names it until the run reads it;
+   *  absent for a delivery the run already had. */
   Schema.Struct({
     kind: Schema.Literal('followUp'),
     status: Schema.Literals(['sent', 'queued']),
+    followUpId: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal('forked'),

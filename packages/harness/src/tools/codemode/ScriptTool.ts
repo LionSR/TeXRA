@@ -31,6 +31,7 @@ import {
 } from '@shared/schemas';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { executed } from '@tools/core/result';
+import { userFeedbackText } from '@tools/core/toolResultText';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
 import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
@@ -153,7 +154,8 @@ class EndedTurn extends Schema.TaggedError<EndedTurn>()('EndedTurn', {
 
 /** What the guest's `await` gets from a finished call: its `value` (a host
  *  function's answer, a tool whose answer is data), else `{ output,
- *  summary }`; a failure rejects it. */
+ *  summary }`; a failure rejects it, with the note of a person who declined
+ *  the call. */
 const guestAnswerOf = (
   result: ToolResultPayload['result'],
 ): Effect.Effect<ScriptOpResult, EndedTurn> => {
@@ -161,7 +163,9 @@ const guestAnswerOf = (
     return Effect.succeed({
       _tag: 'Failure',
       name: result.name ?? 'ToolFailed',
-      message: result.error,
+      message: result.userInstruction
+        ? `${result.error}\n\n${userFeedbackText(result.userInstruction)}`
+        : result.error,
     });
   if (result.endTurn === true) return Effect.fail(new EndedTurn({ result }));
   return Effect.succeed({
@@ -351,7 +355,7 @@ export const ScriptTool = defineTool({
       ...(offered.includes(AGENT_TOOL_NAME) ||
       offered.includes(PROGRAM_TOOL_NAME)
         ? [
-            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
+            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `run_in_background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
           ]
         : []),
       ...(offered.includes(WAKE_TOOL_NAME)

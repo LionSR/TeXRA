@@ -222,7 +222,7 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
       new Error(`The agent run ${runId} completed without a report.`),
     );
   return {
-    ...executed(report, `Completed '${agentName}'`),
+    ...executed(report, `'${agentName}' finished`),
     value: {
       ...result.output,
       runId,
@@ -368,13 +368,13 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   // one-shot run, which has no later turn for a follow-up to reach.
   const awaited =
     !call.canReceiveReplies ||
-    (script !== undefined && launch.background !== true);
+    (script !== undefined && launch.run_in_background !== true);
   // A time limit is how long a call waits: a background child has no such
   // call, and a limit nothing enforces is rejected. Its spend cap is the
   // run's own and holds either way.
   if (!awaited && launch.timeoutMs != null)
     return errorResult(
-      '`timeoutMs` limits how long a call waits for its child, and this call runs in the background. Call it from a script without `background: true`, or drop the limit; `maxCostUsd` holds for a background child too.',
+      '`timeoutMs` limits how long a call waits for its child, and this call runs in the background. Call it from a script without `run_in_background: true`, or drop the limit; `maxCostUsd` holds for a background child too.',
     );
   // A completed call with the same prompt, options and file bytes is reused.
   // The requested model, not the one availability resolves to, so a reuse

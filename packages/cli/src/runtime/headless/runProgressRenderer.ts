@@ -15,6 +15,7 @@ import {
   runViewOf,
   DETAIL_SEPARATOR,
   type SessionListing,
+  runStatusKey,
   type RunView,
   type RunId,
   outcomeOf,
@@ -175,8 +176,12 @@ class RunProgressRenderer {
       this.lastLine = fitted;
     } else {
       // Off a TTY every line is permanent, so one is written per change of
-      // state; the elapsed clock alone ticking over is not a change.
-      if (state === this.lastLine) return;
+      // state; the elapsed clock alone ticking over is not a change, and a
+      // task between turns with nothing below it running is doing nothing.
+      const idle =
+        runStatusKey(root) === 'waiting' &&
+        activeAgents(view, root.id).count === 0;
+      if (state === this.lastLine || idle) return;
       writeRawStderr(`${line}\n`);
       this.lastLine = state;
     }

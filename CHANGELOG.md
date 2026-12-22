@@ -459,13 +459,11 @@ relative to 0.40.10.
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
 
-- **You can cancel a wake-up the assistant arranged.** In the queued list
-  above the message box, a note the assistant wrote itself for a later
-  time now has a clock icon and a **Cancel this wake-up** button; the note
-  is dropped unread, so the conversation does not continue for it. The
-  terminal client lists the note without the button: ask the assistant to
-  cancel it there.
-
+- **You can take back a queued message.** Every message you queued has an ✕ in
+  the desktop app and VS Code, and so does a wake-up the assistant arranged. In
+  the terminal, `↑` in an empty input brings the newest one back to edit, and
+  `Ctrl-C` returns all of them when it stops the response. A wake-up is listed
+  there without a control: ask the assistant to cancel it.
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
   turn later. Listing the pending ones and cancelling one that is no
@@ -728,6 +726,17 @@ relative to 0.40.10.
   type and suggests a mistyped flag or subcommand.
 
 ### Bug Fixes
+
+- **A note you leave when you reject an edit or a command reaches the
+  assistant.** When a script made the call, the assistant read only that you had
+  rejected it.
+- **Typing never answers an approval in the terminal.** When a request opens in
+  the middle of a word, the letters stay in your message, and the card takes
+  keys after a short pause.
+- **Another task opened from the terminal's agent list shows its own
+  conversation.** The transcript used to stay on the chat's task while the
+  status row described the other, and messages went to the wrong one. `Esc`
+  goes back.
 
 - **Lean diagnostics follow your edits.** After a `.lean` file changed, Lean
   could keep reporting on the text it first opened. Every check now reads

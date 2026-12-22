@@ -18,6 +18,7 @@ import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUs
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
+import { TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
@@ -31,7 +32,11 @@ import {
 } from '../state/cliState';
 import { canStopChild, resumableRunId, listing } from '../state/sessionView';
 import { scriptAvailable, transcriptAvailable } from '../state/transcript';
-import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState';
+import {
+  canStopRootRun as canStopRootRunSignal,
+  runLabelOf,
+  visitedRun,
+} from '../state/sessionRunState';
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
@@ -112,6 +117,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // whole run.
   const canStop = useSignal(canStopRootRunSignal);
   const displayRun = runViewOf(view, activeRunId);
+  const visited = useSignal(visitedRun);
   // The run's cumulative usage: the same figure the subagent rows and the
   // exit summary present.
   const displayUsage =
@@ -216,6 +222,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     subscriptionQuota,
     width: columns,
     canStop,
+    visiting:
+      visited &&
+      joinFacts([
+        runLabelOf(visited),
+        visited.controlledElsewhere && `view only, ${TASK_OPEN_ELSEWHERE}`,
+      ]),
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,

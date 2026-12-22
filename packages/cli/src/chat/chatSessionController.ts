@@ -25,7 +25,6 @@ import {
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
-  isChildRun,
   runViewOf,
   type RuntimeCommand,
   type RunIdentity,
@@ -56,14 +55,20 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { selectChatModel } from './tui/commands/handlers/slashContext';
 import type { ScopeRunner } from './scopeRunner';
 import {
-  selectedRunId as selectedRunIdSignal,
   focusRun,
   rootRunId,
   patchSessionMeta,
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
 } from './tui/state/cliState';
-import type { TuiSession } from './tui/state/sessionRunState';
+import {
+  newestWaiting,
+  sentDrafts,
+  type TuiSession,
+  visitedRun,
+  type WaitingMessage,
+  waitingMessages,
+} from './tui/state/sessionRunState';
 import {
   oneShotResumeNotice,
   type ResumeInvocation,
@@ -142,8 +147,13 @@ export interface ChatSessionController {
   resumeTask(id: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
 
   /** Stop the root run as the user: its remote background work is
-   *  cancelled with it. */
+   *  cancelled with it, and the messages this chat queued for it return to
+   *  the input. */
   stop(): void;
+
+  /** Bring the newest message this chat queued for the run on screen back
+   *  into the input. False when none is waiting. */
+  takeBack(): boolean;
 
   /**
    * A message the composer submits (a slash command is the chat's to
@@ -563,19 +573,44 @@ export function createChatSessionController(
   // stop
   // -----------------------------------------------------------------------
 
+  /** Take one queued message out of its run and back into the input. The
+   *  two are one step: a message out of the queue is always in the input.
+   *  Answers why the run kept it. */
+  const returnQueued = ({ runId, id, draft: message }: WaitingMessage) =>
+    Effect.uninterruptible(
+      Effect.tap(request({ kind: 'followUp.remove', runId, id }), (rejection) =>
+        rejection === undefined ? returnToInput(message) : Effect.void,
+      ),
+    );
+  const takeBack = (): boolean => {
+    const newest = newestWaiting.get();
+    if (!newest) return false;
+    untilShutdown.fork(
+      Effect.map(returnQueued(newest), (rejection) => {
+        if (rejection !== undefined) setTransientNotice(rejection);
+      }),
+    );
+    return true;
+  };
+
   /** A launch hands over once its holder is visible or the run has
    *  already ended. Only the former needs a stop. */
-  const stopRoot = (runId: RunId | null) => {
+  const stopRoot = Effect.fnUntraced(function* (runId: RunId | null) {
     const { listing, historyId } = runSession.view.current();
     const run = runViewOf(listing, runId);
-    if (!historyId || !run || !isHeld(run)) return Effect.void;
-    return request({
+    if (!historyId || !run || !isHeld(run)) return;
+    yield* request({
       kind: 'run.stop',
       runId: run.id,
       target: { historyId, createdAt: run.createdAt },
       reason: 'user',
     });
-  };
+    // In the order they were typed. The run may have read one already.
+    for (const message of waitingMessages(
+      runViewOf(runSession.view.current().listing, runId),
+    ))
+      yield* returnQueued(message);
+  });
   const stop = (): void => {
     const launched = session.launched;
     runtime.runFork(
@@ -622,7 +657,7 @@ export function createChatSessionController(
   const sending = untilShutdown.sync(FiberSet.make<MessageResult>());
 
   /**
-   * Send `line`, with the skills the user activated for it, to `target`.
+   * Send `line`, the text of `message`, to `recipient`.
    * The session decides everything about the
    * message: whether the run takes it, waiting for a run that is stopping
    * to finish, and resuming a run that is not running. `continuing`: the
@@ -634,11 +669,12 @@ export function createChatSessionController(
     recipient: RunView | undefined,
     historyId: string | undefined,
     continuing: boolean,
+    message: InputDraft,
     line: string,
-    skills: readonly string[],
     media: SubmittedDraft['media'],
     holdUntil: 'turn' | undefined,
   ) {
+    const { skills } = message;
     if (!recipient || !historyId) return returned(SELECTED_TASK_GONE);
     const { id: target, createdAt } = recipient;
     const wasHeld = isHeld(recipient);
@@ -672,6 +708,9 @@ export function createChatSessionController(
             ),
           );
         if (outcome.kind !== 'sent') return outcome;
+        const { followUpId } = outcome.value;
+        if (followUpId !== undefined)
+          sentDrafts.set(new Map(sentDrafts.get()).set(followUpId, message));
         // Only this chat's message can continue its root. The session
         // also resumes other tasks beside it, including programs.
         if (
@@ -743,19 +782,18 @@ export function createChatSessionController(
           recipient,
           historyId,
           continuing,
+          message,
           line,
-          skills,
           media,
           holdUntil,
         ),
       );
     const route = Effect.gen(function* () {
       if (session.exited) return returned();
-      // The focused agent below the root takes the message.
+      // The run on screen takes the message.
       let snapshot = sessionView().get();
-      const focused = runViewOf(snapshot.listing, selectedRunIdSignal.get());
-      if (isChildRun(focused))
-        return yield* send(focused, snapshot.historyId, false);
+      const visited = visitedRun.get();
+      if (visited) return yield* send(visited, snapshot.historyId, false);
       // A launch on its way: the message goes to its run once the session
       // holds it. One that ended without a run leaves the message to start
       // its own below.
@@ -841,6 +879,7 @@ export function createChatSessionController(
     resume,
     resumeTask,
     stop,
+    takeBack,
     submit,
     submitted: Effect.andThen(
       inOrder(Effect.void),

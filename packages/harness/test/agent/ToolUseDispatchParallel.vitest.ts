@@ -202,6 +202,45 @@ return { columns: page.columns, count: page.rows.length,
         }),
       );
 
+      // Failure mode: a person rejects a script's edit with a note, and the
+      // script's error names only the rejection, so the model never reads why.
+      it.effect('gives a script the note a person rejected its call with', () =>
+        Effect.gen(function* () {
+          const { session, runId } = yield* openRun;
+          yield* runLoop(
+            session,
+            runId,
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              edit: {
+                definition: { name: 'edit', description: '', parameters: {} },
+                call: () =>
+                  Effect.succeed({
+                    status: 'error',
+                    error: 'User rejected edit.',
+                    userInstruction: 'Prove it first.',
+                  }),
+              },
+            },
+            [
+              {
+                id: 's',
+                name: 'script',
+                input: { code: 'await tools.edit({})' },
+              },
+            ],
+          );
+          const results = yield* committedResults(session, runId);
+          expect(
+            results.find(({ callId }) => callId === 's')?.result,
+          ).toMatchObject({
+            status: 'error',
+            error: expect.stringContaining('Prove it first.'),
+          });
+        }),
+      );
+
       // Failure mode: the guest ends (here it throws) while a call it issued is
       // still running. The sandbox interrupts that call, and nothing wrote its
       // result, so its intent and card stayed open forever and a resumed parent

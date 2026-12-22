@@ -38,7 +38,7 @@ import {
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
-import { followUpDisplay } from '@shared/subagentFollowup';
+import { followUpDisplay, isRemovable } from '@shared/subagentFollowup';
 import { ownCopy, turnRegression } from './runRows';
 import {
   NO_RUN_ROWS,
@@ -924,6 +924,7 @@ function applyRunEvent(
             text: followUpDisplay(content),
             ...('text' in content &&
               content.from.kind === 'self' && { due: content.from.due }),
+            ...(isRemovable(content) && { removable: true as const }),
           },
         });
       } else queue.delete(followUpId);
