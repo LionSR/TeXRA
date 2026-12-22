@@ -122,7 +122,10 @@ Everything below is relative to 0.40.10.
   then, with no window open on macOS and Linux.
 - **Agents have names**: the label they were given, or a star's name such as Vega.
   Any agent can message another in the project, and the message appears in both
-  conversations as "Vega → reviewer".
+  conversations as "Vega → reviewer". Codex, Claude Code and Antigravity chats can
+  too.
+- **Conversations in different open projects can message each other.** TeXRA asks you
+  before each message, also under Auto-approve, and the answer comes back by itself.
 - **A message you send is read at the agent's next step.** Until then you can edit or
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by

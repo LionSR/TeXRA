@@ -32,6 +32,7 @@ import {
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { sessionApprovals } from '@agent/runtime/runGrants';
 import { ProjectTools } from '@agent/runtime/loop/step';
+import { PeerSessions } from '@agent/runtime/peerSessions';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import {
   RunRegistry,
@@ -133,6 +134,7 @@ export const sessionOwnersLayer = (
   | SessionWorkspace
   | SessionViewAccess
   | ToolCatalogOwner
+  | PeerSessions
   | RunServices
 > =>
   Layer.effectContext(
@@ -170,6 +172,7 @@ export const sessionOwnersLayer = (
           ),
         ),
         Context.add(SessionRoots, roots),
+        Context.add(PeerSessions, yield* PeerSessions),
         Context.merge(yield* Layer.build(sessionFsLayer(roots))),
       );
 

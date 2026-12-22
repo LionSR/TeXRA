@@ -47,6 +47,12 @@ export const openAgentMcp = Effect.fn('openAgentMcp')(function* (
 ) {
   const { definitions, instructions } = yield* tools;
   if (!definitions.length) return undefined;
+  // A client may load a tool's description only once it looks for the tool,
+  // so tools that no plugin introduces are introduced by how theirs opens.
+  // Codex shows about the first 250 characters of this.
+  const introductions = definitions.map(
+    ({ name, description = '' }) => `${name}: ${description.split('\n', 1)[0]}`,
+  );
   const names = new Set(definitions.map(({ name }) => name));
   const token = crypto.randomUUID();
   const name = 'texra';
@@ -87,7 +93,7 @@ export const openAgentMcp = Effect.fn('openAgentMcp')(function* (
   const app = McpServer.layerHttp({
     name,
     version: '1',
-    instructions,
+    instructions: instructions || introductions.join('\n'),
     path: '/mcp',
     protocols: [
       McpProtocol.v2025_11_25,
