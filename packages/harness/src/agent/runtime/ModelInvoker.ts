@@ -160,7 +160,7 @@ export class ModelInvoker extends Context.Service<
      *  the messages a person may send next. Its messages are the history's,
      *  media by address; the call resolves them. */
     readonly call: (
-      request: Omit<TurnRequest, 'messages' | 'cacheKey' | 'continuation'> & {
+      request: Omit<TurnRequest, 'messages' | 'cacheKey'> & {
         readonly messages: readonly HistoryMessage[];
       },
     ) => Effect.Effect<ModelCallResult, CallFailure | DatabaseReadFailed>;

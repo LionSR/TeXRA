@@ -31,7 +31,7 @@ import {
   estimateMessageTokens,
   outputBudget,
 } from './contextTokens';
-import type { InvokeRequest } from './recordedRequest';
+import { chainedContinuation, type InvokeRequest } from './recordedRequest';
 
 const CHANNEL = 'followUpSuggestions';
 
@@ -101,7 +101,7 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
       role: 'user',
       content: [{ kind: 'text', text: INSTRUCTION }],
     };
-    const { config } = yield* ScopedRef.get(model);
+    const { config, origin } = yield* ScopedRef.get(model);
     const maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, config.maxOutputTokens);
     // A window with no room for a few lines is about to be compacted.
     if (
@@ -116,6 +116,8 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
       ...offered,
       messages: [...state.messages, instruction],
       maxOutputTokens,
+      ...chainedContinuation(state, origin),
+      fork: true,
     });
     // An answer cut short or one that calls a tool is no list of messages.
     // Its row still records what the request cost.

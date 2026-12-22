@@ -619,6 +619,8 @@ describe('canonical Anthropic Messages protocol', () => {
  * Message threads. Failure modes:
  * - a turn that extends the stored response resends the whole history, or
  *   sends system/tools a continue must leave out;
+ * - a request that branches off uses up the response the conversation's next
+ *   request continues, which then resends the whole history;
  * - an upload finishes during a turn and changes the thread's account of
  *   which document source the request sent;
  * - the server no longer holds the thread (expired, already continued) and
@@ -721,6 +723,49 @@ describe('Anthropic message threads', () => {
       expect(next.body).not.toHaveProperty('system');
       expect(next.body).not.toHaveProperty('tools');
       expect(next.body.messages).toStrictEqual(toolResults);
+    }),
+  );
+
+  it.effect('sends a fork whole and still continues the stored response', () =>
+    Effect.gen(function* () {
+      const bound = yield* model();
+      const ask = Effect.fn(function* (
+        messages: typeof REQUEST.messages,
+        fork?: boolean,
+      ) {
+        const prepared = yield* bound.prepareTurn({
+          ...REQUEST,
+          messages,
+          ...(fork && { fork }),
+        });
+        assert(prepared.mode === 'foreground');
+        return yield* completedTurn(bound.streamTurn(prepared));
+      });
+      const reply = assistantMessageFromResult(yield* ask(REQUEST.messages));
+      const results = {
+        role: 'tool' as const,
+        results: [0, 1].map((callOrdinal) => ({
+          callOrdinal,
+          status: 'success' as const,
+          content: [{ kind: 'text' as const, text: `result ${callOrdinal}` }],
+        })),
+      };
+      const history = [...REQUEST.messages, reply, results];
+      yield* ask(history, true);
+      yield* ask(history);
+      const [create, fork, next] = [0, 1, 2].map((call) => sent(call).body);
+      expect(fork).not.toHaveProperty('thread');
+      // The prefix the provider's prompt cache is keyed by.
+      expect(fork.system).toStrictEqual(create.system);
+      expect(fork.tools).toStrictEqual(create.tools);
+      expect(fork.messages.slice(0, create.messages.length)).toStrictEqual(
+        create.messages,
+      );
+      expect(next.thread).toStrictEqual({
+        type: 'continue',
+        previous_message_id: 'msg_1',
+      });
+      expect(next.messages).toStrictEqual(toolResults);
     }),
   );
 

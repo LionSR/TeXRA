@@ -122,26 +122,6 @@ export class SessionComposer extends TexraElement {
         white-space: nowrap;
       }
 
-      .suggestions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--wa-space-2xs);
-        padding: var(--wa-space-3xs) var(--wa-space-2xs) var(--wa-space-2xs);
-      }
-      .suggestion {
-        max-width: 100%;
-      }
-      /* A message is read whole before it is chosen, so it wraps. */
-      .suggestion::part(base) {
-        height: auto;
-        min-height: var(--height-control-compact);
-        padding-block: var(--wa-space-3xs);
-        font-weight: var(--wa-font-weight-normal);
-        line-height: var(--wa-line-height-condensed);
-        text-align: start;
-        white-space: normal;
-      }
-
       .composer {
         display: flex;
         flex-direction: column;
@@ -660,16 +640,15 @@ export class SessionComposer extends TexraElement {
   private renderSuggestions(): TemplateResult | typeof nothing {
     const { suggestions } = this;
     if (suggestions.length === 0) return nothing;
-    return html`<div
-      class="suggestions"
-      role="group"
-      aria-label=${SUGGESTED_MESSAGES_TITLE}
-    >
-      ${suggestions.map((message) =>
+    return html`<div role="group" aria-label=${SUGGESTED_MESSAGES_TITLE}>
+      ${suggestions.map((message, index) =>
         renderLabeledActionButton({
+          id: `suggestion-${index}`,
+          icon: 'reply',
           text: message,
-          kind: 'secondary',
-          className: 'suggestion',
+          tooltip: message,
+          kind: 'ghost',
+          className: 'is-row',
           onClick: () => {
             this.setText(message);
             this.textArea?.focus();

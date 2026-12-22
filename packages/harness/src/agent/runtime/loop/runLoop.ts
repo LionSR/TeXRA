@@ -581,17 +581,13 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // The suggestions are made beside the wait, and dropped unfinished
         // once anything ends it.
         const batch = yield* suggest
-          ? Effect.scoped(
-              Effect.andThen(
-                Effect.forkScoped(
-                  suggestFollowUps(
-                    state,
-                    { system: step.system, tools: step.tools.sent },
-                    lastUsage,
-                  ),
-                ),
-                next,
-              ),
+          ? Effect.raceFirst(
+              next,
+              suggestFollowUps(
+                state,
+                { system: step.system, tools: step.tools.sent },
+                lastUsage,
+              ).pipe(Effect.andThen(Effect.never)),
             )
           : next;
         if (batch === null) {
