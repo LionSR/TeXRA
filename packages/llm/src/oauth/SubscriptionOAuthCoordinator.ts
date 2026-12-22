@@ -131,7 +131,6 @@ export class SubscriptionOAuthCoordinator<
   private readonly accountPrefix: string;
   /** The key that names the active account. */
   private readonly activeKey: string;
-  readonly signInWithDeviceCode?: SubscriptionCoordinator<S>['signInWithDeviceCode'];
 
   private constructor(
     secrets: CredentialStore,
@@ -148,52 +147,38 @@ export class SubscriptionOAuthCoordinator<
     );
     this.accountPrefix = `${policy.secretKey}.account.`;
     this.activeKey = `${policy.secretKey}.active`;
-    const { signIn } = policy;
-    // The store is uninterruptible once it starts, so an approved grant is
-    // kept whoever stops waiting.
-    if (signIn.kind === 'device')
-      this.signInWithDeviceCode = (onPrompt, account) =>
-        Effect.gen({ self: this }, function* () {
-          // An account that is not stored fails before a code is shown.
-          if (account !== undefined) yield* this.target(account);
-          const tokens = yield* signIn
-            .grant(onPrompt)
-            .pipe(
+  }
+
+  // Bound: a caller hands a sign-in around apart from its account.
+  readonly signIn: SubscriptionCoordinator<S>['signIn'] = (show, account) => {
+    const { signIn, displayName } = this.policy;
+    return Effect.flatMap(
+      // An account that is not stored fails before anything is shown.
+      account === undefined ? Effect.undefined : this.target(account),
+      (target) =>
+        signIn.kind === 'browser'
+          ? loginWithLoopback({
+              loopback: { ...signIn, displayName },
+              authorize: (port) =>
+                this.buildAuthorizeRequest(signIn, port, target),
+              exchange: (request, callback) =>
+                this.loginWithCode(signIn, request, callback, account),
+              openBrowser: show.browser,
+            })
+          : signIn.grant(show.device).pipe(
               Effect.mapError((error) =>
                 error._tag === 'SubscriptionOAuthError'
                   ? error
                   : grantFailure(error),
               ),
-            );
-          return yield* this.storeTokens(tokens, undefined, account);
-        });
-  }
-
-  // Bound, like the device sign-in: a caller hands a sign-in around apart
-  // from its account.
-  readonly signInWithBrowser: SubscriptionCoordinator<S>['signInWithBrowser'] =
-    (openBrowser, account) => {
-      const { signIn: browser, displayName } = this.policy;
-      if (browser.kind !== 'browser')
-        return Effect.fail(
-          new SubscriptionOAuthError({
-            message: `${displayName} uses device-code sign-in.`,
-            kind: 'config',
-          }),
-        );
-      return Effect.flatMap(
-        account === undefined ? Effect.undefined : this.target(account),
-        (target) =>
-          loginWithLoopback({
-            loopback: { ...browser, displayName },
-            authorize: (port) =>
-              this.buildAuthorizeRequest(browser, port, target),
-            exchange: (request, callback) =>
-              this.loginWithCode(browser, request, callback, account),
-            openBrowser,
-          }),
-      );
-    };
+              // The store is uninterruptible once it starts, so an approved
+              // grant is kept whoever stops waiting.
+              Effect.flatMap((tokens) =>
+                this.storeTokens(tokens, undefined, account),
+              ),
+            ),
+    );
+  };
 
   private recordKey(account: string): string {
     return `${this.accountPrefix}${account}`;
@@ -619,7 +604,11 @@ export class SubscriptionOAuthCoordinator<
               // A record that cannot be read is no session to adopt; the
               // write below reports a store that cannot be reached.
               const stored = yield* this.loadRecord(account).pipe(
-                Effect.orElseSucceed(() => undefined),
+                Effect.catch((cause) =>
+                  Effect.logWarning(
+                    `${this.recordKey(account)}: could not be read again after its refresh was refused, so it is signed out: ${cause.message}`,
+                  ).pipe(Effect.as(undefined)),
+                ),
               );
               if (
                 stored !== undefined &&

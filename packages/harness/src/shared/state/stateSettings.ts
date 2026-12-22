@@ -1,6 +1,5 @@
 // Third-party imports
 import { Predicate, Schema } from 'effect';
-import { CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW } from '@texra-ai/llm';
 import {
   decodingDefault,
   ActiveSkillSourceScopeSchema,
@@ -207,36 +206,6 @@ export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
     'Run supported OpenAI models on your plan. Off bills your API key.',
 } as const satisfies SettingRow<boolean>;
 
-/** The largest ChatGPT-subscription input budget, in the row's unit. */
-const CHATGPT_MAX_CONTEXT_WINDOW_K =
-  CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW / 1000;
-
-/**
- * The ChatGPT-subscription input budget; unset, each model takes the window
- * the Codex backend grants it.
- *
- * The stored unit is **thousands of tokens**, and the key says so. Every
- * budget in play is a round multiple of 1000 (272K, 400K, 872K), so a raw
- * token count is three zeros nobody wants to type and an off-by-1000 typo
- * lands inside the valid range instead of being rejected: `872` entered for
- * 872,000 is a legal 872-token budget that puts every request over the limit,
- * and the failure then names a number the user never meant to set.
- */
-export const CHATGPT_CODEX_CONTEXT_WINDOW_SETTING = {
-  key: 'chatgptCodex.contextWindowK',
-  slot: 'config',
-  schema: decodingDefault(
-    Schema.NullOr(
-      Schema.Int.check(
-        Schema.isBetween({ minimum: 1, maximum: CHATGPT_MAX_CONTEXT_WINDOW_K }),
-      ),
-    ),
-    null,
-  ),
-  title: 'Subscription input token budget (K tokens)',
-  description: `Input token budget (in thousands, up to ${CHATGPT_MAX_CONTEXT_WINDOW_K}) for ChatGPT subscription routing. Leave empty to use each model's default.`,
-} as const satisfies SettingRow<number | null>;
-
 export const XAI_PREFER_SUBSCRIPTION_SETTING = {
   key: 'xaiGrok.preferSubscription',
   slot: 'config',
@@ -428,7 +397,6 @@ const HARNESS_SETTINGS = [
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   XAI_PREFER_SUBSCRIPTION_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,

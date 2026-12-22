@@ -106,7 +106,6 @@ export {
 export type {
   CredentialOrigin,
   CredentialStore,
-  SecretsOperation,
 } from './providers/credentials.js';
 export {
   API_KEY_PATTERN_SOURCE,
@@ -143,7 +142,6 @@ export {
 export type { SelectedModel } from './models/modelSelection.js';
 export {
   decideModelRoute,
-  CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW,
   isClaudeCodeModel,
   isCodexModel,
   OWN_KEY_ROUTE_FACTS,

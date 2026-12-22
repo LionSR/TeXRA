@@ -18,13 +18,8 @@ import {
 
 // One group per subscription provider, and every provider has one.
 const PROVIDER_COMMANDS = {
-  chatgpt: defineSubscriptionAuthCommand({
-    providerId: 'chatgpt',
-    loginPayloadExtras: (account) => ({
-      accountId: account.accountId ?? null,
-    }),
-  }),
-  grok: defineSubscriptionAuthCommand({ providerId: 'grok' }),
+  chatgpt: defineSubscriptionAuthCommand('chatgpt'),
+  grok: defineSubscriptionAuthCommand('grok'),
 } as const satisfies Record<SubscriptionAuthProvider, unknown>;
 
 const statusCommand = cliCommand('status', {

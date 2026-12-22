@@ -24,7 +24,7 @@ import {
   Stream,
 } from 'effect';
 
-import { SecretsFailed, type SecretsOperation } from '@texra-ai/llm';
+import { SecretsFailed } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
 import type { CredentialStore } from '@texra-ai/llm';
 import { nodeFileServices } from '@utils/files/fsDurability';
@@ -95,14 +95,11 @@ function keyFromFileName(
 /** A credential store operation's failure at `directory`. */
 function failure(
   directory: string,
-  operation: SecretsOperation,
+  action: 'read' | 'write',
   cause: unknown,
-  key?: string,
 ): SecretsFailed {
   return new SecretsFailed({
-    operation,
-    ...(key !== undefined && { key }),
-    message: `Could not ${operation === 'get' || operation === 'listStoredKeys' ? 'read' : 'write'} the credential store at ${directory}: ${toErrorMessage(cause)}`,
+    message: `Could not ${action} the credential store at ${directory}: ${toErrorMessage(cause)}`,
     cause,
   });
 }
@@ -120,7 +117,7 @@ const heldOpenOnWindows = (error: PlatformError.PlatformError): boolean =>
 const storedKeys = (directory: string) =>
   FileSystem.FileSystem.use((fs) => fs.readDirectory(directory)).pipe(
     Effect.catchIf(meansAbsent, () => Effect.succeed([])),
-    Effect.mapError((cause) => failure(directory, 'listStoredKeys', cause)),
+    Effect.mapError((cause) => failure(directory, 'read', cause)),
     Effect.flatMap((names) =>
       Effect.filterMapEffect(names, (name) => keyFromFileName(directory, name)),
     ),
@@ -146,7 +143,7 @@ export class FileSecrets implements CredentialStore {
       fs.readFileString(this.fileOf(key)),
     ).pipe(
       Effect.catchIf(meansAbsent, () => Effect.undefined),
-      Effect.mapError((cause) => failure(this.directory, 'get', cause, key)),
+      Effect.mapError((cause) => failure(this.directory, 'read', cause)),
       Effect.provide(nodeFileServices),
     );
   }
@@ -155,7 +152,6 @@ export class FileSecrets implements CredentialStore {
     const { directory } = this;
     const file = this.fileOf(key);
     return this.mutate(
-      'set',
       key,
       Effect.fnUntraced(function* (fs) {
         yield* fs.makeDirectory(directory, {
@@ -194,7 +190,7 @@ export class FileSecrets implements CredentialStore {
   }
 
   delete(key: string): Effect.Effect<void, SecretsFailed> {
-    return this.mutate('delete', key, (fs) =>
+    return this.mutate(key, (fs) =>
       fs.remove(this.fileOf(key), { force: true }),
     );
   }
@@ -290,7 +286,6 @@ export class FileSecrets implements CredentialStore {
    * was cancelled.
    */
   private mutate(
-    operation: Extract<SecretsOperation, 'set' | 'delete'>,
     key: string,
     write: (
       fs: FileSystem.FileSystem,
@@ -300,9 +295,7 @@ export class FileSecrets implements CredentialStore {
       keyLanes,
       this.fileOf(key),
     )(FileSystem.FileSystem.use(write)).pipe(
-      Effect.mapError((cause) =>
-        failure(this.directory, operation, cause, key),
-      ),
+      Effect.mapError((cause) => failure(this.directory, 'write', cause)),
       Effect.ensuring(Effect.sync(() => this.onChanged(key))),
       Effect.provide(nodeFileServices),
     );

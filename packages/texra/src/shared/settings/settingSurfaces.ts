@@ -16,7 +16,6 @@ import { Schema } from 'effect';
 import {
   AGENT_SKILLS_ENABLED_SETTING,
   APPROVAL_POLICY_SETTING,
-  CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
@@ -165,7 +164,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   // The subscription switches have their own controls on the Models page.
   [CHATGPT_PREFER_SUBSCRIPTION_SETTING.key]: null,
   [XAI_PREFER_SUBSCRIPTION_SETTING.key]: null,
-  [CHATGPT_CODEX_CONTEXT_WINDOW_SETTING.key]: null,
   // Written by the setup assistant's `update_config`, read by their tools.
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
   // Debugging switches, set in `config.json`.

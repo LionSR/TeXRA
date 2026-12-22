@@ -1,10 +1,10 @@
 /**
  * Each OAuth subscription's (ChatGPT, Grok) "prefer my subscription" switch.
  *
- * The switches are off by default (experimental, opt-in); signing in turns
- * one on and signing out turns it off. While one is on, the provider's
- * eligible models route through the subscription instead of the user's API
- * key, and a missing sign-in fails their bind with a sign-in prompt.
+ * The switches are on by default. While one is on and an account is in use,
+ * the provider's eligible models route through the subscription instead of
+ * the user's API key, and a missing sign-in fails their bind with a sign-in
+ * prompt.
  */
 import {
   Settings,

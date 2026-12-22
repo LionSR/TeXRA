@@ -56,11 +56,6 @@ export interface RouteFacts {
    */
   readonly plans: readonly PlanRoute[];
   /**
-   * The user's input window override, in tokens, for the ChatGPT
-   * subscription; `undefined` takes the window the backend grants the model.
-   */
-  readonly chatgptContextWindow: number | undefined;
-  /**
    * The endpoint the user set per provider id. A provider absent here takes
    * its plugin's default.
    */
@@ -76,7 +71,6 @@ export interface RouteFacts {
  */
 export const OWN_KEY_ROUTE_FACTS: RouteFacts = Object.freeze({
   plans: Object.freeze([]),
-  chatgptContextWindow: undefined,
   endpoints: Object.freeze({}),
   chinaPlatforms: Object.freeze([]),
 });
@@ -117,15 +111,9 @@ export type CredentialRoute = Exclude<ModelRoute, { kind: 'no-api-key' }>;
  * model on a ChatGPT subscription when llm-zoo has not recorded a
  * model-specific `codexSubscription` entry yet. Matches the Codex backend's
  * conservative 272K floor so compaction never overstates the budget; a
- * model-specific llm-zoo entry or `RouteFacts.chatgptContextWindow` overrides
- * it.
+ * model-specific llm-zoo entry overrides it.
  */
 const DEFAULT_CHATGPT_SUBSCRIPTION_CONTEXT_WINDOW = 272_000;
-
-/** The largest input window, in tokens, the Codex backend grants any model on
- *  a ChatGPT subscription: the bound on a user's override
- *  (`RouteFacts.chatgptContextWindow`). */
-export const CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW = 872_000;
 
 /** Whether a ChatGPT subscription and the Codex CLI run `config`: every
  *  OpenAI model. The Codex CLI's model choices are these. */
@@ -202,7 +190,6 @@ const PLAN_DECISIONS = Object.freeze({
           plan: 'chatgpt-subscription',
           endpoint: OPENAI_DEFAULT_ENDPOINT,
           contextWindow:
-            facts.chatgptContextWindow ??
             config.codexSubscription?.contextWindow ??
             DEFAULT_CHATGPT_SUBSCRIPTION_CONTEXT_WINDOW,
         }

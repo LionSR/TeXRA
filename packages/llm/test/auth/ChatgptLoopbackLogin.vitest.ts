@@ -128,15 +128,17 @@ describe('ChatGPT loopback login', () => {
       const secrets = new Map<string, string>();
       const store = mapStore(secrets);
       const accounts = yield* SubscriptionAccounts.make(store, CLIENT);
-      const { signInWithBrowser } = accounts['chatgpt-subscription'];
+      const { signIn } = accounts['chatgpt-subscription'];
       const failure = yield* Effect.flip(
-        signInWithBrowser(() =>
-          Effect.fail(
-            new LoopbackTransportUnavailableError({
-              message: 'No browser here.',
-            }),
-          ),
-        ),
+        signIn({
+          device: () => Effect.void,
+          browser: () =>
+            Effect.fail(
+              new LoopbackTransportUnavailableError({
+                message: 'No browser here.',
+              }),
+            ),
+        }),
       ).pipe(Effect.provide(FetchHttpClient.layer));
       expect(failure.message).toBe('No browser here.');
     }),
@@ -163,16 +165,22 @@ describe('ChatGPT loopback login', () => {
           mapStore(secrets),
           CLIENT,
         );
-        const { signInWithBrowser } = accounts['chatgpt-subscription'];
+        const { signIn } = accounts['chatgpt-subscription'];
         const authorizeUrl = (account?: string) => {
           let opened: URL | undefined;
           return Effect.flip(
-            signInWithBrowser((url) => {
-              opened = new URL(url);
-              return Effect.fail(
-                new LoopbackTransportUnavailableError({ message: 'Stop.' }),
-              );
-            }, account),
+            signIn(
+              {
+                device: () => Effect.void,
+                browser: (url) => {
+                  opened = new URL(url);
+                  return Effect.fail(
+                    new LoopbackTransportUnavailableError({ message: 'Stop.' }),
+                  );
+                },
+              },
+              account,
+            ),
           ).pipe(
             Effect.provide(FetchHttpClient.layer),
             Effect.map(() => opened?.searchParams),

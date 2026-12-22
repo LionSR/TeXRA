@@ -199,16 +199,6 @@ The route a binding bills through: a plan, or the caller's API key.
 const BillingRouteSchema: Literals<readonly [...(PlanRoute)[], "api-key"]>
 ```
 
-## CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW
-
-The largest input window, in tokens, the Codex backend grants any model on
-a ChatGPT subscription: the bound on a user's override
-(`RouteFacts.chatgptContextWindow`).
-
-```ts
-const CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW: 872000
-```
-
 ## checkPreparedHistory
 
 The history a turn sends: each assistant's local calls answered by the
@@ -902,7 +892,7 @@ account the plan bills; a route names its plan as `plan`, so it bills
 it signs in with an OAuth session and renews its token once on a 401, and
 a resumed run keeps it only on the backend it ran on. A `key` plan is the
 `plan` of an `api-key` route on a provider console key (`null` for a key
-paid per token). For either kind a used-up quota never moves the run to
+paid per token). For either kind a used-up quota never switches the run to
 the model's own key, because that starts spending API credit: the turn
 ends, and the person turns the plan off to use the key.
 Hosts store these spellings, so a key is never renamed.
@@ -1185,11 +1175,6 @@ interface RouteFacts {
    */
   readonly plans: readonly PlanRoute[];
   /**
-   * The user's input window override, in tokens, for the ChatGPT
-   * subscription; `undefined` takes the window the backend grants the model.
-   */
-  readonly chatgptContextWindow: number | undefined;
-  /**
    * The endpoint the user set per provider id. A provider absent here takes
    * its plugin's default.
    */
@@ -1215,27 +1200,16 @@ function sameModelOrigin(
 ## SecretsFailed
 
 The one failure of a credential store, so a caller sees a typed error
-instead of `unknown`. Its `message` is the text to show; `operation`
-names the member that failed.
+instead of `unknown`. Its `message` is the text to show.
 
 ```ts
 class SecretsFailed extends Schema.TaggedError<SecretsFailed>()(
   'SecretsFailed',
   {
-    operation: SecretsOperationSchema,
     message: Schema.String,
-    key: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 )
-```
-
-## SecretsOperation
-
-{@link SecretsOperationSchema}'s value.
-
-```ts
-type SecretsOperation = typeof SecretsOperationSchema.Type;
 ```
 
 ## SelectedModel

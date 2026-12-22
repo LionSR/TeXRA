@@ -47,7 +47,6 @@ describe('API provider key resolution', () => {
     () =>
       Effect.gen(function* () {
         const readFailure = new SecretsFailed({
-          operation: 'get',
           message: 'credential store unavailable',
         });
         const secrets: CredentialStore = {
