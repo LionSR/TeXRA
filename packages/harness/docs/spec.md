@@ -1014,8 +1014,8 @@ A decision is one of `approve`, `submit`, `skip`,
 - The runtime sets `answeredBy` when the request opens
   (`agent/runtime/requests.ts#answererOf`). A user question, a request to
   trust native code and an explicit `ask` from a `PreToolUse` hook require
-  a person. Only a command whose tool declares the shell grant can use
-  that grant. The initial check and any change to the run's grants while
+  a person. The shell grant answers a shell command and nothing else; a call
+  of any other gated tool takes the delegated-work grant. The initial check and any change to the run's grants while
   the request waits use the same `answeredBy`.
 - The first decision a waiting request is given wins. A later one, or one for
   a request that does not wait here (answered already, never asked, or of a
