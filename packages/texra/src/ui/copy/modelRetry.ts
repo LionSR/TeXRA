@@ -6,12 +6,12 @@
  */
 import {
   formatCompactDuration,
-  formatResetDuration,
   usedUpPlanOf,
   type RunView,
 } from '@texra-ai/worldline/schemas';
 import { modelFailureReason } from '@ui/copy/modelAccess';
 import type { StatusLook } from '@ui/copy/runStatus';
+import { formatResetDuration } from '@ui/copy/subscriptionUsage';
 import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 
 /** The one label of sending a failed turn again. */
@@ -69,7 +69,7 @@ export function nextStep(
     tone: 'warning',
     glyph: 'clock',
     text:
-      used.resetsInMs === undefined
+      used.resetAt === undefined
         ? 'The reset time is unknown, so the task does not continue by itself.'
         : 'The task does not continue by itself.',
   };

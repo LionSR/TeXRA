@@ -212,12 +212,11 @@ export function formatUserMessageTemplate(
  */
 export function formatErrorTemplate(row: ErrorRow): TemplateResult {
   const { timestamp } = row;
+  const summaryText = row.summary.full;
 
-  const worded = errorRowText(row);
-  const summaryText = worded.summary;
-  const detailText = worded.detailText.full;
+  const { reason, detailText } = errorRowText(row);
   const hasDetails = row.details.length > 0;
-  const rawContent = [summaryText, worded.reason, detailText]
+  const rawContent = [summaryText, reason, detailText.full]
     .filter(Boolean)
     .join('\n');
 
@@ -230,11 +229,11 @@ export function formatErrorTemplate(row: ErrorRow): TemplateResult {
 
   // Build modular template parts to avoid overly long single-line templates.
   // prettier-ignore
-  const detailTemplate = html`<pre class="error-details">${detailText}</pre>`;
+  const detailTemplate = html`<pre class="error-details">${detailText.full}</pre>`;
   // prettier-ignore
   const contentTemplate = html`<div class="banner-content log-entry-content banner-content--error">${detailTemplate}</div>`;
   // prettier-ignore
-  const labelSpan = html`<span class="label">${summaryText}${worded.reason === undefined ? nothing : html`<span class="error-reason">${worded.reason}</span>`}</span>`;
+  const labelSpan = html`<span class="label">${summaryText}${reason === undefined ? nothing : html`<span class="error-reason">${reason}</span>`}</span>`;
   // prettier-ignore
   const copyButton = html`<copy-button .text=${rawContent} .label=${'Copy error details'} .look=${'labeled'}></copy-button>`;
   // prettier-ignore

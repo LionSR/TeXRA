@@ -11,15 +11,11 @@
 import { Duration, Effect, Schedule } from 'effect';
 import {
   completedTurn,
-  ModelError,
+  type ModelError,
   type TurnRequest,
   type TurnResult,
 } from '@texra-ai/llm';
 
-import {
-  routeFailureOf,
-  type CallFailure,
-} from '@agent/runtime/modelAccess/failureInfo';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { resendDelayMs, resendWaitMessage } from '@agent/runtime/resend';
 import type { SettingsStores } from '@shared/config/settings';
@@ -52,7 +48,7 @@ interface ModelCall {
  */
 export const callModel = Effect.fn('ModelInvoker.call')(function* (
   call: ModelCall,
-): Effect.fn.Return<ModelCallResult, CallFailure, UsageLog> {
+): Effect.fn.Return<ModelCallResult, ModelError, UsageLog> {
   const usageLog = yield* UsageLog;
   const { bound } = call;
   const retries = call.retries ?? bound.automaticRetries;
@@ -81,9 +77,8 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
   return yield* attempt().pipe(
     Effect.retry(
       Schedule.recurs(retries).pipe(
-        Schedule.while(
-          ({ input }) => input instanceof ModelError && input.retryable,
-        ),
+        Schedule.setInputType<ModelError>(),
+        Schedule.while(({ input }) => input.retryable),
         // Only a failure the check above resends reaches the wait, so the
         // line is never said for a call that ends.
         Schedule.modifyDelay(({ input, attempt }) =>
@@ -92,9 +87,6 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
           ),
         ),
       ),
-    ),
-    Effect.mapError((error) =>
-      error instanceof ModelError ? routeFailureOf(error) : error,
     ),
   );
 });

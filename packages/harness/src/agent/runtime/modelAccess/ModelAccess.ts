@@ -40,7 +40,7 @@ import { bindRoute } from './binding';
 import { acceptSwitch } from './routeDecision';
 import { PlanQuotas } from './planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
-import type { CallFailure } from './failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 
 /**
  * One bound model: llm's `Binding` and the facts
@@ -112,10 +112,10 @@ export class ModelAccess extends Context.Service<
       modelId: string,
       current: BoundModel,
     ) => Effect.Effect<string | null, RouteUnavailable>;
-    /** How long until `plan`, which a reply says ran out without saying
-     *  until when, resets: asked of the plan's quota anew, the last of its
-     *  used-up windows. Undefined when nothing states it. */
-    readonly planResetsInMs: (
+    /** When `plan`, which a reply says ran out without saying until when,
+     *  resets, in epoch milliseconds: asked of the plan's quota anew, the
+     *  last of its used-up windows. Undefined when nothing states it. */
+    readonly planResetAt: (
       plan: PlanRoute,
     ) => Effect.Effect<number | undefined>;
   }
@@ -168,20 +168,17 @@ export const modelAccessLayer = (
             ),
           );
         },
-        planResetsInMs: Effect.fn('ModelAccess.planResetsInMs')(function* (
-          plan,
-        ) {
+        planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (plan) {
           yield* quotas.invalidate(plan);
           const quota = yield* quotas.read(plan, stores);
           if (!('windows' in quota)) return undefined;
           const now = yield* Clock.currentTimeMillis;
           const resets = quota.windows.flatMap(({ percentUsed, resetAt }) =>
             percentUsed >= 100 && resetAt !== undefined && resetAt > now
-              ? [resetAt - now]
+              ? [resetAt]
               : [],
           );
-          // A window's reset may be stated in fractions of a second.
-          return resets.length > 0 ? Math.ceil(Math.max(...resets)) : undefined;
+          return resets.length > 0 ? Math.max(...resets) : undefined;
         }, inProject),
       };
     }),

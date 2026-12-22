@@ -74,17 +74,14 @@ function overflowsWindow(error: ModelError, reply: Reply): boolean {
   );
 }
 
-/** Seconds until a GLM reset stamped in China time (UTC+8, no daylight saving). */
-function secondsUntilChinaTime(message: string): number | undefined {
+/** The reset a GLM message states, in China time (UTC+8, no daylight saving). */
+function chinaTimeIn(message: string): number | undefined {
   const match = /(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/.exec(
     message,
   );
   if (!match) return undefined;
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
-  const resetMs = Date.UTC(year, month - 1, day, hour - 8, minute, second);
-  return Number.isNaN(resetMs)
-    ? undefined
-    : Math.max(0, Math.floor((resetMs - Date.now()) / 1000));
+  return Date.UTC(year, month - 1, day, hour - 8, minute, second);
 }
 
 /** GLM Coding Plan quota codes (all 429); pay-as-you-go GLM never sends them. */
@@ -113,11 +110,13 @@ const XAI_PLAN_LIMIT =
 const KIMI_CODE_PLAN_LIMIT =
   /usage limit for this billing cycle|quota will be refreshed in the next cycle/i;
 
-const withReset = (
-  quota: Omit<Quota, 'resetsInMs'>,
-  seconds: number | undefined,
-): Quota =>
-  seconds === undefined ? quota : { ...quota, resetsInMs: seconds * 1000 };
+/** `plan` used up, until `resetAt` where the reply says. */
+const usedUp = (plan: PlanRoute, resetAt: number | undefined): Quota =>
+  resetAt === undefined ? { plan } : { plan, resetAt };
+
+/** The time `seconds` from now, as a reply counts to its reset. */
+const secondsFromNow = (seconds: number | undefined): number | undefined =>
+  seconds === undefined ? undefined : Date.now() + Math.round(seconds * 1000);
 
 /**
  * The ChatGPT plan's own limit reply, unique to its token-sharing route. Its
@@ -130,9 +129,9 @@ function chatgptPlanLimit(body: unknown): Quota | undefined {
       'subscription_sharing_usage_limit_exceeded',
   );
   if (candidate === undefined) return undefined;
-  return withReset(
-    { plan: 'chatgpt-subscription' },
-    numberField(candidate, 'resets_in_seconds'),
+  return usedUp(
+    'chatgpt-subscription',
+    secondsFromNow(numberField(candidate, 'resets_in_seconds')),
   );
 }
 
@@ -149,7 +148,10 @@ function sharedHostPlanLimit(
         : undefined);
     if (!onRoute || message === undefined || !phrase.test(message))
       return undefined;
-    return withReset({ plan }, firstNumber(reply.body, 'resets_in_seconds'));
+    return usedUp(
+      plan,
+      secondsFromNow(firstNumber(reply.body, 'resets_in_seconds')),
+    );
   };
 }
 
@@ -159,10 +161,10 @@ function glmPlanLimit(body: unknown): Quota | undefined {
     GLM_PLAN_EXHAUSTED.has(stringField(fields, 'code') ?? ''),
   );
   if (candidate === undefined) return undefined;
-  return withReset(
-    { plan: 'glm-coding-plan-subscription' },
-    numberField(candidate, 'resets_in_seconds') ??
-      secondsUntilChinaTime(stringField(candidate, 'message') ?? ''),
+  return usedUp(
+    'glm-coding-plan-subscription',
+    secondsFromNow(numberField(candidate, 'resets_in_seconds')) ??
+      chinaTimeIn(stringField(candidate, 'message') ?? ''),
   );
 }
 

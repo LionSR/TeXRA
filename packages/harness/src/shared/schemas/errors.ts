@@ -9,7 +9,7 @@ import {
 } from '@texra-ai/llm';
 
 import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
-import { formatResetDuration } from '@utils/text/stringUtils';
+import { formatLocalTime } from '@utils/text/stringUtils';
 
 /** A route that bills a signed-in subscription session (ChatGPT, Grok). */
 const SubscriptionSessionRouteSchema = PlanRouteSchema.pick(
@@ -60,15 +60,11 @@ export const ModelFailureSchema = Schema.Union([
 /** {@link ModelFailureSchema}'s value. */
 export type ModelFailure = typeof ModelFailureSchema.Type;
 
-/** A used-up plan as llm's verdict names it. */
-export type UsedUpPlan = {
-  readonly plan: PlanRoute;
-  readonly resetsInMs?: number | undefined;
-};
-
-/** The plan a failure says ran out, with its reset; none for the
- *  account's own credit or any other failure. */
-export function usedUpPlanOf(failure: ModelFailure): UsedUpPlan | undefined {
+/** The plan a failure says ran out, and when it resets, in epoch
+ *  milliseconds; none for the account's own credit or any other failure. */
+export function usedUpPlanOf(
+  failure: ModelFailure,
+): { readonly plan: PlanRoute; readonly resetAt?: number } | undefined {
   if (failure.source !== 'model') return undefined;
   const { quota } = failure;
   if (quota === undefined || quota.plan === null) return undefined;
@@ -90,21 +86,6 @@ const planOwner = (plan: PlanRoute): string =>
   providerDisplayName(PLAN_ROUTES[plan].provider);
 
 /**
- * A used-up plan in plain words, under the names its reader knows the plan
- * and its fallback by: what ran out, when it resets, and what to do.
- */
-export function usageLimitMessage(
-  used: UsedUpPlan,
-  names: { readonly plan: string; readonly fallback: string },
-): string {
-  const reset =
-    used.resetsInMs === undefined
-      ? ''
-      : ` Resets in ${formatResetDuration(used.resetsInMs)}.`;
-  return `${names.plan} usage limit reached.${reset} Switch to ${names.fallback} to keep working, or wait until the limit resets.`;
-}
-
-/**
  * A model call's failure in plain words, the one wording of the verdict for
  * every reader without copy of its own: a used-up plan says what ran out
  * and what to do; an overflowed window says why a retry cannot help; a
@@ -120,12 +101,14 @@ export function modelFailureMessage(failure: ModelFailure): string {
       : 'Try again in a moment';
     return `Your ${planOwner(session.route)} subscription is unavailable: ${message} ${remedy}, or turn the subscription off.`;
   }
-  const plan = usedUpPlanOf(failure);
-  if (plan !== undefined)
-    return usageLimitMessage(plan, {
-      plan: `${planOwner(plan.plan)} subscription`,
-      fallback: 'your own API key',
-    });
+  const used = usedUpPlanOf(failure);
+  if (used !== undefined) {
+    const reset =
+      used.resetAt === undefined
+        ? ''
+        : ` It resets at ${formatLocalTime(used.resetAt)}.`;
+    return `${planOwner(used.plan)} subscription usage limit reached.${reset} Switch to your own API key to keep working, or wait until the limit resets.`;
+  }
   if (failure.kind === 'context-overflow')
     return (
       `${failure.message} Retrying would resend the same oversized request. ` +
@@ -139,17 +122,10 @@ export function modelFailureMessage(failure: ModelFailure): string {
     : message;
 }
 
-/** A failure as a host reads it: its plain words, and the vendor's raw body
- *  when a model call failed, which stays in the process log. */
-export interface ProviderError {
-  readonly message: string;
-  readonly rawErrorBody?: unknown;
-}
-
 /**
- * An error log row's data: a model call's failure as its verdict, or any
- * other failure's own words (`message`), with the `operation` it happened in.
- * `decodeLogPayload` reads it
+ * An error log row's data beside its text: a model call's failure as its
+ * verdict, the `operation` a failure happened in, and what more there is to
+ * say of it (`message`). `decodeLogPayload` reads it
  * with `onExcessProperty: 'error'`: an imported trace's row with a field
  * this build lacks must fail loudly rather than lose it silently.
  */

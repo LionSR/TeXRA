@@ -9,7 +9,7 @@ import type {
   SubscriptionUsageWindow,
 } from '@texra/shared/model/subscriptionUsage';
 import {
-  formatResetDuration,
+  formatCompactDuration,
   FACT_SEPARATOR,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
@@ -103,6 +103,20 @@ export function subscriptionQuotaUsed(
   window: Pick<SubscriptionUsageWindow, 'percentUsed'>,
 ): string {
   return `${subscriptionQuotaPercent(window)}% used`;
+}
+
+/**
+ * A coarse wait for a reset (`1d 20h`, `20h 22m`, `5m`): two units at most,
+ * whole minutes, and no minutes once it reaches a day (two units alone would
+ * back-fill a zero hour with them, `1d 58m`); under a minute is
+ * `less than a minute`.
+ */
+export function formatResetDuration(durationMs: number): string {
+  const wholeMinutes = Math.floor(Math.max(0, durationMs) / 60_000);
+  if (wholeMinutes === 0) return 'less than a minute';
+  const flooredMinutes =
+    wholeMinutes >= 1440 ? wholeMinutes - (wholeMinutes % 60) : wholeMinutes;
+  return formatCompactDuration(flooredMinutes * 60_000);
 }
 
 /** When a window still running at `now` (`currentUsageWindows`) resets. */

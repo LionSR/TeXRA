@@ -40,8 +40,7 @@ file, so `npm run gate:docs` fails when one moves.
   ([`ModelAccess`](modelAccess/ModelAccess.ts),
   [`binding`](modelAccess/binding.ts),
   [`credentials`](modelAccess/credentials.ts),
-  [`routeDecision`](modelAccess/routeDecision.ts),
-  [`failureInfo`](modelAccess/failureInfo.ts)).
+  [`routeDecision`](modelAccess/routeDecision.ts)).
 - `delegation/`: the child launches: [`AgentTool`](delegation/AgentTool.ts)
   (the `subagent` tool), [`childLaunch`](delegation/childLaunch.ts) (how a
   call launches and awaits a native child),

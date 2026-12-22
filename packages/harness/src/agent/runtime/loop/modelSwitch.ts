@@ -6,19 +6,19 @@
  */
 import { Effect, ScopedRef } from 'effect';
 
-import { logProviderError } from '@agent/trace/traceLogs';
+import { logRunError } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
 import {
   type BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import { modelFailureOf } from '@common/errors/sdkError/providerErrorFormat';
+import type { CallFailure } from '@common/errors/agentErrors';
+import { modelFailureOf } from '@common/errors/failureVerdict';
 import type { ModelFailure } from '@shared/schemas';
 import { configRow } from '@shared/session/runFacts';
 import type { RunState } from '@shared/session/runState';
 
 import type { CellError, RunCell } from '@shared/session/runHistory';
-import { type CallFailure, routeFailureOf } from '../modelAccess/failureInfo';
 import { AgentRun, type AgentRunShape } from '../run/AgentRun';
 
 /** Apply the model switch asked of the loop (`model`, the latest asked):
@@ -102,13 +102,10 @@ export const rebindModel = Effect.fn('toolUse.rebindModel')(function* (
   return yield* bindAgain(run, modelId, () => Effect.void).pipe(
     Effect.as(null),
     Effect.catch((error) => {
-      const failure = modelFailureOf(routeFailureOf(error), backend);
-      return logProviderError(
-        run.logger,
-        'Model request failed',
-        failure,
-        error.cause,
-      ).pipe(Effect.as(failure));
+      const failure = modelFailureOf(error, backend);
+      return logRunError(run.logger, { kind: 'model', failure }, error).pipe(
+        Effect.as(failure),
+      );
     }),
   );
 });

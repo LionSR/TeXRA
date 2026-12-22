@@ -29,7 +29,7 @@ import type { Secrets } from '@platform/secrets';
 
 import { routeCredential } from './credentials';
 import { PlanQuotas } from './planQuotas';
-import type { CallFailure } from './failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import { decideRoute, type RouteDecision } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';

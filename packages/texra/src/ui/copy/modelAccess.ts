@@ -34,9 +34,7 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import {
   formatCostUsd,
-  formatResetDuration,
   joinFacts,
-  modelFailureMessage,
   subscriptionOn,
   truncateSummary,
   usedUpPlanOf,
@@ -52,9 +50,8 @@ const codingPlanNames = (route: KeyPlanRoute) => {
 /**
  * Each plan a model call can bill through, as a person knows it: its name,
  * which a used-up plan is called by, the name where width is short, and what
- * the model takes with the plan's switch off, which a retry moves onto once
- * the plan is used up. Keyed by the route that bills through the plan, the
- * route the harness's failure and fallback notice record.
+ * the model takes with the plan's switch off. Keyed by the route that bills
+ * through the plan, which a run's failure records.
  */
 const PLAN_NAMES = Object.freeze({
   'chatgpt-subscription': {
@@ -145,11 +142,8 @@ interface FailureWords {
  * credential, a conversation too long for the model, a provider that is busy
  * or down, and the network. What the provider said itself is quoted only
  * where the verdict says no more.
- *
- * `at` is when the call failed, where the words are read later than that: a
- * reset is then a date, since a wait would be counted from the wrong time.
  */
-function modelFailureWords(failure: ModelFailure, at?: number): FailureWords {
+function modelFailureWords(failure: ModelFailure): FailureWords {
   const detail = truncateSummary(failure.message, DETAIL_MAX_LENGTH).replace(
     /\.$/,
     '',
@@ -174,7 +168,10 @@ function modelFailureWords(failure: ModelFailure, at?: number): FailureWords {
   const used = usedUpPlanOf(failure);
   if (used !== undefined) {
     const { plan, fallback } = PLAN_NAMES[used.plan];
-    const reset = resetText(used.resetsInMs, at);
+    const reset =
+      used.resetAt === undefined
+        ? ''
+        : ` Resets ${formatShortDateTime(used.resetAt)}.`;
     return {
       reason: `${plan} usage limit reached.${reset}`,
       remedy: `Switch to ${fallback} to keep working, or wait until the limit resets.`,
@@ -215,22 +212,13 @@ function modelFailureWords(failure: ModelFailure, at?: number): FailureWords {
   return { reason: `${provider} rejected the request${code}: ${detail}.` };
 }
 
-/** When a used-up plan resets, as a sentence: a date where the words are
- *  read after the failure (`at`), else the wait. */
-function resetText(resetsInMs: number | undefined, at?: number): string {
-  if (resetsInMs === undefined) return '';
-  return at === undefined
-    ? ` Resets in ${formatResetDuration(resetsInMs)}.`
-    : ` Resets ${formatShortDateTime(at + resetsInMs)}.`;
-}
-
 /** Why a model call failed, without what to do about it. */
 export const modelFailureReason = (failure: ModelFailure): string =>
   modelFailureWords(failure).reason;
 
 /** A model call's failure and what to do about it ({@link modelFailureWords}). */
-function modelFailureText(failure: ModelFailure, at?: number): string {
-  const { reason, remedy } = modelFailureWords(failure, at);
+export function modelFailureText(failure: ModelFailure): string {
+  const { reason, remedy } = modelFailureWords(failure);
   return remedy === undefined ? reason : `${reason} ${remedy}`;
 }
 
@@ -247,34 +235,18 @@ export function shownFailureText({
 }
 
 /**
- * An error row as a person reads it: its headline, and its details as one
- * `key: value` line each (the block a copy or a full-output reader takes). A
- * model failure reads in {@link modelFailureText}'s words, as the headline
- * where the row's own is only the harness's plain words for it, else under
- * it; its `message` detail is what the provider said.
+ * What a person reads under an error row's headline: why a model call
+ * failed, in {@link modelFailureText}'s words, and the row's details as one
+ * `key: value` line each (the block a copy or a full-output reader takes),
+ * where a model failure's `message` is what the provider said.
  */
-export function errorRowText({
-  summary,
-  details,
-  failure,
-  timestamp,
-}: ErrorRow): {
-  readonly summary: string;
-  /** Why the request failed, when the summary does not say it. */
+export function errorRowText({ details, failure }: ErrorRow): {
   readonly reason: string | undefined;
   readonly detailText: TranscriptText;
 } {
-  let headline = summary.full;
-  let reason: string | undefined;
-  if (failure !== undefined) {
-    const words = modelFailureText(failure, timestamp);
-    if (headline === modelFailureMessage(failure)) headline = words;
-    else reason = words;
-  }
   const said = failure?.source === 'model' ? failure.message : '';
   return {
-    summary: headline,
-    reason,
+    reason: failure && modelFailureText(failure),
     detailText: transcriptText(
       details
         .flatMap(({ key, value }) => {

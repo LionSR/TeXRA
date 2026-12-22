@@ -390,7 +390,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         message: 'Usage limit reached',
         status: 429,
         retryable: false,
-        quota: { plan: PLAN, resetsInMs: HOUR },
+        quota: { plan: PLAN, resetAt: HOUR },
       });
 
       it.effect.each([

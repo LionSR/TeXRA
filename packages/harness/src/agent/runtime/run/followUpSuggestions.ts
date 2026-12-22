@@ -16,12 +16,13 @@
  */
 import { Effect, ScopedRef } from 'effect';
 
-import { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
 import {
   followUpKind,
+  runEndErrorMessage,
   type RunId,
   type TokenUsageStats,
 } from '@shared/schemas';
@@ -211,5 +212,5 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
 
 const warnFailure = (cause: unknown) =>
   Effect.logWarning(
-    `No follow-up suggestions: ${normalizeProviderError(cause).message}`,
+    `No follow-up suggestions: ${runEndErrorMessage(classifyAgentError(cause))}`,
   ).pipe(withLogChannel(CHANNEL));

@@ -42,7 +42,7 @@ import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { CellError, SessionLog } from '@shared/session/runHistory';
 import { readRunBinding } from '@agent/storage/runOwnership';
 import type { StateReadFailed } from '@shared/config/settings';
-import type { CallFailure } from '../modelAccess/failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { buildTerminalTool } from '@tools/structuredOutput';
 import type { ToolRegistry } from '@tools/toolTable';

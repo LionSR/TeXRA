@@ -28,20 +28,13 @@ import {
 
 import { saveModelIOIfEnabled } from '@agent/debug/debugMessageSaver';
 import { withLogChannel } from '@logger/effectLog';
-import {
-  logContextManagementEvent,
-  logProviderError,
-} from '@agent/trace/traceLogs';
-import {
-  routeFailureOf,
-  type CallFailure,
-} from '@agent/runtime/modelAccess/failureInfo';
+import { logContextManagementEvent, logRunError } from '@agent/trace/traceLogs';
 import {
   ModelAccess,
   subscriptionDeadline,
   type BoundModel,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import { modelFailureOf } from '@common/errors/sdkError/providerErrorFormat';
+import { modelFailureOf } from '@common/errors/failureVerdict';
 import { SessionRoots } from '@platform/rootedFs';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import {
@@ -165,7 +158,7 @@ export class ModelInvoker extends Context.Service<
       request: Omit<TurnRequest, 'messages' | 'cacheKey'> & {
         readonly messages: readonly HistoryMessage[];
       },
-    ) => Effect.Effect<ModelCallResult, CallFailure | DatabaseReadFailed>;
+    ) => Effect.Effect<ModelCallResult, ModelError | DatabaseReadFailed>;
   }
 >()('@texra-ai/worldline/agent/ModelInvoker') {}
 
@@ -524,7 +517,7 @@ export const modelInvokerLayer = (): Layer.Layer<
               if (!(failed.error instanceof ModelError))
                 return yield* failed.error;
           }
-          const error = routeFailureOf(failed.error);
+          const { error } = failed;
           // A send can commit acceptance before retrieval fails. Row decoding
           // copies the ref, so match the invocation and attempt by value.
           const state = yield* cell.current;
@@ -532,11 +525,10 @@ export const modelInvokerLayer = (): Layer.Layer<
           // A lost chain is resent once without its continuation, outside
           // the budget; a failure llm says may pass is resent while the budget
           // lasts. A failed observation always ends the turn.
-          const canResend = !accepted && error instanceof ModelError;
           const next: StepAfterFailure =
-            canResend && allowContinuation && error.kind === 'continuation-gone'
+            !accepted && allowContinuation && error.kind === 'continuation-gone'
               ? 'unchain'
-              : canResend && error.retryable && retried < bound.automaticRetries
+              : !accepted && error.retryable && retried < bound.automaticRetries
                 ? 'retry'
                 : 'stop';
           if (next === 'stop') {
@@ -544,26 +536,19 @@ export const modelInvokerLayer = (): Layer.Layer<
               ? yield* retireBackground(cell, ref)
               : state;
             const stated = modelFailureOf(error, bound.config.provider);
-            const plan = usedUpPlanOf(stated)?.plan;
+            const used = usedUpPlanOf(stated);
             // A plan's reply can say it ran out and not until when.
             const failure =
-              stated.source === 'model' &&
-              plan !== undefined &&
-              stated.quota?.resetsInMs === undefined
+              used !== undefined && used.resetAt === undefined
                 ? {
                     ...stated,
                     quota: {
-                      plan,
-                      resetsInMs: yield* access.planResetsInMs(plan),
+                      plan: used.plan,
+                      resetAt: yield* access.planResetAt(used.plan),
                     },
                   }
                 : stated;
-            yield* logProviderError(
-              logger,
-              'Model request failed',
-              failure,
-              error.cause,
-            );
+            yield* logRunError(logger, { kind: 'model', failure }, error);
             return {
               kind: accepted ? 'retired' : 'failed',
               state: finalState,

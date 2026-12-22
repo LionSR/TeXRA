@@ -7,7 +7,7 @@
  * remains a single source of truth. A diagnostic is no event: it is
  * `Effect.logDebug`, which the process log takes.
  *
- * App-specific helpers (`logSdkError`, `logUserMessage`, …) are plain
+ * App-specific helpers (`logRunError`, `logUserMessage`, …) are plain
  * functions in `traceLogs.ts` that operate on this interface — there is no
  * host subtype. SDK consumers program directly against `AgentTrace`.
  */

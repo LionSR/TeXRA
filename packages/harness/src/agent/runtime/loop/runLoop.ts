@@ -79,7 +79,7 @@ import {
 } from '../run/compaction';
 import { suggestFollowUps } from '../run/followUpSuggestions';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
-import type { CallFailure } from '../modelAccess/failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import type { InvokeRequest } from '../run/recordedRequest';
@@ -569,24 +569,23 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   /** The `waiting` a turn that ended on `failure` leaves. A task that goes
    *  on waiting for its person sends the turn again by itself once the plan
    *  that ran out resets, unless the setting says not to: the same plan pays,
-   *  so nothing is decided for the person. A reset stated as already past is
-   *  no time to wait for, and would send the turn every minute. */
+   *  so nothing is decided for the person. A reset already past is no time to
+   *  wait for, and would send the turn every minute. */
   const failedTurn = Effect.fn('toolUse.failedTurn')(function* (
     failure: ModelFailure,
     state: RunState,
   ) {
-    const resetsInMs = usedUpPlanOf(failure)?.resetsInMs;
+    const resetAt = usedUpPlanOf(failure)?.resetAt;
     if (
-      resetsInMs === undefined ||
-      resetsInMs === 0 ||
+      resetAt === undefined ||
+      resetAt <= (yield* Clock.currentTimeMillis) ||
       run.stopAfterCycle ||
       isChild() ||
       state.handedDown !== null ||
       !(yield* Settings.get(yield* SessionRoots, MODEL_RETRY_AT_RESET_SETTING))
     )
       return { failure };
-    const now = yield* Clock.currentTimeMillis;
-    return { failure, resendAt: now + resetsInMs + RESET_MARGIN_MS };
+    return { failure, resendAt: resetAt + RESET_MARGIN_MS };
   });
 
   // ------------------------------------------------------------- the loop

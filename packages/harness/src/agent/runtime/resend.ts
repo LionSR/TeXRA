@@ -4,7 +4,7 @@
  * calls, runs or projects.
  */
 import { Effect, Random } from 'effect';
-import { ModelError } from '@texra-ai/llm';
+import type { ModelError } from '@texra-ai/llm';
 
 /** The first resend's pause, doubled per failure of the same call. */
 const RESEND_BASE_MS = 1000;
@@ -22,8 +22,8 @@ const RESEND_MAX_MS = 5 * 60 * 1000;
 const JITTER_FRACTION = 0.2;
 
 /**
- * The pause before resending a call after its `failures`-th failure,
- * `error`: as long as the provider asked (`retryAfterMs`), else a jittered
+ * The pause before resending a call after its `failures`-th failure: as
+ * long as the provider asked (`retryAfterMs`), else a jittered
  * exponential backoff from one second — `RESEND_BASE_MS * 2^(failures-1)`,
  * capped at `RESEND_MAX_MS`, then randomized by ±20 % and capped again so the
  * jitter cannot push it past the cap. The uniform draw is Effect's `Random`,
@@ -31,11 +31,11 @@ const JITTER_FRACTION = 0.2;
  * `Math.random`.
  */
 export const resendDelayMs = (
-  error: unknown,
+  { retryAfterMs }: ModelError,
   failures: number,
 ): Effect.Effect<number> =>
-  error instanceof ModelError && error.retryAfterMs !== undefined
-    ? Effect.succeed(error.retryAfterMs)
+  retryAfterMs !== undefined
+    ? Effect.succeed(retryAfterMs)
     : Effect.map(Random.next, (draw) => {
         const exponential = Math.min(
           RESEND_MAX_MS,

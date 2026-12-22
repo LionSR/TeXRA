@@ -855,7 +855,7 @@ reads before each request and, when the provider rejects it, renews once and
 sends the request again; the rejected request was not billed, and neither loop
 sees it. A session that cannot give or renew a token fails the attempt as the
 route's own failure, which says how to sign in again
-(`agent/runtime/modelAccess/failureInfo.ts#routeFailureOf`).
+(`common/errors/failureVerdict.ts#modelFailureOf`).
 
 ## 7. One process per project store
 

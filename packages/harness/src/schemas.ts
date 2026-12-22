@@ -284,7 +284,6 @@ export {
   formatBytes,
   formatCompactTokenCount,
   formatCostUsd,
-  formatResetDuration,
   formatResultCount,
   formatUtcSecond,
   formatWordList,
@@ -309,10 +308,8 @@ export {
   describeRejection,
   modelFailureMessage,
   runEndErrorMessage,
-  usageLimitMessage,
   usedUpPlanOf,
   type RunEndError,
-  type UsedUpPlan,
 } from '@shared/schemas';
 // Escaping for an XML or HTML attribute value and for element text.
 export { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
