@@ -58,7 +58,7 @@ export function createDesktopSettingsIpc(
         ...options.bindings,
         signInSubscription: (providerId, account) =>
           subscriptionProvider(providerId).signIn({
-            stores: options.roots,
+            config: options.roots.config,
             account,
             present: options.signInPresenter(providerId),
           }),

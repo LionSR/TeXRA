@@ -23,7 +23,7 @@ import {
   type DelegationTargets,
 } from '@shared/schemas';
 
-import type { SettingsStores } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 import { errorResult } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { collapseWhitespace } from '@utils/text/stringUtils';
@@ -48,7 +48,7 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
   function* (
     { registry }: Pick<StepTools, 'registry'>,
     installed: readonly LoadablePlugin[],
-    stores: SettingsStores,
+    config: ConfigProvider,
   ) {
     if (registry.get(AGENT_TOOL_NAME) === undefined) return undefined;
     const agents = (yield* pluginAgentsOf(installed)).entries.map((entry) => ({
@@ -58,7 +58,7 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
       description: collapseWhitespace(entry.description || 'No description'),
       tools: [...(entry.tools ?? [])],
     }));
-    const models = yield* modelOptionsFor(stores).pipe(
+    const models = yield* modelOptionsFor(config).pipe(
       Effect.flatMap((options) => options.enabled),
       Effect.map(availableModelNames),
       // A failed read (an unreadable store, a host call that rejected) tells
@@ -97,16 +97,16 @@ export const selectAvailableDelegationModel = Effect.fn(
   readonly requestedModel?: string | null;
   readonly parentModel: string;
   /**
-   * The setting slots the availability read answers from: the calling run's
-   * session roots. Callers that reach this from outside their run — an
+   * The configuration the availability read answers from: the calling run's
+   * session's. Callers that reach this from outside their run — an
    * approved proposal, a script's per-call model routing — hand in
-   * the roots of the session the delegation belongs to, so the answer does not
+   * that of the session the delegation belongs to, so the answer does not
    * depend on which frame the fiber resumed in.
    */
-  readonly settings: SettingsStores;
+  readonly config: ConfigProvider;
 }) {
   // Availability belongs to the model; an `@effort` suffix does not change it.
-  const options = yield* modelOptionsFor(input.settings);
+  const options = yield* modelOptionsFor(input.config);
   const enabled = yield* options.enabled;
   const parent = input.parentModel.trim() || undefined;
   const parentOptions =
@@ -159,7 +159,7 @@ export const childModel = Effect.fn('childModel')(function* (
     selectAvailableDelegationModel({
       requestedModel: requested,
       parentModel: (yield* ScopedRef.get(run.model)).modelId,
-      settings: call.env.roots,
+      config: call.env.roots.config,
     }),
   );
   if (Result.isFailure(selected))

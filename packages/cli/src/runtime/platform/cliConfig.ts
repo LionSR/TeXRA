@@ -4,11 +4,7 @@ import { Effect, Predicate, Result, Schema } from 'effect';
 // Local imports - platform
 import { MODEL_CONFIGS, modelConfig } from '@texra-ai/llm';
 import { mcpConfigPathOf, readMcpConfig } from '@texra-ai/worldline/host';
-import {
-  Settings,
-  type SettingsStores,
-  type ConfigProvider,
-} from '@texra-ai/worldline/plugins';
+import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   JsonConfigProvider,
   nodeFileServices,
@@ -105,17 +101,15 @@ export interface CliStartupConfig {
 
 /**
  * The model for one command: its own `texra.chat` / `texra.run` section over
- * the top-level `texra.model` row, resolved through the setting slots the
- * caller holds — the ones `CliPlatform` handed back, so the value read here
- * is the value `texra config` writes.
+ * the top-level `texra.model` row.
  */
 export function cliCommandModel(
-  stores: SettingsStores,
+  config: ConfigProvider,
   role: CliCommandRole,
 ): string | undefined {
   return (
-    Settings.getConfig(stores.config, COMMAND_SECTIONS[role])?.model ??
-    Settings.getConfig(stores.config, CLI_MODEL_SETTING)
+    Settings.get(config, COMMAND_SECTIONS[role])?.model ??
+    Settings.get(config, CLI_MODEL_SETTING)
   );
 }
 

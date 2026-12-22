@@ -11,7 +11,7 @@
  *   [`NodePlatformOptions`](#nodeplatformoptions) build an `AgentPlatform` from
  *   `storageDir`, `workspaceDir`, and `settings`.
  * - **Workspace roots & paths**:
- *   [`openNodeWorkspaceRoots`](#opennodeworkspaceroots),
+ *   [`nodeWorkspaceRoots`](#nodeworkspaceroots),
  *   [`canonicalizeWorkspaceRoot`](#canonicalizeworkspaceroot),
  *   [`workspaceRelativePath`](#workspacerelativepath),
  *   [`resolveGlobalStoragePath`](#resolveglobalstoragepath), and
@@ -43,7 +43,7 @@ export {
 // spawner), the canonical spelling of a workspace path, a path's
 // workspace-relative form, and the storage layout under a root.
 export {
-  openNodeWorkspaceRoots,
+  nodeWorkspaceRoots,
   type NodeWorkspaceRootsInit,
 } from '@platform/defaults/nodeHost';
 export { nodePlatformServices } from '@platform/defaults/nodeServices';

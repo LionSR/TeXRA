@@ -22,6 +22,7 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 import { memoryWorkflow } from '@texra-ai/worldline/builtins';
+import { ToolCatalog } from '@texra-ai/worldline/plugins';
 import { AgentConfigSchema } from '@texra-ai/worldline/schemas';
 import {
   ClaudeAccountLimits,
@@ -137,6 +138,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             { mode: 0o755 },
           );
           yield* Effect.gen(function* () {
+            // A first install leaves the plugin off.
+            yield* (yield* ToolCatalog).setEnabled(claudeAgent.id, true);
             const session = yield* TestSession.open(undefined, {
               persistent: true,
             });
@@ -257,6 +260,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             { mode: 0o755 },
           );
           yield* Effect.gen(function* () {
+            // A first install leaves the plugin off.
+            yield* (yield* ToolCatalog).setEnabled(claudeAgent.id, true);
             const session = yield* TestSession.open(undefined, {
               persistent: true,
             });

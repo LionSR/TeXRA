@@ -99,7 +99,7 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
   AudioRecorderError,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
-  const configuredPath = Settings.getConfig(roots.config, SOX_PATH_SETTING);
+  const configuredPath = Settings.get(roots.config, SOX_PATH_SETTING);
   if (configuredPath) {
     // The path is validated before being probed, so a non-absolute
     // `soxPath` fails "Path must be absolute: ..." and the recording

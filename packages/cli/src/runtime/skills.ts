@@ -1,9 +1,6 @@
-// Third-party imports
-import { Effect } from 'effect';
-
 // Local imports - skills
 import type { SkillLoadIssue } from '@texra-ai/worldline/host';
-import { Settings, type SettingsStores } from '@texra-ai/worldline/plugins';
+import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   AGENT_SKILLS_ENABLED_SETTING,
   collapseWhitespace,
@@ -22,16 +19,12 @@ import { safeTerminalText } from './terminal/terminalText';
  * names the control the caller's surface has.
  */
 export function readCliSkillsOffNotice(
-  stores: SettingsStores,
+  config: ConfigProvider,
   enableWith: string,
 ) {
-  return Effect.map(
-    Settings.get(stores, AGENT_SKILLS_ENABLED_SETTING),
-    (enabled) =>
-      enabled
-        ? undefined
-        : `Agents do not pick skills themselves (${TEXRA_SETTINGS.catalog.storedKey(AGENT_SKILLS_ENABLED_SETTING.key)} is off; ${enableWith} turns it on). One you activate with /skills still applies.`,
-  );
+  return Settings.get(config, AGENT_SKILLS_ENABLED_SETTING)
+    ? undefined
+    : `Agents do not pick skills themselves (${TEXRA_SETTINGS.catalog.storedKey(AGENT_SKILLS_ENABLED_SETTING.key)} is off; ${enableWith} turns it on). One you activate with /skills still applies.`;
 }
 
 export function formatCliSkillIssue(issue: SkillLoadIssue): string {

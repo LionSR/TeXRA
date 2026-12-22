@@ -17,7 +17,7 @@ import type {
   ModelSelectionItem,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { isExpensiveModel, modelOptionsFrom } from '@texra/model/modelOptions';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 import { modelReleaseDate } from '@texra/model/modelReleaseDate';
 import { SettingsRequestFailed } from './settingsHostBindings';
@@ -30,21 +30,20 @@ import { SettingsRequestFailed } from './settingsHostBindings';
  * credential.
  */
 export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
-  stores: Pick<SettingsStores, 'config' | 'globalState'>,
+  config: ConfigProvider,
 ) {
-  const enabledSet = new Set(yield* getEnabledModels(stores));
+  const enabledSet = new Set(yield* getEnabledModels(config));
   const providers: readonly string[] = API_KEY_PROVIDER_IDS;
   const ordered = Object.values(MODEL_CONFIGS).toSorted(
     (a, b) =>
       providers.indexOf(a.provider) - providers.indexOf(b.provider) ||
       modelReleaseDate(b).localeCompare(modelReleaseDate(a)),
   );
-  return ordered.map((config) => {
-    const isEnabled = enabledSet.has(config.ref);
-    const provider = config.provider;
+  return ordered.map(({ ref, label, provider }) => {
+    const isEnabled = enabledSet.has(ref);
     return {
-      ref: config.ref,
-      label: config.label,
+      ref,
+      label,
       // Catalogue placement is a stable registry fact, not the route a
       // request takes, which may change with credentials.
       provider,
@@ -63,22 +62,21 @@ export type EnableableModelRow = Effect.Success<
 >[number];
 
 /**
- * The Models page's full selection payload. `stores`
- * are the three setting slots this tab answers for: `globalState` holds the
- * persisted picker state (enabled models, helper model, reasoning levels),
- * and all three are what the availability read resolves the routing
- * switches against, so the rows show the values a run will honor. The
- * process `Secrets` and its subscription accounts hold the credentials
- * behind each option's availability.
+ * The Models page's full selection payload. The process's `AppState` holds
+ * the models switched on and their reasoning levels; `config` holds the
+ * helper model and the routing switches the availability read resolves, so
+ * the rows show the values a run will honor. The process `Secrets` and its
+ * subscription accounts hold the credentials behind each option's
+ * availability.
  */
 export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
-  function* (stores: SettingsStores) {
+  function* (config: ConfigProvider) {
     // Each row judged once by the computation every picker reads
     // (`modelOptionsFor`). Each one's source is an API-key provider, so it
     // lands in a provider group below; the catalogue test in
     // `ComputeModelOptions.vitest.ts` fails an llm-zoo bump that breaks this.
-    const catalog = yield* enableableModelRows(stores);
-    const read = yield* modelOptionsFor(stores);
+    const catalog = yield* enableableModelRows(config);
+    const read = yield* modelOptionsFor(config);
     const options = yield* read.named(catalog.map((row) => row.ref));
     const rows = modelOptionsFrom(options);
 
@@ -99,7 +97,7 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
       else groups.set(row.provider, [item]);
     }
 
-    const helperModel = yield* getHelperModelName(stores);
+    const helperModel = yield* getHelperModelName(config);
     // TeXRA's catalog names a default, so none is a broken catalog, said
     // instead of shown as an empty select.
     if (helperModel === undefined)

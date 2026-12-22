@@ -20,7 +20,7 @@ import {
   AppSignals,
   emitAppSignal,
   subscribeAppSignal,
-} from '@platform/appSignals';
+} from '@shared/appSignals';
 import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 
 /**

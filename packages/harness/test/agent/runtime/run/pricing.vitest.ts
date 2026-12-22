@@ -15,7 +15,7 @@ import {
   TEST_ORIGIN,
   testBinding,
 } from '@test/support/modelConfigTestUtils';
-import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
+import { fakeConfig } from '@test/support/FakePlatform';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import type { UsageLog } from '@shared/usageLog';
 
@@ -187,7 +187,7 @@ describe('reportUsage on a Kimi Code plan call', () => {
         },
         1234,
         { agentName: 'custom', runId: null },
-        makeFakeSettingsStores().stores,
+        { config: fakeConfig() },
       ),
     );
 

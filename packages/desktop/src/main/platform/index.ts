@@ -104,9 +104,8 @@ export const initializeElectronPlatform = Effect.fn(
       dataRoot,
       undefined,
       globalConfigStore,
-      undefined,
       warn,
-    ).pipe(Scope.provide(processScope));
+    );
     return { processRoots, globalConfigStore, configWarnings };
   });
   return { runtime, processScope, initialize, dataRoot, layout };

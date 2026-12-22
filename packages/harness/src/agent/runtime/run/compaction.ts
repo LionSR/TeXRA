@@ -446,8 +446,8 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
 ) {
   if (asked) return yield* compact(cell, 'user', prefix);
   const state = yield* cell.current;
-  const percent = yield* Settings.get(
-    yield* SessionRoots,
+  const percent = Settings.get(
+    (yield* SessionRoots).config,
     MODEL_COMPACTION_THRESHOLD_SETTING,
   );
   const { contextWindow } = (yield* ScopedRef.get((yield* AgentRun).model))

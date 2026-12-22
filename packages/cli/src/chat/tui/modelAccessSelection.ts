@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 
 import { providerDisplayName } from '@texra-ai/llm';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   isSubscriptionAuthProvider,
   joinFacts,
@@ -30,14 +30,14 @@ import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthSt
 export const updateCliModelAccess = Effect.fn(
   'modelAccessSelection.updateCliModelAccess',
 )(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   context: CliContext,
   selection: CliModelAccessSelection,
   writeProgress: CliSignInProgress,
 ) {
   const { provider } = selection;
   const outcome = yield* setModelAccessPreference(
-    stores,
+    config,
     provider,
     selection.state === 'on',
   );
@@ -49,7 +49,7 @@ export const updateCliModelAccess = Effect.fn(
     // Signing in turns the preference on, and reads as every sign-in does.
     if (outcome === 'needs-sign-in') {
       const account = yield* signInCliSubscription(
-        stores,
+        config,
         provider,
         'auto',
         context,
@@ -67,7 +67,7 @@ export const updateCliModelAccess = Effect.fn(
       return ACCOUNT_OUTCOME.planDisabled(title, plan.modelFamily);
     case 'needs-key':
       // The provider API key is the plan's credential: there is no sign-in.
-      return `${ACCOUNT_OUTCOME.planNeedsKey(title, providerDisplayName(plan.apiProvider))} Use /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
+      return `${ACCOUNT_OUTCOME.planNeedsKey(title, providerDisplayName(plan.apiProvider))} Use /key or /config → API keys (get one at ${getProviderKeyUrl(config, plan.apiProvider)}).`;
     default:
       return joinFacts([
         ACCOUNT_OUTCOME.planEnabled(title, plan.modelFamily),

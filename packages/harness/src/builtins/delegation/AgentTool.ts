@@ -230,9 +230,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       mediaFiles: launch.mediaFiles,
     };
     if (launch.agentName != null) {
-      const named = yield* Effect.result(
-        pluginAgent(launch.agentName, call.env.roots),
-      );
+      const named = yield* Effect.result(pluginAgent(launch.agentName));
       if (Result.isFailure(named)) return errorResult(named.failure.message);
       child = { agent: named.success, files };
     } else

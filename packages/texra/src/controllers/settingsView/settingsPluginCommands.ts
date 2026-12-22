@@ -16,9 +16,9 @@ import { Effect, FileSystem, Result } from 'effect';
 import {
   InstalledPlugins,
   mcpConfigPathOf,
-  type PluginEnv,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { PluginTrustRequest } from '@texra-ai/worldline/schemas';
 import { pathExists } from '@texra-ai/worldline/node';
 import { windowWorkingDirectory } from '@texra/controllers/session/openProjectSession';
@@ -73,7 +73,7 @@ export function parsePluginInstall(text: string): PluginInstall | undefined {
  */
 export const installPluginsFrom = Effect.fn('installPluginsFrom')(function* (
   request: PluginInstall,
-  roots: PluginEnv & { readonly workspace: string | undefined },
+  roots: Pick<WorkspaceRoots, 'workspace' | 'globalStorage'>,
 ) {
   const origin = InstalledPlugins.origin(
     request.source,
@@ -84,16 +84,16 @@ export const installPluginsFrom = Effect.fn('installPluginsFrom')(function* (
   return yield* InstalledPlugins.install(
     origin.success,
     request.plugins,
-    roots,
+    roots.globalStorage,
   );
 });
 
 /** The installed-plugin case of the settings body. */
 export function settingsPluginCommands(ports: {
-  readonly roots: PluginEnv & {
-    readonly workspace: string | undefined;
-    readonly storageRoot: string;
-  };
+  readonly roots: Pick<
+    WorkspaceRoots,
+    'workspace' | 'storageRoot' | 'globalStorage'
+  >;
   readonly bindings: SettingsHostBindings;
   readonly present: SettingsPresentation;
 }) {
@@ -132,18 +132,18 @@ export function settingsPluginCommands(ports: {
     switch (action) {
       case 'enable':
         return Effect.flatMap(
-          InstalledPlugins.enable(name, roots, confirmTrust),
+          InstalledPlugins.enable(name, confirmTrust),
           (outcome) =>
             outcome === 'declined'
               ? present.notice(PLUGINS_PAGE.declined(name))
               : Effect.void,
         );
       case 'disable':
-        return InstalledPlugins.disable(name, roots);
+        return InstalledPlugins.disable(name);
       case 'update':
-        return InstalledPlugins.update([name], roots);
+        return InstalledPlugins.update([name], roots.globalStorage);
       case 'remove':
-        return InstalledPlugins.remove(name, roots);
+        return InstalledPlugins.remove(name, roots.globalStorage);
     }
   };
 

@@ -70,7 +70,7 @@ const endpointRow = <const Id extends BackendProviderId>(id: Id) =>
     invalidValue: REJECTED_ENDPOINT,
     title: `${providerDisplayName(id)} endpoint`,
     description: `Custom base URL for ${providerDisplayName(id)} requests, which use the ${PROTOCOL_API_NAMES[BACKEND_PROTOCOLS[id]]}. Leave empty to use the default endpoint.`,
-    slot: 'globalState',
+    configTarget: 'global',
   }) as const satisfies SettingRow<string> & { readonly id: Id };
 
 /** The custom-endpoint row of every backend provider, in catalog order. */
@@ -94,7 +94,7 @@ export const MOONSHOT_REGION_SETTING = {
   schema: booleanWithDefault(true),
   title: 'Kimi/Moonshot China region',
   description: 'Keys work only in the region that issued them. On by default.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 export const DASHSCOPE_REGION_SETTING = {
@@ -103,7 +103,7 @@ export const DASHSCOPE_REGION_SETTING = {
   schema: booleanWithDefault(false),
   title: 'Qwen China region (Bailian)',
   description: 'Use the China endpoint instead of the international one.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 export const MINIMAX_REGION_SETTING = {
@@ -113,7 +113,7 @@ export const MINIMAX_REGION_SETTING = {
   title: 'MiniMax China region',
   description:
     'Keys, Coding Plan keys included, work only in the region that issued them.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 // China is the default since bigmodel.cn is the primary platform; when
@@ -124,7 +124,7 @@ export const GLM_REGION_SETTING = {
   schema: booleanWithDefault(true),
   title: 'GLM China region',
   description: 'Keys work in either region. On by default.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 /** The China-region toggles, in catalog order. */

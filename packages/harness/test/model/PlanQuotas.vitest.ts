@@ -7,8 +7,7 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas } from '@model/planQuotas';
 import { nodePlatformServices } from '@platform/defaults/nodeServices';
 import { Secrets } from '@texra-ai/worldline/plugins';
-import { FakeSecrets } from '@test/support/FakePlatform';
-import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
+import { fakeConfig, FakeSecrets } from '@test/support/FakePlatform';
 import type { HttpClient } from 'effect/http';
 
 /** The request the endpoint reads make through `FetchHttpClient.Fetch`. */
@@ -20,7 +19,7 @@ const CODING_PLAN_KEYS = {
   'apiKey.glm': 'glm-secret',
 };
 
-const stores = makeFakeSettingsStores().stores;
+const config = fakeConfig();
 
 /**
  * The suite's one run edge: a read is a program over the process's HTTP
@@ -68,7 +67,7 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
         );
         const quotas = yield* PlanQuotas;
         const quota = yield* usage(
-          quotas.read('kimi-code-subscription', stores),
+          quotas.read('kimi-code-subscription', config),
           http,
         );
         expect(quota).toMatchObject({ unknown: 'invalid_credentials' });
@@ -92,7 +91,7 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
           }),
       );
       const quotas = yield* PlanQuotas;
-      const read = quotas.read('kimi-code-subscription', stores);
+      const read = quotas.read('kimi-code-subscription', config);
 
       const oldAccountRequest = yield* Effect.forkChild(usage(read, http));
       yield* Effect.promise(() => firstRequest.promise);
@@ -143,7 +142,7 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
           Effect.gen(function* () {
             const accounts = yield* SubscriptionAccounts;
             const active = { key: 'active', signedIn: true };
-            return yield* quotas.read(plan, stores, account).pipe(
+            return yield* quotas.read(plan, config, account).pipe(
               Effect.provideService(SubscriptionAccounts, {
                 ...accounts,
                 [plan]: {

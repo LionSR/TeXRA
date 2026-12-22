@@ -28,7 +28,6 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   AppState,
   GlobalValues,
-  StateStores,
   withPerKeyLane,
   type PerKeyLane,
 } from '@texra-ai/worldline/plugins';
@@ -243,6 +242,7 @@ export const openDesktopProjectRegistry = Effect.fn(
   // The process's sessions and windows, which every project opens with.
   const sessions = yield* Sessions;
   const hosts = yield* HostWindows;
+  const appState = yield* AppState;
   // A project's warnings outlive its open and end with the process.
   const notice = noticeIn(options.processScope);
   const warn = (message: string) => notice('warning', message);
@@ -262,10 +262,8 @@ export const openDesktopProjectRegistry = Effect.fn(
       })),
       Effect.provideService(Sessions, sessions),
       Effect.provideService(HostWindows, hosts),
+      Effect.provideService(AppState, appState),
     );
-  // Every project's roots share the process's state stores.
-  const stateStores = yield* StateStores;
-  const appState = yield* AppState;
   // One open or close of a root at a time; and one write of the selection
   // and the recent list at a time, across roots.
   const lanes = new Map<string, PerKeyLane>();
@@ -285,11 +283,7 @@ export const openDesktopProjectRegistry = Effect.fn(
         options.dataRoot,
         root,
         options.globalConfigStore,
-        Result.getOrUndefined(service),
         warn,
-      ).pipe(
-        Effect.provideService(StateStores, stateStores),
-        Effect.provideService(AppState, appState),
       );
       return yield* Effect.uninterruptible(openProject(roots, scope));
     }).pipe(

@@ -6,7 +6,7 @@ import { Effect, FileSystem } from 'effect';
 
 // Local imports
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import { Settings, type SettingsStores } from '@texra-ai/worldline/plugins';
+import { Settings } from '@texra-ai/worldline/plugins';
 import { envVar } from '@texra-ai/llm';
 import { statIfPresent } from '@texra-ai/worldline/node';
 import {
@@ -169,7 +169,7 @@ type CompileLatex2PdfResult =
  * folder, an external file) and go through the process `FileSystem`.
  *
  * @param latexLocation FileLocation for the LaTeX file
- * @param roots The session's workspace root and setting slots
+ * @param roots The session's workspace root and settings
  * @param options Compilation options; its lines take the caller's log channel
  * @returns `{ ok: true, pdfPath } | { ok: false, logTail }` -- `pdfPath` is the
  * absolute path of a non-empty PDF where the engine writes (an earlier
@@ -180,7 +180,7 @@ type CompileLatex2PdfResult =
  */
 export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   latexLocation: FileLocation,
-  roots: SettingsStores & Pick<WorkspaceRoots, 'workspace'>,
+  roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   options: LaTeXCompileOptions = {},
 ): Effect.fn.Return<
   CompileLatex2PdfResult,
@@ -219,12 +219,12 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     // `\input{figures/…}` and its bibliography.
     const documentDir = path.dirname(latexFile);
 
-    const tikzInputDirectory = yield* Settings.get(
-      roots,
+    const tikzInputDirectory = Settings.get(
+      roots.config,
       TIKZ_INPUT_DIRECTORY_SETTING,
     );
-    const includeWorkspace = yield* Settings.get(
-      roots,
+    const includeWorkspace = Settings.get(
+      roots.config,
       INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
     );
     const env = yield* latexInputEnv(
@@ -301,9 +301,6 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   });
 
   return yield* compile.pipe(
-    Effect.catchTags({
-      PlatformError: (error) => failed(error.message),
-      StateReadFailed: (error) => failed(error.message),
-    }),
+    Effect.catchTag('PlatformError', (error) => failed(error.message)),
   );
 });

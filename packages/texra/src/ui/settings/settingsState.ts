@@ -10,6 +10,7 @@
 
 import type { SettingRow } from '@texra-ai/worldline/schemas';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
+import { isProjectSetting } from '@texra/shared/settingsView/settingRows';
 import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
 import {
   settingsTargetParts,
@@ -36,6 +37,13 @@ export function settingValue<A>(row: SettingRow<A>): A {
     settings ? settings.values[key] : TEXRA_SETTINGS.catalog.defaultOf(key)
   ) as A;
 }
+
+/** Why a settings row cannot be changed now, or `undefined` when it can: a
+ *  row written for a project needs one open. */
+export const unavailableReason = (row: SettingRow): string | undefined =>
+  hostState.get().settings?.hasProject === false && isProjectSetting(row)
+    ? 'Open a project folder to change this.'
+    : undefined;
 
 // ---------------------------------------------------------------------------
 // Tab state

@@ -25,10 +25,7 @@ import type { RunServices } from '@tools/toolServices';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { nativeCopiesDir } from '@common/plugins/installedPlugins';
 import { mcpConfigPathOf } from '@common/plugins/mcpServers';
-import {
-  globalAppStateLayer,
-  processStoresLayer,
-} from '@controllers/session/appStateStore';
+import { globalAppStateLayer } from '@controllers/session/appStateStore';
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import { projectDatabaseLayer } from '@controllers/session/projectDatabase';
 import { projectRuns } from '@controllers/session/projectRuns';
@@ -40,21 +37,20 @@ import {
   SessionMap,
 } from '@controllers/session/sessionLayer';
 import { effectDiagnosticsLayer } from '@logger/effectDiagnostics';
-import { AppSignals } from '@platform/appSignals';
+import { AppSignals } from '@shared/appSignals';
 import { installProcessHttpDispatcher } from '@platform/defaults/longRunningModelTransport';
 import {
   nodePlatformServices,
   workspaceEnvironmentLayer,
 } from '@platform/defaults/nodeServices';
 import { resolveGlobalStoragePath } from '@platform/defaults/workspaceStorage';
-import { AppState } from '@platform/interfaces';
+import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
 import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
-  type DatabaseOpenFailed,
   type DatabaseReadFailed,
-  type GlobalDatabase,
+  GlobalDatabase,
   ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
@@ -95,7 +91,7 @@ export type ProcessServices = RunServices | ToolCatalog;
 
 /** What a composition root composes its process from: the app's plugins and
  *  skill sources and the host's own ports; what every host builds the same
- *  way (the global root's database and state store) has a default. */
+ *  way (the global root's database and state store) is this module's. */
 export interface ProcessLayerOptions {
   /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
   readonly storageRoot: string;
@@ -114,10 +110,6 @@ export interface ProcessLayerOptions {
     never,
     AppSignals
   >;
-  /** The global application-state layer, acquired in this runtime's scope;
-   *  absent, the one under the process's global storage root, seeded with
-   *  the first-install tool switches. */
-  readonly appState?: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
   /** The host's usage layer owns its version-stamped sender and final drain,
    *  so this composition does not reach into telemetry. Absent,
    *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
@@ -205,13 +197,15 @@ export class Sessions extends Context.Service<
    * The Effect embedder's entry: compose the process from its platform and
    * its plugins (`harnessBuiltins` from `@texra-ai/worldline/builtins`, or a
    * list of the embedder's own beside them), and serve its sessions for
-   * this layer's lifetime; the layer's release closes every session still
-   * open. A list the harness cannot compose fails with
+   * this layer's lifetime, with the application state that
+   * `InstalledPlugins` reads and writes; the layer's release closes every
+   * session still open. A list the harness cannot compose fails with
    * {@link PluginsRefused}, as {@link processLayer} says, and the
-   * first-install tool switches are seeded into the platform's global
-   * state. The harness logs with `Effect.log*` through the loggers, level
-   * and tracer the embedder's program provides (`Logger.layer`,
-   * `References.MinimumLogLevel`), and installs none of its own.
+   * first-install tool switches are seeded into the application state under
+   * the platform's storage directory. The harness logs with `Effect.log*`
+   * through the loggers, level and tracer the embedder's program provides
+   * (`Logger.layer`, `References.MinimumLogLevel`), and installs none of its
+   * own.
    *
    * Build it once per process, as any Effect layer is memoized: a second
    * live build that opens a root the first holds is refused at open, as a
@@ -222,14 +216,13 @@ export class Sessions extends Context.Service<
     plugins,
     client,
     skills,
-  }: Composition): Layer.Layer<Sessions, PluginsRefused> {
+  }: Composition): Layer.Layer<Sessions | AppState, PluginsRefused> {
     return sessionsLayer({
       storageRoot: platform.roots.storageRoot,
       settings: platform.roots.config.catalog,
       plugins,
       skills,
       secrets: Secrets.layer(platform.secrets, client),
-      appState: seeded(AppState.layer(platform.roots.globalState), plugins),
       // No logger of the harness's own: the embedder's logger layer,
       // level and tracer decide where the harness's lines go.
     }).pipe(Layer.provide(nodePlatformServices));
@@ -253,11 +246,10 @@ export class Sessions extends Context.Service<
  * tool name listed twice, a `requires` naming a plugin not listed, two script modules of one name,
  * a program that is not one of its plugin's script modules) fails the build with {@link PluginsRefused} before
  * anything is built, so the error names the plugin rather than failing
- * the first session open. A global store the process builds itself is
- * seeded with the first-install tool switches; a store handed in is left as
- * it is. Every root run is labelled with a short title from the helper model
- * (its `run.description`): an extra model request per root run, counted in
- * the run's usage, which every host's run list shows.
+ * the first session open. The global store is seeded with the first-install
+ * tool switches. Every root run is labelled with a short title from the
+ * helper model (its `run.description`): an extra model request per root run,
+ * counted in the run's usage, which every host's run list shows.
  *
  * The filesystem, path and child-process spawner are a requirement, as the
  * model is: the root provides `nodePlatformServices`
@@ -280,28 +272,10 @@ export function processLayer(
   );
 }
 
-/** The store, seeded with the first-install tool switches (opt-in plugins
- *  off) unless the user's list exists: as it is built, so before the tool
- *  catalog first reads the switches (an embedder's store has no change feed
- *  and is read once). A store that cannot be read or written is a platform
- *  defect. */
-const seeded = (
-  appState: NonNullable<ProcessLayerOptions['appState']>,
-  plugins: ProcessLayerOptions['plugins'],
-) =>
-  appState.pipe(
-    Layer.tap((context) =>
-      seedDisabledToolDefaults(Context.get(context, AppState), plugins).pipe(
-        Effect.orDie,
-      ),
-    ),
-  );
-
 /** The process services and the {@link SessionMap} (one session per storage
  *  root), which `processLayer` serves its `Sessions` over, with the
  *  catalog's owner its sessions take their tools from and the project stores
- *  its cold reads take; `processLayer`'s type serves none of them. The
- *  global state is the host's, or the process's own store, seeded. The table
+ *  its cold reads take; `processLayer`'s type serves none of them. The table
  *  is the one that composition validated. The filesystem, path and
  *  child-process spawner are whoever builds the layer's, served on to every
  *  session and run. */
@@ -322,9 +296,18 @@ function processServicesLayer(
     workspace,
   } = options;
   const globalStorage = resolveGlobalStoragePath(storageRoot);
-  const appState =
-    options.appState ??
-    seeded(globalAppStateLayer(globalStorage, settings), options.plugins);
+  // Seeded with the first-install tool switches (opt-in plugins off) unless
+  // the user's list exists: as it is built, so before the tool catalog first
+  // reads the switches. A store that cannot be read or written is a platform
+  // defect.
+  const appState = globalAppStateLayer(globalStorage, settings).pipe(
+    Layer.tap((context) =>
+      seedDisabledToolDefaults(
+        Context.get(context, AppState),
+        options.plugins,
+      ).pipe(Effect.orDie),
+    ),
+  );
   const catalog = toolCatalogLayer(table, mcpConfigPathOf(storageRoot), {
     copies: nativeCopiesDir(globalStorage),
     harness: NATIVE_PLUGIN_HOST,
@@ -337,12 +320,14 @@ function processServicesLayer(
     // One record of the plans' quotas per process: a reply on one project's
     // run tells every project's reader.
     PlanQuotas.layer,
-  ).pipe(
-    Layer.provideMerge(appState.pipe(Layer.orDie)),
-    Layer.provideMerge(AppSignals.layer),
-  );
+  ).pipe(Layer.provideMerge(appState), Layer.provideMerge(AppSignals.layer));
   return SessionMap.layer.pipe(
-    Layer.provideMerge(processStoresLayer(settings)),
+    Layer.provideMerge(
+      Layer.effect(
+        GlobalValues,
+        Effect.map(GlobalDatabase, ({ values }) => values),
+      ),
+    ),
     Layer.provideMerge(projectDatabaseLayer),
     // The usage log's own lifetime: its sender and ticker run with this
     // runtime, its finalizer drains the queue while HTTP is up, and it is

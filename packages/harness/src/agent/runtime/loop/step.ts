@@ -64,7 +64,7 @@ import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import { Settings } from '@shared/config/settings';
+import { AppState, Settings } from '@shared/config/settings';
 import {
   type AgentConfig,
   PROGRAM_TOOL_NAME,
@@ -170,11 +170,11 @@ const RecordedDescription = Schema.Struct({ description: Schema.String });
 const switchesOf = (
   config: Pick<AgentConfig, 'script'>,
   table: ToolRegistry['Service'],
-  roots: Pick<WorkspaceRoots, 'globalState'>,
+  state: AppState['Service'],
 ) =>
   programGrants(config).appAuthored
     ? Effect.succeed(new Set<string>())
-    : switchedOff(table, roots.globalState);
+    : switchedOff(table, state);
 
 const NO_PROGRAMS: PluginPrograms = { loaded: [], refused: [] };
 
@@ -213,7 +213,7 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
 ) {
   const roots = yield* SessionRoots;
   const pinned = yield* (yield* ProjectTools).pin(
-    switchesOf(config, yield* ToolRegistry, roots),
+    switchesOf(config, yield* ToolRegistry, yield* AppState),
   );
   return moduleRevision(
     scriptModules(pinned, yield* ownProgramsOf(config, roots)),
@@ -248,7 +248,7 @@ const openStep = Effect.fn('Step.open')(function* (
     // approved by its launch.
     const grants = programGrants(run.config);
     const pinned = yield* (yield* ProjectTools).pin(
-      switchesOf(run.config, yield* ToolRegistry, roots),
+      switchesOf(run.config, yield* ToolRegistry, yield* AppState),
       run.toolInputs.held,
     );
     const promptsUnavailable = yield* approvalPromptsUnavailable(run);
@@ -381,7 +381,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const recordedSkills = recorded === null ? null : state.offeredSkills;
     const listing =
       recordedSkills === null
-        ? yield* Settings.get(roots, AGENT_SKILLS_ENABLED_SETTING)
+        ? Settings.get(roots.config, AGENT_SKILLS_ENABLED_SETTING)
         : recordedSkills.length > 0;
     const catalog =
       listing || names.length > 0
@@ -417,7 +417,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const memory =
       run.toolInputs.injectTools &&
       MEMORY_FILE_TOOLS.some((name) => registry.has(name)) &&
-      (yield* Settings.get(roots, MEMORY_ENABLED_SETTING))
+      Settings.get(roots.config, MEMORY_ENABLED_SETTING)
         ? yield* memorySection(memoryFolders(roots))
         : null;
     return {
@@ -550,7 +550,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const delegation = yield* readDelegationTargets(
     tools,
     step.skills.plugins,
-    roots,
+    roots.config,
   );
   const offered = [...tools.registry.keys()];
   const sections = yield* stepInstructions(

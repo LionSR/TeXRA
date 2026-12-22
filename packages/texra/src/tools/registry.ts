@@ -139,7 +139,7 @@ const core = (editors: EditorRegistry): TexraPlugin => ({
     // inside a .tex file does not compile).
     prompt: ({ config, offered }) => {
       if (offered.length === 0) return '';
-      const bibPath = Settings.getConfig(config, BIB_DEFAULT_PATH_SETTING);
+      const bibPath = Settings.get(config, BIB_DEFAULT_PATH_SETTING);
       const sections = [MATH_IN_REPLIES];
       // Offered while an attached window draws pages, wherever the run is.
       if (offered.includes(LookAtPageTool.definition.name))

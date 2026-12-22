@@ -138,16 +138,18 @@ export type { PluginToolServices } from '@tools/toolServices';
 // What a tool body and a plugin layer read beyond their call: catalog
 // settings against the caller's stores, the process's secrets and app
 // signals, and the log channel its entries name.
-// Settings, the config and state store ports they are read and written
-// through (a `WorkspaceRoots` carries them), and those ports' failures.
+// Settings and the config port they are read and written through (a
+// `WorkspaceRoots` carries it), the application-state port, and those ports'
+// failures.
 export {
+  AppState,
   ConfigWriteFailed,
   Settings,
   StateReadFailed,
   StateValueInvalid,
   StateWriteFailed,
+  type AppStateStore,
   type ConfigProvider,
-  type SettingsStores,
   type StateStore,
 } from '@shared/config/settings';
 export { Secrets } from '@platform/secrets';
@@ -157,18 +159,12 @@ export {
   type AppSignal,
   type AppSignalEvent,
   type AppSignalPayloads,
-} from '@platform/appSignals';
-// The process services a plugin's layer may read: the app's state store,
-// the per-project settings stores, the global root's current values with
-// each family a host or plugin declares (`ValueFamily`), and the tool
-// catalog (enabled built-ins, plugin services and switches) with the
-// context it hands a plugin.
-export { AppState, type AppStateStore } from '@platform/interfaces';
-export {
-  GlobalValues,
-  StateStores,
-  type PluginContext,
-} from '@platform/processRuntime';
+} from '@shared/appSignals';
+// The process services a plugin's layer may read, beside `AppState`: the
+// global root's current values with each family a host or plugin declares
+// (`ValueFamily`), and the tool catalog (enabled built-ins, plugin services
+// and switches) with the context it hands a plugin.
+export { GlobalValues, type PluginContext } from '@platform/processRuntime';
 export type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
 export type { CurrentValues } from '@shared/session/database';
 export { logFailure, withLogChannel } from '@logger/effectLog';

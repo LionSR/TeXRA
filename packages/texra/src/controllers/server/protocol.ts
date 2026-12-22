@@ -27,8 +27,6 @@
  * - `host.attach` / `host.focus` / `host.answer`: a window offering its host
  *   capabilities to its project's tasks, which the service calls over the
  *   attachment's stream and the window answers (see `hostCalls.ts`).
- * - `state.get` / `state.set`: the project's state store, which a window
- *   reads and writes here rather than opening the project's store itself.
  * - `file.write`: a window's write of a project file on a person's word
  *   (the editor's save, the accept of a task's output), which the service
  *   runs so it takes the write lane its tasks' edits take.
@@ -148,9 +146,8 @@ export const HISTORY_REPLACED =
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
  *  read or a write (a `task.start`/`task.resume` that reached no run, a
- *  watch, a listing, a deletion, a run's records, or the project's
- *  state). The service shows it nowhere: the window that asked presents
- *  it. */
+ *  watch, a listing, a deletion or a run's records). The service shows it
+ *  nowhere: the window that asked presents it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
   message: Schema.String,
 }) {}
@@ -170,13 +167,6 @@ const TaskResumeFailed = Schema.Union([
   ...TaskStartFailed.members,
   ResumeRefused,
 ]);
-
-/** State keys' stored values, by key: a key's `value` absent when it is
- *  unset. */
-const StoredStatesSchema = Schema.Record(
-  Schema.String,
-  Schema.Struct({ value: Schema.optional(Schema.Json) }),
-);
 
 /** The project a call addresses: its folder, as the client spells it. */
 const workspace = Schema.String;
@@ -299,24 +289,6 @@ export const TexraRpcs = RpcGroup.make(
     success: HostAttachFrameSchema,
     error: TaskFailed,
     stream: true,
-  }),
-  /** Keys of the project's state store, as they are stored now. */
-  Rpc.make('state.get', {
-    payload: { workspace, keys: Schema.Array(Schema.String) },
-    success: StoredStatesSchema,
-    error: TaskFailed,
-  }),
-  /** Store `next` under keys of the project's state store in one step (an
-   *  absent value clears its key); with `ifCurrent`, only while the stored
-   *  values are still those. Answers whether it was written. */
-  Rpc.make('state.set', {
-    payload: {
-      workspace,
-      next: StoredStatesSchema,
-      ifCurrent: Schema.NullOr(StoredStatesSchema),
-    },
-    success: Schema.Boolean,
-    error: TaskFailed,
   }),
   /** `writeFileIfUnchanged` in the service: write the file at the absolute
    *  `path` while it is as `expected`. Answers whether it was written. The

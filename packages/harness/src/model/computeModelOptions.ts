@@ -27,11 +27,10 @@ import {
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
-import { AppState } from '@platform/interfaces';
+import { type AppSignals, subscribeAppSignal } from '@shared/appSignals';
 import { Secrets } from '@platform/secrets';
-import { Settings, StateWriteFailed } from '@shared/config/settings';
-import type { SettingsStores } from '@shared/config/settings';
+import { AppState, Settings, StateWriteFailed } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 import {
   MODEL_AVAILABILITY_STATUS,
   type ModelAvailabilityKind,
@@ -212,13 +211,14 @@ function enabledOrDefaults(
 }
 
 /** The stored selection, with an unreadable one reported and read as none. */
-const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
-  Settings.stored(stores.globalState, MODEL_SELECTION_KEY).pipe(
-    Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
-    Effect.catchTag('StateValueInvalid', (invalid) =>
-      Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
-    ),
-  );
+const readSelection = Effect.flatMap(AppState, (state) =>
+  Settings.stored(state, MODEL_SELECTION_KEY),
+).pipe(
+  Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
+  Effect.catchTag('StateValueInvalid', (invalid) =>
+    Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
+  ),
+);
 
 /**
  * The models a person has switched on: the list the Models tab and
@@ -226,13 +226,10 @@ const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
  * `MODEL_SELECTION_KEY` for every host. The picker also checks which of
  * these models the signed-in account serves.
  */
-export const getEnabledModels = Effect.fn('getEnabledModels')(function* (
-  stores: Pick<SettingsStores, 'config' | 'globalState'>,
-) {
-  return enabledOrDefaults(
-    stores.config.catalog.curatedModels,
-    yield* readSelection(stores),
-  );
+export const getEnabledModels = Effect.fn('getEnabledModels')(function* ({
+  catalog,
+}: ConfigProvider) {
+  return enabledOrDefaults(catalog.curatedModels, yield* readSelection);
 });
 
 /**
@@ -245,9 +242,9 @@ export const getEnabledModels = Effect.fn('getEnabledModels')(function* (
 export function setModelEnabled(input: {
   readonly model: string;
   readonly enabled: boolean;
-  readonly stores: Pick<SettingsStores, 'config' | 'globalState'>;
+  readonly config: ConfigProvider;
 }) {
-  const curated = input.stores.config.catalog.curatedModels;
+  const curated = input.config.catalog.curatedModels;
   // Rejections are typed failures, never throws, so a UI can surface them.
   const refuse = (message: string) => new StateWriteFailed({ message });
   if (input.enabled && modelConfig(input.model) === undefined)
@@ -258,10 +255,8 @@ export function setModelEnabled(input: {
   // explicit enable is recorded in `enabledExtras` even for a default, so it
   // survives the model later leaving the curated defaults. A helper model
   // disabled here is not rewritten: `getHelperModelName` checks it at read.
-  return Settings.modifyState(
-    input.stores.globalState,
-    MODEL_SELECTION_KEY,
-    (stored) => {
+  return Effect.flatMap(AppState, (state) =>
+    Settings.modifyState(state, MODEL_SELECTION_KEY, (stored) => {
       invalid = Result.isFailure(stored) ? stored.failure.message : undefined;
       const selection = Result.getOrUndefined(stored) ?? EMPTY_MODEL_SELECTION;
       const others = enabledOrDefaults(curated, selection).filter(
@@ -287,7 +282,7 @@ export function setModelEnabled(input: {
               'At least one model must stay enabled. Enable another model before disabling this one.',
             ),
           );
-    },
+    }),
   ).pipe(Effect.ensuring(Effect.suspend(() => reportInvalid(invalid))));
 }
 
@@ -338,9 +333,9 @@ export type ModelVerdict =
  * failure affects only its models. A catalog failure reaches the caller.
  */
 export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
-  const settings = yield* readModelSettings(stores);
+  const settings = yield* readModelSettings(config);
   const secrets = yield* Secrets;
   const accounts = yield* SubscriptionAccounts;
   const keyStatus = yield* Cache.make({
@@ -495,7 +490,7 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
     });
   });
   const enabled = yield* Effect.cached(
-    getEnabledModels(stores).pipe(
+    getEnabledModels(config).pipe(
       Effect.flatMap(resolve),
       Effect.map((choices) =>
         choices.filter(({ model }) => !unlisted.has(model)),

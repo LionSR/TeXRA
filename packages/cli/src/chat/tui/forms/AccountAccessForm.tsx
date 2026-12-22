@@ -236,7 +236,7 @@ export function AccountAccessForm({
       title="Account & access"
       loadingLabel="Loading account access…"
       // A failed read still lists the ways to sign in.
-      load={() => Effect.result(readModelAccessStatus(roots))}
+      load={() => Effect.result(readModelAccessStatus(roots.config))}
       list={(read) => ({
         items: buildAccountAccessFormItems(Result.getOrUndefined(read)),
         // The rows already describe each preference and account; the detail

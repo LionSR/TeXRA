@@ -444,8 +444,8 @@ export class GlobalDatabase extends Context.Service<
   }
 >()('@texra-ai/worldline/session/GlobalDatabase') {}
 
-/** Persistent project connections, retained by project and session scopes
- *  until the last borrower releases one (never an ephemeral in-memory one). */
+/** Persistent project connections, each retained until its last borrower's
+ *  scope closes (never an ephemeral in-memory one). */
 export class ProjectDatabases extends Context.Service<
   ProjectDatabases,
   RcMap.RcMap<string, Database['Service'], DatabaseOpenFailed>

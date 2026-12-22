@@ -143,7 +143,7 @@ interface HostSnapshotSourceOptions {
    * and its folder's name). Its project folder (`workspace`) is where
    * the launcher's input files are read from and whose `.env` the
    * credential check reads; `undefined` for a session with no folder open,
-   * which is never a repository. Its setting slots answer the model
+   * which is never a repository. Its settings answer the model
    * catalog's availability read (the routing switches and the two "prefer
    * my subscription" preferences), so a host with several open projects in
    * one process answers for the project this source belongs to.
@@ -343,7 +343,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         const quotas = yield* PlanQuotas;
         const planUsage = yield* Effect.forEach(
           plans,
-          (plan) => quotas.read(plan, roots),
+          (plan) => quotas.read(plan, roots.config),
           { concurrency: 'unbounded' },
         );
         yield* write({
@@ -363,7 +363,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadModels = yield* producer(
       'the models',
       Effect.gen(function* () {
-        const read = yield* modelOptionsFor(roots);
+        const read = yield* modelOptionsFor(roots.config);
         const setup = Effect.gen(function* () {
           const models = yield* readSetupModels(read);
           const launchModel = yield* setupLaunchModelOf(models);

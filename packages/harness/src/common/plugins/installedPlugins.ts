@@ -32,7 +32,6 @@ import {
   namedInstalled,
   readInstalled,
   updateInstalled,
-  type PluginEnv,
 } from './installRecord';
 import {
   githubCloneUrl,
@@ -65,15 +64,15 @@ export type PluginOrigin =
 
 /** Each fetched plugin lives in `<name>/` here. `<global storage>/plugins`
  *  holds an earlier build's checkouts and is left alone. */
-const pluginsDir = ({ globalStorage }: Pick<PluginEnv, 'globalStorage'>) =>
+const pluginsDir = (globalStorage: string) =>
   path.join(globalStorage, 'installed-plugins');
 
 /** The managed directory of the fetched plugin named `name`: one checkout
  *  per commit, each in a directory named for it. An update moves none to
  *  another commit, since an open step runs the hooks and servers of the one
  *  it opened with. */
-const managedDir = (env: Pick<PluginEnv, 'globalStorage'>, name: string) =>
-  path.join(pluginsDir(env), name);
+const managedDir = (globalStorage: string, name: string) =>
+  path.join(pluginsDir(globalStorage), name);
 
 /** How long a replaced checkout is kept for the steps, of any process, that
  *  may still run from it. */
@@ -83,7 +82,7 @@ const REPLACED_KEPT_MS = Duration.toMillis('1 week');
  *  (`@tools/nativePlugins`): beside the managed plugins, under a name no
  *  plugin has. */
 export const nativeCopiesDir = (globalStorage: string) =>
-  path.join(pluginsDir({ globalStorage }), '.native');
+  path.join(pluginsDir(globalStorage), '.native');
 
 // Remote transports only: a local repository is installed by its path, so a
 // marketplace cannot name `file://` to copy another checkout on this machine.
@@ -162,7 +161,7 @@ const cleanupDir = (dir: string) =>
   );
 
 interface InstallRun {
-  readonly env: PluginEnv;
+  readonly globalStorage: string;
   /** Names claimed earlier in this install. */
   readonly taken: Set<string>;
   /** Managed directories this install created, removed if it fails. */
@@ -230,7 +229,7 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
     if (origin.kind === 'git') {
       // Each fetched plugin gets its own managed copy of the checkout, so
       // update and remove act on one plugin without touching another.
-      const managed = managedDir(run.env, plugin.name);
+      const managed = managedDir(run.globalStorage, plugin.name);
       // A plain mkdir claims the directory: it fails if anything is there.
       yield* fs.makeDirectory(managed).pipe(
         Effect.mapError((error) =>
@@ -262,15 +261,15 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
 /** Run `use` on a new staging directory beside the managed ones, removed
  *  however it ends. */
 const inStaging = <A, E, R>(
-  env: PluginEnv,
+  globalStorage: string,
   use: (staging: string) => Effect.Effect<A, E, R>,
 ) =>
   Effect.acquireUseRelease(
     FileSystem.FileSystem.use((fs) =>
-      fs.makeDirectory(pluginsDir(env), { recursive: true }).pipe(
+      fs.makeDirectory(pluginsDir(globalStorage), { recursive: true }).pipe(
         Effect.andThen(
           fs.makeTempDirectory({
-            directory: pluginsDir(env),
+            directory: pluginsDir(globalStorage),
             prefix: '.staging-',
           }),
         ),
@@ -318,7 +317,7 @@ function installOrigin(
     );
   }
   // Each plugin is copied out of the one fetch.
-  return inStaging(run.env, (staging) =>
+  return inStaging(run.globalStorage, (staging) =>
     fetchPinned(staging, origin.url, origin.ref).pipe(
       Effect.flatMap((commit) =>
         installFromRoot(
@@ -342,17 +341,17 @@ function installOrigin(
 const installPlugins = Effect.fn('installPlugins')(function* (
   origin: PluginOrigin,
   only: readonly string[],
-  env: PluginEnv,
+  globalStorage: string,
 ) {
-  const installed = yield* readInstalled(env);
+  const installed = yield* readInstalled;
   const run: InstallRun = {
-    env,
+    globalStorage,
     taken: new Set(installed.map((plugin) => plugin.name)),
     created: [],
   };
   return yield* installOrigin(origin, only, run, false).pipe(
     Effect.tap((records) =>
-      modifyInstalled(env, (current) => {
+      modifyInstalled((current) => {
         const installed = new Set(current.map(({ name }) => name));
         const clash = records.find(({ name }) => installed.has(name));
         return clash === undefined
@@ -374,11 +373,11 @@ const installPlugins = Effect.fn('installPlugins')(function* (
  */
 const removePlugin = Effect.fn('removePlugin')(function* (
   name: string,
-  env: PluginEnv,
+  globalStorage: string,
 ) {
-  const dir = managedDir(env, name);
-  const dataDir = pluginDataDir(env.globalStorage, name);
-  const plugin = yield* modifyInstalled(env, (current) => {
+  const dir = managedDir(globalStorage, name);
+  const dataDir = pluginDataDir(globalStorage, name);
+  const plugin = yield* modifyInstalled((current) => {
     const found = current.find((entry) => entry.name === name);
     return Result.succeed([
       current.filter((entry) => entry !== found),
@@ -432,9 +431,9 @@ export interface PluginUpdate {
  */
 const updatePlugins = Effect.fn('updatePlugins')(function* (
   names: readonly string[],
-  env: PluginEnv,
+  globalStorage: string,
 ) {
-  const targets = yield* namedInstalled(yield* readInstalled(env), names);
+  const targets = yield* namedInstalled(yield* readInstalled, names);
   const fs = yield* FileSystem.FileSystem;
   return yield* Effect.forEach(
     targets,
@@ -445,7 +444,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
           yield* readInstalledPlugin(plugin);
           return { name } satisfies PluginUpdate;
         }
-        const managed = managedDir(env, name);
+        const managed = managedDir(globalStorage, name);
         const current = path.join(managed, origin.commit);
         if (!isPathWithin(current, plugin.path))
           return yield* new PluginRequestError({
@@ -463,7 +462,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
             yield* cleanupDir(checkout);
         }
         return yield* inStaging(
-          env,
+          globalStorage,
           Effect.fnUntraced(function* (staging) {
             const commit = yield* fetchPinned(staging, origin.url, origin.ref);
             // It must read as a plugin, or the record would pin a commit no
@@ -475,7 +474,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
             if (yield* pathExists(fs, checkout))
               yield* checkoutDetached(checkout, commit);
             else yield* fs.rename(staging, checkout);
-            yield* updateInstalled(env, name, (found) => ({
+            yield* updateInstalled(name, (found) => ({
               ...found,
               path: at(checkout),
               origin: { ...origin, commit },
@@ -494,11 +493,10 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
 
 /**
  * The Claude Code and Codex plugins installed for every host: the one
- * install record in a session's global state, the trust given to each, and
- * the managed plugins under its global storage, which the storage root the
- * host opened derives. Each operation takes those roots (`PluginEnv`; a
- * session's `WorkspaceRoots` is one), so a host acts on the record its
- * process opened.
+ * install record in the process's application state, the trust given to each,
+ * and the managed plugins under the global storage. An operation that writes
+ * or deletes a managed plugin takes that storage's path
+ * (`WorkspaceRoots.globalStorage`).
  */
 export const InstalledPlugins = Object.freeze({
   /** Parse a source as a user types it, refused before anything runs. */
@@ -518,10 +516,9 @@ export const InstalledPlugins = Object.freeze({
   disable: disablePlugin,
   /** The records of the plugins that load now: enabled, and trusted as
    *  they are. Never fails; a fault loads none. */
-  loaded: (env: Pick<PluginEnv, 'globalState'>) =>
-    Effect.map(readInstalledPluginLoad(env), ({ loadable }) =>
-      loadable.map(({ record }) => record),
-    ),
+  loaded: Effect.map(readInstalledPluginLoad, ({ loadable }) =>
+    loadable.map(({ record }) => record),
+  ),
   /** A hook's event, matcher and command, as the trust review shows it. */
   describeHook,
   /** What a native entry's `provides` declares, as the trust review says it. */

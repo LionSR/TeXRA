@@ -181,7 +181,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   });
   switch (input.command) {
     case 'list': {
-      const plugins = yield* InstalledPlugins.list([], roots);
+      const plugins = yield* InstalledPlugins.list([]);
       const table = yield* ToolRegistry;
       return executed(
         plugins.length === 0
@@ -203,7 +203,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       const added = yield* InstalledPlugins.install(
         origin.success,
         [],
-        roots,
+        roots.globalStorage,
       ).pipe(Effect.mapError(fail));
       const names = added.map(({ name }) => name).join(', ');
       return executed(
@@ -212,7 +212,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'enable': {
-      const now = yield* readRecordedPlugin(input.name, roots).pipe(
+      const now = yield* readRecordedPlugin(input.name).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
       );
       // Native code a person trusted and then disabled is loaded again
@@ -230,7 +230,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
         if (rejected !== undefined) return rejected;
       }
       const shown: string[] = [];
-      yield* enableAsRead(asRead, roots, (review) => {
+      yield* enableAsRead(asRead, (review) => {
         shown.push(...review.review);
         return trusted(call, review);
       }).pipe(
@@ -251,9 +251,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     case 'disable': {
       const rejected = yield* askAboutCall;
       if (rejected !== undefined) return rejected;
-      yield* InstalledPlugins.disable(input.name, roots).pipe(
-        Effect.mapError(fail),
-      );
+      yield* InstalledPlugins.disable(input.name).pipe(Effect.mapError(fail));
       return executed(
         `Disabled ${input.name}; it stays installed and trusted. ${NEXT_STEP}`,
         `Disabled ${input.name}`,
@@ -262,9 +260,10 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     case 'remove': {
       const rejected = yield* askAboutCall;
       if (rejected !== undefined) return rejected;
-      const removed = yield* InstalledPlugins.remove(input.name, roots).pipe(
-        Effect.mapError(fail),
-      );
+      const removed = yield* InstalledPlugins.remove(
+        input.name,
+        roots.globalStorage,
+      ).pipe(Effect.mapError(fail));
       return executed(
         `Removed ${removed.name}${removed.local ? `; its folder ${removed.path} is left in place` : ''}. ${NEXT_STEP}`,
         `Removed ${removed.name}`,

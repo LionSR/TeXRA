@@ -23,8 +23,6 @@ import {
   Option,
   Predicate,
   RcMap,
-  Result,
-  Schema,
   type Scope,
   Stream,
   Record as Records,
@@ -45,13 +43,7 @@ import {
   type StartInput,
   type WorkspaceRoots,
 } from '@texra-ai/worldline';
-import {
-  StateReadFailed,
-  StateWriteFailed,
-  type StateStore,
-  logFailure,
-  withLogChannel,
-} from '@texra-ai/worldline/plugins';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
@@ -138,117 +130,6 @@ export const serviceFileWrite =
         ),
       ),
     );
-
-/** How many times a change to project state keys is tried again while
- *  another writer moves one between its read and its write. */
-const STATE_CHANGE_ATTEMPTS = 8;
-
-/**
- * The project's state store (`roots.workspaceState`) as the service holds
- * it: a window in service mode opens no project store of its own. A change
- * is a compare-and-set of its keys in the service, tried again while another
- * writer moves one between the read and the write.
- */
-export const serviceProjectState = (
-  link: ServiceLink,
-  workspace: string,
-): StateStore => {
-  const call = <A, E>(
-    failed: (message: string, cause: Error) => E,
-    use: (
-      client: ServiceClient,
-    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
-  ): Effect.Effect<A, E> =>
-    callService(link, failed, (client) =>
-      use(client).pipe(
-        Effect.catchTag('TaskFailed', (error) =>
-          Effect.fail(failed(error.message, error)),
-        ),
-      ),
-    );
-  const read = (keys: readonly string[]) =>
-    call(
-      (message, cause) => new StateReadFailed({ message, cause }),
-      (client) =>
-        Effect.map(client['state.get']({ workspace, keys }), (stored) =>
-          Object.fromEntries(keys.map((key) => [key, stored[key]?.value])),
-        ),
-    );
-  /** `values` as the wire carries them: each JSON, or absent. Anything else
-   *  is refused here, as the local store refuses it. */
-  const stored = (values: Readonly<Record<string, unknown>>) =>
-    Effect.forEach(Object.entries(values), ([key, value]) => {
-      const parsed = Schema.decodeUnknownResult(Schema.optional(Schema.Json))(
-        value,
-      );
-      return Result.isSuccess(parsed)
-        ? Effect.succeed([key, { value: parsed.success }] as const)
-        : Effect.fail(
-            new StateWriteFailed({
-              message: `State key ${key} was given a value that is not JSON`,
-              cause: parsed.failure,
-            }),
-          );
-    }).pipe(Effect.map((entries) => Object.fromEntries(entries)));
-  const set = Effect.fn('set')(function* (
-    next: Readonly<Record<string, unknown>>,
-    ifCurrent: Readonly<Record<string, unknown>> | null,
-  ) {
-    const nextStored = yield* stored(next);
-    const currentStored = ifCurrent === null ? null : yield* stored(ifCurrent);
-    return yield* call(
-      (message, cause) => new StateWriteFailed({ message, cause }),
-      (client) =>
-        client['state.set']({
-          workspace,
-          next: nextStored,
-          ifCurrent: currentStored,
-        }),
-    );
-  });
-  return {
-    get: (key) => Effect.map(read([key]), (values) => values[key]),
-    update: (key, value) => Effect.asVoid(set({ [key]: value }, null)),
-    modify: (keys, change) => {
-      const named = keys.join(', ');
-      return Effect.gen(function* () {
-        const current = yield* read(keys).pipe(
-          Effect.mapError(
-            (error) =>
-              new StateWriteFailed({ message: error.message, cause: error }),
-          ),
-        );
-        // cast: `read` answers one entry for each of `keys`.
-        const result = change(
-          current as Readonly<Record<(typeof keys)[number], unknown>>,
-        );
-        if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
-        if (result.success.length === 1) return Option.some(result.success[0]);
-        // None: another writer moved a key between the read and the write.
-        return (yield* set(result.success[1], current))
-          ? Option.some(result.success[0])
-          : Option.none();
-      }).pipe(
-        Effect.repeat({
-          times: STATE_CHANGE_ATTEMPTS - 1,
-          until: Option.isSome,
-        }),
-        Effect.flatMap(
-          Option.match({
-            onSome: Effect.succeed,
-            onNone: () =>
-              Effect.fail(
-                new StateWriteFailed({
-                  message: `"${named}" kept changing in the TeXRA service while this window wrote it; try again.`,
-                  cause: undefined,
-                }),
-              ),
-          }),
-        ),
-      );
-    },
-  };
-};
 
 /** A failure of a call to the service, as a run's own. */
 const runFailure = (message: string) => new RunFailure({ message });

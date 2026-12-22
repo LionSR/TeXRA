@@ -212,8 +212,8 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
     const { runId, model, config: launched } = yield* AgentRun;
     // The person answers such a run in that service, which offers none.
     if (launched.messageSource !== undefined) return;
-    if (!(yield* Settings.get(yield* SessionRoots, SUGGEST_FOLLOW_UPS_SETTING)))
-      return;
+    const { config: settings } = yield* SessionRoots;
+    if (!Settings.get(settings, SUGGEST_FOLLOW_UPS_SETTING)) return;
     if (last === null) return;
     const { inputTokens, cachedInputTokens = 0, cacheWriteTokens = 0 } = last;
     if (

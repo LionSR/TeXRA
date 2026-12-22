@@ -38,6 +38,7 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   AppSignals,
+  AppState,
   Secrets,
   Settings,
   buildDiffHunks,
@@ -315,6 +316,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   const secrets = yield* Secrets;
   // The packaged trace-viewer bundle a transcript export embeds.
   const resourcesRoot = yield* ResourcesRoot;
+  const appState = yield* AppState;
   // A notice's buttons run the verbs the window's requests run. The session
   // forks a notice outside any request, so the key store the set-key verb
   // reads is handed over here.
@@ -329,7 +331,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         .pipe(
           Effect.tapError((failed) => host.notify('error', failed.message)),
         ),
-    globalState: roots.globalState,
+    state: appState,
   });
   // The pages the window's runs asked it to draw, by the id each answer names.
   const looks = new Map<string, Deferred.Deferred<PageReport>>();
@@ -440,9 +442,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       bridge.surfaceAction({ kind: 'select', runId: live.id });
       return;
     }
-    const model = yield* resolveSetupLaunchModel(roots);
+    const model = yield* resolveSetupLaunchModel(roots.config);
     if (model === null) {
-      yield* setOnboardingDeclined(roots.globalState, false);
+      yield* setOnboardingDeclined(appState, false);
       yield* host.runs.showRunView();
       bridge.surfaceAction({ kind: 'selectNew' });
       return;
@@ -777,10 +779,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               runId: request.runId,
               model: request.model,
             });
-          yield* Settings.setState(roots.globalState, BOT_MODEL, request.model);
+          yield* Settings.setState(appState, BOT_MODEL, request.model);
           return done;
         case 'setReasoningLevel':
-          yield* setReasoningLevel(roots.globalState, {
+          yield* setReasoningLevel({
             modelName: request.model,
             level: request.level,
           });
@@ -799,13 +801,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* host.setApiKey;
               return done;
             case 'skip':
-              yield* setOnboardingDeclined(roots.globalState, true);
+              yield* setOnboardingDeclined(appState, true);
               return done;
             case 'runSetup':
               yield* runSetup;
               return done;
             case 'skipSetup':
-              yield* setFirstRunDone(roots.globalState);
+              yield* setFirstRunDone(appState);
               return done;
             case 'findProjects':
               yield* snapshot.answer({

@@ -5,7 +5,7 @@ import { Effect, FileSystem } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - shared schemas
-import type { AppSignals } from '@platform/appSignals';
+import type { AppSignals } from '@shared/appSignals';
 import type { ToolResult } from '@shared/schemas';
 import {
   resolveToolPath,

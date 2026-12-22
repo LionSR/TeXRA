@@ -63,7 +63,7 @@ export {
   appSignalStream,
   subscribeAppSignal,
   onAppSignal,
-} from '@platform/appSignals';
+} from '@shared/appSignals';
 // Model access outside a run: the user's key and endpoint (transcription).
 export { ownKeyCredential } from '@agent/runtime/modelAccess/credentials';
 // What the process knows of each subscription plan's quota.
@@ -121,7 +121,6 @@ export {
   type PluginOrigin,
   type PluginUpdate,
 } from '@common/plugins/installedPlugins';
-export type { PluginEnv } from '@common/plugins/installRecord';
 export {
   PluginError,
   PluginRequestError,

@@ -121,7 +121,7 @@ const runWithFlattenFallback = Effect.fn('latexdiff.runWithFlattenFallback')(
     roots: WorkspaceRoots,
   ) {
     // Read once, so the --flatten attempt and its retry share one deadline.
-    const timeoutMs = yield* Settings.get(roots, LATEXDIFF_TIMEOUT_SETTING);
+    const timeoutMs = Settings.get(roots.config, LATEXDIFF_TIMEOUT_SETTING);
     const attempt = Effect.fn('latexdiff.attempt')(function* (
       flatten: boolean,
     ) {
@@ -190,9 +190,9 @@ export const latexdiff = Effect.fn('latexdiff')(function* (
   yield* requireDocument(base);
   const revisedContent = yield* requireDocument(revised);
 
-  const mathMarkup = yield* Settings.get(roots, LATEXDIFF_MATH_MARKUP_SETTING);
-  const changesOnly = yield* Settings.get(
-    roots,
+  const mathMarkup = Settings.get(roots.config, LATEXDIFF_MATH_MARKUP_SETTING);
+  const changesOnly = Settings.get(
+    roots.config,
     LATEXDIFF_CHANGES_ONLY_SETTING,
   );
   const stdout = yield* runWithFlattenFallback(

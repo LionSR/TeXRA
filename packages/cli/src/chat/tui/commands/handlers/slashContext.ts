@@ -13,7 +13,7 @@ import type {
   ProcessServices,
   RunModelCandidate,
 } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import type { Effect } from 'effect';
 import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
 import type { ChatSessionController } from '../../../chatSessionController';
@@ -38,12 +38,6 @@ export interface SlashCommandContext {
    *  are read (`/status` a run's offered skills, `/resume` the listing):
    *  the chat's session, here or in the background service. */
   readonly runSession: Session;
-  /**
-   * The three setting slots the account, model-access and model-selection
-   * commands read, filled from the `CliPlatformServices` the chat entry point
-   * already holds.
-   */
-  readonly stores: SettingsStores;
   /** The chat's runner: what a form's selection starts runs here, so it
    *  ends with the chat and not with the form. */
   readonly chat: ScopeRunner;
@@ -95,10 +89,10 @@ export const CHAT_KEY_RECOVERY = 'Sign in or add an API key with /login.';
 
 /** The model a chat run takes, worded in the chat's terms when none can. */
 export const selectChatModel = (
-  stores: SettingsStores,
+  config: ConfigProvider,
   candidate: RunModelCandidate,
 ) =>
   selectCliRunnableModel([candidate], {
-    stores,
+    config,
     recovery: CHAT_KEY_RECOVERY,
   });

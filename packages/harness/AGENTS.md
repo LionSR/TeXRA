@@ -27,14 +27,21 @@ layer. Lint also refuses runtime import cycles.
 - **Settings.** A setting is a row declared by its owner: the harness's in
   `packages/harness/src/shared/state/stateSettings.ts`, TeXRA's in
   `packages/texra/src/shared/settings/texraSettings.ts`, a plugin's in its own
-  module. Read and write with `Settings.get(stores, ROW)` / `.set` / `.reset`,
-  passing the row, never its key. Every row has a `title` and `description`; where
-  TeXRA shows it is in `packages/texra/src/shared/settings/settingSurfaces.ts`.
+  module. The config files alone store it. Read it with the synchronous
+  `Settings.get(config, ROW)` and write it with `.set` / `.reset`, passing the row,
+  never its key. Every row has a `title` and `description`; where TeXRA shows it is
+  in `packages/texra/src/shared/settings/settingSurfaces.ts`.
+- **Application state** is what the app remembers that is not a setting (the
+  switched-off tools, the installed plugins, the models shown): the `AppState`
+  service over the global SQLite store, through `Settings.state` / `.setState`.
 - **Keys** in code are relative to the catalog's `namespace`. `storedKey` adds it
   where a key is stored or shown, and `byStoredKey` looks one up.
 - **Scope.** The config provider alone decides which file answers. A
   `configTarget: 'global'` or `'local'` row ignores the project file, except that a
-  `projectMayOptOut` row takes a project's opt-out, never its opt-in.
+  `projectMayOptOut` row takes a project's opt-out, never its opt-in. With no
+  folder open only a `global` row can be written.
+- **Following a setting.** A read sees another process's edit; nothing announces it.
+  A write in this process emits `settingChanged` with the row's key.
 - **A write a settings UI can reach** goes through `applyStateSettingUpdate`
   (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which guards
   the open workspace and announces the consequences.

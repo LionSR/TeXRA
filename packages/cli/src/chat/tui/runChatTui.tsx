@@ -171,10 +171,10 @@ export async function runChat(
       if (externalAgent) modelConnectionNeeded.set(false);
       const credential = externalAgent
         ? { setupModel: null, notice: undefined }
-        : yield* checkModelConnection(services.roots);
+        : yield* checkModelConnection(context.config);
       if (credential.notice) startupNotices.push(credential.notice);
       const defaults = resolveChatDefaults({
-        stores: services.roots,
+        config: context.config,
         modelOverride:
           resumed?.model ??
           init.agent?.model ??
@@ -194,7 +194,7 @@ export async function runChat(
           : base;
       const modelSelectionExit = yield* Effect.exit(
         credential.setupModel !== null
-          ? selectCliRunnableModel([defaults], { stores: services.roots })
+          ? selectCliRunnableModel([defaults], { config: context.config })
           : Effect.succeed({ ...defaults, notice: undefined }),
       );
       if (Exit.isFailure(modelSelectionExit)) {
@@ -262,8 +262,7 @@ export async function runChat(
   // then each `/approval`.
   let chatPolicy = context.requestedApprovalPolicy;
   const getApprovalPolicy = (): ApprovalPolicy =>
-    chatPolicy ??
-    Settings.getConfig(services.roots.config, APPROVAL_POLICY_SETTING);
+    chatPolicy ?? Settings.get(context.config, APPROVAL_POLICY_SETTING);
   // `/approval` sets this chat's launch policy only, here or in the
   // service; the project's policy changes through `/config` or the settings
   // view. The chat's latest run takes the change on its own `approval.policy`
@@ -345,18 +344,16 @@ export async function runChat(
   // A write to the project's approval policy in this process (`/config`, a
   // settings view) is said in the transcript, under a header that names it.
   chat.fork(
-    Stream.runForEach(appSignalStream('approvalPolicyChanged'), () =>
-      Settings.get(services.roots, APPROVAL_POLICY_SETTING).pipe(
-        Effect.map((policy) => {
-          restartScrollback();
-          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy));
-        }),
-        // The value is written: a failed read only leaves the line unsaid.
-        Effect.ignore({
-          log: 'Warn',
-          message: 'Approval policy written; session repaint failed',
-        }),
-      ),
+    Stream.runForEach(appSignalStream('settingChanged'), ({ key }) =>
+      Effect.sync(() => {
+        if (key !== APPROVAL_POLICY_SETTING.key) return;
+        restartScrollback();
+        appendLocalNotice(
+          APPROVAL_POLICY_LINE.project(
+            Settings.get(context.config, APPROVAL_POLICY_SETTING),
+          ),
+        );
+      }),
     ),
   );
   // Cosmetic, but "texra-local" or a bare shell prompt in every tab makes a
@@ -418,7 +415,7 @@ export async function runChat(
     chat,
     untilShutdown,
     cwd: context.cwd,
-    stores: services.roots,
+    config: context.config,
     runtime,
     approvalPolicy: () => chatPolicy,
     draft,
@@ -465,7 +462,6 @@ export async function runChat(
     cliContext: context,
     session,
     runSession,
-    stores: services.roots,
     chat,
     // The exit controller is built after Ink mounts; `/exit` runs later.
     requestInputExit: () => void exitController.exit(),
@@ -483,7 +479,7 @@ export async function runChat(
   };
   chat.fork(
     followModelConnection(
-      services.roots,
+      context.config,
       defaults.reason,
       modelConnection,
       chatController.inOrder,

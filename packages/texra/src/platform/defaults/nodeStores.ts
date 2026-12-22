@@ -5,9 +5,8 @@
  * Every host resolves the same files from the same storage root, so the
  * derivations live here once: which stores back workspace and local
  * configuration (the project `.texra/config.json`, the internal workspace
- * store), where global configuration lives. Workspace and global state are
- * not here: they are rows in the root's database
- * (`@controllers/session/appStateStore`), not files.
+ * store), where global configuration lives. Application state is not here:
+ * it is rows in the global database, not files.
  */
 
 // Node imports
@@ -46,7 +45,7 @@ function configFileWarnings(
   const unknownKeys: string[] = [];
   for (const [key, value] of Object.entries(store.snapshot())) {
     const row = catalog.byStoredKey(key);
-    if (row?.slot !== 'config') {
+    if (row === undefined) {
       if (target === 'workspace')
         unknownKeys.push(`Ignoring unknown ${store.filePath} key "${key}".`);
     } else if (

@@ -23,11 +23,7 @@ import {
   type RunId,
   type ToolResult,
 } from '@shared/schemas';
-import {
-  Settings,
-  type SettingsStores,
-  type StateReadFailed,
-} from '@shared/config/settings';
+import { Settings, type ConfigProvider } from '@shared/config/settings';
 import {
   GIT_AUTHOR_EMAIL_SETTING,
   GIT_AUTHOR_NAME_SETTING,
@@ -127,12 +123,10 @@ type BashInput = typeof BashInputSchema.Type;
  * each project's commits by that project's own setting. Empty when commit
  * marking is off or no identity is named, so git's own identity applies.
  */
-const gitAuthorEnv = Effect.fn('BashTool.gitAuthorEnv')(function* (
-  settings: SettingsStores,
-): Effect.fn.Return<Record<string, string>, StateReadFailed> {
-  if (!(yield* Settings.get(settings, GIT_MARK_COMMITS_SETTING))) return {};
-  const name = yield* Settings.get(settings, GIT_AUTHOR_NAME_SETTING);
-  const email = yield* Settings.get(settings, GIT_AUTHOR_EMAIL_SETTING);
+const gitAuthorEnv = (config: ConfigProvider): Record<string, string> => {
+  if (!Settings.get(config, GIT_MARK_COMMITS_SETTING)) return {};
+  const name = Settings.get(config, GIT_AUTHOR_NAME_SETTING);
+  const email = Settings.get(config, GIT_AUTHOR_EMAIL_SETTING);
   if (name === undefined || email === undefined) return {};
   return {
     GIT_AUTHOR_NAME: name,
@@ -140,7 +134,7 @@ const gitAuthorEnv = Effect.fn('BashTool.gitAuthorEnv')(function* (
     GIT_COMMITTER_NAME: name,
     GIT_COMMITTER_EMAIL: email,
   };
-});
+};
 
 /**
  * A background command writes its live log and keeps the excerpt its
@@ -275,7 +269,7 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
   const startedAt = yield* Clock.currentTimeMillis;
   const result = yield* executeCommand(command, {
     cwd: toolCall.env.cwd,
-    env: yield* gitAuthorEnv(toolCall.env.roots),
+    env: gitAuthorEnv(toolCall.env.roots.config),
     projectEnv: true,
     timeout: timeoutMs,
     // The string command form gets shell teardown: interruption and
@@ -326,7 +320,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
 ) {
   const { command } = input;
   const preview = previewLabel(command);
-  const env = yield* gitAuthorEnv(call.env.roots);
+  const env = gitAuthorEnv(call.env.roots.config);
   // The durable record states only what a shell command has: no run mode,
   // no model. The run's name reaches terminals (the task list): no control
   // characters.

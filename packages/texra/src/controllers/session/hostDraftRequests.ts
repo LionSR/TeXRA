@@ -175,7 +175,7 @@ export class HostDraftRequests {
       new Rejected({ reason: error.message });
     // Resolve once, before touching the microphone. Keep the credential
     // local to the take, out of the state shared by windows.
-    const credential = yield* ownKeyCredential(roots, 'openai').pipe(
+    const credential = yield* ownKeyCredential(roots.config, 'openai').pipe(
       Effect.mapError((error) =>
         error.missingApiKey
           ? new Rejected({

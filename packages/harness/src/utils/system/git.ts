@@ -21,7 +21,6 @@ import * as PlatformError from 'effect/PlatformError';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
-import { withLogChannel } from '@logger/effectLog';
 import { runProcess } from './execUtils';
 import { withCommandDirs } from './platformPaths';
 import { argvCommand } from './windowsCommandLine';
@@ -64,38 +63,6 @@ function gitOutput(
     result?.code === 0 ? result.stdout.trim() : null,
   );
 }
-
-/**
- * The absolute git directory and top level of the checkout holding `cwd`, or
- * null when `cwd` is in no work tree or git could not say. A failure other
- * than "not a repository" is logged at warn.
- */
-export const gitDirAndTopLevel = Effect.fn('git.gitDirAndTopLevel')(function* (
-  cwd: string,
-): Effect.fn.Return<
-  { readonly gitDir: string; readonly topLevel: string } | null,
-  never,
-  ChildProcessSpawner
-> {
-  const result = yield* gitRead(cwd, [
-    'rev-parse',
-    '--path-format=absolute',
-    '--git-dir',
-    '--show-toplevel',
-  ]);
-  const [gitDir = '', topLevel = ''] = (result?.stdout ?? '')
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => line.trim());
-  if (result?.code === 0 && gitDir !== '' && topLevel !== '')
-    return { gitDir, topLevel };
-  const stderr = result?.stderr ?? '';
-  if (!/not a git repository|must be run in a work tree/i.test(stderr))
-    yield* Effect.logWarning(
-      `Cannot resolve the git repository of ${cwd}: ${stderr || 'git gave no answer'}`,
-    ).pipe(withLogChannel('platform'));
-  return null;
-});
 
 /**
  * The checked-out branch (null when HEAD is detached) and whether the work

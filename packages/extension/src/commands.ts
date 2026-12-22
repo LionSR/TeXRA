@@ -83,7 +83,7 @@ function definedHandler<S extends Schema.Codec<readonly unknown[], unknown>>(
 export const setApiKeyHandler = (roots: WorkspaceRoots) =>
   definedHandler(
     Schema.Tuple([Schema.optional(Schema.Literals(API_KEY_PROVIDER_IDS))]),
-    (provider?: ApiKeyProviderId) => setApiKey(roots, provider),
+    (provider?: ApiKeyProviderId) => setApiKey(roots.config, provider),
   );
 
 /**
@@ -164,7 +164,7 @@ export function registerCommands(
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
     'texra.cloneOverleafProject': () => cloneOverleafProject(roots),
-    'texra.removeApiKey': () => removeApiKey(roots),
+    'texra.removeApiKey': () => removeApiKey(roots.config),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),
     'texra.setApiKey': setApiKeyHandler(roots),
     // Without a configuration the command is the composer's shortcut:

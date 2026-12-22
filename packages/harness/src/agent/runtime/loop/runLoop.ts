@@ -565,12 +565,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   /** Whether a used-up plan's turn is sent again after the reset, as the
    *  setting stands now. */
-  const resendsAtReset = Effect.gen(function* () {
-    return yield* Settings.get(
-      yield* SessionRoots,
-      MODEL_RETRY_AT_RESET_SETTING,
-    );
-  });
+  const resendsAtReset = Effect.map(SessionRoots, ({ config }) =>
+    Settings.get(config, MODEL_RETRY_AT_RESET_SETTING),
+  );
 
   /** What the run's calls are sent on now ({@link FailedTurn.resendOn}). */
   const sentOn = Effect.map(

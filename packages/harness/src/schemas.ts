@@ -255,7 +255,6 @@ export {
   settingName,
   type SettingRow,
   type SettingsCatalog,
-  type SettingStore,
   type StateKey,
 } from '@shared/state/stateSettings';
 // Where a `ConfigProvider` (`./plugins`) writes.

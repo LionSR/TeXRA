@@ -13,6 +13,7 @@ import { helperCall } from '@agent/runtime/helperModel';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
+import type { AppState } from '@shared/config/settings';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
@@ -104,7 +105,7 @@ const DESCRIPTION_DEADLINE = '20 seconds';
  * spend counts. An answer that makes no label has no row to carry its
  * spend, and the warning says so.
  *
- * The helper model is resolved against the session's settings slots
+ * The helper model is resolved against the session's settings
  * (`SessionRoots`) and the process `Secrets` and subscription accounts read
  * from context.
  */
@@ -117,6 +118,7 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     never,
     | HttpClient.HttpClient
     | UsageLog
+    | AppState
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
@@ -126,13 +128,13 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     const instruction = getDisplayedInstruction(config);
     if (!instruction) return;
     const log = yield* SessionLog;
-    const roots = yield* SessionRoots;
+    const { config: settings } = yield* SessionRoots;
     yield* Effect.gen(function* () {
       // A run already described, or one gone, keeps what it has.
       const facts = yield* log.facts(runId);
       if (facts === null || facts.title !== null) return;
       const answered = yield* helperCall(
-        roots,
+        settings,
         {
           userPrompt: `<agent>${escapeText(config.label)}</agent>\n<instruction>${escapeText(instruction)}</instruction>`,
           systemPrompt: SYSTEM_PROMPT,

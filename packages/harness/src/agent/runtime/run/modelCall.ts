@@ -18,7 +18,7 @@ import {
 
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { resending } from '@agent/runtime/resend';
-import type { SettingsStores } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { TokenUsageStats } from '@shared/schemas';
 import { UsageLog } from '@shared/usageLog';
 
@@ -35,8 +35,8 @@ interface ModelCall {
   readonly bound: BoundModel;
   /** A foreground request; each attempt prepares it on its binding. */
   readonly request: TurnRequest;
-  /** The session's settings: usage consent reads them. */
-  readonly settings: SettingsStores;
+  /** The session's configuration: usage consent reads it. */
+  readonly settings: Pick<WorkspaceRoots, 'config'>;
   readonly attribution: UsageAttribution;
   /** Automatic retries; the binding's when absent. */
   readonly retries?: number;

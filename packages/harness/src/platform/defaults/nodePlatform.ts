@@ -10,11 +10,7 @@ import type { CredentialStore } from '@texra-ai/llm';
 
 // Local imports - platform defaults
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
-import { MemoryStateStore } from '@platform/defaults/memoryState';
-import {
-  resolveGlobalStoragePath,
-  resolveWorkspaceStoragePath,
-} from '@platform/defaults/workspaceStorage';
+import { nodeWorkspaceRoots } from '@platform/defaults/nodeHost';
 import {
   settingsCatalog,
   type SettingsCatalog,
@@ -28,7 +24,7 @@ export interface NodePlatformOptions {
   readonly workspaceDir?: string;
   /**
    * The directory this platform stores run history, checkpoints and its
-   * global state under, and reads the user's own files from: its
+   * application state under, and reads the user's own files from: its
    * `mcp.json`, the `AGENTS.md` every workspace's runs follow beside the
    * workspace's own, and, given skill sources, the skills under its
    * `skills/`. Required: the
@@ -59,33 +55,26 @@ const unpersistedSecrets: CredentialStore = {
  * Construct the Node services required by the agent package: the process
  * platform plus the workspace roots of `workspaceDir`.
  *
- * Configuration and state are process-local, while run artifacts use the
- * ordinary Node storage layout.
+ * Configuration is process-local, while run history and application state use
+ * the ordinary Node storage layout.
  */
 export function nodePlatform(options: NodePlatformOptions): AgentPlatform {
-  // Canonical once, here: the storage directory and `roots.workspace` both
-  // key on the physical root, as every other host's do.
-  const workspaceRoot = canonicalizeWorkspaceRoot(
-    options.workspaceDir ?? process.cwd(),
-  );
-  // Absolute once, here: a relative directory read again after the process
-  // changes its working directory would name a second store.
-  const storageDir = path.resolve(options.storageDir);
   return {
     secrets: unpersistedSecrets,
-    roots: {
-      workspace: workspaceRoot,
-      storageRoot: storageDir,
-      storage: resolveWorkspaceStoragePath(storageDir, workspaceRoot),
-      globalStorage: resolveGlobalStoragePath(storageDir),
+    roots: nodeWorkspaceRoots({
+      // Canonical: the storage directory and `roots.workspace` both key on
+      // the physical root, as every other host's do.
+      workspaceRoot: canonicalizeWorkspaceRoot(
+        options.workspaceDir ?? process.cwd(),
+      ),
+      // Absolute: a relative directory read again after the process changes
+      // its working directory would name a second store.
+      storageRoot: path.resolve(options.storageDir),
       // Process-local configuration: an embedder's settings must not be read
       // from, or written to, the user's `.texra/config.json`.
       config: new MemoryConfigProvider(
         options.settings ?? settingsCatalog({ namespace: 'harness', rows: [] }),
       ),
-      workspaceState: new MemoryStateStore(),
-      repoState: new MemoryStateStore(),
-      globalState: new MemoryStateStore(),
-    },
+    }),
   };
 }

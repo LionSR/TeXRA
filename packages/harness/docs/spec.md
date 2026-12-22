@@ -87,7 +87,8 @@ its kind is its `type` column.
 ### 2.1 One file per storage root
 
 The store is one SQLite file under the storage root, named for the app's
-settings namespace: `<namespace>.project-v1.db` for projects and `<namespace>.db` for global settings
+settings namespace: `<namespace>.project-v1.db` for projects and
+`<namespace>.db` for application state
 (`controllers/session/storeSchema.ts#storeFileName`). An ephemeral
 session runs the same schema in memory
 (`controllers/session/storeSchema.ts#IN_MEMORY_STORE`).

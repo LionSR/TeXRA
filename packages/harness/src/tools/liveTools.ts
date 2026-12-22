@@ -47,8 +47,8 @@ import {
   readInstalledPluginLoad,
 } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
-import { AppSignals } from '@platform/appSignals';
-import { AppState } from '@platform/interfaces';
+import { AppSignals } from '@shared/appSignals';
+import { AppState } from '@shared/config/settings';
 import type { PluginContext } from '@platform/processRuntime';
 import { entriesOf } from '@tools/catalogEntries';
 import {
@@ -173,7 +173,8 @@ export const toolCatalogLayer = (
       // first run that declares an MCP tool. A failed read is not kept: the
       // next run that needs it reads again, so one transient store fault
       // does not stop every server.
-      const envKey = yield* revisionKey(state).pipe(
+      const envKey = yield* revisionKey.pipe(
+        Effect.provideService(AppState, state),
         Effect.tapError((error) =>
           Effect.logWarning(
             `The MCP revision key could not be read; no MCP server starts until it can: ${error.message}`,
@@ -185,9 +186,10 @@ export const toolCatalogLayer = (
       // why each other enabled one loads nothing or leaves a program file
       // out. One that ships only skills or programs loads with no servers.
       const installed = Effect.gen(function* () {
-        const { loadable, withheld } = yield* readInstalledPluginLoad({
-          globalState: state,
-        }).pipe(Effect.provideService(FileSystem.FileSystem, fs));
+        const { loadable, withheld } = yield* Effect.provide(
+          readInstalledPluginLoad,
+          process,
+        );
         return {
           plugins: loadable.map((source) => {
             const id = installedPluginId(source.record.name);

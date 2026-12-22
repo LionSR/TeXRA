@@ -13,9 +13,9 @@
 
 import * as os from 'node:os';
 
-import { Context, Effect, Number as Num, Semaphore } from 'effect';
+import { Context, Number as Num, Semaphore } from 'effect';
 
-import { Settings, type SettingsStores } from '@shared/config/settings';
+import { Settings, type ConfigProvider } from '@shared/config/settings';
 import {
   CHILD_RUN_CONCURRENCY_BUDGET_RANGE,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
@@ -30,13 +30,10 @@ import {
  * semaphore here. Resolved host-side because `shared/` is loaded by the
  * settings webview and must stay free of `node:os`.
  */
-export const resolveChildRunConcurrencyBudget = Effect.fn(
-  'resolveChildRunConcurrencyBudget',
-)(function* (stores: SettingsStores) {
-  const configured = yield* Settings.get(
-    stores,
-    CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
-  );
+export function resolveChildRunConcurrencyBudget(
+  config: ConfigProvider,
+): number {
+  const configured = Settings.get(config, CHILD_RUN_CONCURRENCY_BUDGET_SETTING);
   if (configured !== CHILD_RUN_CONCURRENCY_BUDGET_RANGE.auto) {
     return configured;
   }
@@ -44,7 +41,7 @@ export const resolveChildRunConcurrencyBudget = Effect.fn(
     minimum: 1,
     maximum: CHILD_RUN_CONCURRENCY_BUDGET_RANGE.max,
   });
-});
+}
 
 /**
  * The session's child-run budget: the permits background children of the

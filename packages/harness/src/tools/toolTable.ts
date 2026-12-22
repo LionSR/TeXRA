@@ -23,16 +23,15 @@ import {
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@tools/toolServices';
-import type { AppSignals } from '@platform/appSignals';
-import type { AppState } from '@platform/interfaces';
+import type { AppSignals } from '@shared/appSignals';
 import type { PluginContext } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/workspaceRoots';
 import { readDisabledTools } from '@shared/state/disabledTools';
-import type {
-  ConfigProvider,
-  StateReadFailed,
-  StateStore,
-  StateWriteFailed,
+import {
+  AppState,
+  type ConfigProvider,
+  type StateReadFailed,
+  type StateStore,
+  type StateWriteFailed,
 } from '@shared/config/settings';
 import {
   type externalAgentOf,
@@ -212,7 +211,6 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
   plugin,
   name,
 }: ReturnType<typeof externalAgentOf>) {
-  const { globalState } = yield* SessionRoots;
   const table = yield* ToolRegistry;
   for (const owner of table.entries.values()) {
     if (plugin !== undefined && owner.id !== plugin) continue;
@@ -220,7 +218,7 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
     const agent =
       agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
     if (agent === undefined) continue;
-    const off = yield* switchedOff(table, globalState);
+    const off = yield* switchedOff(table, yield* AppState);
     return { owner, agent, enabled: !off.has(owner.id) };
   }
   return undefined;

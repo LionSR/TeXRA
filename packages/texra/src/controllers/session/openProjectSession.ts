@@ -18,17 +18,20 @@ import {
   type ConfigStore,
   GlobalDatabase,
   type JsonFileFailed,
-  openNodeWorkspaceRoots,
+  nodeWorkspaceRoots,
   readHomeDirectory,
 } from '@texra-ai/worldline/node';
-import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  type AppState,
+  logFailure,
+  withLogChannel,
+} from '@texra-ai/worldline/plugins';
 import { continuesAt } from '@texra-ai/worldline/schemas';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import { attachWindowHost } from '@texra/controllers/server/windowHost';
 import {
   serviceFileWrite,
-  serviceProjectState,
   serviceSession,
 } from '@texra/controllers/server/serviceSession';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
@@ -104,17 +107,14 @@ export type ProjectOpenError = JsonFileFailed | SessionOpenError;
 
 /**
  * Open the roots of the project at `workspaceRoot` (undefined: a window with
- * no folder) for the caller's scope: its project and local config stores
- * over the process's `globalConfig`, and its state. A project whose host
- * reached the background service (`service`) keeps its state there, so this
- * process opens no store of it. `warn` shows what the config open found
- * wrong. The one open of a project's roots the windows and the service make.
+ * no folder): its project and local config stores over the process's
+ * `globalConfig`. `warn` shows what the config open found wrong. The one
+ * open of a project's roots the windows and the service make.
  */
 export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
   storageRoot: string,
   workspaceRoot: string | undefined,
   globalConfig: ConfigStore,
-  service: ServiceLink | undefined,
   warn: Warn,
 ) {
   const { warnings, unknownKeys, ...configs } =
@@ -126,7 +126,7 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
   for (const message of unknownKeys)
     yield* Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
   yield* tellConfigWarnings(warnings, warn);
-  return yield* openNodeWorkspaceRoots({
+  return nodeWorkspaceRoots({
     workspaceRoot,
     storageRoot,
     config: {
@@ -134,10 +134,6 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
       global: globalConfig,
       catalog: TEXRA_SETTINGS.catalog,
     },
-    ...(service !== undefined &&
-      workspaceRoot !== undefined && {
-        workspaceState: serviceProjectState(service, workspaceRoot),
-      }),
   });
 });
 
@@ -148,7 +144,11 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
 export const openProjectSession = Effect.fn('openProjectSession')(function* (
   roots: WorkspaceRoots,
   reached: Result.Result<ServiceLink, Error>,
-): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {
+): Effect.fn.Return<
+  GuiSession,
+  Error,
+  Scope.Scope | AppState | Sessions | HostWindows
+> {
   const { workspace } = roots;
   if (workspace !== undefined && Result.isSuccess(reached)) {
     const link = reached.success;
@@ -244,7 +244,7 @@ export const damagedSettingsNotice = Effect.map(
 export const openLocalSession = (
   sessions: Context.Service.Shape<typeof Sessions>,
   roots: WorkspaceRoots,
-): Effect.Effect<LocalSession, SessionOpenError, Scope.Scope> =>
+): Effect.Effect<LocalSession, SessionOpenError, Scope.Scope | AppState> =>
   Effect.acquireRelease(
     sessions.open(roots, { persistent: true, answeredFromView: true }),
     // The one close every session takes: its runs stopped under the

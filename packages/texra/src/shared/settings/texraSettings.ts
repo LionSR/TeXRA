@@ -48,7 +48,6 @@ const CliModelSchema = Schema.optional(
 
 export const CLI_MODEL_SETTING = Object.freeze({
   key: 'model',
-  slot: 'config',
   schema: CliModelSchema,
   title: 'Default model',
   description:
@@ -58,7 +57,6 @@ export const CLI_MODEL_SETTING = Object.freeze({
 /** `texra chat`'s override of the top-level `model` row. */
 export const CLI_CHAT_SETTING = Object.freeze({
   key: 'chat',
-  slot: 'config',
   schema: Schema.optional(Schema.Struct({ model: CliModelSchema })),
   title: 'Chat defaults',
   description:
@@ -68,7 +66,6 @@ export const CLI_CHAT_SETTING = Object.freeze({
 /** `texra run`'s override of the top-level `model` row. */
 export const CLI_RUN_SETTING = Object.freeze({
   key: 'run',
-  slot: 'config',
   schema: Schema.optional(Schema.Struct({ model: CliModelSchema })),
   title: 'Run defaults',
   description:
@@ -77,7 +74,6 @@ export const CLI_RUN_SETTING = Object.freeze({
 
 export const CLI_OUTPUT_FORMAT_SETTING = Object.freeze({
   key: 'outputFormat',
-  slot: 'config',
   schema: CliOutputFormatSchema,
   title: 'Output format',
   description:
@@ -86,7 +82,6 @@ export const CLI_OUTPUT_FORMAT_SETTING = Object.freeze({
 
 export const BIB_DEFAULT_PATH_SETTING = Object.freeze({
   key: 'bib.defaultPath',
-  slot: 'config',
   schema: decodingDefault(Schema.String, ''),
   title: 'Default bibliography file',
   description:
@@ -95,7 +90,6 @@ export const BIB_DEFAULT_PATH_SETTING = Object.freeze({
 
 export const TIKZ_INPUT_DIRECTORY_SETTING = Object.freeze({
   key: 'latex.tikzInputDirectory',
-  slot: 'config',
   schema: decodingDefault(Schema.String, ''),
   title: 'TikZ input directory',
   description:
@@ -104,7 +98,6 @@ export const TIKZ_INPUT_DIRECTORY_SETTING = Object.freeze({
 
 export const INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING = Object.freeze({
   key: 'latex.includeWorkspaceInTexinputs',
-  slot: 'config',
   schema: decodingDefault(Schema.Boolean, true),
   title: 'Project root in TEXINPUTS',
   description:
@@ -153,7 +146,6 @@ export const USAGE_LOGGING_SENDS = `TeXRA sends anonymous usage metadata (${[
  */
 export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   key: 'telemetry.enabled',
-  slot: 'config',
   schema: decodingDefault(Schema.Boolean, true),
   invalidValue: false,
   title: 'Share usage telemetry',
@@ -173,14 +165,13 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   schema: decodingDefault(Schema.Boolean, false),
   title: 'Show criticism as editor diagnostics',
   description: 'Mark \\criticize annotations in the editor.',
-  slot: 'globalState',
+  configTarget: 'global',
   surfaces: Object.freeze({ settingsView: 'settings' }),
 } as const satisfies TexraSettingRow<boolean>);
 
 /** The audio tools' SoX binary, when automatic detection should not decide. */
 export const SOX_PATH_SETTING = Object.freeze({
   key: 'audio.soxPath',
-  slot: 'config',
   schema: decodingDefault(Schema.String, ''),
   title: 'SoX path',
   description: 'Path to the SoX executable. Overrides automatic detection.',

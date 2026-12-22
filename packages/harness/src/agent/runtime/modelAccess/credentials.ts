@@ -30,7 +30,7 @@ import {
 } from '@model/computeModelOptions';
 import { readEndpointFacts } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
-import type { SettingsStores } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 
 /**
  * The credential of one route: `bearer` is what the transport sends, a key
@@ -157,7 +157,7 @@ export function routeCredential(
  * request llm does not model (audio transcription).
  */
 export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   provider: ApiKeyProviderId,
 ): Effect.fn.Return<
   { readonly bearer: string; readonly endpoint: string },
@@ -165,10 +165,7 @@ export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
   Secrets
 > {
   // The key and its endpoint only: no other model setting can refuse it.
-  const endpoints = yield* readEndpointFacts(stores).pipe(
-    Effect.mapError(RouteUnavailable.of),
-  );
-  const route = ownKeyRoute(provider, endpoints);
+  const route = ownKeyRoute(provider, readEndpointFacts(config));
   if (route.kind !== 'api-key') {
     return yield* new RouteUnavailable({
       message: `${providerDisplayName(provider)} has no endpoint of its own.`,

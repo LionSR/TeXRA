@@ -10,6 +10,7 @@ import { HttpClient } from 'effect/http';
 import type { Session } from '@texra-ai/worldline';
 import { type PresentationEventHandlers } from '@texra-ai/worldline/host';
 import {
+  AppState,
   GlobalValues,
   Secrets,
   Settings,
@@ -556,12 +557,12 @@ const receive = Effect.fn('slack.receive')(function* (
     };
     // Keep the entire selection, including reasoning level. A change to
     // provider order or availability must not switch an existing assistant.
-    const state = session.roots.globalState;
+    const state = yield* AppState;
     let model = yield* Settings.stored(state, BOT_MODEL);
     if (!model) {
       const initial =
         run?.model ??
-        (yield* chooseLaunchModel(session.roots, [])).decision?.model;
+        (yield* chooseLaunchModel(session.roots.config, [])).decision?.model;
       if (!initial)
         return yield* new SlackFailed({
           message: 'Choose a model in Bot in TeXRA first.',

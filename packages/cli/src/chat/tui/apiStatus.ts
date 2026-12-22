@@ -10,7 +10,7 @@ import {
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { PlanQuotas } from '@texra-ai/worldline/host';
-import { Secrets, type SettingsStores } from '@texra-ai/worldline/plugins';
+import { Secrets, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
@@ -41,8 +41,8 @@ const codingPlanLine = (
 /** One line per subscription and coding-plan preference, then what pays for the rest. */
 export const loadCliModelAccessLines = Effect.fn(
   'apiStatus.loadCliModelAccessLines',
-)(function* (stores: SettingsStores) {
-  const access = yield* readModelAccessStatus(stores);
+)(function* (config: ConfigProvider) {
+  const access = yield* readModelAccessStatus(config);
   return [
     ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
       subscriptionLine(access, provider),
@@ -55,10 +55,10 @@ export const loadCliModelAccessLines = Effect.fn(
 /** Render each detailed account/access fact on its owning route. */
 export const loadCliDetailedAccountStatusLines = Effect.fn(
   'apiStatus.loadCliDetailedAccountStatusLines',
-)(function* (stores: SettingsStores) {
+)(function* (config: ConfigProvider) {
   const [access, keyStatuses] = yield* Effect.all(
     [
-      readModelAccessStatus(stores),
+      readModelAccessStatus(config),
       Effect.flatMap(Secrets, apiKeyOrigins),
     ] as const,
     { concurrency: 'unbounded' },
@@ -72,7 +72,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
     CODING_PLAN_SUBSCRIPTIONS,
     (plan) =>
       Effect.map(
-        quotas.read(plan.usageRoute, stores),
+        quotas.read(plan.usageRoute, config),
         (usage) => [plan.usageRoute, usage] as const,
       ),
     { concurrency: 'unbounded' },

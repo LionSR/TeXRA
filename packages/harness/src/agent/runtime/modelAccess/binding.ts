@@ -25,6 +25,7 @@ import { RouteUnavailable } from '@common/errors/agentErrors';
 import { unknownModelSentence } from '@model/computeModelOptions';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
+import type { AppState } from '@shared/config/settings';
 import type { Secrets } from '@platform/secrets';
 
 import { routeCredential } from './credentials';
@@ -85,13 +86,14 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   readSettings: Effect.Effect<
     ModelSettings,
     RouteUnavailable,
-    Secrets | SubscriptionAccounts
+    AppState | Secrets | SubscriptionAccounts
   >,
 ): Effect.fn.Return<
   BoundModel,
   CallFailure,
   | Scope.Scope
   | HttpClient.HttpClient
+  | AppState
   | Secrets
   | SubscriptionAccounts
   | PlanQuotas

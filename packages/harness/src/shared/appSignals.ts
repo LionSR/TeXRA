@@ -70,16 +70,21 @@ export interface AppSignalPayloads {
   modelAccessChanged: undefined;
 
   /**
-   * The approval policy was written from a settings view or the terminal's
-   * `/config` (the shared write path, `applyStateSettingUpdate`).
+   * The setting `key` was written in this process. Emitted by the write
+   * itself (`Settings.set` and `Settings.reset`), so every writer is
+   * covered. A write that failed emits nothing; an interrupted one does,
+   * since it may have landed, so the signal means "re-read this key", never
+   * "the value changed". A change another process or a text
+   * editor makes to a config file emits nothing: a reader takes the file's
+   * value on each read, and only what follows this signal misses the change
+   * until its next read.
    *
-   * Consumed by: the extension's status-bar tooltip, painted outside the
-   * settings webview's round-trip. The settings views repaint their own
-   * approval snapshot inline. The terminal chat follows it to repaint its
-   * session line; its own `/approval` choice repaints directly. Enforcement
-   * reads the config live, so this signal only repaints.
+   * Consumed by: the extension's inline criticism (it starts or stops) and
+   * status-bar tooltip, and the terminal chat's session line (both show the
+   * approval policy). The settings views repaint their own writes inline.
+   * Not the desktop: it shows none of these outside its settings view.
    */
-  approvalPolicyChanged: undefined;
+  settingChanged: { key: string };
 
   /**
    * One or more files were written directly to the workspace. Frontends can

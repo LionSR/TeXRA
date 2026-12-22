@@ -24,7 +24,6 @@ import {
   type BoundModel,
 } from '@agent/runtime/modelAccess/ModelAccess';
 import { resolveChildRunConcurrencyBudget } from '@agent/runtime/childRunBudget';
-import type { AppState } from '@platform/interfaces';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { Secrets } from '@platform/secrets';
 import type { PlanQuotas } from '@model/planQuotas';
@@ -37,7 +36,7 @@ import type { Registration } from '@agent/storage/runLifecycle';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { CellError, SessionLog } from '@shared/session/runHistory';
 import { readRunBinding } from '@agent/storage/runOwnership';
-import type { StateReadFailed } from '@shared/config/settings';
+import type { AppState, StateReadFailed } from '@shared/config/settings';
 import type { CallFailure } from '@common/errors/agentErrors';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { buildTerminalTool } from '@agent/runtime/structuredOutput';
@@ -49,7 +48,7 @@ import type { HttpClient } from 'effect/http';
 
 /** Model access over the session's roots. */
 const sessionModelAccess = Layer.unwrap(
-  Effect.map(SessionRoots, modelAccessLayer),
+  Effect.map(SessionRoots, ({ config }) => modelAccessLayer(config)),
 );
 
 /**
@@ -276,7 +275,7 @@ export const agentRunLayer = (
         scope,
         onProgress: input.onProgress,
         awaitedCalls: yield* Semaphore.make(
-          yield* resolveChildRunConcurrencyBudget(roots),
+          resolveChildRunConcurrencyBudget(roots.config),
         ),
       };
     }),

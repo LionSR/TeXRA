@@ -147,7 +147,7 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
       selectAvailableDelegationModel({
         requestedModel: edit.model,
         parentModel: model,
-        settings: parent.env.roots,
+        config: parent.env.roots.config,
       }),
     );
     if (Exit.isFailure(selected))

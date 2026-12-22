@@ -7,9 +7,6 @@
  * from the session.
  */
 
-// Node imports
-import { isDeepStrictEqual } from 'node:util';
-
 import {
   Cause,
   Effect,
@@ -20,7 +17,6 @@ import {
   Option,
   RcMap,
   Result,
-  Schema,
   Scope,
   type Semaphore,
   Stream,
@@ -520,48 +516,6 @@ export const serviceHandlers = (
               ),
             ),
           ),
-        // The project's state store, the service's own: a window opens none.
-        'state.get': ({ workspace, keys }) =>
-          session(workspace, (held) =>
-            Effect.map(
-              Effect.forEach(keys, (key) =>
-                held.roots.workspaceState.get(key).pipe(
-                  // The store answers what it holds, which is JSON.
-                  Effect.flatMap((value) =>
-                    value === undefined
-                      ? Effect.succeed([key, {}] as const)
-                      : Effect.map(
-                          Schema.decodeUnknownEffect(Schema.Json)(value),
-                          (json) => [key, { value: json }] as const,
-                        ),
-                  ),
-                ),
-              ),
-              (entries) => Object.fromEntries(entries),
-            ),
-          ),
-        'state.set': ({ workspace, next, ifCurrent }) =>
-          session(workspace, (held) => {
-            const keys = Object.keys(next);
-            // With `ifCurrent`, written only while the stored values are the
-            // ones the window read: its read-modify-write, as one step here.
-            // Both sides are decoded JSON: compared by content, not key order.
-            return held.roots.workspaceState.modify(keys, (current) =>
-              Result.succeed(
-                ifCurrent === null ||
-                  keys.every((key) =>
-                    isDeepStrictEqual(current[key], ifCurrent[key]?.value),
-                  )
-                  ? ([
-                      true,
-                      Object.fromEntries(
-                        keys.map((key) => [key, next[key]?.value]),
-                      ),
-                    ] as const)
-                  : ([false] as const),
-              ),
-            );
-          }),
         'file.write': ({ path, contents, expected }) =>
           writeFileIfUnchanged(path, contents, expected),
         'host.focus': ({ attachment }) => hosts.focus(attachment),

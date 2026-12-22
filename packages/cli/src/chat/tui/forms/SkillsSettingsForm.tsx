@@ -50,8 +50,8 @@ export function SkillsSettingsForm(
           const result = yield* Skills.display(roots);
           return {
             skills: result.skills,
-            disabledScopes: yield* Settings.get(
-              roots,
+            disabledScopes: Settings.get(
+              roots.config,
               DISABLED_SKILL_SOURCES_SETTING,
             ),
             issueCount: result.issues.length,

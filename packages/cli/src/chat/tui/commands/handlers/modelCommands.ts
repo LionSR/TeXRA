@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
 import { modelRefOf } from '@texra-ai/llm';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
 import { runViewOf, isHeld } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
@@ -29,7 +29,7 @@ import { selectChatModel, type SlashCommandContext } from './slashContext';
 /** The models this chat can choose: the coding agent's own, or the enabled
  *  ones and `current`, which a chat may run without its being enabled. */
 export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   current: string,
 ) {
   const agent = yield* cliAgent(sessionMeta.get().externalAgent);
@@ -37,11 +37,11 @@ export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
     const models: readonly AgentModelOption[] = yield* agent.listModels;
     return models;
   }
-  const enabled = yield* loadModelOptions(stores);
+  const enabled = yield* loadModelOptions(config);
   if (!current || enabled.some((row) => matchesModelChoice(row, current)))
     return enabled;
   return [
-    ...(yield* loadModelOptions(stores, [modelRefOf(current)])),
+    ...(yield* loadModelOptions(config, [modelRefOf(current)])),
     ...enabled,
   ];
 });
@@ -73,7 +73,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   const remember =
     agent || level === undefined || level === 'persistent'
       ? Effect.void
-      : setReasoningLevel(context.stores.globalState, {
+      : setReasoningLevel({
           modelName: modelRefOf(nextModel),
           level,
         });
@@ -88,7 +88,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   const { model } =
     agent || held
       ? { model: nextModel }
-      : yield* selectChatModel(context.stores, {
+      : yield* selectChatModel(context.cliContext.config, {
           model: nextModel,
           reason: 'explicit-override',
         });

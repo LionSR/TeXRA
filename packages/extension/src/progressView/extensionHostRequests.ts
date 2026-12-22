@@ -110,7 +110,7 @@ export function createExtensionHostRequests(
       runHandler('openSettings', options.openSettings(target)),
     // The key store announces the write (`credentialChanged`), which the
     // launcher's credential check and catalogs follow.
-    setApiKey: runHandler('setApiKey', setApiKey(roots)),
+    setApiKey: runHandler('setApiKey', setApiKey(roots.config)),
     openExternal: (url) => vscodeOpener.openExternal(url),
     onboarding: {
       signInSubscription: (provider) =>

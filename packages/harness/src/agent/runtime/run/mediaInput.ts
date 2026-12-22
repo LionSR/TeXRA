@@ -80,7 +80,7 @@ interface MediaInputParts {
 /** The longest side an image is sent at: the project's setting, within what
  *  the protocol accepts (`wireLimit`). */
 const imageSideLimit = (config: ConfigProvider, wireLimit: number) =>
-  Math.min(Settings.getConfig(config, MAX_IMAGE_DIMENSION_SETTING), wireLimit);
+  Math.min(Settings.get(config, MAX_IMAGE_DIMENSION_SETTING), wireLimit);
 
 /** What the model is told, in the message's own row, of a file it was
  *  attached but not sent: the file's name and why. */

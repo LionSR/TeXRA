@@ -19,6 +19,7 @@ import type { RunControls } from '@agent/runtime/runs';
 import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { unknownModelSentence } from '@model/computeModelOptions';
+import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
@@ -226,7 +227,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
 ): Effect.fn.Return<
   Outcome,
   RequestError,
-  SessionLog | SessionViewAccess | SessionRoots | ToolRegistry
+  AppState | SessionLog | SessionViewAccess | ToolRegistry
 > {
   const { runId } = req;
   const noun = runNoun(accepted);
@@ -490,6 +491,7 @@ export class SessionRequests extends Context.Service<
     session: Context.Context<SessionServices>,
   ) {
     const process = Context.pick(
+      AppState,
       GlobalValues,
       FileSystem.FileSystem,
       Path.Path,

@@ -17,7 +17,7 @@ import {
   enabledPluginSources,
   readInstalledPluginLoad,
 } from '@common/plugins/pluginTrust';
-import { AppState } from '@platform/interfaces';
+import { AppState } from '@shared/config/settings';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   backgroundScriptOf,
@@ -102,8 +102,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
     const found = find(files);
     if (found) return found;
   } else if (origin === 'installed') {
-    const stores = { globalState: yield* AppState };
-    const { sources } = yield* enabledPluginSources(stores);
+    const { sources } = yield* enabledPluginSources;
     const plugin = splitQualifiedName(name)?.plugin;
     const owner = sources.find((source) => source.name === plugin);
     const read = owner && (yield* owner.load);
@@ -114,7 +113,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
     if (found) return found;
     // Only a miss reads the other plugins: it lists what there is to start
     // and every problem, in installation order.
-    const { loadable, withheld } = yield* readInstalledPluginLoad(stores);
+    const { loadable, withheld } = yield* readInstalledPluginLoad;
     files = {
       loaded: loadable.flatMap(({ plugin }) => plugin.programs.loaded),
       refused: [

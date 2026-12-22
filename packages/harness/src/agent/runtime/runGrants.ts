@@ -125,7 +125,7 @@ export const sessionApprovals = (
       bypass,
       policy: (runId) =>
         runPolicy(
-          Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
+          Settings.get(roots.config, APPROVAL_POLICY_SETTING),
           ancestry(current().listing, runId),
         ),
       change: (runId, edit, except) =>

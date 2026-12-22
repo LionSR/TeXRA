@@ -3,7 +3,7 @@ import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - tools
-import type { AppSignals } from '@platform/appSignals';
+import type { AppSignals } from '@shared/appSignals';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
   applyApprovedFileEdit,

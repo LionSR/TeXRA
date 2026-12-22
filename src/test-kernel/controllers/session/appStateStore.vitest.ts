@@ -46,13 +46,13 @@ describe('application state on SQLite', () => {
           const two = yield* openStore(storage);
           // Interleaved, as two hosts on one project are: the whole-file store
           // this replaces would have lost whichever key flushed second.
-          yield* one.update('kimiCode.prefer', true);
-          yield* two.update('glm.codingPlan', false);
+          yield* one.update('welcomeShown', true);
+          yield* two.update('telemetryNoticeShown', false);
 
-          expect(yield* two.get('kimiCode.prefer')).toBe(true);
-          expect(yield* one.get('glm.codingPlan')).toBe(false);
-          yield* two.update('kimiCode.prefer', undefined);
-          expect(yield* one.get('kimiCode.prefer')).toBeUndefined();
+          expect(yield* two.get('welcomeShown')).toBe(true);
+          expect(yield* one.get('telemetryNoticeShown')).toBe(false);
+          yield* two.update('welcomeShown', undefined);
+          expect(yield* one.get('welcomeShown')).toBeUndefined();
 
           // Concurrent read-modify-writes of one key both land: each changes
           // the value the other committed, never a stale read of its own.

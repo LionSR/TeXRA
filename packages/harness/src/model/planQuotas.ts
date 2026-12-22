@@ -52,11 +52,7 @@ import {
 
 import { logFailure } from '@logger/effectLog';
 import { readSubscriptionStatus, Secrets } from '@platform/secrets';
-import {
-  Settings,
-  type SettingsStores,
-  type StateReadFailed,
-} from '@shared/config/settings';
+import { Settings, type ConfigProvider } from '@shared/config/settings';
 import type { KnownPlanUsage, PlanUsage } from '@shared/model/planUsage';
 import { providerRegionSetting } from '@shared/state/providerSettings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -90,20 +86,18 @@ interface EndpointKey {
  *  `international` for a provider with one platform. */
 const planRegion = (
   route: EndpointPlanRoute,
-  stores: SettingsStores,
-): Effect.Effect<ProviderRegion, StateReadFailed> => {
+  config: ConfigProvider,
+): ProviderRegion => {
   const row = providerRegionSetting(PLAN_ROUTES[route].provider);
-  return row === undefined
-    ? Effect.succeed('international')
-    : Effect.map(Settings.get(stores, row), (china) =>
-        china ? 'china' : 'international',
-      );
+  return row !== undefined && Settings.get(config, row)
+    ? 'china'
+    : 'international';
 };
 
 /** The process's plan quotas. */
 export interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
-   *  key and settings `stores` hold when the cached answer has expired;
+   *  key and the settings `config` holds when the cached answer has expired;
    *  undefined for a plan that states no quota, and for one with no key to
    *  ask with. A failure is the answer's `unknown`, logged here, never the
    *  read's. A ChatGPT subscription's is the last reply of `account`, the
@@ -111,7 +105,7 @@ export interface PlanQuotasShape {
    *  identifies the same account. */
   readonly read: (
     route: PlanRoute,
-    stores: SettingsStores,
+    config: ConfigProvider,
     account?: string,
   ) => Effect.Effect<
     PlanUsage | undefined,
@@ -250,10 +244,10 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               : [];
           });
         });
-        const read: PlanQuotasShape['read'] = (route, stores, account) => {
+        const read: PlanQuotasShape['read'] = (route, config, account) => {
           if (isEndpointPlan(route))
             return Effect.gen(function* () {
-              const region = yield* planRegion(route, stores);
+              const region = planRegion(route, config);
               const { value: key } = yield* apiKey(
                 yield* Secrets,
                 PLAN_ROUTES[route].provider,

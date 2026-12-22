@@ -230,7 +230,7 @@ const plansNow = Effect.fn('resources.plans')(function* (
       const { quota, text } =
         isEndpointPlan(plan) && !on
           ? unknown('quota endpoint', 'Not asked while the plan is off.')
-          : quotaOf(yield* quotas.read(plan, call.env.roots));
+          : quotaOf(yield* quotas.read(plan, call.env.roots.config));
       return { plan: { plan, on, quota }, text };
     }),
     { concurrency: 'unbounded' },
@@ -367,7 +367,7 @@ const runResources = Effect.fn('resources.call')(function* (
 ) {
   // The host's clock, read once: the answer is recorded with the call.
   const now = yield* Clock.currentTimeMillis;
-  const read = yield* Effect.cached(modelOptionsFor(call.env.roots));
+  const read = yield* Effect.cached(modelOptionsFor(call.env.roots.config));
   const parts: Parts = yield* Effect.all(
     {
       models: Effect.result(modelsNow(read)),
