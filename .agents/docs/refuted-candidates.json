@@ -6283,26 +6283,13 @@
     {
       "id": "DATA-plugin-rows-listing-whole",
       "candidate": "buildPluginRows passing the plugin listing whole",
-      "why": "The settings view's outbound message is not encoded on send, so the listing whole would post its path, trust record and hooks to the webview.",
+      "why": "The page's row counts the components and leaves out the path, the trust record and the hooks, so it is built either way; the encode that now drops undeclared fields saves no line.",
       "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
       "symbols": [
         {
           "file": "packages/texra/src/controllers/settingsView/pluginRows.ts",
           "symbol": "buildPluginRows",
           "signature": "export const buildPluginRows = Effect.fn('buildPluginRows')(function* ( inputs: PluginEnv & Pick<WorkspaceRoots, 'storageRoot'>, results: readonly ExternalToolCheckResult[], ) {…});"
-        }
-      ]
-    },
-    {
-      "id": "DATA-plugin-action-message-union",
-      "candidate": "PluginActionMessage as a union of two kinds",
-      "why": "Every member of the settings view's inbound union is a struct with one command literal, which the desktop reads to list the commands (desktopSettingsIpc.ts).",
-      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/texra/src/shared/settingsView/pluginMessages.ts",
-          "symbol": "PluginActionMessage",
-          "signature": "export const PluginActionMessageSchema = Schema.Union([ Schema.Struct({ command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION), action: Schema.Literals(['install', 'openMcpConfig']), }), Schema.Struct({ command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION), action: Schema.Literals(['enable', 'disable', 'update', 'remove']), name: SkillNameSchema, }), ]);"
         }
       ]
     },

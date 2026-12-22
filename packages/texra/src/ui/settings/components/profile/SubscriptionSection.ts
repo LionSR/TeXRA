@@ -12,9 +12,7 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
-// Local imports - shared auth
-
-// Local imports - shared styles
+// Local imports
 import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
@@ -25,6 +23,7 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderLoadingState } from '@ui/wa/loadingState';
 import {
   renderSettingsSectionHeading,
   renderSettingsToggleRow,
@@ -106,6 +105,7 @@ export class SubscriptionSection extends TexraSignalElement {
   ];
 
   @property({ attribute: false }) provider!: SubscriptionAuthProvider;
+  /** Undefined until the host has read the accounts. */
   @property({ attribute: false }) auth?: SubscriptionAuthStatus;
   /** What each account's replies said of its quota, by account key. */
   @property({ attribute: false }) usage?: Readonly<Record<string, PlanUsage>>;
@@ -124,9 +124,9 @@ export class SubscriptionSection extends TexraSignalElement {
     const sectionId = `${provider}-subscription`;
     const headingId = `${sectionId}-heading`;
     const { note, usagePage } = SUBSCRIPTION_SECTIONS[provider];
-    const preferSubscription = this.auth?.preferSubscription ?? true;
-    const active = this.auth?.active?.key;
-    const accounts = (this.auth?.accounts ?? []).toSorted(
+    const { auth } = this;
+    const active = auth?.active?.key;
+    const accounts = (auth?.accounts ?? []).toSorted(
       (a, b) => Number(b.key === active) - Number(a.key === active),
     );
     const addAccount = renderLabeledActionButton({
@@ -142,10 +142,10 @@ export class SubscriptionSection extends TexraSignalElement {
           id: headingId,
           title: html`${waIcon(makerIcon(provider) ?? 'comments')} ${copy.label}`,
           description:
-            this.auth && accounts.length > 0
-              ? subscriptionStatusText(provider, this.auth)
+            auth && accounts.length > 0
+              ? subscriptionStatusText(provider, auth)
               : copy.connect.description,
-          actions: addAccount,
+          actions: auth && addAccount,
         })}
         ${
           note
@@ -156,6 +156,7 @@ export class SubscriptionSection extends TexraSignalElement {
             : nothing
         }
         <div class="settings-section">
+          ${auth ? nothing : renderLoadingState('Loading accounts…')}
           <div class="accounts" aria-live="polite">
             ${accounts.map(
               (account) =>
@@ -168,12 +169,12 @@ export class SubscriptionSection extends TexraSignalElement {
             )}
           </div>
           ${
-            active === undefined
+            auth === undefined || active === undefined
               ? nothing
               : renderSettingsToggleRow({
                   label: ACCOUNT_LIST.useKeyLabel,
                   description: ACCOUNT_LIST.useKeyHelp(copy.modelFamily),
-                  checked: !preferSubscription,
+                  checked: !auth.preferSubscription,
                   onChange: this.handlePreferSubscriptionChange,
                 })
           }

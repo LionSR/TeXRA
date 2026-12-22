@@ -914,5 +914,7 @@ relative to 0.40.10.
   page waits for the settings to load.
 - **The desktop app's update notice works again**: it looks where the desktop
   installers are published.
+- **Settings pages say that they are loading** until their data arrives. Skills
+  and Models looked empty, and a subscription looked signed out.
 - **Closing TeXRA no longer leaves tool checks running in the background**,
   and a re-check right after installing a tool finds it.
