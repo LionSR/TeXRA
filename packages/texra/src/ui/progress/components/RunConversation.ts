@@ -123,12 +123,15 @@ export class RunConversation extends LitElement {
               <div class="conversation-column">
                 ${
                   chat && acceptsFollowUp(run)
-                    ? html`<session-composer
-                        .run=${run}
-                        .parent=${this.parent}
-                        .surface=${surface}
-                        .host=${host}
-                      ></session-composer>`
+                    ? keyed(
+                        `${run.id}/${run.createdAt}`,
+                        html`<session-composer
+                          .run=${run}
+                          .parent=${this.parent}
+                          .surface=${surface}
+                          .host=${host}
+                        ></session-composer>`,
+                      )
                     : this.renderEndedLine(run)
                 }
               </div>

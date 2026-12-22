@@ -21,8 +21,11 @@ import {
 } from '@texra/shared/session/sessionFrames';
 import {
   applySurfaceAction,
-  canSendFollowUp,
+  canSend,
+  clearLaunched,
   EMPTY_DRAFT,
+  launchDraft,
+  launchWithImages,
   loadSurface,
   persistSurface,
   PersistedSurfaceSchema,
@@ -31,6 +34,7 @@ import {
   reconcileLaunch,
   runDraft,
   shownRun,
+  updatePastedImage,
   updateRun,
   type FollowUpDraft,
   type Surface,
@@ -44,8 +48,9 @@ import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import type { IconName } from '@ui/wa/iconNames';
 
 import { agentAncestors } from './desktopActivity';
+import { readFileAsBase64 } from './clipboardImages';
 import { editedProposal, proposalApproval } from './proposalEdit';
-import type { ProjectImage, ProjectImageSource } from './uiEvents';
+import type { PastedImage, ProjectImage, ProjectImageSource } from './uiEvents';
 import {
   connectSession,
   type SessionConnection,
@@ -159,7 +164,7 @@ export function createSessionSurfaces(
     if (
       next.drafts !== previous.drafts ||
       next.launch !== previous.launch ||
-      shownRun(next) !== shownRun(previous) ||
+      next.shown !== previous.shown ||
       next.requestDrafts !== previous.requestDrafts ||
       next.drawerOpen !== previous.drawerOpen
     )
@@ -447,33 +452,6 @@ export function createSessionSurfaces(
         });
         return;
       }
-      case 'savePastedImage': {
-        if (outcome.kind !== 'savedImage') return;
-        // The launcher has no image draft, so the stored file joins its
-        // media list as a picker's paths would; a follow-up draft holds the
-        // chip under the pasted name and the send carries the stored file.
-        if (origin === null) {
-          act(entry, {
-            kind: 'launch',
-            patch: withPickedPaths(launch, 'media', [outcome.path]),
-          });
-          return;
-        }
-        const draft = entry.surface$.get().drafts.get(origin);
-        if (!draft) return;
-        act(entry, {
-          kind: 'draft',
-          runId: origin,
-          patch: {
-            images: draft.images.map((image) =>
-              'path' in image && image.name === request.fileName
-                ? { ...image, path: outcome.path }
-                : image,
-            ),
-          },
-        });
-        return;
-      }
       case 'polish':
         // A reply to an earlier text cannot replace edits made while it ran.
         if (
@@ -494,16 +472,51 @@ export function createSessionSurfaces(
         }
         return;
       case 'launch':
-        if (launch.instruction === request.launch.instruction) {
-          act(entry, {
-            kind: 'launch',
-            patch: { instruction: '', skills: [], chat: null },
-          });
-        }
+        setSurface(entry, clearLaunched(entry.surface$.get(), request.launch));
         return;
       default:
         return;
     }
+  }
+
+  /** Read a pasted image and have the host store it. The person may switch
+   *  runs or move the message meanwhile, so each step finds the image by its
+   *  name. One that cannot be read or stored leaves its message, which could
+   *  otherwise never be sent. */
+  function storePastedImage(
+    entry: Held,
+    { name, type, file }: PastedImage,
+  ): void {
+    const update = (change: Parameters<typeof updatePastedImage>[2]) =>
+      setSurface(entry, updatePastedImage(entry.surface$.get(), name, change));
+    entry.run(
+      Effect.gen(function* () {
+        const read = yield* Effect.promise(() => readFileAsBase64(file));
+        if (!read.ok) {
+          update(null);
+          act(entry, {
+            kind: 'reportError',
+            reason: `Couldn't attach a pasted image (${type}: ${read.error.message}).`,
+          });
+          return;
+        }
+        const { base64 } = read;
+        update({ preview: `data:${type};base64,${base64}` });
+        const saved = yield* Effect.result(
+          entry.hostRequest({
+            kind: 'savePastedImage',
+            fileName: name,
+            base64,
+          }),
+        );
+        presentResult(entry, saved);
+        update(
+          Result.isSuccess(saved) && saved.success.kind === 'savedImage'
+            ? { path: saved.success.path }
+            : null,
+        );
+      }),
+    );
   }
 
   /** Mark `key` busy in the surface's `field` now, so a second click finds
@@ -633,15 +646,13 @@ export function createSessionSurfaces(
       );
     }
     // The form's approval went through: back to the run that asked, where
-    // its child starts.
+    // its child starts. The launcher is again what it was before the form.
     if (
       Result.isSuccess(result) &&
       fromForm &&
       request.kind === 'request.decide'
-    ) {
-      act(entry, { kind: 'launch', patch: { instruction: '' } });
+    )
       act(entry, { kind: 'select', runId: request.runId });
-    }
     // A decision the runtime accepted answers its request, so the card's
     // unsent draft (kept under the request's id) goes with it.
     if (
@@ -668,8 +679,8 @@ export function createSessionSurfaces(
     }
   }
 
-  /** A follow-up sends once the host has stored every pasted image; an
-   *  empty draft, like an empty launcher instruction, sends nothing. */
+  /** Send the shown message, to its run or as a new task, under the
+   *  composer's own rule ({@link canSend}). */
   function submit(entry: Held): void {
     const surface = entry.surface$.get();
     const { listing: view, historyId } = entry.view$.get();
@@ -677,10 +688,7 @@ export function createSessionSurfaces(
     if (runId !== null) {
       const run = runViewOf(view, runId);
       const draft = runDraft(surface, runId);
-      // The same decision the composer's Send takes, from the same view
-      // fields: a run that ended or that another process owns takes no
-      // follow-up, however the send was reached.
-      if (!historyId || !run || !canSendFollowUp(run, draft)) return;
+      if (!historyId || !run || !canSend(run, draft)) return;
       const text = draft.text.trim();
       const media = [];
       for (const image of draft.images) {
@@ -697,9 +705,8 @@ export function createSessionSurfaces(
       });
       return;
     }
-    const { launch } = surface;
-    const instruction = launch.instruction.trim();
-    if (instruction === '') return;
+    if (!canSend(null, launchDraft(surface))) return;
+    const launch = launchWithImages(surface);
     // Open on a proposal, the form approves it with the form's changes.
     const edited = editedProposal(surface, view);
     if (edited !== null) {
@@ -720,7 +727,10 @@ export function createSessionSurfaces(
         kind: 'request.decide',
         runId: edited.runId,
         requestId: edited.requestId,
-        decision: proposalApproval(data, { ...launch, instruction }),
+        decision: proposalApproval(data, {
+          ...launch,
+          instruction: launch.instruction.trim(),
+        }),
       });
       return;
     }
@@ -832,13 +842,19 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) event.detail.show(entry.readImage(event.detail.source));
       };
+      const onPaste = (event: HTMLElementEventMap['pasted-image']) => {
+        const entry = entryOf(event);
+        if (entry) storePastedImage(entry, event.detail);
+      };
       root.addEventListener('project-image', onImage);
+      root.addEventListener('pasted-image', onPaste);
       root.addEventListener('runtime-request', onRuntime);
       root.addEventListener('host-request', onHost);
       root.addEventListener('surface-action', onSurface);
       root.addEventListener('composer-submit', onSubmit);
       return () => {
         root.removeEventListener('project-image', onImage);
+        root.removeEventListener('pasted-image', onPaste);
         root.removeEventListener('runtime-request', onRuntime);
         root.removeEventListener('host-request', onHost);
         root.removeEventListener('surface-action', onSurface);

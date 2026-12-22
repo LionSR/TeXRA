@@ -29,8 +29,10 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
-  canSendFollowUp,
+  appendDraft,
+  canSend,
   EMPTY_DRAFT,
+  launchDraft,
   runDraft,
   type FollowUpDraft,
   type Surface,
@@ -40,7 +42,6 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
   getExtensionFromMimeType,
-  readFileAsBase64,
 } from '@ui/progress/clipboardImages';
 import {
   deleteImageChip,
@@ -248,14 +249,9 @@ export class SessionComposer extends TexraElement {
   private pasteCount = 0;
 
   private get draft(): FollowUpDraft {
-    const run = this.run;
-    if (!run) return EMPTY_DRAFT;
-    return runDraft(this.surface, run.id);
-  }
-
-  private get text(): string {
-    if (this.run) return this.draft.text;
-    return this.surface.launch.instruction;
+    return this.run
+      ? runDraft(this.surface, this.run.id)
+      : launchDraft(this.surface);
   }
 
   /** The agent's guess at the next message, while the field offers it: the
@@ -281,10 +277,6 @@ export class SessionComposer extends TexraElement {
   private setText(shown: string, images = this.draft.images): void {
     const run = this.run;
     let text = this.unfold(shown);
-    if (!run) {
-      this.setLaunch({ instruction: text });
-      return;
-    }
     if (images.length > 0) {
       const edit = renumberImageChips(text, images);
       images = edit.images;
@@ -305,11 +297,11 @@ export class SessionComposer extends TexraElement {
       }
     }
     this.dispatchEvent(
-      SessionUiEvents.surface({
-        kind: 'draft',
-        runId: run.id,
-        patch: { text, images },
-      }),
+      SessionUiEvents.surface(
+        run
+          ? { kind: 'draft', runId: run.id, patch: { text, images } }
+          : { kind: 'launch', patch: { instruction: text }, images },
+      ),
     );
   }
 
@@ -333,7 +325,8 @@ export class SessionComposer extends TexraElement {
   /** The draft with `insert` at the cursor, or at its end without a field. */
   private inserted(insert: string): string {
     const target = this.textArea;
-    if (!target || !this.isConnected) return `${this.fold(this.text)}${insert}`;
+    if (!target || !this.isConnected)
+      return `${this.fold(this.draft.text)}${insert}`;
     // setRangeText fires no input event, so the caller sets the draft.
     target.setRangeText(
       insert,
@@ -398,7 +391,7 @@ export class SessionComposer extends TexraElement {
   };
 
   private polish = (): void => {
-    const text = this.text.trim();
+    const text = this.draft.text.trim();
     if (text === '') return;
     this.dispatchEvent(SessionUiEvents.host({ kind: 'polish', text }));
   };
@@ -420,7 +413,7 @@ export class SessionComposer extends TexraElement {
     );
   };
 
-  private handlePaste = async (event: ClipboardEvent): Promise<void> => {
+  private handlePaste = (event: ClipboardEvent): void => {
     const files = clipboardImageFiles(event);
     // The field keeps line ends as "\n", and so does the draft.
     const pasted = (
@@ -445,88 +438,50 @@ export class SessionComposer extends TexraElement {
       this.announcement = `Pasted ${size} as one chip, sent in full.`;
       return;
     }
-    const reads = await Promise.all(
-      files.map(async ({ file, type }) => ({
-        type,
-        read: await readFileAsBase64(file),
-      })),
-    );
-    const added = [];
-    const failures: string[] = [];
-    const used = imageChips(this.text + pasted);
+    const used = imageChips(this.draft.text + pasted);
     let imageNumber = 1;
-    for (const { type, read } of reads) {
-      if (read.ok) {
-        imageNumber = nextImageNumber(used, imageNumber);
-        added.push({
-          name: generatePastedImageName(getExtensionFromMimeType(type)),
-          reference: imageChip(imageNumber++),
-          base64: read.base64,
-          type,
-        });
-      } else {
-        failures.push(`${type}: ${read.error.message}`);
-      }
-    }
-    // The paste was taken over above, so its text goes in even when every
-    // image failed: otherwise the failure would also cost the typed text.
+    const added = files.map(({ file, type }) => {
+      imageNumber = nextImageNumber(used, imageNumber);
+      return {
+        file,
+        type,
+        name: generatePastedImageName(getExtensionFromMimeType(type)),
+        reference: imageChip(imageNumber++),
+      };
+    });
     const chips = added.map(({ reference }) => reference).join(' ');
     const boundary =
-      chips !== '' &&
-      pastedText &&
-      !pastedText.endsWith(' ') &&
-      !pastedText.endsWith('\n')
+      pastedText && !pastedText.endsWith(' ') && !pastedText.endsWith('\n')
         ? ' '
         : '';
-    const insert = `${pastedText}${boundary}${chips}`;
-    // The draft holds each image's chip now and its stored path once the
-    // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ name, reference, type, base64 }) => ({
-      name,
-      reference,
-      path: null,
-      preview: `data:${type};base64,${base64}`,
-    }));
-    // An empty insert (every image failed, no text) leaves the draft be.
-    if (insert !== '')
-      this.setText(this.inserted(insert), [...this.draft.images, ...pending]);
-    for (const { name, base64 } of added) {
-      this.dispatchEvent(
-        SessionUiEvents.host({
-          kind: 'savePastedImage',
-          fileName: name,
-          base64,
-        }),
-      );
-    }
-    const attached =
+    // The draft holds each image's chip now, and its preview and stored path
+    // once the surfaces have them (`sessionSurfaces.storePastedImage`).
+    this.setText(this.inserted(`${pastedText}${boundary}${chips}`), [
+      ...this.draft.images,
+      ...added.map(({ name, reference }) => ({
+        name,
+        reference,
+        path: null,
+        preview: '',
+      })),
+    ]);
+    for (const { name, type, file } of added)
+      this.dispatchEvent(SessionUiEvents.paste({ name, type, file }));
+    this.announcement =
       added.length === 1
         ? 'Image attached.'
         : `${added.length} images attached.`;
-    if (failures.length === 0) {
-      this.announcement = attached;
-      return;
-    }
-    const skipped =
-      failures.length === 1
-        ? 'a pasted image'
-        : `${failures.length} of ${files.length} pasted images`;
-    const reason = `Couldn't attach ${skipped} (${failures.join('; ')}).`;
-    this.dispatchEvent(
-      SessionUiEvents.surface({ kind: 'reportError', reason }),
-    );
-    this.announcement = added.length > 0 ? `${attached} ${reason}` : reason;
   };
 
   private replyToParent(parentId: RunId): void {
     const run = this.run;
     if (!run) return;
-    const draft = this.draft;
+    // The message joins what the parent's own draft already says.
     this.dispatchEvent(
       SessionUiEvents.surface({
         kind: 'draft',
         runId: parentId,
-        patch: draft,
+        patch: appendDraft(runDraft(this.surface, parentId), this.draft),
       }),
     );
     this.dispatchEvent(
@@ -677,7 +632,9 @@ export class SessionComposer extends TexraElement {
   /** Show the picture behind each reference. Removing its last occurrence
    *  from the text removes the picture. */
   private renderPastedImages(): TemplateResult | typeof nothing {
-    const pasted = this.draft.images.filter((image) => 'preview' in image);
+    const pasted = this.draft.images.flatMap((image) =>
+      'preview' in image && image.preview !== '' ? [image] : [],
+    );
     if (pasted.length === 0) return nothing;
     return html`<wa-lightbox class="pasted">
       ${pasted.map(
@@ -696,10 +653,8 @@ export class SessionComposer extends TexraElement {
     const queued = run?.queuedFollowUps ?? [];
     // A paste announcement can render before its draft arrives. Guard the
     // field by run and text so that render cannot move the caret to the end.
-    const text = this.text;
+    const { text } = this.draft;
     const hasText = text.trim() !== '';
-    // Send and the Run Task shortcut share `canSendFollowUp`; the launcher needs text.
-    const canSend = run ? canSendFollowUp(run, this.draft) : hasText;
     let sendLabel = compact ? 'Send follow-up' : 'Start task';
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
@@ -788,7 +743,7 @@ export class SessionComposer extends TexraElement {
               label: sendLabel,
               className: 'composer-primary-action',
               busy: sending,
-              disabled: !canSend || sending,
+              disabled: !canSend(run, this.draft) || sending,
               onClick: this.send,
             })}</span
           >
