@@ -392,6 +392,11 @@ export const openToolUse = Effect.fn('toolUse.open')(
     run.onProgress?.('started');
     return { cell, followUps, activation: state.activatedAt };
   },
+  // A bad plugin prompt prevented the launch. The caller can correct the
+  // plugin and try again. There is no run to record a failure against.
+  Effect.catchTag('PluginError', ({ message }) =>
+    Effect.fail(new LaunchRefused({ message })),
+  ),
 );
 
 export const runToolUse = Effect.fn('toolUse.run')(function* (
