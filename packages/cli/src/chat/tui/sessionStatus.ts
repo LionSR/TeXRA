@@ -102,7 +102,7 @@ export function formatCliSessionStatus(
       : []),
     `status: ${run ? runStatus(run).word : 'not started'}`,
     ...costStatusLines(view, run),
-    // Agents, commands and scripts alike: the rollup counts every kind.
+    // Agents, commands and scripts alike; a script's own calls are left out.
     ...(run && run.rollup.dispatched.running > 0
       ? [`nested: ${nestedRollupLabel(run.rollup.dispatched)}`]
       : []),

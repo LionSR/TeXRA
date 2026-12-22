@@ -168,7 +168,8 @@ export interface RunSurface {
    *  card, its plan), by key: true open, false closed, absent the
    *  disclosure's default. Persisted as `groups`. */
   readonly disclosures: ReadonlyMap<string, boolean>;
-  /** The first visit to a top-level run, advanced when a finish is seen. */
+  /** The first visit to a top-level run, advanced when an answer or an end
+   *  is seen. */
   readonly seen: number | undefined;
   /** The error the runtime answered this surface's last request on the run
    *  with, until the next request on it. Never persisted. */
