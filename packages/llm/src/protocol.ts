@@ -371,12 +371,15 @@ export const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
  *  OpenAI's 30m/12h split of its cache writes. */
 export const TurnUsageSchema = Schema.Struct({
   inputTokens: Schema.NullOr(CountSchema),
+  /** Every token the model wrote, `reasoningTokens` included, whether or not
+   *  the provider's own output count includes them. */
   outputTokens: Schema.NullOr(CountSchema),
   totalTokens: Schema.NullOr(CountSchema),
   /** Prompt tokens read from the provider's cache. */
   cachedInputTokens: Schema.NullOr(CountSchema),
   /** Prompt tokens written to the provider's cache (Anthropic, OpenAI). */
   cacheWriteTokens: Schema.NullOr(CountSchema),
+  /** The part of `outputTokens` the model reasoned with. */
   reasoningTokens: Schema.NullOr(CountSchema),
   /** Prompt tokens a provider-run tool added (Google). */
   toolUsePromptTokens: Schema.NullOr(CountSchema),

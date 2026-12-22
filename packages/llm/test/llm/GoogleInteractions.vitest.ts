@@ -210,7 +210,7 @@ describe('canonical Google Interactions protocol', () => {
             usage: {
               total_input_tokens: 12,
               total_output_tokens: 8,
-              total_tokens: 20,
+              total_tokens: 27,
               total_cached_tokens: 3,
               total_thought_tokens: 2,
               total_tool_use_tokens: 5,
@@ -234,8 +234,9 @@ describe('canonical Google Interactions protocol', () => {
           finishReason: 'tool-calls',
           usage: {
             inputTokens: 12,
-            outputTokens: 8,
-            totalTokens: 20,
+            // Google states its 2 thought tokens beside its 8 output tokens.
+            outputTokens: 10,
+            totalTokens: 27,
             cachedInputTokens: 3,
             cacheWriteTokens: null,
             reasoningTokens: 2,

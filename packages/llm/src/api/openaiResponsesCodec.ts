@@ -141,19 +141,25 @@ const itemPart = (item: OutputItem): Part => {
 /**
  * The canonical usage of one receipt. A receipt carrying xAI's cost keeps it
  * as `xai` provider evidence, and one splitting its cache writes by lifetime
- * keeps the split as `openai` evidence.
+ * keeps the split as `openai` evidence. OpenAI counts reasoning inside the
+ * output and xAI may count it beside; what the total adds up to says which.
  */
 function responsesUsage(
   usage: NonNullable<ResponseValue['usage']>,
 ): NonNullable<TurnResult['usage']> {
   const writes = usage.input_tokens_details?.cache_write_tokens_details;
+  const reasoning = usage.output_tokens_details?.reasoning_tokens ?? null;
+  const withReasoning = usage.output_tokens + (reasoning ?? 0);
   return {
     inputTokens: usage.input_tokens,
-    outputTokens: usage.output_tokens,
+    outputTokens:
+      usage.total_tokens === usage.input_tokens + withReasoning
+        ? withReasoning
+        : usage.output_tokens,
     totalTokens: usage.total_tokens ?? null,
     cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? null,
     cacheWriteTokens: usage.input_tokens_details?.cache_write_tokens ?? null,
-    reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? null,
+    reasoningTokens: reasoning,
     toolUsePromptTokens: null,
     ...(usage.cost_in_usd_ticks !== undefined
       ? {

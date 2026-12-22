@@ -288,17 +288,20 @@ const dropStaleThinking = (
       }
     : thinking;
 
-/** The canonical receipt of Anthropic's cumulative counters. */
+/**
+ * The canonical receipt of Anthropic's cumulative counters. An endpoint
+ * without prompt caching leaves the cache counters out: beside an input
+ * count, that is a count of zero.
+ */
 function canonicalUsage(
   usage: typeof UsageSchema.Type,
 ): NonNullable<TurnResult['usage']> {
   const uncached = usage.input_tokens ?? null;
-  const cached = usage.cache_read_input_tokens ?? null;
-  const creation = usage.cache_creation_input_tokens ?? null;
+  const unreported = uncached === null ? null : 0;
+  const cached = usage.cache_read_input_tokens ?? unreported;
+  const creation = usage.cache_creation_input_tokens ?? unreported;
   const inputTokens =
-    uncached !== null && cached !== null && creation !== null
-      ? uncached + cached + creation
-      : null;
+    uncached === null ? null : uncached + (cached ?? 0) + (creation ?? 0);
   const outputTokens = usage.output_tokens ?? null;
   return {
     inputTokens,
