@@ -53,7 +53,6 @@ Enter `/help` for every command. The ones you need most:
 | `/key`, `/login`      | Add an API key or sign in to a subscription           |
 | `/approval`           | Change the approval policy                            |
 | `/status`             | Show the current task's state                         |
-| `/plan`               | Show the current plan                                 |
 | `/resume`             | Open an earlier task                                  |
 | `/tasks`              | Watch and answer background tasks from all projects   |
 | `/compact`            | Shorten the conversation to free context              |
@@ -141,7 +140,7 @@ On macOS and Linux, tasks continue after you close the terminal:
 
 ```bash
 texra tasks start --instruction "Check every citation in main.tex"  # prints an id
-texra tasks list                                  # all projects, * means running
+texra tasks list                                  # all projects, * = open in the service
 texra tasks attach <id>                           # watch; Ctrl-C detaches
 texra tasks send <id> "Start with section 4"
 texra tasks stop <id>                             # can be resumed later
