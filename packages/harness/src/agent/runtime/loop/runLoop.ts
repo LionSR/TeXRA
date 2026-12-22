@@ -61,7 +61,7 @@ import {
 } from '@shared/session/runHistory';
 import { configRow } from '@shared/session/runFacts';
 import { isResuming, type RunState } from '@shared/session/runState';
-import { skillActivationText } from '@skills/runtimeSkills';
+import { openingRequest } from '../messageText';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 import { AgentRun } from '../run/AgentRun';
@@ -316,22 +316,11 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 }),
               );
               // The user's task is the user message.
-              const userRequest = run.config.instruction.trim();
-              if (!userRequest)
+              if (!run.config.instruction.trim())
                 return yield* new LaunchRefused({
                   message: 'A conversation requires a non-empty task.',
                 });
-              // The skills its user activated lead it, each as its
-              // activation block.
-              const skills = run.config.skills;
-              const request =
-                skills.length === 0
-                  ? userRequest
-                  : yield* skillActivationText(roots, skills, userRequest).pipe(
-                      Effect.catchTag('Rejected', ({ reason }) =>
-                        Effect.fail(new LaunchRefused({ message: reason })),
-                      ),
-                    );
+              const request = yield* openingRequest(run.config, roots);
               const content: InputPart[] = [];
               const media = yield* Effect.exit(
                 run.config.mediaFiles.length
