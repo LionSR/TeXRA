@@ -215,6 +215,7 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
         JSON.stringify({
           tools: input.tools,
           globals: input.globals,
+          inputs: input.inputs,
           maxFanout: MAX_FANOUT,
         }),
       );

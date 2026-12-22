@@ -83,6 +83,7 @@ export const handedDown = Effect.fn('rows.handedDown')(function* (
   const argumentsText = JSON.stringify({
     code: call.code,
     title: call.title,
+    ...(call.inputs !== undefined && { inputs: call.inputs }),
     ...(call.timeoutMs !== undefined && { timeoutMs: call.timeoutMs }),
   });
   const facts = {
