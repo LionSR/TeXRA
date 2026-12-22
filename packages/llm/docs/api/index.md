@@ -199,6 +199,17 @@ The route a binding bills through: a plan, or the caller's API key.
 const BillingRouteSchema: Literals<readonly [...(PlanRoute)[], "api-key"]>
 ```
 
+## chatgptPlanName
+
+The display name of the ChatGPT plan a `chatgpt_plan_type` claim names, or
+undefined when it names none we know.
+
+```ts
+function chatgptPlanName(
+  planType: string | undefined,
+): string | undefined
+```
+
 ## checkPreparedHistory
 
 The history a turn sends: each assistant's local calls answered by the

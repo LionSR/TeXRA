@@ -962,6 +962,15 @@ Whether a path has the given extension, ignoring case.
 function hasExtension(filePath: string, extension: string): boolean
 ```
 
+## hasNews
+
+Whether the run's last turn left something to read: it answered and waits,
+or it ended by itself. A run the user cancelled is not news to them.
+
+```ts
+const hasNews: (run: Pick<RunView, "standing">) => boolean
+```
+
 ## headExcerpt
 
 `text` whole when it fits in `maxChars`, else its first `maxChars`
@@ -1802,22 +1811,6 @@ One reason a resume is rejected ({@link ResumeRejectionSchema}).
 type ResumeRejection = typeof ResumeRejectionSchema.Type;
 ```
 
-## rollupOf
-
-What `children` and their descendants count toward a parent's `rollup`:
-the view's count over the run tree (each child's own `rollup` below it),
-and the dispatch card's over the tree it lists (`below` recurses through
-the children it lists instead). A child waiting between turns, held or
-not, nothing asked of the user, has delivered its turn: it does not count
-as running.
-
-```ts
-function rollupOf(
-  children: readonly RunView[],
-  below = (child: RunView) => child.rollup,
-): RunView['rollup']
-```
-
 ## rootRunOf
 
 The run that owns the conversation's budget and follow-up policy.
@@ -2040,8 +2033,8 @@ type RunStanding = typeof RunStandingSchema.Type;
 
 ## runStatusKey
 
-The one reading of a run's status: an interrupted run outranks one
-waiting on the user, which outranks its standing.
+The one reading of a run's status: a request waiting on the user, its own
+or one of a run under it, outranks its standing.
 
 ```ts
 function runStatusKey(

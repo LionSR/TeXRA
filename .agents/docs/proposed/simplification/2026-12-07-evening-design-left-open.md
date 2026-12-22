@@ -13,77 +13,7 @@ whose code was gone or already fixed was dropped.
 
 ## Open
 
-### Ready to take
-
-These need no design decision. Most were held back only because the file
-belonged to another sweep that evening.
-
-2. **`texra config edit` restates the headless-flag rejection.**
-   `onHeadlessFlags` (`packages/cli/src/commands/_helpers/cliCommand.ts`)
-   takes `'reject'` or a scripting form. `config edit`
-   (`packages/cli/src/commands/config.ts`) passes a function that throws
-   its own `CliUsageError`, because the `'reject'` message names only the
-   leaf command (`texra edit`). Giving `selectCliCommand` the command's
-   full path lets `config edit` pass `'reject'` and deletes the function.
-
-### Session storage and reads
-
-18. **"The store was moved aside" is said by each host, with an option for
-    it.** `LocalSession.storeMovedAside` is read and worded in four places:
-    the GUI windows
-    (`packages/texra/src/controllers/session/openProjectSession.ts`, a
-    warning), the background service
-    (`packages/texra/src/controllers/server/serve.ts`, a log line and a
-    `requestShowInstruction` notice), the CLI's platform
-    (`packages/cli/src/runtime/platform/initPlatform.ts`, stderr) and the
-    chat TUI (`packages/cli/src/chat/tui/runChatTui.tsx`, a transcript
-    notice), which the platform's `presentsStoreMovedAside` option (set by
-    `packages/cli/src/commands/chat.ts` and
-    `packages/cli/src/commands/setup.ts`) keeps from printing twice. Every
-    local open goes through `openLocalSession`, and a session's notices
-    already wait for the next host that presents. Proposed:
-    `openLocalSession` emits the notice once, as the service does, and the
-    four readers and the option go. It changes what a host shows: a GUI
-    window's warning becomes an instruction notice, a headless CLI command
-    prints it through its presentation host (an NDJSON record in NDJSON
-    mode), and a command that attaches no host never shows it.
-
-### The transcript and tool calls
-
-20. **Three spellings of a finished script call, and two readings of where
-    a call stands.** The delivery and the `executions` tool read a status
-    from rows (`statusOf` in
-    `packages/harness/src/agent/runtime/scriptRun.ts`, which says
-    `completed`); the transcript reads a longer one from cards (`statusOf`
-    in `packages/harness/src/shared/transcript/scriptStage.ts`, which says
-    `finished`); the stored tally says `ok` (`ScriptTallySchema`,
-    `packages/harness/src/shared/schemas/scriptDelivery.ts`) and so does
-    the model's text ("6 ok"). The tally is stored and the stage's word is
-    keyed in the UI copy, so one spelling is a copy decision.
-21. **`TranscriptText` is a one-field wrapper.**
-    (`packages/harness/src/shared/transcript/transcriptText.ts`.) It holds
-    `full` alone, and every reader writes `.full`. It stays an object
-    because the terminal keys its sanitized copies by the text object
-    (`SAFE_TEXT_CACHE`,
-    `packages/cli/src/chat/tui/render/transcriptRowLines.ts`), which a
-    string cannot be in a `WeakMap`. Proposed: rows carry strings, and the
-    terminal sanitizes per paint or keys a bounded cache by row id. A
-    public `./transcript` change across about forty reads; it needs the
-    terminal's paint cost measured first.
-22. **The run's latest line and a script call's error are read off the
-    call's log, beside the row model's own reading.** The latest line calls
-    `toolCallTexts(row.log).headerSummary`
-    (`packages/harness/src/shared/session/transcriptReads.ts`) on every
-    update for each tool row it walks, and the script stage takes
-    `toolCallTexts(row.log).errorText`
-    (`packages/harness/src/shared/transcript/scriptStage.ts`), where the
-    row model already holds `headerPreview` and `errorPreview`
-    (`packages/harness/src/shared/transcript/toolRowModel.ts`). The texts
-    differ: the header preview leads with a bash call's description and
-    cuts a summary where it quotes output, and the error preview leaves out
-    a rejection a person gave with feedback. Decide whether the latest line
-    should be the header preview and the stage's error the row's; then
-    there is one reading of each and the second `toolCallTexts` goes.
+### Settings
 
 ### The background service and the hosts
 

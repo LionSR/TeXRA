@@ -16,6 +16,8 @@ Every item is one rule with two or more deciders that give different
 answers for some input. Within a topic, the items that need no decision
 come first.
 
+### Runs, delegation and the session view
+
 ### Models, plans, credentials and cost
 
 28. **The list of models a person can enable is ordered twice**

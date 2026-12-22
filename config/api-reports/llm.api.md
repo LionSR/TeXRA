@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 103
+Exports: 104
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -22,6 +22,7 @@ Exports: 103
 - `BackgroundSubmission` — `type BackgroundSubmission = typeof BackgroundSubmissionSchema.Type; ≡ { readonly kind: "accepted"; readonly operation: RemoteOperation; } | { readonly kind: "completed"; readonly result: TurnResult; }`
 - `BillingRoute` — `type BillingRoute = typeof BillingRouteSchema.Type; ≡ "api-key" | "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription"`
 - `BillingRouteSchema` — `const BillingRouteSchema: Literals<readonly [...(PlanRoute)[], "api-key"]>`
+- `chatgptPlanName` — `function chatgptPlanName: (planType: string | undefined) => string | undefined`
 - `checkPreparedHistory` — `function checkPreparedHistory: (messages: readonly PreparedHistoryEntry[]) => FilterIssue[]`
 - `chooseReasoning` — `function chooseReasoning: (config: Pick<ModelConfig, "label" | "modes" | "provider" | "reasoning">, request?: ReasoningRequest, options?: ChooseReasoningOptions) => Result<ReasoningChoice, ReasoningChoiceError>`
 - `ChooseReasoningOptions` — `interface ChooseReasoningOptions { readonly userEffort?: ReasoningEffort; readonly route?: ModelRoute; }`

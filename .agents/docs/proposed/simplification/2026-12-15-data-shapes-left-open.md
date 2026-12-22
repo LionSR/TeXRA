@@ -25,34 +25,3 @@ that landed or that an older note holds, so the numbers are not stable.
 ### Small, or not clearly simpler
 
 Each was verified and is a few lines; take one with other work in its file.
-
-26. **`processFacts` passes through five holders.**
-    `packages/cli/src/chat/tui/panes/staticTranscriptRing.ts`: the chat's
-    `cwd` and `version` go from `chatScrollback` into every
-    `advanceScrollback` input and onto the header item, and
-    `packages/cli/src/chat/tui/panes/StaticConversationTranscript.tsx`
-    supplies them and reads them back off the item. The component could
-    read them from the scrollback it holds, about eight lines. The header's
-    byte estimate counts the two strings.
-27. **`RunChatInit` is one choice in three optional fields.**
-    `packages/cli/src/chat/tui/runChatTui.tsx`: `setup`, `modelOverride`
-    and `initialResume`, of which each producer sets exactly one. A union
-    on `kind` states the rule in the type and deletes no reader branch.
-28. **`TextInputDisplayRow.breakKind` has a value no reader tells apart.**
-    `packages/cli/src/chat/tui/input/textInputDisplay.ts`: `'soft' | 'hard'
-    | 'end'`, of which the readers test `'soft'` alone. A `soft: boolean`
-    says the same; no line comes out.
-29. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
-    (`packages/cli/src/tui/inputKeys.ts`) and `TextInputKey`
-    (`packages/cli/src/chat/tui/input/textInputBindings.ts`).
-30. **`Placement.openForm?: 'skills'` is a one-value literal the reader
-    names again.** `packages/texra/src/shared/settings/settingSurfaces.ts`:
-    the CLI's config form tests it for truth and then names `'skills'`
-    itself (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`).
-31. **The `/tasks` form keeps three collections per request id with three
-    lifetimes.** `packages/cli/src/chat/tui/forms/TasksForm.tsx`: `decided`
-    (never pruned), `previews` (pruned to the open requests) and the
-    `asked` ref (never pruned). One map of `{ decided, preview? }` pruned
-    by the existing effect says "asked" as "an entry exists"; about ten
-    lines, and the fetch-once rule of a tool edit's preview needs a run in
-    the terminal.

@@ -11645,6 +11645,19 @@
           "signature": "export function createFileTree(runtime: ShellRuntime, callbacks: FileTreeCallbacks)"
         }
       ]
+    },
+    {
+      "id": "LAYER-extension-welcome-every-start",
+      "candidate": "open the VS Code welcome page from the onboarding state instead of the extension's own `welcomeShown` flag",
+      "why": "The onboarding state stays open until a run completes or the user skips, so every window of someone who installed the extension and has not set it up would take over the sidebar at each start. The flag means \"shown once\", which no other state records.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/extension/src/extension.ts",
+          "symbol": "WELCOME_SHOWN_KEY",
+          "signature": "const WELCOME_SHOWN_KEY = { key: 'welcomeShown', schema: decodingDefault(Schema.Boolean, false), } as const satisfies StateKey<boolean>;"
+        }
+      ]
     }
   ]
 }

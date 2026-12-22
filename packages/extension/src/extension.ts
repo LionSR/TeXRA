@@ -12,6 +12,7 @@ import {
   Layer,
   ManagedRuntime,
   Result,
+  Schema,
   Scope,
   Stream,
 } from 'effect';
@@ -24,7 +25,11 @@ import {
   scopedFork,
   withProcessServices,
 } from '@texra-ai/worldline/host';
-import { withLogChannel, type GlobalValues } from '@texra-ai/worldline/plugins';
+import {
+  withLogChannel,
+  Settings,
+  type GlobalValues,
+} from '@texra-ai/worldline/plugins';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
   canonicalizeWorkspaceRoot,
@@ -32,6 +37,7 @@ import {
   nodeFileServices,
   setLogSink,
 } from '@texra-ai/worldline/node';
+import { decodingDefault, type StateKey } from '@texra-ai/worldline/schemas';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { installUnhandledRejectionSurface } from '@frontend/system/unhandledRejectionSurface';
@@ -84,6 +90,12 @@ import {
 import type { SettingsViewProvider } from './settingsView/SettingsViewProvider';
 
 const EXTENSION_CHANNEL = 'extension';
+
+/** Set once the first-run welcome card has been shown. */
+const WELCOME_SHOWN_KEY = {
+  key: 'welcomeShown',
+  schema: decodingDefault(Schema.Boolean, false),
+} as const satisfies StateKey<boolean>;
 
 // VS Code invokes activation and deactivation separately. Only this entry
 // reads back the scope the activation program ran in: its finalizer is the
@@ -367,6 +379,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   /** The background service, as the activation reached it once. */
   reached: Result.Result<ServiceLink, Error>,
 ) {
+  const { globalState } = roots;
   // A window of the service opens no session of its own: no store, run
   // or claims. Only a window that cannot reach the service runs its
   // tasks here, and its banner says so. While the link is down, the
@@ -453,22 +466,21 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   // entries can fire before their handlers exist and produce "command not
   // found" errors.
   yield* executeVscodeCommand('setContext', 'texra.activated', true);
-  // Until onboarding is done, on any host, the window opens on the welcome
-  // page. The first snapshot answers it: the flags and the credential.
-  yield* progressViewProvider.window.snapshot.changes.pipe(
-    Stream.take(1),
-    Stream.runForEach(({ onboarding }) =>
-      onboarding === 'done' ? Effect.void : progressViewProvider.showLauncher(),
-    ),
-    // Scope close interrupts this fiber; that is not a failed welcome.
-    Effect.catchCause((cause) =>
-      Cause.hasInterruptsOnly(cause)
-        ? Effect.void
-        : Effect.logWarning('Welcome failed', cause),
-    ),
-    withLogChannel(EXTENSION_CHANNEL),
-    Effect.forkScoped,
-  );
+  if (!(yield* Settings.state(globalState, WELCOME_SHOWN_KEY))) {
+    // First-run welcome card; a failure leaves the flag unset, so it repeats.
+    yield* Effect.forkScoped(
+      progressViewProvider.showLauncher().pipe(
+        Effect.andThen(Settings.setState(globalState, WELCOME_SHOWN_KEY, true)),
+        // Scope close interrupts this fiber; that is not a failed welcome.
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.logWarning('Welcome failed', cause),
+        ),
+        withLogChannel(EXTENSION_CHANNEL),
+      ),
+    );
+  }
 });
 
 export async function deactivate() {

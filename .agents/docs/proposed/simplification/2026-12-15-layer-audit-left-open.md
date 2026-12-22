@@ -80,3 +80,5 @@ and the terminal but the image limits; its refusals are in
     launch preference, and restoring the old one would also affect future
     launches; and the change needs a retry contract that preserves a later,
     independently granted run permission.
+
+### A decision first: hosts and setup
