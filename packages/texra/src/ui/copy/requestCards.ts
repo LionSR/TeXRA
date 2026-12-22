@@ -68,9 +68,12 @@ export const REQUEST_NOUN = Object.freeze({
   pluginTrust: 'plugin',
 } as const satisfies Record<RequestPayload['kind'], string>);
 
-/** What the note sent with a rejection is for: the card's note box, the
- *  terminal card's note field and the headless prompt. */
-export const REJECTION_NOTE_PROMPT = 'What should the agent change?';
+/** What the note sent with a `kind` request's decline is for: the card's
+ *  note box and the terminal card's note field. */
+export const declineNotePrompt = (kind: RequestPayload['kind']): string =>
+  REQUEST_ACTIONS[kind].n === 'skip'
+    ? 'What should the agent do instead?'
+    : 'What should the agent change?';
 
 /** The label of the directory a command, a proposed agent or a new task
  *  runs in. */
