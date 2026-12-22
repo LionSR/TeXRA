@@ -179,12 +179,15 @@ const getPublic = Effect.fn('WebFetchTool.getPublic')(function* (
           : `HTTP ${response.status} redirect without a Location header.`,
       );
     }
-    target = new URL(location, target);
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    const next = URL.parse(location, target);
+    if (next?.protocol !== 'http:' && next?.protocol !== 'https:') {
       return yield* new ToolError(
-        `Redirect to a non-HTTP URL: ${target.protocol}`,
+        next === null
+          ? `Redirect to an invalid URL: ${location}`
+          : `Redirect to a non-HTTP URL: ${next.protocol}`,
       );
     }
+    target = next;
   }
 });
 
