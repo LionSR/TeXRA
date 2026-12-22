@@ -26,7 +26,6 @@ import { SessionLog } from '@shared/session/runHistory';
 import { escapeText } from '@shared/utils/xmlEscape';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
-import { outcomeFromCause } from './causeReading';
 import { usageAgentName } from './run/pricing';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 import type { HttpClient } from 'effect/http';
@@ -176,13 +175,11 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
 );
 
 /**
- * `flow` with the run's description made concurrently, on a child fiber of
- * the run's, so the run's stop interrupts it as it interrupts the run. The
- * description finishes as the flow exits, before the lifecycle writes
- * `run.end`: interrupted after a stop, whose label is not worth waiting
- * for, and joined otherwise, so its row lands first. A description
- * committed after `run.end` reads as a fact of a run that has already
- * ended, and could recreate a run another host deleted.
+ * `flow` with the run's description made concurrently, which finishes
+ * before the lifecycle writes `run.end`: joined once the flow has ended, so
+ * its row lands first, and interrupted by a stop, whose label is not worth
+ * waiting for. A description committed after `run.end` reads as a fact of a
+ * run that has already ended, and could recreate a run another host deleted.
  */
 export const withSessionDescription =
   (runId: RunId, config: AgentConfig) =>
@@ -191,13 +188,18 @@ export const withSessionDescription =
   ) =>
     Effect.acquireUseRelease(
       Effect.forkChild(generateSessionDescription(runId, config)),
-      () => flow,
-      (description, exit) =>
-        (Exit.isSuccess(exit)
-          ? exit.value.outcome
-          : outcomeFromCause(exit.cause)) === RUN_OUTCOME.CANCELLED
-          ? Fiber.interrupt(description)
-          : Fiber.join(description),
+      (description) =>
+        Effect.gen(function* () {
+          const exit = yield* Effect.exit(flow);
+          // Joined here, not in the release, which a stop could not cut.
+          if (
+            Exit.isFailure(exit) ||
+            exit.value.outcome !== RUN_OUTCOME.CANCELLED
+          )
+            yield* Fiber.join(description);
+          return yield* exit;
+        }),
+      Fiber.interrupt,
     );
 
 function warnFailure(cause: unknown): Effect.Effect<void> {
