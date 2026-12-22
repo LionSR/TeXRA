@@ -106,11 +106,13 @@ export interface PlanQuotasShape {
    *  key and settings `stores` hold when the cached answer has expired;
    *  undefined for a plan that states no quota, and for one with no key to
    *  ask with. A failure is the answer's `unknown`, logged here, never the
-   *  read's. For a ChatGPT subscription use the active account's last
-   *  reply, then the local Codex CLI if it identifies the same account. */
+   *  read's. A ChatGPT subscription's is the last reply of `account`, the
+   *  active one when omitted, then the local Codex CLI's word if it
+   *  identifies the same account. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
+    account?: string,
   ) => Effect.Effect<
     PlanUsage | undefined,
     never,
@@ -248,7 +250,7 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               : [];
           });
         });
-        const read: PlanQuotasShape['read'] = (route, stores) => {
+        const read: PlanQuotasShape['read'] = (route, stores, account) => {
           if (isEndpointPlan(route))
             return Effect.gen(function* () {
               const region = yield* planRegion(route, stores);
@@ -266,7 +268,9 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             );
           if (!isReplyPlan(route)) return Effect.undefined;
           return Effect.map(
-            replies(route, ({ active }) => (active ? [active] : [])),
+            replies(route, ({ accounts, active }) =>
+              accounts.filter(({ key }) => key === (account ?? active?.key)),
+            ),
             ([known]): PlanUsage =>
               known?.usage ?? { plan: route, unknown: 'unobserved' },
           );

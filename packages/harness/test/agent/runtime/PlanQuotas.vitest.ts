@@ -2,7 +2,7 @@ import { layer } from '@effect/vitest';
 import { Effect, Fiber, Layer } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { afterEach, expect, vi } from 'vitest';
-import type { SubscriptionAccounts } from '@texra-ai/llm/node';
+import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { nodePlatformServices } from '@platform/defaults/nodeServices';
@@ -114,5 +114,57 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
       expect(yield* usage(read, http)).toBe(newCallerQuota);
       expect(http).toHaveBeenCalledTimes(2);
     }).pipe(Effect.provide(PlanQuotas.layer)),
+  );
+
+  // A run stays on the account it was bound to after a person switches to
+  // another one, and the reset it waits for is that account's.
+  it.effect(
+    'reads the quota of the account asked for, not the active one',
+    () =>
+      Effect.gen(function* () {
+        const plan = 'chatgpt-subscription';
+        const quotas = yield* PlanQuotas;
+        const reply = (used: string) => async () =>
+          new Response(null, {
+            headers: {
+              'x-codex-primary-used-percent': used,
+              'x-codex-primary-window-minutes': '300',
+            },
+          });
+        for (const [key, used] of [
+          ['bound', '100'],
+          ['active', '20'],
+        ] as const)
+          yield* Effect.promise(() =>
+            quotas.observing(plan, key, reply(used))('https://example.com'),
+          );
+
+        const read = (account?: string) =>
+          Effect.gen(function* () {
+            const accounts = yield* SubscriptionAccounts;
+            const active = { key: 'active', signedIn: true };
+            return yield* quotas.read(plan, stores, account).pipe(
+              Effect.provideService(SubscriptionAccounts, {
+                ...accounts,
+                [plan]: {
+                  // Only the status is read.
+                  ...accounts[plan],
+                  getStatus: () =>
+                    Effect.succeed({
+                      accounts: [{ key: 'bound', signedIn: true }, active],
+                      active,
+                    }),
+                },
+              }),
+            );
+          });
+        const http = vi.fn<UsageFetch>();
+        expect(yield* usage(read('bound'), http)).toMatchObject({
+          windows: [expect.objectContaining({ percentUsed: 100 })],
+        });
+        expect(yield* usage(read(), http)).toMatchObject({
+          windows: [expect.objectContaining({ percentUsed: 20 })],
+        });
+      }).pipe(Effect.provide(PlanQuotas.layer)),
   );
 });

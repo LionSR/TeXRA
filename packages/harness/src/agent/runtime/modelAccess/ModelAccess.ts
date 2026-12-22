@@ -114,11 +114,13 @@ export class ModelAccess extends Context.Service<
       modelId: string,
       current: BoundModel,
     ) => Effect.Effect<string | null, RouteUnavailable>;
-    /** When `plan`, which a reply says ran out without saying until when,
-     *  resets, in epoch milliseconds: asked of the plan's quota anew, the
-     *  last of its used-up windows. Undefined when nothing states it. */
+    /** When `plan`, which a reply to `account` says ran out without saying
+     *  until when, resets, in epoch milliseconds: asked of the plan's quota
+     *  anew, the last of its used-up windows. Undefined when nothing states
+     *  it. */
     readonly planResetAt: (
       plan: PlanRoute,
+      account: string | undefined,
     ) => Effect.Effect<number | undefined>;
   }
 >()('@texra-ai/worldline/ModelAccess') {}
@@ -170,9 +172,12 @@ export const modelAccessLayer = (
             ),
           );
         },
-        planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (plan) {
+        planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
+          plan,
+          account,
+        ) {
           yield* quotas.invalidate;
-          const usage = yield* quotas.read(plan, stores);
+          const usage = yield* quotas.read(plan, stores, account);
           if (usage === undefined || 'unknown' in usage) return undefined;
           const now = yield* Clock.currentTimeMillis;
           const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
