@@ -80,9 +80,8 @@ still supports: normalize those once at the boundary. `trace.json` is not one.
 
 **The harness boundary is frozen.** The app and hosts reach the harness only
 through `@texra-ai/worldline` and its subpaths. The harness imports nothing from
-the app, and harness, app and llm import no host. Lint and
-`scripts/check-import-boundaries.mjs` enforce this; the zones and bans are tables
-in `oxlint.config.mts`.
+the app, and harness, app and llm import no host. Lint enforces this; the zones
+and bans are tables in `oxlint.config.mts`.
 
 Use the aliases in `tsconfig.json`. Inside `packages/harness/src` a relative
 import names its `.js` file. Webview frontends import no `@utils/*` at runtime:

@@ -7,10 +7,10 @@ Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
 
 ## Layer order
 
-`scripts/check-import-boundaries.mjs` defines the ordered source directories
-and runs in `npm run gate:invariants`: an import between directories points to a
-lower layer, and `agent/` and `tools/` are the one pair that may use each other.
-Lint also refuses runtime import cycles.
+`HARNESS_LAYERS` in `oxlint.config.mts` lists the source directories lowest
+first, and lint enforces it: an import between directories points to a lower
+layer, and `agent/` and `tools/` are the one pair that may use each other. Lint
+also refuses runtime import cycles.
 
 - `utils/` is host-agnostic, not browser-safe. A module in the closure of the
   `./schemas` or `./transcript` entry must stay browser-safe.

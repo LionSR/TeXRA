@@ -91,6 +91,25 @@ const VSCODE: ImportBan[] = [
   },
 ];
 
+/** Everything under `dirs`, by alias or by a relative path into it. */
+function importsOf(dirs: string[], message: string): ImportBan[] {
+  const names = dirs.map((dir) => dir.split('/').at(-1)).join('|');
+  const group = aliasPatterns(dirs);
+  return [
+    ...(group.length > 0 ? [{ group, message }] : []),
+    { regex: `^(?:\\.\\./)+(?:packages/|src/)?(?:${names})/`, message },
+  ];
+}
+
+const HOSTS = importsOf(
+  ['packages/extension', 'packages/cli', 'packages/desktop', 'src/test-kernel'],
+  'A host is reached through a port.',
+);
+const APP = importsOf(
+  ['packages/texra'],
+  "The harness takes the app's values as an input.",
+);
+
 const HARNESS_ENTRIES =
   'Outside the harness, import @texra-ai/worldline or its public subpaths (/builtins, /host, /node, /plugins, /schemas, /transcript), never a harness internal.';
 /** The aliases into the harness's sources, and a path into them. */
@@ -196,6 +215,36 @@ const VSCODE_FREE = [
   'packages/desktop/src',
 ];
 
+/**
+ * The harness's source directories, lowest first: a directory imports only
+ * from its own row and the rows before it.
+ */
+const HARNESS_LAYERS = [
+  ['types'],
+  ['logger'],
+  ['utils'],
+  ['shared'],
+  ['common'],
+  ['platform'],
+  ['skills'],
+  ['model'],
+  ['agent', 'tools'],
+  ['controllers'],
+  ['effect'],
+];
+
+const LAYER_ZONES: Zone<ImportBan>[] = HARNESS_LAYERS.map((row, rank) => ({
+  in: row.map((dir) => `packages/harness/src/${dir}`),
+  bans: HARNESS_LAYERS.slice(rank + 1)
+    .flat()
+    .flatMap((dir) =>
+      importsOf(
+        [`packages/harness/src/${dir}`],
+        'The harness imports from a lower layer only (HARNESS_LAYERS in oxlint.config.mts).',
+      ),
+    ),
+}));
+
 /** Code bundled for a webview or a browser page. */
 const BROWSER_BUNDLES = [
   'packages/texra/src/ui',
@@ -272,6 +321,16 @@ const CLI_WRITERS = [
 
 const IMPORT_ZONES: Zone<ImportBan>[] = [
   { bans: VSCODE, in: VSCODE_FREE },
+  {
+    bans: HOSTS,
+    in: [
+      'packages/harness/src',
+      'packages/texra/src',
+      'packages/trace-viewer/src',
+    ],
+  },
+  { bans: APP, in: ['packages/harness/src'] },
+  ...LAYER_ZONES,
   { bans: HARNESS_INTERNALS, in: HARNESS_CONSUMERS },
   { bans: BROWSER_BUNDLE, in: BROWSER_BUNDLES },
   { bans: VSCODE_OR_ELECTRON, in: ['packages/cli/src'] },
