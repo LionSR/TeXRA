@@ -4,13 +4,10 @@ import { Effect, FileSystem, Option, Schema } from 'effect';
 // Local imports
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
-import {
-  fileReadFailure,
-  resolveToolPath,
-  type ToolPathResolution,
-} from '@tools/pathResolution';
+import { fileReadFailure, resolveToolPath } from '@tools/pathResolution';
 import {
   formatFileView,
+  type LineRange,
   LineRangeSchema,
   READ_FILE_MAX_LINES,
 } from '@tools/formatting';
@@ -26,6 +23,7 @@ import {
 
 // Local file imports
 import { defineTool } from './core/definition';
+import type { ToolAnswer } from './core/result';
 import { optionalInput, toolPathField } from './core/inputSchema';
 
 const ReadInputSchema = Schema.Struct({
@@ -70,83 +68,83 @@ const ATTACHMENT_COPY: Record<
 /** The largest file read as an attachment or parsed as an email. */
 const MAX_READ_BYTES = 15 * 1024 * 1024;
 
+/** A file as a tool reads it: the path its filesystem opens, and the path
+ *  its result and errors name. */
+interface ViewedFile {
+  readonly path: string;
+  readonly display: string;
+}
+
 /** The bytes of a file read whole, as an attachment or an email: one over
  *  {@link MAX_READ_BYTES} is refused before it is read. */
-const boundedBytes = Effect.fn('ReadFileTool.boundedBytes')(function* (
+const boundedBytes = Effect.fn('viewFile.boundedBytes')(function* (
   fs: FileSystem.FileSystem,
-  resolved: ToolPathResolution,
+  file: ViewedFile,
 ) {
-  const unreadable = fileReadFailure(resolved.display);
-  const { size } = yield* fs
-    .stat(resolved.absolute)
-    .pipe(Effect.mapError(unreadable));
+  const unreadable = fileReadFailure(file.display);
+  const { size } = yield* fs.stat(file.path).pipe(Effect.mapError(unreadable));
   if (size > BigInt(MAX_READ_BYTES))
     return yield* new ToolError(
-      `${resolved.display} exceeds the ${formatBytes(MAX_READ_BYTES)} read_file reads whole.`,
+      `${file.display} exceeds the ${formatBytes(MAX_READ_BYTES)} a file is read whole up to.`,
     );
-  return yield* fs
-    .readFile(resolved.absolute)
-    .pipe(Effect.mapError(unreadable));
+  return yield* fs.readFile(file.path).pipe(Effect.mapError(unreadable));
 });
 
-const read = Effect.fn('ReadFileTool.execute')(function* (
-  input: ReadInput,
-): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
-  const call = yield* ToolContext;
-  const resolved = yield* resolveToolPath(call.env, input.path);
-  const displayPath = resolved.display;
-
-  const fs = yield* FileSystem.FileSystem;
+/**
+ * What reading a file gives a model, for every tool that shows one (read_file
+ * and the executions tool's run and workspace files): an office document is
+ * refused, a PDF, image or audio file is attached whole, an email is its
+ * decoded text with its images attached, and any other file is its lines.
+ */
+export const viewFile = Effect.fn('viewFile')(function* (
+  fs: FileSystem.FileSystem,
+  file: ViewedFile,
+  range: LineRange | null | undefined,
+): Effect.fn.Return<ToolAnswer<never>, Error> {
+  const { path, display } = file;
   // No model takes an office document as an attachment (the stored media
   // routes deliver PDFs, images and audio), so it is refused here rather
   // than attached and dropped. An office extension names a container
   // format, but `.key` is also a PEM or GPG key: a file whose first bytes
   // open no office container is read as the text it is.
-  if (
-    isOfficeDocument(resolved.absolute) &&
-    (yield* startsAsOfficeContainer(fs, resolved.absolute))
-  )
+  if (isOfficeDocument(path) && (yield* startsAsOfficeContainer(fs, path)))
     return yield* new ToolError(
-      `${displayPath} is an office document, which read_file cannot give a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
+      `${display} is an office document, which cannot be given to a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
     );
-  const mimeType = getMimeType(resolved.absolute);
+  const mimeType = getMimeType(path);
   const medium = mediumOf(mimeType);
   if (mimeType !== null && medium !== null) {
     const copy = ATTACHMENT_COPY[medium];
-    const attached = `Attached ${copy.label} ${displayPath}.`;
+    const attached = `Attached ${copy.label} ${display}.`;
     return {
       status: 'executed',
-      summary: input.range
+      summary: range
         ? `${attached} Ignored requested line range because ${copy.plural} are binary.`
         : attached,
-      output: input.range
+      output: range
         ? `Line ranges are not supported when reading ${copy.plural}. ${copy.coreOutput}`
         : copy.coreOutput,
       files: [
         {
-          path: displayPath,
+          path: display,
           mimeType,
-          bytes: yield* boundedBytes(fs, resolved),
-          description: `${copy.label} returned by read_file tool.`,
+          bytes: yield* boundedBytes(fs, file),
+          description: `${copy.label} read whole from ${display}.`,
         },
       ],
     };
   }
 
-  if (!hasExtension(resolved.absolute, '.eml'))
+  if (!hasExtension(path, '.eml'))
     return yield* formatFileView({
-      path: displayPath,
-      content: { fs, file: resolved.absolute },
-      range: input.range,
-    }).pipe(Effect.mapError(fileReadFailure(displayPath)));
+      path: display,
+      content: { fs, file: path },
+      range,
+    }).pipe(Effect.mapError(fileReadFailure(display)));
 
   // Each MIME part names its own charset. Decode it before selecting lines.
-  const { text, images } = yield* parseEml(yield* boundedBytes(fs, resolved));
-  const result = yield* formatFileView({
-    path: displayPath,
-    content: text,
-    range: input.range,
-  });
+  const { text, images } = yield* parseEml(yield* boundedBytes(fs, file));
+  const result = yield* formatFileView({ path: display, content: text, range });
   if (images.length === 0) return result;
   return {
     ...result,
@@ -157,6 +155,17 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
       description: `Image attachment from email: ${filename}`,
     })),
   };
+});
+
+const read = Effect.fn('ReadFileTool.execute')(function* (
+  input: ReadInput,
+): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
+  const resolved = yield* resolveToolPath((yield* ToolContext).env, input.path);
+  return yield* viewFile(
+    yield* FileSystem.FileSystem,
+    { path: resolved.absolute, display: resolved.display },
+    input.range,
+  );
 });
 
 /** The signatures every office format (`isOfficeDocument`) starts with:
