@@ -3,12 +3,10 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import {
   CLI_COMPLETION_SHELLS,
-  DYNAMIC_VALUE_FLAG_SOURCES,
-  POSITIONAL_COMPLETION_SOURCES,
-  allCompletionSources,
+  MODEL_COMMAND,
+  MODEL_LISTING,
   commandKey,
   completionFlagTokens,
-  completionSourceListing,
   valueFlagTokens,
   type CompletionCommand,
   type CompletionFlag,
@@ -18,41 +16,24 @@ import {
 const shellWords = (words: readonly string[]): string =>
   words.map((word) => Result.getOrThrow(CommandLine.quote(word))).join(' ');
 
+/** The part of an `_arguments` spec that completes a model. */
+const MODEL_SPEC = ':model:($(_texra_models))';
+
 function zshFlagValueSuffix(flag: CompletionFlag): string {
   const { value } = flag;
   if (value.kind === 'choice') return `: :(${value.values.join(' ')})`;
   if (value.kind === 'none') return '';
-  const dynamicSource = DYNAMIC_VALUE_FLAG_SOURCES[flag.name];
-  if (dynamicSource) return `:${flag.name}:($(${dynamicSource.shellFunction}))`;
+  if (value.kind === 'model') return MODEL_SPEC;
   if (value.kind === 'file') return ':file:_files';
   if (value.kind === 'directory') return ':directory:_directories';
   return ':value:';
 }
 
-/** Positional specs for the source-backed paths, plus the fixed shell list. */
-function positionalSpecs(): Readonly<Record<string, string>> {
-  const specs: Record<string, string> = {
-    completion: `1:shell:(${CLI_COMPLETION_SHELLS.join(' ')})`,
-  };
-  for (const [commandPath, source] of Object.entries(
-    POSITIONAL_COMPLETION_SOURCES,
-  )) {
-    specs[commandPath] = `1:model:($(${source.shellFunction}))`;
-  }
-  return specs;
-}
-
-function dynamicSourceFunctions(): string {
-  return allCompletionSources()
-    .map(
-      (source) =>
-        `${source.shellFunction}() {
-  [[ "\${TEXRA_COMPLETION_DYNAMIC:-1}" == "0" ]] && return
-  ${completionSourceListing(source)}
-}`,
-    )
-    .join('\n\n');
-}
+/** The spec of each command's argument that completes. */
+const POSITIONAL_SPECS: Readonly<Record<string, string>> = Object.freeze({
+  completion: `1:shell:(${CLI_COMPLETION_SHELLS.join(' ')})`,
+  [MODEL_COMMAND]: `1${MODEL_SPEC}`,
+});
 
 function zshFlagSpec(flag: CompletionFlag): string[] {
   const suffix = zshFlagValueSuffix(flag);
@@ -64,7 +45,6 @@ function zshFlagSpec(flag: CompletionFlag): string[] {
 
 export function zshCompletion(commands: readonly CompletionCommand[]): string {
   const root = commands.find((command) => command.path.length === 0);
-  const specsByPath = positionalSpecs();
   const pathCases = commands
     .filter((command) => command.path.length > 0)
     .map((command) => {
@@ -72,7 +52,7 @@ export function zshCompletion(commands: readonly CompletionCommand[]): string {
       const subs = command.subcommands.length
         ? `_values 'subcommands' ${shellWords(command.subcommands)}`
         : 'true';
-      const positionalSpec = specsByPath[key];
+      const positionalSpec = POSITIONAL_SPECS[key];
       const specs = [
         ...command.flags.flatMap(zshFlagSpec),
         ...(positionalSpec ? [positionalSpec] : []),
@@ -90,7 +70,10 @@ export function zshCompletion(commands: readonly CompletionCommand[]): string {
   ];
   return `#compdef texra
 
-${dynamicSourceFunctions()}
+_texra_models() {
+  [[ "\${TEXRA_COMPLETION_DYNAMIC:-1}" == "0" ]] && return
+  ${MODEL_LISTING}
+}
 
 _texra() {
   # Not \`path\`: in zsh that name is tied to $PATH, so a local of it would

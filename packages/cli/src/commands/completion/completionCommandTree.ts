@@ -27,26 +27,29 @@ export interface CompletionFlag {
   readonly repeatable: boolean;
 }
 
-/** What follows a flag: nothing, one of a fixed set, a path, or any text. */
+/** What follows a flag: nothing, one of a fixed set, a path, a model of
+ *  {@link MODEL_LISTING}, or any text. */
 type CompletionFlagValue =
   | { readonly kind: 'none' }
   | { readonly kind: 'choice'; readonly values: readonly string[] }
-  | { readonly kind: 'file' | 'directory' | 'value' };
+  | { readonly kind: 'file' | 'directory' | 'model' | 'value' };
 
 /**
- * Flags whose value is a path, keyed by flag name: the shells complete
- * files or directories for them. effect/cli's path flags resolve against
- * the process directory and require the path, where TeXRA resolves against
- * `--cwd` and reads `-` as stdin, so these flags stay strings.
+ * What completes a string flag's value, keyed by flag name. effect/cli's
+ * path flags resolve against the process directory and require the path,
+ * where TeXRA resolves against `--cwd` and reads `-` as stdin, so the path
+ * flags stay strings.
  */
-const PATH_VALUE_FLAGS: Readonly<Record<string, 'file' | 'directory'>> =
-  Object.freeze({
-    cwd: 'directory',
-    source: 'directory',
-    input: 'file',
-    context: 'file',
-    'instruction-file': 'file',
-  });
+const STRING_FLAG_VALUES: Readonly<
+  Record<string, 'file' | 'directory' | 'model'>
+> = Object.freeze({
+  cwd: 'directory',
+  source: 'directory',
+  input: 'file',
+  context: 'file',
+  'instruction-file': 'file',
+  model: 'model',
+});
 
 function completionFlagValue(
   flag: Completions.FlagDescriptor,
@@ -54,7 +57,7 @@ function completionFlagValue(
   if (flag.type._tag === 'Boolean') return { kind: 'none' };
   if (flag.type._tag === 'Choice' && flag.type.values.length > 0)
     return { kind: 'choice', values: flag.type.values };
-  return { kind: PATH_VALUE_FLAGS[flag.name] ?? 'value' };
+  return { kind: STRING_FLAG_VALUES[flag.name] ?? 'value' };
 }
 
 /** `--help` and `--version` as the descriptors name them. They are actions,
@@ -144,72 +147,9 @@ export function commandKey(path: readonly string[]): string {
   return path.join(' ');
 }
 
-/**
- * A completable resource, read at completion time from a `texra` listing
- * command whose first whitespace column holds the value. Every shell generator
- * renders these into its own syntax, so a listing command only ever changes
- * here.
- */
-export interface CompletionSource {
-  /** Shell function name used by the generators that declare one (bash, zsh). */
-  readonly shellFunction: string;
-  readonly command: string;
-}
+/** Prints the models, one a line, for `--model` and {@link MODEL_COMMAND}:
+ *  the listing's first column is the value. */
+export const MODEL_LISTING = `texra models list --quiet 2>/dev/null | awk '{print $1}'`;
 
-const COMPLETION_SOURCES = {
-  models: {
-    shellFunction: '_texra_models',
-    command: 'models list --quiet',
-  },
-} as const satisfies Record<string, CompletionSource>;
-
-/**
- * Positional completions backed by a dynamic listing source, keyed by the
- * space-joined command path whose Nth argument (e.g. `texra models show <model>`) is
- * completed against the source. Every shell generator renders this into its own
- * syntax, so a positional source only ever changes here.
- */
-export const POSITIONAL_COMPLETION_SOURCES: Readonly<
-  Record<string, CompletionSource>
-> = Object.freeze({
-  'models show': COMPLETION_SOURCES.models,
-});
-
-/**
- * Dynamic flag-value completions, keyed by flag name. `--model`/`-m`
- * completes its value from a listing source; generators with a
- * dynamic-value mechanism (bash, zsh, fish) derive their flag cases from this,
- * so a new dynamic-value flag is not silently absent in one shell.
- */
-export const DYNAMIC_VALUE_FLAG_SOURCES: Readonly<
-  Record<string, CompletionSource>
-> = Object.freeze({
-  model: COMPLETION_SOURCES.models,
-});
-
-/**
- * Each dynamic-value flag the tree carries with its listing source, in the
- * order of {@link DYNAMIC_VALUE_FLAG_SOURCES}: the first command's flag of a
- * name stands for every command's.
- */
-export function dynamicValueFlags(
-  commands: readonly CompletionCommand[],
-): { readonly flag: CompletionFlag; readonly source: CompletionSource }[] {
-  const flags = commands.flatMap((command) => command.flags);
-  return Object.entries(DYNAMIC_VALUE_FLAG_SOURCES).flatMap(
-    ([name, source]) => {
-      const flag = flags.find((candidate) => candidate.name === name);
-      return flag === undefined ? [] : [{ flag, source }];
-    },
-  );
-}
-
-/** Every dynamic listing source, for the generators that emit each function. */
-export function allCompletionSources(): CompletionSource[] {
-  return Object.values(COMPLETION_SOURCES);
-}
-
-/** The listing pipeline a shell function body runs, shared by bash and zsh. */
-export function completionSourceListing(source: CompletionSource): string {
-  return `texra ${source.command} 2>/dev/null | awk '{print $1}'`;
-}
+/** The command whose argument is a model. */
+export const MODEL_COMMAND = 'models show';

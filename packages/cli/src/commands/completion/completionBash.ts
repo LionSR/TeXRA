@@ -3,154 +3,63 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import {
   CLI_COMPLETION_SHELLS,
-  POSITIONAL_COMPLETION_SOURCES,
-  allCompletionSources,
+  MODEL_COMMAND,
+  MODEL_LISTING,
   commandKey,
   completionFlagTokens,
-  completionSourceListing,
-  dynamicValueFlags,
   valueFlagTokens,
   type CompletionCommand,
   type CompletionFlag,
 } from './completionCommandTree';
 
-interface FlagValueTokenEntry {
-  readonly flag: CompletionFlag;
-  readonly token: string;
-}
-
 /** A word of the script; the command tree's names hold no NUL to fail on. */
 const shellWord = (word: string): string =>
   Result.getOrThrow(CommandLine.quote(word));
 
-function flagValueTokenEntries(
-  commands: readonly CompletionCommand[],
-): FlagValueTokenEntry[] {
-  const seen = new Set<string>();
-  const entries: FlagValueTokenEntry[] = [];
-  for (const command of commands) {
-    for (const flag of command.flags) {
-      if (flag.value.kind === 'none') continue;
-      for (const token of completionFlagTokens(flag)) {
-        if (seen.has(token)) continue;
-        seen.add(token);
-        entries.push({ flag, token });
-      }
-    }
+/** `COMPREPLY` filled from a word list, itself a word of the script. */
+const wordReply = (words: string): string =>
+  `COMPREPLY=( $(compgen -W ${words} -- "$cur") )`;
+
+/** The statement that completes a flag's value. */
+function valueReply({ value }: CompletionFlag): string {
+  switch (value.kind) {
+    case 'choice':
+      return wordReply(shellWord(value.values.join(' ')));
+    case 'model':
+      return wordReply('"$(_texra_models)"');
+    case 'file':
+      return '_texra_compgen_files "$cur"';
+    case 'directory':
+      return '_texra_compgen_dirs "$cur"';
+    default:
+      return 'COMPREPLY=()';
   }
-  return entries;
 }
 
-function fixedFlagValueCases(commands: readonly CompletionCommand[]): string {
-  const cases = new Map<string, string[]>();
-  for (const command of commands) {
-    for (const flag of command.flags) {
-      if (flag.value.kind !== 'choice') continue;
-      const { values } = flag.value;
-      for (const token of completionFlagTokens(flag)) {
-        cases.set(token, [...values]);
-      }
-    }
+/** One case for each spelling of a flag that takes a value. */
+function flagValueCases(commands: readonly CompletionCommand[]): string {
+  const cases = new Map<string, string>();
+  for (const flag of commands.flatMap((command) => command.flags)) {
+    if (flag.value.kind === 'none') continue;
+    cases.set(completionFlagTokens(flag).join('|'), valueReply(flag));
   }
-  return [...cases.entries()]
-    .map(
-      ([flag, values]) =>
-        `${flag}) COMPREPLY=( $(compgen -W ${shellWord(values.join(' '))} -- "$cur") ); return ;;`,
-    )
+  return [...cases]
+    .map(([tokens, reply]) => `${tokens}) ${reply}; return ;;`)
     .join('\n    ');
 }
 
-function dynamicFlagValueCases(commands: readonly CompletionCommand[]): string {
-  return dynamicValueFlags(commands)
-    .map(
-      ({ flag, source }) =>
-        `${completionFlagTokens(flag).join('|')}) COMPREPLY=( $(compgen -W "$(${source.shellFunction})" -- "$cur") ); return ;;`,
-    )
-    .join('\n    ');
-}
-
-function genericFlagValueCases(commands: readonly CompletionCommand[]): string {
-  const fixedValueFlags = new Set(
-    commands.flatMap((command) =>
-      command.flags
-        .filter((flag) => flag.value.kind === 'choice')
-        .flatMap(completionFlagTokens),
-    ),
-  );
-  const dynamicTokens = new Set(
-    dynamicValueFlags(commands).flatMap(({ flag }) =>
-      completionFlagTokens(flag),
-    ),
-  );
-  const fileFlags: string[] = [];
-  const directoryFlags: string[] = [];
-  const genericFlags: string[] = [];
-
-  for (const { flag, token } of flagValueTokenEntries(commands)) {
-    if (fixedValueFlags.has(token) || dynamicTokens.has(token)) continue;
-    if (flag.value.kind === 'directory') {
-      directoryFlags.push(token);
-    } else if (flag.value.kind === 'file') {
-      fileFlags.push(token);
-    } else {
-      genericFlags.push(token);
-    }
-  }
-
-  const cases: string[] = [];
-  if (fileFlags.length > 0) {
-    cases.push(
-      `${fileFlags.join('|')}) _texra_compgen_files "$cur"; return ;;`,
-    );
-  }
-  if (directoryFlags.length > 0) {
-    cases.push(
-      `${directoryFlags.join('|')}) _texra_compgen_dirs "$cur"; return ;;`,
-    );
-  }
-  if (genericFlags.length > 0) {
-    cases.push(`${genericFlags.join('|')}) COMPREPLY=(); return ;;`);
-  }
-  return cases.join('\n    ');
-}
-
-// Positional completions keyed by command path, with the `compgen -W` word list
-// each one offers. Derived from POSITIONAL_COMPLETION_SOURCES so a new
-// source-backed path completes here the moment it lands in the shared map (as
-// it already does for zsh and fish); `completion` offers the fixed shell list.
-// The emitted blocks are mutually exclusive `$path` equality tests, so their
-// order carries no meaning.
-const POSITIONAL_COMPLETIONS: readonly {
-  readonly commandPath: string;
-  readonly words: string;
-}[] = [
-  ...Object.entries(POSITIONAL_COMPLETION_SOURCES).map(
-    ([commandPath, source]) => ({
-      commandPath,
-      words: `"$(${source.shellFunction})"`,
-    }),
-  ),
-  { commandPath: 'completion', words: `'${CLI_COMPLETION_SHELLS.join(' ')}'` },
-];
-
+/** The commands whose argument the script completes, with their words. */
 function positionalCompletionBlocks(): string {
-  return POSITIONAL_COMPLETIONS.map(
-    ({ commandPath, words }) =>
-      `  if [[ "$path" == '${commandPath}' && "$cur" != -* ]]; then
-    COMPREPLY=( $(compgen -W ${words} -- "$cur") )
+  return Object.entries({
+    [MODEL_COMMAND]: '"$(_texra_models)"',
+    completion: shellWord(CLI_COMPLETION_SHELLS.join(' ')),
+  })
+    .map(
+      ([commandPath, words]) =>
+        `  if [[ "$path" == '${commandPath}' && "$cur" != -* ]]; then
+    ${wordReply(words)}
     return
   fi`,
-  ).join('\n\n');
-}
-
-function dynamicSourceFunctions(): string {
-  return allCompletionSources()
-    .map(
-      (source) =>
-        `${source.shellFunction}() {
-  _texra_completion_dynamic || return 0
-  ${completionSourceListing(source)}
-}`,
     )
     .join('\n\n');
 }
@@ -163,20 +72,16 @@ function commandCaseBlock(command: CompletionCommand): string {
 }
 
 export function bashCompletion(commands: readonly CompletionCommand[]): string {
-  const fixedValueCases = fixedFlagValueCases(commands);
-  const dynamicValueCases = dynamicFlagValueCases(commands);
-  const genericValueCases = genericFlagValueCases(commands);
   const valueFlagPattern =
     valueFlagTokens(commands).join('|') || '--_texra_no_value_flags_';
   const allCommandPaths = commands
     .map((command) => commandKey(command.path))
     .filter((path) => path.length > 0);
   return `# bash completion for texra
-_texra_completion_dynamic() {
-  [[ "\${TEXRA_COMPLETION_DYNAMIC:-1}" != "0" ]]
+_texra_models() {
+  [[ "\${TEXRA_COMPLETION_DYNAMIC:-1}" == "0" ]] && return
+  ${MODEL_LISTING}
 }
-
-${dynamicSourceFunctions()}
 
 _texra_compgen_files() {
   local candidate
@@ -231,9 +136,7 @@ _texra() {
   fi
 
   case "$prev" in
-    ${dynamicValueCases}
-    ${fixedValueCases}
-    ${genericValueCases}
+    ${flagValueCases(commands)}
   esac
 
   path="$(_texra_completion_path)"
