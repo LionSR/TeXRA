@@ -61,7 +61,11 @@ import {
   type ChatSessionController,
 } from '../chatSessionController';
 import { App } from './App';
-import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import {
+  entryAgent,
+  SETUP_AGENT_NAME,
+  SETUP_INSTRUCTION,
+} from '@texra/agent/entryAgent';
 import { type ChatLaunch, chatOf } from '@texra/shared/session/surface';
 import { type SlashCommandContext } from './commands/handlers/slashContext';
 import { builtinSlashCommands } from './commands/registerBuiltins';
@@ -71,7 +75,7 @@ import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
 import { runAttentionLine } from '@ui/copy/runStatus';
 import { announceForegroundApprovals } from './state/subscribeApprovals';
-import { EMPTY_DRAFT } from './input/draftAttachments';
+import { EMPTY_DRAFT, resolveDraft } from './input/draftAttachments';
 import {
   rootRunId,
   selectedRunId as selectedRunIdSignal,
@@ -167,13 +171,16 @@ export async function runChat(
       }
       if (externalAgent) modelConnectionNeeded.set(false);
       const credential = externalAgent
-        ? { ready: false, notice: undefined }
+        ? { setupModel: null, notice: undefined }
         : yield* checkModelConnection(services.roots);
       if (credential.notice) startupNotices.push(credential.notice);
       const defaults = resolveChatDefaults({
         stores: services.roots,
         modelOverride:
-          resumed?.model ?? init.agent?.model ?? init.modelOverride,
+          resumed?.model ??
+          init.agent?.model ??
+          (init.setup ? credential.setupModel : undefined) ??
+          init.modelOverride,
         envModel: context.envModel,
       });
       // A resumed conversation keeps the system text and tools its run
@@ -187,7 +194,7 @@ export async function runChat(
           ? Bot.launch(base, externalAgent)
           : base;
       const modelSelectionExit = yield* Effect.exit(
-        credential.ready
+        credential.setupModel !== null
           ? selectCliRunnableModel([defaults], { stores: services.roots })
           : Effect.succeed({ ...defaults, notice: undefined }),
       );
@@ -584,6 +591,14 @@ export async function runChat(
   if (initialResume) {
     untilShutdown.fork(chatController.resume(initialResume.id));
   }
+  // The person asked for setup, so its first message is sent for them, as a
+  // window's Run Setup sends it; without a model it waits for the connection.
+  if (init.setup)
+    untilShutdown.fork(
+      chatController.submit(
+        resolveDraft({ ...EMPTY_DRAFT, text: SETUP_INSTRUCTION }).message,
+      ),
+    );
 
   chat.fork(
     Stream.runForEach(runSession.view.attention, ({ finished }) =>

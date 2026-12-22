@@ -105,7 +105,11 @@ import {
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { Bot } from '@texra/tools/CoordinateTool';
-import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import {
+  entryAgent,
+  SETUP_AGENT_NAME,
+  SETUP_INSTRUCTION,
+} from '@texra/agent/entryAgent';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import {
   hostFailed,
@@ -419,8 +423,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       contextFiles: [],
       mediaFiles: [],
       skills: [],
-      instruction:
-        'Help me set up TeXRA. Probe the environment and check model access. Ask before installing missing dependencies or changing settings. Verify each change, then help me start a first task in my chosen project.',
+      instruction: SETUP_INSTRUCTION,
     }).pipe(
       // runValidated has already presented a rejected launch.
       Effect.catch(() => Effect.undefined),

@@ -21,9 +21,9 @@ function runSetup(context: CliContext) {
 
   // The setup conversation owns the session: environment checks and the
   // first task. Same chat startup path as `texra chat`, started with the
-  // setup tools. A credential is the one step no agent can do for the user
-  // without one the chat opens on its "Connect a model" panel, and the first
-  // message waits for the connection.
+  // setup tools and its first message. A credential is the one step no agent
+  // can do for the user: without one the chat opens on its "Connect a model"
+  // panel, and the first message waits for the connection.
   return Effect.succeed({ chat: { setup: true } });
 }
 
