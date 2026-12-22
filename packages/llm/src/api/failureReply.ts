@@ -4,21 +4,23 @@
  * The verdict (`verdict.ts`) is decided over this reading.
  */
 // Third-party imports
-import { Array as Arr, Option, Predicate, Schema } from 'effect';
+import { Option, Predicate, Schema } from 'effect';
 
 // Local imports
 import { sortedJson } from './continuation.js';
 import type { ModelError } from '../errors.js';
 
 /** A loosely typed object off an SDK error or a reply body. */
-export type Fields = Record<string, unknown>;
+type Fields = Record<string, unknown>;
 
 /** What one failure's reply says, read once. */
 export interface Reply {
-  /** The SDK error, or the failure itself when the adapter kept none. */
-  readonly source: unknown;
-  readonly body: unknown;
   readonly status: number | undefined;
+  /** What the vendor names the failure by: the `type`, `code` and
+   *  `details.error_code` of the body's `error` envelope, then the body's. */
+  readonly codes: readonly string[];
+  /** All the failure says, where a vendor's own phrases are looked for. */
+  readonly text: string;
   /**
    * The text to show: the vendor's own sentence, which an SDK wraps in the
    * status and request facts kept beside it here; else the SDK's message,
@@ -26,16 +28,18 @@ export interface Reply {
    * empty when nothing else explains it.
    */
   readonly message: string;
+  /** How long until a used-up quota resets, when the body counts it. */
+  readonly resetsInSeconds: number | undefined;
 }
 
 /** A non-blank string field. */
-export const stringField = (value: Fields, key: string): string | undefined => {
+const stringField = (value: Fields, key: string): string | undefined => {
   const field = value[key];
   return typeof field === 'string' && field.trim() !== '' ? field : undefined;
 };
 
 /** A finite number field. */
-export const numberField = (value: Fields, key: string): number | undefined => {
+const numberField = (value: Fields, key: string): number | undefined => {
   const field = value[key];
   return typeof field === 'number' && Number.isFinite(field)
     ? field
@@ -43,7 +47,7 @@ export const numberField = (value: Fields, key: string): number | undefined => {
 };
 
 /** The body and its `{ error }` envelope, as objects: SDKs keep one or the other. */
-export const envelopes = (body: unknown): Fields[] =>
+const envelopes = (body: unknown): Fields[] =>
   Predicate.isObject(body) ? [body, body.error].filter(Predicate.isObject) : [];
 
 /** The first non-blank string `key` across the body and its envelope. */
@@ -68,36 +72,64 @@ const parsedJson = (text: string): unknown =>
 
 /** The status a provider's error type or code stands for, when the reply lost
  *  its status: the one table that says which codes a repeat can clear. */
-const STATUS_BY_ERROR_TYPE: ReadonlyMap<string, number> = new Map([
+const STATUS_BY_ERROR_CODE: ReadonlyMap<string, number> = new Map([
+  // Anthropic and OpenAI
   ['invalid_request_error', 400],
   ['authentication_error', 401],
   ['billing_error', 402],
   ['permission_error', 403],
   ['not_found_error', 404],
+  ['conflict_error', 409],
   ['request_too_large', 413],
   ['rate_limit_error', 429],
   ['rate_limit_exceeded', 429],
-  ['service_unavailable_error', 503],
-  ['server_is_overloaded', 503],
+  ['slow_down', 429],
   ['api_error', 500],
   ['server_error', 500],
-  ['timeout_error', 408],
+  ['server_is_overloaded', 503],
+  ['service_unavailable_error', 503],
+  ['timeout_error', 504],
   ['vector_store_timeout', 504],
   ['overloaded_error', 529],
+  // Google's Interactions API
+  ['failed_precondition', 400],
+  ['invalid_request', 400],
+  ['parameter_unknown', 400],
+  ['authentication', 401],
+  ['payment_required', 402],
+  ['permission_denied', 403],
+  ['model_not_found', 404],
+  ['not_found', 404],
+  ['aborted', 409],
+  ['quota_exceeded', 429],
+  ['too_many_requests', 429],
+  ['service_unavailable', 503],
+  ['deadline_exceeded', 504],
 ]);
 
-export const statusOfErrorCode = (field: unknown): number | undefined =>
-  typeof field === 'string' ? STATUS_BY_ERROR_TYPE.get(field) : undefined;
+export const statusOfErrorCode = (code: string): number | undefined =>
+  STATUS_BY_ERROR_CODE.get(code);
 
-/** Anthropic's envelope types itself `error`, so the nested type is read first. */
-const statusFromBody = (body: unknown): number | undefined =>
-  Option.getOrUndefined(
-    Arr.findLast(envelopes(body), ({ type, code }) =>
-      Option.fromUndefinedOr(
-        statusOfErrorCode(type) ?? statusOfErrorCode(code),
-      ),
-    ),
-  );
+/** The body's codes ({@link Reply.codes}). Anthropic's envelope types itself
+ *  `error`, so the nested error's are read first. */
+const codesOf = (body: unknown): string[] =>
+  envelopes(body)
+    .toReversed()
+    .flatMap((fields) => [
+      stringField(fields, 'type'),
+      stringField(fields, 'code'),
+      Predicate.isObject(fields.details)
+        ? stringField(fields.details, 'error_code')
+        : undefined,
+    ])
+    .filter(Predicate.isNotUndefined);
+
+/** The vendor's own sentence: a `message`, or an `error` that is one, as
+ *  xAI's is. */
+const sentenceOf = (body: unknown): string | undefined =>
+  typeof body === 'string'
+    ? body
+    : (firstString(body, 'message') ?? firstString(body, 'error'));
 
 /** Whether `text` is the body serialized, whole or as its embedded JSON. */
 function serializes(text: string, body: unknown): boolean {
@@ -124,26 +156,32 @@ function serializes(text: string, body: unknown): boolean {
 
 /** One failure's reply, read once. */
 export function readReply(error: ModelError): Reply {
-  const source = error.cause instanceof Error ? error.cause : error;
+  /** The SDK error, or the failure itself when the adapter kept none. */
+  const source: Error & { readonly error?: unknown; readonly body?: unknown } =
+    error.cause instanceof Error ? error.cause : error;
   // The SDKs expose decoded bodies as `error`; Google also keeps a raw
   // `body` when it could not decode one. Terminal events are plain objects.
-  const body =
-    (Predicate.isObject(source) ? (source.error ?? source.body) : undefined) ??
-    (Predicate.isObjectOrArray(error.cause) ? error.cause : undefined);
-  // The adapter owns HTTP status. SSE errors may carry only a body type;
-  // that type also outranks a non-error HTTP status such as the stream's 200.
+  const decoded =
+    source.error ??
+    (Predicate.isObjectOrArray(error.cause) && source === error
+      ? error.cause
+      : undefined);
+  const said = sentenceOf(decoded);
+  const codes = codesOf(decoded);
+  // The adapter owns HTTP status. SSE errors may carry only a body code;
+  // that code also outranks a non-error HTTP status such as the stream's 200.
   const status =
     error.status !== undefined && error.status >= 400
       ? error.status
-      : (statusFromBody(body) ?? error.status);
-  const own =
-    source instanceof Error && source.message.trim() !== ''
-      ? source.message.trim()
-      : undefined;
-  // Empty when the only text there is would show the serialized body.
-  const message =
-    firstString(body, 'message') ??
-    (own !== undefined && serializes(own, body) ? undefined : own) ??
-    (own === undefined ? error.message : '');
-  return { source, body, status, message };
+      : (codes.map(statusOfErrorCode).find(Predicate.isNotUndefined) ??
+        error.status);
+  const own = (source.message || error.message).trim();
+  return {
+    codes,
+    status,
+    text: [error.message, own, said].join('\n'),
+    // Empty when the only text there is would show the serialized body.
+    message: said ?? (serializes(own, decoded ?? source.body) ? '' : own),
+    resetsInSeconds: firstNumber(decoded, 'resets_in_seconds'),
+  };
 }
