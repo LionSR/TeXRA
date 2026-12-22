@@ -1,4 +1,4 @@
-/** The `desktop:*` and settings-view commands: renderer to main, and back. */
+/** The `desktop:*` commands: renderer to main, and back. */
 export const ELECTRON_WEBVIEW_MESSAGE_CHANNEL = 'texra:webview-message';
 export const ELECTRON_WEBVIEW_PUSH_CHANNEL = 'texra:webview-push';
 

@@ -54,7 +54,7 @@ export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
  */
 export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
   stores: SettingsStores,
-): Effect.fn.Return<SettingsHostState['profile'], Error, Secrets> {
+): Effect.fn.Return<NonNullable<SettingsHostState['profile']>, Error, Secrets> {
   return yield* Effect.forEach(
     yield* providerKeyRows(stores),
     Effect.fnUntraced(function* (row) {

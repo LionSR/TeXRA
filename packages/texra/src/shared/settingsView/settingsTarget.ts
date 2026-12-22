@@ -7,7 +7,7 @@ import { Schema } from 'effect';
 
 /**
  * The settings pages in nav order — single source of truth for tab names,
- * spelled the one way they travel: the panel name on the wire (`SET_TAB.tab`)
+ * spelled the one way they travel: the panel name in a `SettingsTarget`
  * and in every `data-panel` selector.
  */
 export const SETTINGS_TAB_ORDER = Object.freeze([

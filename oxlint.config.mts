@@ -249,6 +249,7 @@ const RUNTIME_ENTRIES = [
   'packages/harness/src/platform/processRuntime.ts',
   'packages/harness/src/agent/codeSandbox/worker.ts',
   'packages/texra/src/ui/progress/sessionTransport.ts',
+  'packages/texra/src/ui/settings/settingsHost.ts',
   'packages/trace-viewer/src/main.ts',
 ];
 

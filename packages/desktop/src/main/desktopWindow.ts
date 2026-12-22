@@ -26,6 +26,10 @@ import {
   type DesktopDrainProgress,
 } from '../shared/desktopProjectMessages.js';
 import {
+  DESKTOP_SETTINGS_COMMAND,
+  DesktopSettingsRequestSchema,
+} from '../shared/desktopSettingsMessages.js';
+import {
   DESKTOP_SHELL_COMMANDS,
   DesktopOpenLinkMessageSchema,
   DesktopSetThemeMessageSchema,
@@ -67,7 +71,6 @@ import {
   openProjectSurface,
   type ProjectSurface,
 } from './desktopProjectSurface.js';
-import { SETTINGS_VIEW_INBOUND_COMMANDS } from './desktopSettingsIpc.js';
 import { desktopSlackSettings } from './slack/settings.js';
 import { createDesktopShellCommands } from './desktopShellIpc.js';
 import type { DesktopLayout } from './platform/paths.js';
@@ -351,12 +354,21 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   for (const routes of [
     prompts.routes,
     yield* desktopSlackSettings(host, projects.slack.opened),
-    claim(SETTINGS_VIEW_INBOUND_COMMANDS, (message) => {
-      const settings = surface.settings();
-      return settings
-        ? settings.route(message)
-        : dropped(`${message.command}: no project shows settings`);
-    }),
+    {
+      // On the lane, so a reloaded page's view reaches the server its reset
+      // makes. A view of the project shown before has nobody to answer it.
+      [DESKTOP_SETTINGS_COMMAND]: parsedRoute(
+        DesktopSettingsRequestSchema,
+        ({ session, client, message }) =>
+          routing(
+            Effect.suspend(
+              () =>
+                surface.settings(session)?.receive(client, message) ??
+                dropped(`a settings message for ${session}: not shown`),
+            ),
+          ),
+      ),
+    },
     claim(DESKTOP_WORKSPACE_INBOUND_COMMANDS, (message) =>
       routing(Effect.suspend(() => bindings.workspaceRoute(message))),
     ),
