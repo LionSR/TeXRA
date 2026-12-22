@@ -247,7 +247,7 @@ export const openDesktopProjectRegistry = Effect.fn(
   const botRoot = canonicalizeWorkspaceRoot(join(options.dataRoot, 'Personal'));
   /** One session over `roots`, released by closing `scope`. */
   const openProject = (roots: WorkspaceRoots, scope: Scope.Closeable) =>
-    openProjectSession(roots, service, warn).pipe(
+    openProjectSession(roots, service).pipe(
       Effect.map((opened): DesktopProject => ({
         key: roots.storage,
         display:

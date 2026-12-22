@@ -387,7 +387,6 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   const windowSession: GuiSession = yield* openProjectSession(
     roots,
     reached,
-    (message) => vscodeUi.notify('warning', message),
   ).pipe(Effect.provideService(HostWindows, hosts));
   const { session } = windowSession;
 

@@ -34,9 +34,8 @@ export const chatOptions: CliCommandOptions<typeof chatConfig, Error> = {
   description: 'Start an interactive chat session (what bare `texra` runs)',
   onHeadlessFlags: 'reject',
   config: chatConfig,
-  // Every chat is a client of the one service, and shows a store moved
-  // aside in its transcript.
-  platform: { startsService: true, presentsStoreMovedAside: true },
+  // Every chat is a client of the one service.
+  platform: { startsService: true },
   // The update check is the program; the session it hands the terminal to
   // is mounted once the check has finished. An unusable terminal is refused
   // here, in the builder, before the runtime is built.

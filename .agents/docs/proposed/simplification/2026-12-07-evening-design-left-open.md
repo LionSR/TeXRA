@@ -13,28 +13,6 @@ whose code was gone or already fixed was dropped.
 
 ## Open
 
-### Session storage and reads
-
-18. **"The store was moved aside" is said by each host, with an option for
-    it.** `LocalSession.storeMovedAside` is read and worded in four places:
-    the GUI windows
-    (`packages/texra/src/controllers/session/openProjectSession.ts`, a
-    warning), the background service
-    (`packages/texra/src/controllers/server/serve.ts`, a log line and a
-    `requestShowInstruction` notice), the CLI's platform
-    (`packages/cli/src/runtime/platform/initPlatform.ts`, stderr) and the
-    chat TUI (`packages/cli/src/chat/tui/runChatTui.tsx`, a transcript
-    notice), which the platform's `presentsStoreMovedAside` option (set by
-    `packages/cli/src/commands/chat.ts` and
-    `packages/cli/src/commands/setup.ts`) keeps from printing twice. Every
-    local open goes through `openLocalSession`, and a session's notices
-    already wait for the next host that presents. Proposed:
-    `openLocalSession` emits the notice once, as the service does, and the
-    four readers and the option go. It changes what a host shows: a GUI
-    window's warning becomes an instruction notice, a headless CLI command
-    prints it through its presentation host (an NDJSON record in NDJSON
-    mode), and a command that attaches no host never shows it.
-
 ### The transcript and tool calls
 
 20. **Three spellings of a finished script call, and two readings of where
