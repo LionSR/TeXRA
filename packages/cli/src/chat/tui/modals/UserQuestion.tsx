@@ -14,7 +14,12 @@ import {
   borderedPanelChromeRows,
   borderedPanelContentWidth,
 } from '@cli/tui/ui/BorderedPanel';
-import { KeyHints, type KeyHint, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
+import {
+  KeyHints,
+  type KeyHint,
+  NAVIGATE_HINT,
+  UP_DOWN_KEYS,
+} from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
 import { TypingAhead } from '@cli/tui/typingPause';
 import { clampModalWidth } from '@cli/tui/ui/theme';
@@ -431,7 +436,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       index={props.index}
       onSkip={props.onSkip}
       hints={[
-        ...(scrollable ? [{ key: '↑/↓', action: 'more options' }] : []),
+        ...(scrollable ? [{ key: UP_DOWN_KEYS, action: 'more options' }] : []),
         ...(props.question.multiSelect
           ? [{ key: '1,2', action: 'pick options' }]
           : []),
