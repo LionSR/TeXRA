@@ -4,7 +4,7 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { it } from '@effect/vitest';
-import { Effect, Layer, Stream } from 'effect';
+import { Deferred, Effect, Fiber, Layer, Stream } from 'effect';
 import { Tar } from 'effect/encoding';
 import { FetchHttpClient } from 'effect/http';
 import { afterEach, describe, expect, vi } from 'vitest';
@@ -84,6 +84,43 @@ describe('arXiv source download filenames', () => {
             fs.readFile(path.join(workspaceRoot, 'figures/a.txt'), 'utf8'),
           ),
         ).toBe('fig');
+      }).pipe(Effect.provide(httpPlatformLayer)),
+  );
+
+  it.live(
+    'keeps the source one download placed when another of the paper is cancelled',
+    () =>
+      Effect.gen(function* () {
+        const workspaceRoot = yield* Effect.promise(() =>
+          makeTempDir('texra-arxiv-references-', tempDirs),
+        );
+        const download = downloadArxivSource('2404.12175', {
+          roots: createFakeWorkspaceRoots({ workspaceRoot }),
+          destination: 'references',
+        });
+        const asked = yield* Deferred.make<void>();
+        const cancelled = yield* Effect.forkChild(
+          download.pipe(
+            onFetch(() => {
+              Deferred.doneUnsafe(asked, Effect.void);
+              return new Promise(() => {});
+            }),
+          ),
+        );
+        yield* Deferred.await(asked);
+        const placed = yield* download.pipe(
+          onFetch(async () => new Response('\\documentclass{article}')),
+        );
+        yield* Fiber.interrupt(cancelled);
+
+        expect(
+          yield* Effect.promise(() =>
+            fs.readdir(path.dirname(placed), { recursive: true }),
+          ),
+        ).toStrictEqual([
+          path.basename(placed),
+          path.join(path.basename(placed), 'main.tex'),
+        ]);
       }).pipe(Effect.provide(httpPlatformLayer)),
   );
 });

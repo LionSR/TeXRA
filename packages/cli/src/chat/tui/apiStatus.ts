@@ -67,7 +67,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   // refresh path: the cached usage is dropped first, so every read below
   // asks its plan's endpoint.
   const quotas = yield* PlanQuotas;
-  yield* quotas.invalidate();
+  yield* quotas.invalidate;
   const codingPlanUsageEntries = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
     (plan) =>

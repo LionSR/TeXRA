@@ -59,17 +59,6 @@ export const ProjectEnvironment = Context.Reference<
   Readonly<Record<string, string>>
 >('@texra-ai/worldline/ProjectEnvironment', { defaultValue: () => ({}) });
 
-/**
- * Run an effect whose children start from this machine's environment alone,
- * without the project's `.env`. Every program that starts without an approval
- * runs so: a project the user only opened must not choose the program, or
- * what it loads.
- */
-export const onMachineEnvironment = Effect.provideService(
-  ProjectEnvironment,
-  {},
-);
-
 /** The environment the work in hand sees: this process's, with its
  *  project's `.env` variables over it. */
 export const environment: Effect.Effect<

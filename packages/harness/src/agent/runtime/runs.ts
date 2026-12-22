@@ -10,7 +10,8 @@ import type { RouteUnavailable } from '@common/errors/agentErrors';
  * reads, and nothing else. The loop attaches them to its run while it can
  * act on them; a stop is the run fiber's interruption, not a control. A
  * switch, a `/compact` or a retry is held in the loop's memory until the
- * loop takes it, as Codex holds them: a process that exits first drops it.
+ * loop takes it, as Codex holds them: a process that exits first drops it. A
+ * run that ends first commits the switch with its end.
  */
 export interface RunControls {
   modelSwitchDisabledReason(

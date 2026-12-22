@@ -66,10 +66,11 @@ type InboxItem = (
  * one), or it was not accepted, with the words that say why. A delivery the
  * acceptance boundary had already accepted is `sent`. A resume the input
  * started that the run refused is told by the resume itself. An accepted
- * message carries the id a removal names, unless it was a repeat.
+ * message carries the id a removal names, unless it was a repeat, and the
+ * log's head once it had committed.
  */
 type SubmitFollowUpResult =
-  | { status: 'sent' | 'queued'; followUpId?: string }
+  | { status: 'sent' | 'queued'; followUpId?: string; cursor: CommitOrdinal }
   | { status: 'failed'; message: string };
 
 type UserMessage = Extract<RuntimeCommand, { kind: 'followUp.send' }>;
@@ -191,6 +192,7 @@ export function runMessages(
             return {
               status: row && !live ? 'queued' : 'sent',
               ...(row && { followUpId: row.followUpId }),
+              cursor: log.now(),
             } as const;
           }),
           Effect.catchTag('Rejected', ({ reason }) =>

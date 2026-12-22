@@ -171,7 +171,7 @@ export const modelAccessLayer = (
           );
         },
         planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (plan) {
-          yield* quotas.invalidate(plan);
+          yield* quotas.invalidate;
           const usage = yield* quotas.read(plan, stores);
           if (usage === undefined || 'unknown' in usage) return undefined;
           const now = yield* Clock.currentTimeMillis;

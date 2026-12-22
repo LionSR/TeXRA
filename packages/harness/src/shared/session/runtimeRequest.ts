@@ -193,11 +193,13 @@ export const OutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   /** A message accepted: `sent` to a run a launch here holds, `queued` for
    *  the run's next resume. `followUpId` names it until the run reads it;
-   *  absent for a delivery the run already had. */
+   *  absent for a delivery the run already had. A view at `cursor` or past
+   *  it lists the message until then. */
   Schema.Struct({
     kind: Schema.Literal('followUp'),
     status: Schema.Literals(['sent', 'queued']),
     followUpId: Schema.optionalKey(Schema.String),
+    cursor: CommitOrdinalSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('forked'),

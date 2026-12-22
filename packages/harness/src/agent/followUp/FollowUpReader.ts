@@ -182,11 +182,16 @@ export class FollowUpReader {
     Latch.openUnsafe(this.asked);
   }
 
-  /** The model switch asked since the last take, taken. */
-  takeModel(): string | undefined {
-    const { model } = this;
-    this.model = undefined;
-    return model;
+  /** The model switch asked and not decided yet. The run's end commits one
+   *  still here once the loop has gone. */
+  get askedModel(): string | undefined {
+    return this.model;
+  }
+
+  /** The loop applied or refused the switch to `model`. One asked meanwhile
+   *  is still to decide. */
+  modelDecided(model: string | undefined): void {
+    if (this.model === model) this.model = undefined;
   }
 
   /** Whether a `/compact` was asked since the last take, taken. */

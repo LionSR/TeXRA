@@ -46,7 +46,8 @@ in [`refuted-candidates.md`](../../refuted-candidates.md).
   --prune-storage`.** An unmounted drive looks like a deleted root.
 - **The run's model binding has one writer**, `applyPendingModelSwitch`
   (`packages/harness/src/agent/runtime/loop/modelSwitch.ts`). The row naming the new
-  model commits inside the swap.
+  model commits inside the swap. A switch still undecided when the run ends binds
+  nothing: the run's end commits its row, and the next resume binds it.
 - **`stream_id` in the `log-usage` edge function is frozen**, the one external
   spelling of the run id.
 

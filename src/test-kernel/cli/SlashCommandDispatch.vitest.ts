@@ -51,6 +51,7 @@ function createContext(
       Effect.sync(() => {
         approvalPolicy = policy;
       }),
+    inOrder: (change) => change,
     resetSession: vi.fn(),
     resumeRun: (_id: RunId) => Effect.void,
     resumeTask: (_id: RunId) => Effect.void,

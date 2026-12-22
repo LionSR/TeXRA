@@ -96,7 +96,7 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
 
       const oldAccountRequest = yield* Effect.forkChild(usage(read, http));
       yield* Effect.promise(() => firstRequest.promise);
-      yield* quotas.invalidate('kimi-code-subscription');
+      yield* quotas.invalidate;
       const newAccountRequest = yield* Effect.forkChild(usage(read, http));
       yield* Effect.promise(() => secondRequest.promise);
 
