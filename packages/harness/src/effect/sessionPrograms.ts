@@ -17,7 +17,6 @@ import {
   RunRegistry,
   RunStopped,
 } from '@agent/runtime/runRegistry';
-import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused, RouteUnavailable } from '@common/errors/agentErrors';
 import { asksApproval } from '@agent/runtime/agentToolResolution';
 
@@ -71,7 +70,9 @@ const inputRefused = (cause: Schema.SchemaError): LaunchRefused =>
  * that requires approval cannot run whatever the agent turns out to be.
  * {@link acceptInput} states it first, before the input's schema.
  */
-const acceptTools = Effect.fnUntraced(function* (tools: readonly ITool[]) {
+const acceptTools = Effect.fnUntraced(function* (
+  tools: NonNullable<StartInput['runTools']>,
+) {
   const needApproval = tools
     .filter(asksApproval)
     .map((tool) => tool.definition.name);

@@ -42,10 +42,10 @@ import {
   type RunReference,
   type Session,
   type SessionHistory,
+  type StartInput,
   type WorkspaceRoots,
 } from '@texra-ai/worldline';
 import {
-  type ITool,
   StateReadFailed,
   StateWriteFailed,
   type StateStore,
@@ -574,7 +574,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
    *  runs its own, so a run continued with them would wait on a tool no
    *  one serves. */
   const windowTools = (
-    tools: readonly ITool[] | undefined,
+    tools: StartInput['runTools'],
   ): ToolsRefused | undefined =>
     tools === undefined || tools.length === 0
       ? undefined
