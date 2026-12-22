@@ -46,7 +46,7 @@ const tokenGrant = Effect.fn('formTokenClient.tokenGrant')(function* (
   );
 });
 
-/** Exchange an authorization code for tokens (PKCE loopback / device). */
+/** Exchange an authorization code for tokens (PKCE loopback). */
 export const exchangeAuthorizationCode = Effect.fn(
   'formTokenClient.exchangeAuthorizationCode',
 )(function* (

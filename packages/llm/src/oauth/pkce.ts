@@ -29,7 +29,7 @@ export function authorizeRequest(
   const verifier = randomToken();
   const state = randomToken();
   const nonce = randomToken();
-  const redirectUri = authorize.redirectUri(port);
+  const redirectUri = `http://127.0.0.1:${port}${authorize.callbackPath}`;
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: client.clientId,

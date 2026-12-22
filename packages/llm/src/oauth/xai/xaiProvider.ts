@@ -24,10 +24,8 @@ import {
   grantClaims,
 } from '../jwtDecode.js';
 import {
-  OAuthHttpError,
   isTransientOAuthError,
   oauthHttpError,
-  oauthTokenErrorKind,
   parseOAuthJson,
   postOAuthForm,
 } from '../oauthRequest.js';
@@ -46,7 +44,7 @@ const XAI_CLIENT_ID = 'b1a00492-073a-47ea-816f-4c329264a828';
 /** xAI auth issuer base. */
 const XAI_ISSUER = 'https://auth.x.ai';
 
-/** OAuth token endpoint (code exchange + refresh + device poll). */
+/** OAuth token endpoint (refresh + device poll). */
 const XAI_TOKEN_URL = `${XAI_ISSUER}/oauth2/token`;
 
 /** RFC 8628 device authorization endpoint. */
@@ -207,17 +205,17 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
       status: response.status,
     });
   }
-  const detail = errorDescription ?? oauthError ?? '';
-  const error = new OAuthHttpError({
-    message: `Device token exchange failed (HTTP ${response.status})${
-      detail ? `: ${detail}` : ''
-    }`,
-    status: response.status,
-    kind: oauthTokenErrorKind(response.status),
-  });
-  return yield* isTransientOAuthError(error)
-    ? new DeviceAuthorizationTransient({ error })
-    : error;
+  return yield* oauthHttpError(
+    response,
+    'Device token exchange',
+    errorDescription ?? oauthError ?? '',
+  ).pipe(
+    Effect.mapError((error) =>
+      isTransientOAuthError(error)
+        ? new DeviceAuthorizationTransient({ error })
+        : error,
+    ),
+  );
 });
 
 /**

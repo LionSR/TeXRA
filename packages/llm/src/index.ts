@@ -129,7 +129,6 @@ export {
   routedApiKeyProvider,
   exposeApiKey,
   hasUsableApiKey,
-  isApiProvider,
 } from './providers/apiProviders.js';
 export type { ResolvedApiKey } from './providers/apiProviders.js';
 

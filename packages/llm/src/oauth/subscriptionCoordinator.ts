@@ -161,7 +161,6 @@ export interface BrowserSignIn {
   readonly callbackPath: string;
   readonly url: string;
   readonly scope: string;
-  redirectUri(port: number): string;
   readonly params: Readonly<Record<string, string>>;
   /**
    * The provider registers a client per account: the authorize parameters

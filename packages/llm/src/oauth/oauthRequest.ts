@@ -19,10 +19,7 @@ import {
   isRetryableStatus,
   toErrorMessage,
 } from '../errors.js';
-import {
-  SubscriptionOAuthErrorKindSchema,
-  type SubscriptionOAuthErrorKind,
-} from './subscriptionOAuthError.js';
+import { SubscriptionOAuthErrorKindSchema } from './subscriptionOAuthError.js';
 
 /**
  * The endpoint could not be reached, or did not answer (headers and body)
@@ -60,14 +57,6 @@ export type OAuthRequestError =
 export const isTransientOAuthError = (error: OAuthRequestError): boolean =>
   error._tag === 'OAuthNetworkError' ||
   (error._tag === 'OAuthHttpError' && isRetryableStatus(error.status));
-
-/** A grant rejection (a 400, or a rejected credential) is the session's
- *  end; everything else may pass. */
-export function oauthTokenErrorKind(
-  status: number,
-): SubscriptionOAuthErrorKind {
-  return status === 400 || isAuthFailureStatus(status) ? 'fatal' : 'transient';
-}
 
 /** A fully read response: status and the body text. */
 interface OAuthResponse {
@@ -126,12 +115,18 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
 
 /** Fail with {@link OAuthHttpError} describing a non-ok response. */
 export const oauthHttpError = Effect.fn('oauthRequest.oauthHttpError')(
-  function* (response: OAuthResponse, label: string) {
-    const detail = response.text;
+  function* (
+    { status, text }: OAuthResponse,
+    label: string,
+    detail: string = text,
+  ) {
     return yield* new OAuthHttpError({
-      message: `${label} failed (HTTP ${response.status})${detail ? `: ${detail}` : ''}`,
-      status: response.status,
-      kind: oauthTokenErrorKind(response.status),
+      message: `${label} failed (HTTP ${status})${detail ? `: ${detail}` : ''}`,
+      status,
+      // A grant rejection (a 400, or a rejected credential) is the session's
+      // end; everything else may pass.
+      kind:
+        status === 400 || isAuthFailureStatus(status) ? 'fatal' : 'transient',
     });
   },
 );

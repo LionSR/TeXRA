@@ -461,14 +461,6 @@ type InputPart = Extract<
 >['content'][number];
 ```
 
-## isApiProvider
-
-Runtime-checked narrowing for provider strings.
-
-```ts
-function isApiProvider(provider: string): provider is ApiKeyProviderId
-```
-
 ## isAuthFailureStatus
 
 Whether an HTTP status is 401 or 403, the statuses an API answers a
