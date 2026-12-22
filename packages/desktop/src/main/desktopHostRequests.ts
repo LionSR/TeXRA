@@ -11,7 +11,6 @@
 import path from 'node:path';
 
 import { type Context, Effect, type Scope } from 'effect';
-import { Rejected } from '@texra-ai/worldline/schemas';
 
 import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
@@ -78,19 +77,13 @@ export const createDesktopHostRequests = (
             prompts.reviewBot,
           ),
         open,
-        close: (root, session, safe) =>
-          options.projects.close(root, (target) =>
-            Effect.gen(function* () {
-              if (target.session !== session)
-                return yield* new Rejected({
-                  reason: 'The project was reopened before confirmation.',
-                });
-              yield* prompts.checkProjectClean(target.key);
-              if (!safe())
-                return yield* new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
-                });
-            }),
+        // Checked again after the page answered whether files are unsaved.
+        close: (root, check) =>
+          options.projects.close(root, ({ key }) =>
+            check.pipe(
+              Effect.andThen(prompts.checkProjectClean(key)),
+              Effect.andThen(check),
+            ),
           ),
       },
       (review, caller, view) =>

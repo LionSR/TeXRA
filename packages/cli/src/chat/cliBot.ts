@@ -122,14 +122,12 @@ export const cliBot = Effect.fn('cliBot')(function* (
               projects.set(root, { session, scope: child });
             }),
           ),
-        close: (root, session, safe) =>
+        close: (root, check) =>
           changes.withPermit(
             Effect.gen(function* () {
+              yield* check;
               const opened = projects.get(root);
-              if (opened?.session !== session || !safe())
-                return yield* new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
-                });
+              if (!opened) return;
               projects.delete(root);
               yield* Scope.close(opened.scope, Exit.void);
             }),

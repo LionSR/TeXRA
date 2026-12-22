@@ -2073,6 +2073,19 @@ Keep raw requests, responses and final prompts for debugging.
 const SAVE_MODEL_IO_SETTING: { readonly description: "Keep raw requests, responses and final prompts for debugging."; readonly key: "debug.saveModelIO"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Save model requests and responses"; }
 ```
 
+## selectedRunOf
+
+The run a listing's reader selected, while `view` still lists it. A run
+id can be used again after its run is deleted, and a project's history
+can be replaced, so the id alone could name another conversation.
+
+```ts
+function selectedRunOf(
+  { listing, historyId }: Pick<SessionView, 'listing' | 'historyId'>,
+  selected: Pick<ProjectRun, 'runId' | 'historyId' | 'createdAt'>,
+): RunView | undefined
+```
+
 ## SelectedRunSchema
 
 The run as it was selected from a listing.

@@ -8,7 +8,7 @@ import {
   formatResultCount,
   needsUser,
   topRuns,
-  runViewOf,
+  selectedRunOf,
   type RunId,
   type SelectedRunSchema,
   toErrorMessage,
@@ -260,16 +260,13 @@ const railProjects = (): RailProject[] =>
     const display = session?.host$.get()?.project;
     if (!session || !display) return [];
     const surface = session.surface$.get();
-    const { listing: view, historyId } = session.view$.get();
+    const { listing: view } = session.view$.get();
     const origins = display.bot
       ? new Map<RunId, ConversationOrigin>()
       : undefined;
     if (origins)
       for (const { run, origin } of slackThreads)
-        if (
-          historyId === run.historyId &&
-          runViewOf(view, run.runId)?.createdAt === run.createdAt
-        )
+        if (selectedRunOf(session.view$.get(), run))
           origins.set(run.runId, origin);
     return [{ display, view, surface, origins }];
   });

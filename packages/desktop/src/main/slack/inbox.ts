@@ -23,6 +23,7 @@ import {
   isRunId,
   outcomeOf,
   runViewOf,
+  selectedRunOf,
   topRuns,
   transcriptOf,
   SelectedRunSchema,
@@ -45,7 +46,6 @@ import { SlackFailed, slackRelay, type SlackRelay } from './relay.js';
 import {
   changeSlack,
   botHome,
-  selectedRun,
   SLACK_SERVICE,
   slackProfiles,
   slackThreads,
@@ -109,7 +109,8 @@ const threadViews = (session: Session, thread: Thread) =>
   ).pipe(
     Stream.filter(
       (view) =>
-        !selectedRun(view, thread) || !!transcriptOf(view, thread.run.runId),
+        !selectedRunOf(view, thread.run) ||
+        !!transcriptOf(view, thread.run.runId),
     ),
   );
 
@@ -166,7 +167,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   yield* threadViews(session, thread).pipe(
     Stream.runForEachWhile(
       Effect.fnUntraced(function* (view) {
-        const run = selectedRun(view, thread);
+        const run = selectedRunOf(view, thread.run);
         if (!run) return yield* finish(expired);
         const turn = slackTurn(view, thread, event);
         // A message sent after Stop can wake the run. Until it does,
@@ -359,7 +360,7 @@ const receive = Effect.fn('slack.receive')(function* (
     if (prior?.event === id || prior?.replies?.[id]) return;
     if (!prior && 'action' in body) return yield* relay.reply(id, expired);
     const view = session.view.current();
-    const run = prior ? selectedRun(view, prior) : home?.run;
+    const run = prior ? selectedRunOf(view, prior.run) : home?.run;
     if (prior && !run) return yield* new SlackFailed({ message: expired });
     if (prior && run) {
       if ('action' in body && body.action.startsWith('open:')) {
@@ -390,7 +391,7 @@ const receive = Effect.fn('slack.receive')(function* (
           return yield* relay.reply(id, 'That request has already closed.');
         const delivery = body.action.split(':')[1];
         const loaded = yield* Stream.runHead(threadViews(session, prior));
-        if (Option.isNone(loaded) || !selectedRun(loaded.value, prior))
+        if (Option.isNone(loaded) || !selectedRunOf(loaded.value, prior.run))
           return yield* relay.reply(id, expired);
         const turn = slackTurn(loaded.value, prior, delivery);
         const { read } = yield* outputFiles(session, prior.run, turn);

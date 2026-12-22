@@ -660,6 +660,20 @@ export function runViewOf<Run extends RunView = RunView>(
     : Option.getOrUndefined(HashMap.get(view.runs, id));
 }
 
+/** The run a listing's reader selected, while `view` still lists it. A run
+ *  id can be used again after its run is deleted, and a project's history
+ *  can be replaced, so the id alone could name another conversation. */
+export function selectedRunOf(
+  { listing, historyId }: Pick<SessionView, 'listing' | 'historyId'>,
+  selected: Pick<ProjectRun, 'runId' | 'historyId' | 'createdAt'>,
+): RunView | undefined {
+  const run = runViewOf(listing, selected.runId);
+  return historyId === selected.historyId &&
+    run?.createdAt === selected.createdAt
+    ? run
+    : undefined;
+}
+
 /** The runs above a task, nearest first, in this listing. */
 export function* ancestorRuns(
   view: Pick<SessionListing, 'runs'>,

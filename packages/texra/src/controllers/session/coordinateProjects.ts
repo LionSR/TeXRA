@@ -29,6 +29,7 @@ import {
   outcomeOf,
   toErrorMessage,
   runViewOf,
+  selectedRunOf,
   runEndErrorMessage,
   headExcerpt,
   Rejected,
@@ -223,10 +224,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       request: typeof SlackInput.Type,
     ): Effect.Effect<typeof SlackOutput.Type, Error, S>;
     open(root: string, show: boolean): Effect.Effect<void, Error, R>;
+    /** Close the project; `check` rejects one that is no longer the project
+     *  confirmed, or not idle, and is read again right before the close. */
     close(
       root: string,
-      session: Session,
-      check: () => boolean,
+      check: Effect.Effect<void, Rejected>,
     ): Effect.Effect<void, Error>;
   },
   confirm: (
@@ -387,7 +389,18 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         }))
       )
         return declined;
-      yield* host.close(project, session, safe);
+      yield* host.close(
+        project,
+        Effect.suspend(() =>
+          safe()
+            ? Effect.void
+            : Effect.fail(
+                new Rejected({
+                  reason: 'The project or its tasks changed before closure.',
+                }),
+              ),
+        ),
+      );
       if (find(project))
         return yield* new Rejected({
           reason: 'The project is still open. Check projects again.',
@@ -600,10 +613,13 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           yield* enabled(local);
           const result = yield* taskResult(session, project, worker, historyId);
           const view = source.view.current();
-          const recipient = runViewOf(view.listing, runId);
+          const recipient = selectedRunOf(view, {
+            runId,
+            historyId: sourceId,
+            createdAt: caller.createdAt,
+          });
           if (
-            view.historyId !== sourceId ||
-            recipient?.createdAt !== caller.createdAt ||
+            !recipient ||
             recipient.controlledElsewhere ||
             outcomeOf(recipient) === 'cancelled' ||
             !sessions().includes(session) ||
