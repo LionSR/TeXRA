@@ -1,9 +1,8 @@
 /**
  * Which route serves a model: llm's pure `decideModelRoute` over the facts
  * one {@link ModelSettings} read holds, and a resumed run's backend, which
- * constrains the decision so a preference turned on since never moves its
- * billing. Also whether a model switch can take the run's route, and the one
- * move onto the user's own credential a failed attempt offers.
+ * constrains the decision so a preference turned on since never changes
+ * its billing. Also whether a model switch can take the run's route.
  */
 import { Effect, Schema } from 'effect';
 

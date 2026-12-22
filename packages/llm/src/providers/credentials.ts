@@ -9,27 +9,14 @@
  */
 import { Config, Effect, Option, Result, Schema } from 'effect';
 
-/** Which member of a store failed. */
-const SecretsOperationSchema = Schema.Literals([
-  'get',
-  'set',
-  'delete',
-  'listStoredKeys',
-]);
-/** {@link SecretsOperationSchema}'s value. */
-export type SecretsOperation = typeof SecretsOperationSchema.Type;
-
 /**
  * The one failure of a credential store, so a caller sees a typed error
- * instead of `unknown`. Its `message` is the text to show; `operation`
- * names the member that failed.
+ * instead of `unknown`. Its `message` is the text to show.
  */
 export class SecretsFailed extends Schema.TaggedError<SecretsFailed>()(
   'SecretsFailed',
   {
-    operation: SecretsOperationSchema,
     message: Schema.String,
-    key: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}

@@ -51,7 +51,7 @@ export interface WorkItem {
 }
 
 /** One file a turn changed. */
-export interface ChangedFile {
+interface ChangedFile {
   readonly path: string;
   /** The hunks of each edit the turn made to the file, oldest first, which
    *  a host turns into one diff; absent when an edit recorded none. */

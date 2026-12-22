@@ -144,7 +144,7 @@ const bound = <A>(verb: A | undefined, label: string) =>
     : Effect.succeed(verb);
 
 /** A finished edit as a host's diff view shows it. */
-export interface FinishedEdit {
+interface FinishedEdit {
   readonly absolutePath: string;
   /** The path as the transcript names it. */
   readonly path: string;

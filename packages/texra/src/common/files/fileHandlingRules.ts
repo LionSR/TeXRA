@@ -1,7 +1,7 @@
 import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
 
 /** The folder beside a document that TeXRA compiles it into. */
-export const LATEX_BUILD_DIRECTORY = 'build';
+const LATEX_BUILD_DIRECTORY = 'build';
 
 /** The suffix a workspace diff carries after the edited file's stem. */
 export const WORKSPACE_DIFF_SUFFIX = '_diff';

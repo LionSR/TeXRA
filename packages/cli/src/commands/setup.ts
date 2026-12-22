@@ -32,7 +32,7 @@ export const setupCommand = cliCommand('setup', {
   onHeadlessFlags: 'reject',
   config: {},
   // The same chat platform as `texra chat`.
-  platform: { startsService: true, presentsStoreMovedAside: true },
+  platform: { startsService: true },
   run: runSetup,
 }).pipe(
   Command.withExamples([

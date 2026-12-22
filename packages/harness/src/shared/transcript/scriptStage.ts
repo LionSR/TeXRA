@@ -34,11 +34,7 @@ import { requestsForRun } from '@shared/session/sessionViewUpdate';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-import {
-  asNonEmptyString,
-  asStringArray,
-  toolCallTexts,
-} from '@shared/toolUse';
+import { asNonEmptyString, asStringArray } from '@shared/toolUse';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
 import { getBasename } from '@utils/core/pathBasics';
 import {
@@ -77,7 +73,7 @@ export type ScriptCallStatus =
   | 'queued'
   | 'running'
   | 'interrupted'
-  | 'finished'
+  | 'completed'
   | 'reused'
   | 'skipped'
   | 'cancelled'
@@ -191,7 +187,7 @@ function statusOf(
 ): ScriptCallStatus {
   const outcome = scriptCallOutcome(row.log);
   if (outcome.status === 'completed')
-    return outcome.reusedFrom === undefined ? 'finished' : 'reused';
+    return outcome.reusedFrom === undefined ? 'completed' : 'reused';
   if (outcome.status !== 'unfinished') return outcome.status;
   if (row.model.status === 'interrupted') return 'interrupted';
   const started = !agent || child !== undefined;
@@ -243,13 +239,14 @@ function callView(
   if (request !== undefined)
     detail = { kind: 'request', payload: request.payload };
   else if (status === 'failed') {
-    const { errorText } = toolCallTexts(row.log);
-    if (errorText.length > 0) detail = { kind: 'error', text: errorText };
+    // A rejection with a note is the person's instruction, not an error.
+    const text = row.model.errorPreview ?? row.model.userInstruction;
+    if (text !== undefined) detail = { kind: 'error', text: text.full };
   } else if (status === 'not run') detail = { kind: 'notRun' };
   else if (status === 'interrupted') detail = { kind: 'interrupted' };
   const answer = childAnswer(row.log.result);
   const said =
-    agent && (status === 'finished' || status === 'reused')
+    agent && (status === 'completed' || status === 'reused')
       ? (answer ?? child?.latestLine)
       : child?.latestLine;
   const summary = said == null ? undefined : firstLine(said);

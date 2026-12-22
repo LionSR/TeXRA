@@ -7,10 +7,7 @@
 import { Effect } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import {
-  ensureError,
-  SUBSCRIPTION_AUTH_PROVIDERS,
-} from '@texra-ai/worldline/schemas';
+import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import {
   subscriptionProvider,
   verificationTarget,
@@ -147,10 +144,7 @@ export const signOutCliSubscription = Effect.fn(
   'subscriptionLogin.signOutCliSubscription',
 )(function* (providerId: SubscriptionProviderId, account?: string) {
   const provider = subscriptionProvider(providerId);
-  const key =
-    account ??
-    (yield* provider.getStatus().pipe(Effect.mapError(ensureError))).active
-      ?.key;
+  const key = account ?? (yield* provider.getStatus()).active?.key;
   if (key === undefined) return undefined;
-  return yield* provider.signOut(key).pipe(Effect.mapError(ensureError));
+  return yield* provider.signOut(key);
 });

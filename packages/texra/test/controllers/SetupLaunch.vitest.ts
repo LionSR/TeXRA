@@ -17,9 +17,7 @@ class UnreadableAnthropicKey extends FakeSecrets {
     return key === apiKeySecretName('anthropic')
       ? Effect.fail(
           new SecretsFailed({
-            operation: 'get',
             message: 'keychain locked',
-            key,
           }),
         )
       : super.get(key);

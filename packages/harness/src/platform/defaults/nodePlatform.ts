@@ -40,23 +40,18 @@ export interface NodePlatformOptions {
   readonly settings?: SettingsCatalog;
 }
 
-const NO_PERSISTED_SECRETS =
-  'The default Node platform does not persist secrets.';
-
-const unpersisted = (operation: 'set' | 'delete', key: string) =>
+const unpersisted = () =>
   Effect.fail(
     new SecretsFailed({
-      operation,
-      key,
-      message: NO_PERSISTED_SECRETS,
+      message: 'The default Node platform does not persist secrets.',
     }),
   );
 
 /** Holds nothing; an API key comes from its env var via `resolveCredential`. */
 const unpersistedSecrets: CredentialStore = {
   get: () => Effect.undefined,
-  set: (key) => unpersisted('set', key),
-  delete: (key) => unpersisted('delete', key),
+  set: unpersisted,
+  delete: unpersisted,
   listStoredKeys: () => Effect.succeed([]),
 };
 

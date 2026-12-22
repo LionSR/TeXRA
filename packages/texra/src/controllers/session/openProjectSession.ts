@@ -35,10 +35,7 @@ import {
   openTexraWorkspaceConfigStores,
 } from '@texra/platform/defaults/nodeStores';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import {
-  runsHereOnlyMessage,
-  sessionStoreMovedAsideMessage,
-} from '@ui/copy/sessionStore';
+import { runsHereOnlyMessage } from '@ui/copy/sessionStore';
 import type { ServiceLink } from '@texra/controllers/server/client';
 import type { GuiSession } from './openGuiWindow';
 
@@ -144,14 +141,11 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
 
 /**
  * Open the session of the project at `roots`. `reached` is the host's one
- * attempt to reach the background service; `warn` tells the user what
- * opening a session here found (a store moved aside at open), as each host
- * shows a warning.
+ * attempt to reach the background service.
  */
 export const openProjectSession = Effect.fn('openProjectSession')(function* (
   roots: WorkspaceRoots,
   reached: Result.Result<ServiceLink, Error>,
-  warn: Warn,
 ): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {
   const { workspace } = roots;
   if (workspace !== undefined && Result.isSuccess(reached)) {
@@ -175,9 +169,6 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
     yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
   const session = yield* openLocalSession(yield* Sessions, roots);
   yield* continueWakeHolders(session);
-  // A damaged store moved aside at open is said once.
-  if (session.storeMovedAside)
-    yield* warn(sessionStoreMovedAsideMessage(session.storeMovedAside));
   const hosts = yield* HostWindows;
   return {
     where: { local },
@@ -234,8 +225,9 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
  * Open the persistent session of the project at `roots` in this process,
  * closed with the caller's scope, and record the onboarding milestone its
  * first completed run marks: the one local open every host makes (a GUI
- * window, the CLI's platform, a project of the background service). Each
- * says a store moved aside at open (`storeMovedAside`) in its own place.
+ * window, the CLI's platform, a project of the background service). A
+ * damaged store moved aside at open is said here, to the first host that
+ * attaches; the store's own warning is in the log.
  */
 export const openLocalSession = (
   sessions: Context.Service.Shape<typeof Sessions>,
@@ -247,4 +239,15 @@ export const openLocalSession = (
     // shutdown deadline, the ones still live past it ended, its
     // artifacts flushed, its entry released.
     (opened) => sessions.close(opened.roots),
-  ).pipe(Effect.tap(recordFirstCompletedRun));
+  ).pipe(
+    Effect.tap(recordFirstCompletedRun),
+    Effect.tap((session) => {
+      const moved = session.storeMovedAside;
+      return moved === null
+        ? Effect.void
+        : session.emit('requestShowInstruction', {
+            key: `store-moved-aside-${moved.aside}`,
+            message: `Saved task history for this project was damaged and moved to ${moved.aside}. Starting fresh.`,
+          });
+    }),
+  );

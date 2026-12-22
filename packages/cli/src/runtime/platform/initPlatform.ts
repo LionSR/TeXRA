@@ -33,10 +33,7 @@ import type {
   ServiceLink,
   ServiceUnavailable,
 } from '@texra/controllers/server/client';
-import {
-  runsHereOnlyMessage,
-  sessionStoreMovedAsideMessage,
-} from '@ui/copy/sessionStore';
+import { runsHereOnlyMessage } from '@ui/copy/sessionStore';
 
 // Local file imports
 import type { CliProcessRuntime } from './cliProcessRuntime';
@@ -58,11 +55,6 @@ export interface CliPlatformOptions {
   /** The command runs or lists tasks, which the service owns: it starts the
    *  service when none runs. Any other command links to a running one. */
   readonly startsService?: boolean;
-  /** The command shows `LocalSession.storeMovedAside` itself: the chat TUI,
-   *  in its transcript (`createChatSessionController`), since stderr written
-   *  before Ink mounts is left above its header. Otherwise the platform
-   *  prints it to stderr: its log sink is always silent. */
-  readonly presentsStoreMovedAside?: boolean;
 }
 
 /** The context fields the platform reads. */
@@ -237,14 +229,6 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
               cause: new Error(SERVICE_HOLDS_PROJECT),
             })
           : error,
-      ),
-      Effect.tap((session) =>
-        Effect.sync(() => {
-          const moved = session.storeMovedAside;
-          if (moved && options.presentsStoreMovedAside !== true) {
-            writeTextStderr(sessionStoreMovedAsideMessage(moved));
-          }
-        }),
       ),
     ),
   );

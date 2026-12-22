@@ -34,7 +34,6 @@ import {
 import { reasoningEffortOverrides } from './reasoningLevel';
 import { SubscriptionPreference } from './subscriptionAccess';
 import {
-  CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   GLM_CODING_PLAN_SETTING,
   KIMI_CODE_PREFER_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
@@ -172,12 +171,6 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
                       Effect.as(false),
                     ),
               ),
-            ),
-            // Stored in thousands of tokens; this is its only reader.
-            chatgptContextWindow: Effect.map(
-              Settings.get(stores, CHATGPT_CODEX_CONTEXT_WINDOW_SETTING),
-              (thousands) =>
-                thousands === null ? undefined : thousands * 1000,
             ),
             endpoints: readEndpointFacts(stores),
           },

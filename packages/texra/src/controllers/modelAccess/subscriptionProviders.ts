@@ -12,6 +12,7 @@
 import { Effect, Schema } from 'effect';
 
 import {
+  type LoopbackSignInFailed,
   LoopbackTransportUnavailableError,
   SubscriptionAccounts,
   type SubscriptionAccountStatus,
@@ -43,8 +44,12 @@ import {
   emitAppSignal,
   type AppSignals,
   type SettingsStores,
-  ConfigWriteFailed,
+  type ConfigWriteFailed,
+  type StateWriteFailed,
+  withLogChannel,
 } from '@texra-ai/worldline/plugins';
+
+const CHANNEL = 'subscriptionProviders';
 
 /**
  * A provider's id, spelled once: the wire vocabulary in
@@ -95,7 +100,7 @@ export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
     Effect.catch((error) =>
       Effect.logWarning(
         SIGN_IN_PROMPT.codeCopyFailed(displayName, error.message),
-      ).pipe(Effect.as(false)),
+      ).pipe(withLogChannel(CHANNEL), Effect.as(false)),
     ),
   );
   return SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
@@ -132,7 +137,11 @@ export interface SubscriptionProvider {
     options: SubscriptionSignInOptions,
   ): Effect.Effect<
     SubscriptionAccount,
-    Error,
+    | SubscriptionFailure
+    | LoopbackTransportUnavailableError
+    | LoopbackSignInFailed
+    | Cancelled
+    | SubscriptionSignInFailed,
     HttpClient.HttpClient | SubscriptionAccounts | AppSignals
   >;
   /**
@@ -186,7 +195,7 @@ export interface SubscriptionProvider {
   setPreferSubscription(
     stores: SettingsStores,
     enabled: boolean,
-  ): Effect.Effect<void, ConfigWriteFailed | Error, AppSignals>;
+  ): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed, AppSignals>;
 }
 
 /** What a sign-out reports: the account signed out and the one that took
@@ -245,30 +254,25 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     // Read as any provider's session: only the names are reported.
     const subscription: SubscriptionCoordinator<SubscriptionSession> =
       yield* account;
-    const { signInWithDeviceCode } = subscription;
-    const session =
-      signInWithDeviceCode !== undefined
-        ? yield* signInWithDeviceCode(
-            (prompt) =>
-              // Show the code alongside the poll. Cancelling the flow closes it.
-              Effect.asVoid(
-                Effect.forkChild(options.present.presentDeviceCode(prompt)),
+    const { present } = options;
+    const session = yield* subscription.signIn(
+      {
+        // Show the code alongside the poll. Cancelling the flow closes it.
+        device: (prompt) =>
+          Effect.asVoid(Effect.forkChild(present.presentDeviceCode(prompt))),
+        browser: (url) =>
+          present.presentSignInUrl(url).pipe(
+            Effect.catchTag('HostFailed', (failure) =>
+              Effect.fail(
+                new LoopbackTransportUnavailableError({
+                  message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
+                }),
               ),
-            options.account,
-          )
-        : yield* subscription.signInWithBrowser(
-            (url) =>
-              options.present.presentSignInUrl(url).pipe(
-                Effect.catchTag('HostFailed', (failure) =>
-                  Effect.fail(
-                    new LoopbackTransportUnavailableError({
-                      message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
-                    }),
-                  ),
-                ),
-              ),
-            options.account,
-          );
+            ),
+          ),
+      },
+      options.account,
+    );
     // The session is stored by now, so the change is announced whether
     // or not the preference write follows it, as the sign-out's is.
     yield* SubscriptionPreference.set(id, options.stores, true).pipe(

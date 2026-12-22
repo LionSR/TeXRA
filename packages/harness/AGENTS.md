@@ -49,7 +49,7 @@ Lint also refuses runtime import cycles.
   `StorageFs` in `@platform/rootedFs`), which refuse a path escaping their root.
   Outside it, the helpers in `@utils/files/workspaceFS` and
   `@common/storage/storageLayout` take the root as an argument. In the app,
-  discover files with `workspaceFiles` or `workspacePaths`
+  discover files with `workspaceFiles`
   (`packages/texra/src/common/files/workspaceFileListing.ts`).
 
 ## Agent execution

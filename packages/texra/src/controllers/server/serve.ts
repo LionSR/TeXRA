@@ -68,7 +68,6 @@ import {
   openProjectRoots,
   type ProjectOpenError,
 } from '@texra/controllers/session/openProjectSession';
-import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
 import {
   probeService,
   serviceRecordUnreadable,
@@ -226,18 +225,6 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     // closes every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
     yield* continueWakeHolders(session);
-    // A damaged store moved aside at open is said once, in
-    // the service's log and to the project's first window: the windows
-    // open no store of their own to notice it.
-    const moved = session.storeMovedAside;
-    if (moved) {
-      const message = sessionStoreMovedAsideMessage(moved);
-      yield* Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
-      yield* session.emit('requestShowInstruction', {
-        key: `store-moved-aside-${moved.aside}`,
-        message,
-      });
-    }
     // A run at work holds the project through a lease of the project's
     // own, and so does a run waiting with input still queued: a note it
     // wrote itself for a later time (`wake`), which only its reader here

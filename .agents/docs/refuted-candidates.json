@@ -11535,6 +11535,20 @@
           "signature": "function isHeaderRedundantSection("
         }
       ]
+    },
+    {
+      "id": "TRANSCRIPT-text-as-plain-string",
+      "candidate": "`TranscriptText`'s one field `full` replaced by a plain string on every transcript row",
+      "why": "The terminal keeps its sanitized copies in a WeakMap keyed by the text object (`SAFE_TEXT_CACHE`), which a string cannot key. Rows of strings need a bounded cache keyed by row and field in its place, or sanitize every text on each paint, so the change rewrites about forty reads and the public `./transcript` types without clearly deleting code.",
+      "reopenWhen": "A measurement shows that sanitizing each painted text without a cache costs the terminal nothing noticeable on a long transcript.",
+      "ruling": "6d705d8cdf:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/transcriptText.ts",
+          "symbol": "TranscriptText",
+          "signature": "export interface TranscriptText { readonly full: string; }"
+        }
+      ]
     }
   ]
 }

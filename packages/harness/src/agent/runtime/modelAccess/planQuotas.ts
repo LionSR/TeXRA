@@ -458,7 +458,7 @@ const askEndpoint = ({
           return yield* failed(
             route,
             'malformed_response',
-            new Error('The answer named no usage window.'),
+            'The answer named no usage window.',
           );
         return {
           state: 'read',

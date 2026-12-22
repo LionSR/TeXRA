@@ -111,11 +111,7 @@ export const cliBot = Effect.fn('cliBot')(function* (
                   link,
                   warn,
                 );
-                const { session } = yield* openProjectSession(
-                  roots,
-                  service,
-                  warn,
-                );
+                const { session } = yield* openProjectSession(roots, service);
                 yield* Effect.forkScoped(followTuiPreviews(session));
                 yield* Effect.forkScoped(followProjectRequests(session));
                 return session;

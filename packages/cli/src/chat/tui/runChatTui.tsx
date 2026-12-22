@@ -55,7 +55,6 @@ import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
 import { texraPluginName } from '@ui/copy/plugins';
-import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
 
 import {
   createChatSessionController,
@@ -143,19 +142,6 @@ export async function runChat(
       const runSession = yield* services.runSession;
       // Said once the view is bound, which the transcript rows need.
       const startupNotices: string[] = [];
-      // This chat's requests are decided under the project's persisted
-      // policy, here or in the service; what this invocation asked for rides
-      // each launch (`launchApproval`).
-      if (Result.isFailure(service)) {
-        // A store this process moved aside at open is said in the
-        // transcript, not on stderr before Ink mounts, where it would sit
-        // above the header.
-        const local = yield* services.session;
-        if (local.storeMovedAside)
-          startupNotices.push(
-            sessionStoreMovedAsideMessage(local.storeMovedAside),
-          );
-      }
       // Without a usable credential the chat still opens: the "Connect a
       // model" panel takes the first foreground slot, and model resolution
       // waits for the connection instead of ending the process.

@@ -359,8 +359,8 @@ relative to 0.40.10.
 - **Settings that moved or went.** The helper model is stored as
   `texra.helperModel`; pick it again. The compile-after-output settings are
   `texra.documents.compileAfterOutput`, `.compileTimeoutMs`, `.openPdf` and
-  `.rejectOnCompileFailure`. The ChatGPT-subscription input budget is
-  `texra.chatgptCodex.contextWindowK`, in thousands of tokens.
+  `.rejectOnCompileFailure`. The ChatGPT-subscription input budget setting
+  is gone: each model uses the input window the plan gives it.
   `latex.wrapCritiqueInAlign`, `latexdiff.tempFileLocation` and the
   "Automatically review your changes after each commit" setting are
   removed. `texra.logger.debugMode` governs transcript detail only; the CLI

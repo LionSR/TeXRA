@@ -59,7 +59,7 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'run.removed': Object.freeze({ ...V1, listing: 'lifecycle' }),
     'run.description': Object.freeze({ version: 2, listing: 'own' }),
     'plugin.fact': Object.freeze({ ...V1, listing: 'own' }),
-    'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
+    'followup.queued': Object.freeze({ version: 3, listing: 'pending' }),
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
     'followup.paused': Object.freeze({ ...V1, listing: 'own' }),
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
