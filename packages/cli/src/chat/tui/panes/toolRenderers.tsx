@@ -252,15 +252,10 @@ function isHeaderRedundantSection(
   );
 }
 
-/**
- * The patch previews an edit-like call's diff sections describe. A failed edit
- * shows its error instead: the "before/after" it proposed never happened.
- */
+/** The patch previews an edit-like call's diff sections describe. */
 function patchGroupsFromSections(
   sections: readonly ToolSection[],
-  isError: boolean,
 ): readonly InlinePatchGroup[] {
-  if (isError) return [];
   let fileLabel = 'edit';
   const groups: InlinePatchGroup[] = [];
   for (const section of sections) {
@@ -352,10 +347,7 @@ function buildStyledLines(
   // needs the call's body, which can include a costly file diff.
   if (compact) return [header];
 
-  const source = (layout.groups ??= patchGroupsFromSections(
-    model.sections,
-    model.status === 'failed',
-  ));
+  const source = (layout.groups ??= patchGroupsFromSections(model.sections));
   const groups =
     width === undefined || source.length === 0
       ? source

@@ -33,7 +33,7 @@ const PlanUsageUnknownSchema = Schema.Literals([
  *  so. */
 export type PlanUsageUnknown = typeof PlanUsageUnknownSchema.Type;
 
-const KnownPlanUsageSchema = Schema.Struct({
+export const KnownPlanUsageSchema = Schema.Struct({
   plan: PlanRouteSchema,
   /** The plan's tier as its provider names it, when it says: plans of one
    *  route differ in their windows and limits, so the name is the
@@ -42,10 +42,6 @@ const KnownPlanUsageSchema = Schema.Struct({
   windows: Schema.Array(SubscriptionUsageWindowSchema),
   /** When the windows were learned, in epoch milliseconds. */
   at: NonNegativeIntSchema,
-  /** The signed-in account the windows are of, where a subscription holds
-   *  several: Settings shows each under its account. Absent for a plan's
-   *  active account and for a coding plan, which its key bills. */
-  account: Schema.optional(Schema.String),
 });
 /** A plan whose windows are known ({@link PlanUsage}). */
 export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;

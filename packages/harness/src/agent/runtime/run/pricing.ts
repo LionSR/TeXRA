@@ -23,7 +23,7 @@ import { environment } from '@utils/system/nodeWorkspace';
 
 /**
  * The priced usage of one turn, or `null` when the provider reported none.
- * A plan route bills nothing: the subscription already paid for the call.
+ * A plan route's config has no prices: the subscription paid for the call.
  */
 export function priceTurnUsage(
   bound: BoundModel,
@@ -42,7 +42,7 @@ export function priceTurnUsage(
     inputTokens,
     outputTokens: usage.outputTokens ?? 0,
     cost: turnCost(bound.config, usage, {
-      plan: usageRoute !== 'api-key',
+      route: usageRoute,
       tier: bound.serviceTier ?? undefined,
     }),
     usageRoute,

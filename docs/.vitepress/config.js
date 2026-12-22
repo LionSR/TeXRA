@@ -1,7 +1,6 @@
 // .vitepress/config.js
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { withMermaid } from 'vitepress-plugin-mermaid';
 import { movedPages, srcExclude } from './publicDocs.js';
 
 const base = '/';
@@ -80,7 +79,7 @@ const guideSidebar = [
   },
 ];
 
-const baseConfig = {
+export default {
   title: 'TeXRA',
   base,
   description:
@@ -155,10 +154,4 @@ const baseConfig = {
       );
     }
   },
-  vite: {},
 };
-
-export default withMermaid(baseConfig, {
-  mermaid: {},
-  mermaidPlugin: { class: 'mermaid' },
-});

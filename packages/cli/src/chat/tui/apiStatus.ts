@@ -15,18 +15,13 @@ import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
-import {
-  signedInAccount,
-  subscriptionAccountLabel,
-  subscriptionOn,
-} from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import { OTHERWISE_OWN_API_KEYS, PLAN_SETUP } from '@ui/copy/modelAccess';
-
 import {
-  formatCliCodingPlanPreference,
-  formatCliSubscriptionPreference,
-} from '@cli/runtime/models/modelAccessRoute';
+  codingPlanStatusText,
+  OTHERWISE_OWN_API_KEYS,
+  subscriptionStatusText,
+} from '@ui/copy/modelAccess';
+
 import { readModelAccessStatus } from '@texra/controllers/modelAccess/modelAccessPreference';
 
 /** One line per subscription and coding-plan preference, then what pays for the rest. */
@@ -37,34 +32,15 @@ export const loadCliModelAccessLines = Effect.fn(
   return [
     ...SUBSCRIPTION_AUTH_PROVIDERS.map(
       (provider) =>
-        `${SUBSCRIPTION_AUTH_COPY[provider].label} preference: ${formatCliSubscriptionPreference(provider, access.subscriptions[provider])}`,
+        `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`,
     ),
     ...CODING_PLAN_SUBSCRIPTIONS.map(
       (plan) =>
-        `${plan.displayName} preference: ${formatCliCodingPlanPreference(access, plan)}`,
+        `${plan.displayName}: ${codingPlanStatusText(access.codingPlans[plan.usageRoute])}`,
     ),
     OTHERWISE_OWN_API_KEYS,
   ];
 });
-
-/**
- * Build one model-preference status line, or undefined when there is nothing
- * to show (neither preferred nor configured). `configured` says how the
- * route is set up, absent when it is not; a preferred route that is not set
- * up says `missingMessage`.
- */
-function formatModelPreferenceLine(
-  label: string,
-  preferred: boolean,
-  configured: string | undefined,
-  missingMessage: string,
-): string | undefined {
-  if (!preferred && configured === undefined) return undefined;
-  return joinFacts([
-    `${label}: ${preferred ? 'preferred' : 'not preferred'}`,
-    configured ?? missingMessage,
-  ]);
-}
 
 /** Render each detailed account/access fact on its owning route. */
 export const loadCliDetailedAccountStatusLines = Effect.fn(
@@ -99,28 +75,17 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
     return joinFacts([line, summary]);
   };
 
-  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
-    const subscription = access.subscriptions[provider];
-    const account = signedInAccount(subscription);
-    const line = formatModelPreferenceLine(
-      SUBSCRIPTION_AUTH_COPY[provider].label,
-      subscriptionOn(subscription),
-      account && `signed in as ${subscriptionAccountLabel(provider, account)}`,
-      PLAN_SETUP.signInRequired,
+  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS)
+    lines.push(
+      `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`,
     );
-    if (line) lines.push(line);
-  }
-
-  for (const plan of CODING_PLAN_SUBSCRIPTIONS) {
-    const status = access.codingPlans[plan.usageRoute];
-    const line = formatModelPreferenceLine(
-      plan.displayName,
-      status.preferred,
-      status.keySet ? PLAN_SETUP.keyConfigured : undefined,
-      PLAN_SETUP.keyRequired,
+  for (const plan of CODING_PLAN_SUBSCRIPTIONS)
+    lines.push(
+      withUsage(
+        `${plan.displayName}: ${codingPlanStatusText(access.codingPlans[plan.usageRoute])}`,
+        codingPlanUsage.get(plan.usageRoute),
+      ),
     );
-    if (line) lines.push(withUsage(line, codingPlanUsage.get(plan.usageRoute)));
-  }
 
   lines.push(OTHERWISE_OWN_API_KEYS);
 

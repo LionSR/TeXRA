@@ -256,8 +256,8 @@ const DisplayRowDraftSchema = Schema.Union([
     ...FollowUpRequestSchema.fields,
   }),
   /** The follow-up left the queue, in the batch of the rows that took it,
-   *  and why (`disposition`: part of a turn's message, answered, applied,
-   *  or dropped): never delivered twice. */
+   *  and why (`disposition`: part of a turn's message, answered or
+   *  dropped): never delivered twice. */
   durable('followup.consumed', {
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
@@ -270,8 +270,8 @@ const DisplayRowDraftSchema = Schema.Union([
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
    * renderers read: the session view derives the live phase from it (`waiting`
-   * waits the run, any other position is running) and `RunView.position`
-   * carries its coordinates; its five siblings below are run-history-private.
+   * waits the run, any other position is running) and its turn. The kinds
+   * below are run-history-private.
    */
   durable('run.position', { payload: RunPositionPayloadSchema }),
   ...TraceRowFieldsSchema.mapMembers(Tuple.map(onRunAggregate)).members,

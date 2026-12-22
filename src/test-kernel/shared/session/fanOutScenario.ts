@@ -255,6 +255,7 @@ export function buildScenario({ proposal = false } = {}) {
       ...log.parent(ROOT),
       call: { callId: 'call-1', card: 'call-1', awaited: false },
     },
+    stageId: SCRIPT_STAGE,
     provenance: null,
     takesFollowUps: true,
     grants: NO_APPROVAL_GRANTS,

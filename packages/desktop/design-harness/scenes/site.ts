@@ -200,7 +200,8 @@ class Story {
   }
 }
 
-const PROJECT: ProjectDisplay = { key: 'ym', name: 'yang-mills' };
+const PROJECT_KEY = 'ym';
+const PROJECT: ProjectDisplay = { name: 'yang-mills' };
 
 function host(model: string, label: string): HostSnapshot {
   return {
@@ -232,7 +233,7 @@ function appFrame(
   },
 ): TemplateResult {
   const view = story.view();
-  const surface: Surface = applySurfaceAction(emptySurface(PROJECT.key), {
+  const surface: Surface = applySurfaceAction(emptySurface(PROJECT_KEY), {
     kind: 'select',
     runId: id(shown),
   });
@@ -257,9 +258,9 @@ function appFrame(
               projects: [mine, ...others],
               recent: [],
               shell: {
-                active: PROJECT.key,
-                open: [PROJECT.key, ...others.map((p) => p.display.key)],
-                collapsed: others.map((p) => p.display.key),
+                active: PROJECT_KEY,
+                open: [PROJECT_KEY, ...others.map((p) => p.surface.session)],
+                collapsed: others.map((p) => p.surface.session),
               },
               commandsTitle: 'Commands',
             },
@@ -354,7 +355,7 @@ function society(): TemplateResult {
   const other = (key: string, name: string): RailProject => {
     const view = emptyView();
     return {
-      display: { key, name },
+      display: { name },
       view: view.listing,
       surface: emptySurface(key),
     };
@@ -569,7 +570,7 @@ function agents(): TemplateResult {
       style="min-width:0;min-height:0;height:100%"
       .view=${view}
       .snapshots=${signal(view)}
-      .surface=${applySurfaceAction(emptySurface(PROJECT.key), { kind: 'selectNew' })}
+      .surface=${applySurfaceAction(emptySurface(PROJECT_KEY), { kind: 'selectNew' })}
       .host=${
         {
           ...emptyHostSnapshot(PROJECT),

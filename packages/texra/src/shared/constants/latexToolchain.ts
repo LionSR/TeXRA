@@ -521,7 +521,7 @@ export const SCOOP_INSTALL_COMMAND =
 
 /**
  * The dependencies the settings view's LaTeX tab reports, each one a field
- * of `LatexSettingsStatus.installed`. `needs` is what makes it installed:
+ * of `LatexSettingsStatus.dependencies`. `needs` is what makes it installed:
  * every group, by any one tool of the group. `installs` is what its install
  * advice installs.
  */

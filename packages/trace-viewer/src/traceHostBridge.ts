@@ -13,10 +13,11 @@ import {
   type TraceDocument,
 } from '@texra-ai/worldline/schemas';
 import { TRACE_DATA_ID } from '@texra/shared/tracePage';
+import { emptyHostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { LocalSessionClient } from '@texra/shared/session/sessionFrames';
 
 import { parseTraceData } from './traceDataSchema';
-import { traceFrame, traceHost } from './traceFrames';
+import { traceFrame } from './traceFrames';
 
 class TraceLoadFailed extends Schema.TaggedError<TraceLoadFailed>()(
   'TraceLoadFailed',
@@ -71,7 +72,9 @@ export function traceClient(
   return {
     'session.frames': (subscribe) =>
       Stream.succeed(traceFrame(document, subscribe, cut)),
-    'session.host': () => Stream.succeed(traceHost(document)),
+    // The shell renders nothing until a host snapshot arrives. A trace launches
+    // nothing, so its one snapshot holds no catalogs.
+    'session.host': () => Stream.succeed(emptyHostSnapshot({ name: 'Trace' })),
     'session.actions': () =>
       Stream.succeed({ kind: 'select', runId: document.runId }),
     'session.request': () => refused,

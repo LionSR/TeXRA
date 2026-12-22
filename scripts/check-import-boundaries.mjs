@@ -4,11 +4,29 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
-import packageImportZones from '../config/package-import-zones.json' with { type: 'json' };
 import { rootDir } from './aliases.mjs';
 import { compilerOptions, moduleReference } from './tsProject.mjs';
 import { posixRelative, walkFiles } from './walkFiles.mjs';
 
+/** The repository directories each source directory must not import from. */
+const zones = [
+  // A host is reached through a port.
+  {
+    in: [
+      'packages/harness/src',
+      'packages/texra/src',
+      'packages/trace-viewer/src',
+    ],
+    targets: [
+      'packages/extension',
+      'packages/cli',
+      'packages/desktop',
+      'src/test-kernel',
+    ],
+  },
+  // The harness takes the app's values as an input.
+  { in: ['packages/harness/src'], targets: ['packages/texra'] },
+];
 const layers = [
   ['logger', 'types'],
   ['utils'],
@@ -36,9 +54,9 @@ function classify(file) {
   if (rank < 0) throw new Error(`Classify harness source directory: ${owner}`);
   return { rank, owner };
 }
-const sources = [...new Set(packageImportZones.flatMap((zone) => zone.in))];
+const sources = [...new Set(zones.flatMap((zone) => zone.in))];
 const files = sources.flatMap((dir) => {
-  const targets = packageImportZones
+  const targets = zones
     .filter((zone) => zone.in.includes(dir))
     .flatMap((zone) =>
       zone.targets.map((target) => canonical(path.join(rootDir, target))),

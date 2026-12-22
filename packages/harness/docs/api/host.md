@@ -245,9 +245,21 @@ a dotfile with no stem (`.doc`).
 function isOfficeDocument(filePath: string): boolean
 ```
 
+## keyPlanOn
+
+Whether a key plan pays for its models: its switch is on. A switch a
+person turned on stays on without the plan's key, and the bind then says
+the key is missing instead of billing the per-token key. A switch left at
+its default was nobody's choice, so it is on only once the key is there;
+a key that cannot be read counts as there, and fails the bind.
+
+```ts
+const keyPlanOn: (stores: SettingsStores, route: KeyPlanRoute) => Effect<boolean, StateReadFailed, Secrets>
+```
+
 ## listRunGeneratedFiles
 
-List the generated (non-KV) files under a run's storage directory, sorted by
+List the generated files under a run's storage directory, sorted by
 path. Returns `[]` when the run has no storage directory at all.
 
 `storage` is the session's storage directory (`WorkspaceRoots.storage`),
@@ -295,7 +307,7 @@ serve. `plans` lists the plans in use for these decisions. A provider
 failure affects only its models. A catalog failure reaches the caller.
 
 ```ts
-const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
+const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, StateReadFailed, Secrets | SubscriptionAccounts>
 ```
 
 ## modelPickerChanges
@@ -387,12 +399,11 @@ function onAppSignal<K extends AppSignal>(
 
 ## ownKeyCredential
 
-The user's own key for `config` and the endpoint they set for its
-provider, for a request llm does not model (audio transcription): the
-route `config` takes with every preference off.
+The user's own key for `provider` and the endpoint they set for it, for a
+request llm does not model (audio transcription).
 
 ```ts
-const ownKeyCredential: (stores: SettingsStores, config: ModelConfig) => Effect<{ readonly bearer: string; readonly endpoint: string; }, RouteUnavailable, Secrets>
+const ownKeyCredential: (stores: SettingsStores, provider: ApiKeyProviderId) => Effect<{ readonly bearer: string; readonly endpoint: string; }, RouteUnavailable, Secrets>
 ```
 
 ## PlanQuota
@@ -1180,15 +1191,6 @@ const subscribeModelAccessChanges: Effect.Effect<
   never,
   AppSignals | Scope.Scope
 >
-```
-
-## SubscriptionPreference
-
-Each subscription's "prefer my subscription" switch: its read (`get`) and
-its write in the scope that controls it (`set`).
-
-```ts
-const SubscriptionPreference: Readonly<{ get: (provider: SubscriptionAuthProvider, stores: SettingsStores) => boolean; set: (provider: SubscriptionAuthProvider, stores: SettingsStores, enabled: boolean) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; }>
 ```
 
 ## ToolAvailability

@@ -10,7 +10,7 @@ import { Effect, type FileSystem } from 'effect';
 // Local imports
 import {
   IS_WINDOWS,
-  runsInWsl,
+  isWsl,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import { toErrorMessage, causeChain } from '@texra-ai/worldline/schemas';
@@ -50,7 +50,7 @@ export function installCommandLines(commands: InstallCommands): string {
 
 /** Appended to install hints when running under WSL, where side matters. */
 function wslInstallHint(): string {
-  return runsInWsl() ? ' (run this inside WSL, not on the Windows side)' : '';
+  return isWsl ? ' (run this inside WSL, not on the Windows side)' : '';
 }
 
 /** Resolved status of an SDK-backed CLI integration for the dashboard. */

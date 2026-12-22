@@ -1,11 +1,14 @@
 // Third-party imports
 import { normalizeFilePath } from '@texra-ai/worldline/schemas';
 
-export interface EditorFileEntry {
-  /** Workspace-relative path used as the editor's file-system key. */
-  readonly path: string;
-  readonly isDirectory: boolean;
-}
+// Local imports - shared types
+import type { HostOutcome } from '@texra/shared/session/sessionFrames';
+
+/** One child of a workspace directory, as the host lists it. */
+export type EditorFileEntry = Extract<
+  HostOutcome,
+  { kind: 'entries' }
+>['entries'][number];
 
 interface EditorTreeFile {
   readonly kind: 'file';

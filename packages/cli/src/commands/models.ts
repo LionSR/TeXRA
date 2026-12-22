@@ -18,7 +18,6 @@ import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 
 import {
   CLI_SETUP_RECOVERY,
-  cliModelStatus,
   NO_RUNNABLE_MODEL_COPY,
 } from '../runtime/models/modelAccess';
 import {
@@ -131,7 +130,8 @@ const listModels = Effect.fn('listModels')(function* (
       records,
       listedModels
         .map(
-          (model) => `${model.value}\t${model.label}\t${cliModelStatus(model)}`,
+          (model) =>
+            `${model.value}\t${model.label}\t${modelAvailabilityLabel(model)}`,
         )
         .join('\n'),
     ),

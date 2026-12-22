@@ -14,7 +14,6 @@ import {
   isInterrupted,
   MESSAGE_TYPES,
   needsUser,
-  rollupOf,
   type RunId,
   RunIdSchema,
   type RunView,
@@ -23,6 +22,7 @@ import {
 import { runHistoryRows, storedDraft } from '@agent/runtime/providerMessages';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { EMPTY_USAGE, SessionRowSchema } from '@shared/schemas';
+import { countChild, emptyRollup } from '@shared/session/sessionView';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 
 import type { RunHistoryRow } from '@shared/session/historyTurns';
@@ -108,12 +108,16 @@ describe('session view update', () => {
     expect(withOwner.listing.requests.map((r) => r.requestId)).toStrictEqual([
       'req-1',
     ]);
-    // What a task started is counted by kind, a child's own descendants
-    // included, so a host can call a background command a command and not
-    // one more agent.
-    expect(
-      rollupOf([runView(withOwner, CHILD), runView(withOwner, PROCESS)]).kinds,
-    ).toStrictEqual({ agent: 2, process: 1, script: 0 });
+    // The root's script started the child, so its stage lists the child and
+    // what is under it; what the child started itself is counted by kind.
+    expect(runView(withOwner, ROOT).rollup).toMatchObject({
+      agents: 2,
+      dispatched: { running: 0, kinds: { agent: 0, process: 0, script: 0 } },
+    });
+    expect(runView(withOwner, CHILD).rollup.dispatched).toMatchObject({
+      kinds: { agent: 1 },
+      outcomes: { completed: 1 },
+    });
 
     // Control can move without any change to the process's pending requests.
     const peer = updater.apply({ ...held, controlledElsewhere: [ROOT] }).view;
@@ -174,11 +178,12 @@ describe('session view update', () => {
     expect(needsUser(idle)).toBe(false);
     expect(view.listing.rollup.waiting).toBe(0);
     // As a child it has delivered its turn: a parent does not count it running.
-    expect(rollupOf([idle])).toStrictEqual({
-      running: 0,
+    const rollup = emptyRollup();
+    countChild(rollup, idle, 1);
+    expect(rollup).toMatchObject({
       open: 1,
       waiting: 0,
-      kinds: { agent: 1, process: 0, script: 0 },
+      dispatched: { running: 0, kinds: { agent: 1 } },
     });
     // Held here and idle, it is not running in the session's count either:
     // the rail and the task pill read the same count as a parent's rollup.

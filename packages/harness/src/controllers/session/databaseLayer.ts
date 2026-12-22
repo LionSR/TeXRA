@@ -24,6 +24,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Schedule,
   Schema,
   Stream,
 } from 'effect';
@@ -122,6 +123,11 @@ export const storeFile = Effect.fn('storeFile')(function* (
 });
 /** A row or draft that contradicts the store's own protocol: a defect. */
 const invariant = (message: string) => Effect.die(new Error(message));
+/** How long an open waits out another process's read of the same store. */
+const READER_WAIT = Schedule.spaced('50 millis').pipe(
+  Schedule.upTo({ duration: '1 second' }),
+);
+
 /** Only a start can create a sequence. Only an existing open sequence
  *  can advance. The run's uid is generated once. */
 const START_SEQUENCE = `INSERT INTO event_sequence (logical_id, uid, seq)
@@ -304,6 +310,12 @@ export const databaseLayer = (
             })
           : new DatabaseOpenFailed({ path, cause });
       const create = mode !== 'existing';
+      // Another process that lists this project's runs holds its store for
+      // one read, so an open waits a moment before the store counts as held.
+      const waitForReader = <A, E, R>(open: Effect.Effect<A, E, R>) =>
+        create
+          ? Effect.retry(open, { schedule: READER_WAIT, while: isBusy })
+          : open;
       // The store's directory is made unless the store must exist already.
       const filename =
         mode === 'ephemeral'
@@ -326,7 +338,8 @@ export const databaseLayer = (
         path,
         filename,
         PROJECT_SCHEMA,
-      ).pipe(mapDatabaseFailure(openFailed));
+        create,
+      ).pipe(waitForReader, mapDatabaseFailure(openFailed));
       if (mode !== 'ephemeral')
         // Taken once and kept for the connection's life: in WAL mode an
         // exclusive holder keeps the wal-index in its own memory, so no
@@ -335,7 +348,7 @@ export const databaseLayer = (
           sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
           sql.unsafe('BEGIN IMMEDIATE'),
           sql.unsafe('COMMIT'),
-        ]).pipe(mapDatabaseFailure(openFailed));
+        ]).pipe(waitForReader, mapDatabaseFailure(openFailed));
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
         row === undefined

@@ -15,11 +15,11 @@
  * and an unchanged one keeps it across restarts.
  *
  * A project's servers run in its session's server pool (`projectServers`,
- * held by `@tools/sessionTools`): one process per server key (its revision,
- * an installed plugin's load key, the project's `.env`), shared
- * by the project's runs and steps, kept 30 minutes past its last holder
- * and stopped with the session; a start that failed stays failed until
- * the project's next root run, so one task waits on a dead start once.
+ * held by `@tools/sessionTools`): one process per server key (its revision
+ * and an installed plugin's load key), shared by the project's runs and
+ * steps, kept 30 minutes past its last holder and stopped with the session;
+ * a start that failed stays failed until the project's next root run, so one
+ * task waits on a dead start once.
  *
  * An entry that does not validate is skipped with a warning the resolving
  * run shows in its transcript. No project-level `mcp.json` is read: a checked-in file that spawns processes needs a trust prompt first.
@@ -47,7 +47,6 @@ import {
 import { readJsonFile } from '@common/plugins/pluginManifest';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
-import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { sha256 } from '@utils/core/idHash';
 import {
   entriesOf,
@@ -198,16 +197,15 @@ export const mcpPluginLoader =
 
 /** A project's server pool. */
 export interface ProjectServers {
-  /** A server of `plugin` (of the installed plugin with trust digest `load`, if
-   *  any) with the caller's project variables, for the caller's scope: its
-   *  tools as entries under the plugin's id and recorded revision, or why
-   *  it has none. */
+  /** A server of `plugin` (of the installed plugin with trust digest `load`,
+   *  if any), for the caller's scope: its tools as entries under the
+   *  plugin's id and recorded revision, or why it has none. */
   readonly holdServer: (
     plugin: McpServerPlugin,
     load?: string,
   ) => Effect.Effect<HeldServer, never, Scope.Scope>;
   /** At a run's start (a root run first evicts failed starts): hold the
-   *  configured MCP servers `declared` names, with the project variables. */
+   *  configured MCP servers `declared` names. */
   readonly hold: (
     declared: readonly string[],
     root: boolean,
@@ -221,22 +219,16 @@ interface HeldServer {
   readonly failure?: string;
 }
 
-/** One MCP server process, equal by its plugin's id and revision, the
- *  installed plugin's load key ('' if configured) and the project
- *  variables: a changed one is a new process beside the open ones. */
+/** One MCP server process, equal by its plugin's id and revision and the
+ *  installed plugin's load key ('' if configured): a changed one is a new
+ *  process beside the open ones. */
 class ServerKey implements Equal.Equal {
   readonly id: string;
   readonly plugin: McpServerPlugin;
-  readonly env: Readonly<Record<string, string>>;
 
-  constructor(
-    plugin: McpServerPlugin,
-    env: Readonly<Record<string, string>>,
-    load: string,
-  ) {
+  constructor(plugin: McpServerPlugin, load: string) {
     this.plugin = plugin;
-    this.env = env;
-    this.id = sha256([plugin.id, plugin.revision, load, env]);
+    this.id = sha256([plugin.id, plugin.revision, load]);
   }
 
   [Equal.symbol](that: Equal.Equal): boolean {
@@ -267,7 +259,6 @@ export const projectServers = Effect.fnUntraced(function* (
     lookup: (key: ServerKey) =>
       acquireMcpServer(key.plugin.config).pipe(
         Effect.provideService(ChildProcessSpawner, spawner),
-        Effect.provideService(ProjectEnvironment, key.env),
       ),
     idleTimeToLive: SERVER_IDLE,
   });
@@ -294,7 +285,7 @@ export const projectServers = Effect.fnUntraced(function* (
   );
   const holdServer: ProjectServers['holdServer'] = (plugin, load = '') =>
     Effect.gen(function* () {
-      const key = new ServerKey(plugin, yield* ProjectEnvironment, load);
+      const key = new ServerKey(plugin, load);
       const { tools, failure } = yield* RcMap.get(servers, key);
       if (failure !== undefined) failed.set(key.id, key);
       return {

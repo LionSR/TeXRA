@@ -63,6 +63,7 @@ export const claudeAgent = texraPlugin({
       }),
     },
   }),
+  icons: { [claudeCodeCli.tool.definition.name]: 'robot' },
   dashboard: {
     name: 'Claude Code',
     description:

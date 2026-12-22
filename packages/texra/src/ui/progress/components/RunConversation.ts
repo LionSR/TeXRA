@@ -14,8 +14,13 @@ import type {
 } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import { acceptsFollowUp, isHeld, runNoun } from '@texra-ai/worldline/schemas';
+import { runNoticeText, runStatusLabel } from '@ui/copy/runStatus';
+import {
+  acceptsFollowUp,
+  isHeld,
+  outcomeOf,
+  runNoun,
+} from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -181,7 +186,7 @@ export class RunConversation extends LitElement {
     if (run.controlledElsewhere)
       // prettier-ignore
       return html`<div class="conversation-ended" role="status">This task is ${TASK_OPEN_ELSEWHERE}. Close it there to continue here.</div>`;
-    let explanation = `${runStatus(run).word}.`;
+    let explanation = `${runStatusLabel(outcomeOf(run) ?? 'waiting')}.`;
     if (isHeld(run))
       explanation = `You cannot send follow-up messages to this ${runNoun(run)}.`;
     else if (run.actions.includes('resume'))

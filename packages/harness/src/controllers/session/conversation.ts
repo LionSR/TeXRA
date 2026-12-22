@@ -64,7 +64,6 @@ export const CONVERSATION_TYPES = Object.freeze([
 // inflation on a rebuild. A log this build cannot read still gets reported.
 const DIAGNOSTICS = new Set<string>([
   MESSAGE_TYPES.DEFAULT,
-  MESSAGE_TYPES.PROGRESS_STATUS,
   MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
   MESSAGE_TYPES.CONTEXT_MANAGEMENT,
   MESSAGE_TYPES.ERROR,
@@ -131,7 +130,6 @@ function message(
     case undefined:
     case 'error':
     case 'contextManagement':
-    case 'progressStatus':
     case 'compactionActivity':
     case 'log':
     case 'tool':

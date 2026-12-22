@@ -171,6 +171,10 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
   const uploads = new Map<string, Uploaded | 'uploading'>();
   let released = false;
 
+  /** Whether a request sent at `nowMs` can still name the entry's file. */
+  const live = ({ expiresAtMs }: Uploaded, nowMs: number) =>
+    expiresAtMs === null || expiresAtMs - EXPIRY_MARGIN_MS > nowMs;
+
   const fileIds = Effect.map(
     Clock.currentTimeMillis,
     (nowMs) =>
@@ -178,10 +182,7 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
         if (uploads.size === 0) return null;
         const entry = uploads.get(digestOf(file));
         if (entry === undefined || entry === 'uploading') return null;
-        return entry.expiresAtMs === null ||
-          entry.expiresAtMs - EXPIRY_MARGIN_MS > nowMs
-          ? entry.fileId
-          : null;
+        return live(entry, nowMs) ? entry.fileId : null;
       },
   );
 
@@ -193,10 +194,18 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
       (cause) => invalidRequest('The file to upload is invalid.', cause),
     );
     const digest = digestOf(upload);
+    const nowMs = yield* Clock.currentTimeMillis;
     // Only the request is interruptible: once it answers, the id has one
     // owner at every instant: the cache, or this fiber after scope close.
     yield* Effect.uninterruptibleMask((restore) => {
-      if (released || uploads.has(digest)) return Effect.void;
+      const known = uploads.get(digest);
+      // An expired file is uploaded again; the provider drops the old one.
+      if (
+        released ||
+        known === 'uploading' ||
+        (known !== undefined && live(known, nowMs))
+      )
+        return Effect.void;
       uploads.set(digest, 'uploading');
       return Effect.gen(function* () {
         const uploaded = yield* restore(send(upload));
@@ -229,7 +238,7 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
   yield* Effect.addFinalizer(
     Effect.fn('llm.uploads.release')(function* () {
       released = true;
-      // A digest is uploaded once. Derive unique ids before clearing the
+      // A digest holds one file. Derive unique ids before clearing the
       // cache, since a provider may return the same id for different bytes.
       const pending = new Map<string, string>(
         [...uploads.values()].flatMap((entry) =>

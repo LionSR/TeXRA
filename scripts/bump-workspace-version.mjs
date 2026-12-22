@@ -171,9 +171,7 @@ function main() {
       );
     if (updated === current) continue;
     if (args.check)
-      mismatches.push(
-        `${file}: release links or install commands do not match ${newVersion}`,
-      );
+      mismatches.push(`${file}: install commands do not match ${newVersion}`);
     else fs.writeFileSync(file, updated);
   }
 

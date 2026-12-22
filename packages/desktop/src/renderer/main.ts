@@ -415,6 +415,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 }
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
+  sessionKey: () => shell.active,
   session: () => projectSessions.get(shell.active),
   getTheme: () => themePreference,
   setTheme: (theme) => {
@@ -433,10 +434,7 @@ const promptOverlay = createDesktopPromptOverlay(
   appRoot,
   projectSessions.runtime,
   (key) => {
-    if (
-      !shell.open.includes(key) ||
-      projectSessions.get(key)?.host$.get()?.project.key !== key
-    )
+    if (!shell.open.includes(key) || !projectSessions.get(key)?.host$.get())
       return null;
     return projectWorkbenches.get(key)?.hasUnsavedChanges() ?? null;
   },
@@ -448,7 +446,7 @@ function shellWorkspaceToolbarTemplate(
   projects: readonly RailProject[],
 ): TemplateResult {
   const activeProject = projects.find(
-    (project) => project.display.key === shell.active,
+    (project) => project.surface.session === shell.active,
   );
   // The sidebar is the only home for the rail's per-run pending-approval
   // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
@@ -641,7 +639,7 @@ function rerenderShell(): void {
   const conversation = project?.conversationView;
   if (conversation) {
     conversation.origins = projects.find(
-      ({ display }) => display.key === visible,
+      ({ surface }) => surface.session === visible,
     )?.origins;
     conversation.showSession(
       visible === undefined ? undefined : projectSessions.get(visible),
@@ -649,8 +647,8 @@ function rerenderShell(): void {
     if (conversation.surface?.shown._tag === 'New') {
       const byName = Map.groupBy(projects, ({ display }) => display.name);
       conversation.otherProjects = projects
-        .filter(({ display }) => display.key !== shell.active)
-        .map(({ display: { key, name, root } }) => ({
+        .filter(({ surface }) => surface.session !== shell.active)
+        .map(({ display: { name, root }, surface: { session: key } }) => ({
           label: byName.get(name)?.length === 1 ? name : (root ?? name),
           activate: () => {
             // Preserve a form already open (including a proposal edit).
@@ -732,9 +730,7 @@ const desktopRendererCommandActions: DesktopCommandActions = {
   showFiles: showFilesView,
   switchProject: () =>
     palette.showProjects(
-      railProjects().flatMap(({ display }) =>
-        display.key === shell.active ? [] : [display],
-      ),
+      railProjects().filter(({ surface }) => surface.session !== shell.active),
       selectProject,
     ),
 };
@@ -750,11 +746,8 @@ const palette = createDesktopCommandPalette({
   botHistory: () => {
     const bot = railProjects().find(({ display }) => display.bot);
     if (!bot) return [];
-    const {
-      display: { key },
-      view,
-      origins,
-    } = bot;
+    const { surface, view, origins } = bot;
+    const { session: key } = surface;
     const historyId = projectSessions.get(key)?.view$.get().historyId;
     return topRuns(view)
       .toSorted(
@@ -797,7 +790,7 @@ function returnToLauncher(): void {
 }
 
 const routeMessage = createMessageRoutes({
-  settings: settingsDialog.receive,
+  'desktop:settings': settingsDialog.receive,
   'desktop:slack:state': (page) => {
     settingsDialog.showSlack(page);
     const { connection } = page;

@@ -6,7 +6,7 @@
  *
  * The caller supplies each event's clock and id, and the reducer owns no
  * clock, timer, IO, or durable write. Each event type writes the value the
- * event means: a plugin's stage its entry in `stages`, a tool card its row
+ * event means: a stage its entry in `stages`, a tool card its row
  * from one decode (and the stage of a script card the cards under it name),
  * a model's response its text rows, a `log` row its decoded payload
  * (`transcriptLogRows.ts`). The working state lives in `transcriptState.ts`;

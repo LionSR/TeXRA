@@ -233,13 +233,6 @@ export function logPayloadRow(
       };
     }
 
-    case MESSAGE_TYPES.PROGRESS_STATUS:
-      return {
-        ...base,
-        kind: 'progressStatus',
-        summary: transcriptText(text.trim() || 'Status update'),
-      };
-
     case MESSAGE_TYPES.DEFAULT:
       return plainLogRow(base, text);
 

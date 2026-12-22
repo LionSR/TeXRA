@@ -113,7 +113,7 @@ function SessionRow({
   // Another task's label is its title, which its description repeats.
   const summary = label === run.title ? undefined : run.description;
   const color = TONE_PAINT[tone].color;
-  const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
+  const rollup = expanded ? '' : nestedRollupLabel(run.rollup.dispatched);
   return (
     <Box
       flexDirection="row"

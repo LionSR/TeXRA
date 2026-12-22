@@ -115,10 +115,11 @@ A pnpm workspace in three layers:
 
 **The harness boundary is frozen.** The app and hosts reach the harness only
 through `@texra-ai/worldline` and its subpaths. The harness imports nothing
-from the app, and harness, app and llm import no host layer. Lint enforces this
-and the bans on `Effect.run*`, `new AbortController()`, `new Promise`, `.then(`
-and `!`; the zones are tables in `oxlint.config.mts`, where a new zone, ban or
-exemption is one entry.
+from the app, and harness, app and llm import no host layer.
+`scripts/check-import-boundaries.mjs` enforces the harness's and the app's side
+of this, lint the rest and the bans on `Effect.run*`, `new AbortController()`,
+`new Promise`, `.then(` and `!`; the lint zones are tables in
+`oxlint.config.mts`, where a new zone, ban or exemption is one entry.
 
 Use the path aliases in `tsconfig.json` instead of relative chains. Inside
 `packages/harness/src` a relative import names its `.js` file. Webview

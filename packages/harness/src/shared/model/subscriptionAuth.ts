@@ -38,6 +38,18 @@ export const SUBSCRIPTION_AUTH_PROVIDERS = Object.freeze(
   Struct.keys(SUBSCRIPTION_ROUTES),
 );
 
+/**
+ * Whether a session plan pays for its models: its switch is on and an
+ * account is in use. A signed-out account in use counts, and so does a
+ * status that could not be read (undefined): its models ask for a sign-in
+ * and never bill the user's API key unasked.
+ */
+export const subscriptionOn = (
+  preferred: boolean,
+  status: { readonly active?: unknown } | undefined,
+): boolean =>
+  preferred && (status === undefined || status.active !== undefined);
+
 /** Whether `id` names one of {@link SUBSCRIPTION_AUTH_PROVIDERS}. */
 export const isSubscriptionAuthProvider = (
   id: string,

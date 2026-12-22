@@ -32,6 +32,9 @@ export const xtermStyles = `${xtermCss}
 /** The generic family when the host names no monospace font. */
 const FALLBACK_FONT_FAMILY = 'monospace';
 
+/** The editor's size when the host names none. */
+const FALLBACK_FONT_SIZE = 13;
+
 /** Terminal tokens every host defines. */
 const REQUIRED_COLOR_TOKENS = [
   ['background', '--wa-color-terminal-background'],
@@ -61,6 +64,7 @@ const XTERM_ANSI_COLOR_TOKENS = [
 interface ResolvedXtermTheme {
   readonly theme: Record<string, string>;
   readonly fontFamily: string;
+  readonly fontSize: number;
 }
 
 /**
@@ -99,9 +103,15 @@ export function resolveXtermTheme(
   const selectionBackground = color('--wa-color-terminal-selection-bg');
   if (selectionBackground) theme.selectionBackground = selectionBackground;
 
-  const fontFamily =
-    getComputedStyle(target).getPropertyValue('--wa-font-family-mono').trim() ||
-    FALLBACK_FONT_FAMILY;
-
-  return { theme, fontFamily };
+  const styles = getComputedStyle(target);
+  return {
+    theme,
+    fontFamily:
+      styles.getPropertyValue('--wa-font-family-mono').trim() ||
+      FALLBACK_FONT_FAMILY,
+    // xterm takes a number, so the token's pixels are read here.
+    fontSize:
+      Number.parseFloat(styles.getPropertyValue('--wa-editor-font-size')) ||
+      FALLBACK_FONT_SIZE,
+  };
 }

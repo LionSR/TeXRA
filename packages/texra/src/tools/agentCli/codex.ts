@@ -51,7 +51,6 @@ import { AgentCliEffortSchema } from './agentCliModel';
 import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
-  agentCliCallCard,
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
@@ -697,12 +696,6 @@ export const codexCli = agentCliTool(
     schema: CodexInputSchema,
     // A resumed thread keeps its stored workspace: name none, not the wrong one.
     cwd: 'unknown',
-    card: (input) =>
-      agentCliCallCard(
-        CODEX_AGENT_NAME,
-        input.prompt,
-        namedThread(input.thread_id) !== undefined,
-      ),
     label: 'Codex',
     threadLabel: 'Codex thread',
     idField: 'thread_id',

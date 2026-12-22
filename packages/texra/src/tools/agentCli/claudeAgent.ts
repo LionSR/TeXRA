@@ -62,6 +62,7 @@ import {
   type TokenUsageStats,
   type ToolCallStatus,
   type ToolUseLog,
+  type UsageRoute,
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
@@ -92,6 +93,7 @@ import {
 // Third-party type imports (import/order places these after local imports)
 import type {
   AccountInfo,
+  ApiKeySource,
   EffortLevel,
   Options as ClaudeAgentSdkOptions,
   PermissionMode,
@@ -522,28 +524,41 @@ export class ClaudeAccountLimits extends Context.Service<
   });
 }
 
-/**
- * Who a turn's CLI is signed in as, from its answer at startup: a digest
- * of the address and organization it names, so the account can be told
- * from another without being kept or shown. Undefined when the CLI names
- * neither, or does not answer: the stream then fails with the cause.
- */
+/** Who a turn's CLI is signed in as, from its answer at startup. Undefined
+ *  when it does not answer: the stream then fails with the cause. */
 const signedInAccount = (running: Query) =>
   Effect.tryPromise({
     try: () => running.initializationResult(),
     catch: asToolError,
   }).pipe(
-    Effect.map((started) => {
-      // A CLI signed in with an API key names no account.
-      const account: AccountInfo | undefined = started.account;
-      return account?.email === undefined && account?.organization === undefined
-        ? undefined
-        : createHash('sha256')
-            .update(JSON.stringify([account.email, account.organization]))
-            .digest('hex');
-    }),
+    Effect.map((started): AccountInfo | undefined => started.account),
     Effect.catch(() => Effect.undefined),
   );
+
+/** A digest of the address and organization `account` names, so it can be
+ *  told from another without being kept or shown. Undefined when it names
+ *  neither, as a CLI signed in with an API key does. */
+const accountDigest = (account: AccountInfo | undefined) =>
+  account?.email === undefined && account?.organization === undefined
+    ? undefined
+    : createHash('sha256')
+        .update(JSON.stringify([account.email, account.organization]))
+        .digest('hex');
+
+/**
+ * What pays for a turn, on the CLI's word: an API key when it names one, a
+ * Claude subscription when it uses no key and its account has one. Undefined
+ * when it says neither (a cloud provider, a bearer token).
+ */
+const turnRoute = (
+  account: AccountInfo | undefined,
+  apiKeySource: ApiKeySource,
+): UsageRoute | undefined => {
+  if (apiKeySource !== 'none') return 'api-key';
+  return account?.subscriptionType === undefined
+    ? undefined
+    : 'claude-subscription';
+};
 
 /** The window a `rate_limit_event` names. The stream states the share used
  *  as a fraction and the reset in epoch seconds; a refused request has used
@@ -618,6 +633,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   // A single prompt has one result. The SDK can still yield notifications
   // or throw on process exit after reporting the session and its charges.
   let result: AgentCliTurn | undefined;
+  let account: AccountInfo | undefined;
+  let route: UsageRoute | undefined;
 
   const progress = (
     raw: Exclude<SDKMessage, SDKResultMessage>,
@@ -657,6 +674,11 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         switch (raw.subtype) {
           case 'init':
             logger.info(`Claude session ${raw.session_id} started`);
+            route = turnRoute(account, raw.apiKeySource);
+            if (route === undefined)
+              logger.info(
+                'Claude Code did not say what pays for this turn, so its own cost estimate is recorded.',
+              );
             // Claude Code starts a model or account without auto mode in
             // its default mode, which refuses edits and most commands.
             if (raw.permissionMode !== options.permissionMode)
@@ -690,12 +712,18 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       return yield* new ToolError(
         'Claude Code reported usage beyond the supported range.',
       );
-    const usage = spend === null ? null : claudeTurnUsage(spend, baseline);
-    const lowerEstimate = usage !== null && usage.cost < 0;
+    const estimate = spend === null ? null : claudeTurnUsage(spend, baseline);
+    const lowerEstimate = estimate !== null && estimate.cost < 0;
     if (lowerEstimate)
       logger.warn(
         'Claude Code lowered its estimated session cost. This turn records its tokens with zero additional cost.',
       );
+    // A subscription paid for the turn, so its estimate is not a cost.
+    const usage = estimate && {
+      ...estimate,
+      ...((lowerEstimate || route === 'claude-subscription') && { cost: 0 }),
+      ...(route !== undefined && { usageRoute: route }),
+    };
 
     const errors: string[] = [];
     if (raw.subtype !== 'success') {
@@ -744,7 +772,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       }
     }
     result = turn.finish({
-      usage: lowerEstimate ? { ...usage, cost: 0 } : usage,
+      usage,
       thread,
       lines:
         usage !== null && usage.cost > 0
@@ -777,9 +805,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     Effect.try({ try: () => query({ prompt, options }), catch: asToolError }),
     (running) =>
       Effect.gen(function* () {
+        account = yield* signedInAccount(running);
         // Before the first message, so a window is never kept for an
         // account other than the one the turn runs on.
-        const windows = limits.startTurn(yield* signedInAccount(running));
+        const windows = limits.startTurn(accountDigest(account));
         yield* Stream.runForEach(
           Stream.fromAsyncIterable(running, asToolError),
           (raw) =>

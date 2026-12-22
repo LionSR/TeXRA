@@ -23,6 +23,7 @@ import {
   isModelOptionAvailable,
   type RunId,
   acceptsFollowUp,
+  hasNews,
   needsUser,
   Rejected,
   type SessionListing,
@@ -167,7 +168,8 @@ export interface RunSurface {
    *  card, its plan), by key: true open, false closed, absent the
    *  disclosure's default. Persisted as `groups`. */
   readonly disclosures: ReadonlyMap<string, boolean>;
-  /** The first visit to a top-level run, advanced when a finish is seen. */
+  /** The first visit to a top-level run, advanced when an answer or an end
+   *  is seen. */
   readonly seen: number | undefined;
   /** The error the runtime answered this surface's last request on the run
    *  with, until the next request on it. Never persisted. */
@@ -581,7 +583,8 @@ export function updateRun(
 }
 
 /**
- * Whether a top-level run finished after this surface last showed it. A
+ * Whether a top-level run answered or ended ({@link hasNews}) after this
+ * surface last showed it. A
  * run it never recorded was never shown here (it predates the record, or
  * another host launched it), so it is not news either.
  */
@@ -589,7 +592,7 @@ export function isRunUnseen(
   surface: Pick<Surface, 'runs'>,
   run: RunView,
 ): boolean {
-  if (isChildRun(run) || run.standing.kind !== 'ended') return false;
+  if (isChildRun(run) || !hasNews(run)) return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
 }

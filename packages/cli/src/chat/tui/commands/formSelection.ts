@@ -124,7 +124,7 @@ export function bindSelection<T>(
               ? {
                   copyable: {
                     text: message,
-                    link: options.copy,
+                    copies: options.copy,
                     archived: false,
                   },
                 }

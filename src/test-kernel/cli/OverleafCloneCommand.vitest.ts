@@ -73,7 +73,12 @@ function cloneCalls(): ChildProcess.StandardCommand[] {
 const expectClonedInto = (cwd: string) =>
   Effect.sync(() => {
     const clone = overleafGitClone(
-      { host: 'git.overleaf.com', path: `/${PROJECT_ID}`, isOverleaf: true },
+      {
+        protocol: 'https',
+        host: 'git.overleaf.com',
+        path: `/${PROJECT_ID}`,
+        isOverleaf: true,
+      },
       'olp_secret',
     );
     const [command] = cloneCalls();

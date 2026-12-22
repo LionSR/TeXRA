@@ -33,41 +33,15 @@ and the terminal but the image limits; its refusals are in
    over and say so in the table. Replace them with each provider's
    documented limits, from a source the repo can cite; GPT and Gemini
    behaviour then changes there and nowhere else.
-3. **The trace viewer names the page by the run's identity and the tab by
-   its title.** `traceDisplayName` (`packages/trace-viewer/src/traceFrames.ts`)
-   reads `runIdentityName`; the run tab paints `run.title`, which a
-   `run.description` row replaces
-   (`packages/harness/src/shared/session/sessionViewUpdate.ts`). The page
-   title and the shell header differ from the tab for a described run. The
-   title rule needs the run's record, so the fix is the page reading the
-   mounted shell's session view, not a second reading of the rows.
-4. **The ChatGPT plan's name is decoded in UI copy.** `CHATGPT_PLAN_NAMES`
-   (`packages/texra/src/ui/copy/modelAccess.ts`) reads the
-   `chatgpt_plan_type` claim that llm takes from the token
-   (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`). The vocabulary
-   belongs beside the claim. Left because the plan name also feeds the
-   settings view's badge wording, which has its own look.
-5. **A pasted image is named at render time.**
+3. **A pasted image is named at render time.**
    `packages/texra/src/shared/utils/pastedImageName.ts` reads `Date.now()`,
    so the host checks the name again. The composer writes the `[name]` chip
    into the draft as the paste lands, before the host answers; naming on
    the host makes the chip wait for that answer, which is a change to the
    composer and not a move.
-6. **The run tab reads a model's provider off its string (2026-12-17).**
-   `packages/texra/src/ui/progress/components/RunTab.ts` falls back to
-   `run.model.split('/')[0]` for a reference the catalog lacks, such as
-   `google/antigravity`. One reader.
 
 ### A decision first: what a run shows on each surface
 
-33. **The spend a run shows is the run's tree in the windows and the whole
-    task in the terminal.** The usage panel
-    (`packages/texra/src/ui/progress/components/UsagePanel.ts`) shows
-    the selected run's `treeUsage` and its own calls; `taskCostStatus`
-    (`packages/cli/src/chat/tui/sessionStatus.ts`) shows the root's. With a
-    child selected the two figures and the "own model calls" share differ.
-    Decision: run spend or task spend. Then one reading beside `agentsSpent`
-    (`packages/texra/src/ui/copy/tokenUsage.ts`) for both.
 34. **Whether a run shows its model is decided per surface.** The web run
     tab shows it for an agent run only
     (`packages/texra/src/ui/progress/components/RunTab.ts`); the terminal's
@@ -82,56 +56,9 @@ and the terminal but the image limits; its refusals are in
     (`packages/texra/src/ui/progress/components/SessionComposer.ts` reads
     `run.model`), and a program's model is the one its `agent` children
     start on. Decision: does a program run have a model to show and switch?
-35. **A run row's status with a waiting descendant differs per surface.**
-    The web tab (`packages/texra/src/ui/progress/components/RunTab.ts`)
-    puts "waiting on you" above every status when `run.approval` is not
-    `none`, a descendant's request included.
-    `runStatusKey` (`packages/harness/src/shared/session/sessionView.ts`)
-    puts `interrupted`
-    above an own request and ignores a descendant's, and the terminal's list
-    reads that plus the requests on the run itself. An interrupted parent
-    with a waiting child reads differently per surface. Decision: does a tab
-    show "waiting" for a descendant's request?
-36. **Each renderer counts a run's children its own way.** `rollupOf`
-    (`packages/harness/src/shared/session/sessionViewUpdate.ts`) counts
-    every descendant, a script's calls included. The web's background-task
-    card
-    (`packages/texra/src/ui/progress/components/BackgroundTasksPanel.ts`)
-    rebuilds the tree over `dispatchedChildren`
-    (`packages/harness/src/shared/transcript/scriptStage.ts`), which leaves
-    a script's calls to its stage, and computes its own rollup, earliest
-    start and approval. The terminal's status bar, child list and `/status`
-    read the view's rollup and child ids, so a script's calls show there as
-    agents. The owner is the session view: a dispatched-children rollup on
-    the run view. Decision: should the terminal stop counting a script's
-    calls, which changes what its status bar says?
-37. **Which children a run lists.** The web tree drops `process` children
-    (`listedChild`, `packages/texra/src/ui/progress/components/RunTabs.ts`);
-    the terminal's list keeps them
-    (`packages/cli/src/chat/tui/state/cliState.ts`). The terminal has no
-    background panel, so this may be intended. Decision: say so, or give the
-    view one listing.
 
 ### A decision first: tool cards and approvals
 
-42. **The tool-row sections that repeat the header are decided per host,
-    differently.** The web (`renderToolSections`,
-    `packages/texra/src/ui/progress/formatters/logFormatters/toolFormatters/toolSections.ts`)
-    drops a file section naming the header's path and an identifier the
-    header quotes. The terminal (`isHeaderRedundantSection`,
-    `packages/cli/src/chat/tui/panes/toolRenderers.tsx`) drops any file
-    section without a line range and the unlabeled yaml and shell dumps. One
-    row shows different sections per surface. The row model already decides
-    output (`rowOutput`,
-    `packages/harness/src/shared/transcript/toolRowModel.ts`); a
-    `restatesHeader` mark per section would hold the rule there. Decision:
-    which rule a row keeps, since the two surfaces head a row with different
-    text and merging the rule sets changes what each shows.
-43. **A failed edit's diff.** The terminal paints none
-    (`patchGroupsFromSections`,
-    `packages/cli/src/chat/tui/panes/toolRenderers.tsx`); the web card paints
-    it above the error and opens the card. The row model can drop the diff
-    sections of a failed edit once one behavior is chosen.
 44. **Switching an installed plugin is decided per host.** The settings card
     switches any enabled plugin off
     (`packages/texra/src/ui/settings/components/plugins/PluginCard.ts`). The
@@ -153,28 +80,3 @@ and the terminal but the image limits; its refusals are in
     launch preference, and restoring the old one would also affect future
     launches; and the change needs a retry contract that preserves a later,
     independently granted run permission.
-
-### A decision first: hosts and setup
-
-47. **What a blank or padded settings field means is decided per tab and per
-    host.** The Git tab trims and resets on blank; the Agents tab turns a
-    blank number into zero (`onEmpty: 'zero'`,
-    `packages/texra/src/ui/settings/tabs/AgentsTab.ts`); `/config`
-    (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`) stores a string
-    untrimmed, resets a blank string and rejects a blank number. One
-    host-neutral reading beside `settingEnumChoices`
-    (`packages/texra/src/shared/settingsView/settingRows.ts`) would answer a
-    value, a reset or an error for a row and its raw text. Decision: does a
-    cleared number mean zero or the default?
-48. **The extension keeps its own first-run flag** (`WELCOME_SHOWN_KEY`,
-    `packages/extension/src/extension.ts`) beside the app's onboarding
-    funnel (`packages/texra/src/controllers/onboarding/onboardingFunnel.ts`),
-    whose flags are user-scoped. A person who finished onboarding in the
-    desktop or the terminal still gets the launcher revealed once in VS
-    Code. Decision: should the reveal read the funnel's state?
-49. **Two launcher requests have no desktop binding.** `useCurrentFile` and
-    `addOpenedFiles` are the shared window body's
-    (`packages/texra/src/controllers/session/openGuiWindow.ts`), over an
-    optional `editor` binding with `currentFile` and `openedFiles`. The
-    extension binds it; the desktop binds none and rejects both. Decision:
-    does the desktop offer these buttons?

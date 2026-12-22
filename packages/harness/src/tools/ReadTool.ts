@@ -6,6 +6,7 @@ import { inRunSession } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
+  fileReadFailure,
   resolveToolPath,
   type ToolPathResolution,
 } from '@tools/pathResolution';
@@ -101,14 +102,17 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   if (attachmentKind)
     return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
+  const unreadable = fileReadFailure(displayPath);
   if (!hasExtension(resolved.absolute, '.eml'))
     return yield* formatFileView({
       path: displayPath,
       content: { fs, file: resolved.absolute },
       range: input.range,
-    });
+    }).pipe(Effect.mapError(unreadable));
 
-  const stats = yield* fs.stat(resolved.absolute);
+  const stats = yield* fs
+    .stat(resolved.absolute)
+    .pipe(Effect.mapError(unreadable));
   if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
     return yield* new ToolError(
       `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
@@ -116,7 +120,7 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   }
   // Each MIME part names its own charset. Decode it before selecting lines.
   const { text, images } = yield* parseEml(
-    yield* fs.readFile(resolved.absolute),
+    yield* fs.readFile(resolved.absolute).pipe(Effect.mapError(unreadable)),
   );
   const result = yield* formatFileView({
     path: displayPath,

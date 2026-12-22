@@ -18,6 +18,7 @@ import * as CommandLine from 'effect/process/CommandLine';
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { inheritedEnv } from '@utils/system/envFlags';
+import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 import { appendTail } from '@utils/text/appendTail';
@@ -513,6 +514,7 @@ const runCommand = Effect.fn('executeCommand')(function* (
 /**
  * Execute an external command in `cwd` with the workspace env, over the
  * process's `ChildProcessSpawner`. Its lines take the caller's log channel.
+ * A command nobody approved runs under `onMachineEnvironment`.
  *
  * Never fails: how the command ended (an exit code, a timeout, a max-buffer
  * trip, no start at all, or no exit of its own: a signal or an unreadable
@@ -539,7 +541,7 @@ export const executeCommand = (
  * or lookup probe, or a tool given only absolute paths. It runs in the
  * system's temporary directory, never the process's own working directory
  * (`/` for an app started from the Dock) or a project's, and its child sees
- * no `PROJECT_DIR` or `PROJECT_NAME`.
+ * no `PROJECT_DIR` or `PROJECT_NAME` and nothing of the project's `.env`.
  */
 export const executeOutsideProject = Effect.fn('executeOutsideProject')(
   function* (
@@ -548,6 +550,7 @@ export const executeOutsideProject = Effect.fn('executeOutsideProject')(
   ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
     return yield* runCommand(command, { ...options, cwd: os.tmpdir() }, null);
   },
+  onMachineEnvironment,
 );
 
 /**
