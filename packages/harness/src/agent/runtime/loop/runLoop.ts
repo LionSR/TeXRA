@@ -80,7 +80,6 @@ import {
 } from '../run/compaction';
 import { suggestFollowUps } from '../run/followUpSuggestions';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
-import type { CallFailure } from '@common/errors/agentErrors';
 import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import type { InvokeRequest } from '../run/requestContext';
@@ -176,8 +175,8 @@ type OpeningError =
   | AgentsMdUnread
   | MediaReadError;
 
-/** A failed read, write, plugin prompt or model call. */
-export type LoopError = CellError | StateReadFailed | PluginError | CallFailure;
+/** A failed read, write or plugin prompt. */
+export type LoopError = CellError | StateReadFailed | PluginError;
 
 /**
  * The policy a committed text-only response runs: the terminal tool gets
