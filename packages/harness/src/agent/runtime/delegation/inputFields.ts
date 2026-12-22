@@ -129,7 +129,7 @@ export const CHILD_FIELDS = Object.freeze({
 
 /** How agent and program calls deliver results in each run mode. */
 export const CHILD_TIMING =
-  'One-shot runs ignore `background` and always wait. Otherwise, direct calls run in the background. In scripts, set `background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';
+  'One-shot runs ignore `run_in_background` and always wait. Otherwise, direct calls run in the background. In scripts, set `run_in_background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';
 
 /** The fields a `subagent` or `program` launch takes beside its own: those of
  *  every child, the call's reuse id, and whether a script waits. */
@@ -139,7 +139,7 @@ export const CALL_FIELDS = Object.freeze({
     Schema.String,
     'Distinguishes otherwise identical calls. Completed calls are reused when a later call has the same prompt, options and files.',
   ),
-  background: optionalInput(
+  run_in_background: optionalInput(
     Schema.Boolean,
     'In scripts, set true to receive a follow-up instead of waiting. Defaults to false. Ignored in one-shot runs.',
   ),

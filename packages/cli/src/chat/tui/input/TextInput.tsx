@@ -4,7 +4,7 @@
 // usePaste auto-enables bracketed paste mode so multi-line pastes arrive as
 // a single string and never trigger `onSubmit` on the first embedded `\n`.
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useInput, usePaste, type Key } from 'ink';
 import { Cause, Effect } from 'effect';
 import stringWidth from 'string-width';
@@ -16,6 +16,7 @@ import {
   isUnhandledControlInput,
 } from '@cli/tui/inputKeys';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
+import { TypingAhead } from '@cli/tui/typingPause';
 import {
   restingCursor,
   graphemeAt,
@@ -141,6 +142,7 @@ export function PromptInput({
 export function TextInput(props: TextInputProps): React.JSX.Element {
   const { value, placeholder, onChange, onInputChunkSubmit, onSubmit } = props;
   const focus = props.focus ?? true;
+  const typingAhead = useContext(TypingAhead);
   const [internalCursor, setInternalCursor] = useState(value.length);
   const cursor = restingCursor(value, internalCursor);
   const display = useMemo(
@@ -326,7 +328,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         applyEdit(edit);
       }
     },
-    { isActive: focus },
+    { isActive: focus && !typingAhead },
   );
 
   // Bracketed paste arrives as ONE string and is not forwarded to useInput,
@@ -343,7 +345,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
       const toInsert = props.transformPaste?.(text) ?? text;
       insertIntoLatestDraft(toInsert);
     },
-    { isActive: focus },
+    { isActive: focus && !typingAhead },
   );
 
   // Reverse-video is SGR; under NO_COLOR/--no-color/TERM=dumb the stream strips

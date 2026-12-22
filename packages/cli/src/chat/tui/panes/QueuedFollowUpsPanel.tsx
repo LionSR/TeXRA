@@ -2,7 +2,11 @@ import { Box, Text } from 'ink';
 
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { collapseWhitespace, type RunView } from '@texra-ai/worldline/schemas';
+import {
+  collapseWhitespace,
+  FACT_SEPARATOR,
+  type RunView,
+} from '@texra-ai/worldline/schemas';
 import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
 
 const QUEUED_FOLLOW_UP_PANEL_MAX_ROWS = 3;
@@ -23,9 +27,12 @@ export function queuedFollowUpPanelRowCount(
  */
 export function QueuedFollowUpsPanel({
   maxRows,
+  canTakeBack,
   followUps,
 }: {
   readonly maxRows: number;
+  /** ↑ in the empty input brings the newest one back. */
+  readonly canTakeBack: boolean;
   readonly followUps: QueuedFollowUps;
 }): React.JSX.Element | null {
   if (followUps.length === 0 || maxRows <= 0) return null;
@@ -40,6 +47,9 @@ export function QueuedFollowUpsPanel({
     <Box flexDirection="column" paddingX={1}>
       <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
         {queuedMessagesTitle(followUps.length)}
+        {canTakeBack && (
+          <Text dimColor>{`${FACT_SEPARATOR}↑ to edit the last`}</Text>
+        )}
       </Text>
       {followUps.slice(0, shown).map(({ followUpId, text }, index) => (
         // A line break in the message would take a second row.

@@ -15,7 +15,6 @@ import {
 
 // Local imports - shared runtime
 import {
-  isChildRun,
   runViewOf,
   type RunId,
   type RunView,
@@ -57,6 +56,7 @@ import {
 } from './input/activeDraft';
 import { activeForm, closeActiveForm } from './state/formSlot';
 import {
+  rootRunId,
   selectedRunId as selectedRunIdSignal,
   serviceOutage,
   sessionViewFailure as sessionViewFailureSignal,
@@ -83,7 +83,8 @@ import {
   appendLocalRequestRejection,
   scriptAvailable,
 } from './state/transcript';
-import { resumableRunId, listing, runLabelOf } from './state/sessionView';
+import { runLabelOf, visitedRun } from './state/sessionRunState';
+import { resumableRunId, listing } from './state/sessionView';
 import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
 import type { InputHistory } from './history/inputHistory';
@@ -96,8 +97,8 @@ import {
 import { useChatProcess } from './chatProcess';
 
 const hidesInput = computed(() => {
-  const selected = runViewOf(listing.get(), selectedRunIdSignal.get());
-  return isChildRun(selected) && !acceptsFollowUp(selected);
+  const visited = visitedRun.get();
+  return visited !== undefined && !acceptsFollowUp(visited);
 });
 const readerLabel = computed(() => {
   const reader = foregroundReaderSignal.get();
@@ -107,9 +108,17 @@ const readerLabel = computed(() => {
 
 // Jump-to-waiting: surface the newly focused run's pending approval right
 // away instead of leaving it queued behind other runs' items.
-function focusRunAndPromoteApprovals(runId: RunId): void {
+function focusRunAndPromoteApprovals(runId: RunId | null): void {
   focusRun(runId);
-  promoteApprovalsForRun(runId);
+  if (runId !== null) promoteApprovalsForRun(runId);
+}
+
+/** Where Escape leads from the run on screen: an agent's parent, or from
+ *  another task back to the chat's own (null before it has one). Undefined
+ *  on the chat's own task. */
+function wayBack(): RunId | null | undefined {
+  const visited = visitedRun.get();
+  return visited && (visited.parentId ?? rootRunId.get() ?? null);
 }
 
 interface AppProps {
@@ -120,6 +129,9 @@ interface AppProps {
   /** The chat's draft, which the input bar edits. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
   readonly onSubmit: (message: SubmittedDraft, holdUntil?: 'turn') => void;
+  /** Take the newest queued message back into the draft; false when none is
+   *  waiting. */
+  readonly onTakeBack: () => boolean;
   /** The chat's header and terminal restarts. */
   readonly scrollback: ChatScrollback;
   /** Hand the second Ctrl+C (the one no draft consumed) to the host's SIGINT
@@ -151,6 +163,7 @@ export function App(props: AppProps): React.JSX.Element {
   const formBusy = formProgress?.status === 'running';
   const childListFocused = useSignal(childListFocusedSignal);
   const { columns, rows } = useWindowSize();
+  const inputBarRef = useRef<InputBarHandle>(null);
   const activeDraftRegistry = useMemo(() => createActiveDraftRegistry(), []);
   // One owner of "a foreground surface is up": the surface kind itself.
   // `undefined` is exactly the no-surface case (every reader target carries a
@@ -302,6 +315,14 @@ export function App(props: AppProps): React.JSX.Element {
               availableRows={availableRows - (pending.project ? 1 : 0)}
               payload={pending.payload}
               grant={pending.grant}
+              // A word the request interrupted goes on in the draft.
+              onTypedAhead={(input, key) => {
+                if (
+                  chordTextInput(input, key) &&
+                  SubscriptionRef.getUnsafe(props.draft).text !== ''
+                )
+                  inputBarRef.current?.appendInput(input);
+              }}
               onDecide={(decision) =>
                 pending.decide({ requests, chat }, decision)
               }
@@ -323,11 +344,11 @@ export function App(props: AppProps): React.JSX.Element {
   // A bare Esc waiting out the chord window: the run it navigates from, and
   // the timer as a fiber in the App's mount scope, which the next key clears.
   const pendingEscapeInterrupt = useRef<
-    { readonly parentId: RunId | undefined; readonly runId: RunId } | undefined
+    | { readonly back: RunId | null | undefined; readonly runId: RunId }
+    | undefined
   >(undefined);
   const mount = useMountScope();
   const [escapeTimer] = useState(() => mount.sync(FiberHandle.make<void>()));
-  const inputBarRef = useRef<InputBarHandle>(null);
   // The key that just resolved a pending Esc chord. Ink hands every keypress
   // to each `useInput` listener in subscription order, so the draft may see
   // the key after this handler already cleared the pending chord; the key
@@ -361,35 +382,33 @@ export function App(props: AppProps): React.JSX.Element {
 
   const appOwnsEscape = (): boolean => focusShortcutsActiveRef.current;
 
-  const parentIdOf = (runId: RunId): RunId | undefined =>
-    runViewOf(listing.get(), runId)?.parentId ?? undefined;
   // Bare Escape only navigates: it never stops a run (Ctrl-C does), so an
   // extra Escape after closing a panel cannot cost the user their turn.
-  const bareEscapeActive = (runId: RunId): boolean =>
-    appOwnsEscape() && parentIdOf(runId) !== undefined;
+  const bareEscapeActive = (): boolean =>
+    appOwnsEscape() && wayBack() !== undefined;
 
   const handleBareEscape = (runId: RunId): boolean => {
-    const parentId = parentIdOf(runId);
+    const back = wayBack();
     if (
       selectedRunIdSignal.get() !== runId ||
       !appOwnsEscape() ||
-      parentId === undefined
+      back === undefined
     ) {
       return false;
     }
-    focusRunAndPromoteApprovals(parentId);
+    focusRunAndPromoteApprovals(back);
     return true;
   };
 
   const handlePendingBareEscape = (
     runId: RunId,
-    parentId: RunId | undefined,
-  ): boolean => parentIdOf(runId) === parentId && handleBareEscape(runId);
+    back: RunId | null | undefined,
+  ): boolean => wayBack() === back && handleBareEscape(runId);
 
   const scheduleBareEscape = (runId: RunId) => {
     clearPendingEscapeInterrupt();
-    const parentId = parentIdOf(runId);
-    pendingEscapeInterrupt.current = { parentId, runId };
+    const back = wayBack();
+    pendingEscapeInterrupt.current = { back, runId };
     mount.fork(
       FiberHandle.run(
         escapeTimer,
@@ -397,7 +416,7 @@ export function App(props: AppProps): React.JSX.Element {
           Effect.andThen(
             Effect.sync(() => {
               pendingEscapeInterrupt.current = undefined;
-              handlePendingBareEscape(runId, parentId);
+              handlePendingBareEscape(runId, back);
             }),
           ),
         ),
@@ -434,13 +453,13 @@ export function App(props: AppProps): React.JSX.Element {
         const previousRunId = selectedRunIdSignal.get();
         const handledPendingEscape = handlePendingBareEscape(
           pendingEscape.runId,
-          pendingEscape.parentId,
+          pendingEscape.back,
         );
         const currentRunId = selectedRunIdSignal.get();
         if (
           currentRunId === undefined ||
           (handledPendingEscape && currentRunId === previousRunId) ||
-          !bareEscapeActive(currentRunId)
+          !bareEscapeActive()
         ) {
           return;
         }
@@ -458,7 +477,7 @@ export function App(props: AppProps): React.JSX.Element {
         const inputWasDisabled = inputDisabled;
         const handled = handlePendingBareEscape(
           pendingEscape.runId,
-          pendingEscape.parentId,
+          pendingEscape.back,
         );
         // The draft held the key back: it goes to whichever draft now shows.
         if (chordTextInput(input, key) && (handled || !inputWasDisabled)) {
@@ -524,9 +543,9 @@ export function App(props: AppProps): React.JSX.Element {
       return;
     }
 
-    // Bare Escape walks to the immediate parent. It is deferred even where
-    // it has nowhere to go, so an `Esc 1..9` chord on the root still resolves;
-    // `handleBareEscape` re-checks for a parent when the timer fires.
+    // Bare Escape leaves the visited run. It is deferred even where it has
+    // nowhere to go, so an `Esc 1..9` chord on the root still resolves;
+    // `handleBareEscape` checks again when the timer fires.
     if (key.escape && activeRunId !== undefined && appOwnsEscape()) {
       deferOrHandleBareEscape(activeRunId);
     }
@@ -545,6 +564,7 @@ export function App(props: AppProps): React.JSX.Element {
               holdsKeystroke={holdsKeystroke}
               draft={props.draft}
               onSubmit={props.onSubmit}
+              onTakeBack={props.onTakeBack}
               collapseWhenDisabled={!inputBarVisible}
               disabledMessage={inputDisabledMessage}
               disabled={inputDisabled}

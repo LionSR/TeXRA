@@ -18,6 +18,7 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { previousRowsText } from '@cli/tui/overflowText';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
+import { chordTextInput } from '../appInteractionPolicy';
 import {
   runDecisionRequest,
   type RunDecision,
@@ -26,6 +27,7 @@ import {
   readToolEditPreview,
   type ToolEditPreviewRead,
 } from '@texra/controllers/approval/ToolEditApprovalController';
+import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
 import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { noteDueLabel } from '@ui/copy/queuedMessages';
@@ -60,6 +62,7 @@ const REQUEST_CARD_ROWS = 10;
 
 export function TasksForm(props: TasksFormProps): React.JSX.Element {
   const [task, setTask] = useState<ProjectRun>();
+  const { workspace } = useChatProcess().roots;
   if (task)
     return (
       <AttachedTask
@@ -86,13 +89,15 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
             description: joinFacts([
               runStatusLabel(entry.statusKey),
               noteDueLabel(entry.noteDue),
-              entry.workspace,
+              entry.workspace === workspace
+                ? undefined
+                : projectName(entry.workspace),
             ]),
           }),
         },
       })}
       availableRows={props.availableRows}
-      description="Every project's tasks; * runs in the service. Choose one to attach."
+      description="Every project's tasks, with the folder of those outside this one. * runs in the service."
       emptyMessage={EMPTY_TASK_LIST.line}
       selectMarginTop={1}
       action="attach"
@@ -339,6 +344,10 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
           grant={offeredGrant(pending, runViewOf(level, pending.runId))}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
+          onTypedAhead={(input, key) => {
+            if (chordTextInput(input, key))
+              setDraft((held) => held && held + input);
+          }}
         />
       )}
     </Box>

@@ -230,7 +230,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     yield* context.resumeRun(fork);
     const title = source ? source.title : runId;
     appendLocalNotice(
-      `${TASK_ACTIONS.forkedFrom(title)}. Original task remains in /resume.`,
+      `${TASK_ACTIONS.forkedFrom(title)}. The assistant remembers that conversation; the original stays in /resume.`,
       fork,
     );
   });

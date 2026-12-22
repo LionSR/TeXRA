@@ -47,6 +47,7 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
+import { isRemovable } from '@shared/subagentFollowup';
 import { runActionRejection } from '@shared/session/runActions';
 import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
@@ -347,13 +348,15 @@ const request = Effect.fn('SessionRequests.request')(function* (
       });
     return { kind: 'followUp' as const, ...result };
   }
-  if (req.kind === 'wake.cancel') {
-    const dropped = yield* (yield* Inbox)
-      .cancelWake(req.runId, req.id)
-      .pipe(Effect.mapError(writeRejection('The note could not be cancelled')));
-    if (dropped === null)
+  if (req.kind === 'followUp.remove') {
+    const removed = yield* (yield* Inbox)
+      .remove(req.runId, req.id, ({ content }) => isRemovable(content))
+      .pipe(
+        Effect.mapError(writeRejection('The message could not be removed')),
+      );
+    if (removed === null)
       return yield* new Rejected({
-        reason: 'That note is no longer waiting: it was read or cancelled.',
+        reason: 'That message is no longer waiting: it was read or removed.',
       });
     return done;
   }

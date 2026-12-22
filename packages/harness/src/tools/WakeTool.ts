@@ -12,7 +12,7 @@
 import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 
 // Local imports
-import { wakeNotes } from '@agent/followUp/followUpMessages';
+import { wakeNoteOf, wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox, MAX_PENDING_WAKES } from '@agent/followUp/Inbox';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -174,13 +174,18 @@ const runWake = Effect.fn('wake.call')(function* (
   if (input.command === 'list')
     return yield* answer(runId, { summary: 'Listed wakes' });
   if (input.command === 'cancel') {
-    const dropped = yield* inbox.cancelWake(runId, input.id);
-    if (dropped === null)
+    const dropped = yield* inbox.remove(
+      runId,
+      input.id,
+      (message) => wakeNoteOf(message) !== undefined,
+    );
+    const note = dropped && wakeNoteOf(dropped);
+    if (!note)
       return yield* new ToolError(
         `No pending wake has the id ${input.id}. \`list\` answers the pending ones.`,
       );
     return yield* answer(runId, {
-      text: `Cancelled the wake due ${formatLocalTime(dropped.due)}.`,
+      text: `Cancelled the wake due ${formatLocalTime(note.due)}.`,
       summary: 'Cancelled a wake',
     });
   }

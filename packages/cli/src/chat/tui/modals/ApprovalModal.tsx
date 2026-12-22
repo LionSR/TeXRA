@@ -3,6 +3,9 @@
 // with its own way of landing the decision.
 
 import { absurd } from 'effect';
+import type { Key } from 'ink';
+
+import { TypingAhead, useTypingAhead } from '@cli/tui/typingPause';
 import { AgentProposal } from './AgentProposal';
 import { BashRequest } from './BashRequest';
 import type { RequestCardProps } from './ConfirmCard';
@@ -11,9 +14,18 @@ import { PluginTrustRequest } from './PluginTrustRequest';
 import { UserQuestion } from './UserQuestion';
 import type { TuiRequest } from '../state/approvalQueue';
 
-export function ApprovalModal(
-  props: RequestCardProps<TuiRequest>,
-): React.JSX.Element {
+export function ApprovalModal({
+  onTypedAhead,
+  ...props
+}: RequestCardProps<TuiRequest> & {
+  /** Takes the keys typed before the user can have seen the request. */
+  readonly onTypedAhead?: (input: string, key: Key) => void;
+}): React.JSX.Element {
+  const ahead = useTypingAhead(onTypedAhead);
+  return <TypingAhead value={ahead}>{requestCard(props)}</TypingAhead>;
+}
+
+function requestCard(props: RequestCardProps<TuiRequest>): React.JSX.Element {
   const { payload, ...card } = props;
   switch (payload.kind) {
     case 'bash':
