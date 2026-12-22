@@ -13,6 +13,8 @@
 import { HashMap, Effect, Predicate } from 'effect';
 
 // Local imports
+import { openProject, openProjects } from '@agent/runtime/peerSessions';
+import { SessionRoots } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
 import {
   earliestNoteDue,
@@ -27,9 +29,29 @@ import { formatLocalTime } from '@utils/text/stringUtils';
 // Local file imports
 import { formatListingLine } from '../executionFormatters';
 
-/** The caller's session's runs, as the run asking (`caller`) relates to
- *  each. */
+/** The runs of the caller's project, as the run asking (`caller`) relates
+ *  to each, or those of another open `project`. */
 export const listExecutions = Effect.fn('listExecutions')(function* (
+  caller: RunId,
+  offset: number,
+  limit: number,
+  project?: string | null,
+) {
+  if (project != null && project !== (yield* SessionRoots).workspace)
+    return yield* listRuns(caller, offset, limit).pipe(
+      Effect.provide(yield* openProject(project)),
+    );
+  const listed = yield* listRuns(caller, offset, limit);
+  const others = [...(yield* openProjects).keys()];
+  return others.length === 0
+    ? listed
+    : executed(
+        `${listed.output}\n\nOther open projects (pass project to list one):\n${others.join('\n')}`,
+      );
+});
+
+/** One page of the runs of the session it is provided. */
+const listRuns = Effect.fn('listRuns')(function* (
   caller: RunId,
   offset: number,
   limit: number,

@@ -36,6 +36,13 @@ const PathFieldSchema = Schema.String.annotate({
   description: 'Path starting with /executions',
 });
 
+/** A run is addressed in the caller's own project unless a call names
+ *  another one. */
+const projectField = optionalInput(
+  Schema.NonEmptyString,
+  'Another open project, by absolute path. Omit for this project.',
+);
+
 const ViewActionSchema = Schema.Struct({
   path: PathFieldSchema,
   // `view` is the common no-op-preamble call, so an omitted `action` must
@@ -60,6 +67,8 @@ const ViewActionSchema = Schema.Struct({
     0,
     'Zero-based offset into the executions list or conversation messages. Use with limit on /executions or /executions/{id}/conversation.',
   ),
+
+  project: projectField,
 
   limit: limitField(
     'Max entries or conversation messages to return. Use on /executions or /executions/{id}/conversation.',
@@ -124,6 +133,7 @@ const SendActionSchema = Schema.Struct({
   message: Schema.NonEmptyString.annotate({
     description: 'The message for the run.',
   }),
+  project: projectField,
 });
 
 const QueryActionSchema = Schema.Struct({

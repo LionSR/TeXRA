@@ -418,6 +418,12 @@ relative to 0.40.10.
 
 ### Features
 
+- **Conversations message each other, whichever agent runs them.** Claude
+  Code, Codex and Antigravity chats can now list, read and message the
+  project's other conversations, as TeXRA's own agent could. All of them can
+  also message conversations in your other open projects; TeXRA asks you
+  before each of those messages, also under Auto-approve.
+
 - **Longer turns and a steadier assistant, on every model.** A turn with tools
   may now write up to 128,000 tokens where the model allows it (it was half
   the model's limit, so 64,000 on Claude and GPT), so thinking at high effort

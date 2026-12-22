@@ -23,6 +23,7 @@ import { FetchHttpClient, HttpClient } from 'effect/http';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
+import { PeerSessions } from '@agent/runtime/peerSessions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { SessionRequests } from './SessionRequests';
 import {
@@ -143,25 +144,42 @@ export class SessionMap extends Context.Service<
 >()('@texra-ai/worldline/session/SessionMap') {
   static readonly layer = Layer.effect(
     SessionMap,
-    ScopedCache.make({
-      capacity: Infinity,
-      lookup: (key: SessionKey) =>
-        Layer.build(
-          sessionOwnersLayer(key.open).pipe(
-            Layer.provide(
-              sessionGraphLayer(sessionDatabase(key), key.open.roots),
+    Effect.gen(function* () {
+      const map: Effect.Success<ReturnType<typeof make>> = yield* make((key) =>
+        Effect.suspend(() => ScopedCache.entries(map)).pipe(
+          Effect.map((entries) =>
+            Array.from(entries).flatMap(([other, { context }]) =>
+              other.storage === key.storage ? [] : [context],
             ),
-            Layer.fresh,
           ),
-        ).pipe(
-          Effect.map((context) => ({
-            context,
-            persistent: key.open.persistent === true,
-          })),
         ),
+      );
+      return map;
     }),
   );
 }
+
+/** The map, each session built with the reader of the `others` its tools
+ *  reach, which runs only once the map exists. */
+const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
+  ScopedCache.make({
+    capacity: Infinity,
+    lookup: (key: SessionKey) =>
+      Layer.build(
+        sessionOwnersLayer(key.open).pipe(
+          Layer.provide(
+            sessionGraphLayer(sessionDatabase(key), key.open.roots),
+          ),
+          Layer.provide(Layer.succeed(PeerSessions)(others(key))),
+          Layer.fresh,
+        ),
+      ).pipe(
+        Effect.map((context) => ({
+          context,
+          persistent: key.open.persistent === true,
+        })),
+      ),
+  });
 
 /** One lane per root for {@link openSession} and {@link closeSession}: a
  *  close holds the map entry for its one close budget, and an open landing

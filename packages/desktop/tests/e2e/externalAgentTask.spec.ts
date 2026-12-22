@@ -39,10 +39,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
 const permissions = new EventEmitter();
 async function reply(prompt) {
-  if (!server) {
-    assert(!prompt.startsWith('Coordinate') && !prompt.includes('<task-result'));
-    return 'agy heard: ' + prompt + ' (' + session + ', ' + model + ')';
-  }
+  const bot = prompt.startsWith('Coordinate') || prompt.includes('<task-result');
   assert.equal(server.type, 'http');
   assert.match(server.url, /^http:\\/\\/127\\.0\\.0\\.1:\\d+\\/mcp$/);
   const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
@@ -67,10 +64,16 @@ async function reply(prompt) {
   assert.equal((await post({})).status, 403);
   delete headers.origin;
   const init = await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'test', version: '1' }, capabilities: {} });
-  assert(init.instructions.includes('session') && !init.instructions.includes('project_executions'));
+  if (bot) assert(init.instructions.includes('session') && !init.instructions.includes('project_executions'));
   headers['mcp-protocol-version'] = init.protocolVersion;
   await rpc('notifications/initialized');
   const { tools } = await rpc('tools/list');
+  if (!bot) {
+    assert.deepEqual(tools.map(({ name }) => name), ['sessions']);
+    const listed = await call('sessions', { action: 'list' });
+    assert(!listed.isError && listed.content[0].text.includes('(you)'), listed.content[0].text);
+    return 'agy heard: ' + prompt + ' (' + session + ', ' + model + ')';
+  }
   assert.deepEqual(tools.map(({ name }) => name).sort(),
     ['ask_user_question', 'coordinate', 'executions', 'program', 'projects', 'resources', 'session', 'slack']);
   const toolCall = { name: 'call_mcp_tool', kind: 'execute', rawInput: {
@@ -303,7 +306,7 @@ test('starts a task on a coding agent from the form, and a message continues its
       timeout: 30_000,
     },
   );
-  // A normal project and the worker above get no TeXRA server. A new
+  // A normal chat and the worker above get only `sessions`. A new
   // Bot conversation can direct only an approved task and gets
   // its result on the original ACP thread.
   await page.locator('#shellBot').click();

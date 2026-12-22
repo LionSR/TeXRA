@@ -25,6 +25,7 @@ import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
+import { Inbox } from '@agent/followUp/Inbox';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
@@ -74,6 +75,7 @@ import {
 } from '@shared/session/runFacts';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
+  Approvals,
   type CellError,
   RunHistory,
   SessionLog,
@@ -87,6 +89,7 @@ import { callRequests, workAutoApproved } from './requests';
 import { HostCapabilities } from './agentToolResolution';
 import { PlanQuotas } from './modelAccess/planQuotas';
 import { Interactions } from './HostInteractions';
+import { PeerSessions } from './peerSessions';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -493,6 +496,12 @@ const externalTools = Effect.fn('externalTools')(function* (
     ProjectTools,
     SessionRoots,
     SessionViewAccess,
+    SessionLog,
+    RunRegistry,
+    Inbox,
+    Approvals,
+    Interactions,
+    PeerSessions,
     WorkspaceFs,
     StorageFs,
   )(yield* Effect.context<AgentRunServices>());

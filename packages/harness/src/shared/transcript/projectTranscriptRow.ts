@@ -155,7 +155,11 @@ function messageSender(
 ): MessageSender | undefined {
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
-  const { kind, runId, uid } = from;
+  const { kind, runId, uid, elsewhere } = from;
+  if (elsewhere) {
+    const folder = elsewhere.project.split(/[\\/]/).findLast(Boolean);
+    return { kind, runId, label: `${elsewhere.label} (${folder})` };
+  }
   const sender = uid && lookupRun?.(runId, uid);
   if (!sender) return { kind, runId };
   const label = sender.label.trim();

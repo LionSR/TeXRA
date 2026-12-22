@@ -88,7 +88,7 @@ import {
   type ExecutionsToolInput,
 } from './executions/toolInput';
 import { listExecutions } from './executions/executionListing';
-import { sendToRun } from './executions/send';
+import { sendToProject, sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
 /** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
@@ -160,7 +160,7 @@ const LIST_ROUTE: ListRoute = {
   summary: 'List executions (paginated; use offset/limit for pages)',
   actions: {
     view: ({ caller, input }) =>
-      listExecutions(caller, input.offset, input.limit),
+      listExecutions(caller, input.offset, input.limit, input.project),
     wait: ({ caller, input }) =>
       waitForRuns(caller, input.timeout, input.ids).pipe(
         Effect.andThen(listExecutions(caller, input.offset, input.limit)),
@@ -401,6 +401,22 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
     run.runId,
     segments[1] ?? EXECUTIONS_CURRENT_RUN,
   );
+  if (
+    'project' in input &&
+    input.project != null &&
+    input.project !== (yield* SessionRoots).workspace
+  ) {
+    if (input.action === 'send')
+      return yield* sendToProject(
+        run.runId,
+        input.project,
+        runId,
+        input.message,
+      );
+    return yield* new ToolError(
+      'Only the list of runs and send reach another project.',
+    );
+  }
   // A wait reads the run as the wait leaves it, so a run launched here that
   // has not opened yet is waited for rather than refused.
   if (input.action === 'wait')
@@ -459,7 +475,7 @@ const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
 /** Wait for a change to any requested run, a new message to the caller
  *  or the end of all local launches. An empty selection means all runs
  *  held here at the start of the wait. */
-const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
+export const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   caller: RunId,
   timeout: number,
   ids?: readonly RunId[] | null,
@@ -590,7 +606,7 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   return yield* new ToolError(`Run ${runId} could not be terminated.`);
 });
 
-const showConversation = Effect.fn('ExecutionsTool.showConversation')(
+export const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
     const page = yield* (yield* SessionLog).conversation(runId, {
       offset,
@@ -699,7 +715,7 @@ Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists val
 Actions:
 - "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
 - "kill" on ${pathsOf('kill')} stops a live run.
-- "send" on ${pathsOf('send')} delivers message to another run in this project after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and agent-CLI turns reject messages.
+- "send" on ${pathsOf('send')} delivers message to another run after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and delegated agent-CLI turns reject messages. /executions names the other open projects: pass project to list one's runs or, once the user approves, send to one. Answer a <run-message> that names a project by sending to its from id with that project.
 - "query" on ${pathsOf('query')} runs one read-only SQLite statement in sql. Bind ? with params, e.g. SELECT * FROM runs WHERE parent_id = ?. Use LIMIT or substr() to fit ${HISTORY_QUERY_ROW_CAP} rows and ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)} of JSON. Scripts get { columns, rows, more } for queries and { output, summary } otherwise.
 
 Views:

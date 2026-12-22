@@ -189,9 +189,12 @@ export function projectionUpkeep(
       if (listing && type === 'followup.queued') {
         const { content, followUpId } = event;
         // A report, notification, or message from a person asks no run
-        // for an answer. Retain the first copy even after consumption.
+        // for an answer, and a run of another project cannot be delivered
+        // one here. Retain the first copy even after consumption.
         const sender =
-          !('delivery' in content) && content.from.kind === 'run'
+          !('delivery' in content) &&
+          content.from.kind === 'run' &&
+          !content.from.elsewhere
             ? JSON.stringify([content.from.runId, content.from.uid])
             : null;
         yield* exec(

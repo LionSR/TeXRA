@@ -26,6 +26,13 @@ decisions of 2026-09-26. Paths are under `packages/harness/src/`.
   project. The tree (`run.start.parent`) says only who supervises whom: who
   launched whom, who stops whom, whose concurrency budget a run draws on, and
   where a run's automatic report goes.
+- **Across open projects.** `project` on `executions` lists or messages a run of
+  another project open in the same process (`PeerSessions`,
+  `agent/runtime/peerSessions.ts`). A person approves every such message,
+  whatever the approval policy. See "Other projects" below.
+- **Coding agents too.** A Claude Code, Codex or Antigravity chat gets
+  `sessions` over its turn's MCP server (`tools/SessionsTool.ts`): list, read,
+  wait and send, through the functions `executions` uses.
 - **Same process only.** A message to a run another process holds fails loudly
   (`owned_elsewhere`) and writes nothing.
 
@@ -94,6 +101,21 @@ it twice.
 The human surfaces send through the `followUp.send` request: the composer on a
 run, and `texra tasks send <id> <text>` in the CLI.
 
+## Other projects
+
+The owner asked on 2026-12-22 that sessions in different projects, and coding
+agents' chats, message each other. The service holds every project a window has
+open, so this needs no transport: `PeerSessions` reads the process's session map.
+
+- The row is written on the recipient's own aggregate, by its own inbox. Its
+  `from` carries `elsewhere` (the sender's project and name), so the recipient's
+  history never reads the sender's id as a run of its own and never tries to
+  deliver an end report to it. The frame names the project, and a reply is a
+  `send` with that project.
+- A send asks a person each time. Listing asks nobody and shows titles and
+  status; no transcript of another project is readable this way.
+- Projects held by separate processes (no service) do not see each other.
+
 ## Waiting
 
 `executions wait` watches committed state, not a callback: the wait ends when
@@ -130,7 +152,8 @@ its orchestrator. `executions` is a harness built-in.
 
 ## Owner decisions (2026-09-26)
 
-1. **Cross-process relay: deferred, not dropped.** Messaging is in-process. A
+1. **Cross-process relay: deferred, not dropped.** Messaging is in-process,
+   which since 2026-12-22 includes other open projects. A
    sender-owned outbox that the recipient's owner re-admits would be additive (a
    re-admitted row lands in the same admission and the same view) and needs its
    own ruling against single ownership.
