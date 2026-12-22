@@ -58,7 +58,6 @@ import {
 import {
   withLogChannel,
   AppState,
-  GlobalValues,
   StateStores,
 } from '@texra-ai/worldline/plugins';
 import {
@@ -327,7 +326,6 @@ export const serve = Effect.fn('server.serve')(function* (
 
   const startedAt = yield* Clock.currentTimeMillis;
   const record: ServiceRecord = { pid: process.pid, socket, startedAt };
-  const values = yield* GlobalValues;
   const ended = yield* Deferred.make<ServeExit>();
   // The service's own lifecycle facts: why it is leaving, if it is (a
   // drain finishes its tasks first, an end stops them), and the task
@@ -337,13 +335,6 @@ export const serve = Effect.fn('server.serve')(function* (
     readonly leaving: 'drain' | 'end' | null;
     readonly starting: number;
   }>({ leaving: null, starting: 0 });
-  // Once, as the service exits.
-  const release = yield* Effect.cached(
-    releaseServiceRecord(paths, record).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(GlobalValues, values),
-    ),
-  );
   // No task starts from here on. The first reason stands.
   const leave = (why: 'drain' | 'end') =>
     SubscriptionRef.updateSome(state, (now) =>
@@ -438,7 +429,7 @@ export const serve = Effect.fn('server.serve')(function* (
   );
   if (holder !== null)
     return yield* new ServiceAlreadyRunning({ info: holder });
-  yield* Effect.addFinalizer(() => release);
+  yield* Effect.addFinalizer(() => releaseServiceRecord(paths, record));
   yield* Effect.logInfo(
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
   ).pipe(withLogChannel(CHANNEL));
@@ -499,7 +490,6 @@ export const serve = Effect.fn('server.serve')(function* (
   yield* Effect.logInfo(`TeXRA service exiting: ${exit}`).pipe(
     withLogChannel(CHANNEL),
   );
-  yield* leave('end');
   // Every task stopped and finished while the clients are still connected,
   // so they see each task's last rows.
   yield* sessions.closeAll;

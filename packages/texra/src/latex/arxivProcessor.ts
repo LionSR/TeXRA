@@ -80,7 +80,7 @@ type DownloadServices = FileSystem.FileSystem | HttpClient.HttpClient;
 
 /**
  * A filesystem failure is permanent, inside the download attempt or outside
- * it: a failed read, write, rename or format run ends the run, in errno
+ * it: a failed read, write or rename ends the run, in errno
  * words, since another attempt meets the same disk.
  */
 const permanentFsError = (error: PlatformError.PlatformError) =>

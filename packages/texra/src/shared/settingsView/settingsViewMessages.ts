@@ -11,6 +11,7 @@
  */
 import { Record, Schema, Struct } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
+import { API_KEY_PROVIDER_IDS } from '@texra-ai/llm';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SkillDisplayIssueSchema,
@@ -311,6 +312,7 @@ const PluginActionSchema = Schema.Literals([
 ]);
 export type PluginAction = typeof PluginActionSchema.Type;
 
+const keyProvider = { provider: Schema.Literals(API_KEY_PROVIDER_IDS) };
 const provider = Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS);
 const subscriptionAccount = { provider, account: Schema.NonEmptyString };
 
@@ -319,10 +321,8 @@ export const SettingsRpcs = RpcGroup.make(
   Rpc.make('targets', { success: SettingsTargetSchema, stream: true }),
 
   // Provider keys: the host asks for the key itself, so none crosses here.
-  Rpc.make('setProviderKey', { payload: { provider: Schema.NonEmptyString } }),
-  Rpc.make('removeProviderKey', {
-    payload: { provider: Schema.NonEmptyString },
-  }),
+  Rpc.make('setProviderKey', { payload: keyProvider }),
+  Rpc.make('removeProviderKey', { payload: keyProvider }),
   Rpc.make('openExternalUrl', { payload: { url: UrlSchema } }),
   Rpc.make('setModelEnabled', {
     payload: { modelName: Schema.NonEmptyString, enabled: Schema.Boolean },

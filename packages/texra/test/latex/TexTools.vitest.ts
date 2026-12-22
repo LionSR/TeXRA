@@ -38,7 +38,7 @@ const compileMain = (engine: ReturnType<typeof engineExits>) =>
     return yield* compileLatex2Pdf(
       pathToLocationIn(roots.workspace, path.join(workspaceRoot, 'main.tex')),
       roots,
-      { outputDirectory: buildDir },
+      buildDir,
     ).pipe(Effect.provide([rootedFsLayer(roots), engine.layer]));
   });
 

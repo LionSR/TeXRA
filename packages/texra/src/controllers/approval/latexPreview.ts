@@ -73,7 +73,7 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
   ): Effect.fn.Return<string, DisplayCompileFailed, PreviewServices> {
     const sourcePath = location.absolutePath;
     const built = yield* Effect.provide(
-      compileLatex2Pdf(location, roots, { outputDirectory }),
+      compileLatex2Pdf(location, roots, outputDirectory),
       sessionFsLayer(roots),
     ).pipe(
       // No compiler to drive: the message names it and how to install one.

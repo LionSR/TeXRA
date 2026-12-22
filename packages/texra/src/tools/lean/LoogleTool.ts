@@ -82,13 +82,6 @@ const LoogleResponseSchema = Schema.Union([
   LoogleErrorSchema,
   LoogleSuccessSchema,
 ]);
-type LoogleResponse = typeof LoogleResponseSchema.Type;
-
-function isErrorResponse(
-  response: LoogleResponse,
-): response is typeof LoogleErrorSchema.Type {
-  return 'error' in response;
-}
 
 const MAX_DOC_LENGTH = 200;
 
@@ -176,7 +169,7 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
 
   return fetchLoogle(query).pipe(
     Effect.map((data) => {
-      if (isErrorResponse(data)) {
+      if ('error' in data) {
         const suggestions = data.suggestions ?? [];
         const suggestionText =
           suggestions.length > 0

@@ -6,10 +6,9 @@
  * concurrent `lake build` invocations against the same `.lake/build`.
  */
 
-import * as path from 'node:path';
 import { type PerKeyLane, withPerKeyLane } from '@texra-ai/worldline/plugins';
 
-import { Effect } from 'effect';
+import type { Effect } from 'effect';
 
 import {
   executeCommand,
@@ -50,15 +49,8 @@ export const runLakeCommand = (
   workspaceRoot: string,
   args: readonly string[],
 ): Effect.Effect<ExecResult, never, ChildProcessSpawner> =>
-  // `path.resolve` stays inside the suspend: a relative `workspaceRoot`
-  // resolves against the process cwd at run time.
-  Effect.suspend(() =>
-    executeCommand(['lake', ...args], {
-      cwd: workspaceRoot,
-      timeout: LAKE_RUN_TIMEOUT_MS,
-      quiet: true,
-    }).pipe(
-      onMachineEnvironment,
-      withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot)),
-    ),
-  );
+  executeCommand(['lake', ...args], {
+    cwd: workspaceRoot,
+    timeout: LAKE_RUN_TIMEOUT_MS,
+    quiet: true,
+  }).pipe(onMachineEnvironment, withPerKeyLane(workspaceLanes, workspaceRoot));

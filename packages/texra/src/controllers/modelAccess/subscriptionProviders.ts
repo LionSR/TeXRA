@@ -150,9 +150,7 @@ interface SubscriptionSignInOptions {
 }
 
 /** One OAuth subscription provider, as every host consumes it. */
-export interface SubscriptionProvider {
-  /** Its words (name, session, models) are `SUBSCRIPTION_AUTH_COPY[id]`. */
-  readonly id: SubscriptionProviderId;
+interface SubscriptionProvider {
   /**
    * The sign-in program: the OAuth flow, which makes the account it signs in
    * to the active one, then the provider's subscription preference turned
@@ -362,7 +360,6 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   });
 
   return Object.freeze({
-    id,
     setPreferSubscription: setPreference,
     signIn,
     signOut: (key: string) =>

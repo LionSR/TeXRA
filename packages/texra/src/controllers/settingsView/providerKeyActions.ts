@@ -11,8 +11,8 @@ import {
   API_KEY_PROVIDER_IDS,
   apiKeyOrigins,
   apiKeySecretName,
-  isApiProvider,
   providerDisplayName,
+  type ApiKeyProviderId,
 } from '@texra-ai/llm';
 import {
   Secrets,
@@ -97,7 +97,10 @@ export class ProviderKeyActionFailed extends Schema.TaggedError<ProviderKeyActio
 type KeyAction = Effect.Effect<void, ProviderKeyActionFailed, Secrets>;
 
 /** Ask for `provider`'s key and store it; a dismissed prompt stores nothing. */
-export const setProviderKey = (dialogs: Dialogs, provider: string): KeyAction =>
+export const setProviderKey = (
+  dialogs: Dialogs,
+  provider: ApiKeyProviderId,
+): KeyAction =>
   named(provider, 'set', (displayName) =>
     Effect.gen(function* () {
       const apiKey = yield* dialogs.input({
@@ -121,7 +124,7 @@ export const setProviderKey = (dialogs: Dialogs, provider: string): KeyAction =>
  *  it. */
 export const commitProviderKey = (
   dialogs: Dialogs,
-  provider: string,
+  provider: ApiKeyProviderId,
   apiKey: string,
   where?: string,
 ): KeyAction =>
@@ -132,7 +135,7 @@ export const commitProviderKey = (
 /** Remove `provider`'s key once the user confirms. */
 export const removeProviderKey = (
   dialogs: Dialogs,
-  provider: string,
+  provider: ApiKeyProviderId,
 ): KeyAction =>
   named(provider, 'remove', (displayName) =>
     Effect.gen(function* () {
@@ -142,7 +145,7 @@ export const removeProviderKey = (
       });
       if (!confirmed) return;
 
-      yield* (yield* Secrets).delete(yield* secretNameFor(provider));
+      yield* (yield* Secrets).delete(apiKeySecretName(provider));
       // The removal already happened; a toast that cannot be shown is logged
       // by the host, never a failed change.
       yield* dialogs.notify('info', `${displayName} API key has been removed`);
@@ -176,7 +179,7 @@ class CredentialRejected extends Schema.TaggedError<CredentialRejected>()(
  * named here by hand.
  */
 function codingPlanKeyTip(
-  provider: string,
+  provider: ApiKeyProviderId,
   where: string | undefined,
 ): string | undefined {
   const codingPlan = CODING_PLAN_BY_API_PROVIDER.get(provider);
@@ -194,7 +197,7 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   function* (
     dialogs: Dialogs,
     displayName: string,
-    provider: string,
+    provider: ApiKeyProviderId,
     apiKey: string,
     where: string | undefined,
   ) {
@@ -206,7 +209,7 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
       return yield* new CredentialRejected({
         message: `This looks like a placeholder rather than a ${subject}. Enter the key issued by the provider.`,
       });
-    yield* (yield* Secrets).set(yield* secretNameFor(provider), normalized);
+    yield* (yield* Secrets).set(apiKeySecretName(provider), normalized);
     yield* dialogs.notify('info', `${displayName} API key has been set`);
     const tip = codingPlanKeyTip(provider, where);
     if (tip !== undefined) yield* dialogs.notify('info', tip);
@@ -216,7 +219,7 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
 /** Run `action` with the provider's display name, and name a failure of it
  *  after the provider; interruption propagates. */
 const named = Effect.fn('providerKeyActions.named')(function* (
-  provider: string,
+  provider: ApiKeyProviderId,
   verb: 'set' | 'remove',
   action: (
     displayName: string,
@@ -233,20 +236,3 @@ const named = Effect.fn('providerKeyActions.named')(function* (
     ),
   );
 });
-
-/**
- * The credential store's name for a provider's key. An unknown provider is a
- * failure of the action, reported like any other, never a thrown defect.
- */
-function secretNameFor(
-  provider: string,
-): Effect.Effect<string, ProviderKeyActionFailed> {
-  return isApiProvider(provider)
-    ? Effect.succeed(apiKeySecretName(provider))
-    : Effect.fail(
-        new ProviderKeyActionFailed({
-          message: `Unknown API provider: ${provider}`,
-          cause: undefined,
-        }),
-      );
-}

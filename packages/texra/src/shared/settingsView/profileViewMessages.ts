@@ -4,7 +4,7 @@
  * Outbound: Backend → Frontend (the `profile` page of the host state)
  */
 import { Schema } from 'effect';
-import { CredentialOriginSchema } from '@texra-ai/llm';
+import { API_KEY_PROVIDER_IDS, CredentialOriginSchema } from '@texra-ai/llm';
 
 // ============================================================
 // Data schemas
@@ -27,7 +27,7 @@ const ProviderSettingSchema = Schema.Struct({
 export type ProviderSetting = typeof ProviderSettingSchema.Type;
 
 const ProviderKeyStatusSchema = Schema.Struct({
-  provider: Schema.String,
+  provider: Schema.Literals(API_KEY_PROVIDER_IDS),
   displayName: Schema.String,
   /** The page that issues this provider's keys, on its region's platform. */
   keyUrl: Schema.String,

@@ -12,10 +12,8 @@ import { workspaceRelativePath } from '@texra-ai/worldline/node';
 import { Rejected } from '@texra-ai/worldline/schemas';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
-import {
-  hostFailure,
-  type HostCommandFailure,
-} from '@texra/controllers/session/hostCallFailure';
+import type { HostCommandFailure } from '@texra/controllers/session/hostCallFailure';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 
 /** A host's native dialog that opens several files: the absolute paths
  *  picked, or `undefined` when the person cancelled it. */
@@ -27,7 +25,7 @@ export type OpenFilesDialog = (options: {
     readonly name: string;
     readonly extensions: readonly string[];
   }[];
-}) => Effect.Effect<readonly string[] | undefined, Error>;
+}) => Effect.Effect<readonly string[] | undefined, HostFailed>;
 
 const TITLE_BY_FILE_TYPE: Record<DocumentFileType, string> = {
   input: 'Select input files',
@@ -64,6 +62,5 @@ export function pickLauncherFiles(
         ? picked.map((file) => workspaceRelativePath(workspaceRoot, file))
         : null,
     ),
-    Effect.mapError((cause) => hostFailure('pickFiles', cause)),
   );
 }

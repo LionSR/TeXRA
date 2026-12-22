@@ -28,12 +28,6 @@ import {
 // caller gets the same last-N-lines excerpt an LLM or a human can read as-is.
 const LOG_TAIL_LINES = 200;
 
-/** Options for {@link compileLatex2Pdf}; every caller is TypeScript, so the
- *  type is the check. */
-interface LaTeXCompileOptions {
-  readonly outputDirectory?: string;
-}
-
 /**
  * Read the tail of the `.log` file a LaTeX engine drops next to its output.
  * Shared by every {@link compileLatex2Pdf} caller so a failed compile always
@@ -172,11 +166,12 @@ type CompileLatex2PdfResult =
  * `stores`, that same session's setting slots held as data, so a compile
  * never reads whichever roots the calling fiber happens to carry. The build
  * directory and the engine log are absolute paths (run storage, a build
- * folder, an external file) and go through the process `FileSystem`.
+ * folder, an external file) and go through the process `FileSystem`. Its
+ * log lines take the caller's channel.
  *
  * @param latexLocation FileLocation for the LaTeX file
  * @param stores The session's setting slots
- * @param options Compilation options; its lines take the caller's log channel
+ * @param outDir The absolute folder the engine writes to, made when absent
  * @returns `{ ok: true, pdfPath } | { ok: false, logTail }` -- `pdfPath` is the
  * absolute path of a non-empty PDF where the engine writes (an earlier
  * build's in a reused output directory counts); `logTail` is always
@@ -187,17 +182,15 @@ type CompileLatex2PdfResult =
 export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   latexLocation: FileLocation,
   stores: SettingsStores,
-  options: LaTeXCompileOptions = {},
+  outDir: string,
 ): Effect.fn.Return<
   CompileLatex2PdfResult,
   ToolMissing,
   FileSystem.FileSystem | WorkspaceFs | ChildProcessSpawner
 > {
-  const { outputDirectory } = options;
   const fs = yield* FileSystem.FileSystem;
   const workspaceRoot = (yield* WorkspaceFs).root;
   const latexFile = latexLocation.absolutePath;
-  const outDir = outputDirectory ?? path.dirname(latexFile);
   // Both engine outputs are named after the source with the source's own
   // extension removed (.tex/.ltx/.latex are all compilable, per isLatexFile),
   // so one stem owns both the `.log` we read back and the `.pdf` we report.
