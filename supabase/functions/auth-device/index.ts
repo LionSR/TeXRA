@@ -133,10 +133,16 @@ function verificationUri(c: Context): string {
 app.post('/code', async (c) => {
   try {
     // Opportunistic cleanup keeps the table from accumulating abandoned rows.
-    await adminClient
+    const { error: cleanupError } = await adminClient
       .from('device_auth_requests')
       .delete()
       .lt('expires_at', new Date().toISOString());
+    if (cleanupError) {
+      console.warn(
+        '[DEVICE] expired-row cleanup failed:',
+        cleanupError.message,
+      );
+    }
 
     const deviceCode = randomBase64Url(DEVICE_CODE_BYTES);
     const deviceCodeHash = await sha256Hex(deviceCode);
@@ -301,8 +307,17 @@ app.post('/token', async (c) => {
       return errorResponse(c.req.raw, 'invalid_grant', 400);
     }
 
-    const deleteRow = () =>
-      adminClient.from('device_auth_requests').delete().eq('id', row.id);
+    // The answer to this poll stands either way: a row left behind is removed
+    // by the next cleanup after it expires.
+    const deleteRow = async () => {
+      const { error: deleteError } = await adminClient
+        .from('device_auth_requests')
+        .delete()
+        .eq('id', row.id);
+      if (deleteError) {
+        console.warn('[DEVICE] row delete failed:', deleteError.message);
+      }
+    };
 
     const now = Date.now();
     if (new Date(row.expires_at).getTime() <= now) {
@@ -321,7 +336,7 @@ app.post('/token', async (c) => {
         : 0;
       const minGapMs = row.poll_interval_seconds * 1000 - POLL_TOLERANCE_MS;
       const tooFast = now - lastPolled < minGapMs;
-      await adminClient
+      const { error: pollError } = await adminClient
         .from('device_auth_requests')
         .update({
           last_polled_at: new Date(now).toISOString(),
@@ -331,6 +346,11 @@ app.post('/token', async (c) => {
           }),
         })
         .eq('id', row.id);
+      if (pollError) {
+        // The sign-in goes on, but the next poll is not measured against this
+        // one, so `slow_down` does not hold while these writes fail.
+        console.error('[DEVICE] poll time not recorded:', pollError.message);
+      }
       return errorResponse(
         c.req.raw,
         tooFast ? 'slow_down' : 'authorization_pending',
