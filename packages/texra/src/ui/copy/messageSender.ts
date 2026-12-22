@@ -6,7 +6,7 @@
 import type { MessageSender } from '@texra-ai/worldline/transcript';
 
 /** The line a received message is headed by. */
-export function messageSenderLabel(sender: MessageSender): string {
+function messageSenderLabel(sender: MessageSender): string {
   switch (sender.kind) {
     case 'run':
       // An unnamed sender may be an agent, a command or a script, and what

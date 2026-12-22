@@ -20,6 +20,7 @@ import { logFailure, withLogChannel } from '@logger/effectLog';
 import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {
   runEndErrorMessage,
+  runIdentityName,
   type RunEnd,
   type RunEndError,
   type RunId,
@@ -150,7 +151,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   exit: Exit.Exit<RunReport, E>,
 ): Effect.fn.Return<void, EndError, AgentRunServices> {
   const { runId } = ctx;
-  const agentIdentifier = ctx.config.label;
+  const agentIdentifier = runIdentityName(ctx.entry.start.identity);
   const carried = Exit.isSuccess(exit) ? exit.value : undefined;
   const verdict = yield* endVerdict(
     runId,

@@ -85,7 +85,8 @@ export interface ScriptCallView {
   /** The card's id (`logId`). */
   readonly id: string;
   readonly toolName: string;
-  /** A `subagent` call's label or agent; any other call's tool and preview. */
+  /** The name of the agent a `subagent` call started, before that the call's
+   *  own label; any other call's tool and preview. */
   readonly label: string;
   readonly status: ScriptCallStatus;
   readonly section: string | null;
@@ -213,8 +214,18 @@ function callView(
     child?.standing.kind === 'ended'
       ? child
       : undefined;
+  // The agent's own name once it has started, which the call may not hold.
+  const label = agent
+    ? (child?.label ??
+      asNonEmptyString(input.label) ??
+      nameOf(input) ??
+      toolName)
+    : [row.model.headerLabel, row.model.headerPreview]
+        .filter((part) => part.length > 0)
+        .join(' ');
+  const type = agent ? nameOf(input) : undefined;
   const facts = [
-    agent ? nameOf(input) : undefined,
+    type === label ? undefined : type,
     agent ? (child?.modelLabel ?? modelOf(input)) : undefined,
     agent
       ? formatScriptCallFiles({
@@ -230,11 +241,6 @@ function callView(
       ? formatCostUsd(ended.treeUsage.cost)
       : undefined,
   ].filter(Predicate.isNotUndefined);
-  const label = agent
-    ? (asNonEmptyString(input.label) ?? nameOf(input) ?? toolName)
-    : [row.model.headerLabel, row.model.headerPreview]
-        .filter((part) => part.length > 0)
-        .join(' ');
   let detail: ScriptCallView['detail'];
   if (request !== undefined)
     detail = { kind: 'request', payload: request.payload };

@@ -115,7 +115,7 @@ export const CHILD_FIELDS = Object.freeze({
   ),
   label: optionalInput(
     Schema.String,
-    'Short name for the child, used as its card title and run name.',
+    'Short name for the child, such as `proof checker`. The person and other agents see it in listings, messages and results. A name already taken in this conversation gets a number, and an unnamed child gets a name.',
   ),
   timeoutMs: timeoutMsField.annotate({
     description:

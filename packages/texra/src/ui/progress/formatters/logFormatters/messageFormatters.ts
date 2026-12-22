@@ -18,10 +18,7 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - shared schemas and utilities
 import { LOG_LEVEL_LOOK } from '@ui/copy/logLevels';
-import {
-  messageSenderHeading,
-  messageSenderLabel,
-} from '@ui/copy/messageSender';
+import { messageSenderHeading } from '@ui/copy/messageSender';
 import { errorRowText } from '@ui/copy/modelAccess';
 import { statusGlyph } from '@ui/copy/runStatus';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -77,19 +74,29 @@ const SENDER_ICON = {
   self: 'clock',
 } as const satisfies Record<MessageSender['kind'], IconName>;
 
+/** The two runs of a message, for its line to name and to open the one whose
+ *  conversation it is not shown in. */
+interface MessageRuns {
+  readonly from: RunView;
+  readonly to: RunView;
+  readonly opens: 'from' | 'to';
+  readonly historyId: string;
+  /** What the app's own agent is called where it answers as a bot. */
+  readonly bot?: string;
+}
+
 /**
- * A message the run took from another run or its own note: one line, as a
- * tool call is, naming who sent it and how it starts. A desktop job expands
- * in place. Other runs link to their conversation.
+ * A message between runs, in either one's conversation, or the run's own
+ * note: one line, as a tool call is, naming who sent it, who it went to and
+ * how it starts. A desktop job expands in place. Other runs link to their
+ * conversation.
  */
-export function formatReceivedMessageTemplate(
-  row: UserRow,
+export function formatRunMessageTemplate(
+  row: { readonly id: string; readonly text: string },
   sender: MessageSender,
-  action?:
-    | { from: RunView; to: RunView; historyId: string; bot?: string }
-    | (() => TemplateResult),
+  action?: MessageRuns | (() => TemplateResult),
 ): TemplateResult {
-  const text = row.text.full.trim();
+  const text = row.text.trim();
   const link = typeof action === 'object' ? action : undefined;
   const agent = link?.from.identity.kind === 'agent' ? link : undefined;
   const name = (run: RunView) =>
@@ -99,29 +106,24 @@ export function formatReceivedMessageTemplate(
     !run.identity.tool
       ? agent.bot
       : run.label;
-  const sameName = agent && name(agent.from) === name(agent.to);
-  const from = agent
-    ? sameName
-      ? agent.from.title
-      : name(agent.from)
-    : messageSenderLabel(sender);
+  // Names are distinct in one conversation; two tasks can share theirs.
+  const sameName = link && name(link.from) === name(link.to);
+  const shown = (run: RunView) => (sameName ? run.title : name(run));
   const result = typeof action === 'function' ? action : undefined;
   const open = link
     ? renderIconActionButton({
         id: `open-${row.id}`,
         icon: 'arrow-right',
-        label: `Open ${from}`,
+        label: `Open ${shown(link[link.opens])}`,
         onClick: (event) => {
           // The line's own click opens the message; this opens the run.
           event.stopPropagation();
+          const { id: runId, createdAt } = link[link.opens];
           event.currentTarget?.dispatchEvent(
             SessionUiEvents.surface({
               kind: 'select',
-              runId: link.from.id,
-              target: {
-                historyId: link.historyId,
-                createdAt: link.from.createdAt,
-              },
+              runId,
+              target: { historyId: link.historyId, createdAt },
             }),
           );
         },
@@ -131,7 +133,7 @@ export function formatReceivedMessageTemplate(
   const summary = buildDetailsSummary({
     iconName: agent ? 'robot' : SENDER_ICON[sender.kind],
     label: agent
-      ? `${from} → ${sameName ? agent.to.title : name(agent.to)}`
+      ? `${shown(agent.from)} → ${shown(agent.to)}`
       : (messageSenderHeading(sender, text) ?? ''),
     labelClass: 'tool-use-title',
     detail: head,
@@ -139,7 +141,7 @@ export function formatReceivedMessageTemplate(
   });
   const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
   if (fits && !result)
-    return html`<div class="activity-row received-line">${summary}</div>`;
+    return html`<div class="activity-row run-message">${summary}</div>`;
   return buildDetailsCard({
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.
@@ -159,7 +161,10 @@ export function formatUserMessageTemplate(
   origin?: ConversationOrigin,
 ): TemplateResult {
   if (row.sender !== undefined)
-    return formatReceivedMessageTemplate(row, row.sender);
+    return formatRunMessageTemplate(
+      { id: row.id, text: row.text.full },
+      row.sender,
+    );
   return html`<user-message .row=${row} .origin=${origin}></user-message>`;
 }
 

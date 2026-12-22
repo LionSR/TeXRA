@@ -9,11 +9,13 @@
  * durable row or re-derives liveness from a missing in-process handle.
  */
 
-import { type RunIdentity } from '@shared/schemas';
+import type { RunId, RunIdentity } from '@shared/schemas';
 import {
   isInterrupted,
   outcomeOf,
+  runViewOf,
   type RunView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 import { formatUtcSecond } from '@utils/text/stringUtils';
 
@@ -60,12 +62,24 @@ export function describeRunNotice(run: RunView): string | null {
   return run.statusNotice;
 }
 
+/** Another run as a line about this one names it: its id, which addresses
+ *  it, then its name. */
+export function namedRun(view: SessionListing, id: RunId): string {
+  const name = runViewOf(view, id)?.label;
+  return name === undefined ? id : `${id} (${name})`;
+}
+
 /** One /executions line. `marks` is what the line says about the run
  *  relative to the caller: its relation and unread input. */
-export function formatListingLine(run: RunView, marks: string): string {
+export function formatListingLine(
+  view: SessionListing,
+  run: RunView,
+  marks: string,
+): string {
   const ts = formatUtcSecond(run.launchedAt);
   const modelTag = run.model === null ? '' : `  ${run.model}`;
-  const parentSuffix = run.parentId === null ? '' : `  parent=${run.parentId}`;
+  const parentSuffix =
+    run.parentId === null ? '' : `  parent=${namedRun(view, run.parentId)}`;
   const service = run.messageSource ? `  via ${run.messageSource.service}` : '';
   const markSuffix = marks ? `  ${marks}` : '';
   const descSuffix = run.description ? `: ${run.description}` : '';

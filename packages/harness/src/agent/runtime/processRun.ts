@@ -26,6 +26,7 @@ import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
+import { nameChild } from '@agent/runtime/agentNames';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
   RunRegistry,
@@ -304,8 +305,15 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
       const runId = generateRunId();
       const open = Effect.gen(function* () {
         const log = yield* SessionLog;
+        const { identity } = launch;
         yield* registerRun(runId, launch.config, {
-          identity: launch.identity,
+          identity:
+            identity.kind === 'agent'
+              ? {
+                  ...identity,
+                  agent: yield* nameChild(parent.id, identity.agent),
+                }
+              : identity,
           takesFollowUps: false,
           parent,
           description: launch.description,

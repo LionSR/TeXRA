@@ -34,6 +34,7 @@ import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { statusMark } from '@ui/wa/statusIcons';
 import { iconGlyph } from '@ui/wa/webAwesomeIcons';
 import {
+  agentNameBeside,
   NESTED_AGENT,
   nestedCountsLabel,
   nestedRollupLabel,
@@ -191,8 +192,7 @@ export class RunTab extends LitElement {
       .filter(Boolean)
       .join('\n');
     const noun = runNoun(run);
-    const metaAgentName =
-      kind === 'agent' && run.description ? run.label : undefined;
+    const metaAgentName = agentNameBeside(run);
     // The rail keeps the rollup in the tooltip. A tree row shows the
     // counts when its children are collapsed.
     const showRollup = !projectRail && rollup !== '' && !this.expanded;

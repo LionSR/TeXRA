@@ -110,8 +110,9 @@ function SessionRow({
     ? childRowMetadataText(run, elapsed)
     : undefined;
   const label = runLabelOf(run);
-  // Another task's label is its title, which its description repeats.
-  const summary = label === run.title ? undefined : run.description;
+  // An agent goes by its name, with what it was asked beside it; another
+  // task's label is its title already.
+  const summary = label === run.title ? undefined : run.title;
   const color = TONE_PAINT[tone].color;
   const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
   return (

@@ -52,7 +52,7 @@ return reports.map((report) => report.response);
 
 ::: details What a script can call
 
-- `subagent(prompt, options)` starts an agent with the `system` text and `tools` you see here.
+- `subagent(prompt, options)` starts an agent with the `system` text and `tools` you see here. The agent goes by its `label`, or by a star's name such as Vega if it has none.
 - `self(prompt, options)` runs the assistant again. It knows the conversation, unless you pass `fork: false`.
 - `program(name, options)` starts a [program](#programs).
 - `tools.<name>(args)` calls any other tool the assistant has.

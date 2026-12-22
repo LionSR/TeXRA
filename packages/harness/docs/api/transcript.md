@@ -379,7 +379,8 @@ interface ScriptCallView {
   /** The card's id (`logId`). */
   readonly id: string;
   readonly toolName: string;
-  /** A `subagent` call's label or agent; any other call's tool and preview. */
+  /** The name of the agent a `subagent` call started, before that the call's
+   *  own label; any other call's tool and preview. */
   readonly label: string;
   readonly status: ScriptCallStatus;
   readonly section: string | null;
@@ -466,6 +467,18 @@ interface ScriptStageView {
   /** What every child its calls launched has cost so far, their own
    *  agents included (`treeUsage`), discarded attempts included. */
   readonly costUsd: number;
+}
+```
+
+## SentMessage
+
+A message one run sent another, as its `send` call names them.
+
+```ts
+interface SentMessage {
+  /** The run it is addressed to. */
+  readonly to: RunId;
+  readonly text: string;
 }
 ```
 
@@ -746,6 +759,8 @@ interface ToolRowModel {
   readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
+  /** The message the call sent another run (`executions` `send`). */
+  readonly sent?: SentMessage;
   /** Untruncated error text, or the note of a call the run's end cut
    *  short (`ToolRow.cutByRunEnd`). Named `preview` because hosts cut it. */
   readonly errorPreview?: TranscriptText;
@@ -770,7 +785,7 @@ interface ToolRowModel {
 
 A call's output as the generic output block carries it: shown; absent;
 withheld, because the row says it only in another form (the header cut to
-its width, a file link, an edit's diff), keeping its untruncated text for a
+its width, a file link, an edit's diff, a sent message), keeping its untruncated text for a
 full transcript to print; or repeated, because the row already paints that
 text in full elsewhere (its error, the sections that hold it, the bare
 `written` its file link implies).

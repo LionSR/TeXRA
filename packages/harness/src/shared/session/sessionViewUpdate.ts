@@ -917,11 +917,17 @@ function applyRunEvent(
       const { followUpId } = event;
       if (event.type === 'followup.queued') {
         const { content } = event;
+        const { from } = content;
+        const sender =
+          'text' in content && from.kind === 'run'
+            ? u.state.lookupRun(from.runId, from.uid)
+            : undefined;
         queue.set(followUpId, {
           commit: event.commit,
           message: {
             followUpId,
             text: followUpDisplay(content),
+            ...(sender && { from: sender.label }),
             ...('text' in content &&
               content.from.kind === 'self' && { due: content.from.due }),
             ...(isRemovable(content) && { removable: true as const }),

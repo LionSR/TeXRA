@@ -60,15 +60,38 @@ There is no default sender, so the compiler finds every producer.
   instruction (`isInstruction`, `agent/followUp/followUpMessages.ts`). A child's
   report, a peer's message and a host notice inform the run and never become its
   instruction.
-- **Display.** The producer sets `displayText` once
-  (`Message from <agent>: <preview>`); a child's delivery envelope is summarized
-  by `followUpDisplay`. No renderer computes a sender label.
+
+## Names
+
+An agent's name is the `agent` of its `run.start.identity`, read everywhere as
+`RunView.label`. `nameChild` (`agent/runtime/agentNames.ts`) chooses it at
+launch: the call's `label`, else the plugin agent's or program's name, else a
+star's name (Vega, Rigel, …) for an agent that has neither. A name taken in the
+same conversation gets a number ("reviewer 2"), so a name there means one agent.
+The config's `label` stays the agent's type, which hooks match on. A run is
+still addressed by its id; the listing prints the two side by side.
+
+## Display
+
+A renderer names the sender from the run the row's `from` points at, never from
+the message's text.
+
+- **Waiting.** A queued message reads `From <name>: …`, and the recipient's row
+  in Activity counts its queue.
+- **Read.** The recipient's transcript shows `<from> → <to>` with the first line
+  and a link to the sender.
+- **Sent.** The sender's transcript shows the same line with a link to the
+  recipient. One a script sent stands under that script, in view while the
+  script's other calls are collapsed.
+- **To an agent.** `/executions` lists `parent=<id> (<name>)`. The history query
+  has a `messages` table (sender, recipient, kind, text, `unread` / `read` /
+  `dropped`, and both times), so an agent can ask who told whom what.
 
 ## Sending
 
 `executions send` (`{ path: '/executions/<runId>', action: 'send', message }`)
 frames the body once as
-`<run-message from="<callerRunId>" agent="<label>">… </run-message>` and submits
+`<run-message from="<callerRunId>" agent="<name>">… </run-message>` and submits
 it through the one follow-up route. A call with no calling run speaks as the
 user. It refuses:
 

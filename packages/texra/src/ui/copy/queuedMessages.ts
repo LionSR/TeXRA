@@ -13,6 +13,9 @@ export function queuedMessagesTitle(count: number): string {
   return `${pluralize(count, 'Queued message', 'Queued messages')} (${count})`;
 }
 
+/** What a waiting message from another agent opens with, in every host. */
+export const queuedSender = (name: string): string => `From ${name}:`;
+
 /** What the control beside a queued message says it does: the message is
  *  dropped unread. A note the run wrote itself for a later time no longer
  *  continues it. */

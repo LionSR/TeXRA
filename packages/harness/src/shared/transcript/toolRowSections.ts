@@ -24,8 +24,10 @@ import {
 } from '@shared/toolUse';
 import {
   executionsAction,
+  executionsMessage,
   executionsPath,
   executionsSql,
+  type SentMessage,
 } from '@shared/tools/executionsDisplay';
 import {
   isEditLikeToolName,
@@ -182,9 +184,6 @@ function buildExecutionsSections(input: unknown): ToolSection[] {
     sections.push(textSection('Action:', `wait (timeout: ${timeout}s)`));
   } else if (action === 'kill') {
     sections.push(textSection('Action:', 'kill'));
-  } else if (action === 'send') {
-    const message = asString(input.message);
-    if (message !== undefined) sections.push(textSection('Message:', message));
   } else if (action === 'query') {
     const sql = executionsSql(input);
     if (sql !== undefined) sections.push(textSection('SQL:', sql));
@@ -411,6 +410,14 @@ export function inputSections(ctx: {
     if (code !== undefined)
       return { kind, sections: [codeSection('', code, 'javascript')] };
   } else if (ctx.executions) {
+    // The header names the run it went to.
+    const sent = Predicate.isObject(input) && executionsMessage(input);
+    if (sent)
+      return {
+        kind: 'message',
+        sections: [textSection('Message:', sent.text)],
+        sent,
+      };
     const sections = buildExecutionsSections(input);
     if (sections.length) return { kind: 'executions', sections };
   } else if (DELEGATION_TOOLS.has(toolName) && Predicate.isObject(input)) {
@@ -439,15 +446,18 @@ type InputSections = { readonly sections: readonly ToolSection[] } & (
     }
   | { readonly kind: 'delegation'; readonly fallback: readonly ToolSection[] }
   | { readonly kind: 'edit'; readonly filePath: string }
+  | { readonly kind: 'message'; readonly sent: SentMessage }
 );
 
 /** How a matched builder's sections stand for the call's output:
  *  `rendered-by-sections` when they hold its text, `replaced-by-diff` when
- *  an applied edit's diff says what its confirmation would, and the file
+ *  an applied edit's diff says what its confirmation would, `receipt` when
+ *  the header and sections already say what was sent and where, and the file
  *  link the builder built (`read-link`, `write-link`) otherwise. */
 export type SectionsOutput =
   | 'rendered-by-sections'
   | 'replaced-by-diff'
+  | 'receipt'
   | 'read-link'
   | 'write-link';
 
@@ -465,6 +475,7 @@ export function dispatchSections(
   if (kind === 'default') return { sections };
   if (kind === 'card')
     return { sections: withLineChanges(sections, result.parsed) };
+  if (kind === 'message') return { sections, output: 'receipt' };
 
   // MCP suppresses raw output even when another builder matched first.
   // For example, mcp:server/edit has a diff and suppresses raw output

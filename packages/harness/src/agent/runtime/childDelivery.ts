@@ -20,6 +20,7 @@ import {
   programOf,
   RUN_OUTCOME,
   runEndErrorMessage,
+  runIdentityName,
   type ChildRunDelivery,
   type RunEnd,
   type RunId,
@@ -104,13 +105,14 @@ export const childEndReport = Effect.fn('childEndReport')(
       wallTimeMs,
       lines: contextLines(ctx.workingDirectory),
     };
-    const agent = { name: DELIVERY_ATTRIBUTE.agent, value: config.label };
+    const name = runIdentityName(ctx.entry.start.identity);
+    const agent = { name: DELIVERY_ATTRIBUTE.agent, value: name };
     switch (report.outcome) {
       case RUN_OUTCOME.CANCELLED:
       case RUN_OUTCOME.FAILED: {
         const message = yield* unfinishedChildMessage(
           runId,
-          config.label,
+          name,
           { outcome: report.outcome, error: report.failure },
           stop,
         );

@@ -461,6 +461,15 @@ relative to 0.40.10.
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
 
+- **Agents have names, and you can follow what they tell each other.** An
+  agent the assistant starts goes by the label it was given, numbered when two
+  would share one ("reviewer 2"), or by a star's name such as Vega when it was
+  given none. Activity, the agent list, a script's card and the conversation's
+  header show the name beside what the agent was asked. A queued message says
+  who sent it, and a message between two agents appears in both conversations
+  as "Vega → reviewer", with a link to the other one. The assistant can also
+  look up which messages were sent and whether they were read.
+
 - **You can take back a queued message.** Every message you queued has an ✕ in
   the desktop app and VS Code, and so does a wake-up the assistant arranged. In
   the terminal, `↑` in an empty input brings the newest one back to edit, and

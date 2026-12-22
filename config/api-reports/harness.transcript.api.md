@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/transcriptEntry.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 74
+Exports: 75
 
 - `buildMcpToolName` — `function buildMcpToolName: (server: string, tool: string) => string`
 - `changedRunIds` — `function changedRunIds: (previous: undefined | SessionListing, view: SessionListing) => Iterable<RunId> | undefined`
@@ -34,6 +34,7 @@ Exports: 74
 - `ScriptSectionView` — `interface ScriptSectionView { readonly title: string | null; readonly calls: readonly ScriptCallView[]; }`
 - `scriptStages` — `function scriptStages: (run: Pick<RunView, "childIds"> & { readonly transcript: Pick<TranscriptView, "rows" | "stages">; }, view: Pick<SessionListing, "requests" | "runs">) => ScriptStageView[]`
 - `ScriptStageView` — `interface ScriptStageView { readonly id: string; readonly outcome: RunOutcome | null; readonly calls: readonly ScriptCallView[]; readonly sections: readonly ScriptSectionView[]; readonly agents: number; readonly needsYou: number; readonly costUsd: number; }`
+- `SentMessage` — `interface SentMessage { readonly to: RunId; readonly text: string; }`
 - `SessionSubscription` — `type SessionSubscription = typeof SessionSubscriptionSchema.Type; ≡ { readonly aggregates: readonly TranscriptSubscription[]; readonly cursor: number; readonly revision?: string | undefined; }`
 - `SessionSubscriptionSchema` — `const SessionSubscriptionSchema: Struct<{ readonly aggregates: $Array<Struct<{ readonly fromSeq: Int; readonly id: brand<String, "RunId">; }>>; readonly cursor: Int; readonly revision: optional<NonEmptyString>; }>`
 - `SessionViewInput` — `type SessionViewInput = typeof SessionViewInputSchema.Type; ≡ { readonly _tag: "chunk"; readonly ended?: true | undefined; readonly from: number; readonly kind?: "modelResponse" | "thinking" | undefined; readonly rowId: string; readonly runId: RunId; readonly text: string; readonly to: number; } | { readonly _tag: "drained"; readonly cursor: number; } | { readonly _tag: "event"; readonly event: DisplayRow; readonly read: "aggregate" | "all" | "listing"; } | { readonly _tag: "local"; readonly controlledElsewhere?: readonly (RunId)[] | undefined; readonly historyId?: string | undefined; readonly requests: readonly { readonly answeredBy: AnsweredBy; readonly payload: RequestPayload; readonly requestId: string; readonly runId: RunId; }[]; readonly revision?: string | undefined; readonly runsHere: readonly (RunId)[]; } | { readonly _tag: "replay.complete"; } | { readonly _tag: "subscriptions"; readonly set: readonly TranscriptSubscription[]; }`
@@ -55,7 +56,7 @@ Exports: 74
 - `ToolFileSection` — `interface ToolFileSection extends ToolSectionBase { readonly kind: 'file'; readonly path: string; readonly startLine?: number; readonly endLine?: number; readonly namespace: ToolFileNamespace; readonly hunks?: readonly DiffHunk[]; }`
 - `ToolIdentifierSection` — `interface ToolIdentifierSection extends ToolSectionBase { readonly kind: 'identifier'; readonly value: string; readonly note?: string; }`
 - `ToolRow` — `interface ToolRow extends TranscriptRowBase { readonly kind: 'tool'; readonly model: ToolRowModel; readonly log: ToolCallLog; readonly section?: string; readonly cutByRunEnd?: true; }`
-- `ToolRowModel` — `interface ToolRowModel { readonly headerLabel: string; readonly headerPreview: string; readonly kind?: ToolDisplayKind; readonly isEdit: boolean; readonly sections: readonly ToolSection[]; readonly output: ToolRowOutput; readonly errorPreview?: TranscriptText; readonly userInstruction?: TranscriptText; readonly showsNoOutputMarker: boolean; readonly status: ToolRowStatus; readonly timeoutMs?: number; readonly exitCode?: number; }`
+- `ToolRowModel` — `interface ToolRowModel { readonly headerLabel: string; readonly headerPreview: string; readonly kind?: ToolDisplayKind; readonly isEdit: boolean; readonly sections: readonly ToolSection[]; readonly output: ToolRowOutput; readonly sent?: SentMessage; readonly errorPreview?: TranscriptText; readonly userInstruction?: TranscriptText; readonly showsNoOutputMarker: boolean; readonly status: ToolRowStatus; readonly timeoutMs?: number; readonly exitCode?: number; }`
 - `ToolRowOutput` — `type ToolRowOutput = { readonly kind: 'shown'; readonly text: TranscriptText; } | { readonly kind: 'empty'; } | { readonly kind: 'withheld'; readonly text: TranscriptText; } | { readonly kind: 'repeated'; }; ≡ ToolRowOutput`
 - `ToolRowStatus` — `type ToolRowStatus = ToolCallStatus | 'interrupted'; ≡ ToolRowStatus`
 - `ToolSection` — `type ToolSection = ToolTextSection | ToolCodeSection | ToolIdentifierSection | ToolFileSection | ToolFileGroupsSection | ToolFileListSection | ToolDiffSection | ToolBadgesSection | ToolStatusSection; ≡ ToolSection`

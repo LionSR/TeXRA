@@ -1,10 +1,11 @@
 /**
  * A session's history query store: the model's SQL runs against a separate
  * in-memory database that holds the session's runs, as the view has them,
- * and their call facts (each model request and each tool call), all as of
- * the first view that applied the commit the query was asked at. The tables
- * are `views.ts`'s, each cell filled from a decoded value, so nothing a
- * statement names reaches the session database or a stored row's encoding.
+ * and their call facts (each model request, each tool call and each message
+ * sent to a run), all as of the first view that applied the commit the query
+ * was asked at. The tables are `views.ts`'s, each cell filled from a decoded
+ * value, so nothing a statement names reaches the session database or a
+ * stored row's encoding.
  *
  * The store is a child process (`childSource.ts`), started on the first
  * query and closed with the session's scope. Each query first feeds it the
@@ -38,6 +39,7 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { followUpDisplay } from '@shared/subagentFollowup';
 
 import {
   failedStep,
@@ -187,7 +189,34 @@ function toolCall(
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
 
-/** The writes one call row makes, from its decoded
+type QueuedMessage = Extract<SessionRow, { type: 'followup.queued' }>;
+
+/** The write that lists a message queued on `runId`, unread. */
+const queuedMessage = (
+  runId: RunId,
+  { followUpId, content }: QueuedMessage,
+  at: string,
+): HistoryWrite => {
+  const { from } = content;
+  const kind = {
+    user: 'user',
+    run: 'delivery' in content ? 'report' : 'message',
+    self: 'note',
+  } as const;
+  return {
+    statement: 'message',
+    params: {
+      message_id: followUpId,
+      sender_id: from.kind === 'run' ? from.runId : null,
+      recipient_id: runId,
+      kind: kind[from.kind],
+      text: cutText(followUpDisplay(content)),
+      sent_at: at,
+    },
+  };
+};
+
+/** The writes one row makes, from its decoded
  *  payload; `calls` places each issued call. */
 function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
   const runId = row.aggregateId;
@@ -236,6 +265,21 @@ function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
           ended_at: at,
           run_id: runId,
           call_id: callId,
+        },
+      },
+    ];
+  }
+  if (row.type === 'followup.queued') return [queuedMessage(runId, row, at)];
+  if (row.type === 'followup.consumed') {
+    const dropped = row.disposition === 'dropped';
+    return [
+      {
+        statement: 'messageTaken',
+        params: {
+          status: dropped ? 'dropped' : 'read',
+          read_at: dropped ? null : at,
+          recipient_id: runId,
+          message_id: row.followUpId,
         },
       },
     ];

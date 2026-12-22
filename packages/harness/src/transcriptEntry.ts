@@ -125,6 +125,7 @@ export type {
   ToolStatusSection,
   ToolTextSection,
 } from '@shared/transcript/toolRowModel';
+export type { SentMessage } from '@shared/tools/executionsDisplay';
 export type { ToolDisplayKind } from '@shared/tools/toolKind';
 export {
   buildMcpToolName,

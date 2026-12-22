@@ -262,7 +262,12 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
 // The end itself distinguishes an uncharged activation from a removed one.
 const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
 const partNumber = Schema.decodeUnknownSync(NonNegativeIntSchema);
-const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
+const CALL_READ_TYPES = JSON.stringify([
+  ...CARD_ROW_TYPES,
+  'tool.intent',
+  'followup.queued',
+  'followup.consumed',
+] satisfies SessionRow['type'][]);
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
 const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}

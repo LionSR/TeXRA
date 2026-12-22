@@ -226,8 +226,8 @@ export interface RunReads {
     readonly calls: readonly ScriptCallCard[];
     readonly files: readonly string[];
   }>;
-  /** Rows that issue or update model and tool calls across all runs,
-   *  in commit order, after `from` and through `through`. */
+  /** Rows that issue or update model and tool calls, and those that queue
+   *  and take messages, across all runs, in commit order, after `from` and through `through`. */
   readonly calls: (
     from: CommitOrdinal,
     through: CommitOrdinal,

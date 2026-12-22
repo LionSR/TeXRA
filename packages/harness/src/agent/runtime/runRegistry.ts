@@ -246,6 +246,19 @@ export class SessionRunRegistry {
     { callers: number; stopped: Deferred.Deferred<void> }
   >();
 
+  /** The names taken in each conversation, by its root's id. */
+  private readonly names = new Map<RunId, Set<string>>();
+
+  /** The names taken in `root`'s conversation, which a launch adds its
+   *  child's to (`nameChild`). `listed` reads those of its stored runs, once:
+   *  a name is taken from its claim on, before its run has rows, so two
+   *  launches at once never share one. */
+  childNames(root: RunId, listed: () => Iterable<string>): Set<string> {
+    const names = this.names.get(root) ?? new Set(listed());
+    this.names.set(root, names);
+    return names;
+  }
+
   /** Run work is refused once the session is closing
    *  ({@link interruptAll}) or disposed. */
   private session: 'open' | 'closing' | 'disposed' = 'open';
@@ -373,6 +386,7 @@ export class SessionRunRegistry {
         );
         if (marker) {
           for (const id of marker.runIds) this.withdraw(id);
+          this.names.delete(runId);
           return marker.runIds;
         }
       }

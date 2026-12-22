@@ -7,6 +7,7 @@ import {
 import {
   REMOVE_QUEUED_LABEL,
   queuedMessagesTitle,
+  queuedSender,
 } from '@ui/copy/queuedMessages';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
@@ -77,6 +78,10 @@ export class QueuedFollowUps extends TexraElement {
         text-align: start;
         color: var(--wa-color-text-normal);
       }
+
+      .queued-follow-up-sender {
+        font-weight: var(--font-weight-medium);
+      }
     `,
   ];
 
@@ -116,7 +121,7 @@ export class QueuedFollowUps extends TexraElement {
           ${repeat(
             this.followUps,
             ({ followUpId }) => followUpId,
-            ({ followUpId, text, due, removable }) => {
+            ({ followUpId, text, from, due, removable }) => {
               const { display, full } = this.truncateMessage(text);
               const itemId = `queued-follow-up-${followUpId}`;
               const note = due !== undefined;
@@ -129,7 +134,15 @@ export class QueuedFollowUps extends TexraElement {
                   ${waIcon(note ? 'clock' : 'comment', {
                     className: 'queued-follow-up-icon',
                   })}
-                  <bdi class="queued-follow-up-text">${display}</bdi>
+                  <bdi class="queued-follow-up-text"
+                    >${
+                      from === undefined
+                        ? nothing
+                        : html`<span class="queued-follow-up-sender"
+                            >${queuedSender(from)}</span
+                          > `
+                    }${display}</bdi
+                  >
                   ${
                     removable
                       ? renderIconActionButton({
