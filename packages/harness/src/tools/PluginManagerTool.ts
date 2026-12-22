@@ -271,9 +271,11 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
 /** The `plugin_manager` tool. */
 export const PluginManagerTool = defineTool({
   name: 'plugin_manager',
-  // Enabling, disabling and removing ask the person in the body, with what
-  // the plugin carries; a listing and an install ask nothing.
-  requiresApproval: 'inBody',
+  // An enable asks in the body too, but only about a plugin that is not
+  // trusted as it is; a listing and an install ask nothing.
+  requiresApproval: {
+    inBody: ({ command }) => command === 'disable' || command === 'remove',
+  },
   description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:

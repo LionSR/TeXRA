@@ -16,6 +16,7 @@ import {
 } from '@test/support/sessionTestUtils';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
+import { PluginManagerTool } from '@tools/PluginManagerTool';
 import { commandTool } from '@test/agent/progressTestUtils';
 
 /** Watch bash requests in a scoped fiber, as a real host surface does. */
@@ -129,6 +130,43 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             status: 'executed',
           });
         }),
+    );
+
+    // Failure mode: the tool's body asks about other commands, so the hook's
+    // ask is left to a body that asks nothing about this one.
+    it.effect('a hook asks about a command whose body does not', () =>
+      Effect.gen(function* () {
+        yield* setTestApprovalPolicy('yolo');
+        const session = yield* isolatedTestSession();
+        const runId = yield* publishTestRunStart(session);
+        const requests = yield* watchBashRequests(session);
+
+        yield* Effect.forkScoped(
+          guardedToolCall(
+            PluginManagerTool,
+            readCallInput(PluginManagerTool.definition, { command: 'list' }),
+            {
+              outcomes: [
+                {
+                  event: 'PreToolUse',
+                  plugin: 'plugin:policy',
+                  decision: 'ask',
+                  reason: null,
+                  updatedInput: null,
+                  context: null,
+                },
+              ],
+              fromHook: (input) => input,
+            },
+          ).pipe(
+            Effect.provide(nativeToolTestLayer({ run: { runId, session } })),
+          ),
+        );
+        yield* requests.firstOpened;
+        expect(requests.opened.map(({ command }) => command)).toEqual([
+          'plugin_manager {"command":"list"}',
+        ]);
+      }),
     );
   },
 );

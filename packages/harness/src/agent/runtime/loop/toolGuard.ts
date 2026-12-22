@@ -149,14 +149,14 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   Error,
   PluginToolServices | SessionServices
 > {
-  const { command: declared, definition } = tool;
+  const { command: declared, definition, requiresApproval } = tool;
   // The loop asks about a command, a tool that requires approval, and a call
-  // a hook asked about. A tool whose body opens its own request (`'inBody'`)
+  // a hook asked about. A call whose body opens its own request (`inBody`)
   // answers the hook there, from `RunCall.hook`.
   const asks =
     declared !== undefined ||
-    tool.requiresApproval === true ||
-    (hook === 'ask' && tool.requiresApproval === undefined);
+    requiresApproval === true ||
+    (hook === 'ask' && requiresApproval !== 'inBody');
   if (!asks && !rewritten) return undefined;
   // The chain reads the call's input as its tool reads it. A tool that
   // declares a command and no schema would have its text read the input
@@ -183,14 +183,20 @@ const rejection = Effect.fn('toolUse.guard')(function* (
           )}`,
         )
       : undefined;
-  // `ITool` erases the command's input type to `never`. It was declared
+  // `ITool` erases a declaration's input type to `never`. It was declared
   // (`defineTool`) against the type `definition.schema` decodes, and a
   // pass-through-schema tool's against the JSON object it checks.
-  // cast: the command's declared input, per the note above.
+  // cast: the declared input, per the note above.
   const read = decoded.value as never;
   const call = yield* ToolContext;
 
-  if (!asks) return undefined;
+  if (
+    !asks ||
+    (declared === undefined &&
+      typeof requiresApproval === 'object' &&
+      requiresApproval.inBody(read))
+  )
+    return undefined;
   // The call as the prompt shows it: the tool's spelling, else its name and
   // its final input.
   const command = declared

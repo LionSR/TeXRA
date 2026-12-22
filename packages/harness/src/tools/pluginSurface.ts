@@ -39,6 +39,7 @@ export {
   ToolContext,
   type ToolContextShape,
   type ToolEnv,
+  type RequiresApproval,
   type ToolCommand,
 } from '@tools/core/ToolTypes';
 export { errorResult, executed, type ToolAnswer } from '@tools/core/result';

@@ -40,6 +40,12 @@ export interface ToolCommand<T> {
   readonly cwd?: 'unknown';
 }
 
+/** Who asks a person about a call; see {@link ITool.requiresApproval}. */
+export type RequiresApproval<T> =
+  | true
+  | 'inBody'
+  | { readonly inBody: (input: T) => boolean };
+
 /**
  * Contract for tool implementations.
  * `defineTool` provides the canonical implementation over a schema.
@@ -86,11 +92,12 @@ export interface ITool<E = Error, R = never> {
    * Whether a call needs a person's approval, and who asks. `true` (implied
    * by `command`): the run loop, before the body runs. `'inBody'`: the
    * body's own request (an edit's review, a delegation proposal, a
-   * question), which answers what the call's hooks
-   * said. A run that cannot present a prompt is not offered such a tool
-   * (`asksApproval`).
+   * question), which answers what the call's hooks said. A tool whose body
+   * asks about some calls only says which (`inBody`): the loop asks about
+   * any other that a hook wants a person to see. A run that cannot present
+   * a prompt is not offered such a tool (`asksApproval`).
    */
-  readonly requiresApproval?: true | 'inBody';
+  readonly requiresApproval?: RequiresApproval<never>;
   /** The command a call must get approved; see {@link ToolCommand}. */
   readonly command?: ToolCommand<never>;
   /**

@@ -160,10 +160,6 @@ const runWake = Effect.fn('wake.call')(function* (
       );
     if ((input.afterSeconds == null) === (input.at == null))
       return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
-  }
-  // Only setting a wake starts another turn. A hook can still require
-  // a person to approve any command, even when the run has a grant.
-  if (input.command === 'set' || call.hook === 'ask') {
     const rejected = yield* commandApproval(call.runId, call.hook, {
       command: `${WAKE_TOOL_NAME} ${JSON.stringify(input)}`,
       cwd: undefined,
@@ -229,8 +225,8 @@ export const WAKE_TOOL_NAME = 'wake';
 /** The `wake` tool. */
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
-  // The command and any hook request are checked together in runWake.
-  requiresApproval: 'inBody',
+  // Only setting a wake starts another turn.
+  requiresApproval: { inBody: ({ command }) => command === 'set' },
   returns: WakeReturnsSchema,
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 

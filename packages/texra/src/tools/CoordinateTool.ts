@@ -267,6 +267,12 @@ const ProgramResult = Schema.Union([
 
 const capability = 'coordinate' satisfies EditorCapability;
 
+/** The actions the app has the user confirm; the others only read. */
+const WRITES = new Set<string>(['start', 'send', ...ProjectChange.literals]);
+const confirmsWrites = {
+  inBody: ({ action }: { readonly action: string }) => WRITES.has(action),
+};
+
 /** Each declaration supplies the input to both dispatchers and the
  * host RPC. Bind before combining tools to preserve each input/result pair. */
 function declareTool<const N extends string, I, A extends Schema.Json>({
@@ -278,7 +284,9 @@ function declareTool<const N extends string, I, A extends Schema.Json>({
   readonly description: string;
   readonly schema: Schema.Codec<I, unknown>;
   readonly returns: Schema.Codec<A>;
-  readonly requiresApproval?: 'inBody';
+  readonly requiresApproval?: {
+    readonly inBody: (request: NoInfer<I>) => boolean;
+  };
 }) {
   const { name, schema, returns } = definition;
   return {
@@ -326,7 +334,7 @@ const declarations = [
       defineTool({
         name: 'slack',
         hostCapability: 'slack' satisfies EditorCapability,
-        requiresApproval: 'inBody',
+        requiresApproval: confirmsWrites,
         description:
           'Search Slack messages (search), find people (people) or channels (channels) by query. Read a channel or DM by ID with read. Use channel "current" for nearby messages and thread "current" for replies. Use latest to read before a timestamp, limit to bound results and cursor for more. For an earlier screenshot, use image with the file ID from history to see its contents. In a shared channel only read that channel. From TeXRA or a DM, send a separate message as the user to a channel ID or user ID, optionally in a thread. Resolve the recipient first. The user reviews the message before sending.',
         schema: SlackInput,
@@ -367,7 +375,7 @@ const declarations = [
       'Manage this TeXRA project. current returns your project, task ID, agent, model and enabled agents. models lists a coding agent’s model choices (value is the model ID) and default. list shows tasks. result reads the latest reply by ID. start creates a task. send continues one. Both writes require confirmation. Other projects use coordinate.',
     schema: SessionInput,
     returns: SessionResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
   declareTool({
     name: 'projects',
@@ -376,7 +384,7 @@ const declarations = [
       'List live open, active, remembered (next launch) and recent project paths. Use an absolute folder path to open without switching, show to open and switch, or close to remove an idle project from the sidebar without deleting files or history. Changes require confirmation.',
     schema: ProjectsInput,
     returns: ProjectsResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
   declareTool({
     name: capability,
@@ -385,7 +393,7 @@ const declarations = [
       'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with continuesAt continues by itself at that time (epoch milliseconds, as updated).',
     schema: TaskInput,
     returns: TaskResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
   declareTool({
     name: 'project_executions',
@@ -402,7 +410,7 @@ const declarations = [
       'List enabled built-in TeXRA programs or ask to start one in the current or another open project. Use a native model ID from resources and project-relative inputFiles, contextFiles or mediaFiles. A program may edit files and run commands. It uses TeXRA model access.',
     schema: ProgramInput,
     returns: ProgramResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
 ] as const;
 
