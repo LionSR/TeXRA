@@ -56,9 +56,8 @@ export const isTransientOAuthError = (error: OAuthRequestError): boolean =>
   (error._tag === 'OAuthHttpError' && isRetryableStatus(error.status));
 
 /**
- * The error codes that end a session: the endpoint refused its grant or its
- * client, so no repeat can succeed. The status alone does not say so, since a
- * proxy or a firewall in between answers with the same ones.
+ * The error codes that end a session at any status: the endpoint refused its
+ * grant or its client, so no repeat can succeed.
  */
 const SESSION_ENDED = new Set([
   'invalid_grant',
@@ -142,7 +141,9 @@ export function oauthErrorCode(response: OAuthResponse): string | undefined {
 }
 
 /** A non-ok response as its failure. It names the error code and not the
- *  body, which can repeat a credential the request sent. */
+ *  body, which can repeat a credential the request sent. A 401 ends the
+ *  session only with a code, known or not: without one, a proxy or a
+ *  firewall in between may have answered. */
 export function oauthHttpError(
   response: OAuthResponse,
   label: string,
@@ -151,7 +152,10 @@ export function oauthHttpError(
   return new OAuthHttpError({
     message: `${label} failed (HTTP ${response.status})${code ? `: ${code}` : ''}`,
     status: response.status,
-    kind: code !== undefined && SESSION_ENDED.has(code) ? 'fatal' : 'transient',
+    kind:
+      code !== undefined && (response.status === 401 || SESSION_ENDED.has(code))
+        ? 'fatal'
+        : 'transient',
   });
 }
 
