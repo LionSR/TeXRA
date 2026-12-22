@@ -1,17 +1,21 @@
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import {
   Cause,
   Deferred,
   Effect,
   Exit,
   Fiber,
+  Schema,
   Scope,
   SubscriptionRef,
 } from 'effect';
-import { app, session } from 'electron';
+import { app, net, protocol, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
 import { withProcessServices } from '@texra-ai/worldline/host';
-import { nodePlatformServices } from '@texra-ai/worldline/node';
+import { isPathWithin, nodePlatformServices } from '@texra-ai/worldline/node';
 import { damagedSettingsNotice } from '@texra/controllers/session/openProjectSession';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -34,6 +38,8 @@ import { reportFatalStartupError } from './fatalStartupError.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import { initializeElectronPlatform } from './platform/index.js';
 import { noticeIn } from './desktopDialogs.js';
+import { APP_SCHEME, PDF_ORIGIN, pdfOfFrame } from '../shared/appScheme.js';
+import { PdfUrlSchema } from '../shared/desktopPdfMessages.js';
 import type { DesktopDrainProgress } from '../shared/desktopProjectMessages.js';
 
 if (DESKTOP_HEADLESS && process.platform === 'darwin')
@@ -50,6 +56,7 @@ const PRODUCTION_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
+  `frame-src 'self' ${PDF_ORIGIN}`,
   "connect-src 'self' data: blob:",
 ].join('; ');
 const DEVELOPMENT_CSP = [
@@ -59,24 +66,39 @@ const DEVELOPMENT_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
+  `frame-src 'self' ${PDF_ORIGIN}`,
   "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
 ].join('; ');
 
 // The page and the live views in it, which inherit this too, connect to
-// nothing but the page's own origin. A content policy leaves out WebRTC and
+// nothing but the page's own origin and the PDFs, which only the page may open
+// (`installDesktopNavigationPolicy`). A content policy leaves out WebRTC and
 // DNS prefetches, either of which could carry a project's text out. A view
 // that tries WebRTC from a frame of its own has its process ended.
-const CONNECTIONS = '(response-origin)';
+const CONNECTIONS = `(response-origin "${PDF_ORIGIN}/*")`;
+
+/** Answers the app's scheme from disk: the built page and its assets, and a
+ *  PDF by its frame's URL. Nothing else on disk has a URL the page can load. */
+function serveAppScheme(rendererPage: string): void {
+  const pages = dirname(rendererPage);
+  protocol.handle(APP_SCHEME, ({ url, headers }) => {
+    const pdf = pdfOfFrame(url);
+    if (pdf !== undefined && Schema.is(PdfUrlSchema)(pdf))
+      return net.fetch(pdf, { headers });
+    const asset = join(pages, new URL(url).pathname);
+    return pdf === undefined && isPathWithin(pages, asset)
+      ? net.fetch(pathToFileURL(asset).href)
+      : new Response(null, { status: 404 });
+  });
+}
 
 /**
  * Sets the policies on the app's own responses: its page and assets, which a
- * build reads from disk and a development run takes from the renderer's dev
- * server. Every other response keeps the headers it came with. Chromium's
- * PDF viewer in a PDF tab is one: its pages (`chrome-extension:`, loading
- * `chrome://resources`) carry their own policy, and under this one their
- * scripts are blocked and the tab stays blank. The response of a PDF on a
- * local disk does get the policy, which the viewer does not mind; one on a
- * network share (`file://server/...`) is outside the pattern and does not.
+ * development run takes from the renderer's dev server, and the PDFs, whose
+ * viewer does not mind them. Every other response keeps the headers it came
+ * with. The viewer's own pages are among them (`chrome-extension:`, loading
+ * `chrome://resources`): they carry their own policy, and under this one
+ * their scripts are blocked and the tab stays blank.
  */
 function installContentSecurityPolicy(): void {
   const policy = app.isPackaged ? PRODUCTION_CSP : DEVELOPMENT_CSP;
@@ -84,7 +106,7 @@ function installContentSecurityPolicy(): void {
   session.defaultSession.webRequest.onHeadersReceived(
     {
       urls: [
-        'file:///*',
+        `${APP_SCHEME}://*/*`,
         ...(devServer ? [`${new URL(devServer).origin}/*`] : []),
       ],
     },
@@ -173,6 +195,7 @@ export const startDesktop = (mainDir: string): void => {
         Effect.gen(function* () {
           // The window opens first and loads its page while everything
           // below runs; it shows the projects once the registry is here.
+          serveAppScheme(layout.rendererPage);
           installContentSecurityPolicy();
           const opened = yield* Deferred.make<DesktopProjectRegistry>();
           const draining =
@@ -185,7 +208,7 @@ export const startDesktop = (mainDir: string): void => {
                   projects: Deferred.await(opened),
                   draining,
                   draftRequests,
-                  layout,
+                  preload: layout.preload,
                   runtime,
                 },
                 hooks,

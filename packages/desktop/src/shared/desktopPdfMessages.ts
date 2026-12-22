@@ -3,7 +3,7 @@ import { Schema } from 'effect';
 // IPC for the PDF workbench tab. `openBuildDisplayIn`
 // compiles a TeX source (or takes a PDF as it is) and posts `desktop:showPdf`
 // keyed by session; the renderer opens one `pdf` workbench tab per URL
-// (`workbenchController` + `pdfPane`, an `<iframe src="file://...">` on
+// (`workbenchController` + `pdfPane`, an `<iframe>` of its `pdfFrameUrl` on
 // Electron's built-in Chromium viewer). The tab's close control is the
 // tab strip's, so nothing posts a close.
 //
@@ -25,7 +25,7 @@ export const DESKTOP_PDF_COMMANDS = Object.freeze({
   LOAD_FAILED: 'desktop:pdfLoadFailed',
 } as const);
 
-/** A `file:` URL of a PDF: what a PDF tab's frame may load, whether a
+/** A `file:` URL of a PDF: what a PDF tab's frame may show, whether a
  *  message brings it or a saved layout restores it. */
 export const PdfUrlSchema = Schema.String.check(
   Schema.makeFilter(

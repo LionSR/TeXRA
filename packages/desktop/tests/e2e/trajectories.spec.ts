@@ -212,7 +212,7 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
     'true',
   );
   await expect(pdfTab).toContainText('output.pdf');
-  await expect(frame).toHaveAttribute('src', pdfUrl);
+  await expect(frame).toHaveAttribute('src', /^texra:.*\/output\.pdf$/);
   await expect(frame).toHaveAttribute('title', 'output.pdf');
   // Chromium's viewer is a page of its own inside the pane's frame, and it
   // lists one thumbnail per page of the PDF it read.
@@ -255,7 +255,7 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   });
   await rejectedUrl;
   await expect(pdfTab).toHaveCount(1);
-  await expect(frame).toHaveAttribute('src', pdfUrl);
+  await expect(frame).toHaveAttribute('src', /^texra:.*\/output\.pdf$/);
 
   // A PDF is a workbench tab, closed from its own tab like any other.
   await pdfTab.locator('.shell-dock-tab-close wa-button').click();
