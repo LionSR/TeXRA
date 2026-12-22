@@ -27,7 +27,15 @@
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import { Clock, Effect, Exit, Result, Schema, Semaphore } from 'effect';
+import {
+  Clock,
+  Effect,
+  Exit,
+  Result,
+  Schedule,
+  Schema,
+  Semaphore,
+} from 'effect';
 
 // Local imports
 import { toErrorMessage } from '../errors.js';
@@ -60,6 +68,13 @@ import type { HttpClient } from 'effect/http';
 
 /** Refresh this long before expiry (the Codex CLI's and Zed's buffer). */
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
+
+/** How long a refused refresh looks for the session of the process that
+ *  spent the token first. */
+const ADOPTION_WAIT = {
+  schedule: Schedule.spaced('200 millis'),
+  times: 10,
+} as const;
 
 /** A signed-out account: who it is, and the client it registered, which a
  *  sign-in again to it uses. */
@@ -580,7 +595,8 @@ export class SubscriptionOAuthCoordinator<
    * refreshes nothing. The exchange and the store are one uninterruptible
    * step: a provider that rotates a single-use refresh token on the exchange
    * must see the new one stored, whoever stops waiting; the token request
-   * carries its own deadline.
+   * carries its own deadline. A refresh that failed in passing leaves a
+   * session that has not expired in use.
    */
   private readonly freshSession = Effect.fn(
     'SubscriptionOAuthCoordinator.freshSession',
@@ -609,11 +625,27 @@ export class SubscriptionOAuthCoordinator<
             message: `${record.email ?? `The ${displayName} account`} is signed out. Sign in again.`,
             kind: 'expired',
           });
+        const usable = record.accessToken !== rejected;
         const session =
-          record.accessToken !== rejected &&
-          !this.isExpiringSoon(record, yield* Clock.currentTimeMillis)
+          usable && !this.isExpiringSoon(record, yield* Clock.currentTimeMillis)
             ? record
-            : yield* Effect.uninterruptible(this.refresh(account, record));
+            : yield* Effect.uninterruptible(this.refresh(account, record)).pipe(
+                Effect.catchTag('SubscriptionOAuthError', (error) =>
+                  Effect.gen(function* () {
+                    const now = yield* Clock.currentTimeMillis;
+                    if (
+                      !usable ||
+                      error.kind !== 'transient' ||
+                      now >= record.expiresAtMs
+                    )
+                      return yield* error;
+                    yield* Effect.logWarning(
+                      `Could not refresh the ${displayName} session; using it until it expires: ${error.message}`,
+                    );
+                    return record;
+                  }),
+                ),
+              );
         return { ...session, account };
       }),
     );
@@ -624,12 +656,12 @@ export class SubscriptionOAuthCoordinator<
    *
    * The lock holds the record unchanged against this process only. The
    * credential file is shared by every host, so a fatal refusal can mean
-   * another process spent the token first: the session it stored is then the
-   * live one, and this call adopts it. So a refusal is recorded against the
-   * token, never over the account's session. An account whose session still
-   * holds the refused token stays listed and active, as signed out: its work
-   * stops until the person signs in again, rather than billing another
-   * account.
+   * another process spent the token first, and is about to store the session
+   * it bought. This call waits a moment for that session and adopts it. With
+   * none, the refusal is recorded against the token, never over the
+   * account's session: the account stays listed and active, as signed out,
+   * and its work stops until the person signs in again, rather than billing
+   * another account.
    */
   private readonly refresh = Effect.fn('SubscriptionOAuthCoordinator.refresh')(
     function* (
@@ -647,13 +679,22 @@ export class SubscriptionOAuthCoordinator<
       if (Result.isFailure(exchange)) {
         const error = grantFailure(exchange.failure);
         if (error.kind !== 'fatal') return yield* error;
+        const stored = yield* this.loadRecord(account).pipe(
+          Effect.repeat({
+            ...ADOPTION_WAIT,
+            while: (record) =>
+              record !== undefined &&
+              !isSignedOut(record) &&
+              record.refreshToken === previous.refreshToken,
+          }),
+        );
+        if (stored === undefined || isSignedOut(stored)) return yield* error;
+        if (stored.refreshToken !== previous.refreshToken) return stored;
         yield* this.secrets.set(
           this.refusedKey(account),
           digest(previous.refreshToken),
         );
-        const stored = yield* this.loadRecord(account);
-        if (stored === undefined || isSignedOut(stored)) return yield* error;
-        return stored;
+        return yield* error;
       }
       const session = yield* this.buildSession(exchange.success, previous);
       yield* this.store(account, session);
