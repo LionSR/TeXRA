@@ -154,6 +154,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         )}
       </div>
       <wa-details
+        appearance="plain"
         class="workflow-proposal__workflow-details collapsible-quiet"
         summary=${SCRIPT_REQUEST_COPY.showCode(script)}
       >
@@ -189,6 +190,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         ${CHILD_AGENT_COPY.summary(data.system)}
       </div>
       <wa-details
+        appearance="plain"
         class="workflow-proposal__workflow-details collapsible-quiet"
         summary=${CHILD_AGENT_COPY.promptLabel}
       >

@@ -338,7 +338,10 @@ test('appearance settings override the system and remember the choice', async ()
   await expectTheme('dark');
   const themeControl = await openDesktopAppearance(page);
   await expect(themeControl).toHaveJSProperty('value', 'dark');
-  await page.locator('.desktop-settings-close').click();
+  await page
+    .locator('.desktop-settings-overlay')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await chooseDesktopTheme(page, 'light');

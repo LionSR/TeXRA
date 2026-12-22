@@ -11,13 +11,13 @@ import { repeat } from 'lit/directives/repeat.js';
 
 // Local imports - file tree
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { renderNotice } from '@ui/wa/notice';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 import { componentScope } from './componentScope';
-import { renderNoticeCallout } from './editorFileNotice';
 import type { EditorPaneError } from './editorPane';
 import {
   buildEditorDirectoryEntries,
@@ -192,7 +192,11 @@ export function createFileTree(
                 disabled
                 >Could not load folder</wa-tree-item
               >`
-            : renderNoticeCallout('Could not list project files.'),
+            : renderNotice({
+                tone: 'danger',
+                role: 'alert',
+                body: 'Could not list project files.',
+              }),
           target,
         );
         return;

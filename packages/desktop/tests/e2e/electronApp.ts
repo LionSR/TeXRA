@@ -178,10 +178,9 @@ export async function chooseDesktopTheme(
   const group = await openDesktopAppearance(page);
   await group.locator(`wa-radio[value="${theme}"]`).click();
   await expect(group).toHaveJSProperty('value', theme);
-  await page.locator('.desktop-settings-close').click();
-  await expect(
-    page.locator('wa-dialog.desktop-settings-overlay'),
-  ).toHaveJSProperty('open', false);
+  const settings = page.locator('wa-dialog.desktop-settings-overlay');
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(settings).toHaveJSProperty('open', false);
 }
 
 /** Resolve project storage through the production path function in the fixture bundle. */

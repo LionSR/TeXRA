@@ -27,7 +27,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -49,10 +48,11 @@ import {
   renderActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
+import { renderNotice } from '@ui/wa/notice';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import { runStatusLabel, statusGlyph } from '@ui/copy/runStatus';
+import { runStatusLabel } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
 import { progressAppStyles } from './progressAppStyles';
@@ -221,22 +221,22 @@ export class ProgressApp extends LitElement {
   private renderRequestError(): TemplateResult | typeof nothing {
     const error = this.surface?.requestError;
     if (!error) return nothing;
-    return html`<wa-callout class="request-notice" variant="danger">
-      ${waIcon(statusGlyph({ tone: 'danger' }), { slot: 'icon' })}
-      <div class="request-notice-content">
-        <div>${requestErrorText(error)}</div>
-        ${renderIconActionButton({
-          id: 'dismiss-request-notice',
-          icon: ACTION_ICON.dismiss,
-          label: 'Dismiss message',
-          onClick: () => {
-            this.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'dismissRequestError' }),
-            );
-          },
-        })}
-      </div>
-    </wa-callout>`;
+    return renderNotice({
+      className: 'request-notice',
+      tone: 'danger',
+      role: 'alert',
+      body: requestErrorText(error),
+      actions: renderIconActionButton({
+        id: 'dismiss-request-notice',
+        icon: ACTION_ICON.dismiss,
+        label: 'Dismiss message',
+        onClick: () => {
+          this.dispatchEvent(
+            SessionUiEvents.surface({ kind: 'dismissRequestError' }),
+          );
+        },
+      }),
+    });
   }
 
   private renderHeader(

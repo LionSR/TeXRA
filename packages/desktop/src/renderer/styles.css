@@ -49,11 +49,13 @@ body {
 
 /* =====================================================================
    Overlay dialogs (overlayDialog.ts): the text/password prompt, the
-   discard-changes confirmation and the Settings popup share one shell
+   discard-changes confirmation, the Bot's review and the Settings popup
+   share one look over the parts Web Awesome draws
    --------------------------------------------------------------------- */
 
 wa-dialog.desktop-overlay {
   --width: min(520px, calc(100vw - var(--wa-space-l) * 2));
+  --spacing: var(--wa-space-m);
 }
 
 wa-dialog.desktop-overlay::part(dialog) {
@@ -63,44 +65,43 @@ wa-dialog.desktop-overlay::part(dialog) {
   box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
 }
 
-wa-dialog.desktop-overlay::part(body) {
-  padding: 0;
-}
-
-.desktop-overlay-body {
-  padding: var(--wa-space-m);
-}
-
-/* The title and the close action share a row instead of floating at
-   unrelated offsets. Their control skin comes from the shared button sheet. */
-.desktop-overlay-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--height-control-compact);
+wa-dialog.desktop-overlay::part(header) {
   align-items: center;
-  column-gap: var(--wa-space-xs);
-  margin-bottom: var(--wa-space-s);
+  padding: var(--wa-space-s) var(--spacing) 0;
 }
 
-.desktop-overlay-title {
-  margin: 0;
+wa-dialog.desktop-overlay::part(title) {
   color: var(--wa-color-text-normal);
   font-size: var(--font-size-heading);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
+  overflow-wrap: anywhere;
+}
+
+/* The compact icon button of the kit, whose sheet cannot reach a button
+   inside the dialog's own root. */
+wa-dialog.desktop-overlay::part(close-button__button) {
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--control-radius);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-icon);
+}
+
+wa-dialog.desktop-overlay::part(close-button__button):hover {
+  background: var(--surface-hover);
+  color: var(--wa-color-text-normal);
+}
+
+wa-dialog.desktop-overlay::part(body) {
+  padding: var(--wa-space-s) var(--spacing) var(--spacing);
 }
 
 /* The destination and action stay in view when the instructions scroll. */
 wa-dialog.desktop-review {
   --width: min(38rem, calc(100vw - var(--wa-space-l) * 2));
-  --spacing: var(--wa-space-l);
-}
-.desktop-review::part(title) {
-  font-size: var(--font-size-heading);
-  font-weight: var(--font-weight-semibold);
-  overflow-wrap: anywhere;
-}
-wa-dialog.desktop-review::part(body) {
-  padding: var(--wa-space-xs) var(--spacing) var(--wa-space-m);
 }
 .desktop-review dl {
   display: grid;
@@ -135,53 +136,28 @@ wa-dialog.desktop-review::part(body) {
   border-radius: var(--control-radius);
 }
 
-.desktop-prompt-form {
-  display: grid;
-  gap: var(--wa-space-s);
-}
-
-.desktop-prompt-input {
-  width: 100%;
-}
-
-.desktop-discard-message {
-  margin: 0 0 var(--wa-space-m);
-  color: var(--wa-color-text-normal);
-}
-
-.desktop-overlay-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--wa-space-xs);
-}
-
 /* Settings hosts <settings-app> edge to edge under a compact header bar. */
 wa-dialog.desktop-settings-overlay {
   --width: min(1040px, calc(100vw - var(--wa-space-l) * 2));
 }
 
-wa-dialog.desktop-settings-overlay::part(body) {
-  overflow: hidden;
-}
-
-.desktop-settings-overlay .desktop-overlay-body {
-  display: flex;
-  flex-direction: column;
+wa-dialog.desktop-settings-overlay::part(dialog) {
   height: min(720px, calc(100vh - var(--wa-space-xl) * 2));
-  padding: 0;
 }
 
-.desktop-settings-overlay .desktop-overlay-header {
-  flex: none;
-  margin-bottom: 0;
-  padding: var(--wa-space-xs) var(--wa-space-m);
+wa-dialog.desktop-settings-overlay::part(header) {
+  padding-block: var(--wa-space-xs);
   border-bottom: var(--border-thin) solid var(--color-border);
 }
 
-.desktop-settings-content {
-  flex: 1;
+wa-dialog.desktop-settings-overlay::part(body) {
   min-height: 0;
+  padding: 0;
   overflow: hidden;
+}
+
+.desktop-settings-content {
+  height: 100%;
 }
 
 .desktop-settings-content > settings-app {
@@ -483,7 +459,6 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry::part(base) {
   border: 0;
-  background: transparent;
 }
 
 .desktop-log-entry::part(header) {
@@ -571,18 +546,6 @@ span.desktop-command-palette-meta {
    pane is a single full-width column. */
 .desktop-editor-notice wa-callout {
   margin: var(--wa-space-xs);
-}
-
-.desktop-editor-notice wa-callout::part(message) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--wa-space-2xs);
-}
-
-.desktop-editor-notice-text {
-  flex: 1 1 16rem;
-  min-width: 0;
 }
 
 .desktop-editor-pane {

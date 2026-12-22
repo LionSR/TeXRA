@@ -33,13 +33,12 @@ import {
 } from '@texra/shared/constants/latexToolchain';
 
 // Local imports - shared webview toolkit
-import { settingsBannerStyles } from '@ui/styles';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
-import { renderBannerFrame } from '@ui/wa/bannerFrame';
+import { renderNotice } from '@ui/wa/notice';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { renderSetStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -95,7 +94,6 @@ const DEPENDENCIES: DependencyInfo[] = [
 export class LaTeXTab extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
-    settingsBannerStyles,
     statusMarkStyles,
     latexTabStyles,
   ];
@@ -195,6 +193,7 @@ export class LaTeXTab extends TexraSignalElement {
               guideText
                 ? html`
                     <wa-details
+                      appearance="plain"
                       class="collapsible-quiet dependency-guide-details"
                       summary=${PLUGINS_PAGE.setUp(name)}
                     >
@@ -260,39 +259,25 @@ export class LaTeXTab extends TexraSignalElement {
     `;
   }
 
-  /** Render a package-manager prerequisite hint banner. */
+  /** The notice of a package manager to install first. */
   private renderPmHint(
     title: string,
     description: string,
     installCommand: string,
     pmName: string,
   ): TemplateResult {
-    return renderBannerFrame({
-      id: `latex-${pmName.toLowerCase()}-prerequisite-banner`,
-      variant: 'brand',
-      appearance: 'outlined',
-      size: 's',
-      frameClassName: 'settings-banner',
+    return renderNotice({
+      tone: 'neutral',
+      glyph: 'circle-info',
       body: html`
-        <div class="settings-banner-layout">
-          <span class="settings-banner-icon icon-surface">
-            ${waIcon('circle-info')}
-          </span>
-          <div class="settings-banner-body">
-            <div class="settings-banner-title">${title}</div>
-            <div class="settings-banner-description">${description}</div>
-          </div>
-          <div class="settings-banner-actions">
-            <code class="install-command-text" dir="ltr"
-              >${installCommand}</code
-            >
-            ${this.renderInstallActions(
-              installCommand,
-              `latex-install-${pmName.toLowerCase()}`,
-            )}
-          </div>
-        </div>
+        <div class="dependency-name">${title}</div>
+        <div class="dependency-description">${description}</div>
+        <code class="install-command-text" dir="ltr">${installCommand}</code>
       `,
+      actions: this.renderInstallActions(
+        installCommand,
+        `latex-install-${pmName.toLowerCase()}`,
+      ),
     });
   }
 

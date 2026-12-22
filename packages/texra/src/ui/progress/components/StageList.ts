@@ -669,6 +669,7 @@ class StageList extends SignalWatcher(LitElement) {
 
     return html`
       <wa-details
+        appearance="plain"
         class="stage"
         ?open=${expanded}
         @wa-show=${onToggle}
