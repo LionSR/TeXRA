@@ -202,6 +202,43 @@ return { columns: page.columns, count: page.rows.length,
         }),
       );
 
+      // Failure mode: LaTeX written as a string in a script's code loses its
+      // backslashes there, silently, before any tool sees it.
+      it.effect('hands a script its inputs unchanged', () =>
+        Effect.gen(function* () {
+          const latex = '$\\nabla \\alpha ${\\rm x}$ `\\xi`\n\\underline{u}';
+          const written: unknown[] = [];
+          const { session, runId } = yield* openRun;
+          yield* runLoop(
+            session,
+            runId,
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              write: {
+                definition: { name: 'write', description: '', parameters: {} },
+                call: (input: unknown) =>
+                  Effect.sync(() => {
+                    written.push(input);
+                    return { status: 'executed', output: '' };
+                  }),
+              },
+            },
+            [
+              {
+                id: 'inputs-script',
+                name: 'script',
+                input: {
+                  code: 'await tools.write({ content: inputs.formula });',
+                  inputs: { formula: latex },
+                },
+              },
+            ],
+          );
+          expect(written).toEqual([{ content: latex }]);
+        }),
+      );
+
       // Failure mode: a person rejects a script's edit with a note, and the
       // script's error names only the rejection, so the model never reads why.
       it.effect('gives a script the note a person rejected its call with', () =>

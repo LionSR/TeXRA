@@ -17,8 +17,9 @@ export interface AskedBy {
   readonly since: readonly {
     readonly id: RunId;
     readonly current: boolean;
-    /** The other project the asking run is in, by its folder. */
-    readonly project?: string;
+    /** For an asking run of another project: that project's folder and the
+     *  run's identity there, which its own store checks. */
+    readonly away?: { readonly project: string; readonly uid: string };
   }[];
   readonly firstEnd: boolean;
 }

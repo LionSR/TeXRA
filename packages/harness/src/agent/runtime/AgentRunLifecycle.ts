@@ -12,6 +12,7 @@ import { logSdkError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
   RUN_LIFECYCLE_CHANNEL,
+  type AwayRecipient,
   type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
@@ -115,24 +116,32 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
 const reportAway = Effect.fn('reportAway')(function* (
   runId: RunId,
   delivery: ChildRunDelivery,
-  recipients: readonly { readonly id: RunId; readonly project: string }[],
+  recipients: readonly AwayRecipient[],
 ) {
   if (recipients.length === 0) return;
   const { workspace = '' } = yield* SessionRoots;
   const label =
     runViewOf(yield* (yield* SessionViewAccess).latest, runId)?.label ?? runId;
-  yield* Effect.forEach(recipients, ({ id, project }) =>
+  yield* Effect.forEach(recipients, ({ id, project, uid }) =>
     Effect.gen(function* () {
       const peer = yield* openProject(project);
+      const start = (yield* Context.get(peer, SessionLog).facts(id))?.start;
+      if (start?.uid !== uid)
+        return yield* new ToolError(`Run ${id} was removed.`);
+      const { historyId } = Context.get(peer, SessionViewAccess).reader;
       const result = yield* Context.get(peer, Inbox)
-        .submit(id, {
-          delivery,
-          from: {
-            kind: 'run',
-            runId,
-            elsewhere: { project: workspace, label },
+        .submit(
+          id,
+          {
+            delivery,
+            from: {
+              kind: 'run',
+              runId,
+              elsewhere: { project: workspace, label },
+            },
           },
-        })
+          { target: { historyId, createdAt: start.commit } },
+        )
         .pipe(Effect.provide(peer));
       if (result.status === 'failed')
         return yield* new ToolError(result.message);

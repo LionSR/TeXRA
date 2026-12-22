@@ -407,8 +407,20 @@ export function inputSections(ctx: {
     };
   } else if (kind === 'script') {
     const code = Predicate.isObject(input) ? asString(input.code) : undefined;
-    if (code !== undefined)
-      return { kind, sections: [codeSection('', code, 'javascript')] };
+    if (code !== undefined && Predicate.isObject(input))
+      return {
+        kind,
+        sections: [
+          codeSection('', code, 'javascript'),
+          ...Object.entries(
+            Predicate.isObject(input.inputs) ? input.inputs : {},
+          ).flatMap(([name, text]) =>
+            typeof text === 'string'
+              ? [codeSection(`inputs.${name}:`, text, 'plaintext')]
+              : [],
+          ),
+        ],
+      };
   } else if (ctx.executions) {
     // The header names the run it went to.
     const sent = Predicate.isObject(input) && executionsMessage(input);

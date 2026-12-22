@@ -16,7 +16,7 @@ import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import { requestApproval } from '@agent/runtime/requests';
 import { SessionRoots } from '@platform/rootedFs';
 import { ToolError, type RunId } from '@shared/schemas';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { acceptsFollowUp, runViewOf } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
@@ -83,6 +83,10 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     across && workspace !== undefined
       ? { project: workspace, label }
       : undefined;
+  // The answer comes back to this run alone, not to a later one of its id.
+  const uid = across
+    ? (yield* (yield* SessionLog).facts(caller))?.start?.uid
+    : undefined;
   const submit = Effect.gen(function* () {
     const { historyId } = (yield* SessionViewAccess).reader;
     return yield* (yield* Inbox).submit(
@@ -97,7 +101,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
         // The transcript links the sender by identity and truncates its own
         // preview. Preserve the whole message when the reader expands it.
         displayText: message,
-        from: { kind: 'run', runId: caller, elsewhere },
+        from: { kind: 'run', runId: caller, uid, elsewhere },
       },
       { target: { historyId, createdAt: recipient.createdAt } },
     );
