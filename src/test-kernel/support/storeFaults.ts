@@ -52,7 +52,6 @@ export const failNextAppend = Effect.fnUntraced(function* (
   );
 });
 
-/** The store's file in a session root. */
 /** The project store's file under a test session's storage root. */
 export const storeFile = (storage: string) =>
   join(storage, storeFileName('texra', 'project'));

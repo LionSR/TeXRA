@@ -5,7 +5,6 @@ import { Effect } from 'effect';
 import { describe } from 'vitest';
 
 import { Secrets } from '@texra-ai/worldline/plugins';
-import { createFakeUIHosts } from '@test/support/fakeUiPorts';
 import { FakeSecrets } from '@test/support/FakePlatform';
 import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyActions';
 import { HARNESS_APP } from '@test/support/FakePlatform';
@@ -17,7 +16,11 @@ describe('provider key actions', () => {
       const secrets = new FakeSecrets();
       const failure = yield* Effect.flip(
         commitProviderKey(
-          createFakeUIHosts({ confirmResponses: [true] }).dialogs,
+          {
+            notify: () => Effect.void,
+            confirm: () => Effect.succeed(true),
+            input: () => Effect.succeed(undefined),
+          },
           'openai',
           'sk-xxxxxx',
         ),
