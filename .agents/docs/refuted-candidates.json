@@ -11879,6 +11879,34 @@
           "signature": "readClaudeAccount"
         }
       ]
+    },
+    {
+      "id": "UI-activity-resources-in-renderer",
+      "candidate": "Send each run's attached files and pages in the session view instead of deriving them in the renderer.",
+      "why": "`activityResources` has one caller and gives no wrong output. Moving it adds more to the wire schema than it removes.",
+      "reopenWhen": "A second host lists a run's resources, or the derivation needs a fact the view does not hold.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/desktopActivity.ts",
+          "symbol": "activityResources",
+          "signature": "activityResources"
+        }
+      ]
+    },
+    {
+      "id": "UI-pasted-image-named-by-the-host",
+      "candidate": "Name a pasted image on the host, so the name is not made in the page and checked again.",
+      "why": "The paste handler makes the name once and puts it in the draft before the host answers; waiting for the host would delay the paste. The host's check guards a file name that comes from a web page.",
+      "reopenWhen": "The draft can hold an image that has no name yet.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/shared/utils/pastedImageName.ts",
+          "symbol": "generatePastedImageName",
+          "signature": "generatePastedImageName"
+        }
+      ]
     }
   ]
 }

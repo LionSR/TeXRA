@@ -407,9 +407,13 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   await activity
     .getByRole('listitem', { name: /Verify the eigenvalues: Interrupted/ })
     .click();
+  // A script's call that has begun is never repeated, so it offers no Resume.
+  await expect(conversation).toContainText(
+    'The process running this task stopped before it finished.',
+  );
   await expect(
     conversation.getByRole('button', { name: 'Resume' }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(launched.page.locator('.ancestor-label')).toHaveText([
     'agent',
     'e2e-waiting',
