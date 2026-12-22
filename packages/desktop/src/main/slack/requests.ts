@@ -29,7 +29,6 @@ import {
 } from '@texra/shared/session/userQuestionAnswer';
 import {
   DELEGATION_APPROVAL_COPY,
-  PLAN_GOAL_COPY,
   runGrantLabel,
 } from '@ui/copy/delegationApproval';
 import {
@@ -125,16 +124,6 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
         lines.push(group.label, ...group.files);
       break;
     }
-    case 'planApproval': {
-      const { plan, maxCostUsd } = payload.data;
-      lines.push(
-        REQUEST_ASK.plan,
-        plan.objective,
-        PLAN_GOAL_COPY.budget(maxCostUsd),
-        `TeXRA ${PLAN_GOAL_COPY.progressViewExplanation}`,
-      );
-      break;
-    }
     case 'userQuestion': {
       const { questions, context } = payload.data;
       if (context) lines.push(context);
@@ -166,18 +155,14 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
   }
   if (payload.kind !== 'userQuestion') {
     offer(requestPrimaryLabel(payload.kind), REQUEST_ACTIONS[payload.kind].y);
-    if (payload.kind === 'planApproval') {
-      offer(PLAN_GOAL_COPY.action, REQUEST_ACTIONS.planApproval.r);
-    } else {
-      const grant = offeredGrant(
-        request,
-        runViewOf(session.view.current().listing, runId),
-      );
-      if (grant) {
-        if (grant === 'superYolo')
-          lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
-        offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
-      }
+    const grant = offeredGrant(
+      request,
+      runViewOf(session.view.current().listing, runId),
+    );
+    if (grant) {
+      if (grant === 'superYolo')
+        lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
+      offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
     }
   }
   offer(requestDeclineLabel(payload.kind), declineDecision(payload.kind));

@@ -72,7 +72,6 @@ function statusKindForApproval(
       return 'question';
     case 'bash':
     case 'toolEdit':
-    case 'planApproval':
     case 'proposal':
     case 'pluginTrust':
       return 'approval';

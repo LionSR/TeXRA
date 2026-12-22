@@ -39,7 +39,6 @@ import {
   storedDraft,
   unpreparedHistory,
 } from './providerMessages';
-import { activationPolicy } from './runGrants';
 import { endpointViolation, type ModelOrigin } from '@texra-ai/llm';
 
 const isResponse = (row: RunHistoryDraft): boolean =>
@@ -290,8 +289,8 @@ export function makeRunHistory(
     let state: RunState | null;
     if (opening === undefined) state = yield* load(run);
     else if ('activation' in opening) {
-      // A resume keeps the stored configuration. An activation and the
-      // grants it ends cannot change the messages already checked by load.
+      // A resume keeps the stored configuration. An activation cannot
+      // change the messages already checked by load.
       state = yield* sessionLog
         .transact((append) =>
           Effect.gen(function* () {
@@ -300,12 +299,9 @@ export function makeRunHistory(
             if (stopping(run)) return yield* Effect.interrupt;
             const before = yield* load(run);
             yield* opening.activation(before);
-            const policy = yield* activationPolicy(sessionLog, run);
-            const rows: SessionRowDraft[] = [
+            const written = yield* runStateAppend(append)([
               { type: 'run.activate', aggregateId: run },
-            ];
-            if (policy) rows.push(policy);
-            const written = yield* runStateAppend(append)(rows);
+            ]);
             return yield* loaded(
               run,
               applyStored(

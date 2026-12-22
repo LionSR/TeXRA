@@ -3,11 +3,8 @@ import { Predicate, Schema } from 'effect';
 import { CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW } from '@texra-ai/llm';
 import {
   decodingDefault,
-  GoalBudgetUsdSchema,
   ActiveSkillSourceScopeSchema,
   QualifiedSkillNameSchema,
-  scriptModuleSpecifier,
-  ScriptModuleSpecifierSchema,
 } from '@shared/schemas';
 
 // Local imports - shared constants & state keys
@@ -141,40 +138,6 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
   title: 'Agents at once',
   description: 'Agents a task can run in parallel. 0 uses your CPU count.',
 } as const satisfies SettingRow<number>;
-
-/**
- * Default budget shown when a plan proposes no amount of its own. Only
- * the user's global settings can change this default.
- */
-export const GOAL_MAX_COST_SETTING = {
-  key: 'goal.maxCostUsd',
-  slot: 'config',
-  schema: decodingDefault(GoalBudgetUsdSchema, 5),
-  configTarget: 'global',
-  title: 'Default goal budget (USD)',
-  description:
-    'For goals that name no amount, checked between rounds. 0 means no limit.',
-} as const satisfies SettingRow<number>;
-
-/**
- * The script module whose `goal` export a plan run as a goal calls. The
- * default is the goal plugin's own module; a `scriptModules` entry of any
- * plugin that is on may replace it. Read when the goal launches. Global, as
- * the cap is: the strategy is what checks the cap, so a committed project
- * config must not pick one that ignores it.
- */
-export const GOAL_STRATEGY_SETTING = {
-  key: 'goal.strategy',
-  slot: 'config',
-  schema: decodingDefault(
-    ScriptModuleSpecifierSchema,
-    scriptModuleSpecifier('goal'),
-  ),
-  configTarget: 'global',
-  title: 'Goal strategy',
-  description:
-    'Built-in script module (`builtIn:<name>`) that controls autonomous goal rounds and stopping.',
-} as const satisfies SettingRow<string>;
 
 // The provider toggles below are `configTarget: 'global'`: they describe how
 // you talk to a provider, not a property of one project. Writes go to the
@@ -460,8 +423,6 @@ export const GLM_CODING_PLAN_SETTING = {
 /** The harness's own rows, in catalog order: config-file-backed, then state-backed. */
 const HARNESS_SETTINGS = [
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
-  GOAL_MAX_COST_SETTING,
-  GOAL_STRATEGY_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
   OPENAI_FAST_TIER_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,

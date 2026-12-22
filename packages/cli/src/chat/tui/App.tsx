@@ -37,7 +37,7 @@ import {
 } from './appInteractionPolicy';
 import { ApprovalModal } from './modals/ApprovalModal';
 import { InfoPane } from './panes/InfoPane';
-import { TranscriptReader, WorkPlanReader } from './panes/ReaderPane';
+import { TranscriptReader } from './panes/ReaderPane';
 import { ScriptStagePopup } from './panes/ScriptStagePopup';
 import { InputBar, type InputBarHandle } from './panes/InputBar';
 import {
@@ -114,7 +114,7 @@ function focusRunAndPromoteApprovals(runId: RunId): void {
 
 interface AppProps {
   /** The chat's session, here or in the service: approval decisions and
-   *  run requests land on it and the work-plan reader renders from it,
+   *  run requests land on it,
    *  threaded from the chat surface that opened it. */
   readonly session: Session;
   /** The chat's draft, which the input bar edits. */
@@ -246,15 +246,6 @@ export function App(props: AppProps): React.JSX.Element {
             onViewChange={updateScriptPopupView}
             runId={reader.runId}
             view={scriptPopup}
-          />
-        );
-      case 'workPlan':
-        return (
-          <WorkPlanReader
-            availableRows={availableRows}
-            onClose={closeForegroundReader}
-            runId={reader.runId}
-            title={`Work plan: ${label}`}
           />
         );
     }

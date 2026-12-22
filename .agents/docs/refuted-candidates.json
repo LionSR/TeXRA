@@ -1474,8 +1474,8 @@
     },
     {
       "id": "OPTIONS-plugin-requires-one-implementer",
-      "candidate": "deleting `Plugin.requires` because one listed plugin sets it (the goal plugin's `requires: ['codemode']`)",
-      "why": "`Plugin` is the authoring surface the harness publishes in `@texra-ai/worldline/plugins`: an installed or embedder's plugin declares the plugins it runs on there, and the table rejects a list lacking one. One in-repo implementer says nothing about the SDK's consumers; trimming the published plugin surface is the general-package design's decision, not a special-processing cut. The other one-implementer hooks the audit named (`agentBlock`, `decision`) are already gone.",
+      "candidate": "deleting `Plugin.requires` because no built-in plugin sets it",
+      "why": "`Plugin` is the authoring surface the harness publishes in `@texra-ai/worldline/plugins`: an installed or embedder's plugin declares the plugins it runs on there, and the table rejects a list lacking one. Having no in-repo implementer says nothing about the SDK's consumers; trimming the published plugin surface is the general-package design's decision, not a special-processing cut. The other one-implementer hooks the audit named (`agentBlock`, `decision`) are already gone.",
       "ruling": "packages/harness/src/tools/plugins.ts#Plugin",
       "symbols": [
         {
@@ -1566,19 +1566,6 @@
           "file": "packages/harness/src/agent/runtime/run/AgentRun.ts",
           "symbol": "stopAfterCycle",
           "signature": "readonly stopAfterCycle: boolean;"
-        }
-      ]
-    },
-    {
-      "id": "OPTIONS-goal-strategy-any-module",
-      "candidate": "narrowing `goal.strategy` to `builtIn:goal`, since only the goal plugin's module exports `goal()`",
-      "why": "The setting is the SDK's strategy hook: any plugin that is on may supply a `scriptModules` entry whose `goal` export replaces the default, and packages/harness/example/09-goal-strategies.ts exercises it with its own strategy.",
-      "ruling": "packages/harness/example/09-goal-strategies.ts",
-      "symbols": [
-        {
-          "file": "packages/harness/src/shared/state/stateSettings.ts",
-          "symbol": "GOAL_STRATEGY_SETTING",
-          "signature": "export const GOAL_STRATEGY_SETTING = { key: 'goal.strategy', slot: 'config', schema: decodingDefault( ScriptModuleSpecifierSchema, scriptModuleSpecifier('goal'), ), configTarget: 'global', title: 'Goal strategy', description: …, } as const satisfies SettingRow<string>;"
         }
       ]
     },

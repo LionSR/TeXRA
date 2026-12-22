@@ -125,7 +125,7 @@ const decideExecutable = (
   owners: PolicyOwners,
   runId: RunId,
   policy = owners.approvals.policy(runId),
-  granted = owners.approvals.bypass(runId, 'superYolo') !== null,
+  granted = owners.approvals.bypass(runId, 'superYolo'),
 ): ApprovalDecision =>
   policyAnswer(
     owners,
@@ -169,7 +169,6 @@ function answererOf(
       return request.grant ?? 'superYolo';
     case 'toolEdit':
       return 'toolEdit';
-    case 'planApproval':
     case 'proposal':
       return 'superYolo';
     case 'pluginTrust':
@@ -191,10 +190,7 @@ const operationAsk = (
   hook: HookAnswer,
 ): ApprovalAsk => ({
   kind: 'operation',
-  granted: grantAnswering(
-    (kind) => approvals.bypass(runId, kind) !== null,
-    answeredBy,
-  ),
+  granted: grantAnswering((kind) => approvals.bypass(runId, kind), answeredBy),
   hook: answeredBy === 'person' ? 'ask' : hook,
 });
 
@@ -234,7 +230,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
       ? [start.grants, ...ancestry(view, start.parent?.id)]
       : [...ancestry(view, runId)];
   const policy = runPolicy(owners.approvals.policy(), line);
-  const bypassed = resolveBypass(line, 'superYolo') !== null;
+  const bypassed = resolveBypass(line, 'superYolo');
   return {
     approvalPromptsUnavailable:
       typeof decideExecutable(owners, runId, policy, bypassed) === 'object',

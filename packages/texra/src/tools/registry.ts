@@ -13,7 +13,6 @@ import { Layer } from 'effect';
 import {
   codemode,
   fileOps,
-  goal,
   memoryWorkflow,
   multiAgent,
   web,
@@ -238,14 +237,6 @@ export const texraPlugins = (host: {
         name: 'Memory & Task History',
         description:
           'Persistent memory across tasks and inspection of agents launched during a task.',
-      },
-    },
-    {
-      ...goal,
-      dashboard: {
-        name: 'Goal Mode',
-        description:
-          'Propose a plan and run it autonomously across rounds until complete or input is needed.',
       },
     },
     wolfram,

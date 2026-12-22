@@ -6,7 +6,7 @@
  * policy's one reading (`requestApproval`) over that input, whose ask
  * opens the call's request. The hooks' answer is on `RunCall.hook`
  * for the whole call: a tool whose body opens its own request (an edit's
- * review, a plan, a delegation proposal) is decided there, after its
+ * review, a delegation proposal) is decided there, after its
  * proposal exists; a question it asks is no permission. A body's own
  * requests read the same hook from the calling fiber.
  */

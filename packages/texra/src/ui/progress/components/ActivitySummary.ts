@@ -8,7 +8,6 @@ import { guard } from 'lit/directives/guard.js';
 import {
   getBasename,
   getFileStem,
-  planOf,
   runViewOf,
   transcriptOf,
   type RunView,
@@ -42,7 +41,6 @@ import {
 } from './activitySection';
 import { delegateKeyActivation } from './composedPath';
 import './BackgroundTasksPanel';
-import './PlanView';
 
 /** A resource's icon says its type. */
 function resourceIcon({ kind, name }: ActivityResource): IconName {
@@ -72,7 +70,7 @@ function resourceIcon({ kind, name }: ActivityResource): IconName {
 }
 
 /** Desktop's activity drawer. Files follow the selected transcript; jobs
- * and the plan stay with the agent while inspecting a job. */
+ * stay with the agent while inspecting a job. */
 @customElement('activity-summary')
 export class ActivitySummary extends TexraSignalElement {
   static override styles = [
@@ -126,10 +124,6 @@ export class ActivitySummary extends TexraSignalElement {
           ? run
           : (agentAncestors(view.listing, run).next().value ?? run);
       const { outputs, sources } = activityResources(run, base);
-      const plan =
-        !owner.program && owner.identity.kind !== 'process'
-          ? planOf(owner)
-          : null;
       const work = hasDesktopChildren(owner);
       const resources = (heading: string, rows: ActivityResource[]) =>
         renderActivitySection(
@@ -160,8 +154,7 @@ export class ActivitySummary extends TexraSignalElement {
               : nothing
           }
           ${resources('Sources', sources)}
-          ${plan ? html`<plan-view side .plan=${plan} .runId=${owner.id} .controls=${this.controls}></plan-view>` : nothing}
-          ${!work && !plan && !outputs.length && !sources.length ? renderEmptyMessage('No activity yet.') : nothing}
+          ${!work && !outputs.length && !sources.length ? renderEmptyMessage('No activity yet.') : nothing}
         </div>
       `;
     });

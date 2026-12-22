@@ -78,13 +78,12 @@ Only what the script returns goes back into the conversation:
 | `multiAgent`     | `subagent`, `program`, `task`                                  |
 | `fileOps`        | `read_file`, `edit_file`, `write_file`, `glob`, `grep`, `bash` |
 | `web`            | `web_search`, `web_fetch`                                      |
-| `goal`           | `plan`                                                         |
 | `memoryWorkflow` | `executions`, `wake`, `resources`, `plugin_manager`            |
 
-`harnessBuiltins` holds all six. Leave out the ones you do not want.
+`harnessBuiltins` holds all five. Leave out the ones you do not want.
 
 ## More
 
-- Complete programs: [tools and plugins](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/03-custom-tools-and-plugins.ts), [scripts](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/07-programmed-path.ts), [goals](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/09-goal-strategies.ts)
+- Complete programs: [tools and plugins](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/03-custom-tools-and-plugins.ts), [scripts](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/07-programmed-path.ts)
 - [Everything a tool can do](./harness/plugins#toolcontext)
 - [Everything a plugin can add](./harness/plugins#plugindefinition)

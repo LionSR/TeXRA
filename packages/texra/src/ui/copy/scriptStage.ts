@@ -76,8 +76,6 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
       return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
     case 'proposal':
       return proposalAsk(payload.data);
-    case 'planApproval':
-      return REQUEST_ASK.plan;
     case 'userQuestion':
       return REQUEST_ASK.questions(payload.data.questions.length);
     case 'pluginTrust':

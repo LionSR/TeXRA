@@ -63,7 +63,6 @@ export const pluginTrustLines = (
 export const REQUEST_NOUN = Object.freeze({
   bash: 'bash',
   toolEdit: 'edit',
-  planApproval: 'plan',
   proposal: 'proposal',
   userQuestion: 'question',
   pluginTrust: 'plugin',
@@ -90,7 +89,6 @@ export const REQUEST_ASK = Object.freeze({
   command: 'Run a command',
   /** The words before the edited file: `Edit draft.tex`. */
   edit: 'Edit',
-  plan: 'Approve this plan',
   /** The words before the plugin's name; one with native code says so
    *  after it. */
   pluginTrust: 'Trust and load plugin',

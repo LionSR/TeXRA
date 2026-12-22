@@ -116,7 +116,7 @@ test('settings across themes and window sizes', async () => {
       }
       if (name === 'plugins') {
         await settings
-          .getByRole('button', { name: 'Goal Mode', exact: true })
+          .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
           .click();
         await expect(
           settings.getByRole('switch', {
@@ -125,7 +125,7 @@ test('settings across themes and window sizes', async () => {
           }),
         ).toBeVisible();
         await page.screenshot({
-          path: test.info().outputPath(`settings-goal-plugin-${theme}.png`),
+          path: test.info().outputPath(`settings-plugin-${theme}.png`),
           animations: 'disabled',
         });
       }
@@ -144,7 +144,7 @@ test('settings across themes and window sizes', async () => {
     });
     await settings.getByRole('tab', { name: 'Plugins', exact: true }).click();
     await settings
-      .getByRole('button', { name: 'Goal Mode', exact: true })
+      .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
       .click();
     await expect(
       settings.getByRole('switch', {
@@ -153,7 +153,7 @@ test('settings across themes and window sizes', async () => {
       }),
     ).toBeVisible();
     await page.screenshot({
-      path: test.info().outputPath(`settings-goal-plugin-compact-${theme}.png`),
+      path: test.info().outputPath(`settings-plugin-compact-${theme}.png`),
       animations: 'disabled',
     });
     await settings

@@ -1,6 +1,6 @@
 /**
  * The harness's built-in plugins: files and the shell, the web, memory and
- * tasks, goal mode, child agents, and code mode with the agent's own context. An app lists them beside its
+ * tasks, child agents, and code mode with the agent's own context. An app lists them beside its
  * own; `harnessBuiltins` is every one with
  * no app options.
  */
@@ -11,7 +11,6 @@ import type { MEMORY_FILE_TOOLS } from '@agent/memory/memoryLayout';
 import { AgentTool } from '@agent/runtime/delegation/AgentTool';
 import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
 import { TaskTool } from '@agent/runtime/delegation/TaskTool';
-import { GOAL_PLAN_KIND } from '@shared/schemas';
 import type { CanonicalToolDisplayName } from '@shared/tools/toolKind';
 import { BashTool } from '@tools/bash';
 import { ContextTool } from '@tools/codemode/ContextTool';
@@ -21,7 +20,6 @@ import { EditFileTool } from '@tools/EditTool';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
 import { GlobTool } from '@tools/glob';
 import { GrepTool } from '@tools/grep';
-import { PlanTool } from '@tools/plan/PlanTool';
 import { PluginManagerTool } from '@tools/PluginManagerTool';
 import { definePlugin, type Plugin } from '@tools/plugins';
 import { ReadFileTool } from '@tools/ReadTool';
@@ -30,8 +28,6 @@ import { WakeTool } from '@tools/WakeTool';
 import { WebFetchTool } from '@tools/web/WebFetchTool';
 import { WebSearchTool } from '@tools/web/WebSearchTool';
 import { WriteFileTool } from '@tools/WriteTool';
-
-import GOAL_MODULE from './plan/goal.js?raw';
 
 const FILE_TOOLS = [
   BashTool,
@@ -95,23 +91,6 @@ export const memoryWorkflow: Plugin = definePlugin({
   },
 });
 
-/**
- * Plans and goals: the `plan` tool proposes a plan, which the user may run
- * as a goal: a background script of the conversation that runs its agent
- * in rounds through `self()` (`goalScript`), on the default strategy, its
- * module `builtIn:goal`, unless `goal.strategy` names another.
- */
-export const goal: Plugin = definePlugin({
-  id: 'goal',
-  tools: [PlanTool],
-  factKinds: [GOAL_PLAN_KIND],
-  scriptModules: { goal: GOAL_MODULE },
-  // A goal is a script whose rounds are `self()`.
-  requires: ['codemode'],
-  injectedWhen: { plan: true },
-  toggle: 'on',
-});
-
 /** Runs a run starts: the `subagent` tool's children, `program` for a
  *  registered program, and `task` for a new top-level run. */
 export const multiAgent: Plugin = definePlugin({
@@ -143,7 +122,6 @@ export const harnessBuiltins: readonly Plugin[] = [
   fileOps,
   web,
   memoryWorkflow,
-  goal,
   multiAgent,
   codemode,
 ];

@@ -3,7 +3,6 @@ import { Effect, Result, Stream } from 'effect';
 import {
   runViewOf,
   isInterrupted,
-  planOf,
   formatResultCount,
   type RunView,
   topRuns,
@@ -18,10 +17,7 @@ import {
 import { formatCliSessionStatus } from '@cli/chat/tui/sessionStatus';
 import {
   selectedRunId as selectedRunIdSignal,
-  clearTransientNotice,
-  closeForegroundReader,
   openInfoPane,
-  openWorkPlanReader,
   rootRunId,
   sessionMeta,
   setTransientNotice,
@@ -52,23 +48,6 @@ export function showCliSlashCommandHelp(commands: SlashCommands): void {
       terminalCapabilities.get().kittyKeyboard,
     ),
   );
-}
-
-/** Open the focused run's work plan from the view it is rendered from. */
-export function showCliWorkPlan(): void {
-  const runId = selectedRunIdSignal.get();
-  if (!runId) {
-    setTransientNotice('No focused agent.');
-    return;
-  }
-  clearTransientNotice();
-  const run = runViewOf(listing.get(), runId);
-  if (run && planOf(run) !== null) {
-    openWorkPlanReader(runId);
-  } else {
-    closeForegroundReader();
-    setTransientNotice('The focused agent has no work plan.');
-  }
 }
 
 export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(

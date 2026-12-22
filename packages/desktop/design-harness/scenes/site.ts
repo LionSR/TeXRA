@@ -39,7 +39,6 @@ import { Schema } from 'effect';
 
 const NO_GRANTS = Object.freeze({
   own: Object.freeze({}),
-  goal: Object.freeze([]),
 });
 const id = (n: number): RunId =>
   Schema.decodeUnknownSync(RunIdSchema)(n.toString(16).padStart(12, 'a'));

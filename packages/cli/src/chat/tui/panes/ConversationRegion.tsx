@@ -3,14 +3,12 @@
 // panels below it.
 
 // Third-party imports
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
 import {
   isChildRun,
-  planOf,
-  planSummaryLine,
   type RunId,
   type RunView,
 } from '@texra-ai/worldline/schemas';
@@ -90,10 +88,6 @@ export function ConversationRegion({
   const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
   const history = useConversationRows(historyId);
 
-  const activePlan =
-    activeRun && !childListFocused && !foregroundOpen
-      ? planOf(activeRun)
-      : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
@@ -129,11 +123,10 @@ export function ConversationRegion({
     Math.max(1, foreground?.maxRows ?? middleRows),
   );
   const transcriptWidth = clampModalWidth(columns);
-  // Keep the last transcript row. The focused list can take the rest,
-  // the plan summary at most half. Both need a blank separator above.
-  const available = transcriptRows - 1;
-  const requested = list ? list.items.length : activePlan ? 1 : 0;
-  const room = list ? available : Math.floor(available / 2);
+  // Keep the last transcript row. The focused list can take the rest, with a
+  // blank separator above.
+  const room = transcriptRows - 1;
+  const requested = list?.items.length ?? 0;
   const panelRows =
     !foregroundOpen && requested > 0 && room >= 2
       ? Math.min(BOTTOM_PANEL_MAX_ROWS, requested + 1, room)
@@ -195,24 +188,16 @@ export function ConversationRegion({
           />
         ) : null}
         {footer}
-        {panelRows > 0 ? (
+        {list && panelRows > 0 ? (
           <Box flexDirection="column" overflowY="hidden">
-            {list ? (
-              <SubagentList
-                contentRows={panelRows - 1}
-                onCancel={() => focusChildList(false)}
-                onFocusRun={onFocusSession}
-                onKillRun={onKillRun}
-                list={list}
-                activeRunId={activeRunId}
-              />
-            ) : activePlan ? (
-              <Box marginTop={1} minWidth={0} overflowY="hidden" paddingX={1}>
-                <Text dimColor wrap="truncate-end">
-                  {planSummaryLine(activePlan.objective)}
-                </Text>
-              </Box>
-            ) : null}
+            <SubagentList
+              contentRows={panelRows - 1}
+              onCancel={() => focusChildList(false)}
+              onFocusRun={onFocusSession}
+              onKillRun={onKillRun}
+              list={list}
+              activeRunId={activeRunId}
+            />
           </Box>
         ) : null}
       </Box>

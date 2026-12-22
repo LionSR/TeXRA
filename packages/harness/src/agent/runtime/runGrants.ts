@@ -12,7 +12,7 @@
  * session view's local snapshot. One value per session, served as its
  * `Approvals`.
  */
-import { Array as Arr, Deferred, Effect, Exit } from 'effect';
+import { Deferred, Effect, Exit } from 'effect';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   ancestry,
@@ -35,53 +35,13 @@ import type { SessionApprovals } from '@shared/session/sessionApprovals';
 import { runViewOf, type PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import type { RunRows } from '@shared/session/runRowsShape';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
 
-/**
- * A run's grants once it activates again, or null when they stand as
- * recorded. A goal's grant does not outlive the activation that armed it:
- * the run's own goal ends, and a kind an ancestor's goal grants it is marked
- * `parent`, derived rather than chosen: the run follows its ancestry's human
- * values for it, live, and no longer that goal, which is not this
- * activation's either.
- */
-export const activationPolicy = Effect.fn('activationPolicy')(function* (
-  log: Pick<SessionLog['Service'], 'facts'>,
-  runId: RunId,
-) {
-  // The activation is still in its transaction. Follow the stored
-  // parent edges once and retain only the grants this decision uses.
-  const seen = new Set<RunId>();
-  const line: ApprovalGrants[] = [];
-  for (let id: RunId | null = runId; id !== null && !seen.has(id);) {
-    const facts: RunRows | null = yield* log.facts(id);
-    if (!facts) break;
-    seen.add(id);
-    line.push(facts.grants ?? NO_APPROVAL_GRANTS);
-    id = facts.start?.parent?.id ?? null;
-  }
-  const recorded = line[0] ?? NO_APPROVAL_GRANTS;
-  const pinned = APPROVAL_BYPASS_KINDS.filter(
-    (kind) =>
-      !recorded.goal.includes(kind) && resolveBypass(line, kind) === 'goal',
-  );
-  if (recorded.goal.length === 0 && pinned.length === 0) return null;
-  const own = { ...recorded.own };
-  for (const kind of pinned) own[kind] = 'parent';
-  return policyRow(runId, { ...recorded, own, goal: [] });
-});
-
-/** Whether two grants decide every kind alike: the same own value, the
- *  same goal grant and the same limit, whatever order their keys were
- *  written in. */
+/** Whether two grants decide every kind alike: the same own values and
+ *  the same limit, whatever order their keys were written in. */
 const sameGrants = (a: ApprovalGrants, b: ApprovalGrants): boolean =>
   a.limit === b.limit &&
-  APPROVAL_BYPASS_KINDS.every(
-    (kind) =>
-      a.own[kind] === b.own[kind] &&
-      a.goal.includes(kind) === b.goal.includes(kind),
-  );
+  APPROVAL_BYPASS_KINDS.every((kind) => a.own[kind] === b.own[kind]);
 
 /** The `approval.policy` row that records `snapshot` as a run's grants. */
 const policyRow = (runId: RunId, snapshot: ApprovalGrants) => ({
@@ -131,7 +91,7 @@ export const sessionApprovals = (
     ): boolean => {
       const line = [...ancestry(current().listing, request.runId)];
       return grantAnswering(
-        (kind) => resolveBypass(line, kind) !== null,
+        (kind) => resolveBypass(line, kind),
         request.answeredBy,
       );
     };
@@ -229,7 +189,7 @@ export const sessionApprovals = (
 
 /** The human values a run's ancestry gives it, as grants of its own: what a
  *  run keeps when its edge goes, or a conversation's next round starts
- *  with. A goal's grant is not carried: it ends with its goal. */
+ *  with. */
 export function inheritedGrants(
   source: ApprovalGrantSource,
   runId: RunId,
@@ -240,14 +200,13 @@ export function inheritedGrants(
     limit ??= grants.limit;
     for (const kind of APPROVAL_BYPASS_KINDS) {
       const value = grants.own[kind];
-      if (value !== undefined && value !== 'parent') own[kind] ??= value;
+      if (value !== undefined) own[kind] ??= value;
     }
   }
-  return { own, goal: [], ...(limit !== undefined && { limit }) };
+  return { own, ...(limit !== undefined && { limit }) };
 }
 
-/** A human's value for some kinds of one run: it supersedes the run's goal
- *  grant of those kinds. */
+/** A person's value for some kinds of one run. */
 export const humanGrant =
   (kinds: readonly ApprovalBypassKind[], enabled: boolean) =>
   (grants: ApprovalGrants): ApprovalGrants => ({
@@ -258,11 +217,4 @@ export const humanGrant =
         kinds.map((kind) => [kind, enabled ? 'on' : 'off']),
       ),
     },
-    goal: Arr.difference(grants.goal, kinds),
   });
-
-/** Exactly the kinds a run's autonomous goal grants it; empty ends the
- *  grant, leaving what a human decided standing. */
-export const goalGrant =
-  (kinds: readonly ApprovalBypassKind[]) =>
-  (grants: ApprovalGrants): ApprovalGrants => ({ ...grants, goal: kinds });

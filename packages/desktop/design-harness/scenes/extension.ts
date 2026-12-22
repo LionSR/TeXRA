@@ -60,7 +60,6 @@ const PROJECT = {
 /** A run that skips no approval, its own or inherited. */
 const NO_GRANTS: ApprovalGrants = Object.freeze({
   own: Object.freeze({}),
-  goal: Object.freeze([]),
 });
 
 function host(): HostSnapshot {
@@ -158,7 +157,7 @@ function withChildGrants(view: SessionView): SessionView {
       ...view.listing,
       runs: HashMap.set(view.listing.runs, CHILD, {
         ...child,
-        grants: { own: { toolEdit: 'on', bash: 'on' }, goal: [] },
+        grants: { own: { toolEdit: 'on', bash: 'on' } },
       }),
     },
   };

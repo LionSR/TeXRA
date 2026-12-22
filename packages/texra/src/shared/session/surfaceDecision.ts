@@ -56,11 +56,11 @@ const APPROVE = Object.freeze({ action: 'approve' });
 /**
  * The answers each request kind offers, by the key every surface binds them
  * to: `y` the primary answer (none for a question, whose answers are its
- * form's), `n` how it declines, and the kind's own keys. The words for `y`
- * and `n` are `@ui/copy/requestCards`'; what a key sends is this table's. The `a` run grant of a kind
- * with a bypass is {@link APPROVE_SESSION_ACTION}. Each key but
- * `n` is typed as a decision its kind takes (`DecisionOf`), so one the
- * harness would reject fails to compile here; `n` is a decline name that
+ * form's) and `n` how it declines. The words for both are
+ * `@ui/copy/requestCards`'; what a key sends is this table's. The `a` run
+ * grant of a kind with a bypass is {@link APPROVE_SESSION_ACTION}. `y` is
+ * typed as a decision its kind takes (`DecisionOf`), so one the harness
+ * would reject fails to compile here; `n` is a decline name that
  * {@link declineDecision} turns into the decision, and is not checked per
  * kind.
  */
@@ -68,20 +68,12 @@ export const REQUEST_ACTIONS = Object.freeze({
   bash: Object.freeze({ y: APPROVE, n: 'reject' }),
   toolEdit: Object.freeze({ y: APPROVE, n: 'reject' }),
   proposal: Object.freeze({ y: APPROVE, n: 'reject' }),
-  planApproval: Object.freeze({
-    y: APPROVE,
-    n: 'reject',
-    /** Run as goal, auto-approving commands only. */
-    r: Object.freeze({ action: 'approve_and_goal' }),
-    /** Run as goal, also approving edits and agent work. */
-    a: Object.freeze({ action: 'approve_and_goal', autoApproveAll: true }),
-  }),
   userQuestion: Object.freeze({ n: 'skip' }),
   pluginTrust: Object.freeze({ y: APPROVE, n: 'reject' }),
 }) satisfies {
   readonly [K in RequestPayload['kind']]: {
+    readonly y?: DecisionOf<K>;
     readonly n: RequestDecline;
-    readonly [key: string]: DecisionOf<K> | RequestDecline;
   };
 };
 

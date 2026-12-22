@@ -9,8 +9,6 @@ TeXRA 1.0 is about many models working on one problem.
 
 - **Agents start agents.** The assistant writes a script that starts others, on
   any model you have.
-- **Goals have a judge.** It works in rounds until an agent that did not do the
-  work agrees.
 - **Tasks keep running** after you close the window, and continue after a crash.
 - **Codex, Claude Code and Antigravity** can take a task, with their own
   sign-in.
@@ -285,8 +283,8 @@ relative to 0.40.10.
   `latexdiff` (was `latexDiff`). Slides and posters are requests in plain
   words, and the Lean agents' jobs are the Lean plugin's `prove`,
   `lean-simplify`, `lean-search` and `blueprint`. `orchestrator`, `assistant`, `progressCheck` and
-  `creator` have no replacement of their own: the assistant plans and
-  delegates, and a goal's judge checks its rounds. Setup and the fix after a
+  `creator` have no replacement of their own: the assistant plans,
+  delegates and checks. Setup and the fix after a
   failed compile are the assistant, started with a first message written
   for that job.
 - **Custom agents and TeXRA's bundled skills are removed.** Agent YAML files
@@ -342,10 +340,11 @@ relative to 0.40.10.
   `texra init` no longer writes one. Approving an MCP tool, `codex` or
   `claude_code` call no longer grants later shell commands, and the setup
   assistant's configuration tools now ask.
-- **Goal mode is a plugin and a script.** Turn it on or off in Settings ›
-  Plugins; `texra.goal.enabled` is no longer read. **Run as goal** on a plan
-  runs the goal as background rounds of the same agent, and the `plan` tool
-  takes only `objective`.
+- **Goal mode is gone.** So are the `plan` tool, its approval card, the
+  terminal's `/plan` and `/goal`, and the `texra.goal.*` settings. Say in your
+  message when the work is done and who should check it. The assistant writes a
+  script for the rounds and the check. A task started in an
+  earlier preview can be read but not continued.
 - **Project instructions come from `AGENTS.md`.** `.texrarules` is no longer
   read; rename it. With no `AGENTS.md` in the workspace,
   `~/.texra/AGENTS.md` is used.
@@ -387,8 +386,7 @@ relative to 0.40.10.
   command group named alone prints its help and exits 0. `texra chat` no
   longer starts on the last run's model. `texra history show --export html`
   takes no `--assets-dir`. In the chat, `/api`, `/auth` and `/logout` fold
-  into `/login`, `/yolo` into `/approval`, `/tools` into `/plugins`, and
-  `/goal` is the plan card's `r`. Esc no longer stops the running agent;
+  into `/login`, `/yolo` into `/approval`, and `/tools` into `/plugins`. Esc no longer stops the running agent;
   use Ctrl-C.
 - **CLI: machine-readable output changed.** `texra run --output-format json`
   carries the run's output under `output`, `runId` in place of `executionId`
@@ -611,12 +609,7 @@ relative to 0.40.10.
   script or called directly, in the foreground or the background, take
   `maxCostUsd`: a cap in USD on the child and every run it starts, kept for
   the child's whole life, a resume included. A child that reaches it is
-  stopped and a waiting call fails as `BudgetExceeded`. A goal pauses at
-  `texra.goal.maxCostUsd` (default $5).
-- **A goal completes only when a judge confirms it.** When a round says the
-  objective is done, the same agent runs again with no earlier conversation,
-  derives the requirements and checks each one itself; the goal completes
-  when no claim failed, and its result lists the claims.
+  stopped and a waiting call fails as `BudgetExceeded`.
 - **Agents manage their own work.** The `context` tool lets an agent read
   the messages its requests send and replace a range with its own summary;
   `wake` has it read a note it wrote at a later time; `resources` tells it

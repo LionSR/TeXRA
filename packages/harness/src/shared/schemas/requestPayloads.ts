@@ -1,7 +1,6 @@
 import { Schema, Struct } from 'effect';
 
 import { Sha256Schema } from './identifiers';
-import { GoalBudgetUsdSchema, PlanSchema } from './plan';
 import {
   BaseProposalFieldsSchema,
   TaskProposalFieldsSchema,
@@ -140,14 +139,3 @@ export const UserQuestionRequestSchema = Schema.Struct({
 });
 /** The questions a run asks a person, one to three. */
 export type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
-
-// ============================================================================
-// Plan Approval
-// ============================================================================
-
-export const PlanApprovalRequestSchema = Schema.Struct({
-  plan: PlanSchema,
-  maxCostUsd: GoalBudgetUsdSchema,
-});
-/** A request to approve the plan a run proposes. */
-export type PlanApprovalRequest = (typeof PlanApprovalRequestSchema)['Type'];

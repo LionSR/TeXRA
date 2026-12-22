@@ -124,18 +124,3 @@ export const CHILD_AGENT_COPY = Object.freeze({
   promptLabel: 'System prompt',
   instructionLabel: 'Instructions',
 });
-
-/**
- * Host-specific user copy for the plan "Run as goal" grant. Commands-only is
- * the shared default; the CLI may explicitly broaden one goal to commands,
- * edits, and delegated work. `progressViewExplanation` is the clause that
- * follows the bolded action name in the panel, so it opens mid-sentence.
- */
-export const PLAN_GOAL_COPY = Object.freeze({
-  action: 'Run as goal',
-  progressViewExplanation:
-    'runs until the plan is complete or needs input. Only Bash commands are auto-approved.',
-  budget: (usd: number) =>
-    usd === 0 ? 'No spending limit' : `$${usd} goal budget`,
-  cliNotice: 'r approves Bash, a approves all work.',
-} as const);

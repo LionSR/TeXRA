@@ -10,7 +10,7 @@
  *
  * - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
  *   app options.
- * - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
+ * - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`memoryWorkflow`](#memoryworkflow),
  *   [`multiAgent`](#multiagent) (the `subagent`, `program` and `task` tools), and
  *   [`web`](#web).
  *
@@ -20,7 +20,6 @@
 export {
   codemode,
   fileOps,
-  goal,
   harnessBuiltins,
   memoryWorkflow,
   multiAgent,

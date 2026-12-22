@@ -167,7 +167,6 @@ export function presentedPayload(
   const payload = request.payload;
   switch (payload.kind) {
     case 'bash':
-    case 'planApproval':
     case 'proposal':
     case 'userQuestion':
     case 'pluginTrust':

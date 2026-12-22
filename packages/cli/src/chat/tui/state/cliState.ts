@@ -381,7 +381,7 @@ export function closeInfoPane(): void {
 /** Passive reader target. Holding the captured run id rather than a text
  * snapshot keeps each reader live even if transcript focus moves elsewhere. */
 interface ForegroundReaderTarget {
-  readonly kind: 'transcript' | 'script' | 'workPlan';
+  readonly kind: 'transcript' | 'script';
   readonly runId: RunId;
 }
 
@@ -450,10 +450,6 @@ export function openScriptPopup(runId: RunId): void {
 export function updateScriptPopupView(patch: Partial<ScriptPopupView>): void {
   const current = SCRIPT_POPUP_VIEW.get();
   SCRIPT_POPUP_VIEW.set({ ...current, view: { ...current.view, ...patch } });
-}
-
-export function openWorkPlanReader(runId: RunId): void {
-  FOREGROUND_READER.set({ kind: 'workPlan', runId });
 }
 
 export function closeForegroundReader(): void {

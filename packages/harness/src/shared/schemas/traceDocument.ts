@@ -1,7 +1,6 @@
-import { Result, Schema } from 'effect';
+import { Schema } from 'effect';
 
-import { factName, RunIdSchema } from './identifiers';
-import { GOAL_PLAN_KIND } from './plan';
+import { RunIdSchema } from './identifiers';
 import { unavailableFactReason } from './rowVersions';
 import { RunRecordFieldsSchema } from './runRecords';
 import { DisplayRowSchema } from './sessionEvent';
@@ -43,32 +42,16 @@ export const AssembleTraceResultSchema = Schema.Union([
 export type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
 
 /**
- * A parsed trace with each plugin fact checked as the store checks it,
- * against the harness's built-in fact kind (the goal's plan). A fact at
- * another version than its kind's, or whose value the kind's schema
- * rejects, throws, naming it. Any other fact is kept as written, marked
- * `unavailable`, as the store reads a fact no loaded plugin registers.
+ * A parsed trace with each plugin fact kept as written and marked
+ * `unavailable`, as the store reads a fact no loaded plugin registers: a
+ * static viewer loads none.
  */
 export function readTraceFacts(document: TraceDocument): TraceDocument {
-  const events = document.events.map((event) => {
-    if (event.type !== 'plugin.fact') return event;
-    // The exporting build's reason is not this build's.
-    const { unavailable: _unavailable, ...fact } = event;
-    const name = factName(fact);
-    const factKind =
-      name === factName(GOAL_PLAN_KIND) ? GOAL_PLAN_KIND : undefined;
-    if (factKind === undefined)
-      return { ...fact, unavailable: unavailableFactReason(fact) };
-    if (fact.version !== factKind.version)
-      throw new Error(
-        `the plugin fact ${name} is at version ${fact.version}; this build reads ${factKind.version}.`,
-      );
-    const parsed = Schema.decodeUnknownResult(factKind.schema)(fact.value);
-    if (Result.isFailure(parsed))
-      throw new Error(
-        `the plugin fact ${name} does not match its schema:\n${parsed.failure.message}`,
-      );
-    return fact;
-  });
+  const events = document.events.map((event) =>
+    event.type === 'plugin.fact'
+      ? // The exporting build's reason is not this build's.
+        { ...event, unavailable: unavailableFactReason(event) }
+      : event,
+  );
   return { ...document, events };
 }

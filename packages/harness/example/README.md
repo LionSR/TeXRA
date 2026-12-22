@@ -20,7 +20,6 @@ This runs all of them. To use one in your own project, copy the file and replace
 | Show a conversation                        | [`06-views-and-transcript.ts`](./06-views-and-transcript.ts)           |
 | Let an agent start agents from a script    | [`07-programmed-path.ts`](./07-programmed-path.ts)                     |
 | See what survives a real crash             | [`08-crash-and-resume.ts`](./08-crash-and-resume.ts)                   |
-| Work in rounds until a judge agrees        | [`09-goal-strategies.ts`](./09-goal-strategies.ts)                     |
 | Use a plugin from an npm package           | [`10-external-plugin.ts`](./10-external-plugin.ts)                     |
 | Resume from two places at once             | [`11-resume-ownership.ts`](./11-resume-ownership.ts)                   |
 | Change the model of a run, or shorten it   | [`12-controls-on-a-resumed-run.ts`](./12-controls-on-a-resumed-run.ts) |

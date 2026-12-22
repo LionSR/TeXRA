@@ -529,9 +529,8 @@ export function createChatSessionController(
         // Keep the current chat and draft until the requested run opens.
         adoptRunConfig(setup.config, setup.identity);
         clearLocalTranscript();
-        // The transcript and the work plan are the view's: the TUI
-        // subscribes the run's aggregate and renders `transcript.rows`, and
-        // an open `/plan` reader reads the same `RunView`.
+        // The transcript is the view's: the TUI subscribes the run's
+        // aggregate and renders `transcript.rows`.
         focusRun(id);
         if (!run) return session.endLaunch(launched, { runId: id });
         // A stop asked before this point lands on the run adopted here.

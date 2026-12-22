@@ -42,7 +42,7 @@ Except for settings that belong to you or are kept in the app, changes made in S
 
 A command-line flag wins over an environment variable, which wins over the project file, which wins over your user file.
 
-Because a project file can arrive with a cloned repository, it cannot set your approval policy, your goal budget or OpenAI fast mode, and it cannot turn usage logging on. TeXRA ignores such keys and warns you. `texra doctor` lists these warnings, along with unknown keys and invalid values.
+Because a project file can arrive with a cloned repository, it cannot set your approval policy or OpenAI fast mode, and it cannot turn usage logging on. TeXRA ignores such keys and warns you. `texra doctor` lists these warnings, along with unknown keys and invalid values.
 
 ## Common settings
 
@@ -56,7 +56,6 @@ Because a project file can arrive with a cloned repository, it cannot set your a
 | Automatic retries (0 to 5)       | `texra.model.retry.maxAttempts`          | `2`                     | Either                               |
 | Compaction threshold (%)         | `texra.model.compactionThresholdPercent` | `75` (`0` is off)       | Either                               |
 | Agents at once                   | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
-| Default goal budget (USD)        | `texra.goal.maxCostUsd`                  | `5` (`0` is no limit)   | User                                 |
 | Skills for agents                | `texra.skills.enabled`                   | `false`                 | Either                               |
 | Memory                           | `texra.memory.enabled`                   | `true`                  | App                                  |
 | Mark agent commits               | `texra.git.markCommits`                  | `true`                  | App                                  |

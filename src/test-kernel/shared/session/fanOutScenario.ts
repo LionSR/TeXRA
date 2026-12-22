@@ -62,7 +62,6 @@ const GRANDCHILD_IDENTITY: RunIdentity = {
 const SCRIPT_STAGE = 'script-card';
 const ROOT_POLICY: ApprovalGrants = {
   own: { toolEdit: 'on' },
-  goal: [],
 };
 
 /** A durable row case without its envelope: what a publisher builds before the

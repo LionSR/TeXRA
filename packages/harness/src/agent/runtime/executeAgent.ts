@@ -69,7 +69,7 @@ export interface ExecuteAgentOptions {
       };
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on meaningful progress: plan changes and tool call milestones. */
+  /** Fires on the run's first model call and each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
   /** The caller asks a root to end after one model/tool cycle instead of
    *  waiting for input (a launch that is not interactive). A child, a

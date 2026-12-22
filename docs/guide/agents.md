@@ -22,21 +22,15 @@ Work on this conjecture with six groups: literature, two different proof strateg
 
 Each group can use a different model. [Set a spending cap](#spending-limits) first.
 
-## Goals
+## Long tasks
 
-Name a condition you can check, and let it run until it is met:
+Say when it is done, and who should check:
 
 ```text
-Make a plan with this goal: every lemma in notes.tex has a complete proof, and the file compiles. Spend at most $20.
+Prove every lemma in notes.tex and make the file compile. When you think it is done, have a new agent check each proof, and fix what it finds.
 ```
 
-Then choose **Run as goal** on the plan card. The card appears only when the approval policy is **Ask**.
-
-Work goes in rounds. When a round claims to be done, an agent that did not see the work checks every requirement, and what fails goes back. Requirements it could not check do not stop the goal, so read them in the final report.
-
-::: warning
-**Run as goal** approves shell commands inside the goal. File edits still ask.
-:::
+The assistant writes the script for this itself: who works, who checks, and how many rounds.
 
 ## Scripts
 
@@ -98,13 +92,10 @@ They look like `\criticize{comment}{severity}{confidence}`. Severity runs from 0
 
 Say it in your message: "spend at most $2 on each agent". The cap covers everything that agent starts, and can be passed by one reply.
 
-A goal stops at $5 unless you ask for another amount. Its last round can go over.
-
 ::: details Limits you can change
 
 - **Agents at once:** **Settings → Agents → Advanced**, up to 100 for each agent. `0`, the default, uses your CPU count. Agents that start agents have their own limit, so a whole task can run more.
 - **Agents in one script:** 1000.
-- **The default goal budget:** `texra.goal.maxCostUsd` in your [configuration file](./configuration.md). `0` means no limit.
 
 :::
 

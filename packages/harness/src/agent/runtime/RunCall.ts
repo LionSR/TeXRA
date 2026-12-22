@@ -90,7 +90,6 @@ type BuiltinRun = Pick<
   | 'logger'
   | 'stopAfterCycle'
   | 'steps'
-  | 'onProgress'
   | 'awaitedCalls'
 >;
 
@@ -128,7 +127,7 @@ export interface RunCallShape {
       >)
     | null;
   /** What the call's `PreToolUse` hooks said, for the review its body
-   *  opens (an edit, a plan, a delegation proposal); absent: no answer. */
+   *  opens (an edit, a delegation proposal); absent: no answer. */
   readonly hook?: 'allow' | 'ask';
 }
 

@@ -36,9 +36,8 @@ the team.
   other agents in parallel, and each of them can do the same.
 - **Use every agent you have.** Claude, GPT, Gemini, Grok, DeepSeek and others
   work on one task, next to Codex, Claude Code and Antigravity.
-- **A goal has a judge.** Work goes in rounds toward a goal you set. An agent
-  started without that conversation checks each requirement, and what fails goes
-  back for another round.
+- **It can check its own work.** A script can start a new agent, without the
+  conversation that did the work, to check the result and send back what fails.
 - **Work adds up.** Agents keep notes and write programs that later tasks can
   use. Every task is saved, so you can resume it after a crash or fork it to try
   another route.
@@ -83,7 +82,7 @@ texra run annotate --input paper.tex        # mark what a referee would question
 texra run prove --input Proofs/Basic.lean   # complete proofs with Lean diagnostics
 ```
 
-Guides: [Agents, scripts and goals](https://texra.ai/guide/agents) ·
+Guides: [Agents and scripts](https://texra.ai/guide/agents) ·
 [Research tools](https://texra.ai/guide/research-tools) ·
 [Lean 4](https://texra.ai/guide/lean) ·
 [Writing](https://texra.ai/guide/writing) ·
