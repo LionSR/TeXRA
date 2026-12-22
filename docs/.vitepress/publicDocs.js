@@ -41,3 +41,28 @@ export const srcExclude = [
   'supabase/**',
   'node_modules/**',
 ];
+
+// Pages that were merged into another. Released apps and other sites still link
+// to the old addresses, and GitHub Pages serves only files. The build writes a
+// redirect for each, which the build output check allows.
+export const movedPages = {
+  launch: '/',
+  'guide/first-run': '/guide/quick-start',
+  'guide/best-practices': '/guide/writing',
+  'guide/workflows/polish-a-draft': '/guide/writing',
+  'guide/latex-tools': '/guide/writing',
+  'guide/latex-diff': '/guide/writing',
+  'guide/latex-compilation': '/guide/writing',
+  'guide/working-with-figures': '/guide/writing',
+  'guide/tikz-figures': '/guide/writing',
+  'guide/working-with-overleaf': '/guide/writing',
+  'guide/programs': '/guide/agents',
+  'guide/agent-architecture': '/guide/agents',
+  'guide/multi-agent-workflows': '/guide/agents',
+  'guide/agent-integrations': '/guide/agents',
+  'guide/custom-agents': '/guide/customizing',
+  'guide/memory': '/guide/customizing',
+  'guide/progress-board': '/guide/vscode',
+  'guide/file-management': '/guide/configuration',
+  'guide/acknowledgments': '/guide/open-source',
+};
