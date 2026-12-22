@@ -9,7 +9,7 @@ import {
   isModelOptionAvailable,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { loadModelOptions, modelOptionsFrom } from '@texra/model/modelOptions';
+import { loadModelOptions, modelOptionFrom } from '@texra/model/modelOptions';
 import type {
   AgentModelOption,
   ModelOptionData,
@@ -188,7 +188,7 @@ const showModel = Effect.fn('showModel')(function* (id: string) {
     return yield* failUsage(`Cannot use ${id}: ${sent.refused}`);
   }
 
-  const [entry] = modelOptionsFrom([verdict]);
+  const entry = modelOptionFrom(verdict);
   yield* emitCliResult(
     cliResult('model', cliModelRecord(entry), formatCliModelDetails(entry)),
   );

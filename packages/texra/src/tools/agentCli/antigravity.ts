@@ -586,15 +586,14 @@ export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
       { value: ANTIGRAVITY_DEFAULT_MODEL, label: 'CLI default' },
     ];
     for (const { label, value, variants } of groups.values()) {
+      const [first] = variants;
       const levels = EFFORT_SCALE.filter((level) =>
         variants.some((v) => v.level === level),
       );
       options.push({
         label,
         value,
-        efforts: levels.length
-          ? { levels, variants, sent: variants[0].level }
-          : undefined,
+        efforts: first && { levels, variants, sent: first.level },
       });
     }
     return options;

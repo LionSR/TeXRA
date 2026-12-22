@@ -663,6 +663,7 @@ export const databaseLayer = (
                 );
                 if (row?.type === 'tool.result') return row.payload;
               }
+              return undefined;
             }),
           ),
         facts: (id) =>

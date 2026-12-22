@@ -469,11 +469,10 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
   const out: LowerableMessage[] = [];
   let joined: (typeof InputPartSchema.Type)[] | undefined;
   let dropped = false;
-  for (let index = from; index < messages.length; index++) {
-    const message = messages[index];
+  for (const [offset, message] of messages.slice(from).entries()) {
     let next: LowerableMessage;
     if (message.role === 'tool') {
-      const previous = messages[index - 1];
+      const previous = messages[from + offset - 1];
       const calls =
         previous?.role === 'assistant'
           ? previous.content.filter((part) => part.kind === 'local-call')

@@ -14,7 +14,7 @@
  * `forkSeed` is the same cut as a child its caller launches at once: a
  * script's `self()`.
  */
-import { Effect, Option, Result } from 'effect';
+import { Effect, Option, Result, Schema } from 'effect';
 
 import { readAgentConfig, readRunBinding } from '@agent/storage/runOwnership';
 import {
@@ -46,6 +46,7 @@ import {
 import { factRows } from '@tools/plugins';
 
 import { positionRow } from './loop/rows';
+import { stored } from './run/recordedRequest';
 
 /** Whether nothing is in flight: no invocation or response (a request
  *  waits only inside a response's call). A turn's beginning is quiet (its
@@ -124,12 +125,15 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
 const forkRows = Effect.fn('forkRun.rows')(function* (
   from: RunId,
   seq: number,
-  { input, contents, messageStats }: RunState,
+  state: RunState,
 ) {
+  const { input, messageStats } = state;
   const kept = yield* (yield* SessionLog).pluginFactsAt(from, seq);
   const system = input.system;
   const named =
-    system === undefined ? [] : [{ digest: system, value: contents[system] }];
+    system === undefined
+      ? []
+      : [{ digest: system, value: stored(state, system, Schema.String) }];
   // A fork can add text to the source messages. It cannot change their
   // media, so all children can link the same addresses.
   const blobs = mediaDigests(messageStats).map((digest) => ({ digest }));

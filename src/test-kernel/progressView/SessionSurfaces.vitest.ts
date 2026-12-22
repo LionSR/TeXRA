@@ -138,7 +138,7 @@ describe('session Surface ownership', () => {
     submit();
     submit();
     expect(transport.runtimeRequest).toHaveBeenCalledOnce();
-    expect(transport.runtimeRequest.mock.calls[0][0]).toMatchObject({
+    expect(transport.runtimeRequest.mock.calls[0]?.[0]).toMatchObject({
       kind: 'followUp.send',
       runId: CHILD,
       text: 'Literal [Image #1], see [Image #2]',

@@ -59,10 +59,13 @@ const findAccount = (
 ): SubscriptionAuthStatus['accounts'][number] | string => {
   const byKey = status.accounts.find((account) => account.key === name);
   if (byKey) return byKey;
-  const byEmail = status.accounts.filter((account) => account.email === name);
-  if (byEmail.length === 1) return byEmail[0];
-  return byEmail.length === 0
-    ? `No account "${name}" is signed in here. \`texra auth status\` lists them.`
+  const [account, ...others] = status.accounts.filter(
+    ({ email }) => email === name,
+  );
+  if (!account)
+    return `No account "${name}" is signed in here. \`texra auth status\` lists them.`;
+  return others.length === 0
+    ? account
     : `Several accounts use ${name}. Name one by the key \`texra auth status\` lists.`;
 };
 
@@ -167,6 +170,7 @@ export function defineSubscriptionAuthCommand(
         ndjson: { kind: ndjsonKind, ...payload },
         text: copy.signedInEnabled(account.label),
       });
+      return undefined;
     });
   }
 
@@ -216,7 +220,7 @@ export function defineSubscriptionAuthCommand(
           ndjson: { kind: ndjsonKind, ...payload },
           text: ACCOUNT_OUTCOME.notSignedIn(copy.label),
         });
-        return;
+        return undefined;
       }
       const payload = {
         authenticated: update.nowUsing !== undefined,
@@ -228,6 +232,7 @@ export function defineSubscriptionAuthCommand(
         ndjson: { kind: ndjsonKind, ...payload },
         text: `${report.signedOut}\n${report.preference}`,
       });
+      return undefined;
     }),
   });
 
@@ -247,6 +252,7 @@ export function defineSubscriptionAuthCommand(
         ndjson: { kind: ndjsonKind, ...payload },
         text: switchReport(providerId, result.value),
       });
+      return undefined;
     }),
   });
 
@@ -267,6 +273,7 @@ export function defineSubscriptionAuthCommand(
         ndjson: { kind: ndjsonKind, ...payload },
         text: ACCOUNT_OUTCOME.removed(copy.label, name),
       });
+      return undefined;
     }),
   });
 

@@ -184,14 +184,13 @@ function buildCodexFileChangeToolLog(
     dedupedChanges.push({ path: filePath, kind });
   }
 
-  if (dedupedChanges.length === 0) {
-    return null;
-  }
+  const [change] = dedupedChanges;
+  if (!change) return null;
 
   const patchFailed = item.status === 'failed';
   const summary =
     dedupedChanges.length === 1
-      ? `${patchFailed ? 'failed ' : ''}${dedupedChanges[0].kind} ${getBasename(dedupedChanges[0].path)}`
+      ? `${patchFailed ? 'failed ' : ''}${change.kind} ${getBasename(change.path)}`
       : `${dedupedChanges.length} file changes${patchFailed ? ' failed' : ''}`;
 
   return {

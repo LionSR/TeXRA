@@ -125,7 +125,7 @@ function reasoningLevelLabel(
 }
 
 /** One verdict as a picker row. */
-function optionRow(verdict: ModelVerdict): ModelOptionData {
+export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
   const { model, availability, unavailableReason } = verdict;
   if (!('config' in verdict)) {
     return { value: model, label: model, availability, unavailableReason };
@@ -180,7 +180,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
 export function modelOptionsFrom(
   options: readonly ModelVerdict[],
 ): ModelOptionData[] {
-  return options.map(optionRow);
+  return options.map(modelOptionFrom);
 }
 
 /**

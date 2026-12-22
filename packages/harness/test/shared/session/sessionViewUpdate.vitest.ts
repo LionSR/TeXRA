@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { Result, Schema } from 'effect';
+import { Array as Arr, Result, Schema } from 'effect';
 
 import { runViewOf, transcriptOf } from '@shared/session/sessionView';
 import {
@@ -300,22 +300,25 @@ const runHistoryRow = (
   commit: number,
   draft: Record<string, unknown>,
 ): RunHistoryRow =>
-  Result.getOrThrow(
-    runHistoryRows([
-      Schema.decodeUnknownSync(SessionRowSchema)({
-        // cast: each case writes a run-history draft; the decode around it checks it.
-        ...Result.getOrThrow(
-          storedDraft({
-            aggregateId: RUN_HISTORY_AGGREGATE,
-            ...draft,
-          } as unknown as RunHistoryDraft),
-        ),
-        seq: commit,
-        commit,
-        at: 0,
-      }),
-    ]),
-  )[0];
+  Arr.getUnsafe(
+    Result.getOrThrow(
+      runHistoryRows([
+        Schema.decodeUnknownSync(SessionRowSchema)({
+          // cast: each case writes a run-history draft; the decode around it checks it.
+          ...Result.getOrThrow(
+            storedDraft({
+              aggregateId: RUN_HISTORY_AGGREGATE,
+              ...draft,
+            } as unknown as RunHistoryDraft),
+          ),
+          seq: commit,
+          commit,
+          at: 0,
+        }),
+      ]),
+    ),
+    0,
+  );
 
 /** The same boundary, asked whether it accepts the draft at all. */
 const rowAccepted = (draft: Record<string, unknown>): boolean =>

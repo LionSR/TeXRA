@@ -367,10 +367,10 @@ export const openToolUse = Effect.fn('toolUse.open')(
               });
               content.push(...(yield* step.tools.hooks.opening(request)));
               const row = promptRow(content, step.baseDigest);
-              const message = row.payload.messages[0];
+              const [message] = row.payload.messages;
               const previews = media.value.images.flatMap(({ index, name }) => {
                 const part =
-                  message.role === 'user' ? message.content[index] : undefined;
+                  message?.role === 'user' ? message.content[index] : undefined;
                 return part?.kind === 'image'
                   ? [{ name, mimeType: part.mimeType, digest: part.digest }]
                   : [];

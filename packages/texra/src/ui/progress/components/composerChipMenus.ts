@@ -65,14 +65,16 @@ export function launcherChipMenus(
       ]),
     });
   }
-  if (host.workspaceRoots.length >= 2) {
-    const root = host.workspaceRoots.find(
-      (option) => option.value === launch.workingDirectory,
-    );
+  const [firstRoot] = host.workspaceRoots;
+  if (firstRoot && host.workspaceRoots.length >= 2) {
+    const root =
+      host.workspaceRoots.find(
+        (option) => option.value === launch.workingDirectory,
+      ) ?? firstRoot;
     menus.push({
       id: 'composer-root',
       icon: 'folder',
-      label: root?.label ?? host.workspaceRoots[0].label,
+      label: root.label,
       title: WORKING_DIRECTORY_LABEL,
       ...actionMenu(
         host.workspaceRoots.map((option) => ({

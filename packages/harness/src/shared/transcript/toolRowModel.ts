@@ -341,8 +341,10 @@ const TOOL_DEFAULT_TIMEOUTS: Readonly<
 
 /** The effective timeout of a call, from its input. */
 function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
-  if (!Object.hasOwn(TOOL_DEFAULT_TIMEOUTS, toolName)) return undefined;
-  const spec = TOOL_DEFAULT_TIMEOUTS[toolName];
+  const spec = Object.hasOwn(TOOL_DEFAULT_TIMEOUTS, toolName)
+    ? TOOL_DEFAULT_TIMEOUTS[toolName]
+    : undefined;
+  if (!spec) return undefined;
   if (!Predicate.isObject(input)) return spec.ms;
   if (spec.action && input.action !== spec.action) return undefined;
   // A background call returns at once: the limit is not what it waits on.

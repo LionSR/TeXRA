@@ -184,8 +184,7 @@ export function applyTerminalInputChunk(
   };
 
   const chars = [...input];
-  for (let index = 0; index < chars.length; index += 1) {
-    const ch = chars[index];
+  for (let index = 0, ch = chars[0]; ch !== undefined; ch = chars[++index]) {
     if (ch === '\n') {
       run += '\n';
       continue;

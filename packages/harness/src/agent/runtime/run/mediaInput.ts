@@ -256,18 +256,19 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
   // Files load at once; the parts keep the attachment order.
   const loaded = yield* Effect.forEach(
     locations,
-    (location) => partsForFile(location, bound, maxImageDimension),
+    (location) =>
+      Effect.map(partsForFile(location, bound, maxImageDimension), (file) => ({
+        ...file,
+        name: getBasename(location.absolutePath),
+      })),
     { concurrency: 4 },
   );
   // Only original images get previews. A PDF may insert many image parts.
   const parts: InputPart[] = [];
   const images: { index: number; name: string }[] = [];
-  for (const [index, file] of loaded.entries()) {
+  for (const file of loaded) {
     if (file.kinds[0] === 'image')
-      images.push({
-        index: parts.length,
-        name: getBasename(locations[index].absolutePath),
-      });
+      images.push({ index: parts.length, name: file.name });
     parts.push(...file.parts);
   }
   return { parts, images, kinds: loaded.flatMap((file) => file.kinds) };

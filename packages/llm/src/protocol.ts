@@ -102,7 +102,7 @@ export const IMAGE_LIMITS = Object.freeze({
 /** A part's MIME type as every codec and check reads it: its essence
  *  (`type/subtype`), lowercased. */
 export const mediaTypeOf = (mimeType: string): string =>
-  mimeType.split(';', 1)[0].trim().toLowerCase();
+  mimeType.replace(/;.*/s, '').trim().toLowerCase();
 
 /**
  * The image MIME types Anthropic and Responses take, matched exactly against

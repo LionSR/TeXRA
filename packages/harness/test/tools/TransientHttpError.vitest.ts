@@ -32,7 +32,7 @@ describe('retryTransientFetch transience classification', () => {
   it.effect.each([
     [429, 3],
     [404, 1],
-  ])('HTTP %i runs the request %i time(s)', ([status, expected]) =>
+  ] as const)('HTTP %i runs the request %i time(s)', ([status, expected]) =>
     Effect.gen(function* () {
       let attempts = 0;
       const fiber = yield* Effect.forkChild(

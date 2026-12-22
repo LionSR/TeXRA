@@ -46,8 +46,9 @@ function schemaLiteralValue(schema: JSONSchemaObject): unknown {
   if (Array.isArray(schema.enum) && schema.enum.length === 1) {
     return schema.enum[0];
   }
-  const members = schema.anyOf?.filter((member) => member.type !== 'null');
-  return members?.length === 1 ? schemaLiteralValue(members[0]) : undefined;
+  const [member, ...others] =
+    schema.anyOf?.filter(({ type }) => type !== 'null') ?? [];
+  return member && others.length === 0 ? schemaLiteralValue(member) : undefined;
 }
 
 /** A field's description, its value schema and whether it accepts `null`:
@@ -59,27 +60,22 @@ function splitField(schema: JSONSchemaObject): {
   readonly nullable: boolean;
 } {
   const { description, anyOf, ...rest } = schema;
-  const members = anyOf?.filter((member) => member.type !== 'null');
-  const acceptsNull = anyOf?.some((member) => member.type === 'null') ?? false;
+  if (anyOf === undefined && schema.type !== 'null')
+    return { description, shape: rest, nullable: false };
+  const [first, ...others] = anyOf?.filter(({ type }) => type !== 'null') ?? [];
   // An unused field on one branch can accept only null. Add null once
   // when combining the branches, alongside the other branch's value.
-  if (schema.type === 'null' || members?.length === 0)
+  if (first === undefined || schema.type === 'null')
     return { description, shape: { type: 'null' }, nullable: true };
-  if (members === undefined) {
+  const acceptsNull = anyOf?.some(({ type }) => type === 'null') ?? false;
+  if (others.length > 0) {
     return {
       description,
-      shape: anyOf ? { ...rest, anyOf } : rest,
-      nullable: false,
-    };
-  }
-  if (members.length > 1) {
-    return {
-      description,
-      shape: { ...rest, anyOf: members },
+      shape: { ...rest, anyOf: [first, ...others] },
       nullable: acceptsNull,
     };
   }
-  const { description: inner, ...member } = members[0];
+  const { description: inner, ...member } = first;
   return {
     description: description ?? inner,
     shape: { ...rest, ...member },
@@ -102,7 +98,9 @@ const nullable = (schema: JSONSchemaObject): JSONSchemaObject => ({
 function discriminatorOf(
   branches: readonly Record<string, JSONSchemaObject>[],
 ): { readonly name: string; readonly values: unknown[] } | undefined {
-  for (const name of Object.keys(branches[0])) {
+  const [first] = branches;
+  if (first === undefined) return undefined;
+  for (const name of Object.keys(first)) {
     const values = branches.map((properties) =>
       properties[name] === undefined
         ? undefined
@@ -210,14 +208,14 @@ function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
           )
           .join(' | ') || undefined;
     } else {
-      const shapes = distinct(
+      const [shape, ...others] = distinct(
         copies
           .map(({ shape }) => shape)
           .filter((shape) => shape.type !== 'null'),
       );
-      if (shapes.length === 0)
+      if (shape === undefined)
         return { type: 'null', description: describe(copies) };
-      value = shapes.length === 1 ? shapes[0] : { anyOf: shapes };
+      value = others.length === 0 ? shape : { anyOf: [shape, ...others] };
       description = describe(copies);
     }
     // Optional here (another branch lacks it), or nullable as declared.

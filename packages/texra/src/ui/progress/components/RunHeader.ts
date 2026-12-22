@@ -237,8 +237,7 @@ export class RunHeader extends TexraElement {
     // Every fork starts a root. Keep ids alone so renames use the current titles.
     const forks = new Map<RunId, RunId[]>();
     const { runs, order } = this.view;
-    for (let i = order.length - 1; i >= 0; --i) {
-      const id = order[i];
+    for (const id of order.toReversed()) {
       const origin = HashMap.getUnsafe(runs, id).forkedFrom;
       if (!origin) continue;
       const siblings = forks.get(origin.id);

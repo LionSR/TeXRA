@@ -9,6 +9,7 @@
  * bundle. Import directly from `@ui/markdown/katexHtmlProcessor`.
  */
 
+import { Array as Arr } from 'effect';
 import katex, { type KatexOptions } from 'katex';
 import { LRUCache } from 'lru-cache';
 import type { Token } from 'markdown-it';
@@ -132,7 +133,7 @@ export function createKatexHtmlProcessor({
       // Windows drive letter is a path.
       const drawImage = md.renderer.rules.image;
       md.renderer.rules.image = (tokens, idx, options, env, self) => {
-        const token = tokens[idx];
+        const token = Arr.getUnsafe(tokens, idx);
         const src = String(token.attrGet('src') ?? '');
         if (drawImage && /^[a-z][a-z\d+.-]+:/i.test(src))
           return drawImage(tokens, idx, options, env, self);
@@ -148,7 +149,7 @@ export function createKatexHtmlProcessor({
       // that was cut short, and stays code.
       const drawFence = md.renderer.rules.fence;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-        const { info, content, map } = tokens[idx];
+        const { info, content, map } = Arr.getUnsafe(tokens, idx);
         const lines = content.split('\n').length - 1;
         const closed = map !== null && map[1] - map[0] === lines + 2;
         if (livePages && closed && info.trim() === LIVE_VIEW_FENCE)

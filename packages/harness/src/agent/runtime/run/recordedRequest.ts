@@ -16,7 +16,7 @@
  * before a request leaves the process, that the selected address and the
  * rows read back from the store rebuild that turn exactly.
  */
-import { Effect, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
 import {
   ResolvedTurnSchema,
@@ -120,7 +120,7 @@ export function requestContext(run: Pick<AgentRunShape, 'runId' | 'config'>) {
       mode: resolved.mode,
       system: state.offeredSystem,
       tools: offered.map(({ shown }, index) =>
-        include(shown, () => resolved.tools[index]),
+        include(shown, () => Arr.getUnsafe(resolved.tools, index)),
       ),
       controls: resolved.controls,
       agent: include(agentDigest, () => agent),

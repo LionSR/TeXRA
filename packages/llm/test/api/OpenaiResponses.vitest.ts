@@ -301,7 +301,7 @@ describe('native OpenAI Responses protocol', () => {
                 summary: REASONING.summary,
                 content: REASONING.content,
               },
-              CALLS[0],
+              ...CALLS.slice(0, 1),
             ],
             {
               usage: { input_tokens: 12, output_tokens: 3, total_tokens: 15 },
@@ -599,10 +599,11 @@ describe('native OpenAI Responses protocol', () => {
         const turn = yield* model.prepareTurn(REQUEST);
         assert(turn.mode === 'foreground');
         const result = yield* completedTurn(model.streamTurn(turn));
-        assert(result.usage !== null);
+        const priced = MODEL_CONFIGS['openai/gpt-6.1-sol'];
+        assert(result.usage !== null && priced);
         // gpt-6.1-sol: $2 input, $0.10 cached, $2.50 and $5 writes, $10 output.
         expect(
-          turnCost(MODEL_CONFIGS['openai/gpt-6.1-sol'], result.usage, {
+          turnCost(priced, result.usage, {
             route: 'api-key',
           }),
         ).toBeCloseTo(

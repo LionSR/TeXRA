@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 
 import { layer } from '@effect/vitest';
 import {
+  Array as Arr,
   Effect,
   Fiber,
   FiberSet,
@@ -137,8 +138,10 @@ const review = Effect.gen(function* () {
     });
   }
   const pendingRequestId = () =>
-    Context.get(session, SessionViewAccess).reader.current().listing.requests[0]
-      .requestId;
+    Arr.getUnsafe(
+      Context.get(session, SessionViewAccess).reader.current().listing.requests,
+      0,
+    ).requestId;
   return {
     onRuntime,
     openWindow,
@@ -174,10 +177,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(window.opened).toHaveLength(1)),
           );
+          const copy = Arr.getUnsafe(window.opened, 0);
           const edited = 'beta\nwith user edits\nand more\n';
-          yield* Effect.tryPromise(() =>
-            writeFile(window.opened[0], edited, 'utf8'),
-          );
+          yield* Effect.tryPromise(() => writeFile(copy, edited, 'utf8'));
 
           // Approve sends the copy as the user left it with the decision,
           // which applies it.
@@ -191,7 +193,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           });
           yield* Effect.tryPromise(() =>
             vi.waitFor(async () => {
-              await expect(pathExists(window.opened[0])).resolves.toBe(false);
+              await expect(pathExists(copy)).resolves.toBe(false);
             }),
           );
         }),
@@ -217,7 +219,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             vi.waitFor(() => expect(window.opened).toHaveLength(1)),
           );
           yield* Effect.tryPromise(() =>
-            writeFile(window.opened[0], '', 'utf8'),
+            writeFile(Arr.getUnsafe(window.opened, 0), '', 'utf8'),
           );
 
           yield* onRuntime(
@@ -261,7 +263,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(editing.opened).toHaveLength(1)),
           );
-          const copy = editing.opened[0];
+          const copy = Arr.getUnsafe(editing.opened, 0);
           yield* Effect.addFinalizer(() =>
             Effect.promise(() =>
               rm(dirname(copy), { recursive: true, force: true }),

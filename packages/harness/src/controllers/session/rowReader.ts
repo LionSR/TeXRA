@@ -296,8 +296,8 @@ export function rowReader(
     for (const { data, commit } of rows) {
       if (typeof data !== 'string' || !data.includes('"$b":')) continue;
       const digests = new Set<string>();
-      for (const [, digest] of data.matchAll(/"\$b":"([^"]+)"/g))
-        digests.add(digest);
+      for (const reference of data.matchAll(/"\$b":"([^"]+)"/g))
+        digests.add(Arr.getUnsafe(reference, 1));
       sources.set(decodeCommit(commit), digests);
     }
     if (!sources.size) return () => empty;
@@ -334,7 +334,7 @@ export function rowReader(
     );
     for (const { slot, stageId } of readStages(stages)) {
       const event = events[slot];
-      if (event.type === 'run.start') events[slot] = { ...event, stageId };
+      if (event?.type === 'run.start') events[slot] = { ...event, stageId };
     }
     return events;
   });
@@ -389,10 +389,11 @@ export function rowReader(
           message: `${path}: reopen the project to read the restored ${type} for ${aggregateId} at ${commit}`,
         });
       const rows = yield* exec(READ_BODY, [commit, seq, type, aggregateId]);
-      if (!rows.length) return null;
+      const [stored] = rows;
+      if (!stored) return null;
       const texts = yield* inlineTexts(rows);
       return yield* Effect.try({
-        try: () => read(rows[0].data, texts(commit)),
+        try: () => read(stored.data, texts(commit)),
         catch: (reason) =>
           new StoreCheckFailed({
             message: `${path}: unreadable ${type} for ${aggregateId} at ${commit}: ${causeOf(reason)}`,

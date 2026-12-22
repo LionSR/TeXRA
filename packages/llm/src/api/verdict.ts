@@ -76,12 +76,10 @@ function overflowsWindow(error: ModelError, reply: Reply): boolean {
 
 /** Seconds until a GLM reset stamped in China time (UTC+8, no daylight saving). */
 function secondsUntilChinaTime(message: string): number | undefined {
-  const match = /(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/.exec(
-    message,
-  );
+  const match = /(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/.exec(message);
   if (!match) return undefined;
-  const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
-  const resetMs = Date.UTC(year, month - 1, day, hour - 8, minute, second);
+  const [, date, time] = match;
+  const resetMs = Date.parse(`${date}T${time}+08:00`);
   return Number.isNaN(resetMs)
     ? undefined
     : Math.max(0, Math.floor((resetMs - Date.now()) / 1000));
