@@ -13,6 +13,7 @@
  * drops an attachment silently.
  */
 import { Effect, FileSystem, type PlatformError, Result } from 'effect';
+import { imageSize } from 'image-size';
 
 import { withLogChannel } from '@logger/effectLog';
 import { pathToLocationIn } from '@common/storage/fileLocation';
@@ -33,11 +34,7 @@ import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
 import { ensureError } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
-import {
-  getMimeType,
-  isImageMimeType,
-  isMediaMimeType,
-} from '@utils/files/mimeUtils';
+import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import {
   getBase64EncodedMedia,
   MediaConversionFailed,
@@ -148,23 +145,43 @@ function mediaRoute(
   mimeType: string,
   { config: { capabilities }, origin }: MediaModel,
 ): MediaRoute {
-  if (mimeType === 'application/pdf') {
-    if (!capabilities.supportsVision) return { as: 'none', what: 'documents' };
-    return { as: capabilities.supportsNativePdf ? 'document' : 'pages' };
+  switch (mediumOf(mimeType)) {
+    case 'pdf':
+      if (!capabilities.supportsVision)
+        return { as: 'none', what: 'documents' };
+      return { as: capabilities.supportsNativePdf ? 'document' : 'pages' };
+    case 'audio':
+      if (!capabilities.supportsNativeAudio)
+        return { as: 'none', what: 'audio' };
+      return takesAudioType(origin.protocol, mimeType)
+        ? { as: 'audio' }
+        : { as: 'none', what: `${mimeType} audio` };
+    case 'image':
+      if (!capabilities.supportsVision) return { as: 'none', what: 'images' };
+      return takesImageType(origin.protocol, mimeType)
+        ? { as: 'image' }
+        : { as: 'none', what: `${mimeType} images` };
+    case null:
+      return { as: 'none', what: `${mimeType} files` };
   }
-  if (mimeType.startsWith('audio/')) {
-    if (!capabilities.supportsNativeAudio) return { as: 'none', what: 'audio' };
-    return takesAudioType(origin.protocol, mimeType)
-      ? { as: 'audio' }
-      : { as: 'none', what: `${mimeType} audio` };
+}
+
+/** Whether some wire protocol takes a file of this type as itself: what a
+ *  message may attach, decided before its bytes are read. Whether a turn's
+ *  binding takes those bytes is asked when the turn is built. */
+function someProtocolTakes(mimeType: string): boolean {
+  const takenBy = (takes: typeof takesImageType) =>
+    TurnProtocolSchema.literals.some((protocol) => takes(protocol, mimeType));
+  switch (mediumOf(mimeType)) {
+    case 'pdf':
+      return true;
+    case 'audio':
+      return takenBy(takesAudioType);
+    case 'image':
+      return takenBy(takesImageType);
+    case null:
+      return false;
   }
-  if (isImageMimeType(mimeType)) {
-    if (!capabilities.supportsVision) return { as: 'none', what: 'images' };
-    return takesImageType(origin.protocol, mimeType)
-      ? { as: 'image' }
-      : { as: 'none', what: `${mimeType} images` };
-  }
-  return { as: 'none', what: `${mimeType} files` };
 }
 
 const notAccepted = (what: string) => `the model does not accept ${what}`;
@@ -190,7 +207,7 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
     parts: [skippedMediaPart(display, notAccepted(what))],
     kinds: [],
   });
-  if (!isMediaMimeType(mimeType)) {
+  if (mimeType === null || mediumOf(mimeType) === null) {
     const ext = getExtensionLowercase(path);
     return yield* new MediaConversionFailed({
       message: `Unsupported media file: ${display} (${ext || 'no extension'})`,
@@ -316,20 +333,7 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
             }),
         });
         const mimeType = getMimeType(path);
-        // What a stored attachment may be is decided by its type, before its
-        // bytes are read: some protocol takes it. Whether a turn's binding
-        // takes these bytes is asked when the turn is built.
-        if (
-          !isMediaMimeType(mimeType) ||
-          (mimeType.startsWith('audio/') &&
-            !TurnProtocolSchema.literals.some((protocol) =>
-              takesAudioType(protocol, mimeType),
-            )) ||
-          (isImageMimeType(mimeType) &&
-            !TurnProtocolSchema.literals.some((protocol) =>
-              takesImageType(protocol, mimeType),
-            ))
-        )
+        if (mimeType === null || !someProtocolTakes(mimeType))
           return yield* new MediaConversionFailed({
             message: `Unsupported media file: ${entry.path}`,
           });
@@ -398,11 +402,35 @@ export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
 });
 
 /**
+ * The longest side a tool's image is stored at: the many-image limit of
+ * every protocol, since a stored result may reach any binding (a model
+ * switch, a fork) as one of many images in later requests, and an image
+ * over it fails each of them with a 400 no retry fixes.
+ */
+const TOOL_IMAGE_MAX_SIDE = Math.min(
+  ...Object.values(IMAGE_LIMITS).map((limits) => limits.manyImageMaxDimension),
+);
+
+/** Whether `bytes` are an image with a side over {@link TOOL_IMAGE_MAX_SIDE}.
+ *  Bytes image-size cannot read (an unrecognized format, truncated data)
+ *  have no dimensions, so they are not oversized. */
+function isOversizedImage(mimeType: string, bytes: Uint8Array): boolean {
+  if (mediumOf(mimeType) !== 'image') return false;
+  const size = Result.try(() => imageSize(bytes));
+  return (
+    Result.isSuccess(size) &&
+    (size.success.width > TOOL_IMAGE_MAX_SIDE ||
+      size.success.height > TOOL_IMAGE_MAX_SIDE)
+  );
+}
+
+/**
  * A result's attachments as its row stores them: the bytes a tool attached,
  * each stored under its address with the result's row, and one a script
- * relays by address, linked. An attachment that carries neither is one its
- * tool withheld (an image over the binding's size limit): it is recorded
- * with the tool's reason and nothing is read in its place.
+ * relays by address, linked. An image with a side over
+ * {@link TOOL_IMAGE_MAX_SIDE} is withheld here, whichever tool attached it,
+ * and so is an attachment that carries neither: each is recorded with the
+ * reason and nothing is read in its place.
  */
 export function captureAttachments(
   attachments: readonly ToolFileAttachment[],
@@ -427,7 +455,10 @@ export function captureAttachments(
           content: { kind: 'stored', digest: attachment.digest },
         };
       }
-      if (attachment.bytes !== undefined)
+      if (
+        attachment.bytes !== undefined &&
+        !isOversizedImage(attachment.mimeType, attachment.bytes)
+      )
         return {
           ...base,
           content: {
@@ -439,7 +470,10 @@ export function captureAttachments(
         ...base,
         content: {
           kind: 'metadata-only',
-          reason: attachment.description || 'The tool attached no bytes.',
+          reason:
+            attachment.bytes !== undefined
+              ? `the image exceeds the ${TOOL_IMAGE_MAX_SIDE}px limit on a side`
+              : attachment.description || 'The tool attached no bytes.',
         },
       };
     },

@@ -1,22 +1,13 @@
 // Third-party imports
-import { Effect, FileSystem, Option, Schema, ScopedRef } from 'effect';
+import { Effect, FileSystem, Option, Schema } from 'effect';
 
 // Local imports
-import { inRunSession } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
-import {
-  fileReadFailure,
-  resolveToolPath,
-  type ToolPathResolution,
-} from '@tools/pathResolution';
-import {
-  ATTACHMENT_MAX_BYTES,
-  buildBytesAttachment,
-  buildFileAttachment,
-} from '@tools/attachments';
+import { fileReadFailure, resolveToolPath } from '@tools/pathResolution';
 import {
   formatFileView,
+  type LineRange,
   LineRangeSchema,
   READ_FILE_MAX_LINES,
 } from '@tools/formatting';
@@ -26,11 +17,13 @@ import { hasExtension } from '@utils/core/pathBasics';
 import {
   getMimeType,
   isOfficeDocument,
-  isViewableImageMimeType,
+  mediumOf,
+  type Medium,
 } from '@utils/files/mimeUtils';
 
 // Local file imports
 import { defineTool } from './core/definition';
+import type { ToolAnswer } from './core/result';
 import { optionalInput, toolPathField } from './core/inputSchema';
 
 const ReadInputSchema = Schema.Struct({
@@ -43,10 +36,8 @@ const ReadInputSchema = Schema.Struct({
 
 type ReadInput = typeof ReadInputSchema.Type;
 
-type AttachmentKind = 'pdf' | 'image' | 'audio';
-
 const ATTACHMENT_COPY: Record<
-  AttachmentKind,
+  Medium,
   {
     label: string;
     /** What the files of the kind are called, for the line-range note. */
@@ -74,96 +65,108 @@ const ATTACHMENT_COPY: Record<
   },
 };
 
-const attachmentProtocol = inRunSession(({ run }) =>
-  Effect.map(ScopedRef.get(run.model), ({ origin }) => origin.protocol),
-);
+/** The largest file read as an attachment or parsed as an email. */
+const MAX_READ_BYTES = 15 * 1024 * 1024;
 
-const read = Effect.fn('ReadFileTool.execute')(function* (
-  input: ReadInput,
-): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
-  const call = yield* ToolContext;
-  const resolved = yield* resolveToolPath(call.env, input.path);
-  const displayPath = resolved.display;
+/** A file as a tool reads it: the path its filesystem opens, and the path
+ *  its result and errors name. */
+interface ViewedFile {
+  readonly path: string;
+  readonly display: string;
+}
 
-  const fs = yield* FileSystem.FileSystem;
+/** The bytes of a file read whole, as an attachment or an email: one over
+ *  {@link MAX_READ_BYTES} is refused before it is read. */
+const boundedBytes = Effect.fn('viewFile.boundedBytes')(function* (
+  fs: FileSystem.FileSystem,
+  file: ViewedFile,
+) {
+  const unreadable = fileReadFailure(file.display);
+  const { size } = yield* fs.stat(file.path).pipe(Effect.mapError(unreadable));
+  if (size > BigInt(MAX_READ_BYTES))
+    return yield* new ToolError(
+      `${file.display} exceeds the ${formatBytes(MAX_READ_BYTES)} a file is read whole up to.`,
+    );
+  return yield* fs.readFile(file.path).pipe(Effect.mapError(unreadable));
+});
+
+/**
+ * What reading a file gives a model, for every tool that shows one (read_file
+ * and the executions tool's run and workspace files): an office document is
+ * refused, a PDF, image or audio file is attached whole, an email is its
+ * decoded text with its images attached, and any other file is its lines.
+ */
+export const viewFile = Effect.fn('viewFile')(function* (
+  fs: FileSystem.FileSystem,
+  file: ViewedFile,
+  range: LineRange | null | undefined,
+): Effect.fn.Return<ToolAnswer<never>, Error> {
+  const { path, display } = file;
   // No model takes an office document as an attachment (the stored media
   // routes deliver PDFs, images and audio), so it is refused here rather
   // than attached and dropped. An office extension names a container
   // format, but `.key` is also a PEM or GPG key: a file whose first bytes
   // open no office container is read as the text it is.
-  if (
-    isOfficeDocument(resolved.absolute) &&
-    (yield* startsAsOfficeContainer(fs, resolved.absolute))
-  )
+  if (isOfficeDocument(path) && (yield* startsAsOfficeContainer(fs, path)))
     return yield* new ToolError(
-      `${displayPath} is an office document, which read_file cannot give a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
+      `${display} is an office document, which cannot be given to a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
     );
-  const attachmentKind = getAttachmentConfig(resolved.absolute);
-  if (attachmentKind)
-    return yield* returnBinaryAttachment(input, attachmentKind, resolved);
-
-  const unreadable = fileReadFailure(displayPath);
-  if (!hasExtension(resolved.absolute, '.eml'))
-    return yield* formatFileView({
-      path: displayPath,
-      content: { fs, file: resolved.absolute },
-      range: input.range,
-    }).pipe(Effect.mapError(unreadable));
-
-  const stats = yield* fs
-    .stat(resolved.absolute)
-    .pipe(Effect.mapError(unreadable));
-  if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
-    return yield* new ToolError(
-      `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
-    );
+  const mimeType = getMimeType(path);
+  const medium = mediumOf(mimeType);
+  if (mimeType !== null && medium !== null) {
+    const copy = ATTACHMENT_COPY[medium];
+    const attached = `Attached ${copy.label} ${display}.`;
+    return {
+      status: 'executed',
+      summary: range
+        ? `${attached} Ignored requested line range because ${copy.plural} are binary.`
+        : attached,
+      output: range
+        ? `Line ranges are not supported when reading ${copy.plural}. ${copy.coreOutput}`
+        : copy.coreOutput,
+      files: [
+        {
+          path: display,
+          mimeType,
+          bytes: yield* boundedBytes(fs, file),
+          description: `${copy.label} read whole from ${display}.`,
+        },
+      ],
+    };
   }
-  // Each MIME part names its own charset. Decode it before selecting lines.
-  const { text, images } = yield* parseEml(
-    yield* fs.readFile(resolved.absolute).pipe(Effect.mapError(unreadable)),
-  );
-  const result = yield* formatFileView({
-    path: displayPath,
-    content: text,
-    range: input.range,
-  });
 
+  if (!hasExtension(path, '.eml'))
+    return yield* formatFileView({
+      path: display,
+      content: { fs, file: path },
+      range,
+    }).pipe(Effect.mapError(fileReadFailure(display)));
+
+  // Each MIME part names its own charset. Decode it before selecting lines.
+  const { text, images } = yield* parseEml(yield* boundedBytes(fs, file));
+  const result = yield* formatFileView({ path: display, content: text, range });
   if (images.length === 0) return result;
-  const protocol = yield* attachmentProtocol;
   return {
     ...result,
-    files: images.map((img) =>
-      buildBytesAttachment(
-        {
-          path: img.filename,
-          mimeType: img.mimeType,
-          bytes: img.bytes,
-          description: `Image attachment from email: ${img.filename}`,
-        },
-        protocol,
-      ),
-    ),
+    files: images.map(({ filename, mimeType, bytes }) => ({
+      path: filename,
+      mimeType,
+      bytes,
+      description: `Image attachment from email: ${filename}`,
+    })),
   };
 });
 
-function getAttachmentConfig(filePath: string): AttachmentKind | null {
-  // The type is read from the extension whatever its case.
-  const mimeType = getMimeType(filePath);
-
-  if (mimeType === 'application/pdf') {
-    return 'pdf';
-  }
-
-  if (isViewableImageMimeType(mimeType)) {
-    return 'image';
-  }
-
-  if (mimeType?.startsWith('audio/')) {
-    return 'audio';
-  }
-
-  return null;
-}
+const read = Effect.fn('ReadFileTool.execute')(function* (
+  input: ReadInput,
+): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
+  const resolved = yield* resolveToolPath((yield* ToolContext).env, input.path);
+  return yield* viewFile(
+    yield* FileSystem.FileSystem,
+    { path: resolved.absolute, display: resolved.display },
+    input.range,
+  );
+});
 
 /** The signatures every office format (`isOfficeDocument`) starts with:
  *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
@@ -193,35 +196,6 @@ const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
     ),
     Effect.catch(() => Effect.succeed(false)),
   );
-
-const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
-  function* (
-    input: ReadInput,
-    kind: AttachmentKind,
-    resolved: ToolPathResolution,
-  ): Effect.fn.Return<
-    Extract<ToolResult, { status: 'executed' }>,
-    Error,
-    ToolContext | FileSystem.FileSystem
-  > {
-    const copy = ATTACHMENT_COPY[kind];
-    const attachment = yield* buildFileAttachment(
-      resolved,
-      `${copy.label} returned by read_file tool.`,
-      yield* attachmentProtocol,
-    );
-
-    const baseSummary = `Attached ${copy.label} ${attachment.path}.`;
-    const summary = input.range
-      ? `${baseSummary} Ignored requested line range because ${copy.plural} are binary.`
-      : baseSummary;
-    const output = input.range
-      ? `Line ranges are not supported when reading ${copy.plural}. ${copy.coreOutput}`
-      : copy.coreOutput;
-
-    return { status: 'executed', summary, output, files: [attachment] };
-  },
-);
 
 export const ReadFileTool = defineTool({
   name: 'read_file',
