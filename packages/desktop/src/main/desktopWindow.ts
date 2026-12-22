@@ -278,14 +278,18 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
 
   /** A document reload destroys its request correlations (an open prompt
    *  answers undefined) and recording ownership: new ports, same sessions. */
-  const resetForNewDocument = projects.withSelection(
-    Effect.gen(function* () {
-      pageAskedForProjects = false;
-      yield* prompts.reset;
-      yield* bindings.releaseAll;
-      yield* projects.replay(bindings.bind);
-      yield* surface.attach(projects.state.active);
-    }),
+  const resetForNewDocument = Effect.andThen(
+    // First: a project being closed holds the selection while it asks the
+    // old document, which can no longer answer.
+    prompts.reset,
+    projects.withSelection(
+      Effect.gen(function* () {
+        pageAskedForProjects = false;
+        yield* bindings.releaseAll;
+        yield* projects.replay(bindings.bind);
+        yield* surface.attach(projects.state.active);
+      }),
+    ),
   );
 
   // Which binding answers a renderer message is read on this lane. A reload's
@@ -361,8 +365,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     [DESKTOP_PROJECT_COMMANDS.OPEN_BOT]: () => navigation.openBot,
     [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: ({ key }) =>
       navigation.select(key),
-    [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: ({ key, hasUnsavedChanges }) =>
-      navigation.close(key, hasUnsavedChanges),
+    [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: ({ key }) =>
+      navigation.close(key),
     // The renderer names a folder, so only one the recent list holds opens:
     // a stale or forged root is dropped, never opened.
     [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: ({ root }) =>

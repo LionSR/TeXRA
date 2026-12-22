@@ -662,23 +662,21 @@ export const followSlack = Effect.fn('desktop.followSlack')(function* (
   const values = yield* GlobalValues;
   yield* slackProfiles(values).pipe(
     Stream.switchMap((profile) =>
-      Stream.fromEffect(
-        Effect.gen(function* () {
-          if (!profile) return;
-          yield* receive(projects, profile, windows).pipe(
-            Effect.catchIf(
-              (error) => error instanceof SlackFailed && error.status === 401,
-              (error) =>
-                Effect.gen(function* () {
-                  yield* changeSlack(profile, undefined);
-                  yield* notify(error.message);
-                }),
+      profile
+        ? Stream.fromEffect(
+            receive(projects, profile, windows).pipe(
+              Effect.catchIf(
+                (error) => error instanceof SlackFailed && error.status === 401,
+                ({ message }) => Effect.succeed({ profile, message }),
+              ),
             ),
-          );
-        }),
-      ),
+          )
+        : Stream.empty,
     ),
-    Stream.runDrain,
+    // Outside the subscription, which removing the account interrupts.
+    Stream.runForEach(({ profile, message }) =>
+      Effect.andThen(changeSlack(profile, undefined), notify(message)),
+    ),
     Effect.tapError(() =>
       warning('Slack delivery was interrupted. Reconnecting.'),
     ),
