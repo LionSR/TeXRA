@@ -115,7 +115,8 @@ describe('JsonRpcConnection', () => {
         ]);
         const id = frames[0]?.id;
 
-        serverSends({ jsonrpc: '2.0', id, result: { ok: true } });
+        // As the peers do that write every field of a response.
+        serverSends({ jsonrpc: '2.0', id, result: { ok: true }, error: null });
         expect(yield* Fiber.join(pending)).toEqual({ ok: true });
       }),
   );
