@@ -1,9 +1,5 @@
 /** LaTeX content parsing: comment stripping. */
 
-import { Effect, FileSystem } from 'effect';
-
-import { readNormalizedFile } from '@texra-ai/worldline/node';
-
 /**
  * A comment, or a URL argument to keep whole. A `%` starts a comment unless
  * an odd number of backslashes precedes it (`\%` is a percent sign, `\\%` a
@@ -71,11 +67,3 @@ export function* locateLatexMatches<T extends { index: number }>(
     }
   }
 }
-
-/** The text of the LaTeX file at `absolutePath` without its comments. */
-export const readUncommentedLatex = Effect.fn('latex.readUncommentedLatex')(
-  function* (absolutePath: string) {
-    const fs = yield* FileSystem.FileSystem;
-    return stripLatexComments(yield* readNormalizedFile(fs, absolutePath));
-  },
-);

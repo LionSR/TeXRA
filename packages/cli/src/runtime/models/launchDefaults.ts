@@ -53,7 +53,7 @@ export const cliAgent = Effect.fn('cliAgent')(function* (name?: string) {
 });
 
 /** The last tier: the model a launch takes when nothing names one. */
-export const CLI_DEFAULT_MODEL_CANDIDATE = Object.freeze({
+const CLI_DEFAULT_MODEL_CANDIDATE = Object.freeze({
   model: CLI_CHEAP_START_MODEL,
   reason: 'builtin-default',
 } as const satisfies RunModelCandidate);

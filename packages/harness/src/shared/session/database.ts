@@ -67,7 +67,7 @@ export const AggregateStateSchema = Schema.Struct({
   parentId: Schema.NullOr(RunIdSchema),
   startCommit: Schema.NullOr(PositiveIntSchema),
 });
-export type AggregateState = typeof AggregateStateSchema.Type;
+type AggregateState = typeof AggregateStateSchema.Type;
 
 /** A store failure's fields, and its text: a `SqlError`'s message and the
  *  SQLite error that says why (`database is locked`), its reason's cause,

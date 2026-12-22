@@ -384,7 +384,7 @@ const TurnEventSchema = Schema.Union([
 export type TurnEvent = typeof TurnEventSchema.Type;
 
 /** A submission's answer: the accepted operation, or the finished turn. */
-export const BackgroundSubmissionSchema = Schema.Union([
+const BackgroundSubmissionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('accepted'),
     operation: RemoteOperationSchema,
