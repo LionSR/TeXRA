@@ -33,6 +33,9 @@ export interface SessionLogShape
   extends
     RunReads,
     Pick<SessionEventsShape, 'changed' | 'recentRows' | 'liveText'> {
+  /** Whether the store is a file, which outlives the session. Runs of a
+   *  session kept in memory leave nothing in its storage directory. */
+  readonly persistent: boolean;
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write

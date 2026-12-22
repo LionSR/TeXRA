@@ -608,6 +608,7 @@ const externalTools = Effect.fn('externalTools')(function* (
       [...new Set(active.map(({ plugin }) => plugin))],
       [],
       null,
+      null,
       { offered: definitions.map(({ name }) => name), config: roots.config },
     );
     return { definitions, instructions: Object.values(sections).join('\n') };

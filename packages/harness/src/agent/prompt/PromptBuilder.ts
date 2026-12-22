@@ -26,12 +26,18 @@ export const stepInstructions = Effect.fn('prompt.stepInstructions')(function* (
   plugins: readonly Pick<Plugin, 'id' | 'prompt'>[],
   skills: readonly SkillCatalogEntry[],
   memory: string | null,
+  /** The run's scratch directory, or null for a run without one. */
+  scratch: string | null,
   { offered, config }: Parameters<PromptSection>[0],
 ): Effect.fn.Return<PromptSections['sections'], PluginError> {
   const sections: Record<string, string> = {};
   if (skills.length)
     sections.skills = `<available_skills>\nEach entry gives a skill's name, description, and the path to its SKILL.md instructions. Relative links in a skill resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`;
   if (memory !== null) sections.memory = memory;
+  if (scratch !== null)
+    sections.scratch = `<scratch_directory path="${scratch}">
+A directory of your own, outside the project, for files that are steps toward a result: one-off scripts, intermediate data, logs, test builds, a copy of the project to try something in. Put them there by absolute path, not in the project or the system's temporary directory. Give each piece of work a subdirectory with a short descriptive name. The directory is deleted with this conversation, so put what the user asked for or should keep in the project. Every agent has its own: give another agent the absolute path of a file it needs.
+</scratch_directory>`;
   for (const { id, prompt } of plugins) {
     if (prompt === undefined) continue;
     // A JavaScript plugin can keep or edit its arguments. The step records

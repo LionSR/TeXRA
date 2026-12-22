@@ -2,6 +2,8 @@ import { Effect } from 'effect';
 
 import { operationPermission, requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
+import { pathToLocationIn } from '@common/storage/fileLocation';
+import { scratchOwnerUnder } from '@common/storage/storageLayout';
 import { ToolContext } from '@tools/core/ToolTypes';
 import type {
   LineChanges,
@@ -9,6 +11,8 @@ import type {
   ToolEditContent,
   ToolEditRequest,
 } from '@shared/schemas';
+import { SessionViewAccess } from '@shared/session/runHistory';
+import { inRunTree, runViewOf } from '@shared/session/sessionView';
 import {
   buildDiffHunks,
   countLineChanges,
@@ -78,6 +82,26 @@ const reviewEdit = Effect.fnUntraced(function* (
   };
 });
 
+/**
+ * Whether an edit of `path` lands in the scratch directory of the calling
+ * run or of a run above it, which nobody is asked about: it changes no file
+ * of the person's. A path that cannot be resolved is asked about.
+ */
+const writesScratch = Effect.fnUntraced(function* (
+  { runId, env: { roots } }: RunToolCall,
+  path: string,
+) {
+  const owner = yield* Effect.try(() =>
+    scratchOwnerUnder(
+      roots.storage,
+      pathToLocationIn(roots.workspace, path).absolutePath,
+    ),
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  if (owner === undefined) return false;
+  const { listing } = (yield* SessionViewAccess).reader.current();
+  return inRunTree(listing, runViewOf(listing, runId), owner);
+});
+
 // ============================================================================
 // Approval queue and request handling
 // ============================================================================
@@ -97,10 +121,13 @@ export const requestToolEditApproval = (
   inRunSession(
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
       const { runId, hook } = call;
-      const answer = yield* operationPermission(runId, 'toolEdit', hook);
+      const { originalContent, path, sourceTool } = request;
+      const answer =
+        hook !== 'ask' && (yield* writesScratch(call, path))
+          ? 'allow'
+          : yield* operationPermission(runId, 'toolEdit', hook);
       if (answer !== 'present' && answer !== 'allow') return answer;
 
-      const { originalContent, path, sourceTool } = request;
       // The file is written from LF text, which restores the line ending
       // the file has, so a proposal a model wrote with CRLF is read as LF
       // here, whoever approves it.

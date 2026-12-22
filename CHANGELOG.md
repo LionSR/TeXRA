@@ -116,6 +116,9 @@ Everything below is relative to 0.40.10.
   or hard results, and fixes what was unclear.
 - **Formulas survive scripts.** A script takes text separately from its code, so LaTeX
   reaches your files exactly as written.
+- **Scratch files stay out of your project.** Each agent keeps its scripts, intermediate
+  results and test builds in a folder of its own, which is deleted with the task.
+  **Open task folder** shows them.
 - **Spending limits.** Say "spend at most $2 on each agent". The limit covers
   everything that agent starts.
 - **It comes back by itself.** Ask it to check a job at 18:00, and the task continues

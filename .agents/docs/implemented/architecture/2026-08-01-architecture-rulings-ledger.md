@@ -39,7 +39,10 @@ in [`refuted-candidates.md`](../../refuted-candidates.md).
 - **A person forks only at a finished position**; `self()` also forks at the start of
   a turn. Reset and handoff were removed: fork, compaction and `/clear` cover them.
 - **A context overflow forces a compaction and a retry**, not a failed run.
-- **Retained outputs live in SQLite.** Files hold compiler scratch only.
+- **Retained outputs live in SQLite.** Files hold compiler scratch and each run's
+  scratch directory, which is deleted with the run. The prompt names that directory
+  by absolute path, never by a shell variable: a background script or a `self()`
+  fork is another run, where the variable would name another directory.
 - **SQLite stays on the host thread** until a measured stall it causes exceeds
   100 ms.
 - **An orphaned project store is removed only by `texra doctor

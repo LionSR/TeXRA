@@ -218,6 +218,8 @@ export {
   hasExtension,
   normalizeFilePath,
 } from '@utils/core/pathBasics';
+// Whether a path a call recorded is one of a run's scratch files.
+export { isScratchFile } from '@shared/schemas/scratchFiles';
 // The setting rows a `ConfigProvider` resolves against (its `catalog`): the
 // harness's own, which an app reads and writes through `Settings` and places
 // in its settings UIs (a webview included), and the catalog an app builds

@@ -145,7 +145,9 @@ export const sessionOwnersLayer = (
       const consumers = yield* Scope.fork(yield* Scope.Scope);
       // The session's one publisher, and the store: its doors past the log.
       const events = yield* SessionEvents;
-      const { log, present } = yield* makeSessionStore();
+      const { log, present } = yield* makeSessionStore(
+        open.persistent === true,
+      );
       const deletions = yield* deletionCollector();
       const view = yield* SessionViewAccess;
       // The publisher closes after the runs' fibers published their last

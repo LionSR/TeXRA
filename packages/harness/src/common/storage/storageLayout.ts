@@ -18,8 +18,10 @@ import {
   type RunId,
   type RunStorageFileLocation,
 } from '@shared/schemas';
+import { RUN_SCRATCH, RUNS_DIR } from '@shared/schemas/scratchFiles';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { getPathSegments, relativeWithin } from '@utils/core/pathCore';
+import { canonicalizePath } from '@utils/files/canonicalPath';
 import { entryTypeIn } from '@utils/files/fsEntryExists';
 
 import { pathToLocationIn } from './fileLocation';
@@ -27,7 +29,7 @@ import { pathToLocationIn } from './fileLocation';
 /** Root collection names shared by storage providers and persisted stores. */
 export const WORKSPACE_STORAGE_LAYOUT = Object.freeze({
   memory: 'memories',
-  runs: 'executions',
+  runs: RUNS_DIR,
 } as const);
 
 /** A storage-relative (POSIX) path under the runs directory. */
@@ -38,6 +40,33 @@ function resolveRunStoragePath(...segments: string[]): string {
 /** A run's directory under `storageRoot`. */
 export function runDirUnder(storageRoot: string, id: RunId): string {
   return path.join(storageRoot, resolveRunStoragePath(id));
+}
+
+/**
+ * A run's scratch directory under `storageRoot`: the files its agent makes
+ * on the way to a result. Deleting the run deletes it with the rest of the
+ * run's directory.
+ */
+export function scratchDirUnder(storageRoot: string, id: RunId): string {
+  return path.join(runDirUnder(storageRoot, id), RUN_SCRATCH);
+}
+
+/**
+ * The run whose scratch directory holds the file a write to `absolutePath`
+ * reaches, links followed on the way, so a link out of the directory names
+ * no run. Throws where the path cannot be resolved.
+ */
+export function scratchOwnerUnder(
+  storageRoot: string,
+  absolutePath: string,
+): RunId | undefined {
+  const file = runStorageLocationUnder(
+    canonicalizePath(storageRoot),
+    canonicalizePath(absolutePath),
+  );
+  return file?.relativePath.startsWith(`${RUN_SCRATCH}/`)
+    ? file.runId
+    : undefined;
 }
 
 /**

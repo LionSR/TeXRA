@@ -24,8 +24,9 @@ import { listedEntryGone, meansAbsent } from '@utils/files/fsEntryExists';
 
 const CHANNEL = 'runGeneratedFiles';
 
-/** Scan depth: the run root plus one level of generated subdirectories. */
-const RUN_FILE_SCAN_DEPTH = 2;
+/** Scan depth: the run root, its scratch directory, and each subdirectory
+ *  an agent gave a piece of work there. */
+const RUN_FILE_SCAN_DEPTH = 3;
 
 /**
  * List the generated files under a run's storage directory, sorted by
@@ -67,7 +68,7 @@ const walkRunStorage = Effect.fn('walkRunStorage')(function* (
     // Deliberately warn-and-continue rather than rethrow: an unreadable
     // subdirectory must not blank out the rest of the listing. A missing
     // directory is the expected "nothing persisted here" case; any other read
-    // failure (permissions, corrupt storage) still degrades to empty, but
+    // failure (permissions, corrupt storage) leaves the directory out, but
     // loudly: the warn is the surfacing mechanism.
     // The run directory itself has no rest to keep: its failure propagates
     // rather than reading as "no generated files".
@@ -76,7 +77,7 @@ const walkRunStorage = Effect.fn('walkRunStorage')(function* (
       if (relativePath === '') return Effect.fail(error);
       return logFailure(
         CHANNEL,
-        `Unreadable run directory '${fullPath}'; listing it as empty`,
+        `Unreadable run directory '${fullPath}'; leaving it out of the listing`,
       )(error).pipe(Effect.as<string[]>([]));
     }),
   );
@@ -102,10 +103,9 @@ const walkRunStorage = Effect.fn('walkRunStorage')(function* (
         isDirectory: entryIsDirectory,
       };
       if (!entryIsDirectory || maxDepth <= 1) return [entry];
-      return [
-        entry,
-        ...(yield* walkRunStorage(basePath, rawRelative, maxDepth - 1)),
-      ];
+      const inside = yield* walkRunStorage(basePath, rawRelative, maxDepth - 1);
+      // A scratch directory nothing was written to is no generated file.
+      return inside.length === 0 ? [] : [entry, ...inside];
     }),
     { concurrency: 8 },
   );
