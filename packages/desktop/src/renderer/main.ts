@@ -6,6 +6,7 @@ import { Equal, Schema } from 'effect';
 import {
   decodingDefault,
   formatResultCount,
+  joinFacts,
   needsUser,
   topRuns,
   runViewOf,
@@ -30,7 +31,9 @@ import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
-import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
+import { ageOf, formatRelativeTime } from '@ui/copy/format';
+import { runStatusLook, statusGlyph } from '@ui/copy/runStatus';
+import { compareTasks, taskHeading } from '@ui/copy/taskHistory';
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
 import {
@@ -593,7 +596,11 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                         command: DESKTOP_PROJECT_COMMANDS.OPEN_RECENT,
                         root,
                       }),
-                    onSelectProject: selectProject,
+                    // The name of the project on screen leads to its page.
+                    onSelectProject: (key) =>
+                      key === shell.active
+                        ? projectSessions.act(key, { kind: 'selectNew' })
+                        : selectProject(key),
                     onToggleProject: (key) =>
                       setShell({
                         ...shell,
@@ -747,44 +754,44 @@ const shortcuts = createDesktopShortcutRegistry({
 const palette = createDesktopCommandPalette({
   document,
   actions: desktopRendererCommandActions,
-  botHistory: () => {
-    const bot = railProjects().find(({ display }) => display.bot);
-    if (!bot) return [];
-    const {
-      display: { key },
-      view,
-      origins,
-    } = bot;
-    const historyId = projectSessions.get(key)?.view$.get().historyId;
-    return topRuns(view)
-      .toSorted(
-        (a, b) =>
-          Number(needsUser(b)) - Number(needsUser(a)) ||
-          b.lastTimestamp - a.lastTimestamp,
-      )
-      .map((run) => {
-        const origin = origins?.get(run.id);
-        return {
-          id: run.id,
-          label: run.title,
-          category: needsUser(run) ? 'Waiting for input' : 'Bot history',
-          icon: origin?.icon ?? BOT_ICON,
-          detail: [
-            origin?.label ?? run.messageSource?.service ?? run.modelLabel,
-            formatShortDateTime(run.lastTimestamp),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          run: () =>
-            projectSessions.act(key, {
-              kind: 'select',
-              runId: run.id,
-              target: historyId
-                ? { historyId, createdAt: run.createdAt }
-                : undefined,
-            }),
-        };
-      });
+  tasks: (only) => {
+    const now = Date.now();
+    return railProjects()
+      .filter(({ display }) => only !== 'bot' || display.bot)
+      .flatMap(({ display, view, origins }) => {
+        const historyId = projectSessions
+          .get(display.key)
+          ?.view$.get().historyId;
+        return topRuns(view).map((run) => ({
+          run,
+          display,
+          origin: origins?.get(run.id),
+          target: historyId
+            ? { historyId, createdAt: run.createdAt }
+            : undefined,
+        }));
+      })
+      .toSorted((a, b) => compareTasks(a.run, b.run))
+      .map(({ run, display, origin, target }) => ({
+        id: run.id,
+        label: run.title,
+        category: taskHeading(run, now),
+        icon: needsUser(run)
+          ? statusGlyph(runStatusLook('waitingOnUser'))
+          : (origin?.icon ?? (display.bot ? BOT_ICON : 'comment')),
+        detail: joinFacts([
+          origin?.label ??
+            run.messageSource?.service ??
+            (only === 'bot' ? run.modelLabel : display.name),
+          formatRelativeTime(ageOf(run.lastTimestamp, now), 'compact'),
+        ]),
+        run: () =>
+          projectSessions.act(display.key, {
+            kind: 'select',
+            runId: run.id,
+            target,
+          }),
+      }));
   },
   platform: rendererPlatform,
 });

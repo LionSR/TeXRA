@@ -677,6 +677,19 @@ relative to 0.40.10.
   tasks listed under it; a task that needs you in another project raises a
   notification; **Switch Project** is in the command palette, and File ›
   Open Recent reopens closed projects.
+- **Each project has a page that says what has been happening.** New Task in
+  the desktop app, or the name of the project you are in, shows under the
+  input which tasks wait for you and what they ask, which are running and with
+  which agents, and how the latest ones ended, by day. Choose a row to open
+  the task.
+- **Past tasks are easier to find.** Search in the desktop app finds the
+  tasks of every open project beside the commands, grouped by day, and offers
+  the latest before you type; Bot's history is grouped the same way. The
+  sidebar shows a project's 8 latest finished tasks until you choose **Show
+  more**, puts an agent's name before what it is doing, and gives how long ago
+  each task ran as "4h" or "3d".
+- **Formulas are set properly** in a message you sent and in the text of a
+  proposed task, where a fraction used to come out as its parts in a row.
 - **Messages land sooner.** A message typed while a run works is read at its
   next model request; in the terminal chat, Shift-Tab holds one for the end
   of the turn. A message sent after stopping a tool is answered first, and a

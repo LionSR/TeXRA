@@ -189,18 +189,19 @@ test('names the agents of a task and shows their messages at both ends', async (
     await form.getByRole('button', { name: 'Start task' }).click();
 
     // Every agent has a name of its own: the label it was launched with, made
-    // distinct, or one it was given.
+    // distinct, or one it was given. The two reviews start at once, so either
+    // can be the first to take the label.
     const task = page.locator('.shell-project-runs run-tab').first();
     const conversation = page.locator('run-conversation');
     const activity = page.getByRole('complementary', { name: 'Activity' });
     await page.locator('#shell-activity').click();
     const reviewer = activity.getByRole('listitem', {
-      name: 'Open reviewer · Review Lemma 3',
+      name: /^Open reviewer · Review Lemma [34]/,
     });
     await expect(reviewer.locator('.task-queued')).toHaveText('queued 1');
     await expect(
       activity.getByRole('listitem', {
-        name: 'Open reviewer 2 · Review Lemma 4',
+        name: /^Open reviewer 2 · Review Lemma [34]/,
       }),
     ).toBeVisible();
     const checker = activity
@@ -276,6 +277,35 @@ test('names the agents of a task and shows their messages at both ends', async (
     await screenshot('read-message');
     await expect.poll(() => lookedBack).toContain(MESSAGE);
     expect(lookedBack).toContain(name);
+
+    // The rail names each agent before what it does.
+    await task.locator('#run-tab-expand-button').click();
+    await expect(
+      page
+        .locator('.shell-project-runs run-tab')
+        .filter({ hasText: 'Review Lemma 3' }),
+    ).toContainText('reviewer');
+
+    // The project's page says what came of the task. Both it and Search lead
+    // back there.
+    await page.locator('.shell-project-row').click();
+    const past = page.locator('project-overview .row');
+    await expect(past).toHaveCount(1);
+    await expect(past).toContainText('The proof holds for n > 2.');
+    await screenshot('project-page');
+    const title = page.locator('#activeRunName');
+    await past.getByRole('button', { name: 'Check the proof' }).click();
+    await expect(title).toHaveText('Check the proof');
+    await page.locator('.shell-project-row').click();
+    await expect(past).toBeVisible();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.keyboard.type('proof check');
+    await expect(page.locator('.desktop-command-palette-item')).toHaveText(
+      /^\s*Check the proof/,
+    );
+    await screenshot('task-search');
+    await page.keyboard.press('Enter');
+    await expect(title).toHaveText('Check the proof');
   } finally {
     release.resolve();
     server.close();

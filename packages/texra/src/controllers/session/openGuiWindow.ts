@@ -486,6 +486,19 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           text: end.output.response,
         } satisfies HostOutcome;
       });
+    if (request.kind === 'readLatestReply')
+      return session.records.readLatestReply(request.run).pipe(
+        Effect.map((reply) => ({
+          kind: 'text' as const,
+          // Its first paragraph of prose says what it came to. A heading, a
+          // table, a code block or a displayed formula does not.
+          text:
+            reply
+              ?.split(/\n\s*\n/)
+              .find((part) => !/^(?:#|```|\||\$\$|\\\[|!\[)/.test(part)) ?? '',
+        })),
+        Effect.mapError((cause) => hostFailure('readLatestReply', cause)),
+      );
     // An absolute path is used as is; a relative one names a file of this
     // session's workspace.
     const absolutePathOf = Effect.fnUntraced(function* (file: string) {

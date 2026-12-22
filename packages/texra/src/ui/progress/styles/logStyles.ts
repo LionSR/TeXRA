@@ -21,6 +21,14 @@ import { toolUseStyles } from './toolUseStyles';
 const katexStyleSheet = new CSSStyleSheet();
 katexStyleSheet.replaceSync(katexStyles);
 
+/** For whatever shows `renderMarkdownHtml`: without KaTeX's own sheet in the
+ *  same shadow root a fraction reads as its denominator and numerator in a
+ *  row. */
+export const renderedMarkdownStyles = Object.freeze([
+  katexStyleSheet,
+  markdownStyles,
+]);
+
 /**
  * Layout styles for Shadow DOM host and child elements.
  * These ensure proper flex layout for the log display hierarchy.
@@ -54,8 +62,7 @@ export const toolCardStyles = Object.freeze([
  *  own layout clips and scrolls its host. */
 export const messageLineStyles = Object.freeze([
   ...toolCardStyles,
-  katexStyleSheet,
-  markdownStyles,
+  ...renderedMarkdownStyles,
 ]);
 
 /**
@@ -64,8 +71,7 @@ export const messageLineStyles = Object.freeze([
  */
 export const logStyles = Object.freeze([
   ...toolCardStyles,
-  katexStyleSheet,
   layoutStyles,
   stageStyles,
-  markdownStyles,
+  ...renderedMarkdownStyles,
 ]);

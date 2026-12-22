@@ -277,6 +277,9 @@ host's theme. A filled control has an outline only in high contrast.
   into `.is-compact` at 24px. Corners are 6px, 8px and 12px. Keep panel seams square; soften bounded controls and content.
 - The toolbar opens Agent, Files and Terminal. Each is a dockable tab, alongside
   editors, previews, review and logs. The left rail owns project and task history.
+  A project's New-task page says what has been happening there, and Search finds a
+  past task in any open project; both order and group tasks by
+  `ui/copy/taskHistory.ts`.
   Files opens a document in an adjacent group, preserving the explorer under the
   pointer. Terminal and logs default below documents. These are starting positions,
   not fixed regions: every group can split horizontally or vertically.

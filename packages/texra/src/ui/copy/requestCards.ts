@@ -119,3 +119,26 @@ export const proposalAsk = (
  *  notes 1.2.0`. */
 export const pluginTrustAsk = (request: PluginTrustRequest): string =>
   `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
+
+/** A request's ask in one line of plain text, for a row that shows what a
+ *  task waits for: the words its card leads with, or the question itself. */
+export function requestAsk(payload: RequestPayload): string {
+  switch (payload.kind) {
+    case 'bash':
+      return `${REQUEST_ASK.command}: ${payload.data.command}`;
+    case 'toolEdit':
+      return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
+    case 'proposal':
+      return proposalAsk(payload.data);
+    case 'userQuestion': {
+      const { questions } = payload.data;
+      return questions.length === 1
+        ? questions[0].question
+        : REQUEST_ASK.questions(questions.length);
+    }
+    case 'pluginTrust':
+      return pluginTrustAsk(payload.data);
+    default:
+      return payload satisfies never;
+  }
+}

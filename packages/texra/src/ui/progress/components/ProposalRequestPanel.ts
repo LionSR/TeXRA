@@ -31,7 +31,6 @@ import {
   scriptRequestCallLine,
   scriptRequestFirstAgentLine,
 } from '@ui/copy/scriptRequest';
-import { markdownStyles } from '@ui/styles/markdownStyles';
 
 // Local imports - shared utilities
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -47,13 +46,14 @@ import {
 } from '../formatters/htmlBuilders';
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
 import { proposalLaunchPatch } from '../proposalEdit';
+import { renderedMarkdownStyles } from '../styles/logStyles';
 import { delegateKeyActivation } from './composedPath';
 
 @customElement('proposal-request-panel')
 export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   static override styles = [
     BaseRequestPanel.styles,
-    markdownStyles,
+    ...renderedMarkdownStyles,
     proposalRequestPanelStyles,
   ];
 

@@ -84,6 +84,11 @@ export interface SessionSurface extends Pick<
   readonly readJobResult: (
     job: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
+  /** The opening of a task's newest answer; empty until it is read, and for
+   *  a task with none. */
+  readonly readLatestReply: (
+    task: typeof SelectedRunSchema.Type,
+  ) => Signal.State<string>;
   /** A picture named by a project path or a stored media item. */
   readonly readImage: (
     source: ProjectImageSource,
@@ -222,6 +227,23 @@ export function createSessionSurfaces(
       string,
       { cursor: number; image: Signal.State<ProjectImage> }
     >();
+    const readText = (request: HostCommand, loading: string) => {
+      const text = signal(loading);
+      session.run(
+        session.hostRequest(request).pipe(
+          Effect.match({
+            onFailure: (error) => text.set(requestErrorText(error)),
+            onSuccess: (answer) =>
+              text.set(
+                answer.kind === 'text'
+                  ? answer.text
+                  : 'No result was returned.',
+              ),
+          }),
+        ),
+      );
+      return text;
+    };
     const entry: Held = {
       ...session,
       key,
@@ -261,23 +283,9 @@ export function createSessionSurfaces(
         );
         return image;
       },
-      readJobResult(run) {
-        const text = signal('Loading result…');
-        session.run(
-          session.hostRequest({ kind: 'readJobResult', run }).pipe(
-            Effect.match({
-              onFailure: (error) => text.set(requestErrorText(error)),
-              onSuccess: (answer) =>
-                text.set(
-                  answer.kind === 'text'
-                    ? answer.text
-                    : 'No result was returned.',
-                ),
-            }),
-          ),
-        );
-        return text;
-      },
+      readJobResult: (run) =>
+        readText({ kind: 'readJobResult', run }, 'Loading result…'),
+      readLatestReply: (run) => readText({ kind: 'readLatestReply', run }, ''),
       followSelection() {
         const selected = shownRun(surface$.get());
         if (selected !== (subscribed ?? null))
