@@ -2,7 +2,6 @@ import { absurd, Predicate } from 'effect';
 import stringWidth from 'string-width';
 import type { BillingRoute } from '@texra-ai/llm';
 import {
-  isChildRun,
   runBypasses,
   type ContextStateData,
   formatCompactDuration,
@@ -32,7 +31,7 @@ import {
   roundedContextPercent,
 } from '@ui/copy/contextGauge';
 import { isPlanRoute } from '@ui/copy/modelAccess';
-import { queuedInputLabel, queuedMessagesCount } from '@ui/copy/queuedMessages';
+import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import {
   limitingUsageWindow,
   planUsageName,
@@ -98,7 +97,7 @@ function approvalQueueStatusKind(
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
 type StatusBarColor = (typeof TONE_PAINT)[RunTone]['color'];
-type CtrlCAction = 'exit' | 'stop' | 'stop root';
+type CtrlCAction = 'exit' | 'stop' | 'stop main';
 
 /**
  * How a segment yields when the row is narrower than the bar: a `drop`
@@ -147,6 +146,9 @@ interface StatusBarChrome {
   /** The SIGINT handler's own predicate (`canStopRootRun`), so the Ctrl-C
    *  hint cannot disagree with what the key does. */
   readonly canStop: boolean;
+  /** The displayed run's name when it is not the chat's own task: Esc leaves
+   *  it, and Ctrl-C still stops the chat's own. */
+  readonly visiting: string | undefined;
   /** Which surface currently owns input and global chat shortcuts: a
    *  foreground surface (approval, detail, form, slash palette, reverse
    *  search; `foregroundInputActive`) or the persistent child list. Neither
@@ -280,8 +282,6 @@ const STATUS_BAR_SLOTS = {
   bypassBadge: { priority: 85, policy: 'keep' },
   // A notice must not hide the only indication that an active run is alive.
   liveness: { priority: 88, policy: 'keep' },
-  // Exiting drops queued messages silently: the warning outlasts the rest.
-  discardWarning: { priority: 95, policy: 'truncate' },
   // The run's status word.
   chrome: { priority: 100, policy: 'keep' },
 } as const satisfies Record<
@@ -392,12 +392,12 @@ function statusBarKeyHints(
     scriptAvailable,
     transcriptAvailable,
   }: StatusBarShortcutsInput,
+  visiting: boolean,
   ctrlC: KeyHint,
   maxColumns: number,
 ): readonly KeyHint[] {
-  // Bare Escape focuses the displayed run's immediate parent.
-  const parentBack = isChildRun(run)
-    ? { key: 'Esc', action: AGENT_LIST.parentAction }
+  const parentBack = visiting
+    ? { key: 'Esc', action: AGENT_LIST.leaveAction }
     : undefined;
   const childList = childNavigationAvailable
     ? { key: 'Tab', action: AGENT_LIST.openAction }
@@ -492,7 +492,13 @@ function resolveStatusBarBindings(
   if (input.childList.focused) {
     return childListKeyHints(input.childList, ctrlC, maxColumns);
   }
-  return statusBarKeyHints(run, input.shortcuts, ctrlC, maxColumns);
+  return statusBarKeyHints(
+    run,
+    input.shortcuts,
+    input.visiting !== undefined,
+    ctrlC,
+    maxColumns,
+  );
 }
 
 /**
@@ -510,8 +516,8 @@ export function buildStatusBarDisplay(
   const startedAt = active ? (turnStartedAt(run) ?? undefined) : undefined;
   const ctrlCAction: CtrlCAction = !input.canStop
     ? 'exit'
-    : isChildRun(run)
-      ? 'stop root'
+    : input.visiting !== undefined
+      ? 'stop main'
       : 'stop';
   const queuedCount = run?.queuedFollowUps.length ?? 0;
   const elapsed =
@@ -568,18 +574,9 @@ export function buildStatusBarDisplay(
             color: TONE_PAINT.warning.color,
             slot: 'notice',
           },
-      // Exiting drops queued messages silently: warn before the user
-      // confirms with the second Ctrl-C.
-      notice?.kind === 'exit' && queuedCount > 0
+      ctrlCAction === 'stop main' && !active
         ? {
-            text: `${queuedMessagesCount(queuedCount)} will be discarded`,
-            color: TONE_PAINT.danger.color,
-            slot: 'discardWarning',
-          }
-        : undefined,
-      ctrlCAction === 'stop root' && !active
-        ? {
-            text: 'root active',
+            text: 'main running',
             color: TONE_PAINT.warning.color,
             slot: 'rootActive',
           }
@@ -603,9 +600,9 @@ export function buildStatusBarDisplay(
       subscriptionQuotaSegment(input.subscriptionQuota),
       // Nested-session location: on the root, the header already names the
       // conversation.
-      !isChildRun(run)
+      input.visiting === undefined
         ? undefined
-        : { text: run.label, dim: true, slot: 'location' },
+        : { text: input.visiting, dim: true, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),
       taskCostSegment(run, view),
       queuedCount > 0

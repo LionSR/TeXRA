@@ -110,10 +110,10 @@ export const AGENT_LIST = Object.freeze({
    * Input-bar placeholder while the list owns keys. Esc here only returns
    * typing to this view — it does not walk to the parent.
    */
-  choosing:
-    'Agent list. Enter opens an agent. Esc stays here and returns to typing.',
-  /** Status-bar Esc action while a nested agent is focused: walk to its parent. */
-  parentAction: 'parent',
+  choosing: 'Tasks and agents. Enter opens one; Esc returns to typing.',
+  /** Status-bar Esc action on an agent, which leads to its parent, or on
+   *  another task, which leads back to the chat's own. */
+  leaveAction: 'back',
 } as const);
 
 /** Where a task is driven while this view can only show it: the task

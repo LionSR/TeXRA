@@ -12,6 +12,7 @@ import {
 
 // Local imports
 import {
+  DatabaseOpenFailed,
   Sessions,
   type WorkspaceRoots,
   type LocalSession,
@@ -159,6 +160,11 @@ export class CliPlatform extends Context.Service<
 /** The command's platform, brought up by the first step that asks. */
 export const cliPlatform = CliPlatform.use((open) => open);
 
+/** What a command that opens the project itself says while the service has
+ *  it open. */
+const SERVICE_HOLDS_PROJECT =
+  'The TeXRA service has this project open, and this command needs it to itself. Start the task in the service with `texra tasks start --instruction …`, or stop the service with `texra service stop`.';
+
 const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   context: CliPlatformContext,
   options: CliPlatformOptions,
@@ -200,6 +206,15 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   const openSession = yield* Effect.cached(
     openLocalSession(sessions, roots).pipe(
       Scope.provide(scope),
+      Effect.mapError((error) =>
+        link && error instanceof DatabaseOpenFailed && error.held
+          ? new DatabaseOpenFailed({
+              path: error.path,
+              held: true,
+              cause: new Error(SERVICE_HOLDS_PROJECT),
+            })
+          : error,
+      ),
       Effect.tap((session) =>
         Effect.sync(() => {
           const moved = session.storeMovedAside;

@@ -41,7 +41,7 @@ Enter `/help` for every command. The ones you need most:
 - `/model` changes the model
 - `/tasks` shows background tasks from all projects
 - `/fork` tries another route from here
-- `Tab` lists the task's agents, and `Ctrl-C` stops the response
+- `Tab` lists open tasks and their agents, and `Ctrl-C` stops the response
 
 ::: details All commands {#slash-commands}
 
@@ -67,16 +67,16 @@ Enter `/help` for every command. The ones you need most:
 
 ::: details All keys
 
-| Key         | What it does                                                 |
-| ----------- | ------------------------------------------------------------ |
-| `Enter`     | Send. During a response, the agent reads it at its next step |
-| `Shift-Tab` | Send a message to be read when the current response ends     |
-| `Ctrl-J`    | New line                                                     |
-| `↑`, `↓`    | Earlier messages. `Ctrl-R` searches them                     |
-| `Ctrl-T`    | Read the full transcript                                     |
-| `Tab`       | List the task's agents                                       |
-| `Esc`       | Close a panel, or go back to the parent agent                |
-| `Ctrl-C`    | Stop the response; press twice to exit                       |
+| Key         | What it does                                                              |
+| ----------- | ------------------------------------------------------------------------- |
+| `Enter`     | Send. During a response, the agent reads it at its next step              |
+| `Shift-Tab` | Send a message to be read when the current response ends                  |
+| `Ctrl-J`    | New line                                                                  |
+| `↑`, `↓`    | Take back a queued message, then earlier messages. `Ctrl-R` searches them |
+| `Ctrl-T`    | Read the full transcript                                                  |
+| `Tab`       | List open tasks and their agents                                          |
+| `Esc`       | Close a panel, or go back from an agent or another task                   |
+| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit      |
 
 :::
 

@@ -20,8 +20,10 @@ export interface Reply {
   readonly body: unknown;
   readonly status: number | undefined;
   /**
-   * The text to show: the SDK's message, unless it is only the serialized
-   * body (which may hold the request); empty when nothing else explains it.
+   * The text to show: the vendor's own sentence, which an SDK wraps in the
+   * status and request facts kept beside it here; else the SDK's message,
+   * unless it is only the serialized body (which may hold the request);
+   * empty when nothing else explains it.
    */
   readonly message: string;
 }
@@ -136,8 +138,8 @@ export function readReply(error: ModelError): Reply {
       : undefined;
   // Empty when the only text there is would show the serialized body.
   const message =
-    (own !== undefined && serializes(own, body) ? undefined : own) ??
     firstString(body, 'message') ??
+    (own !== undefined && serializes(own, body) ? undefined : own) ??
     (own === undefined ? error.message : '');
   return { source, body, status, message };
 }

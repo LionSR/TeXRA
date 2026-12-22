@@ -5,7 +5,7 @@ import {
   type RunView,
 } from '@texra-ai/worldline/schemas';
 import {
-  CANCEL_NOTE_LABEL,
+  REMOVE_QUEUED_LABEL,
   queuedMessagesTitle,
 } from '@ui/copy/queuedMessages';
 import { html, css, nothing, type TemplateResult } from 'lit';
@@ -116,11 +116,9 @@ export class QueuedFollowUps extends TexraElement {
           ${repeat(
             this.followUps,
             ({ followUpId }) => followUpId,
-            ({ followUpId, text, due }) => {
+            ({ followUpId, text, due, removable }) => {
               const { display, full } = this.truncateMessage(text);
               const itemId = `queued-follow-up-${followUpId}`;
-              // A note the run wrote itself starts a turn nobody asked for
-              // at that moment, so the person can drop it here.
               const note = due !== undefined;
               return html`
                 <li
@@ -133,16 +131,18 @@ export class QueuedFollowUps extends TexraElement {
                   })}
                   <bdi class="queued-follow-up-text">${display}</bdi>
                   ${
-                    note
+                    removable
                       ? renderIconActionButton({
-                          id: `cancel-${itemId}`,
+                          id: `remove-${itemId}`,
                           icon: 'xmark',
-                          label: CANCEL_NOTE_LABEL,
+                          label: note
+                            ? REMOVE_QUEUED_LABEL.note
+                            : REMOVE_QUEUED_LABEL.message,
                           kind: 'ghost',
                           onClick: () =>
                             this.dispatchEvent(
                               SessionUiEvents.runtime({
-                                kind: 'wake.cancel',
+                                kind: 'followUp.remove',
                                 runId: this.runId,
                                 id: followUpId,
                               }),

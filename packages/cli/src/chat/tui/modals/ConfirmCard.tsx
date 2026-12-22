@@ -6,7 +6,7 @@ import {
   type ApprovalBypassKind,
   FACT_SEPARATOR,
 } from '@texra-ai/worldline/schemas';
-import { createContext, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
@@ -16,6 +16,7 @@ import {
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, keyHintSpans, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { TypingAhead } from '@cli/tui/typingPause';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import {
@@ -87,6 +88,7 @@ export function ConfirmCard({
 }: ConfirmCardProps): React.JSX.Element {
   const [feedbackMode, setFeedbackMode] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const typingAhead = useContext(TypingAhead);
   const { columns } = useWindowSize();
   // A pending approval always needs the user's eyes on it — pulse the title
   // at 1 Hz off the shared clock (same pattern as LoadingIndicator and the
@@ -126,7 +128,7 @@ export function ConfirmCard({
       if (decision === 'feedback') setFeedbackMode(true);
       else if (decision) onDecide(decision);
     },
-    { isActive: !feedbackMode },
+    { isActive: !feedbackMode && !typingAhead },
   );
 
   const compactHintLayout =

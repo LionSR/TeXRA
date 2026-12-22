@@ -89,7 +89,8 @@ export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
  *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
  *  note the run wrote itself for a later time (the `wake` tool): the time,
  *  in epoch milliseconds, from which the run reads it. Every other entry
- *  is read at the run's next step. */
+ *  is read at the run's next step. `removable` is on one a person can take
+ *  back while it waits (`followUp.remove`). */
 const QueuedFollowUpsSchema = Schema.Array(
   Schema.Struct({
     followUpId: Schema.String,
@@ -97,6 +98,7 @@ const QueuedFollowUpsSchema = Schema.Array(
     /** Still in the queue when the run was stopped or failed. */
     interrupted: Schema.optionalKey(Schema.Literal(true)),
     due: Schema.optionalKey(Schema.Int),
+    removable: Schema.optionalKey(Schema.Literal(true)),
   }),
 );
 

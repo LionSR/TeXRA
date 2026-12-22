@@ -136,3 +136,12 @@ export function followUpDisplay(content: FollowUpContent): string {
     ? deliverySummary(content.delivery)
     : (content.displayText ?? content.text);
 }
+
+/** Whether a person can take the message back while it waits: one typed
+ *  here, or a note the run wrote itself. An agent's report, another run's
+ *  message and a message from another service each have a sender that waits
+ *  on it. */
+export const isRemovable = (content: FollowUpContent): boolean =>
+  'text' in content &&
+  (content.from.kind === 'self' ||
+    (content.from.kind === 'user' && content.from.source === undefined));

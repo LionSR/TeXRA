@@ -136,7 +136,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   });
 
   /** Prepare media, hook context and skill activations once, outside the
-   *  write transaction. Only a wake note can be withdrawn meanwhile. */
+   *  write transaction. A message can be taken back meanwhile. */
   const consume = Effect.fn('FollowUps.consume')(function* (
     cell: RunCell,
     batch: FollowUpBatch,
@@ -150,40 +150,46 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     const followUps = batch.kind === 'followUps' ? batch.followUps : [];
     let messages =
       batch.kind === 'synthetic' ? [] : yield* prepareMessages(followUps);
-    // What the user typed runs the step's UserPromptSubmit hooks, whose
-    // context joins the message.
-    const typed = followUps.filter(
-      ({ content }) => content.from.kind === 'user' && !('delivery' in content),
-    );
-    const hooked =
-      typed.length === 0
-        ? []
-        : yield* (yield* hooksOf(run)).prompt(
-            typed.map(({ content }) => followUpDisplay(content)).join('\n\n'),
-          );
+    // Each message the user typed runs the step's UserPromptSubmit hooks,
+    // whose context joins the turn while that message does.
+    const hooked = new Map<QueuedFollowUp, readonly InputPart[]>();
+    for (const row of followUps) {
+      const { content } = row;
+      if (content.from.kind === 'user' && !('delivery' in content))
+        hooked.set(
+          row,
+          yield* (yield* hooksOf(run)).prompt(followUpDisplay(content)),
+        );
+    }
     // A skill the user activated, and the run's current step resolves,
     // joins the run's recorded activations by name, the latest
     // `ACTIVATED_SKILLS_MAX` kept; each step resolves them again.
-    const found = yield* resolveActivations(
+    const skillsOf = ({ content }: QueuedFollowUp) =>
+      isInstruction(content) ? (content.skills ?? []) : [];
+    const resolved = yield* resolveActivations(
       run,
-      followUps.flatMap(({ content }) =>
-        isInstruction(content) ? (content.skills ?? []) : [],
-      ),
+      followUps.flatMap(skillsOf),
     );
     const current = state.input.activated ?? [];
-    const activated = found.some((name) => !current.includes(name))
-      ? [...new Set([...Arr.difference(current, found), ...found])].slice(
-          -ACTIVATED_SKILLS_MAX,
-        )
-      : undefined;
     const rows = (): readonly RunHistoryDraft[] => {
       const before = options.rows ?? [];
       if (batch.kind === 'followUps' && messages.length === 0) return before;
       const content =
         batch.kind === 'synthetic'
           ? [{ kind: 'text' as const, text: batch.text }]
-          : [...messages.flatMap(({ parts }) => parts), ...hooked];
-      const input = activated === undefined ? {} : { activated };
+          : [
+              ...messages.flatMap(({ parts }) => parts),
+              ...messages.flatMap(({ row }) => hooked.get(row) ?? []),
+            ];
+      const asked = messages.flatMap(({ row }) => skillsOf(row));
+      const found = resolved.filter((name) => asked.includes(name));
+      const input = found.some((name) => !current.includes(name))
+        ? {
+            activated: [
+              ...new Set([...Arr.difference(current, found), ...found]),
+            ].slice(-ACTIVATED_SKILLS_MAX),
+          }
+        : {};
       return [
         ...before,
         ...messages.map(({ row }) =>
@@ -195,13 +201,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           : [positionRow(runId, state, 'turn.ready')]),
       ];
     };
-    // A person or a background call can cancel a note even after selection.
+    // A person or a background call can remove a message after selection.
     // Intersect with the inbox at commit so a later send stays for the next
     // read and the message, consumed rows and trace all name the same items.
     const selected = rows();
     const committed = yield* cell.append(
-      batch.kind === 'followUps' &&
-        followUps.some((row) => wakeNoteOf(row) !== undefined)
+      batch.kind === 'followUps'
         ? Effect.gen(function* () {
             if (log.now() === batch.from) return selected;
             const inbox = yield* log.inbox(runId);

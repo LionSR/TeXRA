@@ -197,12 +197,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           ]);
           expect((yield* send('0')).status).toBe('sent');
           expect(yield* queuedTexts(session, runId)).toHaveLength(20);
-          yield* inbox.cancelWake(runId, '0');
+          yield* inbox.remove(runId, '0', () => true);
           expect((yield* send('c')).status).toBe('sent');
         }),
     );
 
-    // A person cancelled a note after the reader selected it with a
+    // A person took a message back after the reader selected it with a
     // correction. The next request still included both.
     it.effect('delivers only the messages still pending at commit', () =>
       Effect.gen(function* () {
@@ -213,14 +213,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const { cell, followUps } = yield* openToolUse();
           const inbox = yield* Inbox;
           yield* inbox.submit(runId, {
-            text: 'reminder',
-            from: { kind: 'self', due: 1 },
-            deliveryId: 'reminder',
+            text: 'mistake',
+            from: { kind: 'user' },
+            deliveryId: 'mistake',
           });
           yield* inbox.submit(runId, user('correction'));
           const batch = (yield* followUps.reader.read).batch('turn');
           assert(batch && batch.followUps.length === 2);
-          yield* inbox.cancelWake(runId, 'reminder');
+          yield* inbox.remove(runId, 'mistake', () => true);
           yield* inbox.submit(runId, user('later'));
           const state = yield* followUps.consume(cell, batch);
           expect(state.messages.at(-1)).toEqual({
@@ -254,7 +254,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             yield* Context.get(session, Inbox)
               .submit(runId, delivery)
               .pipe(Effect.provide(session)),
-          ).toEqual({ status: 'sent' });
+          ).toMatchObject({ status: 'sent' });
         }
         expect(yield* queuedTexts(session, runId)).toEqual(['child result']);
       }),
@@ -337,7 +337,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           });
 
           expect(Exit.isFailure(first)).toBe(true);
-          expect(second).toEqual(Exit.succeed({ status: 'sent' }));
+          expect(second).toMatchObject({ value: { status: 'sent' } });
           expect(yield* queuedTexts(session, id)).toEqual(['child result']);
         }),
     );

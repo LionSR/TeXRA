@@ -150,7 +150,11 @@ The database could not be opened, or its schema could not be applied.
 ```ts
 class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()(
   'DatabaseOpenFailed',
-  storeFailure,
+  {
+    ...storeFailure,
+    /** Another process has the store open; nothing is wrong with it. */
+    held: Schema.optionalKey(Schema.Literal(true)),
+  },
 )
 ```
 

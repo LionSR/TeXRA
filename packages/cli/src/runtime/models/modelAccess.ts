@@ -108,22 +108,17 @@ type CliAvailableModelsMessageOptions = Pick<
   'recovery'
 >;
 
-function formatAvailableModels(
-  ids: readonly string[],
-  options: CliAvailableModelsMessageOptions,
-): string {
-  if (ids.length > 0) return `Available models: ${ids.join(', ')}.`;
-  return formatCliNoRunnableModelsMessage(options.recovery);
-}
-
 function formatUnavailableModelMessage(
   model: string,
   entry: ModelOptionData | undefined,
   availableIds: readonly string[],
   options: CliAvailableModelsMessageOptions,
 ): string {
+  // With nothing to run on, what to set up matters and not which model.
+  if (availableIds.length === 0)
+    return formatCliNoRunnableModelsMessage(options.recovery);
   const status = entry ? ` (${cliModelStatus(entry)})` : '';
-  return `Model "${model}" is not available${status}. ${formatAvailableModels(availableIds, options)}`;
+  return `Model "${model}" is not available${status}. Available models: ${availableIds.join(', ')}.`;
 }
 
 /**

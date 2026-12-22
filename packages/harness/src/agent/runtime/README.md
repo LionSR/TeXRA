@@ -80,7 +80,7 @@ file, so `npm run gate:docs` fails when one moves.
   `runsHere`), [`runs`](runs.ts) (the opening, controls and exit that a
   session can observe).
 - **Input**: [`Inbox`](../followUp/Inbox.ts) (ordered submission and
-  cancellation of pending wake notes).
+  removal of queued messages).
 - **Session**: [`SessionHandle`](SessionHandle.ts) (what opening a session
   supplies, and the shape of its requests);
   [`sessionEventsLayer`](sessionEventsLayer.ts) (the session's event

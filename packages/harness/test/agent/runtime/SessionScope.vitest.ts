@@ -41,7 +41,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
               from: { kind: 'user' as const },
             })
             .pipe(Effect.provide(processSession)),
-        ).toEqual({ status: 'queued' });
+        ).toMatchObject({ status: 'queued' });
 
         // A message sent through a different project cannot reach this run.
         const other = yield* testSessionHandle;

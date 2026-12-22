@@ -141,7 +141,8 @@ export const FollowUpRequestSchema = Schema.Struct({
  * `followup.consumed` row: it became part of a turn's user message
  * (`turn`); a child's prompt or delivery was answered by the report or tool
  * result committed beside it (`answered`); or it was dropped unread (`dropped`):
- * a wake note its run cancelled or a stop of its run ended. Who a run worked
+ * a message a person took back, or a wake note its run cancelled or a stop of
+ * its run ended. Who a run worked
  * for (`askedBy`) reads the first two.
  */
 export const FollowUpDispositionSchema = Schema.Literals([

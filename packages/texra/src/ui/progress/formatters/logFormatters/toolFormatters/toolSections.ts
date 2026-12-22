@@ -226,7 +226,7 @@ export function renderToolSections(
       }
     }
     // The header already names it, quoted as a call's summary writes it
-    // ("Completed 'drafter'"). A bare substring would also match a short
+    // ("'drafter' finished"). A bare substring would also match a short
     // name inside an unrelated word.
     if (
       section.kind === 'identifier' &&

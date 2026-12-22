@@ -294,8 +294,15 @@ export const databaseLayer = (
       const name = storeFileName(yield* AppNamespace, 'project');
       const path =
         mode === 'ephemeral' ? IN_MEMORY_STORE : join(roots.storage, name);
+      // A lock another process holds is its use of the store, not a fault.
       const openFailed = (cause: unknown): DatabaseOpenFailed =>
-        new DatabaseOpenFailed({ path, cause });
+        isBusy(cause)
+          ? new DatabaseOpenFailed({
+              path,
+              cause: new Error(STORE_HELD_MESSAGE),
+              held: true,
+            })
+          : new DatabaseOpenFailed({ path, cause });
       const create = mode !== 'existing';
       // The store's directory is made unless the store must exist already.
       const filename =
@@ -319,12 +326,7 @@ export const databaseLayer = (
         path,
         filename,
         PROJECT_SCHEMA,
-      ).pipe(
-        Effect.catchIf(isBusy, () =>
-          Effect.fail(openFailed(new Error(STORE_HELD_MESSAGE))),
-        ),
-        mapDatabaseFailure(openFailed),
-      );
+      ).pipe(mapDatabaseFailure(openFailed));
       if (mode !== 'ephemeral')
         // Taken once and kept for the connection's life: in WAL mode an
         // exclusive holder keeps the wal-index in its own memory, so no
@@ -333,12 +335,7 @@ export const databaseLayer = (
           sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
           sql.unsafe('BEGIN IMMEDIATE'),
           sql.unsafe('COMMIT'),
-        ]).pipe(
-          Effect.catchIf(isBusy, () =>
-            Effect.fail(openFailed(new Error(STORE_HELD_MESSAGE))),
-          ),
-          mapDatabaseFailure(openFailed),
-        );
+        ]).pipe(mapDatabaseFailure(openFailed));
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
         row === undefined

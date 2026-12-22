@@ -505,6 +505,7 @@ export async function runChat(
         <App
           session={runSession}
           draft={draft}
+          onTakeBack={chatController.takeBack}
           onSubmit={(message, holdUntil) => {
             // Until shutdown, not until the chat's scope closes: a graceful
             // exit closes that scope first and then waits for the messages

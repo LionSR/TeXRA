@@ -68,6 +68,9 @@ interface InputBarProps {
   readonly disabledMessage: string | undefined;
   /** Preserve component state while giving foreground panels the input rows. */
   readonly collapseWhenDisabled: boolean;
+  /** Take the newest queued message back into the draft: ↑ in an empty
+   *  input. False when none is waiting. */
+  readonly onTakeBack: () => boolean;
   /** Persistent input history: what ↑/↓ and Ctrl-R read. */
   readonly history: InputHistory;
   /** Whether the input currently owns terminal keys. */
@@ -117,7 +120,14 @@ const INPUT_BAR_DECORATION_COLUMNS =
   BORDERED_PANEL_CHROME_COLUMNS + PROMPT_PREFIX_COLUMNS;
 
 export function InputBar(props: InputBarProps): React.JSX.Element {
-  const { disabled, history, holdsKeystroke, keyboardActive, onSubmit } = props;
+  const {
+    disabled,
+    history,
+    holdsKeystroke,
+    keyboardActive,
+    onSubmit,
+    onTakeBack,
+  } = props;
   const { roots, chat } = useChatProcess();
   const mount = useMountScope();
   const draftRef = props.draft;
@@ -162,6 +172,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       const previous = historyBrowseRef.current;
       const browse = previous?.applied === current ? previous : undefined;
       if (!browse && direction === 1) return;
+      if (!browse && current.text === '' && onTakeBack()) return;
       const index = (browse?.index ?? history.length()) + direction;
       if (index < 0) return;
       const savedDraft = browse?.savedDraft ?? current;
@@ -170,7 +181,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       const applied = replaceDraft(entry);
       historyBrowseRef.current = { index, savedDraft, applied };
     },
-    [history, readDraft, replaceDraft, writeDraft],
+    [history, onTakeBack, readDraft, replaceDraft, writeDraft],
   );
   const imagePasteQueue = useImagePastes(mount);
 
