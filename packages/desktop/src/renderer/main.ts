@@ -491,7 +491,7 @@ function shellWorkspaceToolbarTemplate(
           kind: 'ghost',
           className: 'is-compact',
           disabled: !hasWorkspace(),
-          onClick: () => currentWorkbench().workbench.showKind('files'),
+          onClick: showFilesView,
         })}
         ${renderLabeledActionButton({
           id: 'shellToggleTerminalPanel',
@@ -711,7 +711,7 @@ try {
 }
 
 // =============================================================================
-// Onboarding + command palette
+// Command palette and shortcuts
 // =============================================================================
 
 const desktopRendererCommandActions: DesktopCommandActions = {

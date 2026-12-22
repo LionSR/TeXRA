@@ -138,7 +138,6 @@ export class QueuedFollowUps extends TexraElement {
                           label: note
                             ? REMOVE_QUEUED_LABEL.note
                             : REMOVE_QUEUED_LABEL.message,
-                          kind: 'ghost',
                           onClick: () =>
                             this.dispatchEvent(
                               SessionUiEvents.runtime({

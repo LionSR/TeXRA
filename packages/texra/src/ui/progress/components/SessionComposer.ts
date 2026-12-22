@@ -3,8 +3,8 @@
  * new-task launcher: the instruction, a chip for the model (and the
  * working directory, only with two or more roots), and the polish,
  * dictation, attach, and send controls. Open on an agent's proposal (a
- * proposal card's Edit), its send
- * approves that proposal with the form's changes. The follow-up keeps a two-line writing area and a separate action
+ * proposal card's Edit), its send approves that proposal with the form's
+ * changes. The follow-up keeps a two-line writing area and a separate action
  * row, under a line that offers the parent instead when there is one.
  *
  * It reads `Surface` (the draft or the launch selections) and the `host`
@@ -247,10 +247,6 @@ export class SessionComposer extends TexraElement {
   private readonly folds = new Map<string, string>();
   private pasteCount = 0;
 
-  private get compact(): boolean {
-    return this.run !== null;
-  }
-
   private get draft(): FollowUpDraft {
     const run = this.run;
     if (!run) return EMPTY_DRAFT;
@@ -258,7 +254,7 @@ export class SessionComposer extends TexraElement {
   }
 
   private get text(): string {
-    if (this.compact) return this.draft.text;
+    if (this.run) return this.draft.text;
     return this.surface.launch.instruction;
   }
 
@@ -272,12 +268,14 @@ export class SessionComposer extends TexraElement {
     return run.suggestedFollowUp;
   }
 
-  private get recordingTarget(): RunId | 'launch' {
+  /** What this composer writes to, as the busy sets and the recorder name
+   *  it. */
+  private get target(): RunId | 'launch' {
     return this.run?.id ?? 'launch';
   }
 
   private get recording(): boolean {
-    return this.host?.recordingTarget === this.recordingTarget;
+    return this.host?.recordingTarget === this.target;
   }
 
   private setText(shown: string, images = this.draft.images): void {
@@ -411,7 +409,7 @@ export class SessionComposer extends TexraElement {
         kind: 'record',
         action: this.recording
           ? { kind: 'stop' }
-          : { kind: 'start', target: this.recordingTarget },
+          : { kind: 'start', target: this.target },
       }),
     );
   };
@@ -705,7 +703,7 @@ export class SessionComposer extends TexraElement {
     let sendLabel = compact ? 'Send follow-up' : 'Start task';
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
-    const sending = this.surface.sending.has(run?.id ?? 'launch');
+    const sending = this.surface.sending.has(this.target);
     const suggestion = this.suggestion;
     let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
     if (suggestion !== null) placeholder = `${suggestion}  (Tab)`;
@@ -724,7 +722,6 @@ export class SessionComposer extends TexraElement {
         class=${classMap({
           composer: true,
           'is-compact': compact,
-          'has-text': hasText || this.draft.images.length > 0,
         })}
       >
         <label for="composer-text" class="visually-hidden"
@@ -761,7 +758,7 @@ export class SessionComposer extends TexraElement {
               icon: 'wand-magic-sparkles',
               label: 'Polish',
               tooltip: 'Polish with AI',
-              busy: this.surface.polishing.has(run?.id ?? 'launch'),
+              busy: this.surface.polishing.has(this.target),
               disabled: !hasText,
               onClick: this.polish,
             })}

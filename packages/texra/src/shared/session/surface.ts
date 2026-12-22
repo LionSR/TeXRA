@@ -102,7 +102,7 @@ const optionalValue = Struct.lambda<OptionalValueLambda>((field) =>
 
 /** A change to the launcher, carried by the host's `surface.action`: every
  *  field optional, without the decoding default the full record gives an
- *  absent key, so `{ commit }` leaves the agent, the draft and the file
+ *  absent key, so `{ model }` leaves the agent, the draft and the file
  *  lists as they are. */
 export const LaunchPatchSchema = LaunchSurfaceSchema.mapFields(
   Struct.map(optionalValue),
@@ -461,22 +461,14 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
   const current = host.modelOptions.find(
     (option) => option.value === launch.model || option.value === ref,
   );
-  if (
-    host.botModel &&
-    surface.shown._tag !== 'Proposal' &&
-    !launch.chat &&
-    !launch.agent
-  ) {
-    if (launch.model !== host.botModel) patch.model = host.botModel;
-  } else if (
-    surface.shown._tag !== 'Proposal' &&
-    host.modelOptions.length > 0 &&
-    current === undefined
-  ) {
-    const next =
-      host.modelOptions.find((option) => isModelOptionAvailable(option)) ??
-      host.modelOptions[0];
-    patch.model = next.value;
+  if (surface.shown._tag !== 'Proposal') {
+    if (host.botModel && !launch.chat && !launch.agent) {
+      if (launch.model !== host.botModel) patch.model = host.botModel;
+    } else if (host.modelOptions.length > 0 && current === undefined) {
+      const next =
+        host.modelOptions.find(isModelOptionAvailable) ?? host.modelOptions[0];
+      patch.model = next.value;
+    }
   }
   if (
     launch.workingDirectory !== '' &&
