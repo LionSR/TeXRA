@@ -3,12 +3,14 @@ import { Schema } from 'effect';
 /**
  * The one id a run has: minted once at launch, assigned
  * at `run.start`, and the key of every fact about that run. Hex, 12 chars
- * as minted. Branded so a string that was never minted as a run id cannot
- * be passed for one.
+ * as minted; a caller may bring a longer one, a UUID or a digest. It names
+ * the run's directory, so it is lower case, which a file system that
+ * ignores case cannot confuse, and short enough for a file name. Branded so
+ * a string that was never minted as a run id cannot be passed for one.
  */
-export const RunIdSchema = Schema.String.check(Schema.isMinLength(6))
-  .check(Schema.isPattern(/^[0-9a-f][-0-9a-f]*$/i))
-  .pipe(Schema.brand('RunId'));
+export const RunIdSchema = Schema.String.check(
+  Schema.isPattern(/^[0-9a-f][-0-9a-f]{5,63}$/),
+).pipe(Schema.brand('RunId'));
 /** A run's id ({@link RunIdSchema}). */
 export type RunId = typeof RunIdSchema.Type;
 /** Whether a string is a run id, as {@link RunIdSchema} reads it. */
