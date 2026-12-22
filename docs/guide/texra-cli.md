@@ -66,18 +66,17 @@ Enter `/help` for every command. The ones you need most:
 
 ::: details All keys
 
-| Key         | What it does                                                              |
-| ----------- | ------------------------------------------------------------------------- |
-| `Enter`     | Send. During a response, the agent reads it at its next step              |
-| `Shift-Tab` | Send a message to be read when the current response ends                  |
-| `Ctrl-J`    | New line                                                                  |
-| `↑`         | Take back a queued message, then earlier messages. `Ctrl-R` searches them |
-| `→`         | In an empty input, use the suggested message it shows                     |
-| `↓`         | Step through the other suggested messages, then earlier ones              |
-| `Ctrl-T`    | Read the full transcript                                                  |
-| `Tab`       | List open tasks and their agents                                          |
-| `Esc`       | Close a panel, or go back from an agent or another task                   |
-| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit      |
+| Key         | What it does                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `Enter`     | Send. During a response, the agent reads it at its next step                                 |
+| `Shift-Tab` | Send a message to be read when the current response ends                                     |
+| `Ctrl-J`    | New line                                                                                     |
+| `↑`         | Take back a queued message, then earlier messages. `Ctrl-R` searches them                    |
+| `↓`         | Step through the next steps the agent offers, then earlier ones. `Enter` sends the one shown |
+| `Ctrl-T`    | Read the full transcript                                                                     |
+| `Tab`       | List open tasks and their agents                                                             |
+| `Esc`       | Close a panel, or go back from an agent or another task                                      |
+| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit                         |
 
 :::
 

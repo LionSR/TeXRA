@@ -266,8 +266,9 @@ const DisplayRowDraftSchema = Schema.Union([
    *  activation's result and all unread messages. Only later user input
    *  can wake the run until the next activation. */
   durable('followup.paused', {}),
-  /** The messages the agent expects the person may send next, likeliest
-   *  first: a composer offers them, and nothing reads them as input. They
+  /** The next steps the agent offers the person, each a message to send, the
+   *  one it recommends first: a composer lists them, and nothing reads them as
+   *  input until one is sent. They
    *  answer the turn before them, so the run's next input or step ends them.
    *  `usage` is the priced request that wrote them, part of the run's spend;
    *  absent when none was priced. A request that gave none is an empty list. */
