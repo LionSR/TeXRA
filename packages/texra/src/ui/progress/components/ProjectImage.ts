@@ -26,7 +26,7 @@ import {
 } from '@ui/progress/uiEvents';
 
 @customElement('project-image')
-class ProjectImageElement extends SignalWatcher(LitElement) {
+export class ProjectImageElement extends SignalWatcher(LitElement) {
   @property() path = '';
   @property({ attribute: false }) media?: StoredMedia;
   @property() alt = '';
