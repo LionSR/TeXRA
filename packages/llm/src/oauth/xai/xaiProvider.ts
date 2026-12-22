@@ -92,7 +92,7 @@ const XaiDeviceCodeSchema = Schema.Struct({
     Schema.NullOr(Schema.NonEmptyString),
   ),
   expires_in: OptionalSeconds,
-  interval: OptionalSeconds,
+  interval: absentWhenInvalid(Schema.Finite),
 });
 
 // JWT claim extraction. We never verify the signature (the token came from the

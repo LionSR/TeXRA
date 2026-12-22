@@ -11,11 +11,9 @@
  */
 import { Schema } from 'effect';
 
-import { absentWhenInvalid } from './jwtDecode.js';
-
-/** A positive count of seconds as a number or its text; anything else reads
- *  as absent, and the reader's own default applies. */
-export const OptionalSeconds = absentWhenInvalid(
+/** A positive count of seconds as a number or its text. Absent, the reader's
+ *  own default applies; any other value fails the reply. */
+export const OptionalSeconds = Schema.optional(
   Schema.NullOr(
     Schema.Union([Schema.Finite, Schema.FiniteFromString]).check(
       Schema.isGreaterThan(0),
