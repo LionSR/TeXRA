@@ -10,8 +10,6 @@
  */
 import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
 
-import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { runEventDraft } from '@agent/trace/TraceEmitter';
@@ -24,11 +22,9 @@ import {
   type CommitOrdinal,
   type RunId,
   type RunIdentity,
-  type SubagentProgressNotify,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
-import { SessionRoots } from '@platform/rootedFs';
 import { SessionLog } from '@shared/session/runHistory';
 import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
@@ -40,37 +36,37 @@ import { type LoopError, openToolUse, runToolUse } from './loop/runLoop';
 import { endLeftoverChildren } from './leftoverChildren';
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
-import { agentRunLayer, type RunLaunch } from './run/AgentRun';
+import {
+  agentRunLayer,
+  type AgentRunLayerInput,
+  type RunLaunch,
+} from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
 import { type Launch, LaunchKeys, openedRun } from './runRegistry';
-import { parseWorkingDirectory, validateLaunch } from './AgentLaunchContext';
+import { launchEnv, validateLaunch } from './AgentLaunchContext';
 
 const CHANNEL = 'executeAgent';
 
 /** Options for {@link executeAgent}. */
-export interface ExecuteAgentOptions {
+export interface ExecuteAgentOptions extends AgentRunLayerInput {
   /** How the run is entered: fresh, with the registration its opening
    *  batch commits (the run is born with its opening or not at all), or
    *  resumed, from the `run.start` its resume read, less a parent the
    *  store no longer lists. What the run is and whether it takes messages
    *  follow from its config and its place, so a launch site's
-   *  registration leaves them out. */
+   *  registration leaves them out. A child's launch names it (`nameChild`). */
   readonly entry:
     | {
         readonly kind: 'fresh';
         readonly registration: Omit<
           RegisterRunOptions,
           'takesFollowUps' | 'identity'
-        >;
+        > & { readonly name?: string };
       }
     | {
         readonly kind: 'resume';
         readonly start: NonNullable<RunRows['start']>;
       };
-  /** Run-scoped tools added to the agent without mutating the default registry. */
-  readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on the run's first model call and each completed turn. */
-  readonly onProgress?: SubagentProgressNotify;
   /** The caller asks a root to end after one model/tool cycle instead of
    *  waiting for input (a launch that is not interactive). A child, a
    *  script and a root launched to run once end after it whatever this
@@ -79,13 +75,16 @@ export interface ExecuteAgentOptions {
 }
 
 /** What a run this program drives is (`run.start.identity`), read from its
- *  config: a background script's run is that script, any other the agent
- *  its label names. A process run, which this program does not drive,
- *  names its own at its launch. */
-const identityOf = (config: AgentConfig): RunIdentity => {
+ *  config: a background script's run is that script, any other an agent,
+ *  under the name its launch gave it or else its label. A process run, which
+ *  this program does not drive, names its own at its launch. */
+const identityOf = (
+  config: AgentConfig,
+  name: string = config.label,
+): RunIdentity => {
   const script = backgroundScriptOf(config);
   return script === null
-    ? { kind: 'agent', agent: config.label }
+    ? { kind: 'agent', agent: name }
     : { kind: 'script', title: script.title };
 };
 
@@ -116,6 +115,21 @@ const withLaunchKeys = <A, E, R>(
     });
   });
 
+/** A resumed run's start: the call that awaited its first activation has
+ *  answered, so this one takes a permit and can receive replies. */
+const notAwaited = (
+  start: RunLaunch['entry']['start'],
+): RunLaunch['entry']['start'] =>
+  start.parent?.call == null
+    ? start
+    : {
+        ...start,
+        parent: {
+          ...start.parent,
+          call: { ...start.parent.call, awaited: false },
+        },
+      };
+
 /**
  * The opening of an agent run, on the run's own fiber: its launch
  * (`RunLaunch`), fresh (its opening registers it; a run that exists is
@@ -137,14 +151,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
 ) {
   yield* validateLaunch(config);
   const log = yield* SessionLog;
-  // The run's working directory is decided here, once: absolute or absent,
-  // and with it the directory the run works in. Every tool call of the run
-  // carries both on its `ToolContext.env` and trusts them rather than
-  // re-validating.
-  const workingDirectory = yield* Effect.fromResult(
-    parseWorkingDirectory(config.workingDirectory),
-  );
-  const cwd = workingDirectory ?? (yield* SessionRoots).workspace;
+  const env = yield* launchEnv(config);
   const { entry } = options;
   // A script's run (its call is its only turn) and a root its caller asks
   // to end after one cycle.
@@ -153,11 +160,11 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // one, even when it runs on behalf of a parent.
   const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
     entry.kind === 'resume'
-      ? { start: entry.start, opening: { kind: 'activate' } }
+      ? { start: notAwaited(entry.start), opening: { kind: 'activate' } }
       : yield* Effect.map(
           registrationRows(runId, {
             ...entry.registration,
-            identity: identityOf(config),
+            identity: identityOf(config, entry.registration.name),
             takesFollowUps: !oneShot,
           }),
           ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({
@@ -202,8 +209,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   const launch: RunLaunch = {
     runId,
     startedAt: yield* Clock.currentTimeMillis,
-    workingDirectory,
-    cwd,
+    env,
     config,
     stopAfterCycle,
     logger,
@@ -225,26 +231,16 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     );
   const services = yield* Layer.build(
     modelInvokerLayer().pipe(
-      Layer.provideMerge(
-        agentRunLayer(launch, {
-          tools: options.tools,
-          onProgress: options.onProgress,
-        }),
-      ),
+      Layer.provideMerge(agentRunLayer(launch, options)),
     ),
   );
   const opening = yield* openToolUse().pipe(Effect.provide(services));
-  return {
-    activation: opening.activation,
-    launch,
-    services,
-    opening,
-  };
+  return { launch, services, opening };
 });
 
 /** What an agent run's opening answered: the commit of its entry batch
- *  (`activation`), which its launcher holds, and what the run goes on
- *  with. */
+ *  (`opening.activation`), which its launcher holds, and what the run goes
+ *  on with. */
 type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
 
 /**
@@ -309,7 +305,7 @@ export const executeAgent = (
       openAgent(runId, config, options),
     ).pipe(onTable(table));
     return openedRun(
-      opened.activation,
+      opened.opening.activation,
       withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
       (exit) =>
         withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(table)),

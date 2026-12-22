@@ -16,7 +16,7 @@ export const TICK = '✓';
 /** Generated-token marker, prefixed to a compact token count (`↓1.2k`). */
 export const TOKENS_GENERATED = '↓';
 
-/** Status dot for tool rows and subagent rows; the on-beat of the approval pulse. */
+/** Status dot for tool rows and subagent rows. */
 export const STATUS_DOT = '●';
 
 /** The TeXRA mark (a T between braces) and name, as the session header
@@ -35,7 +35,7 @@ export const CROSS = '✗';
 /** Work deliberately not done: a user skip or a task the run never reached. */
 export const SKIP_CIRCLE = '⊘';
 
-/** Hollow dot: the off beat of a pulse, and a step queued but not started. */
+/** Hollow dot: a step queued but not started. */
 export const HOLLOW_DOT = '○';
 
 /** A script call whose result was reused from an earlier run. */
@@ -52,6 +52,18 @@ export const RULE = '─';
 
 /** Text caret drawn in place of reverse video when color is off. */
 export const GLYPH_CARET = '▏';
+
+/** The terminal title's spinner while a run works. The TUI's ASCII spin
+ *  cycle reads as stray punctuation once a frame stands alone in a tab title
+ *  (a `-` is indistinguishable from a separator), so the title spins through
+ *  braille dots instead. Quarter-turn steps, because the shared clock ticks
+ *  at 1 Hz and a ten-frame cycle would crawl. */
+export const TITLE_SPINNER_FRAMES = Object.freeze([
+  '⠋',
+  '⠹',
+  '⠴',
+  '⠦',
+] as const);
 
 /** Disclosure markers for a collapsible tree row. */
 export const EXPANDED = '▾';

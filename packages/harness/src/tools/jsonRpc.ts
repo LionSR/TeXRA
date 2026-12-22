@@ -46,7 +46,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { keepStderrTail } from '@utils/system/execUtils';
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 
 const CHANNEL = 'JsonRpcConnection';
 
@@ -72,7 +72,8 @@ export class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>
   },
 ) {}
 
-/** The peer sent bytes that are not an LSP frame. Ends the reader. */
+/** The peer's bytes are not a JSON-RPC message in the connection's framing,
+ *  or end inside one. Ends the reader. */
 class JsonRpcFrameError extends Schema.TaggedError<JsonRpcFrameError>()(
   'JsonRpcFrameError',
   { message: Schema.String },
@@ -235,7 +236,7 @@ const parseBody = (
     Effect.mapError(
       (error) =>
         new JsonRpcFrameError({
-          message: `Frame body is not a JSON-RPC message: ${appendHead('', body, 200)}\n${error.message}`,
+          message: `Frame body is not a JSON-RPC message: ${headExcerpt(body, 200)}\n${error.message}`,
         }),
     ),
   );

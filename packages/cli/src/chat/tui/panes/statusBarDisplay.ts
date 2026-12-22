@@ -1,15 +1,15 @@
-import { absurd, Predicate } from 'effect';
+import { Predicate } from 'effect';
 import stringWidth from 'string-width';
-import type { BillingRoute } from '@texra-ai/llm';
+import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
   runBypasses,
   type ContextStateData,
   formatCompactDuration,
   formatCostUsd,
   formatResultCount,
+  isWorking,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
-import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
@@ -60,37 +60,12 @@ import type {
   SessionListing,
 } from '@texra-ai/worldline/schemas';
 
-/** What the pending-interaction count names: approvals, questions, or both. */
-type ApprovalQueueStatusKind = 'approval' | 'question' | 'request';
-
-function statusKindForApproval(
-  kind: RequestKind,
-): Exclude<ApprovalQueueStatusKind, 'request'> {
-  switch (kind) {
-    case 'userQuestion':
-      return 'question';
-    case 'bash':
-    case 'toolEdit':
-    case 'proposal':
-    case 'pluginTrust':
-      return 'approval';
-    default:
-      return absurd(kind);
-  }
-}
-
-function approvalQueueStatusKind(
-  kinds: Iterable<RequestKind>,
-): ApprovalQueueStatusKind {
-  let sawApproval = false;
-  let sawQuestion = false;
-  for (const kind of kinds) {
-    const status = statusKindForApproval(kind);
-    sawApproval ||= status === 'approval';
-    sawQuestion ||= status === 'question';
-    if (sawApproval && sawQuestion) return 'request';
-  }
-  return sawQuestion ? 'question' : 'approval';
+/** What the count of waiting requests names: approvals, questions, or both. */
+function waitingRequestNoun(kinds: readonly RequestKind[]): string {
+  if (!kinds.includes('userQuestion')) return 'approval';
+  return kinds.every((kind) => kind === 'userQuestion')
+    ? 'question'
+    : 'request';
 }
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
@@ -108,9 +83,8 @@ type StatusBarFitPolicy = 'drop' | 'truncate' | 'keep';
 
 interface StatusBarSegment {
   readonly text: string;
-  /** An explicit colour; without one, `dim` paints the terminal's dim. */
+  /** The text's colour; without one, it is dim. */
   readonly color?: StatusBarColor;
-  readonly dim?: boolean;
   /** Set on a badge: its background. */
   readonly badgeColor?: StatusBarColor;
   /** Its row in `STATUS_BAR_SLOTS`: how and when it yields. */
@@ -136,7 +110,7 @@ interface StatusBarChrome {
   readonly modelChip?: { readonly label: string; readonly compact: string };
   /** How the model is paid for; `probeFailed` when no usage named a route
    *  and the prospective subscription route could not be resolved. */
-  readonly modelAccess: BillingRoute | 'probeFailed' | undefined;
+  readonly modelAccess: UsageRoute | 'probeFailed' | undefined;
   /** The usage of the plan serving this model, with the windows still
    *  running (`currentUsageWindows`). */
   readonly subscriptionQuota: PlanUsage | undefined;
@@ -186,7 +160,7 @@ interface StatusBarDisplay {
 // The bar names how the call is paid for, not which provider; the /login form
 // and /status name the subscription itself.
 function accessModeSegment(
-  access: BillingRoute | undefined,
+  access: UsageRoute | undefined,
 ): StatusBarSegment | undefined {
   return isPlanRoute(access)
     ? {
@@ -209,7 +183,7 @@ function subscriptionQuotaSegment(
   return {
     text: `${planUsageName(usage)} ${used}`,
     compactText: used,
-    ...(tone === undefined ? { dim: true } : { color: TONE_PAINT[tone].color }),
+    color: tone && TONE_PAINT[tone].color,
     slot: 'subscriptionQuota',
   };
 }
@@ -236,31 +210,28 @@ function contextGaugeSegment(
     compactText: `${roundedContextPercent(contextState.utilizationPercent)}%`,
     // A window with room left stays dim: the bar calls attention only once
     // it is getting full, in its tone's colour.
-    ...(tone === 'success' ? { dim: true } : { color: TONE_PAINT[tone].color }),
+    color: tone === 'success' ? undefined : TONE_PAINT[tone].color,
   };
 }
 
-// The task's total. A subscription that billed nothing
-// already reads as `subscription`, so a zero total earns no segment.
-function taskCostSegment(
+// The displayed run's total, its agents included. A subscription that billed
+// nothing already reads as `subscription`, so a zero total earns no segment.
+function runCostSegment(
   run: RunView | undefined,
-  view: Pick<SessionListing, 'runs'>,
 ): StatusBarSegment | undefined {
-  const cost = rootRunOf(view, run)?.treeUsage.cost ?? 0;
+  const cost = run?.treeUsage.cost ?? 0;
   if (cost <= 0) return undefined;
   return {
     text: formatCostUsd(cost),
-    dim: true,
-    slot: 'taskCost',
+    slot: 'runCost',
   };
 }
 
 // Each kind of segment's place in the fitting: lower priorities yield first
 // when the left status group exceeds the row, each by its policy.
 const STATUS_BAR_SLOTS = {
-  // The task's total is also in `/status` and the exit summary: on a narrow
-  // bar it gives way first.
-  taskCost: { priority: 15, policy: 'drop' },
+  // The run's total is also in `/status`: on a narrow bar it gives way first.
+  runCost: { priority: 15, policy: 'drop' },
   activeSubagent: { priority: 20, policy: 'drop' },
   usage: { priority: 40, policy: 'drop' },
   queuedFollowUp: { priority: 50, policy: 'drop' },
@@ -474,10 +445,7 @@ function resolveStatusBarBindings(
   input: StatusBarChrome,
   ctrlCAction: CtrlCAction,
 ): StatusBarDisplay['bindings'] {
-  if (
-    input.transientNotice?.kind === 'exit' &&
-    input.transientNotice.resumeCommand
-  ) {
+  if (input.transientNotice?.resumeCommand) {
     return `${TASK_ACTIONS.resumeHint} ${input.transientNotice.resumeCommand}`;
   }
 
@@ -518,7 +486,7 @@ export function buildStatusBarDisplay(
     : input.visiting !== undefined
       ? 'stop main'
       : 'stop';
-  const queuedCount = run?.queuedFollowUps.length ?? 0;
+  const queued = run && queuedInputLabel(run, 'narrow');
   const elapsed =
     startedAt === undefined
       ? undefined
@@ -527,12 +495,11 @@ export function buildStatusBarDisplay(
   const statusLabel = run === undefined ? undefined : runStatus(run).word;
   const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
 
-  // Everything the displayed run started, directly or below, by kind, and
-  // how many of them are live: the view's rollup, the count every surface
-  // reads.
-  const started = run?.rollup.kinds;
+  // What the displayed run started, directly or below, by kind, and how many
+  // of them are live. A script's calls are listed under the script.
+  const started = run?.rollup.dispatched.kinds;
   const counts = started && nestedCountsLabel(started);
-  const running = run?.rollup.running ?? 0;
+  const running = run?.rollup.dispatched.running ?? 0;
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
     [
@@ -544,27 +511,25 @@ export function buildStatusBarDisplay(
           ? undefined
           : {
               text: `${spinPrefix}${statusLabel}`,
-              dim: true,
               slot: 'chrome',
             }
         : active
           ? {
               text: `${spinPrefix}${statusLabel}${elapsed === undefined ? '' : ` ${elapsed}`}`,
               compactText: elapsed === undefined ? 'run' : `run ${elapsed}`,
-              dim: true,
               slot: 'liveness',
             }
           : undefined,
       notice === undefined && elapsed !== undefined
-        ? { text: elapsed, dim: true, slot: 'elapsed' }
+        ? { text: elapsed, slot: 'elapsed' }
         : undefined,
       // Routine activity, not caution: these sit onscreen for whole turns,
       // and painting them yellow trains the eye to ignore the color that
       // also announces auto-approval bypasses and quota exhaustion.
       run?.compactingActive === true
-        ? { text: 'compacting…', dim: true, slot: 'compacting' }
+        ? { text: 'compacting…', slot: 'compacting' }
         : run?.thinkingActive === true
-          ? { text: 'thinking…', dim: true, slot: 'thinking' }
+          ? { text: 'thinking…', slot: 'thinking' }
           : undefined,
       notice === undefined
         ? undefined
@@ -585,7 +550,6 @@ export function buildStatusBarDisplay(
         : {
             text: input.modelChip.label,
             compactText: input.modelChip.compact,
-            dim: true,
             slot: 'modelChip',
           },
       input.modelAccess === 'probeFailed'
@@ -601,12 +565,12 @@ export function buildStatusBarDisplay(
       // conversation.
       input.visiting === undefined
         ? undefined
-        : { text: input.visiting, dim: true, slot: 'location' },
+        : { text: input.visiting, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),
-      taskCostSegment(run, view),
-      queuedCount > 0
+      runCostSegment(run),
+      queued
         ? {
-            text: queuedInputLabel(run?.queuedFollowUps ?? [], 'narrow'),
+            text: queued,
             color: TONE_PAINT.warning.color,
             slot: 'queuedFollowUp',
           }
@@ -615,7 +579,6 @@ export function buildStatusBarDisplay(
         ? {
             text: counts,
             compactText: nestedCountsCompact(started),
-            dim: true,
             slot: 'activeSubagent',
           }
         : undefined,
@@ -623,7 +586,6 @@ export function buildStatusBarDisplay(
         ? {
             text: sectionCountLabel('running', String(running)),
             compactText: `${running} ${NESTED_AGENT.compactLiveSuffix}`,
-            dim: true,
             slot: 'activeSubagent',
           }
         : undefined,
@@ -631,7 +593,7 @@ export function buildStatusBarDisplay(
         ? {
             text: formatResultCount(
               input.approvalKinds.length,
-              approvalQueueStatusKind(input.approvalKinds),
+              waitingRequestNoun(input.approvalKinds),
             ),
             color: TONE_PAINT.warning.color,
             slot: 'approvalDepth',

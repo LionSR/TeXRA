@@ -105,7 +105,6 @@ export function transcriptRowBodyLines(
           safeTerminalText(`${item.label}: ${item.value}`),
         ),
       );
-    case 'progressStatus':
     case 'assistant':
     case 'user':
     case 'tool':

@@ -1102,24 +1102,24 @@ its title.
 - **No daemon.** The CLI or SDK process is the unattended runner; a project
   store is held by one process at a time (section 7), and several processes
   work on several projects
-  (`.agents/docs/implemented/architecture/2026-10-02-durable-harness.md`,
-  "Considered and dropped").
+  (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`,
+  "Runs and history").
 - **No untrusted third-party code in process.** Third-party plugins are data,
   MCP servers and out-of-process hooks
-  (`.agents/docs/implemented/architecture/2026-10-02-durable-harness.md`, "Owner
-  rulings", item 1). The one exception is an installed plugin's native entry,
+  (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`,
+  "Plugins and tools"). The one exception is an installed plugin's native entry,
   `harness.mjs`, which a person trusts at its digest before it is imported, and
   whose tools run under the gate and deadline an MCP server's tool has
   (`common/plugins/nativeEntry.ts#NATIVE_ENTRY_FILE`,
   `tools/nativePlugins.ts#hostRun`).
 - **No second storage backend or dialect.** There is one SQLite store on purpose
-  (`.agents/docs/implemented/architecture/2026-10-02-durable-harness.md`,
-  "Considered and dropped").
+  (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`,
+  "Runs and history").
 - **Closed request kinds.** The request kinds of section 8.1 are fixed;
   typed-RPC code plugins and an open schema registry wait for a named plugin
   that cannot be MCP plus hooks plus data
   (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`,
-  "SDK and typed-RPC deferral (D11)").
+  "Typed-RPC deferral (D11)").
 - **No exactly-once external effects.** The protocol promises one settlement per
   call, not one execution of an arbitrary external effect (section 9).
 - **No once-only billing.** A resume sends again a turn whose outcome no
@@ -1137,5 +1137,5 @@ its title.
    its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`),
    so after a restart such a call settles as outcome unknown (section 9): the
    stated order is not universal.
-2. The durable-harness note says "The tests are the contract." This document
+2. The tests are the contract. This document
    restates the tests and the code; where it and they disagree, they win.

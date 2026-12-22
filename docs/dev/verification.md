@@ -1,34 +1,18 @@
-# Manual Verification Matrix
+# Manual verification
 
-Use this checklist after touching shared frontend code (`packages/harness/src/shared/`,
-`packages/extension/src/common/webview/`,
-`packages/texra/src/ui/`,
-`packages/desktop/src/renderer/`) to confirm each major surface still mounts
-in both hosts.
+Use this after a change to shared UI (`packages/texra/src/ui/`,
+`packages/extension/src/common/webview/`, `packages/desktop/src/renderer/`) to
+confirm that each surface still mounts in both hosts.
 
-The Playwright suite under `packages/desktop/tests/e2e/` covers the desktop
-shell automatically. There is no equivalent for the VS Code webview: Vitest
-runs VS Code-coupled modules against the `vscode` stub
-(`src/test-kernel/support/vscode-mock.ts`), which exercises the logic but
-never mounts a webview in a real extension host. The matrix below describes
-what to check by hand for the extension.
-
-## Quick automated pass
+The desktop suite covers its app automatically:
 
 ```bash
-# Type checking: must be clean.
-npm run typecheck
-
-# Vitest suite — host-neutral logic + Electron-facing helpers.
-npx vitest run
-
-# Desktop renderer build — must succeed (Vite).
-cd packages/desktop && npx vite build --mode development
-
-# Playwright Electron smoke — launches the desktop app, swaps routes,
-# captures screenshots, exercises the command palette.
-cd packages/desktop && pnpm exec playwright test
+corepack pnpm --filter @texra/desktop test:e2e
 ```
+
+Nothing covers what the VS Code webviews draw. `npm run test:vscode` checks that
+the extension activates and opens its tabs
+([activation smoke test](./vscode-activation-smoke.md)); the rest is by hand.
 
 ## PR review automation
 
@@ -54,13 +38,13 @@ the changed automation or prompt files directly.
 
 | Surface              | Extension (VS Code)                                                                               | Desktop (Electron)                                                                                          |
 | -------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| New task (main view) | Open the TeXRA sidebar; the New task view renders with the model picker and instruction composer. | `pnpm --filter @texra/desktop dev` and confirm the New task view mounts on the `main` route.                |
-| Tasks view           | Run a tiny task; the Tasks view shows the run streaming live.                                     | Run a tiny task; switch to Tasks (chrome icon button) and confirm the same run appears.                     |
-| Settings tabs        | Open `TeXRA: Open Settings`; cycle tabs (General, Models, Agents, Memory, Plugins, LaTeX).        | Click the Settings chrome icon; cycle the same tabs.                                                        |
-| Onboarding           | First install: the TeXRA panel shows the welcome page.                                            | First launch: the in-renderer first-run dialog opens; "Got it" persists dismissal.                          |
-| Command palette      | VS Code's native palette (`Cmd/Ctrl+Shift+P`) lists `TeXRA: …` commands.                          | The renderer's palette (`Cmd/Ctrl+K` or chrome "Commands" button) lists the same actions.                   |
+| New task (main view) | Open the TeXRA sidebar; the New task view renders with the model picker and instruction composer. | `pnpm --filter @texra/desktop dev` and confirm the New task view mounts.                                    |
+| Tasks view           | Run a tiny task; the Tasks view shows the run streaming live.                                     | Run a tiny task; it appears under its project and streams live.                                             |
+| Settings tabs        | Open `TeXRA: Open Settings`; open every tab (`SETTINGS_TAB_ORDER`).                               | Open Settings; open every tab.                                                                              |
+| Welcome page         | With no model connected, the TeXRA view shows the welcome page.                                   | The same page shows in the task area.                                                                       |
+| Command palette      | VS Code's native palette (`Cmd/Ctrl+Shift+P`) lists `TeXRA: …` commands.                          | The renderer's palette (`Cmd/Ctrl+K`) lists the same actions.                                               |
 | Theme switching      | Toggle VS Code light/dark/HC; the webviews follow within ~200ms.                                  | Toggle the OS theme; the renderer follows within ~200ms (`nativeTheme` 'updated' → `applyHostBodyTheme()`). |
-| Workspace explorer   | n/a — VS Code's native explorer drives selection.                                                 | Confirm the desktop explorer lists files and supports double-click → "Use as input/reference/...".          |
+| Files                | VS Code's own explorer.                                                                           | The files pane lists the project and opens a file.                                                          |
 
 ## Files that should never diverge between hosts
 

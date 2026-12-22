@@ -34,7 +34,7 @@ export type HookAnswer =
 
 /** A request waiting on a person here, and what `request.preview` shows of
  *  it (`SessionApprovals.waiting`). */
-interface WaitingRequest {
+export interface WaitingRequest {
   readonly request: PendingRequest;
   readonly preview: ToolEditContent | undefined;
 }

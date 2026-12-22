@@ -9,14 +9,16 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { glob, hasMagic, type GlobOptionsWithFileTypesFalse } from 'glob';
+import { glob, hasMagic } from 'glob';
 import {
   Effect,
   FileSystem,
+  type Path,
   Schema,
   type PlatformError,
   Result,
   Scope,
+  Stream,
 } from 'effect';
 
 // Local imports
@@ -25,10 +27,11 @@ import {
   statIfPresent,
   relativeToRoot,
 } from '@texra-ai/worldline/node';
-import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
+import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
+import { workspaceFiles } from '@texra/common/files/workspaceFileListing';
 import type { HostFailed } from '@texra/hosts/uiHosts';
-import { LATEX_FILE_GLOB } from '@texra/shared/latexFileTypes';
+import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
 
 /**
  * A glob that did not expand. The `glob` package rejects, and a named path
@@ -139,19 +142,17 @@ const projectPath = Effect.fn('taskFiles.projectPath')(function* (
   return absolutePath;
 });
 
-const listMatches = (pattern: string, options: GlobOptionsWithFileTypesFalse) =>
-  Effect.tryPromise({
-    try: () => glob(pattern, options),
-    catch: (cause) => new GlobFailed({ pattern, cause }),
-  });
-
 /** The files one named path, directory or glob resolves to. */
 const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   spec: string,
   role: TaskFileRole,
   root: string,
   task: TaskKind,
-): Effect.fn.Return<string[], TaskFilesFailure, FileSystem.FileSystem> {
+): Effect.fn.Return<
+  string[],
+  TaskFilesFailure,
+  FileSystem.FileSystem | Path.Path
+> {
   const trimmed = spec.trim();
   if (!trimmed) return [];
   const inProject = (matches: string[]) =>
@@ -168,11 +169,15 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
 
   if (!stats && hasMagic(trimmed, GLOB_OPTIONS)) {
     const isAbsolute = path.isAbsolute(trimmed);
-    const matches = yield* listMatches(trimmed, {
-      cwd: isAbsolute ? undefined : root,
-      absolute: isAbsolute,
-      nodir: true,
-      ...GLOB_OPTIONS,
+    const matches = yield* Effect.tryPromise({
+      try: () =>
+        glob(trimmed, {
+          cwd: isAbsolute ? undefined : root,
+          absolute: isAbsolute,
+          nodir: true,
+          ...GLOB_OPTIONS,
+        }),
+      catch: (cause) => new GlobFailed({ pattern: trimmed, cause }),
     });
     if (matches.length === 0)
       return yield* reject({ _tag: 'NoMatch', role, pattern: trimmed });
@@ -182,17 +187,15 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   if (stats?.type === 'Directory') {
     // The directory itself must be one the run may read.
     yield* projectPath(trimmed, role, root, task);
-    // A LaTeX extension counts in any case, and the directories no listing
-    // enters (build output, package trees) hold no source to work on.
-    const matches = yield* listMatches(LATEX_FILE_GLOB, {
-      cwd: absolutePath,
-      absolute: true,
-      nodir: true,
-      nocase: true,
-      ignore: FILE_HANDLING_RULES.ignored.managedDirectories.map(
-        (directory) => `**/${directory}/**`,
-      ),
-    });
+    // The LaTeX files the launch form would list there. A program can edit
+    // its inputs, so none is reached through a link.
+    const matches = yield* Stream.runCollect(
+      workspaceFiles(
+        absolutePath,
+        { ...getFileListConfig('input'), include: LATEX_EXTENSIONS },
+        'skip',
+      ).pipe(Stream.map((file) => path.join(absolutePath, file))),
+    );
     if (matches.length === 0)
       return yield* reject({ _tag: 'NoTexFiles', role, directory: trimmed });
     return yield* inProject(matches);
@@ -239,7 +242,7 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
 ): Effect.fn.Return<
   TaskFiles,
   TaskFilesFailure,
-  Scope.Scope | FileSystem.FileSystem
+  Scope.Scope | FileSystem.FileSystem | Path.Path
 > {
   const expanded = yield* Effect.forEach(
     sources,

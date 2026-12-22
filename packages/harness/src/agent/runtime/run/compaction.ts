@@ -14,7 +14,7 @@
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
  * writer of a `context.edit`, as a run's first row.
  */
-import { Cause, Effect, Exit, ScopedRef } from 'effect';
+import { Cause, Effect, Exit, Ref, ScopedRef } from 'effect';
 import { hostedDeadline } from '@texra-ai/llm';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
@@ -105,6 +105,21 @@ const compactionUserPrompt = (kept: number) =>
 const TAIL_SHARE = 1 / 3;
 
 /**
+ * The measure of a slice of `state`'s view. The estimate is four characters
+ * a token, and text that is not English prose (another script, LaTeX, code)
+ * is several times off it, so a slice is measured as its share of the run's
+ * own size, which holds the provider's count of the view. The system text
+ * and tool declarations are in that count and not in the estimate, so a
+ * slice reads a little large and the tail a little short, never over.
+ */
+const tokensOf = (state: RunState) => {
+  const scale =
+    contextTokens(state) / Math.max(1, Math.ceil(state.messageStats.total));
+  return (slice: readonly HistoryMessage[]) =>
+    scale * estimateMessageTokens(slice);
+};
+
+/**
  * The messages `[from, to)` a summary replaces. A `/compact` and an
  * overflow summarize everything. A threshold summary leaves two parts of
  * the view as they were written:
@@ -127,16 +142,7 @@ function rangeOf(
 ): { readonly from: number; readonly to: number } {
   const { messages } = state;
   if (trigger !== 'context-limit') return { from: 0, to: messages.length };
-  // The estimate is four characters a token, and text that is not English
-  // prose (another script, LaTeX, code) is several times off it, so a
-  // slice is measured as its share of the run's own size, which holds the
-  // provider's count of the view. The system text and tool declarations
-  // are in that count and not in the estimate, so a slice reads a little
-  // large and the tail a little short of `tail`, never over it.
-  const scale =
-    contextTokens(state) / Math.max(1, Math.ceil(state.messageStats.total));
-  const tokens = (slice: readonly HistoryMessage[]) =>
-    scale * estimateMessageTokens(slice);
+  const tokens = tokensOf(state);
   const first = messages.findIndex(
     (message) => message.role !== 'user' || message.kind !== 'summary',
   );
@@ -190,6 +196,13 @@ const completed = (
   });
 };
 
+/** A threshold summary that came to nothing: the view's size then, and the
+ *  model that was asked. */
+export interface Unsummarized {
+  readonly tokens: number;
+  readonly modelId: RunState['modelId'];
+}
+
 /**
  * Summarize the part of the history `rangeOf` names on the run's binding
  * now in force, the one its summary call goes out on, and land the summary
@@ -204,6 +217,8 @@ const compact = Effect.fn('compaction.compact')(function* (
   offered: SummaryPrefix | null,
   /** The tokens a threshold summary leaves as written. */
   tail = 0,
+  /** Takes the attempt when a summary was tried and came to nothing. */
+  unsummarized?: Ref.Ref<Unsummarized | null>,
 ) {
   const { runId, logger, model } = yield* AgentRun;
   const bound = yield* ScopedRef.get(model);
@@ -238,14 +253,26 @@ const compact = Effect.fn('compaction.compact')(function* (
     withLogChannel(CHANNEL),
   );
   const activity = startCompactionActivity(logger);
+  if (unsummarized)
+    yield* Ref.set(unsummarized, {
+      tokens: tokensBefore,
+      modelId: state.modelId,
+    });
   // A threshold summary leaves out the tail. A manual one sends the whole
   // view, so reserve room for its two extra messages (conservatively one
   // token per character). When they would fill the window, use the same
   // smaller request as overflow recovery, without tools or context updates.
   const prompt = compactionUserPrompt(from);
+  // The provider's count of the whole view is the safest size. Where that
+  // alone fills the window, a threshold summary is sized without its tail,
+  // measured as `rangeOf` measures it.
   const input =
-    tokensBefore +
-    (trigger === 'user' ? COMPACTION_INSTRUCTIONS.length + prompt.length : 0);
+    trigger === 'context-limit' && tokensBefore >= contextWindow
+      ? tokensBefore - tokensOf(state)(state.messages.slice(to))
+      : tokensBefore +
+        (trigger === 'user'
+          ? COMPACTION_INSTRUCTIONS.length + prompt.length
+          : 0);
   const prefix =
     trigger === 'user' && contextWindow > 0 && input >= contextWindow
       ? null
@@ -278,6 +305,15 @@ const compact = Effect.fn('compaction.compact')(function* (
       textOnly: tools.length === 0,
     },
   );
+  const skip = (reason: string) => {
+    logger.warn(`Compaction skipped (${reason}), keeping original messages`);
+    activity.finish({ state: 'skipped' });
+    return cell.current;
+  };
+  if (budget?.kind === 'overflow')
+    return yield* skip(
+      `the history to summarize is larger than the model's window`,
+    );
   // Only declarations travel with the prefix. This call has no dispatch
   // step, no forced tool choice and no continuation over the retained tail.
   const summarized = yield* Effect.exit(
@@ -286,12 +322,7 @@ const compact = Effect.fn('compaction.compact')(function* (
       system: prefix ? prefix.system : COMPACTION_INSTRUCTIONS,
       messages,
       tools,
-      maxOutputTokens:
-        budget === null
-          ? limit
-          : budget.kind === 'reduced'
-            ? budget.maxOutputTokens
-            : 1,
+      maxOutputTokens: budget === null ? limit : budget.maxOutputTokens,
     }),
   );
   if (Exit.isFailure(summarized)) {
@@ -306,25 +337,23 @@ const compact = Effect.fn('compaction.compact')(function* (
     );
     return yield* cell.current;
   }
-  const skip = (reason: string) => {
-    logger.warn(`Compaction skipped (${reason}), keeping original messages`);
-    activity.finish({ state: 'skipped' });
-    return cell.current;
-  };
+  // No row carries the spend of a summary that is not used: say so.
+  const unusable = (reason: string) =>
+    skip(`${reason}; the request's spend is not in the run's usage`);
   const { turn } = summarized.value;
   // A refusal can be the finish reason or one part of a message that
   // otherwise ended normally. Neither can replace the original conversation.
-  if (turn.finishReason !== 'stop') return yield* skip(turn.finishReason);
+  if (turn.finishReason !== 'stop') return yield* unusable(turn.finishReason);
   for (const part of turn.content) {
-    if (part.kind === 'local-call') return yield* skip('tool call');
+    if (part.kind === 'local-call') return yield* unusable('tool call');
     if (
       part.kind === 'message' &&
       part.content.some((piece) => piece.kind === 'refusal')
     )
-      return yield* skip('refusal');
+      return yield* unusable('refusal');
   }
   const summary = turnText(turn).trim();
-  if (!summary) return yield* skip('empty summary');
+  if (!summary) return yield* unusable('empty summary');
   const compacted = yield* cell.append([
     {
       type: 'context.edit',
@@ -349,6 +378,7 @@ const compact = Effect.fn('compaction.compact')(function* (
   ]);
   // No count measures the edited view yet: what remains is its estimate,
   // the figure the context gauge then shows.
+  if (unsummarized) yield* Ref.set(unsummarized, null);
   completed(activity, tokensBefore, contextTokens(compacted), contextWindow);
   return compacted;
 });
@@ -413,6 +443,9 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
   cell: RunCell,
   asked: boolean,
   prefix: SummaryPrefix,
+  /** The threshold summary that last came to nothing. That model's next
+   *  waits until the view has grown by a tenth, or has shrunk. */
+  unsummarized: Ref.Ref<Unsummarized | null>,
 ) {
   if (asked) return yield* compact(cell, 'user', prefix);
   const state = yield* cell.current;
@@ -424,8 +457,24 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
     .config;
   const threshold =
     contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
-  if (threshold === 0 || contextTokens(state) <= threshold) return state;
-  return yield* compact(cell, 'context-limit', prefix, TAIL_SHARE * threshold);
+  const tokens = contextTokens(state);
+  const last = yield* Ref.get(unsummarized);
+  if (
+    threshold === 0 ||
+    tokens <= threshold ||
+    (last !== null &&
+      last.modelId === state.modelId &&
+      tokens >= last.tokens &&
+      tokens < 1.1 * last.tokens)
+  )
+    return state;
+  return yield* compact(
+    cell,
+    'context-limit',
+    prefix,
+    TAIL_SHARE * threshold,
+    unsummarized,
+  );
 });
 
 /**

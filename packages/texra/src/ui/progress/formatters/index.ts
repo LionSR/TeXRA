@@ -22,7 +22,6 @@ import { formatContextManagementTemplate } from './logFormatters/contextManageme
 import {
   formatDefaultLogMessageTemplate,
   formatErrorTemplate,
-  formatProgressStatusTemplate,
   formatUserMessageTemplate,
 } from './logFormatters/messageFormatters';
 import { formatToolUseTemplate } from './logFormatters/toolFormatters';
@@ -54,7 +53,6 @@ const ROW_FORMATTERS: RowFormatters = {
   tool: formatToolUseTemplate,
   webSearch: formatToolUseTemplate,
   contextManagement: formatContextManagementTemplate,
-  progressStatus: formatProgressStatusTemplate,
   compactionActivity: formatCompactionActivityTemplate,
   log: formatDefaultLogMessageTemplate,
 };

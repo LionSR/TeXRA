@@ -9,6 +9,7 @@ import {
   stripControlCharacters,
 } from '@texra-ai/worldline/schemas';
 import { osc } from '@cli/runtime/terminal/ansiEscapes';
+import { TITLE_SPINNER_FRAMES } from '@cli/tui/ui/glyphs';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { subscribeToClock } from '@cli/tui/useLiveNowMs';
 import { formatSessionTitle, TERMINAL_TAB_TITLE } from '@ui/copy/sessionTitle';
@@ -21,12 +22,6 @@ import { attentionRequests } from './state/approvalQueue';
 import { writeOsc } from './notifications/terminalNotifier';
 import { canStopRootRun } from './state/sessionRunState';
 import type { SessionTitleState } from '@texra-ai/worldline/schemas';
-
-// The TUI's ASCII spin cycle reads as stray punctuation once a frame stands
-// alone in a tab title (a `-` is indistinguishable from a separator), so the
-// title spins through braille dots instead. Quarter-turn steps, because the
-// shared clock ticks at 1 Hz and a ten-frame cycle would crawl.
-const TITLE_FRAMES = ['⠋', '⠹', '⠴', '⠦'] as const;
 
 /** Project-aware terminal title, optionally annotated with live TUI state. */
 function terminalTitleText(
@@ -58,7 +53,7 @@ const terminalTitleState = computed((): SessionTitleState => {
     : 'idle';
 });
 
-interface TerminalTitleController {
+export interface TerminalTitleController {
   /** Show the idle title and stop following the TUI's state. */
   readonly suspend: () => void;
   /** Follow the TUI's state again. */
@@ -88,7 +83,11 @@ export function installTerminalTitleUpdates(
   // same 1 Hz rotation `LoadingIndicator` and the status bar use, so the tab
   // title joins the shared clock instead of running its own interval.
   const runningTitle = (nowMs: number): string =>
-    terminalTitleText(cwd, 'running', loadingFrameAt(nowMs, TITLE_FRAMES));
+    terminalTitleText(
+      cwd,
+      'running',
+      loadingFrameAt(nowMs, TITLE_SPINNER_FRAMES),
+    );
   const startRunningAnimation = (): void => {
     if (stopSharedTick !== undefined || !updateTitle(runningTitle(Date.now())))
       return;

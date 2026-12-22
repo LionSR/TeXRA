@@ -1,19 +1,13 @@
 import { defineConfig } from 'vite';
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
 // Shared aliases keep desktop renderer imports aligned with extension webviews.
 import { aliases, dedupe } from '../../scripts/aliases.mjs';
 
-// Monaco belongs to the shared app package after the source split.
-const requireApp = createRequire(
-  resolve(import.meta.dirname, '../texra/package.json'),
-);
-
 export default defineConfig({
   base: './',
   root: resolve(import.meta.dirname, 'src/renderer'),
-  // These entry points are loaded together by the shared Monaco loader.
+  // These entry points are loaded together by monacoLoader.ts.
   // Discovering them only after Electron starts invalidates the optimizer's
   // common chunks and forces a reload while the renderer is bootstrapping.
   optimizeDeps: {
@@ -22,7 +16,7 @@ export default defineConfig({
       'monaco-editor/features/register.all.js',
       'monaco-editor/languages/register.all.js',
       'monaco-editor/languages/features/register.all.js',
-    ].map((entry) => requireApp.resolve(entry)),
+    ],
   },
   build: {
     outDir: resolve(import.meta.dirname, 'dist/renderer'),

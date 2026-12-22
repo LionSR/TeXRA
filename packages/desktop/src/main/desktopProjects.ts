@@ -56,7 +56,7 @@ interface DesktopProjectFacts {
    *  the project's name on every renderer message. */
   readonly key: string;
   /** What the rail, notifications, and the window title print for it,
-   *  derived from its storage and workspace roots as the window's snapshot
+   *  derived from its workspace root as the window's snapshot
    *  derives it. */
   readonly display: ProjectDisplay;
   /** Its roots; `roots.workspace` is the canonical folder path, undefined
@@ -252,13 +252,8 @@ export const openDesktopProjectRegistry = Effect.fn(
         key: roots.storage,
         display:
           roots.workspace === botRoot
-            ? {
-                key: roots.storage,
-                name: BOT_NAME,
-                root: botRoot,
-                bot: true,
-              }
-            : projectDisplayOf(roots.storage, roots.workspace),
+            ? { name: BOT_NAME, root: botRoot, bot: true }
+            : projectDisplayOf(roots.workspace),
         roots,
         dispose: () => Scope.close(scope, Exit.void),
         ...opened,

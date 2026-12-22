@@ -1,11 +1,10 @@
 // Third-party imports
-import { Context, Effect, Option, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 
 // Internal imports
 import {
   OneBasedLineSchema,
-  toErrorMessage,
   formatResultCount,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -17,77 +16,35 @@ import {
   type ToolResult,
   optionalInput,
 } from '@texra-ai/worldline/plugins';
+import {
+  EditorHost,
+  type CommentRequest,
+  type CommentThread,
+  type EditorCapability,
+} from '@texra/tools/editorHost';
 
-/** A single comment within a thread, as seen by the agent. */
-interface InlineCommentView {
-  author: string;
-  body: string;
-}
-
-/** A comment thread anchored to a file range, as seen by the agent. */
-export interface InlineCommentThreadView {
-  threadId: string;
-  /** The file's absolute path, as the host reports it. */
-  path: string;
-  /** 1-based start line. */
-  line: number;
-  /** 1-based end line. */
-  endLine: number;
-  resolved: boolean;
-  comments: InlineCommentView[];
-}
-
-/**
- * Host-implemented provider for inline comment threads, injected by the
- * extension host and backed by the VS Code CommentController. Hosts without
- * one (CLI / desktop) never offer the tool: the `core` plugin serves its
- * host capability only beside a provider.
- *
- * Methods are synchronous because the underlying VS Code API is synchronous.
- */
-export interface InlineCommentProvider {
-  /** Opens a thread and returns its id. */
-  add(input: {
-    absolutePath: string;
-    line: number;
-    endLine: number;
-    body: string;
-  }): string;
-  /** Returns false when no thread matches `threadId`. */
-  reply(input: { threadId: string; body: string }): boolean;
-  /** Returns false when no thread matches `threadId`. */
-  setResolved(input: { threadId: string; resolved: boolean }): boolean;
-  list(input: { absolutePath?: string }): InlineCommentThreadView[];
-}
-
-/** The host capability `core` serves beside a provider. */
-export type InlineCommentCapability = 'inline-comments';
-
-/**
- * The host's inline-comment provider, the `core` plugin's process layer on
- * the one host that has a Comments UI (`texraPlugins({ inlineComments })`).
- * A host without one passes none, and the tool reads the absence rather
- * than a module slot's `undefined`.
- */
-export class InlineComments extends Context.Service<
-  InlineComments,
-  InlineCommentProvider
->()('@texra-ai/texra/tools/InlineComments') {}
-
-/**
- * Resolve the host's provider, failing when the host serves none. The failure
- * is intentional: the tool is offered only where the host passed a provider,
- * so reaching it without one is a startup bug that must name itself rather
- * than report a plausible no-op back to the agent.
- */
-const requireProvider = Effect.gen(function* () {
-  const provider = yield* Effect.serviceOption(InlineComments);
-  if (Option.isNone(provider)) {
+/** Ask the editor attached for the session; the check covers a window that
+ *  detaches mid-step. */
+const ask = Effect.fn('InlineCommentTool.ask')(function* (
+  request: CommentRequest,
+) {
+  const { env } = yield* ToolContext;
+  const { inlineComments } = (yield* EditorHost).at(env.roots.storage);
+  if (!inlineComments)
     return yield* new ToolError(
-      'Inline comments are unavailable: this host serves no inline-comment provider. Only the VS Code extension host wires this tool.',
+      'Comment threads are unavailable: no editor window with a Comments panel is open for this project.',
     );
-  }
-  return provider.value;
+  return yield* inlineComments(request).pipe(
+    Effect.mapError(
+      (error) =>
+        new ToolError(
+          `Inline comment ${request.command} failed: ${error.message}`,
+          {
+            cause: error,
+          },
+        ),
+    ),
+  );
 });
 
 const THREAD_ID_DESCRIPTION = 'The thread id returned by "add" or "list".';
@@ -164,20 +121,16 @@ const InlineCommentInputSchema = Schema.Union([
 
 type InlineCommentInput = typeof InlineCommentInputSchema.Type;
 type AddCommentInput = Extract<InlineCommentInput, { command: 'add' }>;
-type ReplyCommentInput = Extract<InlineCommentInput, { command: 'reply' }>;
-type SetResolvedInput = Extract<
-  InlineCommentInput,
-  { command: 'resolve' | 'unresolve' }
->;
+type ThreadInput = Extract<InlineCommentInput, { threadId: string }>;
 type ListCommentInput = Extract<InlineCommentInput, { command: 'list' }>;
 
 /** Render a thread for the agent: a header line plus each comment indented. */
-function formatThread(thread: InlineCommentThreadView): string {
+function formatThread(thread: CommentThread, path: string): string {
   const range =
     thread.line === thread.endLine
       ? `${thread.line}`
       : `${thread.line}-${thread.endLine}`;
-  const header = `[${thread.threadId}] ${thread.path}:${range} (${
+  const header = `[${thread.threadId}] ${path}:${range} (${
     thread.resolved ? 'resolved' : 'open'
   })`;
   const comments = thread.comments
@@ -186,60 +139,41 @@ function formatThread(thread: InlineCommentThreadView): string {
   return comments ? `${header}\n${comments}` : header;
 }
 
-function threadNotFound(threadId: string): ToolResult {
-  return executed(
-    `No comment thread with id "${threadId}". Use the "list" command to see open threads.`,
-    'Thread not found',
-  );
-}
-
 const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
   input: AddCommentInput,
 ) {
   const call = yield* ToolContext;
   const { path, line, endLine, body } = input;
   const resolved = yield* resolveToolPath(call.env, path);
-  const provider = yield* requireProvider;
-  const threadId = yield* Effect.try({
-    try: () =>
-      provider.add({
-        absolutePath: resolved.absolute,
-        line,
-        endLine: endLine ?? line,
-        body,
-      }),
-    catch: (error) =>
-      new ToolError(`Failed to add inline comment: ${toErrorMessage(error)}`, {
-        cause: error,
-      }),
+  const [thread] = yield* ask({
+    command: 'add',
+    absolutePath: resolved.absolute,
+    line,
+    endLine: endLine ?? line,
+    body,
   });
-  const summary = `Opened comment thread ${threadId} at ${resolved.display}:${line}`;
+  const summary = `Opened comment thread ${thread.threadId} at ${resolved.display}:${line}`;
   return executed(
     `${summary}\nThe user can reply or resolve it in the editor; read replies with the "list" command.`,
     summary,
   );
 });
 
-const replyToThread = Effect.fn('InlineCommentTool.reply')(function* (
-  input: ReplyCommentInput,
-) {
-  const { threadId, body } = input;
-  if (!(yield* requireProvider).reply({ threadId, body })) {
-    return threadNotFound(threadId);
-  }
-  const summary = `Replied to comment thread ${threadId}`;
-  return executed(summary, summary);
-});
+const CHANGED = {
+  reply: 'Replied to',
+  resolve: 'Resolved',
+  unresolve: 'Reopened',
+} satisfies Record<ThreadInput['command'], string>;
 
-const setThreadResolved = Effect.fn('InlineCommentTool.setResolved')(function* (
-  input: SetResolvedInput,
-  resolved: boolean,
+const changeThread = Effect.fn('InlineCommentTool.changeThread')(function* (
+  input: ThreadInput,
 ) {
-  const { threadId } = input;
-  if (!(yield* requireProvider).setResolved({ threadId, resolved })) {
-    return threadNotFound(threadId);
-  }
-  const summary = `${resolved ? 'Resolved' : 'Reopened'} comment thread ${threadId}`;
+  if ((yield* ask(input)).length === 0)
+    return executed(
+      `No comment thread with id "${input.threadId}". Use the "list" command to see open threads.`,
+      'Thread not found',
+    );
+  const summary = `${CHANGED[input.command]} comment thread ${input.threadId}`;
   return executed(summary, summary);
 });
 
@@ -251,7 +185,8 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
     input.path == null
       ? undefined
       : yield* resolveToolPath(call.env, input.path);
-  const threads = (yield* requireProvider).list({
+  const threads = yield* ask({
+    command: 'list',
     absolutePath: filter?.absolute,
   });
   if (threads.length === 0) {
@@ -265,8 +200,8 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
   // The host reports absolute paths; the model reads each as the file tools
   // name it.
   const shown = yield* Effect.forEach(threads, (thread) =>
-    Effect.map(resolveToolPath(call.env, thread.path), ({ display }) =>
-      formatThread({ ...thread, path: display }),
+    Effect.map(resolveToolPath(call.env, thread.absolutePath), ({ display }) =>
+      formatThread(thread, display),
     ),
   );
   const summary = formatResultCount(threads.length, 'comment thread');
@@ -275,25 +210,21 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
 
 function inlineComment(
   input: InlineCommentInput,
-): Effect.Effect<ToolResult, ToolError, ToolContext> {
+): Effect.Effect<ToolResult, ToolError, ToolContext | EditorHost> {
   switch (input.command) {
     case 'add':
       return addThread(input);
-    case 'reply':
-      return replyToThread(input);
-    case 'resolve':
-      return setThreadResolved(input, true);
-    case 'unresolve':
-      return setThreadResolved(input, false);
     case 'list':
       return listThreads(input);
+    default:
+      return changeThread(input);
   }
 }
 
 export const InlineCommentTool = defineTool({
   name: 'inline_comment',
-  // Offered where the host passes its Comments UI (`texraPlugins`).
-  hostCapability: 'inline-comments' satisfies InlineCommentCapability,
+  // Offered while an editor attached for the session has a Comments UI.
+  hostCapability: 'inlineComments' satisfies EditorCapability,
   description:
     'Leave inline comment threads in VS Code\'s Comments UI (gutter bubbles and Comments panel) so the user can reply or resolve them. Use "add" to open a thread on a file range, "reply" to append to a thread, "resolve" to resolve a thread, "unresolve" to reopen one, and "list" to read open threads and user replies. Use this tool for conversational, resolvable review notes. Use the diagnostics tool\'s "add" command for one-off lint-style critique squiggles.',
   schema: InlineCommentInputSchema,

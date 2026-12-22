@@ -6,7 +6,7 @@
 
 // Local imports
 import type { ScriptCallCard } from '@shared/session/database';
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 
 const MAX_ENTRIES = 8;
 const TEXT_LENGTH = 160;
@@ -41,7 +41,7 @@ export function scriptCallsView(
     tool: call.toolName,
     status: status(call),
     ...('reusedFrom' in call && { reusedFrom: call.reusedFrom }),
-    ...('error' in call && { error: appendHead('', call.error, TEXT_LENGTH) }),
+    ...('error' in call && { error: headExcerpt(call.error, TEXT_LENGTH) }),
   });
   return {
     calls: calls.length,
@@ -50,7 +50,7 @@ export function scriptCallsView(
         .toSorted((left, right) => rank(left) - rank(right))
         .slice(0, MAX_ENTRIES);
       return {
-        title: title === '' ? null : appendHead('', title, TEXT_LENGTH),
+        title: title === '' ? null : headExcerpt(title, TEXT_LENGTH),
         calls: listed.map(callView),
         ...(members.length > listed.length && {
           omittedCalls: members.length - listed.length,

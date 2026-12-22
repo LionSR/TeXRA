@@ -3,23 +3,26 @@
  * (`settingsViewBody.ts`): everything the host performs its own way,
  * and nothing it decides.
  */
-import { Cause, Effect, Schema, SubscriptionRef } from 'effect';
+import { Cause, Effect, Fiber, Schema, SubscriptionRef } from 'effect';
+import type { RpcGroup } from 'effect/rpc';
 
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  sessionFsLayer,
+  type ProcessServices,
+  type ScopedFork,
+} from '@texra-ai/worldline/host';
+import { withLogChannel, type StorageFs } from '@texra-ai/worldline/plugins';
 import { formatError } from '@texra-ai/worldline/schemas';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
 import type {
   SubscriptionAccount,
   SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type {
-  SettingsHostPage,
   SettingsHostState,
-  SettingsViewInboundMessage,
-  SettingsViewOutboundMessage,
+  SettingsRpcs,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import type { ProcessServices } from '@texra-ai/worldline/host';
 
 /** A host binding's program: it may fail, over the process's services. */
 export type HostEffect<A = void> = Effect.Effect<A, Error, ProcessServices>;
@@ -35,11 +38,6 @@ export class SettingsRequestFailed extends Schema.TaggedError<SettingsRequestFai
 
 /** What a host performs its own way behind the settings body. */
 export interface SettingsHostBindings {
-  /** Build and post one message to the open settings view; neither when
-   *  none is open, so a closed view costs no reads. */
-  post<E, R>(
-    message: Effect.Effect<SettingsViewOutboundMessage, E, R>,
-  ): Effect.Effect<void, E | Error, R>;
   readonly dialogs: Dialogs;
   readonly externalOpener: ExternalOpener;
   /** Open a file to read or edit it. The body reports a failed open, so
@@ -61,18 +59,24 @@ export interface SettingsHostBindings {
   runInTerminal(name: string, command: string): HostEffect;
 }
 
-/** The program each command of the view runs, one per command; the body
- *  runs them at the host's entry. */
-export type SettingsViewInboundHandlerRegistry<R = ProcessServices> = {
-  [K in SettingsViewInboundMessage['command']]: (
-    message: Extract<SettingsViewInboundMessage, { command: K }>,
-  ) => Effect.Effect<unknown, Error, R>;
-};
+/** What the settings body is built over. */
+export interface SettingsViewBodyPorts {
+  readonly roots: WorkspaceRoots;
+  readonly bindings: SettingsHostBindings;
+  /** Runs each command for as long as the host's window or activation lives,
+   *  so a sign-in or an install outlives the view it was asked from. */
+  readonly fork: ScopedFork<ProcessServices>;
+}
+
+/** The handlers of the procedures, as `SettingsRpcs` types them. */
+export type SettingsProcedures = RpcGroup.HandlersFrom<
+  RpcGroup.Rpcs<typeof SettingsRpcs>
+>;
 
 /**
  * What a settings page's data is read from. A mutation says which input it
  * changed, never which page shows it; each page names the inputs it
- * follows. `view` is the view (re)opening, which every page follows.
+ * follows. `view` is the open view shown again, which every page follows.
  */
 export type SettingsInput =
   | 'view'
@@ -93,27 +97,16 @@ export type SettingsInputCounts = Readonly<
   Partial<Record<SettingsInput, number>>
 >;
 
-/** One page of the view: the message it builds, rebuilt as its inputs
+/** One page of the view: its field of the host state, rebuilt as its inputs
  *  change. */
-export interface SettingsPage<R> {
+export interface SettingsPage {
   readonly follows: readonly SettingsInput[];
-  readonly build: Effect.Effect<SettingsViewOutboundMessage, Error, R>;
+  readonly build: Effect.Effect<
+    SettingsHostState,
+    Error,
+    ProcessServices | StorageFs
+  >;
 }
-
-/** A page whose data is one field of the host state. */
-export const hostStatePage = <K extends SettingsHostPage, R>(
-  page: K,
-  follows: readonly SettingsInput[],
-  build: Effect.Effect<SettingsHostState[K], Error, R>,
-): SettingsPage<R> => ({
-  follows,
-  build: Effect.map(build, (value) => ({
-    command: SETTINGS_VIEW_COMMANDS.UPDATE_HOST_STATE,
-    // cast: a computed key widens to an index signature; `page` names
-    // exactly this one field.
-    patch: { [page]: value } as Partial<SettingsHostState>,
-  })),
-});
 
 /** How the settings body tells the user and repaints, as its page modules
  *  use it. */
@@ -131,12 +124,21 @@ export interface SettingsPresentation {
     prefix: string,
     program: Effect.Effect<void, E, R>,
   ): Effect.Effect<void, never, R>;
+  /** Finish a page's or a follower's program: a failure it did not report
+   *  itself is reported here. */
+  finish(
+    work: Effect.Effect<unknown, unknown, ProcessServices | StorageFs>,
+  ): Effect.Effect<void, never, ProcessServices>;
+  /** Run a command's program to its end, whoever still waits for it. */
+  run(
+    work: Effect.Effect<unknown, unknown, ProcessServices | StorageFs>,
+  ): Effect.Effect<void>;
 }
 
 /** The presentation every page of the body reports through: a notice never
  *  holds the program that raised it. */
 export function settingsPresentation(
-  bindings: SettingsHostBindings,
+  { bindings, fork, roots }: SettingsViewBodyPorts,
   inputs: SubscriptionRef.SubscriptionRef<SettingsInputCounts>,
 ): SettingsPresentation {
   const alert = (message: string) =>
@@ -146,6 +148,20 @@ export function settingsPresentation(
     );
   const report = (prefix: string, cause: unknown) =>
     alert(formatError(prefix, cause));
+  const finish: SettingsPresentation['finish'] = (work) =>
+    work.pipe(
+      Effect.asVoid,
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.void
+          : report(
+              'The settings view could not complete that action',
+              Cause.squash(cause),
+            ),
+      ),
+      withLogChannel(SETTINGS_LOG_CHANNEL),
+      Effect.provide(sessionFsLayer(roots)),
+    );
   return {
     changed: (input) =>
       SubscriptionRef.update(inputs, (counts) => ({
@@ -155,8 +171,10 @@ export function settingsPresentation(
     notice: (message) => bindings.dialogs.notify('info', message),
     alert,
     report,
-    // An interrupt is the runtime going away with the view it would report
-    // to, so it passes through rather than raising a dialog.
+    finish,
+    run: (work) => Effect.suspend(() => Fiber.join(fork(finish(work)))),
+    // An interrupt is the window or activation closing, which leaves nobody
+    // to report to, so it passes through rather than raising a dialog.
     reported: (prefix, program) =>
       program.pipe(
         Effect.catchCause((cause) =>

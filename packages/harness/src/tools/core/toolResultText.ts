@@ -5,7 +5,7 @@
  * evidence, never from the runtime's whole mutation vocabulary.
  */
 import type { ToolResult } from '@shared/schemas';
-import { appendHead, elidedNote, headTail } from '@utils/text/appendTail';
+import { elidedNote, headTail } from '@utils/text/appendTail';
 import { formatCount } from '@utils/text/stringUtils';
 
 /** Max character length for tool result text (200KB ~ 50-66k tokens). */
@@ -38,15 +38,12 @@ export function capToolResultText(text: string): string {
   window.append(text);
   const { head, tail, elided } = window.read();
 
-  const message =
+  return (
     `Tool result too large: ${formatCount(text.length)} characters ` +
     `(limit: ${formatCount(MAX_TOOL_RESULT_TEXT_LENGTH)}). Showing the first ${formatCount(head.length)} ` +
     `and last ${formatCount(tail.length)} characters.\n\n` +
-    `${head}\n\n${elidedNote(elided)}\n\n${tail}`;
-
-  return message.length > MAX_TOOL_RESULT_TEXT_LENGTH
-    ? appendHead('', message, MAX_TOOL_RESULT_TEXT_LENGTH)
-    : message;
+    `${head}\n\n${elidedNote(elided)}\n\n${tail}`
+  );
 }
 
 /** What a person wrote when they answered the call's request, as the model

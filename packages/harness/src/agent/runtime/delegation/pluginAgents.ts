@@ -188,9 +188,7 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
     return yield* new ToolError(
       `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
     );
-  // Agent names belong to the installed record, even when the plugin's
-  // manifest has been renamed. Only a miss needs the other plugins for
-  // the list of available agents. Keep this lookup's results for that
+  // Only a miss needs the other plugins, for the list of available agents. Keep this lookup's results for that
   // list so that it reports exactly what the launch read.
   const enabled = yield* enabledPluginSources(stores);
   if ('issue' in enabled)
@@ -227,9 +225,9 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
   if (entry === undefined) {
     const [all] = yield* inspect(sources);
     const entries = all.flatMap(({ entries }) => entries);
-    const issue = all
+    const issue = owners
       .flatMap(({ issues }) => issues)
-      .find(({ path: file }) => file.endsWith(`${qualified.name}.md`));
+      .find(({ path: file }) => path.basename(file, '.md') === qualified.name);
     return yield* new ToolError(
       `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
     );

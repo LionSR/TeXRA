@@ -28,7 +28,7 @@ import type {
 import type { ToolCommand, ToolContextShape } from '@tools/core/ToolTypes';
 import type { ToolStep } from '@tools/sessionTools';
 
-import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
+import { HostCapabilities } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
 import type { RunToolCall } from './RunCall';
 import { runPolicy } from './runGrants';
@@ -212,13 +212,15 @@ export const operationPermission = (
 /** Whether a step's approval-gated tools are withheld, read live from its
  *  session's policy, its grants and its host. A fresh run's opening reads
  *  its uncommitted `run.start`. */
-export const liveToolGates = Effect.fn('liveToolGates')(function* ({
+export const approvalPromptsUnavailable = Effect.fn(
+  'approvalPromptsUnavailable',
+)(function* ({
   runId,
   entry,
 }: Pick<AgentRunShape, 'runId'> & {
   readonly entry: Pick<AgentRunShape['entry'], 'start' | 'opening'>;
 }): Effect.fn.Return<
-  Pick<StepToolInputs, 'approvalPromptsUnavailable'>,
+  boolean,
   never,
   SessionViewAccess | Approvals | Interactions
 > {
@@ -231,10 +233,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
       : [...ancestry(view, runId)];
   const policy = runPolicy(owners.approvals.policy(), line);
   const bypassed = resolveBypass(line, 'superYolo');
-  return {
-    approvalPromptsUnavailable:
-      typeof decideExecutable(owners, runId, policy, bypassed) === 'object',
-  };
+  return typeof decideExecutable(owners, runId, policy, bypassed) === 'object';
 });
 
 /** What the session's host serves now: the union of what each plugin of

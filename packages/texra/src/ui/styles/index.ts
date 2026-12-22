@@ -20,13 +20,9 @@ export { designTokens } from './litStyles';
 // Three modules are deliberately NOT re-exported from this barrel:
 // - './markdownStyles' — renderer-specific sheet; only components that mount
 //   rendered markdown compose it, so it stays a direct import.
-// - './statusIndicatorStyles' — single-purpose 7px status dot (the run
+// - './statusIndicatorStyles' — single-purpose status dot (the run
 //   header and the run-list row).
 // - './popoverPanelStyles' — panels in ModelPicker and PlanUsageMeters.
 
 // Component styles
 export { compactFormControlStyles } from './selectStyles';
-
-// Shared inline wa-callout banner chrome (agent-config, api-key, dependency,
-// login, getting-started, workflow-hint banners)
-export { bannerStyles, settingsBannerStyles } from './bannerStyles';

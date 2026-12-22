@@ -20,81 +20,46 @@ import {
 import {
   TraceUnavailable,
   TraceViewerMissing,
-  TranscriptUnreadable,
 } from '@texra/controllers/export/standaloneTraceHtml';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
-import { TranscriptExportFailed } from './exportTranscript';
+import { exportFailed } from './exportTranscript';
 import type { Session } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
-/** Write one export into its run's storage directory; answers the file's
- *  absolute path. */
-const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
-  runDirectory: string,
-  filename: string,
-  content: string,
-) {
-  const storageFs = yield* StorageFs;
-  const file = path.join(runDirectory, filename);
-  yield* storageFs.makeDirectory(runDirectory, { recursive: true });
-  yield* storageFs.writeFileString(file, content);
-  return file;
-});
-
 /**
- * Load the run's records and write its transcript. Missing records reject
- * with the reason the surface presents.
+ * Load the run's records and write its transcript into the run's storage
+ * directory; answers the file's absolute path. A failure rejects with the
+ * reason the surface presents.
  */
-export const writeTranscript = Effect.fn('writeTranscript')(function* (
-  runId: RunId,
-  format: TranscriptFormat,
-  options: {
+export const writeTranscript = Effect.fn('writeTranscript')(
+  function* (
+    runId: RunId,
+    format: TranscriptFormat,
     /** The run's session, whose records the export reads: this process's
      *  own, or the service's. */
-    readonly session: Session;
+    { session }: { readonly session: Session },
+  ) {
+    const { filename, text } = yield* renderTranscript(session, runId, format);
+    const storageFs = yield* StorageFs;
+    const directory = runDirUnder(session.roots.storage, runId);
+    const file = path.join(directory, filename);
+    yield* storageFs.makeDirectory(directory, { recursive: true });
+    yield* storageFs.writeFileString(file, text);
+    return file;
   },
-) {
-  const { filename, text } = yield* renderTranscript(
-    options.session,
-    runId,
-    format,
-  ).pipe(
-    Effect.catch(
-      (
-        error,
-      ): Effect.Effect<
-        never,
-        Rejected | TranscriptExportFailed | TranscriptUnreadable
-      > => {
-        // A run with nothing to export, in every format: the reason the
-        // surface presents.
-        if (error instanceof TraceUnavailable)
-          return Effect.fail(
-            new Rejected({
-              reason: TRANSCRIPT_EXPORT_COPY.unavailable[error.status],
-            }),
-          );
-        // A failed read of the run's records reaches the caller as it is.
-        if (error instanceof TranscriptUnreadable) return Effect.fail(error);
-        if (error instanceof TraceViewerMissing)
-          return Effect.fail(
-            new TranscriptExportFailed({
-              message: `HTML export template is missing (${error.path}). Reinstall or rebuild TeXRA.`,
-              cause: error,
-            }),
-          );
-        return Effect.fail(
-          new TranscriptExportFailed({
-            message: toErrorMessage(error),
-            cause: error,
-          }),
-        );
-      },
-    ),
-  );
-  return yield* writeExport(
-    runDirUnder(options.session.roots.storage, runId),
-    filename,
-    text,
-  );
-});
+  Effect.catch((error) => {
+    // A run with nothing to export, in every format.
+    if (error instanceof TraceUnavailable)
+      return Effect.fail(
+        new Rejected({
+          reason: TRANSCRIPT_EXPORT_COPY.unavailable[error.status],
+        }),
+      );
+    return exportFailed(
+      error instanceof TraceViewerMissing
+        ? `HTML export template is missing (${error.path}). Reinstall or rebuild TeXRA.`
+        : toErrorMessage(error),
+      error,
+    );
+  }),
+);

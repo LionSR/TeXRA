@@ -15,7 +15,7 @@
  * from this one definition.
  *
  * `renderLabeledActionButton` and `renderIconActionButton` (`@ui/wa/actionButtons`)
- * emit these classes: a caller names a `kind` and a `size`, never a class.
+ * emit these classes: a caller names a `kind`, never a skin class.
  */
 
 import { css, unsafeCSS, type CSSResult } from 'lit';
@@ -25,12 +25,10 @@ import {
   fieldFocusDeclarations,
 } from './selectStyles';
 
-/**
- * The five selectors that share the button skins — declared once so the
- * rules below cannot drift from each other.
- */
+/** The two base classes, one of which every skinned button carries
+ *  (`actionButtons.ts`) beside the class of its kind. */
 const INTERACTIVE_CONTROLS: CSSResult = unsafeCSS(
-  '.btn-primary, .btn-secondary, .btn-ghost, .action-button, .action-icon-button',
+  '.action-button, .action-icon-button',
 );
 
 /**
@@ -143,7 +141,7 @@ export const visuallyHiddenDeclarations: CSSResult = css`
 `;
 
 /**
- * Four button skins plus two modifiers.
+ * The button skins and their modifiers.
  *
  *   .btn-primary    the one accent fill; at most one per view
  *   .btn-secondary  neutral fill
@@ -285,15 +283,12 @@ export const buttonStyles: CSSResult = css`
     background: var(--surface-selected);
   }
 
-  .btn-ghost,
   .action-button {
     flex-shrink: 0;
   }
 
-  /* :where keeps the unkinded .action-button at the weight of .btn-ghost, so
-     the modifiers below (.is-row-content, .is-row, .is-compact, .is-link)
-     outrank it on a helper-built button as on a hand-built one. */
-  .btn-ghost::part(base),
+  /* A text button that is not filled. :where adds no weight, so the modifiers
+     below (.is-row-content, .is-row, .is-compact, .is-link) outrank it. */
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base) {
     border: var(--border-thin) solid transparent;
     background: transparent;
@@ -304,12 +299,10 @@ export const buttonStyles: CSSResult = css`
       color var(--transition-normal);
   }
 
-  .btn-ghost::part(base):hover,
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base):hover {
     background: var(--surface-hover);
   }
 
-  .btn-ghost::part(base):active,
   .action-button:not(:where(.btn-primary, .btn-secondary))::part(base):active {
     background: var(--surface-selected);
   }
@@ -326,21 +319,18 @@ export const buttonStyles: CSSResult = css`
   /* A row of a navigation list or tree: it fills its column, the label
      starts at the leading edge and a long name truncates. The current row
      takes the selected fill unless its container owns the row's fills. */
-  .btn-ghost.is-row,
   .action-button.is-row {
     display: block;
     width: 100%;
     min-width: 0;
   }
 
-  .btn-ghost.is-row::part(base),
   .action-button.is-row::part(base) {
     width: 100%;
     justify-content: flex-start;
     padding-inline: var(--wa-space-xs);
   }
 
-  .btn-ghost.is-row::part(label),
   .action-button.is-row::part(label) {
     min-width: 0;
     text-align: start;
@@ -351,14 +341,12 @@ export const buttonStyles: CSSResult = css`
     background: var(--surface-selected);
   }
 
-  .btn-ghost wa-icon,
   .action-button wa-icon {
     font-size: var(--font-size-icon);
   }
 
   /* Dense toolbars opt in together; a ghost action is not automatically
      shorter than the filled button beside it. */
-  .btn-ghost.is-compact::part(base),
   .action-button.is-compact::part(base) {
     height: var(--height-control-compact);
     min-height: var(--height-control-compact);
@@ -438,7 +426,6 @@ export const buttonStyles: CSSResult = css`
   :is(
       .btn-primary,
       .btn-secondary,
-      .btn-ghost,
       .action-button:not(.btn-primary):not(.btn-secondary),
       .action-icon-button
     )[disabled]::part(base) {
@@ -456,7 +443,6 @@ export const buttonStyles: CSSResult = css`
   }
 
   :is(
-      .btn-ghost,
       .action-button:not(.btn-primary):not(.btn-secondary),
       .action-icon-button
     )[disabled]::part(base):is(:hover, :active) {
@@ -464,7 +450,6 @@ export const buttonStyles: CSSResult = css`
     color: var(--color-text-secondary);
   }
 
-  .btn-ghost.is-link::part(base),
   .action-button.is-link::part(base) {
     height: auto;
     min-height: 0;
@@ -479,7 +464,6 @@ export const buttonStyles: CSSResult = css`
     transition: color var(--transition-fast);
   }
 
-  .btn-ghost.is-link::part(base):hover,
   .action-button.is-link::part(base):hover {
     background: transparent;
     color: var(--color-text-link-active);
@@ -522,15 +506,9 @@ export const buttonStyles: CSSResult = css`
     color: var(--color-error);
   }
 
-  /* Primary composer action shared by the initial request and follow-up
-     composers. The accessible label carries the host-specific verb; the
-     visible affordance is deliberately identical. */
-  .action-icon-button.composer-primary-action {
-    margin-inline-start: auto;
-  }
-
-  /* Send is the view's primary action, so it wears the one accent fill that
-     .btn-primary wears (the editor's button color in VS Code). */
+  /* Send, in the initial request and in a follow-up, is the view's primary
+     action, so it wears the one accent fill that .btn-primary wears (the
+     editor's button color in VS Code). */
   .action-icon-button.composer-primary-action::part(base) {
     background: var(--wa-color-brand-fill-loud);
     color: var(--wa-color-brand-on-loud);
@@ -748,10 +726,6 @@ export const settingsRowStyles: CSSResult = css`
     border-block-start: var(--border-thin) solid var(--color-border);
   }
 
-  .settings-row.is-compact {
-    padding-block: var(--wa-space-2xs);
-  }
-
   .settings-row-text {
     flex: 1 1 auto;
     display: flex;
@@ -869,10 +843,8 @@ export const settingsRowStyles: CSSResult = css`
     }
   }
 
-  /* Skins for the hooks renderSettingsNumberRow hardcodes. They live here
-     rather than per-tab because every tab is its own shadow root and the
-     helper emits the classes for any caller. A tab that needs a different
-     width still overrides locally (latex-tab does). */
+  /* Skins for the hooks renderSettingsNumberRow emits, here because every
+     tab is its own shadow root and any of them may call it. */
   .setting-number-input {
     width: 80px;
   }

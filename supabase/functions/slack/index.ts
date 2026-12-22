@@ -7,6 +7,7 @@ import { Schema } from 'effect';
 
 // Local imports - Edge boundary
 import { handleCors } from '../_shared/cors.ts';
+import { sha256Hex } from '../_shared/crypto.ts';
 import { adminClient, makeAdminClient } from '../_shared/edgeClients.ts';
 import { bearerToken, errorResponse, jsonResponse } from '../_shared/http.ts';
 import {
@@ -51,13 +52,6 @@ const validPort = (port: string | undefined) =>
   /^[1-9]\d{3,4}$/.test(port) &&
   Number(port) >= 1024 &&
   Number(port) <= 65535;
-async function digest(value: string) {
-  const bytes = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(value),
-  );
-  return Buffer.from(bytes).toString('hex');
-}
 
 async function mailbox(
   method: string,
@@ -144,7 +138,7 @@ app.get('/callback', async (c) => {
       ).toString('hex');
       await mailbox('prepare', {
         p_challenge: match[2],
-        p_pin_hash: await digest(handoff),
+        p_pin_hash: await sha256Hex(handoff),
         p_team: auth.team.id,
         p_user: auth.authed_user.id,
         p_name: auth.team.name,
@@ -226,7 +220,7 @@ app.use('*', async (c, next) => {
   const secret = bearerToken(c.req.raw);
   if (!secret || !verifier.test(secret))
     return errorResponse(c.req.raw, 'Connect Slack in TeXRA.', 401);
-  c.set('credential', await digest(secret));
+  c.set('credential', await sha256Hex(secret));
   await next();
 });
 
@@ -236,8 +230,8 @@ app.post('/pair', async (c) => {
     return errorResponse(c.req.raw, 'Invalid code.', 400);
   const profile = await mailbox('pair', {
     p_credential: c.get('credential'),
-    p_pin_hash: await digest(input.code),
-    p_challenge: await digest(input.verifier),
+    p_pin_hash: await sha256Hex(input.code),
+    p_challenge: await sha256Hex(input.verifier),
   });
   if (!Schema.is(Mailbox)(profile))
     return errorResponse(c.req.raw, 'Invalid or expired code.', 401);
@@ -322,14 +316,11 @@ app.post('/next', async (c) => {
     const client = makeAdminClient();
     const ready = Promise.withResolvers<void>();
     const mail = Promise.withResolvers<void>();
-    const timer = setTimeout(() => {
-      ready.resolve();
-      mail.resolve();
-    }, 45000);
     const stop = () => {
       ready.resolve();
       mail.resolve();
     };
+    const timer = setTimeout(stop, 45000);
     req.signal.addEventListener('abort', stop, { once: true });
     const channel = client.channel('slack:' + inbox.id, {
       config: { private: true },

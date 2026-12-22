@@ -125,5 +125,5 @@
     "packages/extension/src/**/*.tsx",
     "oxlint.config.mts"
   ],
-  "exclude": ["node_modules", "src/test-kernel"]
+  "exclude": ["node_modules"]
 }

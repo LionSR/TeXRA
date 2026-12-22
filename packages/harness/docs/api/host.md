@@ -230,14 +230,14 @@ session's `WorkspaceRoots` is one), so a host acts on the record its
 process opened.
 
 ```ts
-const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string | undefined, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
+const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string | undefined, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<({ fetched: { from: string; to: string; }; name: string; } | { fetched?: undefined; name: string; })[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
 ```
 
 ## isOfficeDocument
 
 Whether the file is a binary office document, which cannot be read as
-text: by its extension, or by the type that extension resolves to, which
-also covers the formats' less common spellings (`.pps`, `.dot`, `.xlt`).
+text: by the type its extension resolves to, which also covers the
+formats' less common spellings (`.pps`, `.dot`, `.xlt`).
 A name with no extension is none, whatever it spells: `pages`, `key`, or
 a dotfile with no stem (`.doc`).
 
@@ -245,9 +245,21 @@ a dotfile with no stem (`.doc`).
 function isOfficeDocument(filePath: string): boolean
 ```
 
+## keyPlanOn
+
+Whether a key plan pays for its models: its switch is on. A switch a
+person turned on stays on without the plan's key, and the bind then says
+the key is missing instead of billing the per-token key. A switch left at
+its default was nobody's choice, so it is on only once the key is there;
+a key that cannot be read counts as there, and fails the bind.
+
+```ts
+const keyPlanOn: (stores: SettingsStores, route: KeyPlanRoute) => Effect<boolean, StateReadFailed, Secrets>
+```
+
 ## listRunGeneratedFiles
 
-List the generated (non-KV) files under a run's storage directory, sorted by
+List the generated files under a run's storage directory, sorted by
 path. Returns `[]` when the run has no storage directory at all.
 
 `storage` is the session's storage directory (`WorkspaceRoots.storage`),
@@ -295,7 +307,7 @@ serve. `plans` lists the plans in use for these decisions. A provider
 failure affects only its models. A catalog failure reaches the caller.
 
 ```ts
-const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
+const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, StateReadFailed, Secrets | SubscriptionAccounts>
 ```
 
 ## modelPickerChanges
@@ -341,8 +353,8 @@ type ModelVerdict =
       readonly savedEffort: ReasoningEffort | undefined;
       /**
        * What a run on the route sends for reasoning; absent when the model
-       * does not reason there, or no backend serves the route (a model
-       * with no route, whose row is unavailable).
+       * does not reason there, or has no route (`no-api-key`: its row is
+       * unavailable).
        */
       readonly reasoning: RouteReasoning | undefined;
     };
@@ -387,12 +399,11 @@ function onAppSignal<K extends AppSignal>(
 
 ## ownKeyCredential
 
-The user's own key for `config` and the endpoint they set for its
-provider, for a request llm does not model (audio transcription): the
-route `config` takes with every preference off.
+The user's own key for `provider` and the endpoint they set for it, for a
+request llm does not model (audio transcription).
 
 ```ts
-const ownKeyCredential: (stores: SettingsStores, config: ModelConfig) => Effect<{ readonly bearer: string; readonly endpoint: string; }, RouteUnavailable, Secrets>
+const ownKeyCredential: (stores: SettingsStores, provider: ApiKeyProviderId) => Effect<{ readonly bearer: string; readonly endpoint: string; }, RouteUnavailable, Secrets>
 ```
 
 ## PlanQuota
@@ -725,19 +736,56 @@ function processLayer(
 
 ## ProcessLayerOptions
 
-What a composition root composes its process from: the services' options
-and its skill sources.
+What a composition root composes its process from: the app's plugins and
+skill sources and the host's own ports; what every host builds the same
+way (the global root's database and state store) has a default.
 
 ```ts
-interface ProcessLayerOptions extends Omit<
-  ProcessServicesOptions,
-  'appState'
-> {
+interface ProcessLayerOptions {
+  /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
+  readonly storageRoot: string;
+  /** The config's catalog: the state stores key rows under its namespace. */
+  readonly settings: SettingsCatalog;
+  /**
+   * The app's plugins, in order, `harnessBuiltins` among them (the harness
+   * names no plugin of its own): the process serves them as `ToolRegistry`
+   * and the tool catalog over it (`ToolCatalog`).
+   */
+  readonly plugins: readonly Plugin[];
+  /** The process's store and the subscription accounts over it
+   *  (`Secrets.layer`, `Secrets.announcing`). */
+  readonly secrets: Layer.Layer<
+    Secrets | SubscriptionAccounts,
+    never,
+    AppSignals
+  >;
+  /** The global application-state layer, acquired in this runtime's scope;
+   *  absent, the one under the process's global storage root, seeded with
+   *  the first-install tool switches. */
+  readonly appState?: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
+  /** The dependency probes every tool gate and Tools dashboard read. Hosts
+   *  leave it absent; only the repository's test kernel passes one, which
+   *  starts no probe, so a suite does not see what the machine installed. */
+  readonly toolAvailability?: typeof toolAvailabilityLayer;
+  /** The host's usage layer owns its version-stamped sender and final drain,
+   *  so this composition does not reach into telemetry. Absent,
+   *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
+   *  has no version or editor of its own to stamp entries with. */
+  readonly usageLog?: Layer.Layer<
+    UsageLog,
+    never,
+    HttpClient.HttpClient | AppState
+  >;
+  /** The runtime's emission threshold for Effect diagnostics, from facts that
+   *  cannot change mid-process: the surface (the extension's channel filters
+   *  itself: `'Trace'`; the desktop's log file: `'Debug'`) or the CLI's
+   *  `--quiet` / `--verbose`; no live setting changes it. Absent (an
+   *  embedder), no logger, level or tracer is installed: its own decide. */
+  readonly minimumLogLevel?: LogLevel.LogLevel;
+  /** A single-project host's folder, whose `.env` its own reads see. */
+  readonly workspace?: string;
   /** The host's skill sources; absent, the process discovers no skills. */
   readonly skills?: HostSkillOptions;
-  /** The global store; absent, the one under the process's global storage
-   *  root. */
-  readonly appState?: ProcessServicesOptions['appState'];
 }
 ```
 
@@ -766,58 +814,6 @@ these; the {@link Sessions} above them is the composition root's alone
 
 ```ts
 type ProcessServices = RunServices | ToolCatalog;
-```
-
-## ProcessServicesOptions
-
-What the process services are composed from: the app's plugins and the
-host's own ports; what every host builds the same way (the process
-identity, the global root's database) has a default.
-
-```ts
-interface ProcessServicesOptions {
-  /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
-  readonly storageRoot: string;
-  /** The config's catalog: the state stores key rows under its namespace. */
-  readonly settings: SettingsCatalog;
-  /**
-   * The app's plugins, in order, `harnessBuiltins` among them (the harness
-   * names no plugin of its own): the process serves them as `ToolRegistry`
-   * and the tool catalog over it (`ToolCatalog`).
-   */
-  readonly plugins: readonly Plugin[];
-  /** The process's store and the subscription accounts over it
-   *  (`Secrets.layer`, `Secrets.announcing`). */
-  readonly secrets: Layer.Layer<
-    Secrets | SubscriptionAccounts,
-    never,
-    AppSignals
-  >;
-  /** The global application-state layer, acquired in this runtime's scope
-   *  (`processLayer` picks the host's and seeds it). */
-  readonly appState: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
-  /** The dependency probes every tool gate and Tools dashboard read. Hosts
-   *  leave it absent; only the repository's test kernel passes one, which
-   *  starts no probe, so a suite does not see what the machine installed. */
-  readonly toolAvailability?: typeof toolAvailabilityLayer;
-  /** The host's usage layer owns its version-stamped sender and final drain,
-   *  so this composition does not reach into telemetry. Absent,
-   *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
-   *  has no version or editor of its own to stamp entries with. */
-  readonly usageLog?: Layer.Layer<
-    UsageLog,
-    never,
-    HttpClient.HttpClient | AppState
-  >;
-  /** The runtime's emission threshold for Effect diagnostics, from facts that
-   *  cannot change mid-process: the surface (the extension's channel filters
-   *  itself: `'Trace'`; the desktop's log file: `'Debug'`) or the CLI's
-   *  `--quiet` / `--verbose`; no live setting changes it. Absent (an
-   *  embedder), no logger, level or tracer is installed: its own decide. */
-  readonly minimumLogLevel?: LogLevel.LogLevel;
-  /** A single-project host's folder, whose `.env` its own reads see. */
-  readonly workspace?: string;
-}
 ```
 
 ## programLaunch
@@ -1180,15 +1176,6 @@ const subscribeModelAccessChanges: Effect.Effect<
   never,
   AppSignals | Scope.Scope
 >
-```
-
-## SubscriptionPreference
-
-Each subscription's "prefer my subscription" switch: its read (`get`) and
-its write in the scope that controls it (`set`).
-
-```ts
-const SubscriptionPreference: Readonly<{ get: (provider: SubscriptionAuthProvider, stores: SettingsStores) => boolean; set: (provider: SubscriptionAuthProvider, stores: SettingsStores, enabled: boolean) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; }>
 ```
 
 ## ToolAvailability

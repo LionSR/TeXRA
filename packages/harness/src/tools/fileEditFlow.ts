@@ -18,7 +18,7 @@ import {
 import { declineResult } from '@tools/approval/declineCopy';
 import { writeApprovedContent } from '@tools/approval/approvedWrite';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { readNormalizedFile } from '@utils/files/fsDurability';
+import { readEditorText } from '@utils/files/fsDurability';
 
 /** A file an edit tool may rewrite, with the content it holds now. */
 interface WritableFileTarget {
@@ -50,7 +50,7 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
     return {
       path,
       displayPath,
-      original: exists ? yield* readNormalizedFile(fs, absolutePath) : null,
+      original: exists ? (yield* readEditorText(fs, absolutePath)).text : null,
     };
   },
 );

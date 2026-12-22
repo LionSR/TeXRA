@@ -141,8 +141,8 @@ export const cloneCommand = cliCommand('clone', {
   // they refuse before anything is opened.
   run: (context, input) => {
     const remote = parseLatexGitUrl(input.project);
-    if (!remote) {
-      throw new CliUsageError({ message: CLONE_COPY.invalidProject });
+    if (typeof remote === 'string') {
+      throw new CliUsageError({ message: CLONE_COPY[remote] });
     }
 
     const destination = Option.getOrUndefined(input.destination);

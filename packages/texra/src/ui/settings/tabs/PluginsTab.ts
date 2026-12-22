@@ -12,9 +12,8 @@ import { customElement, state } from 'lit/decorators.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
 import '@awesome.me/webawesome/dist/components/select/select.js';
 
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
 import {
   PLUGINS_PAGE,
@@ -64,11 +63,7 @@ export class PluginsTab extends TexraSignalElement {
         icon: ACTION_ICON.add,
         text: PLUGINS_PAGE.add,
         kind: 'primary',
-        onClick: () =>
-          postToHost({
-            command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
-            action: 'install',
-          }),
+        onClick: () => askHost((host) => host.installPlugin()),
       })}
     `;
   }
@@ -132,20 +127,13 @@ export class PluginsTab extends TexraSignalElement {
             icon: 'file-code',
             text: PLUGINS_PAGE.openMcpConfig,
             kind: 'secondary',
-            onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
-                action: 'openMcpConfig',
-              }),
+            onClick: () => askHost((host) => host.openMcpConfig()),
           })}
           ${renderLabeledActionButton({
             icon: ACTION_ICON.refresh,
             text: PLUGINS_PAGE.recheck,
             kind: 'secondary',
-            onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.RECHECK_TOOL_STATUS,
-              }),
+            onClick: () => askHost((host) => host.recheckToolStatus()),
           })}
         </div>
       </div>

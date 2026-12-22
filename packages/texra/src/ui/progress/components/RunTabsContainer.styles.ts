@@ -17,9 +17,8 @@ export const runTabsContainerStyles = css`
 
   /*
    * No own border-left: the single separator between this rail and the
-   * conversation is owned by the host layout — the wa-split-panel divider
-   * in the extension Progress view, and the desktop-rail border-right in
-   * the desktop shell. Drawing one here too produced a doubled seam.
+   * conversation is owned by the host layout, and one here would double
+   * it.
    */
   .tabs {
     display: flex;
@@ -58,6 +57,11 @@ export const runTabsContainerStyles = css`
     background: var(--run-node-shown-background, transparent);
     box-shadow: inset 0 0 0 var(--border-thin)
       var(--run-node-shown-border, transparent);
+  }
+
+  /* Under the titles, past the status column. */
+  .show-more {
+    margin-inline-start: var(--run-tab-status-width);
   }
 
   .child-runs {

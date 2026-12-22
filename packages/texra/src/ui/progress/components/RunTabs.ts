@@ -7,7 +7,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { when } from 'lit/directives/when.js';
@@ -24,10 +24,12 @@ import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { RUN_LIST_SECTIONS, runSection } from '@ui/copy/runStatus';
+import { isAtWork } from '@ui/copy/taskHistory';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { TexraElement } from '@ui/litBase';
 
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { matchesQuery } from '@ui/wa/listInteraction';
 import { runTabsContainerStyles } from './RunTabsContainer.styles';
@@ -113,10 +115,14 @@ class RunSections extends TexraElement {
 /** Where a list without headings puts a task; a finished one has no slot. */
 function unsectionedSlot(run: RunView): 'attention' | 'active' | undefined {
   if (needsUser(run)) return 'attention';
-  return runSection(run) === 'running' || run.rollup.running > 0
+  return runSection(run) === 'running' || run.rollup.dispatched.running > 0
     ? 'active'
     : undefined;
 }
+
+/** Recent tasks a project lists before "Show more", so one project's history
+ *  does not push the next project off the rail. */
+const RECENT_SHOWN = 8;
 
 @customElement('run-tabs')
 export class RunTabs extends TexraElement {
@@ -131,15 +137,13 @@ export class RunTabs extends TexraElement {
   @property({ attribute: false }) runs!: Surface['runs'];
   @property({ attribute: false }) selected: RunId | null = null;
   @property() search = '';
-  /** Only top-level rows, no tree, for the Active-now strip. */
-  @property({ type: Boolean }) topLevelOnly = false;
-  /** Streams that need the user or are still running; `recent` is left
-   *  out. */
-  @property({ type: Boolean }) activeOnly = false;
-  /** Group headings (Waiting for input, Running, Interrupted, Recent). */
-  @property({ type: Boolean }) sections = false;
-  /** The desktop project list shows conversations and offers Delete. */
-  @property({ type: Boolean }) projectRail = false;
+  /** `sections`: every task as a tree under group headings (Waiting for
+   *  input, Running, Interrupted, Recent). `active`: the Active-now strip,
+   *  top-level rows alone, `recent` left out. `rail`: the desktop project
+   *  list, which shows conversations and offers Delete. */
+  @property() list!: 'sections' | 'active' | 'rail';
+
+  @state() private showAll = false;
 
   private readonly ticker = new TickerController(this, 30_000);
 
@@ -179,8 +183,8 @@ export class RunTabs extends TexraElement {
   }
 
   private *listedChildren(run: RunView): Generator<RunView, void> {
-    if (this.topLevelOnly) return;
-    if (this.projectRail) {
+    if (this.list === 'active') return;
+    if (this.list === 'rail') {
       for (const child of desktopChildren(this.view, run))
         if (child.identity.kind === 'agent') yield child;
       return;
@@ -211,7 +215,7 @@ export class RunTabs extends TexraElement {
         unseen,
         expandable,
         expanded,
-        this.projectRail,
+        this.list === 'rail',
         ...(age ?? []),
       ],
       () => html`
@@ -222,7 +226,7 @@ export class RunTabs extends TexraElement {
           ?unseen=${unseen}
           ?expandable=${expandable}
           ?expanded=${expanded}
-          ?projectRail=${this.projectRail}
+          ?projectRail=${this.list === 'rail'}
         ></run-tab>
       `,
     );
@@ -247,7 +251,7 @@ export class RunTabs extends TexraElement {
     // Only the selected row's ancestors can hold it. A collapsed branch
     // still counts, but a branch excluded from this list does not.
     let shown = runViewOf(view, selected);
-    if (!this.topLevelOnly && shown) {
+    if (this.list !== 'active' && shown) {
       for (const parent of ancestorRuns(view, shown)) {
         if (shown.identity.kind === 'process') break;
         shown = parent;
@@ -255,16 +259,31 @@ export class RunTabs extends TexraElement {
     }
 
     let listed = topRuns(view);
-    if (this.activeOnly)
+    if (this.list === 'active')
       listed = listed.filter((run) => runSection(run) !== 'recent');
     if (search)
       listed = listed.filter((run) => this.matchesSearch(run, search));
+    // The task on screen, one with news and one with work or a question open
+    // stay in view wherever they stand.
+    let recent = 0;
+    const preview =
+      this.list === 'rail' && !search
+        ? listed.filter(
+            (run) =>
+              needsUser(run) ||
+              isAtWork(run) ||
+              run.id === shown?.id ||
+              isRunUnseen(this, run) ||
+              ++recent <= RECENT_SHOWN,
+          )
+        : listed;
+    const more = listed.length - preview.length;
     const rows = repeat(
-      listed,
+      this.showAll ? listed : preview,
       (run) => run.id,
       (run) =>
         html`<div
-          slot=${this.sections ? runSection(run) : (unsectionedSlot(run) ?? nothing)}
+          slot=${this.list === 'sections' ? runSection(run) : (unsectionedSlot(run) ?? nothing)}
           class=${run.id === shown?.id ? 'run-node holds-shown' : 'run-node'}
         >
           ${this.renderNode(run)}
@@ -275,6 +294,17 @@ export class RunTabs extends TexraElement {
       <div class="tabs">
         <div class="tabs-content">
           <div><run-sections>${rows}</run-sections></div>
+          ${when(more > 0, () =>
+            renderLabeledActionButton({
+              kind: 'ghost',
+              className: 'show-more is-compact',
+              text: this.showAll ? 'Show less' : `Show ${more} more`,
+              expanded: this.showAll,
+              onClick: () => {
+                this.showAll = !this.showAll;
+              },
+            }),
+          )}
           ${when(view.order.length === 0, () =>
             renderEmptyState({
               icon: ACTION_ICON.tasks,

@@ -1,6 +1,10 @@
 import { app, dialog } from 'electron';
 
 import { formatFatalErrorDetail } from '@texra-ai/worldline/host';
+import {
+  FATAL_ERROR_HEADLINE,
+  FATAL_ERROR_REPORT_LINE,
+} from '@ui/copy/fatalError';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 
 /**
@@ -16,10 +20,7 @@ export function isFatalDesktopShutdownRequested(): boolean {
 }
 
 export function reportFatalStartupError(error: unknown): void {
-  reportFatalDesktopError(error, {
-    title: 'TeXRA failed to start',
-    message: 'TeXRA could not start.',
-  });
+  reportFatalDesktopError(error, false);
 }
 
 /**
@@ -27,40 +28,31 @@ export function reportFatalStartupError(error: unknown): void {
  * failures cannot safely continue with a partially-updated Electron state.
  */
 export function installPostStartupRejectionHandler(): void {
-  const report = (error: unknown) => {
-    const ready = app.isReady();
-    reportFatalDesktopError(error, {
-      title: ready ? 'TeXRA closed unexpectedly' : 'TeXRA failed to start',
-      message: ready
-        ? 'TeXRA ran into an unrecoverable error and needs to close.'
-        : 'TeXRA could not start.',
-      forceQuit: ready,
-    });
-  };
-  process.on('unhandledRejection', report);
+  process.on('unhandledRejection', (error) =>
+    reportFatalDesktopError(error, app.isReady()),
+  );
 }
 
-function reportFatalDesktopError(
-  error: unknown,
-  options: { title: string; message: string; forceQuit?: boolean },
-): void {
+/** `running` once the app was up: its dialog must not block the main process
+ *  the other windows still need. */
+function reportFatalDesktopError(error: unknown, running: boolean): void {
   const detail = formatFatalErrorDetail(error);
   console.error(`Fatal TeXRA desktop error:\n${detail}`);
   if (fatalErrorReported) return;
   fatalErrorReported = true;
+  const report = `${detail}\n\n${FATAL_ERROR_REPORT_LINE}`;
 
   const showFailureDialog = (): void => {
     if (DESKTOP_HEADLESS) {
       app.exit(1);
       return;
     }
-    if (options.forceQuit) {
+    if (running) {
       void dialog
         .showMessageBox({
           type: 'error',
-          title: options.title,
-          message: options.message,
-          detail,
+          message: FATAL_ERROR_HEADLINE,
+          detail: report,
         })
         .catch((dialogError: unknown) => {
           console.error('Failed to display fatal TeXRA error:', dialogError);
@@ -68,10 +60,7 @@ function reportFatalDesktopError(
         .finally(() => app.quit());
       return;
     }
-    dialog.showErrorBox(
-      options.title,
-      [options.message, '', detail].join('\n'),
-    );
+    dialog.showErrorBox(FATAL_ERROR_HEADLINE, report);
     app.quit();
   };
 

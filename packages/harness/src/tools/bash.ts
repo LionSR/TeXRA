@@ -18,6 +18,7 @@ import {
 } from '@agent/runtime/processRun';
 import { BASH_TOOL_DEFAULT_TIMEOUT_MS } from '@shared/toolUse';
 import {
+  exitFailure,
   processExit,
   ToolError,
   type ProcessOutputStream,
@@ -311,7 +312,9 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
   const errorOutput =
     [retainedStderr, retainedStdout].filter(Boolean).join('\n') ||
     'No error output available';
-  return yield* new ToolError(`Command failed (${duration}): ${errorOutput}`);
+  return yield* new ToolError(
+    `Command failed (${exitFailure(processExit(result.end))}, ${duration}): ${errorOutput}`,
+  );
 });
 
 const executeBackground = Effect.fn('BashTool.executeBackground')(function* (

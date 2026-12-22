@@ -1,9 +1,9 @@
 # Agents
 
-Describe the problem to one assistant. It starts other agents, on different models, and checks what they return.
+Use more than one agent to work from several sides at once. Each can run on a different [subscription](./models.md).
 
 ```text
-Check every derivation in the appendices. Use one agent per appendix, and a second agent to recheck anything the first one flags.
+Try to prove Conjecture 2 with GPT, and to refute it with Grok. Have Claude Code test small cases. Then have each one look for the mistake in the others' work.
 ```
 
 <AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
@@ -52,7 +52,7 @@ return reports.map((report) => report.response);
 
 ::: details What a script can call
 
-- `subagent(prompt, options)` starts an agent with the `system` text and `tools` you see here.
+- `subagent(prompt, options)` starts an agent with the `system` text and `tools` you see here. The agent goes by its `label`, or by a star's name such as Vega if it has none.
 - `self(prompt, options)` runs the assistant again. It knows the conversation, unless you pass `fork: false`.
 - `program(name, options)` starts a [program](#programs).
 - `tools.<name>(args)` calls any other tool the assistant has.

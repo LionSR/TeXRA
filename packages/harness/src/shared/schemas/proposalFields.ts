@@ -44,13 +44,16 @@ export const TaskProposalFieldsSchema = FileFieldsSchema.mapFields(
   }),
 );
 
-/** A program's arguments that are switched on, by name, as every approval
- *  surface lists them; a chat delegation has none. */
+/** A program's arguments, one short text each, as every approval surface
+ *  lists them: a switch that is on by its name alone, any other with its
+ *  value. A chat delegation has none. */
 export function proposalOptionFlags(data: {
   readonly options?: Readonly<Record<string, unknown>> | null;
 }): string[] {
-  return Object.entries(data.options ?? {}).flatMap(([key, value]) =>
-    value === true ? [key] : [],
+  return Object.entries(data.options ?? {}).map(([key, value]) =>
+    value === true
+      ? key
+      : `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
   );
 }
 

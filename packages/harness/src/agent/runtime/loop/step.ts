@@ -85,7 +85,7 @@ import { ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
-import { hostCapabilitiesOf, liveToolGates } from '../requests';
+import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
 import { contextBlobs, systemTextAt, stored } from '../run/recordedRequest';
 import { appendRow } from './rows';
 import { stepHooks, type StepHooks } from './hooks';
@@ -144,7 +144,7 @@ export interface OpenStep {
   readonly holding: boolean;
   /** What opening it raised, reported once it replaced the previous step. */
   readonly warnings: readonly string[];
-  /** The modules and programs listed for scripts at this step. */
+  /** The modules and programs its tool descriptions list. */
   readonly script: PromptSections['script'];
   /** The skills its system text lists. */
   readonly listed: readonly SkillCatalogEntry[];
@@ -195,22 +195,20 @@ const openStep = Effect.fn('Step.open')(function* (
       ? Effect.succeed(new Set<string>())
       : readDisabledTools(roots.globalState);
     const pinned = yield* (yield* ProjectTools).pin(off, run.toolInputs.held);
-    const gates = yield* liveToolGates(run);
+    const promptsUnavailable = yield* approvalPromptsUnavailable(run);
     // The step resolves against the table it read, as its calls do.
     const resolved = yield* resolveStepTools(
       pinned.entries,
       {
         ...run.toolInputs,
-        ...gates,
         hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
         // A program a plugin ships is offered the tools that ask for
         // approval, where no prompt can show too: its delegations stand
         // approved by its launch, and any other call is still decided by the
         // approval policy when made. One the agent wrote for itself is
         // offered what the agent would be.
-        ...(grants.startsApproved && {
-          approvalPromptsUnavailable: false,
-        }),
+        approvalPromptsUnavailable:
+          !grants.startsApproved && promptsUnavailable,
       },
       recorded,
     ).pipe(Effect.provideService(ToolRegistry, pinned.table));
@@ -254,21 +252,20 @@ const openStep = Effect.fn('Step.open')(function* (
     }
     const script = {
       modules: listedModules,
-      programs:
-        scripts && programs
-          ? [
-              ...available.flatMap(({ programs = {} }) =>
-                Object.entries(programs).map(([name, { description }]) => ({
-                  name,
-                  description,
-                })),
-              ),
-              ...[...pinned.installed.values()].flatMap(
-                ({ plugin }) => plugin.programs.loaded,
-              ),
-              ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
-            ].map(({ name, description }) => ({ name, description }))
-          : [],
+      programs: programs
+        ? [
+            ...available.flatMap(({ programs = {} }) =>
+              Object.entries(programs).map(([name, { description }]) => ({
+                name,
+                description,
+              })),
+            ),
+            ...[...pinned.installed.values()].flatMap(
+              ({ plugin }) => plugin.programs.loaded,
+            ),
+            ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
+          ].map(({ name, description }) => ({ name, description }))
+        : [],
     };
     const render = (describe: NonNullable<ITool['describe']>) => {
       const names = new Set(
@@ -294,7 +291,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const sent: StepTool['declaration'][] = [];
     for (const [name, entry] of registry) {
       let { offer, declaration } = entry;
-      if (scripts && entry.tool.describe !== undefined) {
+      if (entry.offer.sent && entry.tool.describe !== undefined) {
         const previous = previousTools?.find((tool) => tool.name === name);
         const description = previous
           ? stored(state, previous.shown, RecordedDescription).description
@@ -303,7 +300,6 @@ const openStep = Effect.fn('Step.open')(function* (
         offer = { ...offer, shown: sha256(declaration) };
         registry.set(name, {
           tool: entry.tool,
-          definition: { ...entry.definition, description },
           declaration,
           offer,
         });
@@ -397,7 +393,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ],
       withheld: resolved.withheldForApproval,
       skills,
-      script: scripts ? script : undefined,
+      script: scripts || programs ? script : undefined,
       listed,
       memory,
       notOffered: [...notOffered],
@@ -450,13 +446,8 @@ const openStep = Effect.fn('Step.open')(function* (
     run.logger.warn(message);
   }
   return {
-    tools,
-    listed,
-    script: step.script,
-    memory: step.memory,
-    contributing: step.contributing,
+    step,
     skills,
-    installed: step.skills.plugins,
     changed: toolsChanged || skillsChanged,
   };
 });
@@ -476,7 +467,7 @@ export const dispatchTools = Effect.fn('Step.dispatch')(function* (
 ) {
   const open = yield* ScopedRef.get(run.steps);
   if (open !== null) return open.tools;
-  const step = yield* openStep(run, state, state.offeredTools, false);
+  const { step } = yield* openStep(run, state, state.offeredTools, false);
   return step.tools;
 });
 
@@ -501,15 +492,19 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
 ) {
   const open = yield* ScopedRef.get(run.steps);
   const held = open === null || open.holding;
-  const step = yield* openStep(
+  const { step, skills, ...opened } = yield* openStep(
     run,
     state,
     held ? state.offeredTools : null,
     held && waits,
   );
-  const { tools, skills } = step;
+  const { tools } = step;
   const roots = yield* SessionRoots;
-  const delegation = yield* readDelegationTargets(tools, step.installed, roots);
+  const delegation = yield* readDelegationTargets(
+    tools,
+    step.skills.plugins,
+    roots,
+  );
   const offered = [...tools.registry.keys()];
   const deadline = subscriptionDeadline(
     yield* ScopedRef.get(run.model),
@@ -540,7 +535,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
           : yield* opening(offered);
   const { contextDigest, system, update } = systemTextAt(state, base, context);
   const { rows, include, record } = contextBlobs(run.runId, state);
-  const changed = step.changed || state.offeredContext !== contextDigest;
+  const changed = opened.changed || state.offeredContext !== contextDigest;
   const baseDigest =
     state.input.system ?? (base === undefined ? undefined : record(base));
   if (changed) {

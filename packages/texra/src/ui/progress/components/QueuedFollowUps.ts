@@ -1,164 +1,192 @@
+/** The messages waiting for a run, over its composer. Each reads as it will
+ *  in the conversation, says when the run reads it, and can be edited or
+ *  cancelled until then when a person sent it. */
 // Third-party imports
-import {
-  truncateWithEllipsis,
-  type RunId,
-  type RunView,
-} from '@texra-ai/worldline/schemas';
-import {
-  REMOVE_QUEUED_LABEL,
-  queuedMessagesTitle,
-} from '@ui/copy/queuedMessages';
-import { html, css, nothing, type TemplateResult } from 'lit';
-import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import type { Signal } from '@lit-labs/signals';
+import { html, css, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import type {
+  QueuedMessage,
+  RunView,
+  SessionView,
+} from '@texra-ai/worldline/schemas';
 
-// Side-effect imports - register WA icon component
+// Side-effect imports - register WA components
+import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
-// Local imports - shared styles
-import { TexraElement } from '@ui/litBase';
+// Local imports - copy and state
+import {
+  messageDraft,
+  type FollowUpDraft,
+} from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { senderRun } from '@ui/copy/messageSender';
+import {
+  QUEUED_ACTION,
+  queuedMessageFacts,
+  queuedMessagesTitle,
+} from '@ui/copy/queuedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+
+// Local imports - rendering
+import {
+  formatMessageBetween,
+  formatMessageLine,
+  formatReceivedMessage,
+} from '@ui/progress/formatters/logFormatters/messageFormatters';
+import { messageLineStyles } from '@ui/progress/styles/logStyles';
+import { designTokens } from '@ui/styles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
-
-// Web Awesome native components
-import '@awesome.me/webawesome/dist/components/details/details.js';
-
-const MAX_MESSAGE_LENGTH = 200;
 
 @customElement('queued-follow-ups')
-export class QueuedFollowUps extends TexraElement {
+export class QueuedFollowUps extends LitElement {
   static override styles = [
-    TexraElement.styles,
+    designTokens,
+    ...messageLineStyles,
     css`
       :host {
         display: block;
-        max-width: 100%;
-        min-width: 0;
       }
 
-      /* Info-style collapsible for queued messages */
-      .queued-follow-ups-list {
-        display: flex;
-        flex-direction: column;
-        gap: var(--wa-space-3xs);
+      /* A long queue scrolls, so the composer stays in reach. Positioned, so
+         that it also contains its buttons' hidden labels. */
+      .queued-messages {
+        position: relative;
+        max-height: min(30vh, 16em);
         margin: 0;
-        padding: 0;
+        padding: 0 var(--wa-space-2xs);
+        overflow-y: auto;
         list-style: none;
       }
 
-      .queued-follow-up-item {
+      .queued-message {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: var(--wa-space-2xs);
+        padding-block: var(--wa-space-3xs);
+      }
+
+      .queued-message + .queued-message {
+        border-block-start: var(--border-thin) solid var(--color-border);
+      }
+
+      /* The transcript's gap after a line does not apply beside one. */
+      .queued-message > :not(.activity-row) {
+        margin-block-start: 0;
+      }
+
+      .queued-message-actions {
         display: flex;
-        align-items: flex-start;
-        gap: var(--wa-space-2xs);
-        padding: var(--wa-space-3xs) var(--wa-space-2xs);
-        font-size: var(--font-size);
-        line-height: var(--line-height-normal);
-        background-color: var(--wa-color-surface-default);
-        border-radius: var(--border-radius);
-        border: var(--border-thin) solid var(--color-border);
-        min-width: 0;
       }
 
-      .queued-follow-up-icon {
-        flex-shrink: 0;
-        font-size: var(--font-size-icon);
-        line-height: var(--line-height-normal);
-        margin-top: var(--border-thin);
-        color: var(--wa-color-brand-border-quiet);
-      }
-
-      .queued-follow-up-text {
-        flex: 1;
-        min-width: 0;
+      /* What a person typed is plain text, as in the conversation. */
+      .queued-message-text {
         ${preservedTextDeclarations}
-        text-align: start;
-        color: var(--wa-color-text-normal);
+      }
+
+      /* Under the message's text, past its icon. */
+      .queued-message-facts {
+        grid-column: 1;
+        padding-inline-start: calc(var(--font-size-icon) + var(--wa-space-xs));
+        ${captionDeclarations}
       }
     `,
   ];
 
   /** The run whose queue this lists. */
-  @property({ attribute: false }) runId!: RunId;
+  @property({ attribute: false }) run!: RunView;
+  /** Its session, which holds the runs that sent to it. */
+  @property({ attribute: false })
+  snapshots?: Signal.State<SessionView | null>;
+  /** What the app's own agent is called where it answers as a bot. */
+  @property({ attribute: false }) bot?: string;
 
-  /** The run's queued follow-ups, in order, each under its own id. */
-  @property({ attribute: false }) followUps: RunView['queuedFollowUps'] = [];
-
-  private truncateMessage(message: string): {
-    display: string;
-    full: string | undefined;
-  } {
-    if (message.length <= MAX_MESSAGE_LENGTH) {
-      return { display: message, full: undefined };
-    }
-    const display = truncateWithEllipsis(message, MAX_MESSAGE_LENGTH);
-    return {
-      display,
-      // The cheap length guard above counts UTF-16 code units, while the
-      // shared truncator counts graphemes. Do not add a redundant tooltip or
-      // tab stop when emoji or combining marks made the guard conservative.
-      full: display === message ? undefined : message,
-    };
+  /** Take the message out of the queue, into the composer as `draft` or for
+   *  good. */
+  private takeOut(id: string, draft?: FollowUpDraft): void {
+    this.dispatchEvent(
+      SessionUiEvents.runtime({
+        kind: 'followUp.remove',
+        runId: this.run.id,
+        id,
+        ...(draft && { draft }),
+      }),
+    );
   }
 
-  override render(): TemplateResult | typeof nothing {
-    // Empty queue renders nothing. The layout fix lives in SessionComposer,
-    // which only mounts this element when messages exist — Lit's `nothing`
-    // clears shadow content but the host stays in the parent's layout, so a
-    // mounted-but-empty host would still consume the parent's flex gap.
-    if (this.followUps.length === 0) return nothing;
-    const summary = queuedMessagesTitle(this.followUps.length);
+  private renderLine(message: QueuedMessage): TemplateResult {
+    const { followUpId: id, sender, text } = message;
+    if (sender === undefined)
+      return formatMessageLine({
+        iconName: 'comment',
+        text: text.trim(),
+        body: (typed) => html`<div class="queued-message-text">${typed}</div>`,
+      });
+    const view = this.snapshots?.get();
+    const from = view && senderRun(view.listing, sender);
+    return from && view.historyId
+      ? formatMessageBetween(id, text, {
+          from,
+          to: this.run,
+          opens: 'from',
+          historyId: view.historyId,
+          bot: this.bot,
+        })
+      : formatReceivedMessage(text, sender);
+  }
+
+  private renderActions(message: QueuedMessage): TemplateResult {
+    const { followUpId: id, sender, text, media, skills } = message;
+    return html`<span class="queued-message-actions"
+      >${
+        // The composer holds text and attachments. A message with skills
+        // would lose them there.
+        sender === undefined && skills === undefined
+          ? renderIconActionButton({
+              id: `edit-${id}`,
+              icon: ACTION_ICON.edit,
+              label: QUEUED_ACTION.edit,
+              onClick: () => this.takeOut(id, messageDraft(text, media)),
+            })
+          : nothing
+      }${renderIconActionButton({
+        id: `cancel-${id}`,
+        icon: ACTION_ICON.dismiss,
+        label: sender ? QUEUED_ACTION.cancelNote : QUEUED_ACTION.cancel,
+        onClick: () => this.takeOut(id),
+      })}</span
+    >`;
+  }
+
+  override render(): TemplateResult {
+    const messages = this.run.queuedFollowUps;
     return html`
-      <wa-details class="panel-collapsible" summary=${summary} open>
-        <ol class="queued-follow-ups-list" aria-label="Queued messages">
+      <wa-details
+        class="panel-collapsible"
+        summary=${queuedMessagesTitle(messages.length)}
+        open
+      >
+        <ol class="queued-messages" aria-label="Queued messages">
           ${repeat(
-            this.followUps,
+            messages,
             ({ followUpId }) => followUpId,
-            ({ followUpId, text, due, removable }) => {
-              const { display, full } = this.truncateMessage(text);
-              const itemId = `queued-follow-up-${followUpId}`;
-              const note = due !== undefined;
-              return html`
-                <li
-                  id=${itemId}
-                  class="queued-follow-up-item"
-                  tabindex=${full ? '0' : nothing}
-                >
-                  ${waIcon(note ? 'clock' : 'comment', {
-                    className: 'queued-follow-up-icon',
-                  })}
-                  <bdi class="queued-follow-up-text">${display}</bdi>
-                  ${
-                    removable
-                      ? renderIconActionButton({
-                          id: `remove-${itemId}`,
-                          icon: 'xmark',
-                          label: note
-                            ? REMOVE_QUEUED_LABEL.note
-                            : REMOVE_QUEUED_LABEL.message,
-                          kind: 'ghost',
-                          onClick: () =>
-                            this.dispatchEvent(
-                              SessionUiEvents.runtime({
-                                kind: 'followUp.remove',
-                                runId: this.runId,
-                                id: followUpId,
-                              }),
-                            ),
-                        })
-                      : nothing
-                  }
-                </li>
+            (message) => {
+              const facts = queuedMessageFacts(message);
+              return html`<li class="queued-message">
+                ${this.renderLine(message)}
+                ${message.removable ? this.renderActions(message) : nothing}
                 ${
-                  full
-                    ? html`<wa-tooltip for=${itemId} dir="auto"
-                        >${full}</wa-tooltip
-                      >`
+                  facts
+                    ? html`<span class="queued-message-facts">${facts}</span>`
                     : nothing
                 }
-              `;
+              </li>`;
             },
           )}
         </ol>

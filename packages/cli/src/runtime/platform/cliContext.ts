@@ -146,7 +146,7 @@ function resolveStreamColor(streamIsTty: boolean): boolean {
 
 /** Whether `name` is set to something that means on in this process's
  *  environment: `0`, `false`, `no` and `off` are off, as for every flag. */
-const envOn = (name: string): boolean =>
+export const envOn = (name: string): boolean =>
   Effect.runSync(envFlag(name, process.env));
 
 let cachedAmbient: CliAmbientState | undefined;
@@ -225,7 +225,7 @@ export interface CliGlobalArgs {
 function cliMode(globalArgs: CliGlobalArgs, ambient: CliAmbientState): CliMode {
   // Headless trigger: explicit --print/-p, CI=1, or stdin non-TTY.
   // Piping stdout/stderr alone doesn't force headless here — `texra chat`
-  // hard-errors on its own TTY-stdout check (see `chat/tui/runChatTui.tsx`),
+  // hard-errors on its own TTY-stdout check (see `commands/chat.ts`),
   // and `texra run` is happy with piped output.
   const headless =
     globalArgs.print === true || ambient.isCi || !ambient.stdinIsTty;
@@ -291,7 +291,7 @@ const resolveCliCwd = Effect.fn('cliContext.resolveCliCwd')(function* (
   // When `--cwd` IS passed, validate it explicitly: a typo or stale path
   // should fail loudly instead of silently falling back to the resolved-but-
   // nonexistent string and running the agent against the wrong workspace.
-  if (typeof cwdFlag !== 'string' || cwdFlag.trim() === '') {
+  if (!cwdFlag?.trim()) {
     return canonicalizeWorkspaceRoot(readCliCwd());
   }
   const requested = path.resolve(cwdFlag);

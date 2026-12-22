@@ -48,20 +48,19 @@ import {
   GlobalValues,
   optionalInput,
   ToolError,
-  withLogChannel,
   type AgentTrace,
   type CurrentValues,
   type ToolEnv,
   type ValueFamily,
 } from '@texra-ai/worldline/plugins';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   NonNegativeIntSchema,
   previewLabel,
   type TokenUsageStats,
   type ToolCallStatus,
   type ToolUseLog,
+  type UsageRoute,
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
@@ -82,9 +81,8 @@ import {
 import {
   AgentCliEffortSchema,
   agentCliModelOptions,
-  agentCliReasoning,
+  agentCliRun,
   listedAgentCliModels,
-  selectAgentCliModel,
   type AgentCliEffort,
   type AgentCliModelRule,
 } from './agentCliModel';
@@ -92,6 +90,7 @@ import {
 // Third-party type imports (import/order places these after local imports)
 import type {
   AccountInfo,
+  ApiKeySource,
   EffortLevel,
   Options as ClaudeAgentSdkOptions,
   PermissionMode,
@@ -101,7 +100,6 @@ import type {
   SDKRateLimitInfo,
   SDKResultMessage,
   SDKUserMessage,
-  ThinkingConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
 // ============================================================================
@@ -128,7 +126,13 @@ type _EffortLevelsAligned = _AssertExact<
 
 const CLAUDE_AGENT_NAME = 'claude_code';
 
+/** The model a Claude Code call runs when it names none. */
+export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
+  'anthropic/claude-sonnet-5-6';
+
 const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
+  tool: CLAUDE_AGENT_NAME,
+  defaultModel: CLAUDE_AGENT_DEFAULT_MODEL,
   cli: 'Claude Code',
   eligible: isClaudeCodeModel,
   requirement: 'an Anthropic model',
@@ -145,60 +149,6 @@ export const claudeAgentModelOptions = Effect.sync(() =>
     (level) =>
       Schema.is(AgentCliEffortSchema)(level) || level === ReasoningEffort.NONE,
   ),
-);
-
-/** The model a Claude Code call runs when it names none. */
-export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
-  'anthropic/claude-sonnet-5-6';
-
-/** What one Claude Code session runs: the SDK's model, effort and thinking. */
-interface ClaudeCodeRun {
-  /** The model's llm-zoo reference, the run's model label. */
-  readonly ref: string;
-  /** The API model ID the SDK takes. */
-  readonly model: string;
-  readonly effort: EffortLevel | undefined;
-  readonly thinking: ThinkingConfig;
-  /** Why the effort differs from the one asked for, for the run's log. */
-  readonly note: string | undefined;
-}
-
-/**
- * The run a Claude Code call asks for: its model string
- * (`anthropic/<id>[@effort]`, else the default) and its own effort, through
- * the reasoning policy; a snapped effort's note goes to the log. Adaptive
- * thinking is sent when the model thinks on this request, and a request with
- * thinking off (`@none`) says so. Fails with a `ToolError` for a model Claude
- * Code cannot run.
- */
-const readClaudeCodeRun = Effect.fn('claudeAgent.readClaudeCodeRun')(
-  function* (input: {
-    readonly model?: string | null;
-    readonly effort?: AgentCliEffort | null;
-  }): Effect.fn.Return<ClaudeCodeRun, ToolError> {
-    const selection = yield* selectAgentCliModel(
-      input.model ?? CLAUDE_AGENT_DEFAULT_MODEL,
-      CLAUDE_CODE_MODEL_RULE,
-    );
-    const { config } = selection;
-    const resolved = yield* agentCliReasoning(
-      selection,
-      input.effort ?? undefined,
-    );
-    const { note } = resolved.choice;
-    if (note) {
-      yield* Effect.logInfo(note).pipe(withLogChannel(CLAUDE_AGENT_NAME));
-    }
-    return {
-      ref: config.ref,
-      model: config.id,
-      effort: resolved.effort,
-      thinking: resolved.choice.thinking
-        ? { type: 'adaptive' }
-        : { type: 'disabled' },
-      note,
-    };
-  },
 );
 
 // ============================================================================
@@ -242,30 +192,6 @@ type ClaudePermissionMode = Extract<PermissionMode, 'acceptEdits' | 'auto'>;
 // ============================================================================
 // Cards and usage
 // ============================================================================
-
-/**
- * The Claude counts in the one usage shape.
- * Claude reports the input the cache did not serve apart from its cache
- * reads and writes; the usage shape counts both inside the input, as every
- * other provider's usage does.
- */
-function claudeUsageStats(
-  uncachedInputTokens: number,
-  outputTokens: number,
-  cachedInputTokens: number,
-  cacheWriteTokens: number,
-  cost: number,
-): TokenUsageStats {
-  const inputTokens =
-    uncachedInputTokens + cachedInputTokens + cacheWriteTokens;
-  return {
-    inputTokens,
-    outputTokens,
-    cost,
-    ...cacheReadSplit(inputTokens, cachedInputTokens),
-    ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
-  };
-}
 
 /** A Claude session's spend, in the SDK's per-model counts. */
 const ClaudeSpendSchema = Schema.Struct({
@@ -359,13 +285,18 @@ export function claudeTurnUsage(
     TOKEN_COUNTS.some((count) => after[count] < before[count]);
   const spent = (count: keyof ClaudeSpend) =>
     restarted ? after[count] : after[count] - before[count];
-  return claudeUsageStats(
-    spent('inputTokens'),
-    spent('outputTokens'),
-    spent('cacheReadInputTokens'),
-    spent('cacheCreationInputTokens'),
-    spent('costUSD'),
-  );
+  // Claude reports the input the cache did not serve apart from its cache
+  // reads and writes; the usage shape counts both inside the input, as every
+  // other provider's usage does.
+  const cachedInputTokens = spent('cacheReadInputTokens');
+  const cacheWriteTokens = spent('cacheCreationInputTokens');
+  return {
+    inputTokens: spent('inputTokens') + cachedInputTokens + cacheWriteTokens,
+    outputTokens: spent('outputTokens'),
+    cost: spent('costUSD'),
+    cachedInputTokens,
+    ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
+  };
 }
 
 /**
@@ -470,7 +401,7 @@ const SUGGESTION_MAX = 200;
 /** The CLI's guess at the person's next message as one line, or undefined
  *  when it is empty or too long to offer. */
 const readSuggestion = (text: string): string | undefined => {
-  const line = text.trim().replaceAll(/\s+/g, ' ');
+  const line = collapseWhitespace(text);
   return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
 };
 
@@ -522,28 +453,41 @@ export class ClaudeAccountLimits extends Context.Service<
   });
 }
 
-/**
- * Who a turn's CLI is signed in as, from its answer at startup: a digest
- * of the address and organization it names, so the account can be told
- * from another without being kept or shown. Undefined when the CLI names
- * neither, or does not answer: the stream then fails with the cause.
- */
+/** Who a turn's CLI is signed in as, from its answer at startup. Undefined
+ *  when it does not answer: the stream then fails with the cause. */
 const signedInAccount = (running: Query) =>
   Effect.tryPromise({
     try: () => running.initializationResult(),
     catch: asToolError,
   }).pipe(
-    Effect.map((started) => {
-      // A CLI signed in with an API key names no account.
-      const account: AccountInfo | undefined = started.account;
-      return account?.email === undefined && account?.organization === undefined
-        ? undefined
-        : createHash('sha256')
-            .update(JSON.stringify([account.email, account.organization]))
-            .digest('hex');
-    }),
+    Effect.map((started): AccountInfo | undefined => started.account),
     Effect.catch(() => Effect.undefined),
   );
+
+/** A digest of the address and organization `account` names, so it can be
+ *  told from another without being kept or shown. Undefined when it names
+ *  neither, as a CLI signed in with an API key does. */
+const accountDigest = (account: AccountInfo | undefined) =>
+  account?.email === undefined && account?.organization === undefined
+    ? undefined
+    : createHash('sha256')
+        .update(JSON.stringify([account.email, account.organization]))
+        .digest('hex');
+
+/**
+ * What pays for a turn, on the CLI's word: an API key when it names one, a
+ * Claude subscription when it uses no key and its account has one. Undefined
+ * when it says neither (a cloud provider, a bearer token).
+ */
+const turnRoute = (
+  account: AccountInfo | undefined,
+  apiKeySource: ApiKeySource,
+): UsageRoute | undefined => {
+  if (apiKeySource !== 'none') return 'api-key';
+  return account?.subscriptionType === undefined
+    ? undefined
+    : 'claude-subscription';
+};
 
 /** The window a `rate_limit_event` names. The stream states the share used
  *  as a fraction and the reset in epoch seconds; a refused request has used
@@ -618,6 +562,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   // A single prompt has one result. The SDK can still yield notifications
   // or throw on process exit after reporting the session and its charges.
   let result: AgentCliTurn | undefined;
+  let account: AccountInfo | undefined;
+  let route: UsageRoute | undefined;
 
   const progress = (
     raw: Exclude<SDKMessage, SDKResultMessage>,
@@ -657,6 +603,11 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         switch (raw.subtype) {
           case 'init':
             logger.info(`Claude session ${raw.session_id} started`);
+            route = turnRoute(account, raw.apiKeySource);
+            if (route === undefined)
+              logger.info(
+                'Claude Code did not say what pays for this turn, so its own cost estimate is recorded.',
+              );
             // Claude Code starts a model or account without auto mode in
             // its default mode, which refuses edits and most commands.
             if (raw.permissionMode !== options.permissionMode)
@@ -690,12 +641,18 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       return yield* new ToolError(
         'Claude Code reported usage beyond the supported range.',
       );
-    const usage = spend === null ? null : claudeTurnUsage(spend, baseline);
-    const lowerEstimate = usage !== null && usage.cost < 0;
+    const estimate = spend === null ? null : claudeTurnUsage(spend, baseline);
+    const lowerEstimate = estimate !== null && estimate.cost < 0;
     if (lowerEstimate)
       logger.warn(
         'Claude Code lowered its estimated session cost. This turn records its tokens with zero additional cost.',
       );
+    // A subscription paid for the turn, so its estimate is not a cost.
+    const usage = estimate && {
+      ...estimate,
+      ...((lowerEstimate || route === 'claude-subscription') && { cost: 0 }),
+      ...(route !== undefined && { usageRoute: route }),
+    };
 
     const errors: string[] = [];
     if (raw.subtype !== 'success') {
@@ -744,7 +701,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       }
     }
     result = turn.finish({
-      usage: lowerEstimate ? { ...usage, cost: 0 } : usage,
+      usage,
       thread,
       lines:
         usage !== null && usage.cost > 0
@@ -777,9 +734,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     Effect.try({ try: () => query({ prompt, options }), catch: asToolError }),
     (running) =>
       Effect.gen(function* () {
+        account = yield* signedInAccount(running);
         // Before the first message, so a window is never kept for an
         // account other than the one the turn runs on.
-        const windows = limits.startTurn(yield* signedInAccount(running));
+        const windows = limits.startTurn(accountDigest(account));
         yield* Stream.runForEach(
           Stream.fromAsyncIterable(running, asToolError),
           (raw) =>
@@ -902,7 +860,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   const permissionMode: ClaudePermissionMode = autoApproved
     ? 'auto'
     : 'acceptEdits';
-  const claudeRun = yield* readClaudeCodeRun(input);
+  const claudeRun = yield* agentCliRun(input, CLAUDE_CODE_MODEL_RULE);
   const values = yield* GlobalValues;
   const limits = yield* ClaudeAccountLimits;
   // Mirrors codex so subagents can see the project: a call from inside the
@@ -932,7 +890,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ),
   );
   const options: ClaudeTurnOptions = {
-    model: claudeRun.model,
+    model: claudeRun.config.id,
     permissionMode,
     env,
     systemPrompt: { type: 'preset', preset: 'claude_code' },
@@ -949,7 +907,8 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
       allowedTools: mcp.tools.map((tool) => `mcp__${mcp.name}__${tool}`),
     }),
     ...(claudeRun.effort ? { effort: claudeRun.effort } : {}),
-    thinking: claudeRun.thinking,
+    // A request with thinking off (`@none`) says so.
+    thinking: { type: claudeRun.choice.thinking ? 'adaptive' : 'disabled' },
     ...(workingDirectory ? { cwd: workingDirectory } : {}),
     ...(additionalDirectories?.length ? { additionalDirectories } : {}),
     ...(input.session_id ? { resume: input.session_id } : {}),
@@ -961,8 +920,8 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ...(answersPerson ? { promptSuggestions: true } : {}),
   };
   return {
-    modelRef: claudeRun.ref,
-    launchedLine: `Claude Code agent launched (model: ${claudeRun.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.note ? ` ${claudeRun.note}` : ''}`,
+    modelRef: claudeRun.config.ref,
+    launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
     turn: (logger: AgentTrace) =>
       runStreamedTurn({
         prompt: input.prompt,

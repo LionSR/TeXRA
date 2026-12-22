@@ -1,42 +1,34 @@
-# TeXRA documentation map
+# Documentation map
 
-The public website and the repository's internal engineering notes share this
-directory, but they have different publication boundaries.
+`docs/.vitepress/publicDocs.js` decides what the website publishes. Keeping a
+page off the website does not make it private: this repository is public.
 
-## Public website source
+| Path                       | What it holds                                                                                   | On texra.ai |
+| -------------------------- | ----------------------------------------------------------------------------------------------- | :---------: |
+| `index.md`, `worldline.md` | The product page and the SDK page                                                               |     Yes     |
+| `work-using-texra.md`      | Papers and projects made with TeXRA                                                             |     Yes     |
+| `providers.md`             | Model providers and their terms                                                                 |     Yes     |
+| `guide/`                   | The user guide                                                                                  |     Yes     |
+| `api/`                     | The SDK guide. `harness/` and `llm/` are copied in from the packages' `docs/api/` at build time |     Yes     |
+| `public/`                  | Images and other static files                                                                   |     Yes     |
+| `architecture/`            | How current subsystems fit together                                                             |     No      |
+| `dev/`                     | Development and release procedures                                                              |     No      |
+| `supabase/`                | Running the hosted services: the Slack relay and usage logging. See `supabase/README.md`        |     No      |
 
-- `index.md`, `providers.md`, and `work-using-texra.md` are
-  public root pages, as are `changelog.md`, `changelog-0.x.md` and `terms.md`, which the
-  `sync-content` script generates into the docs root at build time from the
-  repo-root `CHANGELOG.md`, `CHANGELOG-0.x.md` and `TERMS_OF_SERVICE.md`.
-- `guide/` contains public user guides, except pages explicitly excluded in
-  `.vitepress/publicDocs.js`.
-- `api/` contains the SDK guide pages (`index.md`, `durable-protocol.md`,
-  `views-and-transcripts.md`, `plugins-and-codemode.md`, `model-layer.md`); its
-  `harness/` and `llm/` reference folders are copied at build time from
-  `packages/harness/docs/api/` and `packages/llm/docs/api/` by `sync-content`.
-- `public/` contains static assets copied directly into the website.
+The build also generates `changelog.md`, `changelog-0.x.md` and `terms.md` from
+the files at the repository root (`sync-content`). Design notes and proposals
+are in `.agents/docs/`.
 
-`docs/.vitepress/publicDocs.js` is the source of truth for what VitePress may
-publish. Moving a file under an excluded directory keeps it off the website,
-but does not make it private: every tracked file is still visible in a public
-Git repository.
+## How we describe TeXRA
 
-## Engineering documentation
-
-- `architecture/` documents current system boundaries and invariants
-  (`YYYY-MM-DD-` prefix).
-- `dev/` contains development procedures and release operations.
-- Dated PRDs, proposals, and design notes live under `.agents/docs/` as
-  `{lifecycle}/{class}/yyyy-mm-dd-topic.md`, outside this VitePress root so
-  they are not published. See `.agents/docs/README.md`.
-
-## Hosted-service material
-
-- `supabase/` currently holds TeXRA Cloud database and deployment material.
-
-This directory is excluded from the public website, not from the Git
-repository. Supabase material remains here until it has been migrated to an
-approved private repository, hash-verified, access-checked, and verified with a
-deployment dry run. Only a later, separate change may remove the verified
-source from a public release.
+- The line is **"Open a new research direction."** In the apps it is
+  `TEXRA_TAGLINE` (`packages/texra/src/ui/copy/onboarding.ts`).
+- The reason to use it is **the subscriptions you already pay for, on one problem**. Say
+  "your ChatGPT plan" and "your Grok plan", not "many models": people have
+  subscriptions.
+- Be exact about who signs in where. ChatGPT and Grok sign in to TeXRA. Kimi Code
+  and GLM plans use a key. Codex, Claude Code and Antigravity run as their own
+  programs with their own sign-in: never write that TeXRA signs in to Claude.
+- These are common now, so never lead with them: AI proofs that may be wrong,
+  checking in Lean, line counts, many agents, agents that start agents. Mention
+  one where it serves a task.

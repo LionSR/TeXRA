@@ -55,7 +55,8 @@ export const readingColumnStyles = css`
   }
 `;
 
-/** Web Awesome notices use the panel scale, including slotted icon alignment. */
+/** The notice `renderNotice` (wa/notice.ts) draws, on the panel scale, its
+ *  icon centred on the first line. */
 export const noticeStyles = css`
   wa-callout {
     ${panelFrameStyles}
@@ -86,8 +87,22 @@ export const noticeStyles = css`
     margin: 0;
   }
 
-  wa-callout:not(:has(> [slot='icon']))::part(icon) {
-    display: none;
-    margin: 0;
+  .notice-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--wa-space-xs) var(--wa-space-s);
+  }
+
+  .notice-text {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+
+  .notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--wa-space-xs);
   }
 `;

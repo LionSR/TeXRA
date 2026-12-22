@@ -5,7 +5,6 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 // Local imports
 import {
   CORE_DEPENDENCY_TOOLS,
-  DEPENDENCY_USE,
   HEALTH_LATEX_TOOLS,
   IMAGE_LATEX_TOOLS,
   LATEX_TOOL_ENTRIES,
@@ -74,10 +73,8 @@ export const missingDependencyTools = Effect.fn('latex.missingDependencyTools')(
       probeTool,
       { concurrency: 'unbounded' },
     );
-    // The tools of one requirement serve one use, so the first one's stands.
     return missingLatexTools(tools).map((names) => ({
       labels: names.map((name) => LATEX_TOOL_ENTRIES[name].label ?? name),
-      usedFor: DEPENDENCY_USE[names[0]],
     }));
   },
 );

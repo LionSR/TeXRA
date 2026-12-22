@@ -13,9 +13,7 @@ import type { Schema } from 'effect';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type ContextReplaceSchema,
-  type FollowUpContent,
   type FollowUpDisposition,
-  type FollowUpMessage,
   type RunBinding,
   type RunId,
   type RunIdentity,
@@ -167,15 +165,6 @@ export function resultFacts(
 
 /** A replacement the agent asked for (`ContextReplaceSchema`). */
 type ContextReplace = typeof ContextReplaceSchema.Type;
-
-/** Input that asks the run to do something: a message from its user or
- *  from any run. A run's report at its end and a run's own note to itself
- *  only inform it. */
-export const isInstruction = (
-  content: FollowUpContent,
-): content is FollowUpMessage =>
-  'text' in content &&
-  (content.from.kind === 'user' || content.from.kind === 'run');
 
 /** The row that consumes one follow-up, committed beside the rows that took
  *  it; its writer states why (`disposition`). */

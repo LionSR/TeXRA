@@ -12,6 +12,7 @@ import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   describeRejection,
+  followUpKind,
   type ChildRunDelivery,
   type CommitOrdinal,
   type FollowUpSender,
@@ -253,15 +254,13 @@ export const queueMessage = Effect.fnUntraced(function* (
   if (input.delivered) return [];
   // A child report may wait for an explicit resume. A wake or a message
   // from another run must not add work after the user stopped this run.
-  if (
-    input.pausedAt !== null &&
-    (from.kind === 'self' || (from.kind === 'run' && !('delivery' in item)))
-  )
+  const kind = followUpKind(item);
+  if (input.pausedAt !== null && (kind === 'note' || kind === 'message'))
     return yield* new Rejected({
       reason:
         "Its user stopped this run, and only the user's own message continues it.",
     });
-  if (from.kind === 'self') {
+  if (kind === 'note') {
     // A background script and its parent share the queue. Either may
     // have taken the last place while this send waited for its turn.
     const pending = wakeNotes((yield* log.inbox(runId)).followUps).length;

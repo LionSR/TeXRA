@@ -23,6 +23,10 @@ import {
 } from '@cli/schemas/cliOutput';
 
 import { CliExitCode } from './exitCodes';
+import {
+  FATAL_ERROR_HEADLINE,
+  FATAL_ERROR_REPORT_LINE,
+} from '@ui/copy/fatalError';
 
 const closed = { stdout: false, stderr: false };
 
@@ -157,9 +161,9 @@ class CliEntryCrashed extends Schema.TaggedError<CliEntryCrashed>()(
 /**
  * A process entry's one run: `body` answers the exit code. Whatever it throws
  * is an unexpected crash, since usage errors and classified run failures end
- * in an exit code inside it: the crash is worded on stderr under `label`,
- * followed by `reportLine`'s line when it has one, and the process exits with
- * the agent-error code.
+ * in an exit code inside it: the crash is worded on stderr, under `label` or,
+ * when `isBug` says so, as every host words a fatal error, and the process
+ * exits with the agent-error code.
  *
  * The process owns its diagnostic sink from here: the harness's console
  * fallback sends DEBUG and INFO to stdout, where under `--output-format
@@ -171,7 +175,7 @@ class CliEntryCrashed extends Schema.TaggedError<CliEntryCrashed>()(
 export function runCliEntry(
   label: string,
   body: () => Promise<number>,
-  reportLine?: (error: unknown) => string | undefined,
+  isBug?: (error: unknown) => boolean,
 ): Effect.Effect<void> {
   return Effect.tryPromise({
     try: async () => {
@@ -183,9 +187,10 @@ export function runCliEntry(
   }).pipe(
     Effect.catch(({ cause: error }) =>
       Effect.sync(() => {
-        writeTextStderr(`${label} failed: ${toErrorMessage(error)}`);
-        const line = reportLine?.(error);
-        if (line) writeTextStderr(line);
+        const bug = isBug?.(error) ?? false;
+        const headline = bug ? FATAL_ERROR_HEADLINE : `${label} failed`;
+        writeTextStderr(`${headline}: ${toErrorMessage(error)}`);
+        if (bug) writeTextStderr(FATAL_ERROR_REPORT_LINE);
         process.exitCode = CliExitCode.AgentError;
       }),
     ),
@@ -194,7 +199,7 @@ export function runCliEntry(
 
 /** A prompt on the terminal got no answer: the input ended or readline
  *  failed. */
-class CliPromptFailed extends Schema.TaggedError<CliPromptFailed>()(
+export class CliPromptFailed extends Schema.TaggedError<CliPromptFailed>()(
   'CliPromptFailed',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
@@ -241,8 +246,14 @@ export function askCliQuestion(
             new CliPromptFailed({ message: ensureError(cause).message, cause }),
         }),
         // readline leaves a pending question unanswered for good when its
-        // input ends (Ctrl-D, a closed pipe); its `close` is the answer.
+        // input ends (Ctrl-D, a closed pipe); its `close` is the answer. It
+        // takes Ctrl-C from the terminal as a key, which ends the command
+        // as the signal would.
         Effect.callback<never, CliPromptFailed>((resume) => {
+          prompt.once('SIGINT', () => {
+            if (!options.hidden) writeRawStderr('\n');
+            resume(Effect.interrupt);
+          });
           prompt.once('close', () =>
             resume(
               Effect.fail(

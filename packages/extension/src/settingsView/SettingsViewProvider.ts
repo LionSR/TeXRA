@@ -1,19 +1,17 @@
 import * as vscode from 'vscode';
-import { Effect, Latch, Predicate } from 'effect';
+import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { executeVscodeCommand } from '@frontend/system/commandUtils';
-import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
+import { scopedDisposable } from '@frontend/vscode/vscodeEvents';
 import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
-import type { HostFailed } from '@texra/hosts/uiHosts';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
+import { openDirectory, openFile } from '../progressView/openFile';
 import { BundledViewContentProvider } from '../common/webview/BundledViewContentProvider';
-import type { SettingsViewOutboundMessage } from '@texra/shared/settingsView/settingsViewMessages';
+import { SettingsClientEnvelopeSchema } from '@texra/shared/settingsView/settingsViewMessages';
 import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsViewBody';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type {
@@ -22,27 +20,13 @@ import type {
   ScopedFork,
 } from '@texra-ai/worldline/host';
 
-/** Lift VS Code's rejected post at the typed settings transport boundary. */
-function postToWebview(
-  webview: vscode.Webview,
-  message: SettingsViewOutboundMessage,
-): Effect.Effect<void, HostFailed> {
-  return fromHost('webview.postMessage', async () => {
-    await webview.postMessage(message);
-  });
-}
-
 const CHANNEL = 'SettingsViewProvider';
 
 /** The open settings panel. */
 interface SettingsPanel {
   readonly view: vscode.WebviewPanel;
-  /** The panel's message and dispose listeners. */
-  readonly listeners: vscode.Disposable[];
-  /** Opens when the panel's frontend posts `WEBVIEW_READY`. Until then a
-   *  message posted to it is dropped, since its document may not have
-   *  loaded or mounted a listener yet, and a tab asked for waits. */
-  readonly ready: Latch.Latch;
+  /** The page asked for last, held until the panel's view takes it. */
+  readonly targets: Queue.Queue<SettingsTarget>;
 }
 
 export class SettingsViewProvider {
@@ -71,26 +55,12 @@ export class SettingsViewProvider {
     this.body = runtime.runSync(
       makeSettingsViewBody({
         roots,
+        fork,
         bindings: {
-          // A panel closed or replaced while the message builds has no
-          // receiver, and no caller waits on a repaint, so the post is
-          // dropped; one disposed during `postMessage` still fails.
-          post: (message) =>
-            Effect.suspend(() => {
-              const panel = this.panel;
-              return panel && Latch.isOpen(panel.ready)
-                ? Effect.flatMap(message, (built) =>
-                    this.panel === panel
-                      ? postToWebview(panel.view.webview, built)
-                      : Effect.void,
-                  )
-                : Effect.void;
-            }),
           dialogs: vscodeUi,
           externalOpener: vscodeOpener,
-          openPath: (filePath) => Effect.asVoid(openFileInEditor(filePath)),
-          openDirectory: (directory) =>
-            executeVscodeCommand('revealFileInOS', vscode.Uri.file(directory)),
+          openPath: (filePath) => openFile(filePath),
+          openDirectory,
           signInSubscription: (providerId, account) =>
             signInWithSubscription(roots, providerId, account),
           runInTerminal: (name, command) =>
@@ -103,8 +73,7 @@ export class SettingsViewProvider {
       }),
     );
 
-    // One fiber owns every page follower: the activation's close interrupts
-    // them all.
+    // One fiber owns the followers: the activation's close interrupts them all.
     fork(this.body.follow.pipe(withLogChannel(CHANNEL)));
   }
 
@@ -128,10 +97,12 @@ export class SettingsViewProvider {
     Error,
     ProcessServices
   > {
-    if (this.panel) {
-      this.panel.view.reveal(vscode.ViewColumn.One);
+    let { panel } = this;
+    if (panel) {
+      panel.view.reveal(vscode.ViewColumn.One);
       yield* this.body.changed('view');
     } else {
+      const targets = yield* Queue.sliding<SettingsTarget>(1);
       const view = vscode.window.createWebviewPanel(
         SettingsViewProvider.viewType,
         'TeXRA Settings',
@@ -143,88 +114,62 @@ export class SettingsViewProvider {
         },
       );
       view.iconPath = new vscode.ThemeIcon('gear');
-
-      this.cleanupView();
-      const opened: SettingsPanel = {
-        view,
-        ready: Latch.makeUnsafe(false),
-        listeners: [],
-      };
-      this.panel = opened;
-      opened.listeners.push(
-        this.setupWebviewContent(opened),
-        view.onDidDispose(this.cleanupView.bind(this)),
-      );
+      panel = this.panel = { view, targets };
+      const serving = this.fork(this.servePanel(panel));
+      view.onDidDispose(() => {
+        this.panel = undefined;
+        this.fork(Fiber.interrupt(serving));
+      });
     }
-
-    // this.panel can be undefined here: the `changed(view)` above yields, and
-    // disposing the dashboard panel meanwhile runs cleanupView.
-    const panel = this.panel;
-    if (tab == null || !panel) return;
-    const postTab = Effect.suspend(() =>
-      this.panel === panel
-        ? this.postTab(panel.view.webview, tab)
-        : Effect.void,
-    );
-    if (Latch.isOpen(panel.ready)) {
-      yield* postTab;
-      return;
-    }
-    // The tab goes once the frontend is ready, off this command. Waiting
-    // requests post in the order they were made, so the latest one wins.
-    this.fork(panel.ready.whenOpen(postTab).pipe(withLogChannel(CHANNEL)));
+    if (tab !== undefined) Queue.offerUnsafe(panel.targets, tab);
   });
 
-  /**
-   * Render this provider's HTML into `panel` and route the panel's inbound
-   * messages to the shared settings body. The returned disposable removes that
-   * listener; the caller keeps it with the view's listeners.
-   */
-  private setupWebviewContent({
-    view: panel,
-    ready,
-  }: SettingsPanel): vscode.Disposable {
-    // The template is read off this tick (it never rejects: a failed render
-    // is a reported error page); a panel closed before it lands is not
-    // painted.
-    this.fork(
-      this.contentProvider
-        .render(panel.webview, (html) => {
-          if (this.panel?.view === panel) panel.webview.html = html;
-        })
-        .pipe(withLogChannel(CHANNEL)),
-    );
-    return panel.webview.onDidReceiveMessage((message) => {
-      this.fork(
-        Effect.gen({ self: this }, function* () {
-          if (this.panel?.view !== panel) return;
-          // Initial page refreshes must be able to post during ready
-          // dispatch; a tab asked for while the panel loaded goes now too.
-          if (
-            Predicate.hasProperty(message, 'command') &&
-            message.command === SETTINGS_VIEW_COMMANDS.WEBVIEW_READY
-          ) {
-            yield* ready.open;
-          }
-          yield* this.body.handleMessage(message);
-        }).pipe(withLogChannel(CHANNEL)),
+  /** Serve the panel's view the settings procedures and render its HTML,
+   *  until interrupted. */
+  private readonly servePanel = ({
+    view: { webview },
+    targets,
+  }: SettingsPanel) =>
+    Effect.gen({ self: this }, function* () {
+      const receive = yield* this.body.serve(
+        (message) =>
+          Effect.suspend(() =>
+            // Closing the panel ends its calls, whose answers nobody reads.
+            this.panel?.view.webview === webview
+              ? fromHost('webview.postMessage', () =>
+                  webview.postMessage(message),
+                )
+              : Effect.void,
+          ).pipe(
+            Effect.asVoid,
+            Effect.catch((error) =>
+              Effect.logWarning(
+                `Posting a ${message.message._tag} message failed: ${error.message}`,
+              ),
+            ),
+          ),
+        Stream.fromQueue(targets),
       );
-    });
-  }
-
-  private postTab(webview: vscode.Webview, tab: SettingsTarget) {
-    return postToWebview(webview, {
-      command: SETTINGS_VIEW_COMMANDS.SET_TAB,
-      tab,
-    });
-  }
-
-  private cleanupView(): void {
-    const panel = this.panel;
-    this.panel = undefined;
-    if (!panel) return;
-    // A tab request still waiting finds the panel gone and posts nothing.
-    panel.ready.openUnsafe();
-    vscode.Disposable.from(...panel.listeners).dispose();
-  }
+      yield* scopedDisposable(() =>
+        webview.onDidReceiveMessage((raw) => {
+          this.fork(
+            Schema.decodeUnknownEffect(SettingsClientEnvelopeSchema)(raw).pipe(
+              Effect.flatMap(({ client, message }) => receive(client, message)),
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  `Dropped a malformed settings message: ${error.message}`,
+                ),
+              ),
+              withLogChannel(CHANNEL),
+            ),
+          );
+        }),
+      );
+      // The template is read off this tick (it never fails: a failed render
+      // is a reported error page).
+      yield* this.contentProvider.render(webview, (html) => {
+        webview.html = html;
+      });
+      return yield* Effect.never;
+    }).pipe(Effect.scoped, withLogChannel(CHANNEL));
 }

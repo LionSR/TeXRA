@@ -21,12 +21,9 @@ export const APPROVAL_FOREGROUND_MAX_ROWS: Record<
 
 // A bare Esc and the second key of an `Esc 1..9` chord are two
 // separate keystrokes on terminals without true Meta-key detection (macOS
-// Terminal.app). 125ms was too tight for a deliberate but unhurried chord
-// (a ~400ms pause after Esc fired the bare-Esc interrupt and stopped a
-// suspended WAITING subagent); widen to a
-// tmux-style chord window so a human-paced chord still resolves before we
-// commit to interrupting.
-export const ESC_META_CHORD_INTERRUPT_DELAY_MS = 500;
+// Terminal.app). The window leaves room for a deliberate but unhurried
+// chord, about 400 ms, before the Esc navigates back on its own.
+export const ESC_CHORD_WINDOW_MS = 500;
 
 /** Text a pending `Esc` chord resolves: a key that types, not Enter, an
  *  arrow, an editing chord or a Ctrl/Alt combination. */

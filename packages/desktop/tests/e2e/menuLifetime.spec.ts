@@ -20,7 +20,8 @@ test('application menu releases a closed window and binds once to its replacemen
     return window.id;
   });
 
-  await launched.page.close();
+  const windowA = await launched.app.browserWindow(launched.page);
+  await windowA.evaluate((window) => window.close());
   await expect.poll(() => launched.app.windows().length).toBe(0);
   // The renderer goes before the main process's `closed` handler swaps in
   // the window-less menu, so wait for the main process's own view of the

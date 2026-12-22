@@ -39,9 +39,9 @@ interface DesktopHostRequestsOptions {
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
-  /** The window's settings surface, absent while the window switches
-   *  projects; the welcome page's sign-in goes through it. */
-  settings(): DesktopSettingsIpc | undefined;
+  /** The window's settings surface, which the welcome page's sign-in goes
+   *  through, waiting while the window switches projects. */
+  readonly settings: Effect.Effect<DesktopSettingsIpc>;
 }
 
 /** The desktop's half of a project's window, for the window's scope. */
@@ -78,7 +78,7 @@ export const createDesktopHostRequests = (
             prompts.reviewBot,
           ),
         open,
-        close: (root, session, safe) =>
+        close: (root, session, stillSafe) =>
           options.projects.close(root, (target) =>
             Effect.gen(function* () {
               if (target.session !== session)
@@ -86,10 +86,7 @@ export const createDesktopHostRequests = (
                   reason: 'The project was reopened before confirmation.',
                 });
               yield* prompts.checkProjectClean(target.key);
-              if (!safe())
-                return yield* new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
-                });
+              yield* stillSafe;
             }),
           ),
       },
@@ -136,22 +133,13 @@ export const createDesktopHostRequests = (
     openExternal: previewHost.openExternal,
     onboarding: {
       signInSubscription: (provider) =>
-        Effect.suspend(() => {
-          const settings = options.settings();
-          return settings
-            ? settings
-                .signInSubscription(provider)
-                .pipe(
-                  Effect.mapError((cause) =>
-                    hostFailure('settings.signInSubscription', cause),
-                  ),
-                )
-            : Effect.fail(
-                new Rejected({
-                  reason: 'Settings are still loading. Try again in a moment.',
-                }),
-              );
-        }),
+        Effect.flatMap(options.settings, (settings) =>
+          settings.signInSubscription(provider),
+        ).pipe(
+          Effect.mapError((cause) =>
+            hostFailure('settings.signInSubscription', cause),
+          ),
+        ),
     },
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
@@ -163,7 +151,7 @@ export const createDesktopHostRequests = (
       open: (root) => open(root, false),
       show: (root) => open(root, true),
     },
-    window: project.display.bot ? { coordinate, slack: coordinate } : {},
+    window: project.display.bot ? { coordinate, slack: true } : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,

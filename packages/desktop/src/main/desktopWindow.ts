@@ -20,20 +20,19 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import {
   DESKTOP_PROJECT_COMMANDS,
-  DesktopCloseProjectMessageSchema,
-  DesktopOpenRecentProjectMessageSchema,
-  DesktopSelectProjectMessageSchema,
   type DesktopDrainProgress,
 } from '../shared/desktopProjectMessages.js';
+import { DESKTOP_SETTINGS_COMMAND } from '../shared/desktopSettingsMessages.js';
+import { DESKTOP_SHELL_COMMANDS } from '../shared/desktopShellMessages.js';
 import {
-  DESKTOP_SHELL_COMMANDS,
-  DesktopOpenLinkMessageSchema,
-  DesktopSetThemeMessageSchema,
-} from '../shared/desktopShellMessages.js';
-import { DESKTOP_WORKSPACE_INBOUND_COMMANDS } from '../shared/desktopWorkspaceMessages.js';
+  DESKTOP_WORKSPACE_COMMANDS,
+  type DesktopWorkspaceInboundMessage,
+} from '../shared/desktopWorkspaceMessages.js';
 import {
   DESKTOP_DOCS_URL,
   DESKTOP_LOCAL_COMMANDS,
+  isDesktopMainCommand,
+  type DesktopCommandId,
 } from '../shared/desktopCommandSurface.js';
 import {
   DESKTOP_PDF_COMMANDS,
@@ -49,15 +48,13 @@ import {
   openDesktopBrowserWindow,
   syncDesktopWindowTheme,
 } from './desktopBrowserWindow.js';
-import {
-  DesktopCommandMessageSchema,
-  parsedRoute,
-  type DesktopCommandRoute,
-  type DesktopCommandRoutes,
-} from './desktopIpcTypes.js';
+import { routeRequest, type DesktopRoutes } from './desktopRoutes.js';
 import { createDesktopLogIpc } from './desktopLogIpc.js';
 import { buildDesktopMenuTemplate } from './desktopMenuTemplate.js';
-import { installDesktopNavigationPolicy } from './desktopNavigationPolicy.js';
+import {
+  installDesktopNavigationPolicy,
+  opensInBrowser,
+} from './desktopNavigationPolicy.js';
 import {
   openProjectBindings,
   type ProjectBindings,
@@ -67,9 +64,7 @@ import {
   openProjectSurface,
   type ProjectSurface,
 } from './desktopProjectSurface.js';
-import { SETTINGS_VIEW_INBOUND_COMMANDS } from './desktopSettingsIpc.js';
 import { desktopSlackSettings } from './slack/settings.js';
-import { createDesktopShellCommands } from './desktopShellIpc.js';
 import type { DesktopLayout } from './platform/paths.js';
 import { checkForDesktopUpdate } from './desktopUpdateChecker.js';
 import { createDesktopWindowHost } from './desktopWindowHost.js';
@@ -138,29 +133,15 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     if (heldUntilWired) heldUntilWired.push(handle);
     else handle();
   };
-  const commandRoutes = new Map<string, DesktopCommandRoute>();
   const dropped = (what: string) =>
     Effect.logWarning(`Dropped ${what}`).pipe(withLogChannel('desktop'));
   const bridge = yield* installDesktopHostBridge(window, {
     onCommand: (message) =>
       whenWired(() => {
-        const named = Schema.decodeUnknownResult(DesktopCommandMessageSchema)(
-          message,
-        );
-        if (!Result.isSuccess(named)) {
-          spawn(dropped('a renderer command with no command name'));
-          return;
-        }
-        const command = named.success;
-        const route = commandRoutes.get(command.command);
-        if (!route) {
-          spawn(dropped(`${command.command}: no surface routes it`));
-          return;
-        }
-        // The one run site for every command's program, and its one
+        // The one run site for every request's program, and its one
         // report: a failure or defect reaches the window's async-error
         // reporter.
-        spawn(host.reported(route(command)));
+        spawn(host.reported(routeRequest(routes, message)));
       }),
     // A session message names its project: that project's port answers
     // it.
@@ -239,25 +220,18 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     }).pipe(Effect.catch(host.reportBackgroundError)),
   );
 
-  const shellCommands = createDesktopShellCommands(
-    host.post,
-    {
-      [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: () =>
-        previewHost.openExternal(DESKTOP_DOCS_URL),
-      [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: () =>
-        previewHost.openPath(getDesktopLogDirectory()),
-      [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: () =>
-        navigation.openFolder(),
-    },
-    (program) => spawn(program.pipe(Effect.catch(host.reportAsyncError))),
-  );
+  const runMenuCommand = (id: DesktopCommandId): void => {
+    if (isDesktopMainCommand(id))
+      spawn(host.reported(routeRequest(routes, { command: id })));
+    else host.post({ command: DESKTOP_SHELL_COMMANDS.RUN_COMMAND, id });
+  };
 
   const bindings: ProjectBindings = yield* openProjectBindings({
     host,
     projects,
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.
-    settings: () => surface.settings(),
+    settings: Effect.suspend(() => surface.settingsReady),
   });
   const surface: ProjectSurface = yield* openProjectSurface({
     host,
@@ -294,7 +268,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const setMenu = (recent: readonly string[]) =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
-        buildDesktopMenuTemplate(shellCommands.run, {
+        buildDesktopMenuTemplate(runMenuCommand, {
           roots: recentFolders(recent),
           open: (root) => spawn(host.reported(navigation.open(root))),
           clear: () => spawn(host.reported(projects.clearRecent())),
@@ -341,91 +315,67 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     },
   );
 
-  // One route per inbound command, each owned by one surface: the message's
-  // `command` names the program that runs it.
-  const claim = (
-    commands: readonly string[],
-    route: DesktopCommandRoute,
-  ): DesktopCommandRoutes =>
-    Object.fromEntries(commands.map((command) => [command, route]));
-  for (const routes of [
-    prompts.routes,
-    yield* desktopSlackSettings(host, projects.slack.opened),
-    claim(SETTINGS_VIEW_INBOUND_COMMANDS, (message) => {
-      const settings = surface.settings();
-      return settings
-        ? settings.route(message)
-        : dropped(`${message.command}: no project shows settings`);
-    }),
-    claim(DESKTOP_WORKSPACE_INBOUND_COMMANDS, (message) =>
-      routing(Effect.suspend(() => bindings.workspaceRoute(message))),
-    ),
-    {
-      // The project list the renderer asks for once it boots, and its select
-      // and close requests.
-      [DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS]: () =>
-        routing(
-          projects.withSelection(
-            Effect.sync(() => {
-              pageAskedForProjects = true;
-              postProjects();
-            }),
-          ),
-        ),
-      [DESKTOP_PROJECT_COMMANDS.OPEN_BOT]: () => navigation.openBot,
-      [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: parsedRoute(
-        DesktopSelectProjectMessageSchema,
-        (message) => navigation.select(message.key),
-      ),
-      [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: parsedRoute(
-        DesktopCloseProjectMessageSchema,
-        (message) => navigation.close(message.key, message.hasUnsavedChanges),
-      ),
-      // The renderer names a folder, so only one the recent list holds opens:
-      // a stale or forged root is dropped, never opened.
-      [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: parsedRoute(
-        DesktopOpenRecentProjectMessageSchema,
-        (message) =>
-          projects.state.recent.includes(message.root)
-            ? navigation.open(message.root)
-            : dropped(
-                `${message.command}: ${message.root} is not a recent project`,
-              ),
-      ),
-    },
-    {
-      // The page checked the scheme; it is checked again here, where the
-      // address is handed to the operating system.
-      [DESKTOP_SHELL_COMMANDS.OPEN_LINK]: parsedRoute(
-        DesktopOpenLinkMessageSchema,
-        ({ url }) => {
-          const protocol = URL.parse(url)?.protocol;
-          return protocol === 'http:' || protocol === 'https:'
-            ? Effect.sync(() => host.openExternalInBackground(url))
-            : dropped(`a link that is not a web address: ${url}`);
-        },
-      ),
-      [DESKTOP_SHELL_COMMANDS.SET_THEME]: parsedRoute(
-        DesktopSetThemeMessageSchema,
-        ({ preference, dark }) =>
-          Effect.sync(() => syncDesktopWindowTheme(window, preference, dark)),
-      ),
-    },
-    createDesktopLogIpc(host.post, {
+  const terminals = (request: DesktopWorkspaceInboundMessage) =>
+    routing(Effect.suspend(() => bindings.workspaceRequest(request)));
+  const routes: DesktopRoutes = {
+    ...prompts.routes,
+    ...(yield* desktopSlackSettings(host, projects.slack.opened)),
+    ...createDesktopLogIpc(host.post, {
       readLog: () =>
         readDesktopLogSnapshot(projects.state.active.roots.workspace),
       following: logFollowing,
       pickLogPath: host.dialogs.pickLogPath,
     }),
-    shellCommands.routes,
-  ]) {
-    for (const [command, route] of Object.entries(routes)) {
-      if (commandRoutes.has(command)) {
-        throw new Error(`Two desktop surfaces route ${command}`);
-      }
-      commandRoutes.set(command, route);
-    }
-  }
+    // The commands that reach the OS, whether the page or the native menu
+    // asks.
+    [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: () =>
+      previewHost.openExternal(DESKTOP_DOCS_URL),
+    [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: () =>
+      previewHost.openPath(getDesktopLogDirectory()),
+    [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: () =>
+      navigation.openFolder(),
+    // On the lane, so a reloaded page's view reaches the server its reset
+    // makes. A view of the project shown before has nobody to answer it.
+    [DESKTOP_SETTINGS_COMMAND]: ({ session, client, message }) =>
+      routing(
+        Effect.suspend(
+          () =>
+            surface.settings(session)?.receive(client, message) ??
+            dropped(`a settings message for ${session}: not shown`),
+        ),
+      ),
+    [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START]: terminals,
+    [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT]: terminals,
+    [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE]: terminals,
+    [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE]: terminals,
+    // The project list the renderer asks for once it boots.
+    [DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS]: () =>
+      routing(
+        projects.withSelection(
+          Effect.sync(() => {
+            pageAskedForProjects = true;
+            postProjects();
+          }),
+        ),
+      ),
+    [DESKTOP_PROJECT_COMMANDS.OPEN_BOT]: () => navigation.openBot,
+    [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: ({ key }) =>
+      navigation.select(key),
+    [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: ({ key, hasUnsavedChanges }) =>
+      navigation.close(key, hasUnsavedChanges),
+    // The renderer names a folder, so only one the recent list holds opens:
+    // a stale or forged root is dropped, never opened.
+    [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: ({ root }) =>
+      projects.state.recent.includes(root)
+        ? navigation.open(root)
+        : dropped(`a request to open ${root}: not a recent project`),
+    [DESKTOP_SHELL_COMMANDS.OPEN_LINK]: ({ url }) =>
+      opensInBrowser(url)
+        ? Effect.sync(() => host.openExternalInBackground(url))
+        : dropped(`a link the browser may not open: ${url}`),
+    [DESKTOP_SHELL_COMMANDS.SET_THEME]: ({ preference, dark }) =>
+      Effect.sync(() => syncDesktopWindowTheme(window, preference, dark)),
+  };
   yield* projects.observe({
     bind: (project) => withProcessServices(runtime, bindings.bind(project)),
     release: bindings.release,

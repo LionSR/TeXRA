@@ -58,15 +58,15 @@ export function createProjectRail(deps: {
     /** Show the next run with a pending request, in any open project: the
      *  one after the run on screen, so repeated use visits each in turn. */
     showNextRequest(projects: readonly RailProject[]): void {
-      const waiting = projects.flatMap(({ display, view }) =>
+      const waiting = projects.flatMap(({ surface, view }) =>
         [...new Set(view.requests.map(({ runId }) => runId))].map((runId) => ({
-          key: display.key,
+          key: surface.session,
           runId,
         })),
       );
       const { active } = deps.shell();
       const shownProject = projects.find(
-        ({ display }) => display.key === active,
+        ({ surface }) => surface.session === active,
       );
       const selected = shownProject && shownRun(shownProject.surface);
       const shownAt = waiting.findIndex(
@@ -91,10 +91,9 @@ export function createProjectRail(deps: {
     ): void {
       const offScreen = new Set<string>();
       let isNewRequest = false;
-      for (const project of projects) {
-        const selected =
-          project.display.key === visible ? shownRun(project.surface) : null;
-        for (const { runId, requestId } of project.view.requests) {
+      for (const { surface, view } of projects) {
+        const selected = surface.session === visible ? shownRun(surface) : null;
+        for (const { runId, requestId } of view.requests) {
           if (runId === selected) continue;
           offScreen.add(requestId);
           if (!sidebarRevealedForRequestIds.has(requestId)) isNewRequest = true;

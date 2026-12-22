@@ -56,7 +56,7 @@ export type {
 } from './shared/session/sessionView.js';
 export type { AgentPlatform } from '@platform/agentPlatform';
 export type { Composition } from './effect/sessions.js';
-export type { OpenOptions } from '@agent/runtime/SessionHandle';
+export type { OpenOptions } from '@controllers/session/sessionOwners';
 // Where a composition's skills come from.
 export type { HostSkillOptions } from '@skills/skillSources';
 export type { WorkspaceRoots } from '@platform/workspaceRoots';

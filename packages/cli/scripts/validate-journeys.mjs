@@ -116,7 +116,7 @@ const POLISH_PROMPT =
 const JOURNEYS = {
   edit: {
     fixture: 'polish',
-    args: ['chat'],
+    args: [],
     instruction: `In paper.tex: ${POLISH_PROMPT}`,
     check(dir) {
       const out = read(dir, 'paper.tex');
@@ -144,7 +144,7 @@ const JOURNEYS = {
     },
   },
   latexFixer: {
-    args: ['chat'],
+    args: [],
     instruction:
       'broken.tex fails to compile. Fix it in place so that latexmk -pdf builds it without errors. Do not change the mathematics.',
     check(dir) {
@@ -165,7 +165,7 @@ const JOURNEYS = {
     },
   },
   latexdiff: {
-    args: ['chat'],
+    args: [],
     instruction:
       'old.tex and new.tex are two versions of one paper. Use latexdiff to write the marked-up difference from old.tex to new.tex into diff.tex, then compile diff.tex to a PDF with latexmk. Do not modify old.tex or new.tex.',
     check(dir) {
@@ -209,7 +209,7 @@ const JOURNEYS = {
     },
   },
   citations: {
-    args: ['chat'],
+    args: [],
     instruction:
       'paper.tex cites a key that refs.bib does not define. Build it with latexmk -pdf and fix the citation so every \\cite resolves. Do not add, remove or edit any entry in refs.bib.',
     check(dir) {
@@ -245,7 +245,7 @@ function runJourney(name, model, outDir, attempt) {
         encoding: 'utf8',
         timeout,
         maxBuffer: 64 * 1024 * 1024,
-        // yolo runs the fixer's bash unattended, so the child sees this one
+        // `texra run` approves the model's commands itself, so the child sees this one
         // provider key and nothing else from the runner's environment.
         env: {
           PATH: process.env.PATH,

@@ -42,7 +42,6 @@ import {
 import {
   fillModelError,
   ModelError,
-  remoteOperation,
   sdkModelError,
   type RemoteOperation,
   invalidRequest,
@@ -595,14 +594,10 @@ function googleHistory(origin: ModelOrigin) {
 }
 
 /** Direct Gemini Interactions protocol; it owns neither history nor local tools. */
-export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
+export function googleInteractionsModel(
   config: GoogleInteractionsConfiguration,
   transport: { readonly apiKey: string; readonly fetch?: typeof fetch },
-): Effect.fn.Return<Model, ModelError> {
-  if (!transport.apiKey)
-    return yield* invalidRequest(
-      'Google Interactions requires an explicit API key.',
-    );
+): Model {
   const origin = originOf(config);
   const { invocationInput, withContinuation } = googleHistory(origin);
   const client = new GoogleGenAI({
@@ -743,7 +738,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         'Google returned no background interaction identifier or status.',
         raw,
       );
-      const operation = remoteOperation(origin, id);
+      const operation = { origin, providerResponseId: id };
       if (IN_FLIGHT_STATUSES.includes(status))
         return { kind: 'accepted' as const, operation };
       yield* Ref.set(learned, { operation });
@@ -789,4 +784,4 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
     streamTurn,
     ...(background === undefined ? {} : { background }),
   });
-});
+}

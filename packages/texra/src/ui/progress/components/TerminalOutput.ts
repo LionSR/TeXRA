@@ -150,19 +150,16 @@ class TerminalOutput extends LitElement {
     if (!this.xterm) {
       // The container, not the host: this element's shadow root has no slot,
       // so a colour probe appended to the host itself is never rendered.
-      const { theme, fontFamily } = resolveXtermTheme(
+      const { theme, fontFamily, fontSize } = resolveXtermTheme(
         container,
         this.reportedTokens,
-      );
-      const editorFontSize = Number.parseFloat(
-        getComputedStyle(this).getPropertyValue('--wa-editor-font-size'),
       );
       const terminal = new Terminal({
         disableStdin: true,
         convertEol: true,
         scrollback: MIN_SCROLLBACK,
         fontFamily,
-        fontSize: Number.isFinite(editorFontSize) ? editorFontSize : 12,
+        fontSize,
         // Without this, xterm paints the buffer only to a canvas. Its supported
         // accessibility tree exposes the read-only output as text instead.
         screenReaderMode: true,

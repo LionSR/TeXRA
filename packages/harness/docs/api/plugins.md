@@ -357,10 +357,10 @@ The `inner` schedule carries the growth and any jitter; a caller that wants
 to stop retrying adds its own `Schedule.upTo(...)` at the use site.
 
 ```ts
-function cappedBackoff<E = never, R = never>(
-  inner: Schedule.Schedule<Duration.Duration, unknown, E, R>,
+function cappedBackoff(
+  inner: Schedule.Schedule<Duration.Duration, unknown>,
   cap: Duration.Input,
-): Schedule.Schedule<Duration.Duration, unknown, E, R>
+): Schedule.Schedule<Duration.Duration, unknown>
 ```
 
 ## ChildRunDelivery
@@ -415,7 +415,6 @@ interface ConfigProvider {
     value: T,
     target?: ConfigTarget,
   ): Effect.Effect<void, ConfigWriteFailed>;
-  inspect<T = unknown>(key: string): ConfigInspection<T>;
   /** The setting rows this provider resolves against: the harness's and
    *  its host's, built once per composition and carried with the stores. */
   readonly catalog: SettingsCatalog;
@@ -910,11 +909,8 @@ interface ITool<E = Error, R = never> {
    * rendered at the step that freezes the run's system text and kept as
    * that step recorded it until a compaction opens the freeze again, so a
    * catalog change mid-run leaves its text, and the cached
-   * prefix through it, as it was. The tool that has one is the script tool,
-   * which reaches nothing but the run's other tools and its own agent: a
-   * child is offered it, and its script-only functions, whatever its parent
-   * was. It is read only at a step that offers that tool, which the step
-   * asks by its name, never by this field.
+   * prefix through it, as it was. It is read only at a step that sends the
+   * model the tool's declaration.
    */
   readonly describe?: (
     declared: readonly Pick<ITool, 'definition' | 'scriptGlobal' | 'lane'>[],
@@ -1583,8 +1579,8 @@ const resolveToolPath: (call: ToolPathCall, targetPath?: string | undefined) => 
 
 Run `request` under a per-attempt deadline, retrying only transient
 failures (timeout, transport failure, 408/429, 5xx) with exponential
-backoff and full jitter — the pattern every network-boundary tool (web
-fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
+backoff scaled by a uniform factor in [1, 2) — the pattern every
+network-boundary tool (web fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
 status, a response-shape or size-limit failure reported by `request` — ends
 the retry immediately and is the program's failure. Interruption stops both
 the active attempt and the backoff sleep.

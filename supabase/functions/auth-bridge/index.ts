@@ -24,9 +24,10 @@
  * - GET /auth-bridge/<ext>/<id>/<nonce> - The bridge HTML page (no auth header).
  *
  * Security:
- * - ext is validated server-side AND in client JS against a fixed allowlist of
- *   editor schemes; id must match a strict identifier regex. Invalid input
- *   renders a safe error page with no reflection of the raw value.
+ * - The server checks ext against a fixed allowlist of editor schemes, id
+ *   against a strict identifier regex and the nonce against its exact form,
+ *   and writes only checked values into the page. Invalid input renders a
+ *   safe error page with no reflection of the raw value.
  * - The href is built only from the validated scheme + id, so no
  *   javascript:/data: scheme can be injected. All DOM writes use
  *   textContent/setAttribute; no innerHTML with untrusted data.
@@ -45,21 +46,22 @@
 // Constants
 // =============================================================================
 
-/** Editor URI schemes allowed as the deep-link target. */
-const ALLOWED_EXT_SCHEMES = [
-  'vscode',
-  'vscode-insiders',
-  'vscodium',
-  'cursor',
-  'windsurf',
-  'code-oss',
-  'codium',
-  'trae',
-  'positron',
-  'pearai',
+/** Editor URI schemes allowed as the deep-link target, and each editor's name. */
+const EDITORS = {
+  vscode: 'VS Code',
+  'vscode-insiders': 'VS Code Insiders',
+  vscodium: 'VSCodium',
+  cursor: 'Cursor',
+  windsurf: 'Windsurf',
+  'code-oss': 'Code - OSS',
+  codium: 'VSCodium',
+  trae: 'Trae',
+  positron: 'Positron',
+  pearai: 'PearAI',
   // Verified from Antigravity IDE 2.5.5's macOS bundle URL declaration.
-  'antigravity-ide',
-] as const;
+  'antigravity-ide': 'Antigravity IDE',
+};
+type EditorScheme = keyof typeof EDITORS;
 
 /**
  * Allowed deep-link target extension id. Locked to the TeXRA publisher so the
@@ -73,10 +75,8 @@ const APP_NONCE_PATTERN = /^[0-9a-f]{32}$/;
 // Validation
 // =============================================================================
 
-function isAllowedExtScheme(value: string | null): value is string {
-  return (
-    value !== null && (ALLOWED_EXT_SCHEMES as readonly string[]).includes(value)
-  );
+function isAllowedExtScheme(value: string | null): value is EditorScheme {
+  return value !== null && Object.hasOwn(EDITORS, value);
 }
 
 function isValidExtensionId(value: string | null): value is string {
@@ -238,11 +238,10 @@ ${bodyHtml}
 }
 
 /**
- * The bridge page. Server-validated `ext`/`id` are JSON-embedded for the inline
- * script; both are also re-validated client-side before building the href, so a
- * mismatched or tampered URL never produces a javascript:/data: link.
+ * The bridge page. The arguments are already validated and JSON-embedded for
+ * the inline script, which never reads them from its own URL.
  */
-function bridgePageHtml(ext: string, id: string, nonce: string): string {
+function bridgePageHtml(ext: EditorScheme, id: string, nonce: string): string {
   return htmlDocument(`<h1 id="heading">Finish signing in to TeXRA</h1>
 <p id="lede" class="muted">Click the button below to return to your editor and complete sign-in.</p>
 <div class="actions">
@@ -253,27 +252,9 @@ function bridgePageHtml(ext: string, id: string, nonce: string): string {
 <p><code id="link"></code></p>
 <p id="status" aria-live="polite"></p>
 <script>
-  // ext/id are already validated server-side; mirror the checks here so a
-  // tampered or reused URL can never inject a non-editor scheme into the href.
-  var EXT = ${JSON.stringify(ext)};
-  var ID = ${JSON.stringify(id)};
+  var EDITOR = ${JSON.stringify(EDITORS[ext])};
+  var CALLBACK = ${JSON.stringify(`${ext}://${id}/auth-callback`)};
   var APP_NONCE = ${JSON.stringify(nonce)};
-  var ALLOWED = ${JSON.stringify(ALLOWED_EXT_SCHEMES)};
-  var ID_RE = new RegExp(${JSON.stringify(EXTENSION_ID_PATTERN.source)});
-  var NONCE_RE = new RegExp(${JSON.stringify(APP_NONCE_PATTERN.source)});
-  var DISPLAY = {
-    'vscode': 'VS Code',
-    'vscode-insiders': 'VS Code Insiders',
-    'vscodium': 'VSCodium',
-    'cursor': 'Cursor',
-    'windsurf': 'Windsurf',
-    'code-oss': 'Code - OSS',
-    'codium': 'VSCodium',
-    'trae': 'Trae',
-    'positron': 'Positron',
-    'pearai': 'PearAI',
-    'antigravity-ide': 'Antigravity IDE'
-  };
 
   // PKCE codes arrive in the query. GoTrue also uses the fragment for errors;
   // normalize only those fields to the query the editor reads, never tokens.
@@ -299,102 +280,73 @@ function bridgePageHtml(ext: string, id: string, nonce: string): string {
     statusEl.className = kind || '';
   }
 
-  function fail(message) {
-    heading.textContent = 'Sign-in could not be completed';
-    lede.textContent = message;
+  var oauthError = callbackParams.get('error');
+  var errorDescription = callbackParams.get('error_description');
+  var hasCode = callbackParams.get('code');
+
+  openLink.textContent = 'Open in ' + EDITOR;
+
+  if (oauthError) {
+    // Error case: surface a human-readable message; still offer the deep link
+    // so the editor sees the same error it would have on the raw redirect.
+    heading.textContent = 'Sign-in did not complete';
     lede.className = 'error';
-    openLink.hidden = true;
-    copyButton.hidden = true;
-    linkCode.parentElement.hidden = true;
+    lede.textContent =
+      errorDescription || 'Authorization failed (' + oauthError + ').';
   }
 
-  if (
-    ALLOWED.indexOf(EXT) === -1 ||
-    !ID_RE.test(ID) ||
-    !NONCE_RE.test(APP_NONCE)
-  ) {
-    fail('This sign-in link is invalid or unsupported.');
-  } else {
-    var base = EXT + '://' + ID + '/auth-callback';
+  // Ignore any inbound app_nonce and append the validated path nonce once.
+  callbackParams.delete('app_nonce');
+  callbackParams.append('app_nonce', APP_NONCE);
 
-    var oauthError = callbackParams.get('error');
-    var errorDescription = callbackParams.get('error_description');
-    var hasCode = callbackParams.get('code');
+  var deepLink = CALLBACK + '?' + callbackParams.toString();
+  openLink.setAttribute('href', deepLink);
+  linkCode.textContent = deepLink;
 
-    openLink.textContent = 'Open in ' + (DISPLAY[EXT] || 'your editor');
+  // Scrub the one-time code from the address bar / history. It is single-use
+  // and useless without the verifier the editor never shared, but there is no
+  // reason to leave it sitting in browser history.
+  try {
+    window.history.replaceState(null, '', window.location.pathname);
+  } catch (scrubErr) {
+    // replaceState can throw in some sandboxed contexts; the deep link is
+    // already captured above, so this is non-fatal.
+  }
 
-    if (oauthError) {
-      // Error case: surface a human-readable message; still offer the deep link
-      // so the editor sees the same error it would have on the raw redirect.
-      heading.textContent = 'Sign-in did not complete';
-      lede.className = 'error';
-      lede.textContent =
-        errorDescription || 'Authorization failed (' + oauthError + ').';
+  copyButton.addEventListener('click', function () {
+    function copied() { setStatus('Link copied to clipboard.', 'ok'); }
+    function failed() { setStatus('Select the link above and copy it manually.', 'error'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(deepLink).then(copied, failed);
+    } else {
+      failed();
     }
+  });
 
-    // Ignore any inbound app_nonce and append the validated path nonce once.
-    callbackParams.delete('app_nonce');
-    callbackParams.append('app_nonce', APP_NONCE);
-
-    var deepLink = base + '?' + callbackParams.toString();
-    openLink.setAttribute('href', deepLink);
-    linkCode.textContent = deepLink;
-
-    // Scrub the one-time code from the address bar / history. It is single-use
-    // and useless without the verifier the editor never shared, but there is no
-    // reason to leave it sitting in browser history.
-    try {
-      window.history.replaceState(null, '', window.location.pathname);
-    } catch (scrubErr) {
-      // replaceState can throw in some sandboxed contexts; the deep link is
-      // already captured above, so this is non-fatal.
-    }
-
-    copyButton.addEventListener('click', function () {
-      function copied() { setStatus('Link copied to clipboard.', 'ok'); }
-      function failed() { setStatus('Select the link above and copy it manually.', 'error'); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(deepLink).then(copied, failed);
-      } else {
-        failed();
+  if (!oauthError && hasCode) {
+    // Auto-open the editor only when a PKCE code is present. A refresh or
+    // direct visit after the history scrub has none — stay manual there.
+    // The button stays as the fallback because browsers may block or
+    // prompt on custom-scheme navigation (and some strip it entirely
+    // without a user gesture).
+    lede.textContent =
+      'Opening ' + EDITOR +
+      '… If nothing happens, click the button below.';
+    setTimeout(function () {
+      try {
+        window.location.href = deepLink;
+      } catch (navErr) {
+        // Navigation refused (sandboxed/blocked scheme); the manual
+        // button and copyable link above remain the path forward.
       }
-    });
-
-    if (!oauthError && hasCode) {
-      // Auto-open the editor only when a PKCE code is present. A refresh or
-      // direct visit after the history scrub has none — stay manual there.
-      // The button stays as the fallback because browsers may block or
-      // prompt on custom-scheme navigation (and some strip it entirely
-      // without a user gesture).
-      lede.textContent =
-        'Opening ' + (DISPLAY[EXT] || 'your editor') +
-        '… If nothing happens, click the button below.';
-      setTimeout(function () {
-        try {
-          window.location.href = deepLink;
-        } catch (navErr) {
-          // Navigation refused (sandboxed/blocked scheme); the manual
-          // button and copyable link above remain the path forward.
-        }
-      }, 200);
-    }
+    }, 200);
   }
 </script>`);
 }
 
-/** Generic error page that never reflects raw request input. */
+/** The error page. `message` is this file's own text, never request input. */
 function errorPageHtml(message: string): string {
   return htmlDocument(`<h1>Sign-in could not be completed</h1>
-<p class="error">${escapeHtml(message)}</p>
+<p class="error">${message}</p>
 <p class="muted">Return to your editor and start sign-in again.</p>`);
-}
-
-function escapeHtml(value: string): string {
-  // Treat pre-existing entity references as literal text, not trusted markup.
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }

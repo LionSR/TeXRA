@@ -9,7 +9,12 @@
 
 // Local imports
 import { HashMap } from 'effect';
-import { runIdentityName, type DisplayRow, type RunId } from '@shared/schemas';
+import {
+  runIdentityName,
+  type DisplayRow,
+  type FollowUpKind,
+  type RunId,
+} from '@shared/schemas';
 import {
   outcomeOf,
   runViewOf,
@@ -71,12 +76,23 @@ export const HISTORY_TABLES = Object.freeze({
     'started_at',
     'ended_at',
   ] as const),
+  messages: Object.freeze([
+    'position',
+    'message_id',
+    'sender_id',
+    'recipient_id',
+    'kind',
+    'text',
+    'status',
+    'sent_at',
+    'read_at',
+  ] as const),
 });
 
 /** A table's columns, `key` declared as its primary key; every other
  *  column holds the value it is given (no type affinity). */
 const table = (
-  name: 'runs' | 'tool_calls' | 'model_calls',
+  name: 'runs' | 'tool_calls' | 'model_calls' | 'messages',
   key: { readonly column: string; readonly type: 'TEXT' | 'INTEGER' },
 ) =>
   `CREATE TABLE ${name} (${HISTORY_TABLES[name]
@@ -105,14 +121,17 @@ export const HISTORY_SCHEMA_SQL = [
   table('runs', { column: 'id', type: 'TEXT' }),
   table('tool_calls', { column: 'position', type: 'INTEGER' }),
   table('model_calls', { column: 'position', type: 'INTEGER' }),
+  table('messages', { column: 'position', type: 'INTEGER' }),
   'CREATE INDEX tool_calls_call ON tool_calls(run_id, call_id);',
   'CREATE INDEX model_calls_attempt ON model_calls(run_id, invocation_id, attempt);',
+  'CREATE INDEX messages_recipient ON messages(recipient_id, message_id);',
   // A new view can change only open calls. Leave completed history out of the scan.
   `CREATE INDEX open_tools ON tool_calls(run_id) WHERE ${OPEN_CALL};`,
   `CREATE INDEX open_models ON model_calls(run_id) WHERE ${OPEN_CALL};`,
   `CREATE TRIGGER remove_calls AFTER DELETE ON runs BEGIN
     DELETE FROM tool_calls WHERE run_id = OLD.id;
     DELETE FROM model_calls WHERE run_id = OLD.id;
+    DELETE FROM messages WHERE recipient_id = OLD.id;
   END;`,
   RUN_TREE,
 ].join('\n');
@@ -215,6 +234,20 @@ interface HistoryParams {
     readonly invocation_id: string;
     readonly attempt: number;
   };
+  readonly message: {
+    readonly message_id: string;
+    readonly sender_id: string | null;
+    readonly recipient_id: string;
+    readonly kind: FollowUpKind;
+    readonly text: Value;
+    readonly sent_at: string;
+  };
+  readonly messageTaken: {
+    readonly status: 'read' | 'dropped';
+    readonly read_at: string | null;
+    readonly recipient_id: string;
+    readonly message_id: string;
+  };
   readonly removeRun: { readonly run_id: string };
   readonly run: Readonly<Record<(typeof HISTORY_TABLES.runs)[number], Value>>;
   readonly openTools: Readonly<Record<never, never>>;
@@ -245,6 +278,12 @@ export const HISTORY_WRITE_SQL: Readonly<Record<keyof HistoryParams, string>> =
     output_tokens = :output_tokens, cost = :cost, ended_at = :ended_at
     WHERE run_id = :run_id AND invocation_id = :invocation_id
     AND attempt = :attempt`,
+    message: `INSERT INTO messages
+    (message_id, sender_id, recipient_id, kind, text, status, sent_at)
+    VALUES (:message_id, :sender_id, :recipient_id, :kind, :text, 'unread',
+    :sent_at)`,
+    messageTaken: `UPDATE messages SET status = :status, read_at = :read_at
+    WHERE recipient_id = :recipient_id AND message_id = :message_id`,
     removeRun: 'DELETE FROM runs WHERE id = :run_id',
     run: `INSERT INTO runs (${HISTORY_TABLES.runs.join(', ')})
     VALUES (${HISTORY_TABLES.runs.map((column) => `:${column}`).join(', ')})
@@ -354,7 +393,7 @@ export function runWrites(
           parent_call_position: parentPosition,
           kind: cutText(run.identity.kind),
           name: cutText(runIdentityName(run.identity)),
-          model: cutText(run.model),
+          model: cutText(run.modelLabel === null ? null : run.model),
           description: cutText(run.description),
           started_at: new Date(run.launchedAt).toISOString(),
           status: cutText(run.standing.kind),
@@ -376,4 +415,5 @@ export const HISTORY_VIEW_SUMMARY = `- runs(${HISTORY_TABLES.runs.join(', ')}) -
 - run_tree(${HISTORY_TABLES.run_tree.join(', ')}) - every ancestor of every run; depth 1 is the direct parent.
 - tool_calls(${HISTORY_TABLES.tool_calls.join(', ')}) - one row per tool call a model turn or a script issued; script_call_id is the issuing script call (NULL for a model's call). input and value are JSON text (value: the structured result a script reads). status is 'pending' (its body has not started), 'running', 'unknown' (its body started and its run stopped with no result recorded: it may or may not have taken effect), or how it ended: 'executed', 'failed', 'skipped'. output is an executed call's text, error a failed one's, or why a skipped one did not run.
 - model_calls(${HISTORY_TABLES.model_calls.join(', ')}) - one row per answered request or accepted background job. attempt counts tries of one invocation, including sends that failed before acceptance and have no row. status is 'running' (accepted background work), 'unknown' (its run stopped with no answer recorded), 'completed' or 'retired' (the provider confirmed cancellation or observation failed). A retired job may still be running at the provider. started_at is when a background request was accepted. A foreground request records only its answer, so its started_at equals ended_at. output is a completed request's reply text. A compaction's summary call is not listed. Its cost is on the run's history as the edit that landed it.
+- messages(${HISTORY_TABLES.messages.join(', ')}) - one row per message queued on a run after its start. kind is 'message' (sender_id is the run that sent it), 'report' (the result of sender_id, a run it started or asked), 'user' (typed by the person) or 'note' (the run's own, for a later time); sender_id is NULL for the last two. text is what the person sees of it: a report's is a summary, and /executions/<sender_id> has it whole. status is 'unread', 'read' or 'dropped' (taken back unread); read_at is when the run took it. Join runs on sender_id or recipient_id for their names.
 Read only: a write or a second statement is refused. Times are ISO-8601 UTC text. Within a run, position is issue order. A text value longer than ${HISTORY_TEXT_LIMIT} characters is stored cut to its first ${HISTORY_TEXT_LIMIT}, followed by ' [... N characters elided ...]', N the characters left out; a JSON cell still longer than ${HISTORY_JSON_LIMIT} characters is stored as {"cut": N}.`;

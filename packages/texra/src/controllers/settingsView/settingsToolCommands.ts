@@ -33,7 +33,6 @@ import {
 import { OsPlatformSchema, osPlatformOf } from '@texra/shared/osPlatform';
 import {
   DEFAULT_LATEX_SETTINGS_STATUS,
-  probedToolPaths,
   type LatexSettingsStatus,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -50,10 +49,10 @@ import {
 import {
   SETTINGS_LOG_CHANNEL,
   SettingsRequestFailed,
-  hostStatePage,
   type SettingsHostBindings,
+  type SettingsPage,
   type SettingsPresentation,
-  type SettingsViewInboundHandlerRegistry,
+  type SettingsProcedures,
 } from './settingsHostBindings';
 
 const ALLOWED_INSTALL_COMMANDS: ReadonlySet<string> = new Set([
@@ -89,14 +88,18 @@ function detectLatexSettingsStatus(
     const tools = new Map(
       (yield* toolReport(PROBED_LATEX_TOOLS)).map((tool) => [tool.name, tool]),
     );
-    const installed = Record.map(LATEX_DEPENDENCIES, ({ needs }) =>
-      needs.every((group) => group.some((tool) => tools.get(tool)?.installed)),
-    );
     return {
       editor: editor ?? null,
-      installed,
+      dependencies: Record.map(LATEX_DEPENDENCIES, ({ needs }) => ({
+        installed: needs.every((group) =>
+          group.some((tool) => tools.get(tool)?.installed),
+        ),
+        paths: needs
+          .flat()
+          .map((tool) => tools.get(tool)?.path)
+          .filter(Predicate.isNotNullish),
+      })),
       platform,
-      paths: probedToolPaths((name) => tools.get(name)?.path ?? null),
       platformManagerInstalled: platformManagerInstalled(
         (yield* CommandDirs)(),
       ),
@@ -121,18 +124,15 @@ function detectLatexSettingsStatus(
   );
 }
 
-/** The Plugins and LaTeX pages: their handlers, their pages, and the follower
+/** The Plugins and LaTeX pages: their procedures, their pages, and the follower
  *  of the tool availability the Plugins page reads. */
 export function settingsToolCommands(ports: {
   readonly roots: PluginPageRoots;
   readonly bindings: SettingsHostBindings;
-  readonly present: Pick<
-    SettingsPresentation,
-    'changed' | 'notice' | 'reported'
-  >;
+  readonly present: SettingsPresentation;
 }) {
   const { bindings, roots } = ports;
-  const { changed, notice, reported } = ports.present;
+  const { changed, notice, reported, run } = ports.present;
   // The page shows no editor control on a host without one.
   const requireEditor = Effect.flatMap(EditorIntegration, (editor) =>
     editor
@@ -158,11 +158,10 @@ export function settingsToolCommands(ports: {
     return held.get(roots.workspace) ?? (yield* availability.refresh(roots));
   });
 
-  const pages = [
-    hostStatePage(
-      'plugins',
-      ['plugins'],
-      Effect.gen(function* () {
+  const pages: readonly SettingsPage[] = [
+    {
+      follows: ['plugins'],
+      build: Effect.gen(function* () {
         return yield* buildPluginRows(roots, yield* probeResults);
       }).pipe(
         Effect.catch((error) =>
@@ -178,24 +177,30 @@ export function settingsToolCommands(ports: {
             }),
           ),
         ),
+        Effect.map((plugins) => ({ plugins })),
       ),
-    ),
-    hostStatePage(
-      'cliAgents',
-      ['plugins'],
-      Effect.flatMap(probeResults, detectedAgentClis),
-    ),
-    hostStatePage(
-      'latex',
-      ['latex'],
-      Effect.flatMap(EditorIntegration, detectLatexSettingsStatus),
-    ),
+    },
+    {
+      follows: ['plugins'],
+      build: probeResults.pipe(
+        Effect.flatMap(detectedAgentClis),
+        Effect.map((cliAgents) => ({ cliAgents })),
+      ),
+    },
+    {
+      follows: ['latex'],
+      build: EditorIntegration.pipe(
+        Effect.flatMap(detectLatexSettingsStatus),
+        Effect.map((latex) => ({ latex })),
+      ),
+    },
   ];
 
   /**
    * The rows' input changes whenever this workspace's results change,
    * whoever probed: a session opening, the Re-check button, a credential
-   * write, an editor extension installed. Runs until interrupted.
+   * write, an editor extension installed. It changes too with the plugin
+   * switches, whoever wrote them. Runs until interrupted.
    *
    * The surface holds its workspace's results for as long as it follows
    * them. Results are kept only while something holds their root, and a
@@ -205,8 +210,8 @@ export function settingsToolCommands(ports: {
    * again, probed again, without end.
    */
   const followToolAvailability = Effect.flatMap(
-    ToolAvailability,
-    (availability) =>
+    Effect.all([ToolAvailability, ToolCatalog]),
+    ([availability, catalog]) =>
       Effect.scoped(
         Effect.andThen(
           availability.hold(roots),
@@ -214,64 +219,77 @@ export function settingsToolCommands(ports: {
             Stream.map((held) => held.get(roots.workspace)),
             Stream.changes,
             Stream.filter(Predicate.isNotUndefined),
+            Stream.merge(catalog.enabled),
             Stream.runForEach(() => changed('plugins')),
           ),
         ),
       ),
   );
 
-  const handlers = {
+  const procedures = {
     toggleTool: ({ toolId, enabled }) =>
-      Effect.flatMap(ToolCatalog, (catalog) =>
-        catalog.setEnabled(toolId, enabled),
-      ).pipe(Effect.andThen(changed('plugins'))),
+      run(
+        Effect.flatMap(ToolCatalog, (catalog) =>
+          catalog.setEnabled(toolId, enabled),
+        ),
+      ),
     // The command is looked up from the plugin's card, never taken from
     // the webview.
     runToolCommand: ({ toolId, kind }) =>
-      Effect.flatMap(toolTerminalCommand(toolId, kind), ({ name, command }) =>
-        bindings.runInTerminal(name, command),
+      run(
+        Effect.flatMap(toolTerminalCommand(toolId, kind), ({ name, command }) =>
+          bindings.runInTerminal(name, command),
+        ),
       ),
     runInstallCommand: ({ installCommand }) =>
-      isAllowedLatexInstallCommand(installCommand)
-        ? bindings.runInTerminal('TeXRA Install', installCommand)
-        : Effect.fail(
-            new SettingsRequestFailed({
-              message: `Rejected unknown install command: ${installCommand}`,
-            }),
-          ),
+      run(
+        isAllowedLatexInstallCommand(installCommand)
+          ? bindings.runInTerminal('TeXRA Install', installCommand)
+          : Effect.fail(
+              new SettingsRequestFailed({
+                message: `Rejected unknown install command: ${installCommand}`,
+              }),
+            ),
+      ),
     // The rows follow the results the re-probe publishes.
-    recheckToolStatus: () => refresh,
+    recheckToolStatus: () => run(refresh),
     // The LaTeX page reads which extensions are installed; no plugin probe
     // or row does, so only that page is rebuilt, once the install has
     // waited for the editor to register the extension.
     installExtension: ({ extensionId }) =>
-      reported(
-        `Failed to install extension "${extensionId}"`,
-        Effect.gen(function* () {
-          const registered = yield* (yield* requireEditor).install(extensionId);
-          yield* notice(
-            registered
-              ? `Extension "${extensionId}" installed`
-              : `Extension "${extensionId}" install requested; reload the window if it does not appear`,
-          );
-          yield* changed('latex');
-        }),
+      run(
+        reported(
+          `Failed to install extension "${extensionId}"`,
+          Effect.gen(function* () {
+            const registered = yield* (yield* requireEditor).install(
+              extensionId,
+            );
+            yield* notice(
+              registered
+                ? `Extension "${extensionId}" installed`
+                : `Extension "${extensionId}" install requested; reload the window if it does not appear`,
+            );
+            yield* changed('latex');
+          }),
+        ),
       ),
     applyLatexSettings: ({ field, reset }) =>
-      reported(
-        'Failed to update LaTeX settings',
-        Effect.gen(function* () {
-          yield* (yield* requireEditor).applyRecommended(field, reset);
-          yield* changed('latex');
-          const verb = reset ? 'reset' : 'applied';
-          yield* notice(
-            field
-              ? `LaTeX setting ${verb}`
-              : `All recommended LaTeX settings ${verb}`,
-          );
-        }),
+      run(
+        reported(
+          'Failed to update LaTeX settings',
+          Effect.gen(function* () {
+            yield* (yield* requireEditor).applyRecommended(field, reset);
+            yield* changed('latex');
+            const verb = reset ? 'reset' : 'applied';
+            yield* notice(
+              field
+                ? `LaTeX setting ${verb}`
+                : `All recommended LaTeX settings ${verb}`,
+            );
+          }),
+        ),
       ),
-  } satisfies Partial<SettingsViewInboundHandlerRegistry>;
+  } satisfies Partial<SettingsProcedures>;
 
-  return { handlers, pages, refresh, followToolAvailability };
+  return { procedures, pages, refresh, followToolAvailability };
 }

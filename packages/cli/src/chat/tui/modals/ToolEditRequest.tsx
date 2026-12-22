@@ -5,11 +5,8 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints } from '@cli/tui/ui/KeyHints';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 
-import {
-  ConfirmCard,
-  ConfirmCardFeedback,
-  type RequestCardProps,
-} from './ConfirmCard';
+import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
+import { ScrollKeysTaken } from './ScrollableModalText';
 import {
   DiffView,
   initialDiffScrollOffset,
@@ -93,7 +90,7 @@ function ToolEditDiff({
   readonly content: ToolEditContent;
   readonly payload: ToolEditTuiRequest;
 }): React.JSX.Element {
-  const feedbackMode = useContext(ConfirmCardFeedback);
+  const feedbackMode = useContext(ScrollKeysTaken);
   const [feedbackExitCount, setFeedbackExitCount] = useState(0);
   const feedbackWasCompactRef = useRef(false);
   const { data } = payload;

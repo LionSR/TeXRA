@@ -22,7 +22,7 @@ export interface CommandCatalogEntry {
   readonly title: string;
   /** The label where the full title does not fit (a toolbar, a menu). */
   readonly shortTitle?: string;
-  /** The default key chord, in VS Code's tokens (`ctrl+alt+m`); macOS takes
+  /** The default key chord, in VS Code's tokens (`ctrl+alt+p`); macOS takes
    *  its {@link macChord}. Each host translates it for itself. */
   readonly keybinding?: string;
   /**
@@ -56,7 +56,7 @@ export const COMMAND_CATALOG = Object.freeze([
   Object.freeze({
     id: 'texra.execute',
     title: 'Run Task',
-    keybinding: 'ctrl+alt+e',
+    keybinding: 'ctrl+f6',
   }),
   Object.freeze({ id: 'texra.setApiKey', title: 'Set API Key' }),
   Object.freeze({ id: 'texra.removeApiKey', title: 'Remove API Key' }),
@@ -92,7 +92,7 @@ export const COMMAND_CATALOG = Object.freeze([
   Object.freeze({
     id: 'texra.showMainView',
     title: 'New Task',
-    keybinding: 'ctrl+alt+m',
+    keybinding: 'ctrl+shift+f6',
   }),
   Object.freeze({
     id: 'texra.showProgressView',

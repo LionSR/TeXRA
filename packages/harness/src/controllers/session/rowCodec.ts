@@ -288,7 +288,10 @@ export function listedConfig(
       Struct.pick(config.messageSource, ['service', 'deliveryId']),
     assignment:
       child && !config.script
-        ? truncateSummary(config.displayInstruction ?? config.instruction, 80)
+        ? truncateSummary(
+            config.displayInstruction?.trim() || config.instruction,
+            80,
+          )
         : '',
     program: programOf(config)?.name ?? null,
   };

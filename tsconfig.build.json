@@ -17,5 +17,5 @@
     "packages/harness/src/transcriptEntry.ts",
     "packages/harness/src/effect/**/*.ts"
   ],
-  "exclude": ["node_modules", "src/test-kernel"]
+  "exclude": ["node_modules"]
 }

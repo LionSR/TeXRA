@@ -148,6 +148,9 @@ export const SIGN_IN_PROMPT = Object.freeze({
    *  service whose browser session owns the account). */
   linkCopied: (copyTarget: string): string =>
     `Sign-in link copied. Paste it into the browser where you use ${copyTarget}.`,
+  /** Heads the one-time-code prompt when its page did not open. */
+  pageNotOpened:
+    'The verification page could not be opened. Open it in any browser.',
   /** The one-time-code prompt's button that opens the verification page. */
   openVerificationLabel: 'Open verification page',
 });

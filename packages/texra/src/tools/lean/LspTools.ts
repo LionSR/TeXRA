@@ -95,8 +95,9 @@ const LeanInspectInputSchema = Schema.Struct({
 
 type LeanInspectInput = typeof LeanInspectInputSchema.Type;
 
-/** What Lean reports on a declaration that a `sorry` stands in for. */
-const SORRY = "declaration uses 'sorry'";
+/** What Lean reports on a declaration that a `sorry` stands in for. The
+ *  quotes were straight before they became backticks. */
+const SORRY = /declaration uses ['`]sorry['`]/;
 
 const NO_DIAGNOSTICS_HELP = `No errors, warnings, or hints for this file.
 
@@ -150,8 +151,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
       summary,
       complete,
       errors: report.errors,
-      sorries: diagnostics.filter(({ message }) => message.includes(SORRY))
-        .length,
+      sorries: diagnostics.filter(({ message }) => SORRY.test(message)).length,
       axioms,
     },
   });

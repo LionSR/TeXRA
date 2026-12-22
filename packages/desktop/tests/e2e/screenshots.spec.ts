@@ -42,9 +42,6 @@ beforeAllWithApp((app) => {
 // skipped.
 test('first-run screenshot', async () => {
   await firstScreen(launched.page);
-  expect(
-    await launched.page.locator('wa-dialog.desktop-onboarding').count(),
-  ).toBe(0);
   for (const theme of ['light', 'dark'] as const) {
     await launched.page.emulateMedia({ colorScheme: theme });
     await expect(launched.page.locator('body')).toHaveClass(
@@ -162,8 +159,8 @@ test('settings across themes and window sizes', async () => {
       .click();
     await settings.locator('[data-section="subscriptions"]').click();
     const subscription = settings.locator('subscription-section').first();
-    // Presentation fixture only: two signed-in accounts, one in use, without
-    // credentials, provider requests, or changes to account state.
+    // Presentation fixture only: two signed-in accounts, the one in use with
+    // its plan usage card, without credentials, provider requests, or changes to account state.
     await subscription.evaluate((element) => {
       const inUse = {
         key: 'a',
@@ -179,13 +176,32 @@ test('settings across themes and window sizes', async () => {
           active: inUse,
           preferSubscription: true,
         },
+        usage: {
+          a: {
+            plan: 'chatgpt-subscription',
+            at: Date.now(),
+            windows: [
+              {
+                name: '5h',
+                percentUsed: 42,
+                resetAt: Date.now() + 9_000_000,
+                windowMinutes: 300,
+              },
+              {
+                name: 'weekly',
+                percentUsed: 93,
+                resetAt: Date.now() + 400_000_000,
+              },
+            ],
+          },
+        },
       });
     });
     await page.screenshot({
       path: test.info().outputPath(`settings-subscription-${theme}.png`),
       animations: 'disabled',
     });
-    await settings.locator('.desktop-settings-close').click();
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(settings).toHaveJSProperty('open', false);
     await page.screenshot({
       path: test.info().outputPath(`launcher-compact-${theme}.png`),
@@ -204,7 +220,10 @@ test('appearance settings', async () => {
       path: test.info().outputPath(`appearance-theme-${theme}.png`),
       animations: 'disabled',
     });
-    await page.locator('.desktop-settings-close').click();
+    await page
+      .locator('.desktop-settings-overlay')
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
   }
   await chooseDesktopTheme(page, 'system');
 });

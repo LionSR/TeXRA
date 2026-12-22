@@ -35,6 +35,7 @@ export class CopyButtonController implements ReactiveController {
 
   hostDisconnected(): void {
     clearTimeout(this.resetTimer);
+    this._copied = false;
   }
 
   /** Whether the last copy succeeded less than two seconds ago. */

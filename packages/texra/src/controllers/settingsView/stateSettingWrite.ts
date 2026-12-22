@@ -84,9 +84,9 @@ const writeFailed = (entry: WritableRow, error: unknown) =>
  * Host-neutral write path for a catalog-backed setting: guard, persist, and
  * announce an applied write to the process: `modelAccessChanged` for a row
  * whose change re-routes models, `approvalPolicyChanged` for the approval
- * policy. The extension and desktop `UPDATE_STATE_SETTING` boundaries and the
+ * policy. The extension and desktop `updateStateSetting` procedure and the
  * CLI `/config` panel call it, and each caller adds its UI feedback and its
- * snapshot rebroadcast. A write that did not land returns as the `failed`
+ * repaint. A write that did not land returns as the `failed`
  * result.
  * A coding plan's switch goes through `setCodingPlanPreference`, the one
  * writer of that preference.

@@ -157,13 +157,7 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
           `The helper's answer for ${runId} makes no session label; its request's spend is not in the run's usage.`,
         ).pipe(withLogChannel(CHANNEL));
 
-      // The description's own row, committed awaited rather than queued behind
-      // a drain of the run's publications: this fiber runs beside the run's own
-      // (`executeAgent` forks it), so a barrier here would report — and clear —
-      // a transcript or trace rollback of the run's, which the catch below
-      // would then turn into a warning, leaving the terminal drain to write a
-      // COMPLETED row over a fact nobody hears about. A refused commit is this
-      // path's own failure and the one thing the warning is for.
+      // A refused commit fails this helper alone: the catch below warns.
       yield* log.transact([
         {
           ...descriptionRow(runId, description, 'model'),

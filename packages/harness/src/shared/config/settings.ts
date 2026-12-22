@@ -42,11 +42,6 @@ const ConfigTargetSchema = Schema.Literals(['global', 'workspace', 'local']);
  */
 export type ConfigTarget = typeof ConfigTargetSchema.Type;
 
-/** One key's stored values, by the scope that holds each. */
-export type ConfigInspection<T = unknown> = Partial<
-  Record<'globalValue' | 'workspaceValue', T>
->;
-
 /**
  * A configuration write the store refused. Every implementation bottoms out in
  * the same `JsonStore` as the secret and state stores, so the reasons are that
@@ -104,7 +99,6 @@ export interface ConfigProvider {
     value: T,
     target?: ConfigTarget,
   ): Effect.Effect<void, ConfigWriteFailed>;
-  inspect<T = unknown>(key: string): ConfigInspection<T>;
   /** The setting rows this provider resolves against: the harness's and
    *  its host's, built once per composition and carried with the stores. */
   readonly catalog: SettingsCatalog;
@@ -290,10 +284,9 @@ function defaultOf<A>(catalog: SettingsCatalog, row: SettingRow<A>): A {
  * valid; user input is validated upstream (a settings-UI write is decoded
  * by the app before it reaches here).
  *
- * A config-slot row is written to `target` when given (the one caller that
- * keeps a value in whichever scope already holds it: the "prefer my
- * subscription" switches), else the row's `configTarget`, else the
- * provider's own default, the workspace. State slots ignore `target`.
+ * A config-slot row is written to `target` when given, else the row's
+ * `configTarget`, else the provider's own default, the workspace. State
+ * slots ignore `target`.
  */
 function set<A>(
   stores: SettingsStores,

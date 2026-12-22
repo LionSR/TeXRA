@@ -3,8 +3,8 @@
 // sends it a follow-up, and its pending requests answered in place. Esc
 // detaches; the task keeps running in the service.
 
-import { Box, Text, useInput, useWindowSize } from 'ink';
-import { Chunk, HashMap, Effect } from 'effect';
+import { Box, useInput, useWindowSize } from 'ink';
+import { Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -15,7 +15,6 @@ import {
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import { previousRowsText } from '@cli/tui/overflowText';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
 import { chordTextInput } from '../appInteractionPolicy';
@@ -23,10 +22,6 @@ import {
   runDecisionRequest,
   type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
-import {
-  readToolEditPreview,
-  type ToolEditPreviewRead,
-} from '@texra/controllers/approval/ToolEditApprovalController';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
 import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
@@ -36,10 +31,14 @@ import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import { PromptInput } from '../input/TextInput';
 import { ApprovalModal } from '../modals/ApprovalModal';
 import {
+  ScrollableModalText,
+  ScrollKeysTaken,
+} from '../modals/ScrollableModalText';
+import {
   followAttachedTask,
   type AttachedTaskActions,
-  type AttachedTaskLevel,
   type ConnectService,
+  UNREAD_TASK,
 } from '../state/attachedTask';
 import { useTranscriptRows } from '../state/transcript';
 import { useTranscriptLines } from '../state/transcriptLines';
@@ -119,20 +118,12 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const { chat } = useChatProcess();
   const mount = useMountScope();
   const { columns } = useWindowSize();
-  const [level, setLevel] = useState<AttachedTaskLevel>({
-    run: undefined,
-    transcript: undefined,
-    runs: HashMap.empty(),
-    requests: [],
-  });
+  const [level, setLevel] = useState(UNREAD_TASK);
   /** Why the attachment ended, once it has. */
   const [ended, setEnded] = useState<string>();
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<string>();
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
-  const [previews, setPreviews] = useState<
-    ReadonlyMap<string, ToolEditPreviewRead>
-  >(new Map());
   const actions = useRef<AttachedTaskActions>(undefined);
 
   useEffect(() => {
@@ -190,32 +181,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const pending = level.requests.find(
     (request) => !decided.has(request.requestId),
   );
-  // Previews of decided requests go: each holds two whole documents.
-  useEffect(() => {
-    const open = new Set(level.requests.map((request) => request.requestId));
-    setPreviews((held) =>
-      [...held.keys()].every((id) => open.has(id))
-        ? held
-        : new Map([...held].filter(([id]) => open.has(id))),
-    );
-  }, [level.requests]);
-  // An edit's preview is the service's to hand over: fetch it once.
-  const asked = useRef(new Set<string>());
-  useEffect(() => {
-    if (pending?.payload.kind !== 'toolEdit') return;
-    if (asked.current.has(pending.requestId)) return;
-    const { requestId } = pending;
-    asked.current.add(requestId);
-    act((ready) =>
-      readToolEditPreview(ready, pending.runId, requestId).pipe(
-        Effect.map((read) =>
-          setPreviews((held) => new Map(held).set(requestId, read)),
-        ),
-      ),
-    );
-  });
-
-  const presentable = pending && presentedPayload(pending, previews);
+  const presentable = pending && presentedPayload(pending, level.previews);
 
   const decide = (decision: RunDecision): void => {
     if (!pending) return;
@@ -263,7 +229,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     ...(composing ? [{ key: 'Enter', action: 'send a follow-up' }] : []),
     ...(answering
       ? []
-      : [{ key: 'Esc', action: 'detach (the task keeps running)' }]),
+      : [{ key: 'Esc', action: 'detach (task keeps running)' }]),
   ];
   const contentWidth = borderedPanelContentWidth(columns);
   const transcript = useTranscriptRows(level.transcript);
@@ -282,24 +248,33 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       noticeRows -
       (presentable ? REQUEST_CARD_ROWS : 0),
   );
-  // The newest rows, under a marker counting the older ones they leave out.
-  const shown = Chunk.toReadonlyArray(
-    lines.length > budget ? Chunk.takeRight(lines, budget - 1) : lines,
-  );
-  const hiddenRows = lines.length - shown.length;
+  // A request's card owns the scroll keys, and in a draft of several lines
+  // the arrows move the caret.
+  const scrollKeysTaken = answering || draft.includes('\n');
 
   return (
     <Box flexDirection="column">
       <FormFrame
         tone={ended ? 'danger' : undefined}
         title={title}
-        hints={hints}
+        hints={[
+          ...(lines.length > budget && !scrollKeysTaken
+            ? [{ key: 'PgUp/PgDn', action: 'scroll' }]
+            : []),
+          ...hints,
+        ]}
       >
-        {hiddenRows > 0 && <Text dimColor>{previousRowsText(hiddenRows)}</Text>}
-        {shown.map((line, index) => (
-          // An empty line still takes its row, as the budget counts it.
-          <Text key={index}>{line || ' '}</Text>
-        ))}
+        <ScrollKeysTaken value={scrollKeysTaken}>
+          <ScrollableModalText
+            marginWhenSpacious={false}
+            resetKey={task.runId}
+            rows={budget}
+            scrollHint="scroll"
+            showScrollHints={false}
+            text={lines}
+            width={contentWidth}
+          />
+        </ScrollKeysTaken>
         {composing && (
           <PromptInput
             marginTop={1}

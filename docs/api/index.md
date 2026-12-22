@@ -86,6 +86,6 @@ Agents run commands and edit files without asking, if you give them those tools.
 - [Ask before they act](./durable-protocol#approvals-commands-and-resume-in-code)
 - [Continue a run, or fork it](./durable-protocol)
 - [Show them live](./views-and-transcripts)
-- [Copy one of fourteen programs](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example), no key needed
+- [Copy one of thirteen programs](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example), no key needed
 
 This is version 0.x, so the API can still change. Questions? Open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues) or write to [contact@texra.ai](mailto:contact@texra.ai).

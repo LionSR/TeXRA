@@ -4,6 +4,7 @@ import { customElement, property } from 'lit/decorators.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 
 import { joinFacts } from '@texra-ai/worldline/schemas';
+import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   PLAN_USAGE,
@@ -131,13 +132,14 @@ export class SubscriptionUsageRow extends TexraElement {
 
     const now = this.ticker.now;
     const planName = planUsageName(snapshot);
-    // An account's windows sit under its row, which names it.
+    // An account's windows sit under its row, which names it; a coding
+    // plan has no account row.
     return html`
       <div class="settings-row subscription-usage-row">
         <div class="settings-row-text">
           <div class="usage-card">
             ${
-              snapshot.account === undefined
+              codingPlanForUsageRoute(snapshot.plan)
                 ? html`<span class="usage-plan"
                     ><bdi dir="auto">${PLAN_USAGE.of(planName)}</bdi></span
                   >`
@@ -149,9 +151,7 @@ export class SubscriptionUsageRow extends TexraElement {
               const reset = formatSubscriptionUsageReset(window.resetAt, now);
               return html`
                 <div class="usage-window">
-                  <span class="usage-label"
-                    ><bdi dir="auto">${label}</bdi></span
-                  >
+                  <span><bdi dir="auto">${label}</bdi></span>
                   ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), PLAN_USAGE.windowOf(planName, label))}
                   <span class="usage-percent"
                     ><bdi dir="auto">${percent}</bdi></span

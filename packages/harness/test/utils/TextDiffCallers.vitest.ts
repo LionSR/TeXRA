@@ -1,5 +1,5 @@
 // Node imports
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
@@ -95,6 +95,25 @@ layer(SessionGraph.hosted)('approved write', (it) => {
           readFile(host.path('workspace/paper.tex'), 'utf-8'),
         ),
       ).toBe(after);
+    }),
+  );
+
+  it.effect('refuses a file that is not UTF-8 and leaves its bytes alone', () =>
+    Effect.gen(function* () {
+      const { host, tools } = yield* fakeHostWith({
+        '/workspace/paper.tex': '',
+      });
+      const file = host.path('workspace/paper.tex');
+      const latin1 = Buffer.from('caf\u00e9\nold\n', 'latin1');
+      yield* Effect.promise(() => writeFile(file, latin1));
+      const error = yield* writeApprovedContent(
+        'paper.tex',
+        latin1.toString('utf-8'),
+        'caf\ufffd\nnew\n',
+      ).pipe(Effect.flip, Effect.provide(tools));
+
+      expect(error.message).toMatch(/paper\.tex.*not valid UTF-8/);
+      expect(yield* Effect.promise(() => readFile(file))).toStrictEqual(latin1);
     }),
   );
 });

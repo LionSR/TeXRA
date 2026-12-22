@@ -9,7 +9,8 @@ import { Schema } from 'effect';
 export const RunIdentitySchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('agent'),
-    /** The run's display name: the same value `AgentConfig.label` carries. */
+    /** The run's display name: for a child, its own in its conversation
+     *  (`nameChild`), whatever agent `AgentConfig.label` says it runs. */
     agent: Schema.NonEmptyString,
     /** The external CLI driving this agent, absent for native: its
      *  registered name ("codex", "claude_code", "antigravity") for a tool

@@ -15,11 +15,11 @@ import { ResponsesWS } from 'openai/resources/responses/ws';
 
 // Local imports - canonical model contract
 import { type Model, type OpenAIResponsesConfiguration } from '../turn.js';
-import { invalidRequest, ModelError, sdkModelError } from '../errors.js';
+import { ModelError, sdkModelError } from '../errors.js';
 import { responseEvents } from './openaiResponsesCodec.js';
 import { WebSocketErrorSchema } from './openaiResponsesWire.js';
 import { originOf } from '../protocol.js';
-import { decodeWireOrFail } from './transport.js';
+import { decodeWireOrFail, wireFail } from './transport.js';
 import {
   authorized,
   openaiClient,
@@ -27,7 +27,6 @@ import {
   type ResponseRequest,
   refuseAmbientOpenAiHeaders,
 } from './openaiResponsesRequest.js';
-import type { SessionToken } from '../node.js';
 
 /** A connection older than this is replaced before its next turn. */
 const MAX_CONNECTION_AGE_MS = 55 * 60_000;
@@ -284,11 +283,9 @@ const connect = Effect.fnUntraced(function* (
           Effect.fnUntraced(function* (event) {
             if (event.kind === 'identified') {
               if (event.providerResponseId === latestResponseId)
-                return yield* new ModelError({
-                  kind: 'provider-rejection',
-                  message:
-                    'The Responses connection repeated its preceding response identity.',
-                });
+                return yield* wireFail(
+                  'The Responses connection repeated its preceding response identity.',
+                );
             }
             if (event.kind !== 'completed') return event;
             latestResponseId = event.result.providerResponseId ?? undefined;
@@ -306,8 +303,6 @@ const connect = Effect.fnUntraced(function* (
       (now) => invalid === undefined && now - openedAt < MAX_CONNECTION_AGE_MS,
     ),
     send,
-    /** The token the connection opened with. */
-    token,
   };
 });
 
@@ -320,23 +315,12 @@ export const openaiResponsesWebSocketModel = Effect.fn(
   'llm.responses.webSocketModel',
 )(function* (
   config: OpenAIResponsesConfiguration,
-  bearer: string | SessionToken,
+  apiKey: string,
 ): Effect.fn.Return<Model, ModelError, Scope.Scope> {
   const origin = originOf(config);
   yield* refuseAmbientOpenAiHeaders;
-  const endpoint = new URL(config.deployment.endpoint);
-  if (endpoint.username || endpoint.password)
-    return yield* invalidRequest(
-      'Responses endpoint credentials cannot override the selected authentication.',
-    );
-  if (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:')
-    return yield* invalidRequest(
-      'The Responses endpoint must use HTTP or HTTPS.',
-    );
-  // Each connection opens on the token current then; one the handshake
-  // rejects is handed back and the next tried once.
   const { prepareTurn, wire } = responseRequests(config, origin, null, false);
-  const open = authorized(bearer, (token) => connect(config, token));
+  const open = authorized(apiKey, (token) => connect(config, token));
   const connection = yield* ScopedRef.fromAcquire(open);
   const lane = yield* Semaphore.make(1);
 
@@ -347,33 +331,7 @@ export const openaiResponsesWebSocketModel = Effect.fn(
         yield* Semaphore.takeScoped(lane, 1);
         if (!(yield* (yield* ScopedRef.get(connection)).usable))
           yield* ScopedRef.set(connection, open);
-        const current = yield* ScopedRef.get(connection);
-        const turn = yield* current.send(request);
-        if (typeof bearer === 'string') return turn;
-        // A session token the provider rejects on an open connection, before
-        // the turn streamed anything, is handed back once and the turn sent
-        // again on a new connection; the rejected request was not billed.
-        let streamed = false;
-        return turn.pipe(
-          Stream.tap(() =>
-            Effect.sync(() => {
-              streamed = true;
-            }),
-          ),
-          Stream.catchIf(
-            (error) => !streamed && error.kind === 'authentication',
-            () =>
-              Stream.unwrap(
-                Effect.gen(function* () {
-                  yield* bearer.rejected(current.token);
-                  yield* ScopedRef.set(connection, open);
-                  return yield* (yield* ScopedRef.get(connection)).send(
-                    request,
-                  );
-                }),
-              ),
-          ),
-        );
+        return yield* (yield* ScopedRef.get(connection)).send(request);
       }),
     );
   return Object.freeze({

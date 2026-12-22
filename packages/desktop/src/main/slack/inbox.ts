@@ -8,7 +8,10 @@ import { HttpClient } from 'effect/http';
 
 // Local imports - desktop projects and conversations
 import type { Session } from '@texra-ai/worldline';
-import { sessionFsLayer } from '@texra-ai/worldline/host';
+import {
+  sessionFsLayer,
+  type PresentationEventHandlers,
+} from '@texra-ai/worldline/host';
 import {
   GlobalValues,
   Secrets,
@@ -23,16 +26,20 @@ import {
   isRunId,
   outcomeOf,
   runViewOf,
+  selectedRunOf,
   topRuns,
   transcriptOf,
   SelectedRunSchema,
+  toErrorMessage,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import { entryAgent } from '@texra/agent/entryAgent';
 import { Bot } from '@texra/tools/CoordinateTool';
 import { generatePastedImageName } from '@texra/shared/utils/pastedImageName';
 import { savePastedImageBuffer } from '@texra/utils/files/pastedImageUtils';
+import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
+import { shownFailureText } from '@ui/copy/modelAccess';
 import { chooseLaunchModel, BOT_MODEL } from '@texra/model/modelOptions';
 import { BOT_NAME } from '../../shared/desktopCommandSurface.js';
 import type { Incoming, SlackButton } from '@cloud/slack';
@@ -45,7 +52,6 @@ import { SlackFailed, slackRelay, type SlackRelay } from './relay.js';
 import {
   changeSlack,
   botHome,
-  selectedRun,
   SLACK_SERVICE,
   slackProfiles,
   slackThreads,
@@ -66,6 +72,41 @@ const warning = (message: string) =>
   Effect.logWarning(message).pipe(withLogChannel('Slack'));
 const expired =
   'This conversation is no longer available. Start a new Slack thread.';
+
+/** A notice's words in a Slack reply: the thread has no buttons for an
+ *  instruction's actions, so it reads the message alone. */
+const NOTICE_TEXT: PresentationEventHandlers<string> = {
+  requestShowError: shownFailureText,
+  requestShowInstruction: ({ message }) => message,
+};
+
+/**
+ * Decode and start `config` through the windows' one launch path, which logs
+ * a launch that did not start and words its reason. That reason fails the
+ * delivery as a `SlackFailed`, which the inbox replies in the thread, so a
+ * missing key or a model that cannot run is said there as itself.
+ */
+const launchFromSlack = (session: Session, config: unknown) =>
+  Effect.suspend(() => {
+    let reason: string | undefined;
+    const { runValidated } = createHostRunActions({
+      session,
+      present: {
+        emit: (event, payload) =>
+          Effect.sync(() => {
+            reason = NOTICE_TEXT[event](payload);
+          }),
+      },
+      launched: () => Effect.void,
+    });
+    return decodeLaunchConfig(config).pipe(
+      Effect.flatMap((decoded) => runValidated(decoded)),
+      Effect.mapError(
+        (error) =>
+          new SlackFailed({ message: reason ?? toErrorMessage(error) }),
+      ),
+    );
+  });
 
 // A button names the task as it was when the answer went out. Never open
 // a replacement that happens to have the same ID, or accept a folder path
@@ -109,7 +150,8 @@ const threadViews = (session: Session, thread: Thread) =>
   ).pipe(
     Stream.filter(
       (view) =>
-        !selectedRun(view, thread) || !!transcriptOf(view, thread.run.runId),
+        !selectedRunOf(view, thread.run) ||
+        !!transcriptOf(view, thread.run.runId),
     ),
   );
 
@@ -166,7 +208,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   yield* threadViews(session, thread).pipe(
     Stream.runForEachWhile(
       Effect.fnUntraced(function* (view) {
-        const run = selectedRun(view, thread);
+        const run = selectedRunOf(view, thread.run);
         if (!run) return yield* finish(expired);
         const turn = slackTurn(view, thread, event);
         // A message sent after Stop can wake the run. Until it does,
@@ -359,7 +401,7 @@ const receive = Effect.fn('slack.receive')(function* (
     if (prior?.event === id || prior?.replies?.[id]) return;
     if (!prior && 'action' in body) return yield* relay.reply(id, expired);
     const view = session.view.current();
-    const run = prior ? selectedRun(view, prior) : home?.run;
+    const run = prior ? selectedRunOf(view, prior.run) : home?.run;
     if (prior && !run) return yield* new SlackFailed({ message: expired });
     if (prior && run) {
       if ('action' in body && body.action.startsWith('open:')) {
@@ -390,7 +432,7 @@ const receive = Effect.fn('slack.receive')(function* (
           return yield* relay.reply(id, 'That request has already closed.');
         const delivery = body.action.split(':')[1];
         const loaded = yield* Stream.runHead(threadViews(session, prior));
-        if (Option.isNone(loaded) || !selectedRun(loaded.value, prior))
+        if (Option.isNone(loaded) || !selectedRunOf(loaded.value, prior.run))
           return yield* relay.reply(id, expired);
         const turn = slackTurn(loaded.value, prior, delivery);
         const { read } = yield* outputFiles(session, prior.run, turn);
@@ -556,7 +598,7 @@ const receive = Effect.fn('slack.receive')(function* (
       });
     } else {
       const agent = Bot.launch(entryAgent(BOT_NAME));
-      const config = yield* decodeLaunchConfig({
+      const { runId } = yield* launchFromSlack(session, {
         ...agent,
         system: direct
           ? agent.system
@@ -570,7 +612,6 @@ const receive = Effect.fn('slack.receive')(function* (
         contextFiles: [],
         mediaFiles,
       });
-      const { runId } = yield* session.start({ config, interactive: true });
       const started = runViewOf(session.view.current().listing, runId);
       if (!started) return yield* new SlackFailed({ message: expired });
       selection = { runId, historyId, createdAt: started.createdAt };

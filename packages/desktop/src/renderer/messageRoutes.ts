@@ -2,74 +2,29 @@
 // table is typed over the outbound union (`DesktopOutboundMessageSchema`), so
 // a main-process push added there without its renderer end fails to compile;
 // every request to the main process goes through `postToMain`, typed over the
-// schemas its routes decode.
+// union it decodes (`DesktopRequestSchema`).
 
 import { Predicate, Result, Schema } from 'effect';
 import { hostBridge } from '@texra/shared/hostBridge';
-import type { DesktopMainCommandId } from '../shared/desktopCommandSurface';
-import type {
-  DESKTOP_LOG_COMMANDS,
-  DesktopFollowLogMessageSchema,
-} from '../shared/desktopLogMessages';
+import type { DesktopRequestSchema } from '../shared/desktopInboundMessages';
 import { DesktopOutboundMessageSchema } from '../shared/desktopOutboundMessages';
-import type {
-  DESKTOP_PROJECT_COMMANDS,
-  DesktopCloseProjectMessageSchema,
-  DesktopOpenRecentProjectMessageSchema,
-  DesktopSelectProjectMessageSchema,
-} from '../shared/desktopProjectMessages';
-import type { DesktopAnswerPromptMessageSchema } from '../shared/desktopPromptMessages';
-import type {
-  DesktopOpenLinkMessageSchema,
-  DesktopSetThemeMessageSchema,
-} from '../shared/desktopShellMessages';
-import type { DesktopWorkspaceInboundMessageSchema } from '../shared/desktopWorkspaceMessages';
-import type { SlackCommand } from '../shared/desktopSlackMessages';
-
-/** A request the main process routes, by the schema its route decodes; a
- *  command whose route reads no field carries only its name. */
-type DesktopRequest =
-  | typeof SlackCommand.Encoded
-  | typeof DesktopSelectProjectMessageSchema.Encoded
-  | typeof DesktopCloseProjectMessageSchema.Encoded
-  | typeof DesktopOpenRecentProjectMessageSchema.Encoded
-  | typeof DesktopFollowLogMessageSchema.Encoded
-  | typeof DesktopAnswerPromptMessageSchema.Encoded
-  | typeof DesktopOpenLinkMessageSchema.Encoded
-  | typeof DesktopSetThemeMessageSchema.Encoded
-  | typeof DesktopWorkspaceInboundMessageSchema.Encoded
-  | {
-      readonly command:
-        | typeof DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS
-        | typeof DESKTOP_PROJECT_COMMANDS.OPEN_BOT
-        | typeof DESKTOP_LOG_COMMANDS.REQUEST_LOG
-        | typeof DESKTOP_LOG_COMMANDS.COPY_LOG
-        | typeof DESKTOP_LOG_COMMANDS.EXPORT_LOG
-        | DesktopMainCommandId;
-    };
 
 /** Ask the main process for something, checked here, at the send, against
- *  what its route decodes. */
-export function postToMain(message: DesktopRequest): void {
+ *  what the main process decodes. */
+export function postToMain(message: typeof DesktopRequestSchema.Encoded): void {
   hostBridge.postMessage(message);
 }
 
 type Push = typeof DesktopOutboundMessageSchema.Type;
 
-type PushByCommand = { [P in Push as P['command']]: P } & {
-  /** Settings decodes its own commands, once the view is open. */
-  settings: unknown;
-};
+type PushByCommand = { [P in Push as P['command']]: P };
 
 /** One handler per main-process push, keyed by its command. */
 type DesktopPushRoutes = {
   [C in keyof PushByCommand]: (message: PushByCommand[C]) => void;
 };
 
-/**
- * The shell and Settings share a push channel. Send each payload to just
- * the decoder that owns its command.
- */
+/** The one listener of the push channel: each push, decoded, to its route. */
 export function createMessageRoutes(
   routes: DesktopPushRoutes,
 ): (data: unknown) => void {
@@ -87,7 +42,6 @@ export function createMessageRoutes(
       console.warn('Dropped a desktop push without a command.');
       return;
     }
-    if (!data.command.startsWith('desktop:')) return routes.settings(data);
     const parsed = decode(data);
     if (!Result.isSuccess(parsed)) {
       console.warn(`Dropped a malformed ${data.command} push`, parsed.failure);

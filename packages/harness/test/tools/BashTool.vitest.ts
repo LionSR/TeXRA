@@ -104,7 +104,6 @@ function launchBackgroundBash(
   );
 }
 
-/** The test's session over the host's roots, as the harness holds it. */
 // Live clock: the background runs settle on real turns.
 layer(
   SessionGraph.with({

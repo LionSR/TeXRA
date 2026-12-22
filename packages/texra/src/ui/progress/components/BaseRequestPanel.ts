@@ -3,7 +3,7 @@
  * the evidence the decision needs, and the same action row on every kind.
  *
  *   primary (y)  ·  optional ▾ "Approve all <kind> in this run" (a)
- *   ·  kind-specific secondaries  ·  Reject / Skip / Stop task (n)  ·  Add a note…
+ *   ·  kind-specific secondaries  ·  Reject / Skip (n)  ·  Add a note…
  *
  * The negative answers in one click; "Add a note…" opens an optional note
  * that rides on the same decision. Esc only closes that note: it never
@@ -43,7 +43,7 @@ import { TexraElement } from '@ui/litBase';
 import { requestCardStyles } from './BaseRequestPanel.styles';
 import {
   renderLabeledActionButton,
-  renderLabeledActionButtonParts,
+  renderActionButtonParts,
 } from '@ui/wa/actionButtons';
 import {
   renderSplitButtonMenuParts,
@@ -59,7 +59,7 @@ import {
   runGrantLabel,
 } from '@ui/copy/delegationApproval';
 import {
-  REJECTION_NOTE_PROMPT,
+  declineNotePrompt,
   requestDeclineLabel,
   requestPrimaryLabel,
 } from '@ui/copy/requestCards';
@@ -140,11 +140,6 @@ export abstract class BaseRequestPanel<
   protected submitPrimary(): void {
     const actions = REQUEST_ACTIONS[this.permission.kind];
     if ('y' in actions) this.emitAction(actions.y);
-  }
-
-  /** The note box's label: what the agent should hear. */
-  protected get notePrompt(): string {
-    return REJECTION_NOTE_PROMPT;
   }
 
   /** The run-scoped grant on the primary's ▾ menu: the one that answers the
@@ -323,7 +318,7 @@ export abstract class BaseRequestPanel<
     if (!grant)
       return renderLabeledActionButton({ ...button, kind: 'primary' });
 
-    const main = renderLabeledActionButtonParts({
+    const main = renderActionButtonParts({
       ...button,
       splitMain: true,
     });
@@ -341,10 +336,7 @@ export abstract class BaseRequestPanel<
       ],
     });
     return html`
-      <wa-button-group
-        class="request-card__primary split-group"
-        label="Approve"
-      >
+      <wa-button-group class="split-group" label="Approve">
         ${main.button} ${menu}
       </wa-button-group>
       ${tooltip}
@@ -381,7 +373,7 @@ export abstract class BaseRequestPanel<
       <wa-textarea
         class="request-card__note"
         name="decline-note"
-        label=${this.notePrompt}
+        label=${declineNotePrompt(this.permission.kind)}
         hint=${`Optional. Sent to the agent when you press ${label}.`}
         rows="2"
         resize="vertical"

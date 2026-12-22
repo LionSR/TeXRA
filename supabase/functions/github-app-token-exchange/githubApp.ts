@@ -16,11 +16,10 @@ const github = request.defaults({
 export interface GitHubRepositoryIdentity {
   id: number | bigint;
   ownerId: number | bigint;
-  defaultBranch: string;
 }
 
 export interface GitHubAppClient {
-  getRepositoryIdentity(): Promise<GitHubRepositoryIdentity>;
+  readonly repository: GitHubRepositoryIdentity;
   isWorkflowOnDefaultBranch(
     path: string,
     workflowSha: string,
@@ -69,12 +68,7 @@ export async function createGitHubAppClient(input: {
   };
 
   return {
-    getRepositoryIdentity: () =>
-      Promise.resolve({
-        id: repository.id,
-        ownerId: repository.owner.id,
-        defaultBranch: repository.default_branch,
-      }),
+    repository: { id: repository.id, ownerId: repository.owner.id },
     isWorkflowOnDefaultBranch: async (path, workflowSha) => {
       try {
         const workflow = await fileSha(path, workflowSha);

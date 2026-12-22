@@ -21,6 +21,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 // Local imports - shared styles
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 
@@ -30,7 +31,6 @@ import {
   scriptRequestCallLine,
   scriptRequestFirstAgentLine,
 } from '@ui/copy/scriptRequest';
-import { markdownStyles } from '@ui/styles/markdownStyles';
 
 // Local imports - shared utilities
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -46,13 +46,14 @@ import {
 } from '../formatters/htmlBuilders';
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
 import { proposalLaunchPatch } from '../proposalEdit';
+import { renderedMarkdownStyles } from '../styles/logStyles';
 import { delegateKeyActivation } from './composedPath';
 
 @customElement('proposal-request-panel')
 export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   static override styles = [
     BaseRequestPanel.styles,
-    markdownStyles,
+    ...renderedMarkdownStyles,
     proposalRequestPanelStyles,
   ];
 
@@ -117,12 +118,11 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         ? nothing
         : renderLabeledActionButton({
             id: 'proposal-edit-button',
-            icon: 'pencil',
+            icon: ACTION_ICON.edit,
             text: 'Edit',
             tooltip: 'Edit before approving',
             shortcut: 'e',
             action: 'edit',
-            disabled: !this.editable,
             onClick: () => this.edit(),
           }),
     );
@@ -154,6 +154,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         )}
       </div>
       <wa-details
+        appearance="plain"
         class="workflow-proposal__workflow-details collapsible-quiet"
         summary=${SCRIPT_REQUEST_COPY.showCode(script)}
       >
@@ -189,6 +190,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         ${CHILD_AGENT_COPY.summary(data.system)}
       </div>
       <wa-details
+        appearance="plain"
         class="workflow-proposal__workflow-details collapsible-quiet"
         summary=${CHILD_AGENT_COPY.promptLabel}
       >

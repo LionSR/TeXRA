@@ -4,8 +4,8 @@
 
 # TeXRA
 
-**Open a new research direction with many models.**<br />
-Give it a hard problem and it starts as many agents as the problem needs, in VS Code, Cursor, Windsurf and Antigravity.
+**Open a new research direction.**<br />
+Put the AI subscriptions you already have on one hard problem. In VS Code, Cursor, Windsurf and Antigravity.
 
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -20,7 +20,7 @@ Give it a hard problem and it starts as many agents as the problem needs, in VS 
 ## Start
 
 1. Open your project folder and select the **TeXRA** icon in the Secondary Side Bar.
-2. Connect a model. Use an API key, or a ChatGPT, Grok, Kimi Code or GLM subscription.
+2. Connect what you have: a ChatGPT, Grok, Kimi Code or GLM subscription, or an API key. Add several to use them together.
 3. Choose **New task** and paste this:
 
 ```text
@@ -31,11 +31,12 @@ By default TeXRA edits files and runs commands without asking. To approve each o
 
 ## What it does
 
-- **Agents start agents.** Each one can use a different model: Claude, GPT, Gemini, Grok, DeepSeek and more. [Agents](https://texra.ai/guide/agents)
-- **It can check its own work.** Ask for a new agent to check the result, and what fails goes back. [Long tasks](https://texra.ai/guide/agents#long-tasks)
-- **It uses your tools.** Python, Wolfram, Zotero and a live [Lean 4](https://texra.ai/guide/lean) server, on your own files.
+- **Your subscriptions work together.** One task can use your ChatGPT plan, your Grok plan and your API keys, with a different one for each agent. [Models](https://texra.ai/guide/models)
+- **Codex, Claude Code and Antigravity join in**, with their own sign-in. [Coding agents](https://texra.ai/guide/agents#coding-agents)
+- **They check each other.** Ask for separate attempts, then have one look for the gap in another's. [Agents](https://texra.ai/guide/agents)
+- **It uses the tools you use.** [Lean 4](https://texra.ai/guide/lean), Python, Wolfram, Zotero and LaTeX. [Research](https://texra.ai/guide/research-tools)
 - **You see each edit.** Open any change as a VS Code diff, or as a PDF with the changes marked. [Review changes](https://texra.ai/guide/vscode#review-changes)
-- **Nothing is lost.** Resume a task after a crash, or fork it to try another route.
+- **Long work keeps going.** On macOS and Linux it continues after you close the window. Resume a task, or fork it to try another route.
 
 There is no TeXRA account. Requests go straight from your computer to the model provider.
 

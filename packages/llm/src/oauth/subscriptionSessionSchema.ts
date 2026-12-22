@@ -2,7 +2,7 @@
  * Shared base for a persisted OAuth subscription session (ChatGPT, Grok, …).
  *
  * Every provider's stored bundle carries these four fields identically; the
- * fields that vary (`accountId`, extra claims) are added via `.extend()` on
+ * fields that vary (`accountId`, extra claims) are added with `mapFields` on
  * top of this base rather than restated. The schema is the single source of
  * truth for the shape: the coordinator's `SubscriptionSession` is derived
  * from it, so a field added here reaches it without a hand-written mirror to
@@ -10,6 +10,16 @@
  * flows decode.
  */
 import { Schema } from 'effect';
+
+/** A positive count of seconds as a number or its text. Absent, the reader's
+ *  own default applies; any other value fails the reply. */
+export const OptionalSeconds = Schema.optional(
+  Schema.NullOr(
+    Schema.Union([Schema.Finite, Schema.FiniteFromString]).check(
+      Schema.isGreaterThan(0),
+    ),
+  ),
+);
 
 /** The fields every provider's stored session carries. */
 export const SubscriptionSessionBaseSchema = Schema.Struct({
@@ -33,7 +43,8 @@ export const SubscriptionTokenResponseSchema = Schema.Struct({
   access_token: Schema.NonEmptyString,
   refresh_token: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
   id_token: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  expires_in: Schema.Number,
+  /** Seconds the access token lives; read through `tokenExpiry`. */
+  expires_in: OptionalSeconds,
   /** The scopes granted, space-separated, when the endpoint reports them. */
   scope: Schema.optional(Schema.NullOr(Schema.String)),
 });

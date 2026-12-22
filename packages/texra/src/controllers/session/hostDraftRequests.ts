@@ -13,7 +13,6 @@ import {
   SubscriptionRef,
 } from 'effect';
 import type { Scope } from 'effect';
-import { MODEL_CONFIGS } from '@texra-ai/llm';
 import { transcribeAudio } from '@texra-ai/llm/node';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
@@ -100,9 +99,7 @@ export class HostDraftRequests {
   > {
     switch (request.kind) {
       case 'polish': {
-        const text = yield* polishTextWithAI(request.text, roots).pipe(
-          Effect.mapError((error) => new Rejected({ reason: error.message })),
-        );
+        const text = yield* polishTextWithAI(request.text, roots);
         return { kind: 'text', text };
       }
       case 'savePastedImage':
@@ -183,10 +180,7 @@ export class HostDraftRequests {
       new Rejected({ reason: error.message });
     // Resolve once, before touching the microphone. Keep the credential
     // local to the take, out of the state shared by windows.
-    const credential = yield* ownKeyCredential(
-      roots,
-      MODEL_CONFIGS['openai/gpt-6.2-sol'],
-    ).pipe(
+    const credential = yield* ownKeyCredential(roots, 'openai').pipe(
       Effect.mapError((error) =>
         error.missingApiKey
           ? new Rejected({
@@ -222,10 +216,8 @@ export class HostDraftRequests {
         return recorder.path;
       }),
     );
-    const recordingPath = yield* validateRecordingFile(captured).pipe(
-      Effect.mapError(reject),
-    );
-    const text = yield* transcribeAudio(recordingPath, credential).pipe(
+    yield* validateRecordingFile(captured).pipe(Effect.mapError(reject));
+    const text = yield* transcribeAudio(captured, credential).pipe(
       Effect.tapError((error) =>
         Effect.logError(`Transcription failed: ${error.message}`),
       ),

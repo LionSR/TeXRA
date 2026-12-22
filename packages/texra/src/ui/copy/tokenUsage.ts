@@ -28,7 +28,7 @@ const TOKEN_USAGE_STATS = Object.freeze([
   Object.freeze({ key: 'outputTokens', label: 'Output tokens', always: true }),
   Object.freeze({ key: 'reasoningTokens', label: 'Reasoning tokens' }),
 ] as const satisfies readonly {
-  key: keyof TokenUsageStats;
+  key: keyof TokenUsageStats | 'cacheMissInputTokens';
   label: string;
   note?: string;
   always?: true;
@@ -41,8 +41,15 @@ export type TokenUsageStat = (typeof TOKEN_USAGE_STATS)[number] & {
 
 /** The counters `usage` shows, in order, each with its value. */
 export function visibleTokenStats(usage: TokenUsageStats): TokenUsageStat[] {
+  const cached = usage.cachedInputTokens ?? 0;
+  const counts = {
+    ...usage,
+    // With no cache reads the misses are the whole input, already shown.
+    cacheMissInputTokens:
+      cached > 0 ? Math.max(0, usage.inputTokens - cached) : 0,
+  };
   return TOKEN_USAGE_STATS.flatMap((stat) => {
-    const value = usage[stat.key] ?? 0;
+    const value = counts[stat.key] ?? 0;
     return 'always' in stat || value > 0 ? [{ ...stat, value }] : [];
   });
 }

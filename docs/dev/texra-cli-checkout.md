@@ -1,8 +1,8 @@
 # TeXRA CLI — Checkout Workflow
 
 This guide covers building and running the `texra` CLI from a local repository
-checkout. For installed-CLI usage (`texra run`, `texra completion`, workspace
-defaults, history, tools), see the [public CLI guide](../guide/texra-cli.md).
+checkout. To use an installed CLI, see the
+[terminal guide](../guide/texra-cli.md).
 
 ## Install From a Checkout
 
@@ -53,8 +53,8 @@ still has workspace-only dependencies, while the built binary is self-contained.
 
 Shell-completion dynamic lookups (`texra models list`)
 reflect the current checkout. Disable them in slow shells with
-`export TEXRA_COMPLETION_DYNAMIC=0` — see the public guide for the completion
-install steps themselves.
+`export TEXRA_COMPLETION_DYNAMIC=0`. `texra completion <shell>` prints
+the script to load.
 
 ## Run Without Linking
 
@@ -64,19 +64,7 @@ symlink:
 ```bash
 node packages/cli/dist/texra.js --help
 node packages/cli/dist/texra.js models list
-node packages/cli/dist/texra.js run edit --input paper.tex --instruction "Polish the prose" --output paper.polished.tex --print
-```
-
-All flags from the public guide work the same way — substitute
-`node packages/cli/dist/texra.js` for `texra` in any example.
-
-## Validation
-
-The CLI build performs type checking, architecture checks, bundling, and
-resource copying:
-
-```bash
-corepack pnpm --filter @texra-ai/cli build
+node packages/cli/dist/texra.js run annotate --input paper.tex
 ```
 
 ## Remove the Linked Command

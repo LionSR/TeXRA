@@ -21,7 +21,7 @@ import {
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
-import { runStatusLook } from '@ui/copy/runStatus';
+import { WAITING_ON_USER } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -37,8 +37,8 @@ import {
 } from '../shared/desktopCommandSurface';
 import type { Shell } from './shell';
 
-/** One open project as the rail lists it: how its host names it, its session,
- *  its surface. */
+/** One open project as the rail lists it: how its host names it, its session
+ *  and its surface, whose `session` is the project's key. */
 export interface RailProject {
   readonly display: ProjectDisplay;
   readonly view: SessionListing;
@@ -115,16 +115,15 @@ export function revealButton(
   hidesRequest: boolean,
   button: (label: string) => TemplateResult,
 ): TemplateResult {
-  const waiting = runStatusLook('waitingOnUser');
   const named = hidesRequest
-    ? `${label} (${waiting.word.toLowerCase()})`
+    ? `${label} (${WAITING_ON_USER.word.toLowerCase()})`
     : label;
   return html`<span class="shell-status-button">
     ${button(named)}
     ${
       hidesRequest
         ? html`<span
-            class="status-indicator shell-hidden-approval-badge tone-${waiting.tone}"
+            class="status-indicator shell-hidden-approval-badge tone-${WAITING_ON_USER.tone}"
             aria-hidden="true"
           ></span>`
         : nothing
@@ -138,7 +137,8 @@ function projectSection(
   model: ShellSidebarModel,
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
-  const { key, name, root } = project.display;
+  const { name, root } = project.display;
+  const key = project.surface.session;
   // Initials distinguish folders even when several share a suffix like "Lean".
   // Composed, and with marks kept in their word: a decomposed accent or a
   // Thai or Devanagari vowel sign is part of a letter, not a word break.
@@ -235,7 +235,7 @@ function projectSection(
               .runs=${project.surface.runs}
               .selected=${shownRun(project.surface)}
               .search=${project.surface.search}
-              projectRail
+              list="rail"
             ></run-tabs>
           </div>`
         : nothing
@@ -298,7 +298,7 @@ export function shellSidebarTemplate(
                     >${BOT_NAME}</span
                   >`,
                   tooltip: 'Continue your conversation with Bot',
-                  current: model.shell.active === bot.display.key,
+                  current: model.shell.active === bot.surface.session,
                   onClick: callbacks.onBot,
                 })}
                 ${revealButton(
@@ -323,7 +323,7 @@ export function shellSidebarTemplate(
                       icon: ACTION_ICON.dismiss,
                       label: 'Close Bot',
                       activate: () =>
-                        callbacks.onProjectAction(bot.display.key, 'close'),
+                        callbacks.onProjectAction(bot.surface.session, 'close'),
                     },
                   ],
                   className: 'shell-project-menu',
@@ -382,7 +382,7 @@ export function shellSidebarTemplate(
                 )}`
               : repeat(
                   folders,
-                  (project) => project.display.key,
+                  (project) => project.surface.session,
                   (project) => projectSection(project, model, callbacks),
                 )
           }

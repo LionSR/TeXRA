@@ -120,9 +120,8 @@ const LATEXDIFF_INSTALL: InstallRecord = {
 /**
  * What the toolchain health report (`latexToolchainHealth`, which
  * `texra doctor` prints) makes of one dependency. A missing `required` tool
- * fails the report, which is what sets the CLI's nonzero exit code; a missing
- * `optional` one only warns. `none` means the report does not probe the tool
- * at all, so it lists no row for it.
+ * fails the report, which is what sets the CLI's nonzero exit code; any other
+ * missing one only warns. The report has no row for a tool without a role.
  *
  * Known residual, stated rather than hidden: `latexmk` is `required` even
  * though a pdflatex-only machine counts as having a compiler (the settings
@@ -133,18 +132,21 @@ const LATEXDIFF_INSTALL: InstallRecord = {
  * a warning changes the doctor's exit code for a real machine configuration,
  * which is a product decision, not a consolidation.
  */
-type HealthRole =
-  | { readonly row: 'none' }
-  | { readonly row: 'required' | 'optional'; readonly purpose: string };
+interface HealthRole {
+  readonly required: boolean;
+  /** What the tool does, which a row shows when it is installed. */
+  readonly purpose: string;
+}
 
 /**
  * What the setup assistant (`probe_environment`) and the
  * settings view's LaTeX tab make of one dependency. A `required` tool is
  * reported missing under its own name; the `image` tools are interchangeable,
  * so either one alone satisfies the image capability and both absent report a
- * single `gm/magick` entry; `none` means neither surface probes it.
+ * single `gm/magick` entry. Neither surface probes a tool without
+ * a role.
  */
-type ProbeRole = 'required' | 'image' | 'none';
+type ProbeRole = 'required' | 'image';
 
 interface LatexToolEntry {
   /** The binary name, probed as `<name> --version` or on PATH. */
@@ -167,8 +169,8 @@ interface LatexToolEntry {
    * on Windows runs through `perl`.
    */
   readonly texLiveScript?: true;
-  readonly health: HealthRole;
-  readonly probe: ProbeRole;
+  readonly health?: HealthRole;
+  readonly probe?: ProbeRole;
   /**
    * True when `compileLatex2Pdf` can actually drive this compiler: it runs
    * `latexmk` and falls back to `pdflatex`. Nothing here can invoke `xelatex`
@@ -204,7 +206,7 @@ const LATEX_TOOLS = [
       tex: 'latexmk',
       notes: { darwin: 'Also included with MacTeX.' },
     },
-    health: { row: 'required', purpose: 'LaTeX build orchestration' },
+    health: { required: true, purpose: 'LaTeX build orchestration' },
     probe: 'required',
     drivesCompile: true,
     texLiveScript: true,
@@ -212,46 +214,35 @@ const LATEX_TOOLS = [
   {
     name: 'pdflatex',
     install: TEX_DISTRIBUTION_INSTALL,
-    health: { row: 'optional', purpose: 'PDFLaTeX compiler' },
+    health: { required: false, purpose: 'PDFLaTeX compiler' },
     probe: 'required',
     drivesCompile: true,
   },
   {
     name: 'xelatex',
     install: TEX_DISTRIBUTION_INSTALL,
-    health: { row: 'optional', purpose: 'XeLaTeX compiler' },
-    probe: 'none',
+    health: { required: false, purpose: 'XeLaTeX compiler' },
   },
   {
     name: 'lualatex',
     install: TEX_DISTRIBUTION_INSTALL,
-    health: { row: 'optional', purpose: 'LuaLaTeX compiler' },
-    probe: 'none',
+    health: { required: false, purpose: 'LuaLaTeX compiler' },
   },
   {
     name: 'bibtex',
     install: TEX_DISTRIBUTION_INSTALL,
-    health: { row: 'optional', purpose: 'BibTeX bibliography processing' },
-    probe: 'none',
+    health: { required: false, purpose: 'BibTeX bibliography processing' },
   },
   {
     name: 'biber',
     install: TEX_DISTRIBUTION_INSTALL,
-    health: { row: 'optional', purpose: 'Biber bibliography processing' },
-    probe: 'none',
+    health: { required: false, purpose: 'Biber bibliography processing' },
   },
   {
     name: 'latexdiff',
     install: LATEXDIFF_INSTALL,
-    health: { row: 'optional', purpose: 'LaTeX diff generation' },
+    health: { required: false, purpose: 'LaTeX diff generation' },
     probe: 'required',
-    texLiveScript: true,
-  },
-  {
-    name: 'latexdiff-vc',
-    install: LATEXDIFF_INSTALL,
-    health: { row: 'none' },
-    probe: 'none',
     texLiveScript: true,
   },
   {
@@ -264,7 +255,6 @@ const LATEX_TOOLS = [
           'Perl is pre-installed on macOS. If missing, reinstall via:\n  brew install perl',
       },
     },
-    health: { row: 'none' },
     probe: 'required',
   },
   {
@@ -279,13 +269,12 @@ const LATEX_TOOLS = [
       },
     },
     alternates: ['gswin64c', 'gswin32c'],
-    health: { row: 'none' },
     probe: 'required',
     core: true,
   },
   {
-    // `latexdiff-vc` and the Overleaf clone run it; a missing git is
-    // reported where they run it, not probed.
+    // The Overleaf clone runs it; a missing git is reported there, not
+    // probed.
     name: 'git',
     label: 'Git',
     install: {
@@ -298,8 +287,6 @@ const LATEX_TOOLS = [
         win32: 'https://git-scm.com/downloads',
       },
     },
-    health: { row: 'none' },
-    probe: 'none',
   },
   {
     name: 'gm',
@@ -320,7 +307,6 @@ const LATEX_TOOLS = [
       },
     },
     versionArgs: ['version'],
-    health: { row: 'none' },
     probe: 'image',
   },
   {
@@ -334,7 +320,6 @@ const LATEX_TOOLS = [
         win32: 'https://imagemagick.org/script/download.php',
       },
     },
-    health: { row: 'none' },
     probe: 'image',
   },
 ] as const satisfies readonly LatexToolEntry[];
@@ -363,7 +348,7 @@ export const LATEX_TOOL_ENTRIES = Object.freeze(
       Object.freeze({
         ...tool,
         install: freezeInstall(tool.install),
-        health: Object.freeze({ ...tool.health }),
+        ...(tool.health && { health: Object.freeze({ ...tool.health }) }),
         ...(tool.versionArgs && {
           versionArgs: Object.freeze([...tool.versionArgs]),
         }),
@@ -381,22 +366,21 @@ function freezeInstall(record: InstallRecord): InstallRecord {
   return Object.freeze(record);
 }
 
-type EntryWith<Role extends ProbeRole> = Extract<CatalogEntry, { probe: Role }>;
+type ProbedEntry = Extract<CatalogEntry, { probe: ProbeRole }>;
+
+type ImageEntry = Extract<CatalogEntry, { probe: 'image' }>;
 
 type CompilerEntry = Extract<CatalogEntry, { drivesCompile: true }>;
 
 type CoreEntry = Extract<CatalogEntry, { core: true }>;
 
-type HealthEntry = Extract<
-  CatalogEntry,
-  { health: { row: 'required' | 'optional' } }
->;
+type HealthEntry = Extract<CatalogEntry, { health: HealthRole }>;
 
 /** A dependency the setup assistant and the settings view both probe. */
-export type ProbedLatexTool = EntryWith<'required' | 'image'>['name'];
+type ProbedLatexTool = ProbedEntry['name'];
 
 /** One of the interchangeable image tools. */
-type ImageLatexTool = EntryWith<'image'>['name'];
+type ImageLatexTool = ImageEntry['name'];
 
 /** A compiler `compileLatex2Pdf` can drive. */
 type SupportedLatexCompiler = CompilerEntry['name'];
@@ -408,9 +392,9 @@ type SupportedLatexCompiler = CompilerEntry['name'];
  * while the banner names only what TeXRA's own features run.
  */
 export const PROBED_LATEX_TOOLS: readonly ProbedLatexTool[] = Object.freeze(
-  LATEX_TOOLS.filter(
-    (tool): tool is EntryWith<'required' | 'image'> => tool.probe !== 'none',
-  ).map((tool) => tool.name),
+  LATEX_TOOLS.filter((tool): tool is ProbedEntry => 'probe' in tool).map(
+    (tool) => tool.name,
+  ),
 );
 
 /**
@@ -426,22 +410,9 @@ export const CORE_DEPENDENCY_TOOLS: readonly CoreEntry['name'][] =
 /** The image tools; either one alone satisfies the image capability. */
 export const IMAGE_LATEX_TOOLS: readonly ImageLatexTool[] = Object.freeze(
   LATEX_TOOLS.filter(
-    (tool): tool is EntryWith<'image'> => tool.probe === 'image',
+    (tool): tool is ImageEntry => 'probe' in tool && tool.probe === 'image',
   ).map((tool) => tool.name),
 );
-
-/**
- * What the dependency banner says TeXRA cannot do without each tool it
- * probes, completing "TeXRA can't …". Keyed by the catalog, so a new core
- * or image tool fails the type check until it says what it is for.
- */
-export const DEPENDENCY_USE: Readonly<
-  Record<CoreEntry['name'] | ImageLatexTool, string>
-> = Object.freeze({
-  gs: 'turn PDF figures into images',
-  gm: 'turn PDF figures into images',
-  magick: 'turn PDF figures into images',
-});
 
 /**
  * How user-facing output names the image capability when neither candidate is
@@ -473,25 +444,19 @@ export function missingLatexTools<T extends string>(
 type HealthLatexToolName = HealthEntry['name'];
 
 /** What one dependency means to the toolchain health report. */
-export interface HealthLatexTool {
+export interface HealthLatexTool extends HealthRole {
   /** The binary name; `texra doctor`'s row id is `latex.<name>`. */
   readonly name: HealthLatexToolName;
-  /** A missing required tool fails the report. */
-  readonly required: boolean;
-  /** What the tool does, which a row shows when it is installed. */
-  readonly purpose: string;
 }
 
 /** The dependencies the toolchain health report lists, in row order. */
 export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
-  LATEX_TOOLS.filter(
-    (tool): tool is HealthEntry => tool.health.row !== 'none',
-  ).map((tool) =>
-    Object.freeze({
-      name: tool.name,
-      required: tool.health.row === 'required',
-      purpose: tool.health.purpose,
-    }),
+  LATEX_TOOLS.filter((tool): tool is HealthEntry => 'health' in tool).map(
+    (tool) =>
+      Object.freeze({
+        name: tool.name,
+        ...tool.health,
+      }),
   ),
 );
 
@@ -521,7 +486,7 @@ export const SCOOP_INSTALL_COMMAND =
 
 /**
  * The dependencies the settings view's LaTeX tab reports, each one a field
- * of `LatexSettingsStatus.installed`. `needs` is what makes it installed:
+ * of `LatexSettingsStatus.dependencies`. `needs` is what makes it installed:
  * every group, by any one tool of the group. `installs` is what its install
  * advice installs.
  */
