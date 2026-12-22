@@ -69,6 +69,7 @@ import {
   agentEditsAtBoundary,
   compactAfterOverflow,
   compactAtBoundary,
+  type Unsummarized,
 } from '../run/compaction';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
@@ -427,7 +428,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // The failure that ended the last turn, kept in memory as Codex keeps it:
   // the next turn clears it, and a resume starts without one.
   let lastError: ModelFailure | null = null;
-  const unsummarized = Ref.makeUnsafe(0);
+  const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
