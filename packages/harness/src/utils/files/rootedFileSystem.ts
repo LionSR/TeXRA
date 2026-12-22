@@ -121,26 +121,24 @@ export function rootedFileSystem(
   path: Path.Path,
 ): RootedFileSystem {
   const at = resolverFor(root, path);
-  /** Run `use` on the confined path of `target`. */
+  /** `use` on the confined path of its first argument. */
   const on =
-    <A, E, R>(
+    <Rest extends ReadonlyArray<unknown>, A, E, R>(
       method: string,
-      use: (resolved: string) => Effect.Effect<A, E, R>,
+      use: (resolved: string, ...rest: Rest) => Effect.Effect<A, E, R>,
     ) =>
-    (target: string) =>
-      Effect.flatMap(at(method, target), use);
-  /** Run `use` on the confined paths of both arguments. */
-  const onPair =
-    <A, E, R>(
-      method: string,
-      use: (from: string, to: string) => Effect.Effect<A, E, R>,
-    ) =>
-    (from: string, to: string) =>
-      Effect.flatMap(at(method, from), (resolvedFrom) =>
-        Effect.flatMap(at(method, to), (resolvedTo) =>
-          use(resolvedFrom, resolvedTo),
-        ),
-      );
+    (target: string, ...rest: Rest) =>
+      Effect.flatMap(at(method, target), (resolved) => use(resolved, ...rest));
+  /** `use` on the confined paths of its first two arguments. */
+  const onPair = <Rest extends ReadonlyArray<unknown>, A, E, R>(
+    method: string,
+    use: (from: string, to: string, ...rest: Rest) => Effect.Effect<A, E, R>,
+  ) =>
+    on(method, (from, to: string, ...rest: Rest) =>
+      Effect.flatMap(at(method, to), (resolvedTo) =>
+        use(from, resolvedTo, ...rest),
+      ),
+    );
   /** A temp-path option set confined to the root. */
   const inRoot = (method: string, directory: string | undefined) =>
     at(method, directory ?? '.');
@@ -176,21 +174,14 @@ export function rootedFileSystem(
   });
 
   const base = FileSystem.make({
-    access: (target, options) =>
-      on('access', (resolved) => fs.access(resolved, options))(target),
-    chmod: (target, mode) =>
-      on('chmod', (resolved) => fs.chmod(resolved, mode))(target),
-    chown: (target, uid, gid) =>
-      on('chown', (resolved) => fs.chown(resolved, uid, gid))(target),
-    copy: (from, to, options) =>
-      onPair('copy', (a, b) => fs.copy(a, b, options))(from, to),
-    copyFile: (from, to) => onPair('copyFile', fs.copyFile)(from, to),
-    link: (from, to) => onPair('link', fs.link)(from, to),
+    access: on('access', fs.access),
+    chmod: on('chmod', fs.chmod),
+    chown: on('chown', fs.chown),
+    copy: onPair('copy', fs.copy),
+    copyFile: onPair('copyFile', fs.copyFile),
+    link: onPair('link', fs.link),
     lstat: on('lstat', fs.lstat),
-    makeDirectory: (target, options) =>
-      on('makeDirectory', (resolved) => fs.makeDirectory(resolved, options))(
-        target,
-      ),
+    makeDirectory: on('makeDirectory', fs.makeDirectory),
     makeTempDirectory: (options) =>
       temp('makeTempDirectory', options, (directory) =>
         fs.makeTempDirectory({ ...options, directory }),
@@ -207,12 +198,8 @@ export function rootedFileSystem(
       temp('makeTempFileScoped', options, (directory) =>
         fs.makeTempFileScoped({ ...options, directory }),
       ),
-    open: (target, options) =>
-      on('open', (resolved) => fs.open(resolved, options))(target),
-    readDirectory: (target, options) =>
-      on('readDirectory', (resolved) => fs.readDirectory(resolved, options))(
-        target,
-      ),
+    open: on('open', fs.open),
+    readDirectory: on('readDirectory', fs.readDirectory),
     // `FileSystem.make` derives `glob` from this listing, `stat` and
     // `readLink`, so a glob walks only confined paths: `PathFilter` rejects
     // `..` segments up front, and an absolute pattern or out-of-root `root`
@@ -221,29 +208,23 @@ export function rootedFileSystem(
     readFile: on('readFile', fs.readFile),
     readLink: on('readLink', fs.readLink),
     realPath: on('realPath', fs.realPath),
-    remove: (target, options) =>
-      on('remove', (resolved) => fs.remove(resolved, options))(target),
-    rename: (from, to) => onPair('rename', fs.rename)(from, to),
+    remove: on('remove', fs.remove),
+    rename: onPair('rename', fs.rename),
     stat: on('stat', fs.stat),
     // A symlink's target is the text stored in the link, resolved by the OS
     // relative to the link's own directory at read time — not a path of this
     // view. Only the link location is confined; the target passes verbatim.
     symlink: (from, to) =>
       on('symlink', (resolvedTo) => fs.symlink(from, resolvedTo))(to),
-    truncate: (target, length) =>
-      on('truncate', (resolved) => fs.truncate(resolved, length))(target),
-    utimes: (target, atime, mtime) =>
-      on('utimes', (resolved) => fs.utimes(resolved, atime, mtime))(target),
+    truncate: on('truncate', fs.truncate),
+    utimes: on('utimes', fs.utimes),
     watch: (target, options) =>
       Stream.unwrap(
         Effect.map(at('watch', target), (resolved) =>
           fs.watch(resolved, options),
         ),
       ),
-    writeFile: (target, data, options) =>
-      on('writeFile', (resolved) => fs.writeFile(resolved, data, options))(
-        target,
-      ),
+    writeFile: on('writeFile', fs.writeFile),
   });
 
   /** The durability primitives run on this view's own filesystem, not on
@@ -260,10 +241,9 @@ export function rootedFileSystem(
     ...base,
     root,
     resolve: (target) => at('resolve', target),
-    writeFileAtomic: (target, data) =>
-      on('writeFileAtomic', (resolved) =>
-        bound(writeFileAtomic(resolved, data)),
-      )(target),
+    writeFileAtomic: on('writeFileAtomic', (resolved, data: Uint8Array) =>
+      bound(writeFileAtomic(resolved, data)),
+    ),
     readDirectoryTyped: on('readDirectoryTyped', (resolved) =>
       bound(readDirectoryTyped(resolved)),
     ),
