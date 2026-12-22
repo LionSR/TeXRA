@@ -50,6 +50,7 @@ const PURE_DIRS = [
   'agent',
   'api',
   'auth',
+  'builtins',
   'cli',
   'common',
   'controllers',
