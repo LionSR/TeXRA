@@ -18,6 +18,7 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { previousRowsText } from '@cli/tui/overflowText';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
+import { chordTextInput } from '../appInteractionPolicy';
 import {
   runDecisionRequest,
   type RunDecision,
@@ -343,6 +344,10 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
           grant={offeredGrant(pending, runViewOf(level, pending.runId))}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
+          onTypedAhead={(input, key) => {
+            if (chordTextInput(input, key))
+              setDraft((held) => held && held + input);
+          }}
         />
       )}
     </Box>

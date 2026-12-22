@@ -1,5 +1,5 @@
 import { computed, signal } from '@lit-labs/signals';
-import { Deferred, Effect } from 'effect';
+import { Deferred, Effect, HashMap } from 'effect';
 
 import {
   isChildRun,
@@ -87,7 +87,29 @@ export const visitedRun = computed((): RunView | undefined => {
 
 /** The draft of each message this chat sent, by the id its run queued it
  *  under: taken back, it returns with its attachments and skills. */
-export const sentDrafts = signal<ReadonlyMap<string, InputDraft>>(new Map());
+const sentDrafts = signal<ReadonlyMap<string, InputDraft>>(new Map());
+
+/** Keep the draft of a message a run accepted, and drop those of messages
+ *  that have left every queue. */
+export function keepSentDraft(id: string, draft: InputDraft): void {
+  const drafts = sentDrafts.get();
+  const kept = new Map<string, InputDraft>();
+  if (drafts.size > 0)
+    for (const run of HashMap.values(listing.get().runs))
+      for (const { followUpId } of run.queuedFollowUps) {
+        const waiting = drafts.get(followUpId);
+        if (waiting) kept.set(followUpId, waiting);
+      }
+  sentDrafts.set(kept.set(id, draft));
+}
+
+/** Forget a draft that is on its way back to the input, so a second key
+ *  takes back the message before it. */
+export function forgetSentDraft(id: string): void {
+  const drafts = new Map(sentDrafts.get());
+  drafts.delete(id);
+  sentDrafts.set(drafts);
+}
 
 /** A message this chat sent that its run has yet to read. */
 export interface WaitingMessage {

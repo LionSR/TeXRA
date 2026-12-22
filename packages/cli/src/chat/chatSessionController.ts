@@ -62,8 +62,9 @@ import {
   setTransientNotice,
 } from './tui/state/cliState';
 import {
+  forgetSentDraft,
+  keepSentDraft,
   newestWaiting,
-  sentDrafts,
   type TuiSession,
   visitedRun,
   type WaitingMessage,
@@ -576,12 +577,14 @@ export function createChatSessionController(
   /** Take one queued message out of its run and back into the input. The
    *  two are one step: a message out of the queue is always in the input.
    *  Answers why the run kept it. */
-  const returnQueued = ({ runId, id, draft: message }: WaitingMessage) =>
-    Effect.uninterruptible(
+  const returnQueued = ({ runId, id, draft: message }: WaitingMessage) => {
+    forgetSentDraft(id);
+    return Effect.uninterruptible(
       Effect.tap(request({ kind: 'followUp.remove', runId, id }), (rejection) =>
         rejection === undefined ? returnToInput(message) : Effect.void,
       ),
     );
+  };
   const takeBack = (): boolean => {
     const newest = newestWaiting.get();
     if (!newest) return false;
@@ -709,8 +712,7 @@ export function createChatSessionController(
           );
         if (outcome.kind !== 'sent') return outcome;
         const { followUpId } = outcome.value;
-        if (followUpId !== undefined)
-          sentDrafts.set(new Map(sentDrafts.get()).set(followUpId, message));
+        if (followUpId !== undefined) keepSentDraft(followUpId, message);
         // Only this chat's message can continue its root. The session
         // also resumes other tasks beside it, including programs.
         if (

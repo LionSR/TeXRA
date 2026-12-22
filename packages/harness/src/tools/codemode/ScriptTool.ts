@@ -355,7 +355,7 @@ export const ScriptTool = defineTool({
       ...(offered.includes(AGENT_TOOL_NAME) ||
       offered.includes(PROGRAM_TOOL_NAME)
         ? [
-            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `run_in_background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
+            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `run_in_background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `run_in_background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
           ]
         : []),
       ...(offered.includes(WAKE_TOOL_NAME)
