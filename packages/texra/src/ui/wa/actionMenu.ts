@@ -12,7 +12,7 @@ import { live } from 'lit/directives/live.js';
 import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 
 // Local imports
-import { renderIconActionButtonParts } from './actionButtons';
+import { renderActionButtonParts } from './actionButtons';
 import type { IconName } from './iconNames';
 import { afterDropdownHides, selectedItemValue } from './selectTemplates';
 import { waIcon } from './webAwesomeIcons';
@@ -87,7 +87,7 @@ export function renderActionMenu({
   className,
 }: ActionMenuOptions): TemplateResult {
   const menu = actionMenu(items);
-  const button = renderIconActionButtonParts({ ...trigger, slot: 'trigger' });
+  const button = renderActionButtonParts({ ...trigger, slot: 'trigger' });
   return html`<wa-dropdown
       class=${className ?? nothing}
       placement="bottom-end"

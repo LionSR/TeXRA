@@ -18,6 +18,7 @@ import '@fontsource-variable/jetbrains-mono';
 
 import './styles.css';
 import '@ui/styles/documentStyles';
+import './monacoStyles';
 
 import '@ui/wa';
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -45,6 +46,7 @@ import {
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { waSpinner } from '@ui/wa/spinner';
 import { themeIsDark } from '@ui/wa/waColorScheme';
+import { RUN_SECTIONS, runSection } from '@ui/copy/runStatus';
 import { FATAL_ERROR_HEADLINE } from '@ui/copy/fatalError';
 import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
@@ -755,10 +757,14 @@ const palette = createDesktopCommandPalette({
       )
       .map((run) => {
         const origin = origins?.get(run.id);
+        const section = runSection(run);
         return {
           id: run.id,
           label: run.title,
-          category: needsUser(run) ? 'Waiting for input' : 'Bot history',
+          category:
+            section === 'waiting' || section === 'interrupted'
+              ? RUN_SECTIONS[section].word
+              : 'Bot history',
           icon: origin?.icon ?? BOT_ICON,
           detail: [
             origin?.label ?? run.messageSource?.service ?? run.modelLabel,

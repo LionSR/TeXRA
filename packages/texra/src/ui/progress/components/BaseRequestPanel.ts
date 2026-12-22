@@ -43,7 +43,7 @@ import { TexraElement } from '@ui/litBase';
 import { requestCardStyles } from './BaseRequestPanel.styles';
 import {
   renderLabeledActionButton,
-  renderLabeledActionButtonParts,
+  renderActionButtonParts,
 } from '@ui/wa/actionButtons';
 import {
   renderSplitButtonMenuParts,
@@ -318,7 +318,7 @@ export abstract class BaseRequestPanel<
     if (!grant)
       return renderLabeledActionButton({ ...button, kind: 'primary' });
 
-    const main = renderLabeledActionButtonParts({
+    const main = renderActionButtonParts({
       ...button,
       splitMain: true,
     });
