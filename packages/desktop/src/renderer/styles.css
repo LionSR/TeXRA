@@ -572,18 +572,6 @@ span.desktop-command-palette-meta {
   margin: var(--wa-space-xs);
 }
 
-.desktop-editor-notice wa-callout::part(message) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--wa-space-2xs);
-}
-
-.desktop-editor-notice-text {
-  flex: 1 1 16rem;
-  min-width: 0;
-}
-
 .desktop-editor-pane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

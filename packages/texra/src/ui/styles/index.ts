@@ -26,7 +26,3 @@ export { designTokens } from './litStyles';
 
 // Component styles
 export { compactFormControlStyles } from './selectStyles';
-
-// Shared inline wa-callout banner chrome (agent-config, api-key, dependency,
-// login, getting-started, workflow-hint banners)
-export { bannerStyles, settingsBannerStyles } from './bannerStyles';
