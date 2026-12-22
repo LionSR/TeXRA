@@ -78,7 +78,8 @@ import {
   type RunDisplayCategory,
 } from './executionFormatters';
 import { defineTool } from './core/definition';
-import { formatFileView, type LineRange } from './formatting';
+import { type LineRange } from './formatting';
+import { viewFile } from './ReadTool';
 import { queryHistory } from './executions/queryAction';
 import { showOutput } from './executions/processOutput';
 import { listRunGeneratedFiles } from './executions/runGeneratedFiles';
@@ -722,8 +723,8 @@ Background results arrive as follow-ups. For an independent task, wait for a sta
 });
 
 /**
- * Shared stat → directory-guard → read → format tail for `readFile` and
- * `readWorkspaceFile`, which differ only in which filesystem resolves the
+ * The file `readFile` and `readWorkspaceFile` show, read as `read_file`
+ * reads one (`viewFile`). They differ only in which filesystem resolves the
  * path: the session's rooted storage view for a run-storage path, the process
  * filesystem for an already-absolute workspace path (a workspace file may sit
  * in a worktree, outside every root). `displayPath` is the path the model
@@ -744,9 +745,9 @@ const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
     );
   }
 
-  return yield* formatFileView({
-    path: displayPath,
-    content: { fs, file: fullPath },
-    range: viewRange,
-  }).pipe(Effect.mapError(unreadable));
+  return yield* viewFile(
+    fs,
+    { path: fullPath, display: displayPath },
+    viewRange,
+  );
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildBytesAttachment } from '@tools/attachments';
+import { captureAttachments } from '@agent/runtime/run/mediaInput';
 
 /** Minimal PNG header (signature + IHDR) with the given dimensions. */
 function pngHeader(width: number, height: number): Buffer {
@@ -16,19 +16,14 @@ function pngHeader(width: number, height: number): Buffer {
   ]);
 }
 
-describe('buildBytesAttachment oversized-image handling', () => {
-  it('strips binary data from images beyond the dimension limit', () => {
+describe('captureAttachments oversized-image handling', () => {
+  it('stores no bytes of any tool image beyond the dimension limit', () => {
     for (const bytes of [pngHeader(2001, 100), pngHeader(100, 2001)]) {
-      const attachment = buildBytesAttachment(
-        {
-          path: 'figure.png',
-          mimeType: 'image/png',
-          bytes,
-          description: 'A figure',
-        },
-        'anthropic-messages',
-      );
-      expect(attachment.bytes).toBeUndefined();
+      const { attachments, blobs } = captureAttachments([
+        { path: 'screenshot.png', mimeType: 'image/png', bytes },
+      ]);
+      expect(attachments[0].content.kind).toBe('metadata-only');
+      expect(blobs).toEqual([]);
     }
   });
 });
