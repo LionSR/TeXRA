@@ -44,9 +44,13 @@ const DAY_MS = 86_400_000;
 const YEAR_MS = 31_556_952_000;
 const MONTH_MS = YEAR_MS / 12;
 
+/** What a distance is measured in. No quarters: a bare size has no unit for
+ *  them. */
+type AgeUnit = Exclude<Intl.RelativeTimeFormatUnit, 'quarter' | 'quarters'>;
+
 /** The signed distance and the calendar unit shared by a time and its tooltip. */
 export type RelativeTime =
-  | readonly [value: number, unit: Intl.RelativeTimeFormatUnit, recent: boolean]
+  | readonly [value: number, unit: AgeUnit, recent: boolean]
   | undefined;
 
 /** The distance in words for a tooltip, in a narrow row, or as its bare size
@@ -102,10 +106,11 @@ export function ageOf(timestamp: number, nowMs: number): RelativeTime {
   if (!timestamp) return undefined;
   const ms = timestamp - nowMs;
   const abs = Math.abs(ms);
-  const time = (
-    value: number,
-    unit: Intl.RelativeTimeFormatUnit,
-  ): RelativeTime => [value, unit, ms > -60_000];
+  const time = (value: number, unit: AgeUnit): RelativeTime => [
+    value,
+    unit,
+    ms > -60_000,
+  ];
   if (abs < 60_000) return time(Math.trunc(ms / 1000), 'second');
   if (abs < 3_600_000) return time(Math.trunc(ms / 60_000), 'minute');
 
@@ -120,12 +125,7 @@ export function ageOf(timestamp: number, nowMs: number): RelativeTime {
     return time((days - then.getDay() + now.getDay()) / 7, 'week');
 
   const years = then.getFullYear() - now.getFullYear();
-  if (abs < 3 * MONTH_MS)
-    return time(years * 12 + then.getMonth() - now.getMonth(), 'month');
-  const quarters =
-    years * 4 +
-    Math.floor(then.getMonth() / 3) -
-    Math.floor(now.getMonth() / 3);
-  if (abs < YEAR_MS && Math.abs(quarters) < 4) return time(quarters, 'quarter');
+  const months = years * 12 + then.getMonth() - now.getMonth();
+  if (abs < YEAR_MS && Math.abs(months) < 12) return time(months, 'month');
   return time(years, 'year');
 }
