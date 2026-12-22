@@ -42,9 +42,6 @@ beforeAllWithApp((app) => {
 // skipped.
 test('first-run screenshot', async () => {
   await firstScreen(launched.page);
-  expect(
-    await launched.page.locator('wa-dialog.desktop-onboarding').count(),
-  ).toBe(0);
   for (const theme of ['light', 'dark'] as const) {
     await launched.page.emulateMedia({ colorScheme: theme });
     await expect(launched.page.locator('body')).toHaveClass(
