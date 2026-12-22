@@ -2,9 +2,10 @@
  * Example 04 — Approval gates (`Session.attach`) and runtime commands (`Session.request`).
  *
  * 1. Defines an approval-gated tool (`requiresApproval: true`).
- * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that inspects
- *    `PendingRequest` and approves the tool call a script makes (the
- *    model is sent `script` alone).
+ * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that reads the
+ *    tool's name off the `PendingRequest`, approves that tool's call, which
+ *    a script makes (the model is sent `script` alone), and rejects any
+ *    other request.
  * 3. Starts an `interactive: true` run, waits for its first turn to end
  *    (`session.view.rest`), sends a follow-up via
  *    `session.request({ kind: 'followUp.send' })`, waits for its answer
@@ -68,11 +69,17 @@ const program = Effect.gen(function* () {
 
   const approvedRequests: string[] = [];
   yield* session.attach({
-    approve: (request: PendingRequest) =>
+    approve: ({ requestId, payload }: PendingRequest) =>
       Effect.sync(() => {
-        approvedRequests.push(request.payload.kind);
+        // `bash` is a shell command; every other gated tool is a `toolCall`.
+        if (
+          payload.kind !== 'toolCall' ||
+          payload.data.tool !== publishPreprintTool.definition.name
+        )
+          return { action: 'reject' as const };
+        approvedRequests.push(requestId);
         console.log(
-          `[04] approving requestId=${request.requestId} kind=${request.payload.kind}`,
+          `[04] approving requestId=${requestId} input=${JSON.stringify(payload.data.input)}`,
         );
         return { action: 'approve' as const };
       }),

@@ -717,8 +717,6 @@ export const codexCli = agentCliTool(
       'Codex may take several turns to finish a goal. ' +
       'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
     schema: CodexInputSchema,
-    // A resumed thread keeps its stored workspace: name none, not the wrong one.
-    cwd: 'unknown',
     label: 'Codex',
     threadLabel: 'Codex thread',
     idField: 'thread_id',

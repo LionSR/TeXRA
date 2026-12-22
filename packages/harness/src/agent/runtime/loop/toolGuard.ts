@@ -14,13 +14,11 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { Cause, Effect, Exit, Result, Schema } from 'effect';
 
+import { ToolContext, type ITool } from '@tools/core/ToolTypes';
 import {
-  ToolContext,
-  type ITool,
-  type ToolCommand,
-} from '@tools/core/ToolTypes';
-import {
+  toJsonValue,
   type HookOutcome,
+  type RequestPayload,
   type RunId,
   type ToolDefinition,
   type ToolResult,
@@ -37,34 +35,26 @@ import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '../ToolServices';
 import type { ToolCallHooks } from './hooks';
 
-/** A command is covered by the shell grant only if the tool declared it.
- * A rejection replaces the call's result before its body starts. */
-export const commandApproval = Effect.fn('commandApproval')(function* (
+/** Ask about one call before its body starts: `undefined` once it is
+ *  approved, else the result that replaces the call's. */
+export const callApproval = Effect.fn('callApproval')(function* (
   runId: RunId,
   hook: HookAnswer,
-  ask: Pick<ToolCommand<never>, 'grant'> & {
-    readonly command: string;
-    readonly cwd: string | undefined;
-  },
+  request: Extract<RequestPayload, { kind: 'bash' | 'toolCall' }>,
 ): Effect.fn.Return<
   Extract<ToolResult, { status: 'error' }> | undefined,
   never,
   Approvals | Interactions
 > {
-  const cwd = ask.cwd?.trim();
-  const decision = yield* requestApproval(
-    { runId, hook },
-    {
-      kind: 'bash',
-      data: { command: ask.command, ...(cwd && { cwd }) },
-      grant: ask.grant,
-    },
-  );
+  const decision = yield* requestApproval({ runId, hook }, request);
   if (decision.action === 'approve') return undefined;
-  const preview = previewLabel(ask.command);
-  return declineResult('Command', decision, {
-    rejected: `User rejected command: ${preview}`,
-    target: preview,
+  const [subject, target] =
+    request.kind === 'bash'
+      ? ['Command', previewLabel(request.data.command)]
+      : ['Call', request.data.tool];
+  return declineResult(subject, decision, {
+    rejected: `User rejected ${subject.toLowerCase()}: ${target}`,
+    target,
   });
 });
 
@@ -192,28 +182,18 @@ const rejection = Effect.fn('toolUse.guard')(function* (
 
   if (
     !asks ||
-    (declared === undefined &&
-      typeof requiresApproval === 'object' &&
-      requiresApproval.inBody(read))
+    (typeof requiresApproval === 'object' && requiresApproval.inBody(read))
   )
     return undefined;
-  // The call as the prompt shows it: the tool's spelling, else its name and
-  // its final input.
-  const command = declared
-    ? declared.text(read)
-    : `${definition.name} ${JSON.stringify(read)}`;
-  // The directory the approved command runs in, as the tool declared it.
-  // `'unknown'`: the executor can name none, so the prompt names none rather
-  // than a directory the approved command may not run in, and the call's own
-  // directory is not read at all; a call with no command spelling runs in no
-  // directory either. Otherwise the directory the call works in, which is
-  // what a shell-shaped tool runs in.
-  const cwd = declared && declared.cwd !== 'unknown' ? call.env.cwd : undefined;
-
-  return yield* commandApproval(call.runId, hook, {
-    command,
-    cwd,
-    grant: declared?.grant,
+  if (declared === undefined)
+    return yield* callApproval(call.runId, hook, {
+      kind: 'toolCall',
+      data: { tool: definition.name, input: toJsonValue(read) },
+    });
+  const cwd = call.env.cwd?.trim();
+  return yield* callApproval(call.runId, hook, {
+    kind: 'bash',
+    data: { command: declared(read), ...(cwd && { cwd }) },
   });
 });
 

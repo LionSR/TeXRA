@@ -93,12 +93,18 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           ),
         );
 
-        expect(
-          requests.opened.map(({ payload }) =>
-            payload.kind === 'bash' ? payload.data.command : payload.kind,
-          ),
-        ).toEqual([
-          'update_config {"key":"texra.maxImageDimension","value":500,"target":"user"}',
+        expect(requests.opened.map(({ payload }) => payload)).toEqual([
+          {
+            kind: 'toolCall',
+            data: {
+              tool: 'update_config',
+              input: {
+                key: 'texra.maxImageDimension',
+                value: 500,
+                target: 'user',
+              },
+            },
+          },
         ]);
         expect(result.status).toBe('error');
         expect(project.roots.config.get('maxImageDimension')).toBe(200);

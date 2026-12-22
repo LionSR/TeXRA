@@ -155,39 +155,35 @@ function mcpTool(
   client: McpClient.McpClient,
   listed: McpSchema.Tool,
 ): ITool<Error, PluginToolServices> {
-  return thirdPartyTool(
-    `MCP tool ${listed.name}`,
-    (input) => `mcp ${server} ${listed.name} ${JSON.stringify(input)}`,
-    {
-      definition: {
-        name: mcpToolName(server, listed.name),
-        description:
-          listed.description ??
-          `The "${listed.name}" tool of the MCP server "${server}".`,
-        parameters: listed.inputSchema,
-      },
-      // The dispatch hands a JSON object: the parameters are a JSON Schema.
-      call: (input) =>
-        client
-          // cast: the input as the dispatch decoded it, per the note above.
-          .callTool({ tool: listed, arguments: input as Schema.JsonObject })
-          .pipe(
-            Effect.map((result): ToolResult => {
-              const text = resultText(result);
-              return result.isError === true
-                ? errorResult(text || `${listed.name} failed.`)
-                : executed(text, `${server}: ${listed.name}`);
-            }),
-            Effect.catch((error) =>
-              Effect.succeed(
-                errorResult(
-                  `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
-                ),
+  return thirdPartyTool(`MCP tool ${listed.name}`, {
+    definition: {
+      name: mcpToolName(server, listed.name),
+      description:
+        listed.description ??
+        `The "${listed.name}" tool of the MCP server "${server}".`,
+      parameters: listed.inputSchema,
+    },
+    // The dispatch hands a JSON object: the parameters are a JSON Schema.
+    call: (input) =>
+      client
+        // cast: the input as the dispatch decoded it, per the note above.
+        .callTool({ tool: listed, arguments: input as Schema.JsonObject })
+        .pipe(
+          Effect.map((result): ToolResult => {
+            const text = resultText(result);
+            return result.isError === true
+              ? errorResult(text || `${listed.name} failed.`)
+              : executed(text, `${server}: ${listed.name}`);
+          }),
+          Effect.catch((error) =>
+            Effect.succeed(
+              errorResult(
+                `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
               ),
             ),
           ),
-    },
-  );
+        ),
+  });
 }
 
 /**

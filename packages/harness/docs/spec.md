@@ -971,7 +971,8 @@ takes besides the two declines, `reject` and `deny`
 | Kind           | Asks                                    | Answered with    |
 | -------------- | --------------------------------------- | ---------------- |
 | `toolEdit`     | approval of a file edit                 | `approve`        |
-| `bash`         | approval of a command                   | `approve`        |
+| `bash`         | approval of a shell command             | `approve`        |
+| `toolCall`     | approval of a call of any other tool    | `approve`        |
 | `pluginTrust`  | trust of a plugin, or enabling it again | `approve`        |
 | `proposal`     | approval of a proposed agent run        | `approve`        |
 | `userQuestion` | answers to questions                    | `submit`, `skip` |

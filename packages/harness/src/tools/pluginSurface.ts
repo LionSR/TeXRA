@@ -25,7 +25,7 @@ export {
   type SessionPluginLayer,
   type ToolTable,
 } from '@tools/toolTable';
-// A tool: defined once, passed to a run as `start({ tools })` or listed by
+// A tool: defined once, passed to a run as `start({ runTools })` or listed by
 // a plugin, and the result its body answers with.
 export {
   defineTool,
@@ -34,13 +34,12 @@ export {
 } from '@tools/core/definition';
 export type { ITool } from '@tools/core/ToolTypes';
 export type { ToolResult } from '@shared/schemas';
-// The call, its workspace and user input, and the command the guard approves.
+// The call, its workspace and user input.
 export {
   ToolContext,
   type ToolContextShape,
   type ToolEnv,
   type RequiresApproval,
-  type ToolCommand,
 } from '@tools/core/ToolTypes';
 export { errorResult, executed, type ToolAnswer } from '@tools/core/result';
 // Asking the person for an edit, and the write of the approved content (a

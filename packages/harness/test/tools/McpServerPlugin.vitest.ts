@@ -251,7 +251,7 @@ describe('MCP server plugins', () => {
             expect(editedPid).not.toBe(pid);
             yield* Scope.close(editedPin, Exit.void);
 
-            // The call goes through the loop's guard: a bash request the
+            // The call goes through the loop's guard: a request the
             // session's approval authority opens, answered here.
             const runId = Schema.decodeSync(RunIdSchema)('a99f0000c0d1');
             yield* publishTestRunStart(session, runId);
@@ -283,8 +283,8 @@ describe('MCP server plugins', () => {
             const [opened] = requests.opened;
             assert.exists(opened);
             expect(opened.payload).toMatchObject({
-              kind: 'bash',
-              data: { command: 'mcp fixture echo {"text":"hi"}' },
+              kind: 'toolCall',
+              data: { tool: 'mcp__fixture__echo', input: { text: 'hi' } },
             });
             yield* decideRequest(
               session,

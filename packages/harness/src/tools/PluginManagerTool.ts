@@ -27,11 +27,15 @@ import {
   readRecordedPlugin,
   type PluginListing,
 } from '@common/plugins/pluginTrust';
-import { commandApproval } from '@agent/runtime/loop/toolGuard';
+import { callApproval } from '@agent/runtime/loop/toolGuard';
 import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { declineCopy } from '@tools/approval/declineCopy';
-import { ToolError, type PluginTrustRequest } from '@shared/schemas';
+import {
+  toJsonValue,
+  ToolError,
+  type PluginTrustRequest,
+} from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
 import { nullishWithDefault } from '@tools/core/inputSchema';
@@ -154,18 +158,15 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
   );
 });
 
-/** A change asked as a command (a disable or a removal), as the loop's
- *  guard asks a guarded call: the result that answers a denial, or
- *  `undefined` when it is approved. */
-const asCommand = (call: RunToolCall, command: string) =>
-  commandApproval(call.runId, call.hook, {
-    command,
-    cwd: undefined,
-  });
-
 /** What a change answers: what happened, and when it reaches the run. */
 const NEXT_STEP =
   'It takes effect from your next step; a native module, if it has one, loads or stops at the next start of this process.';
+
+const PLUGIN_MANAGER_TOOL_NAME = 'plugin_manager';
+
+/** Whether the person is asked before the command runs. */
+const asksFirst = ({ command }: PluginManagerInput) =>
+  command === 'disable' || command === 'remove';
 
 const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   call: RunToolCall,
@@ -174,6 +175,13 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   const { roots } = call.env;
   const fail = (error: { readonly message: string }) =>
     new ToolError(error.message);
+  if (asksFirst(input)) {
+    const rejected = yield* callApproval(call.runId, call.hook, {
+      kind: 'toolCall',
+      data: { tool: PLUGIN_MANAGER_TOOL_NAME, input: toJsonValue(input) },
+    });
+    if (rejected !== undefined) return rejected;
+  }
   switch (input.command) {
     case 'list': {
       const plugins = yield* InstalledPlugins.list([], roots);
@@ -238,11 +246,6 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'disable': {
-      const refused = yield* asCommand(
-        call,
-        `Disable the plugin ${input.name}, as this agent asks.`,
-      );
-      if (refused !== undefined) return refused;
       yield* InstalledPlugins.disable(input.name, roots).pipe(
         Effect.mapError(fail),
       );
@@ -252,11 +255,6 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'remove': {
-      const refused = yield* asCommand(
-        call,
-        `Remove the plugin ${input.name} and the trust given to it, as this agent asks.`,
-      );
-      if (refused !== undefined) return refused;
       const removed = yield* InstalledPlugins.remove(input.name, roots).pipe(
         Effect.mapError(fail),
       );
@@ -270,12 +268,10 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
 
 /** The `plugin_manager` tool. */
 export const PluginManagerTool = defineTool({
-  name: 'plugin_manager',
+  name: PLUGIN_MANAGER_TOOL_NAME,
   // An enable asks in the body too, but only about a plugin that is not
   // trusted as it is; a listing and an install ask nothing.
-  requiresApproval: {
-    inBody: ({ command }) => command === 'disable' || command === 'remove',
-  },
+  requiresApproval: { inBody: asksFirst },
   description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:

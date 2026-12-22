@@ -84,7 +84,7 @@ const openRequest = Effect.gen(function* () {
   yield* holdTestRun(session, runId);
   return yield* requestApproval(
     { runId },
-    { kind: 'bash', data: { command: 'echo ok' }, grant: 'bash' },
+    { kind: 'bash', data: { command: 'echo ok' } },
   ).pipe(Effect.provide(session));
 });
 

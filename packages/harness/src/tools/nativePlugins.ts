@@ -261,10 +261,9 @@ const contributions = (plugin: Plugin): readonly string[] => [
 /**
  * The tool `tool` of the native plugin `name` as the host runs it: the
  * gate and deadline an MCP server's tool gets (`@tools/thirdPartyTool`).
- * Each call is a command the loop's one guard puts to the session's
- * approval policy, every call is a barrier, and it is not a script
- * function. Kept from the tool: its definition and the host capability it
- * needs. However its call ends but by interruption or a
+ * The loop's one guard puts each call to the session's approval policy,
+ * every call is a barrier, and it is not a script function. Kept from the
+ * tool: its definition and the host capability it needs. However its call ends but by interruption or a
  * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names
  * the plugin.
@@ -276,41 +275,35 @@ const hostRun = (
   const { definition, hostCapability } = tool;
   const what = `${definition.name} of plugin ${name}`;
   const failed = (message: string) => errorResult(`${what} failed: ${message}`);
-  return thirdPartyTool(
-    what,
-    (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
-    {
-      definition,
-      ...(hostCapability !== undefined && { hostCapability }),
-      call: (input) =>
-        Effect.gen(function* () {
-          const exit = yield* Effect.exit(
-            Effect.suspend(() => tool.call(input)),
-          );
-          if (Exit.isSuccess(exit)) {
-            const result = exit.value;
-            return result.status === 'error'
-              ? { ...result, ...failed(result.error) }
-              : result;
-          }
-          const { cause } = exit;
-          if (
-            Exit.hasInterrupts(exit) ||
-            findStorageWriteError(cause) !== undefined
-          )
-            return yield* exit;
-          const error = Result.getOrUndefined(Cause.findError(cause));
-          const defect = Cause.findDefect(cause);
-          if (Result.isFailure(defect))
-            return error === undefined
-              ? yield* exit
-              : failedCall(`${what} failed: `, error);
+  return thirdPartyTool(what, {
+    definition,
+    ...(hostCapability !== undefined && { hostCapability }),
+    call: (input) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(Effect.suspend(() => tool.call(input)));
+        if (Exit.isSuccess(exit)) {
+          const result = exit.value;
+          return result.status === 'error'
+            ? { ...result, ...failed(result.error) }
+            : result;
+        }
+        const { cause } = exit;
+        if (
+          Exit.hasInterrupts(exit) ||
+          findStorageWriteError(cause) !== undefined
+        )
+          return yield* exit;
+        const error = Result.getOrUndefined(Cause.findError(cause));
+        const defect = Cause.findDefect(cause);
+        if (Result.isFailure(defect))
+          return error === undefined
+            ? yield* exit
+            : failedCall(`${what} failed: `, error);
 
-          yield* logCrash(what, defect.success);
-          return failed(error?.message ?? ensureError(defect.success).message);
-        }),
-    },
-  );
+        yield* logCrash(what, defect.success);
+        return failed(error?.message ?? ensureError(defect.success).message);
+      }),
+  });
 };
 
 /**

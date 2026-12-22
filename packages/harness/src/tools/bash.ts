@@ -366,9 +366,6 @@ export const BashTool = defineTool({
   description: `Run a shell command with an optional \`timeout\` in milliseconds, including with \`run_in_background: true\`. The working directory is \`$PROJECT_DIR\` and its basename is \`$PROJECT_NAME\`. Foreground calls return stdout or fail with available stderr and stdout. Long output keeps the first ${formatCount(TOOL_RESULT_TRUNCATION.head)} and last ${formatCount(TOOL_RESULT_TRUNCATION.tail)} characters. Background output arrives as a follow-up. One-shot runs always wait.`,
   schema: BashInputSchema,
   // The command this call runs; the loop gets it approved before the body.
-  command: {
-    text: (input: BashInput) => input.command,
-    grant: 'bash',
-  },
+  command: (input: BashInput) => input.command,
   execute: executeBashTool,
 });

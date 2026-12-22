@@ -92,7 +92,8 @@ export function elideText(
 /** Serialization format {@link stringifyPayload} chose for a value. */
 export type PayloadLanguage = 'yaml' | 'plaintext';
 
-interface PayloadText {
+/** An untyped payload as {@link stringifyPayload} renders it. */
+export interface PayloadText {
   readonly text: TranscriptText;
   readonly language: PayloadLanguage;
 }

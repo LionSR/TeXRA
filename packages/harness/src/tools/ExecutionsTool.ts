@@ -195,7 +195,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
       }),
       kill: ({ caller, run }) => handleKill(caller, run),
       send: ({ caller, input, run }) =>
-        sendToRun(caller, run.id, input.message),
+        sendToRun(EXECUTIONS_TOOL_NAME, caller, run.id, input.message),
     },
   },
   {

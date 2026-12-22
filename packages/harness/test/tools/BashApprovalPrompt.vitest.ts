@@ -2,7 +2,7 @@
 import { layer } from '@effect/vitest';
 import { Deferred, Effect, Fiber, Schema, Stream, Context } from 'effect';
 import { expect } from 'vitest';
-import type { BashRequest } from '@texra-ai/worldline/schemas';
+import type { RequestPayload } from '@texra-ai/worldline/schemas';
 import { defineTool } from '@texra-ai/worldline/plugins';
 import { humanGrant } from '@agent/runtime/runGrants';
 
@@ -19,10 +19,10 @@ import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 import { PluginManagerTool } from '@tools/PluginManagerTool';
 import { commandTool } from '@test/agent/progressTestUtils';
 
-/** Watch bash requests in a scoped fiber, as a real host surface does. */
-function watchBashRequests(session: Context.Context<SessionServices>) {
+/** Watch the requests in a scoped fiber, as a real host surface does. */
+function watchRequests(session: Context.Context<SessionServices>) {
   return Effect.gen(function* () {
-    const opened: BashRequest[] = [];
+    const opened: RequestPayload[] = [];
     const firstOpened = yield* Deferred.make<void>();
 
     const seen = new Set<string>();
@@ -32,9 +32,9 @@ function watchBashRequests(session: Context.Context<SessionServices>) {
         (view) =>
           Effect.gen(function* () {
             for (const { requestId, payload } of view.requests) {
-              if (payload.kind !== 'bash' || seen.has(requestId)) continue;
+              if (seen.has(requestId)) continue;
               seen.add(requestId);
-              opened.push(payload.data);
+              opened.push(payload);
               yield* Deferred.succeed(firstOpened, undefined);
             }
           }),
@@ -61,7 +61,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* setTestApprovalPolicy('ask');
           const session = yield* isolatedTestSession();
           const runId = yield* publishTestRunStart(session);
-          const requests = yield* watchBashRequests(session);
+          const requests = yield* watchRequests(session);
 
           const request = (command: string) =>
             guardedToolCall(
@@ -77,8 +77,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
           const first = yield* Effect.forkScoped(request('echo first'));
           yield* requests.firstOpened;
-          expect(requests.opened.map(({ command }) => command)).toEqual([
-            'echo first',
+          expect(requests.opened).toMatchObject([
+            { kind: 'bash', data: { command: 'echo first' } },
           ]);
 
           // The grant, once recorded, answers the waiting request; the
@@ -98,21 +98,21 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     );
 
     // The grant that approves a request as it opens answers it while it
-    // waits: a call of a tool with no command grant is `all`'s, at open and
+    // waits: a call of a tool that is not the shell is `all`'s, at open and
     // when that grant is turned on later.
     it.effect(
-      'the `all` grant turned on answers a waiting call of a tool with no command grant',
+      'the `all` grant turned on answers a waiting call of a tool that is not the shell',
       () =>
         Effect.gen(function* () {
           yield* setTestApprovalPolicy('ask');
           const session = yield* isolatedTestSession();
           const runId = yield* publishTestRunStart(session);
-          const requests = yield* watchBashRequests(session);
+          const requests = yield* watchRequests(session);
 
           const call = yield* Effect.forkScoped(
             guardedToolCall(
               callTool,
-              readCallInput(callTool.definition, { command: 'echo other' }),
+              readCallInput(callTool.definition, { target: 'arXiv' }),
             ).pipe(
               Effect.provide(
                 nativeToolTestLayer({
@@ -122,6 +122,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ),
           );
           yield* requests.firstOpened;
+          expect(requests.opened).toEqual([
+            {
+              kind: 'toolCall',
+              data: { tool: 'publish', input: { target: 'arXiv' } },
+            },
+          ]);
           yield* Context.get(session, Approvals).change(
             runId,
             humanGrant(['all'], true),
@@ -139,7 +145,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         yield* setTestApprovalPolicy('yolo');
         const session = yield* isolatedTestSession();
         const runId = yield* publishTestRunStart(session);
-        const requests = yield* watchBashRequests(session);
+        const requests = yield* watchRequests(session);
 
         yield* Effect.forkScoped(
           guardedToolCall(
@@ -163,20 +169,22 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           ),
         );
         yield* requests.firstOpened;
-        expect(requests.opened.map(({ command }) => command)).toEqual([
-          'plugin_manager {"command":"list"}',
+        expect(requests.opened).toEqual([
+          {
+            kind: 'toolCall',
+            data: { tool: 'plugin_manager', input: { command: 'list' } },
+          },
         ]);
       }),
     );
   },
 );
 
-/** A tool whose calls are asked about as commands but declares no command
- *  grant: only the `all` grant answers them. */
+/** A tool that is not the shell: only the `all` grant answers its calls. */
 const callTool = defineTool({
-  name: 'other_command',
-  description: 'Run a command of another tool.',
-  schema: Schema.Struct({ command: Schema.String }),
-  command: { text: ({ command }) => command },
-  execute: ({ command }) => Effect.succeed(`ran ${command}`),
+  name: 'publish',
+  description: 'Publish to an archive.',
+  schema: Schema.Struct({ target: Schema.String }),
+  requiresApproval: true,
+  execute: ({ target }) => Effect.succeed(`published to ${target}`),
 });

@@ -1,12 +1,12 @@
 /**
  * What the host imposes on a tool whose code it did not write, an MCP
  * server's (`@tools/mcp/mcpServer`) or a native plugin's
- * (`@tools/nativePlugins`), whatever the tool declares: each call is a
- * command the loop's one guard puts to the session's approval policy, and a
- * call still running at {@link THIRD_PARTY_CALL_TIMEOUT} is stopped and
- * answers an error ({@link thirdPartyTool}). Its result is stored within the
- * result size cap and states no fact that steers the run itself: those are
- * the host's own tools'.
+ * (`@tools/nativePlugins`), whatever the tool declares: the loop's one guard
+ * puts each call to the session's approval policy, and a call still running
+ * at {@link THIRD_PARTY_CALL_TIMEOUT} is stopped and answers an error
+ * ({@link thirdPartyTool}). Its result is stored within the result size cap
+ * and states no fact that steers the run itself: those are the host's own
+ * tools'.
  */
 import { Duration, Effect } from 'effect';
 
@@ -46,23 +46,19 @@ const asStored = ({
 export const THIRD_PARTY_CALL_TIMEOUT = Duration.seconds(60);
 
 /**
- * `tool` as the host runs it, `what` naming it. Each call is a command
- * spelled by `text`: no standing grant answers it but `all`
- * (it is never the shell's), and the prompt names no directory, as the host
- * cannot say where the call acts. A call still running at the deadline is
- * stopped and answers that `what` did not finish; a call that never yields
- * to the event loop is not stopped.
+ * `tool` as the host runs it, `what` naming it. Each call needs approval. A
+ * call still running at the deadline is stopped and answers that `what` did
+ * not finish; a call that never yields to the event loop is not stopped.
  */
 export const thirdPartyTool = (
   what: string,
-  text: (input: unknown) => string,
   tool: Pick<
     ITool<Error, PluginToolServices>,
     'definition' | 'hostCapability' | 'call'
   >,
 ): ITool<Error, PluginToolServices> => ({
   ...tool,
-  command: { text, cwd: 'unknown' },
+  requiresApproval: true,
   call: (input) =>
     tool.call(input).pipe(
       Effect.map(asStored),

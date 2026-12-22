@@ -68,8 +68,10 @@ const SessionsInputSchema = Schema.Union([
   }),
 ]);
 
+const SESSIONS_TOOL_NAME = 'sessions';
+
 export const SessionsTool = defineTool({
-  name: 'sessions',
+  name: SESSIONS_TOOL_NAME,
   description: `List, read or message the other chats open in the app you run in. When the user mentions another chat, session or agent, such as the chat of an agent they name, they mean one of these, not an app or browser tab.
 
 - "list" shows this project's sessions, yours marked (you), and names the other open projects. Pass project to list one.
@@ -88,7 +90,12 @@ export const SessionsTool = defineTool({
             input.project,
           );
         if (input.action === 'send')
-          return yield* sendToRun(runId, input.id, input.message);
+          return yield* sendToRun(
+            SESSIONS_TOOL_NAME,
+            runId,
+            input.id,
+            input.message,
+          );
         if (input.action === 'wait')
           yield* waitForRuns(runId, input.seconds, [input.id]);
         const { run } = yield* readRun(input.id);

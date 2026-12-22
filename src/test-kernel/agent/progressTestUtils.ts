@@ -147,6 +147,6 @@ export const commandTool = defineTool({
   name: 'command',
   description: 'Run a command.',
   schema: Schema.Struct({ command: Schema.String }),
-  command: { text: ({ command }) => command, grant: 'bash' },
+  command: ({ command }) => command,
   execute: ({ command }) => Effect.succeed(`ran ${command}`),
 });

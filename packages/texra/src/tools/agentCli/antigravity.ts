@@ -782,7 +782,6 @@ export const antigravityCli = agentCliTool(
       "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
       'Each call runs one turn.',
     schema: AntigravityInputSchema,
-    cwd: 'unknown',
     label: 'Antigravity',
     threadLabel: 'Antigravity session',
     idField: 'session_id',

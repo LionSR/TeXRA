@@ -28,6 +28,7 @@ import {
   AgentProposalRequestSchema,
   BashRequestSchema,
   PluginTrustRequestSchema,
+  ToolCallRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
@@ -86,7 +87,7 @@ export type DeclineDecision = Extract<
   { action: 'reject' | 'deny' }
 >;
 
-/** What a pending request shows (diff, command, question), never host
+/** What a pending request shows (diff, command, call, question), never host
  *  handles. */
 const RequestPayloadSchema = Schema.Union([
   Schema.Struct({
@@ -94,6 +95,10 @@ const RequestPayloadSchema = Schema.Union([
     data: ToolEditRequestSchema,
   }),
   Schema.Struct({ kind: Schema.Literal('bash'), data: BashRequestSchema }),
+  Schema.Struct({
+    kind: Schema.Literal('toolCall'),
+    data: ToolCallRequestSchema,
+  }),
   Schema.Struct({
     kind: Schema.Literal('pluginTrust'),
     data: PluginTrustRequestSchema,
@@ -126,6 +131,7 @@ type AnswerAction = Exclude<
 const REQUEST_ANSWERS = {
   toolEdit: ['approve'],
   bash: ['approve'],
+  toolCall: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
   userQuestion: ['submit', 'skip'],

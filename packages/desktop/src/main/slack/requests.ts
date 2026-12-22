@@ -40,6 +40,7 @@ import {
   REQUEST_ASK,
   requestDeclineLabel,
   requestPrimaryLabel,
+  toolCallFacts,
 } from '@ui/copy/requestCards';
 import type { SlackButton } from '@cloud/slack';
 import { SlackFailed } from './relay.js';
@@ -101,6 +102,11 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
         cwd ? `${REQUEST_ASK.command} in ${cwd}` : REQUEST_ASK.command,
         command,
       );
+      break;
+    }
+    case 'toolCall': {
+      const { ask, input } = toolCallFacts(payload.data);
+      lines.push(ask, input);
       break;
     }
     case 'toolEdit': {

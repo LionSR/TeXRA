@@ -32,6 +32,8 @@ import { executed } from '@tools/core/result';
  * for them.
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
+  /** The tool that sends it, as the person's request names it. */
+  tool: string,
   caller: RunId,
   target: RunId,
   message: string,
@@ -64,9 +66,16 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     const decision = yield* requestApproval(
       { runId: caller, hook: 'ask' },
       {
-        kind: 'bash',
+        kind: 'toolCall',
         data: {
-          command: `Send a message to "${recipient.description ?? recipient.label}" in ${project}, and get its answer back:\n\n${message}`,
+          tool,
+          input: {
+            action: 'send',
+            to: target,
+            task: recipient.description ?? recipient.label,
+            project,
+            message,
+          },
         },
       },
     );
