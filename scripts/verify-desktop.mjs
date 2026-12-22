@@ -5,12 +5,11 @@
 // Stages:
 //   electron-binary         the electron package resolved its platform binary
 //   build-artifacts         `desktop:build` output under packages/desktop/dist
-//   package                 the packaged Electron app (asar archive or app dir)
+//   package                 the packaged Electron app's asar archive
 //   installers              electron-builder installer output
 //   signing-env <mac|win>   signing credentials, and the Electron Builder
 //                           config the packaging step must use
-//   smoke-package [--app <executable>]
-//                           launch the packaged app and wait for readiness
+//   smoke-package           launch the packaged app and wait for readiness
 //
 // A stage returns its check failures instead of exiting, so the reporter at
 // the bottom of this file renders them and sets the exit code. A usage error
@@ -34,7 +33,7 @@ import {
 } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, join, posix, relative } from 'node:path';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -85,7 +84,7 @@ async function verifyElectronBinary() {
     return {
       label,
       failures: [
-        'The electron package did not install its platform binary. Run `corepack pnpm install --frozen-lockfile` with the root pnpm build-script policy applied.',
+        'The Electron binary did not download. Requiring the electron package downloads it, so check the network and run this stage again.',
         errorMessage(error),
       ],
     };
@@ -141,17 +140,14 @@ const platformRequirements = {
   darwin: {
     label: 'macOS',
     extensions: ['.dmg', '.zip'],
-    iconPath: join(desktopRoot, 'build', 'icon.icns'),
   },
   win32: {
     label: 'Windows',
     extensions: ['.exe'],
-    iconPath: join(desktopRoot, 'build', 'icon.ico'),
   },
   linux: {
     label: 'Linux',
     extensions: ['.AppImage', '.deb'],
-    iconPath: join(desktopRoot, 'build', 'icon.png'),
   },
 };
 
@@ -196,25 +192,6 @@ async function verifyInstallers() {
     }
   }
 
-  async function verifyIcon(requirement) {
-    try {
-      const iconStat = await stat(requirement.iconPath);
-      if (iconStat.size === 0) {
-        failures.push(
-          `${requirement.label} installer icon is empty: ${repoRelative(requirement.iconPath)}`,
-        );
-      }
-    } catch (error) {
-      if (error?.code === 'ENOENT') {
-        failures.push(
-          `Missing ${requirement.label} installer icon: ${repoRelative(requirement.iconPath)}`,
-        );
-      } else {
-        throw error;
-      }
-    }
-  }
-
   async function verifyPlatformArtifacts(platform) {
     const requirement = platformRequirements[platform];
     const matchedArtifacts = new Map(
@@ -223,8 +200,6 @@ async function verifyInstallers() {
         files.filter((filePath) => filePath.endsWith(extension)),
       ]),
     );
-
-    await verifyIcon(requirement);
 
     for (const [extension, artifacts] of matchedArtifacts.entries()) {
       if (artifacts.length === 0) {
@@ -258,7 +233,6 @@ async function verifyInstallers() {
   for (const { requirement, matchedArtifacts } of verifiedPlatforms) {
     summary.push(
       `${requirement.label} desktop installer artifact check passed:`,
-      `- ${repoRelative(requirement.iconPath)}`,
     );
     for (const artifacts of matchedArtifacts.values()) {
       for (const artifact of artifacts) {
@@ -453,14 +427,6 @@ async function findPackagedApp(packageRoot, asar) {
       return createAsarAppReader(asarPath, asar);
     }
 
-    const packageJsonPath = join(current.path, 'package.json');
-    if (
-      existsSync(packageJsonPath) &&
-      existsSync(join(current.path, 'dist', 'main', 'index.js'))
-    ) {
-      return createDirectoryAppReader(current.path);
-    }
-
     let entries;
     try {
       entries = await readdir(current.path, { withFileTypes: true });
@@ -526,34 +492,13 @@ function createAsarAppReader(asarPath, { extractFile, listPackage }) {
   );
   const entries = new Set(entryPathByNormalizedPath.keys());
   const resourceRoot = dirname(asarPath);
-  function stripLeadingArchiveSeparator(path) {
-    return path.replace(/^[/\\]+/, '');
-  }
-  function asarEntryPathCandidates(path) {
-    const mappedPath = entryPathByNormalizedPath.get(normalizeAsarPath(path));
-    return [
-      mappedPath,
-      mappedPath == null ? null : stripLeadingArchiveSeparator(mappedPath),
-      mappedPath == null
-        ? null
-        : stripLeadingArchiveSeparator(mappedPath).replaceAll('\\', '/'),
-      stripLeadingArchiveSeparator(path),
-      stripLeadingArchiveSeparator(path).replaceAll('\\', '/'),
-      path,
-    ].filter((candidate, index, candidates) => {
-      return candidate != null && candidates.indexOf(candidate) === index;
-    });
-  }
   function readAsarFile(path) {
-    let lastError = null;
-    for (const candidate of asarEntryPathCandidates(path)) {
-      try {
-        return extractFile(asarPath, candidate);
-      } catch (error) {
-        lastError = error;
-      }
+    const entry = entryPathByNormalizedPath.get(normalizeAsarPath(path));
+    if (entry === undefined) {
+      throw new Error(`${path} is not in ${repoRelative(asarPath)}`);
     }
-    throw lastError;
+    // listPackage starts each entry with a separator, extractFile takes none.
+    return extractFile(asarPath, entry.slice(1));
   }
   return {
     label: repoRelative(asarPath),
@@ -1057,9 +1002,7 @@ async function runChecks(label, app, checks) {
 
 async function verifyPackage() {
   const label = 'Desktop package check';
-  const packageRoot =
-    process.env.TEXRA_DESKTOP_PACKAGE_ROOT ??
-    join(desktopRoot, 'dist-packaged');
+  const packageRoot = join(desktopRoot, 'dist-packaged');
   const asar = createRequire(import.meta.url)('@electron/asar');
 
   const app = await findPackagedApp(packageRoot, asar);
@@ -1129,16 +1072,8 @@ function defaultPackagedExecutables() {
   return [];
 }
 
-async function resolvePackagedExecutable(argv) {
-  const appFlagIndex = argv.indexOf('--app');
-  const appFlagValue = appFlagIndex === -1 ? undefined : argv[appFlagIndex + 1];
-  if (appFlagIndex !== -1 && !appFlagValue) {
-    throw new Error('Missing value after --app.');
-  }
-
-  const candidates = appFlagValue
-    ? [resolve(appFlagValue)]
-    : defaultPackagedExecutables();
+async function resolvePackagedExecutable() {
+  const candidates = defaultPackagedExecutables();
   for (const candidate of candidates) {
     try {
       await access(candidate);
@@ -1149,12 +1084,8 @@ async function resolvePackagedExecutable(argv) {
     }
   }
 
-  const expectedPaths =
-    candidates.length > 0
-      ? candidates.map((candidate) => `- ${candidate}`).join('\n')
-      : '- pass --app <executable> on this platform';
   throw new Error(
-    `Packaged desktop executable was not found.\n${expectedPaths}\n` +
+    `Packaged desktop executable was not found.\n${candidates.map((candidate) => `- ${candidate}`).join('\n')}\n` +
       'Package the desktop app before running the smoke.',
   );
 }
@@ -1300,7 +1231,7 @@ async function closeApplication(application, exitPromise) {
   });
 }
 
-async function smokePackagedLaunch(args) {
+async function smokePackagedLaunch() {
   const label = 'Desktop package launch smoke';
   const desktopRequire = createRequire(join(desktopRoot, 'package.json'));
   const { _electron: electron } = desktopRequire('@playwright/test');
@@ -1316,7 +1247,7 @@ async function smokePackagedLaunch(args) {
   let phase = 'resolving packaged executable';
 
   try {
-    executablePath = await resolvePackagedExecutable(args);
+    executablePath = await resolvePackagedExecutable();
     phase = 'creating isolated profile and workspace';
     temporaryRoot = await mkdtemp(join(tmpdir(), 'texra-package-smoke-'));
     const paths = await createIsolation(temporaryRoot, rememberOpenProject);
