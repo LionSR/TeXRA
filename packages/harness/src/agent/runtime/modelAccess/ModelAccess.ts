@@ -14,7 +14,6 @@
 import { ConfigProvider, Context, Effect, Layer, type Scope } from 'effect';
 import { HttpClient } from 'effect/http';
 import {
-  agentTurnLimit,
   type CredentialRoute,
   type ModelConfig,
   selectModel,
@@ -58,21 +57,24 @@ export interface BoundModel extends Binding {
   readonly textOnly: boolean;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
+  /** How long the agent itself lets a turn run, on a route where the agent
+   *  keeps the deadline (llm's `agentTurnLimit`, decided at the bind). */
+  readonly turnLimitMs?: number;
 }
 
 /**
  * When the turn that started at `startedAt` ends, on a route where the
- * agent keeps the deadline (llm's `agentTurnLimit`). A retry or a restored
- * turn uses the same start time, including time spent in tools.
+ * agent keeps the deadline ({@link BoundModel.turnLimitMs}). A retry or a
+ * restored turn uses the same start time, including time spent in tools.
  */
 export function subscriptionDeadline(
-  bound: BoundModel,
+  bound: Pick<BoundModel, 'turnLimitMs'>,
   startedAt: number | null,
 ): number | undefined {
-  const request = selectModel(bound.modelId)?.request;
-  if (startedAt === null || request === undefined) return undefined;
-  const limit = agentTurnLimit(request, bound.route);
-  return limit === undefined ? undefined : startedAt + limit;
+  const limit = bound.turnLimitMs;
+  return startedAt === null || limit === undefined
+    ? undefined
+    : startedAt + limit;
 }
 
 /** What a run asks to bind. */

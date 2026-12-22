@@ -10,6 +10,7 @@
 
 import { Effect, type Scope } from 'effect';
 import {
+  agentTurnLimit,
   chooseReasoning,
   type ModelConfig,
   type ReasoningRequest,
@@ -116,6 +117,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     decision,
   };
   const { route } = decision;
+  const turnLimitMs = agentTurnLimit(ask, route);
   const credential = yield* routeCredential(route);
   const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
@@ -154,5 +156,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     ...('plan' in credential && credential.plan
       ? { plan: credential.plan }
       : {}),
+    ...(turnLimitMs !== undefined && { turnLimitMs }),
   };
 });
