@@ -32,13 +32,12 @@ import {
   fromHostSync,
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
-import type { HostFailed } from '@texra/hosts/uiHosts';
+import { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
-import {
-  PdfOpenFailed,
-  type EditorCapabilities,
-  type ManualCriticismEntry,
+import type {
+  EditorCapabilities,
+  ManualCriticismEntry,
 } from '@texra/tools/editorHost';
 import type { SessionWire } from '@texra/shared/session/sessionFrames';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -188,7 +187,8 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           } satisfies vscode.TextDocumentShowOptions).pipe(
             Effect.mapError(
               (cause) =>
-                new PdfOpenFailed({
+                new HostFailed({
+                  member: 'openPdf',
                   message: 'Could not open the PDF in VS Code.',
                   cause,
                 }),

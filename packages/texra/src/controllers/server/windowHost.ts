@@ -95,7 +95,6 @@ export const windowHandlers = (host: WindowHost) =>
     inlineComments: ({ request }) =>
       asked('inlineComments', host.inlineComments?.(request)),
     coordinate: (request) => asked('coordinate', host.coordinate?.(request)),
-    slack: (request) => asked('slack', host.slack?.(request)),
     openPdf: (request) => asked('openPdf', host.openPdf?.(request)),
     notices: ({ notice }) =>
       told(

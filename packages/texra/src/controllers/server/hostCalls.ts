@@ -50,9 +50,8 @@ export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
 /**
  * The calls a window serves its project's tasks, one procedure per
  * capability. A run waits on the requests below, each for as long as
- * {@link ASKED_WITHIN} says: `slack` as long as `coordinate`, and an
- * instruction to another task or a Slack send `BOT_REVIEW_WINDOW` longer,
- * for a member to review it. `notices` and `filesWritten` are told: the
+ * {@link ASKED_WITHIN} says, and an instruction to another task or a Slack
+ * send `BOT_REVIEW_WINDOW` longer, for a member to review it. `notices` and `filesWritten` are told: the
  * service waits only until the window has them, and the window says itself
  * when it could not carry one out.
  */
@@ -77,11 +76,6 @@ export const WindowRpcs = RpcGroup.make(
     success: CoordinateResultSchema,
     error: HostCallFailed,
   }),
-  Rpc.make('slack', {
-    payload: CoordinateRequestSchema,
-    success: CoordinateResultSchema,
-    error: HostCallFailed,
-  }),
   Rpc.make('openPdf', {
     payload: { path: Schema.String, preserveFocus: Schema.Boolean },
     error: HostCallFailed,
@@ -97,7 +91,8 @@ export const WindowRpcs = RpcGroup.make(
 );
 
 /** What a window can do for a run: each capability is the procedure a
- *  window offers to be called with. */
+ *  window offers to be called with, except `slack`, whether its
+ *  `coordinate` carries Slack requests too. */
 export const HostCapabilitySchema = Schema.Literals([
   'readDiagnostics',
   'addCriticism',
@@ -107,7 +102,7 @@ export const HostCapabilitySchema = Schema.Literals([
   'openPdf',
   'notices',
   'filesWritten',
-] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag']>);
+] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag'] | 'slack'>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
 /** Time for the host to do the work, excluding a remote review. */
