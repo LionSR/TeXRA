@@ -75,9 +75,9 @@ type RunSection = keyof typeof RUN_SECTIONS;
 
 /** The section a run list puts `run` in. */
 export function runSection(run: RunView): RunSection {
-  if (isInterrupted(run)) return 'interrupted';
-  // A request below the task waits on the person as its own does.
-  if (run.approval !== 'none') return 'waiting';
+  const status = runStatusKey(run);
+  if (status === 'waitingOnUser') return 'waiting';
+  if (status === 'interrupted') return 'interrupted';
   return isHeld(run) && run.standing.kind !== 'created' ? 'running' : 'recent';
 }
 

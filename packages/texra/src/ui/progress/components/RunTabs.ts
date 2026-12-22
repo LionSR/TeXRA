@@ -113,7 +113,7 @@ class RunSections extends TexraElement {
 /** Where a list without headings puts a task; a finished one has no slot. */
 function unsectionedSlot(run: RunView): 'attention' | 'active' | undefined {
   if (needsUser(run)) return 'attention';
-  return runSection(run) === 'running' || run.rollup.running > 0
+  return runSection(run) === 'running' || run.rollup.dispatched.running > 0
     ? 'active'
     : undefined;
 }

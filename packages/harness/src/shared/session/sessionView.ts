@@ -203,18 +203,29 @@ const RunViewSchema = Schema.Struct({
   forkPoint: Schema.NullOr(PositiveIntSchema),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
-  /** Descendants: `kinds` counts them by the kind of each one's run, the
-   *  kind `runNoun` names it by, so a count can say "2 agents, 1 command";
-   *  `open` counts those without an outcome, including idle conversations.
-   *  `running` counts live runs and `waiting` those needing the user. */
+  /** Descendants: `open` counts those without an outcome, including idle
+   *  conversations, `waiting` those needing the user and `agents` the
+   *  agents. `dispatched` leaves out the runs a script's calls started,
+   *  which the script's own stage lists, and what is under them: `running`
+   *  counts live runs, `kinds` every run by the kind `runNoun` names it by,
+   *  so a count can say "2 agents, 1 command", and `outcomes` the ended
+   *  ones. Every surface that says what a run started reads it. */
   rollup: Schema.Struct({
-    running: NonNegativeIntSchema,
     open: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
-    kinds: Schema.Struct({
-      agent: NonNegativeIntSchema,
-      process: NonNegativeIntSchema,
-      script: NonNegativeIntSchema,
+    agents: NonNegativeIntSchema,
+    dispatched: Schema.Struct({
+      running: NonNegativeIntSchema,
+      kinds: Schema.Struct({
+        agent: NonNegativeIntSchema,
+        process: NonNegativeIntSchema,
+        script: NonNegativeIntSchema,
+      }),
+      outcomes: Schema.Struct({
+        completed: NonNegativeIntSchema,
+        failed: NonNegativeIntSchema,
+        cancelled: NonNegativeIntSchema,
+      }),
     }),
   }),
   approval: Schema.Literals(['none', 'own', 'descendant']),
@@ -428,48 +439,45 @@ export function* takeAgentRuns<
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({
-  running: 0,
   open: 0,
   waiting: 0,
-  kinds: { agent: 0, process: 0, script: 0 },
+  agents: 0,
+  dispatched: {
+    running: 0,
+    kinds: { agent: 0, process: 0, script: 0 },
+    outcomes: { completed: 0, failed: 0, cancelled: 0 },
+  },
 });
 
-/**
- * What `children` and their descendants count toward a parent's `rollup`:
- * the view's count over the run tree (each child's own `rollup` below it),
- * and the dispatch card's over the tree it lists (`below` recurses through
- * the children it lists instead). A child waiting between turns, held or
- * not, nothing asked of the user, has delivered its turn: it does not count
- * as running.
- */
-export function rollupOf(
-  children: readonly RunView[],
-  below = (child: RunView) => child.rollup,
-): RunView['rollup'] {
-  const rollup = emptyRollup();
-  for (const child of children) countChild(rollup, child, 1, below(child));
-  return rollup;
-}
-
 /** Add a child's contribution, or subtract its previous contribution as
- *  one changed run updates its parent. */
+ *  one changed run updates its parent. A child waiting between turns, held
+ *  or not, nothing asked of the user, has delivered its turn: it does not
+ *  count as running. */
 export function countChild(
   rollup: ReturnType<typeof emptyRollup>,
   child: RunView,
   delta: 1 | -1,
-  under = child.rollup,
 ): void {
-  rollup.kinds[child.identity.kind] += delta;
-  rollup.kinds.agent += delta * under.kinds.agent;
-  rollup.kinds.process += delta * under.kinds.process;
-  rollup.kinds.script += delta * under.kinds.script;
-  rollup.running += delta * ((isLive(child) ? 1 : 0) + under.running);
+  const under = child.rollup;
+  rollup.agents +=
+    delta * ((child.identity.kind === 'agent' ? 1 : 0) + under.agents);
   rollup.open +=
     delta * ((child.standing.kind === 'ended' ? 0 : 1) + under.open);
   rollup.waiting +=
     delta *
     ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
       under.waiting);
+  if (child.launch?.stageId !== undefined) return;
+  const { dispatched } = rollup;
+  dispatched.running +=
+    delta * ((isLive(child) ? 1 : 0) + under.dispatched.running);
+  dispatched.kinds[child.identity.kind] += delta;
+  for (const kind of Struct.keys(dispatched.kinds))
+    dispatched.kinds[kind] += delta * under.dispatched.kinds[kind];
+  const outcome = outcomeOf(child);
+  if (outcome) dispatched.outcomes[outcome] += delta;
+  for (const key of Struct.keys(dispatched.outcomes))
+    dispatched.outcomes[key] += delta * under.dispatched.outcomes[key];
 }
 
 /** Whether a launch in this process owns the run: before its first
@@ -496,8 +504,8 @@ export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
 
 /**
- * The one reading of a run's status: an interrupted run outranks one
- * waiting on the user, which outranks its standing.
+ * The one reading of a run's status: a request waiting on the user, its own
+ * or one of a run under it, outranks its standing.
  */
 export function runStatusKey(
   run: Pick<
@@ -506,9 +514,10 @@ export function runStatusKey(
   >,
 ): RunStatusKey {
   const { standing } = run;
-  if (standing.kind === 'interrupted') return 'interrupted';
-  if (run.approval === 'own') return 'waitingOnUser';
+  if (run.approval !== 'none') return 'waitingOnUser';
   switch (standing.kind) {
+    case 'interrupted':
+      return 'interrupted';
     case 'ended':
       return standing.outcome;
     case 'created':

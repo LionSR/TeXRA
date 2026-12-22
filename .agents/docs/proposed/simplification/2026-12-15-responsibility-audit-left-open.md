@@ -18,16 +18,6 @@ come first.
 
 ### Runs, delegation and the session view
 
-25. **Whether a run counts as running has two answers.** The harness's
-    `isLive` (`packages/harness/src/shared/session/sessionView.ts`), which
-    every count reads, excludes a held run idle between turns. The app's
-    `runSection` (`packages/texra/src/ui/copy/runStatus.ts`)
-    files the same run under "Running" with the status word "Idle", and a
-    held run before its first activation is counted but listed under
-    "Recent". Reading `isLive` would move a conversation between "Running"
-    and "Recent" at every turn in the tab strip and the terminal's run
-    tree. Decision: whether the section follows the count, or a list
-    section is meant to stay put across turns.
 26. **The rail's unseen mark reads an outcome only** (`isRunUnseen`,
     `packages/texra/src/shared/session/surface.ts`), so a conversation that
     answered and waits is announced but not marked. Decide whether the mark

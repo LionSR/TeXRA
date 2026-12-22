@@ -11536,6 +11536,45 @@
           "signature": "export interface TranscriptText { readonly full: string; }"
         }
       ]
+    },
+    {
+      "id": "LAYER-one-child-listing-per-run",
+      "candidate": "one listing of a run's children in the session view for the web's run tree and the terminal's list",
+      "why": "The web tree leaves out command runs because its background panel lists them; the terminal has no such panel, so its list is the only place a command shows.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/progress/components/RunTabs.ts",
+          "symbol": "listedChildren",
+          "signature": "private *listedChildren(run: RunView): Generator<RunView, void> {…}"
+        }
+      ]
+    },
+    {
+      "id": "LAYER-desktop-current-file-requests",
+      "candidate": "the desktop answering the launcher's useCurrentFile and addOpenedFiles requests, or the two leaving the shared window body",
+      "why": "They are a host capability: only a host whose window shares an editor with other files has a current file to offer, so the binding is optional and the desktop binds none.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/session/openGuiWindow.ts",
+          "symbol": "editor",
+          "signature": "readonly editor?: {…}"
+        }
+      ]
+    },
+    {
+      "id": "OWN-run-section-follows-live-count",
+      "candidate": "runSection reading isLive, so an idle conversation leaves the Active section between turns",
+      "why": "A section stays put across turns; its heading says Active, not Running, for that reason.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/copy/runStatus.ts",
+          "symbol": "runSection",
+          "signature": "export function runSection(run: RunView): RunSection {…}"
+        }
+      ]
     }
   ]
 }

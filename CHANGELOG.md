@@ -867,6 +867,11 @@ relative to 0.40.10.
   `/exitt` is asked about instead of run as the closest one. A failed model
   request shows its reason under the headline. A machine without Lean no
   longer gets a list of missing Lean tools before the first reply.
+- **A task reads the same in the terminal and the windows.** The cost in the
+  terminal's status bar and `/status` is that of the task or agent on screen,
+  with the agents under it. A row says "Waiting for input" in every list when
+  an agent below it asks you something. The counts of what a task started
+  leave out the agents its scripts call, which the script's own card lists.
 - **Terminal chat.** Slash-command results no longer read as the model
   speaking, `/` forms span the terminal width, the edit approval card opens
   on the edit, and an Esc number chord no longer types its number.

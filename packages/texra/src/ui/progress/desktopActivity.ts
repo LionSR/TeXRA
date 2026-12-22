@@ -86,7 +86,7 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
 
 /** Finished scripts alone leave no rows in Activity. */
 export const hasDesktopChildren = (run: RunView): boolean =>
-  run.rollup.kinds.agent > 0 || run.rollup.open > 0;
+  run.rollup.agents > 0 || run.rollup.open > 0;
 
 /** A desktop conversation owns work started through scripts as well as
  * its direct children. Only an agent starts another level in the tree. */

@@ -60,14 +60,6 @@ and the terminal but the image limits; its refusals are in
 
 ### A decision first: what a run shows on each surface
 
-33. **The spend a run shows is the run's tree in the windows and the whole
-    task in the terminal.** The usage panel
-    (`packages/texra/src/ui/progress/components/UsagePanel.ts`) shows
-    the selected run's `treeUsage` and its own calls; `taskCostStatus`
-    (`packages/cli/src/chat/tui/sessionStatus.ts`) shows the root's. With a
-    child selected the two figures and the "own model calls" share differ.
-    Decision: run spend or task spend. Then one reading beside `agentsSpent`
-    (`packages/texra/src/ui/copy/tokenUsage.ts`) for both.
 34. **Whether a run shows its model is decided per surface.** The web run
     tab shows it for an agent run only
     (`packages/texra/src/ui/progress/components/RunTab.ts`); the terminal's
@@ -82,35 +74,6 @@ and the terminal but the image limits; its refusals are in
     (`packages/texra/src/ui/progress/components/SessionComposer.ts` reads
     `run.model`), and a program's model is the one its `agent` children
     start on. Decision: does a program run have a model to show and switch?
-35. **A run row's status with a waiting descendant differs per surface.**
-    The web tab (`packages/texra/src/ui/progress/components/RunTab.ts`)
-    puts "waiting on you" above every status when `run.approval` is not
-    `none`, a descendant's request included.
-    `runStatusKey` (`packages/harness/src/shared/session/sessionView.ts`)
-    puts `interrupted`
-    above an own request and ignores a descendant's, and the terminal's list
-    reads that plus the requests on the run itself. An interrupted parent
-    with a waiting child reads differently per surface. Decision: does a tab
-    show "waiting" for a descendant's request?
-36. **Each renderer counts a run's children its own way.** `rollupOf`
-    (`packages/harness/src/shared/session/sessionViewUpdate.ts`) counts
-    every descendant, a script's calls included. The web's background-task
-    card
-    (`packages/texra/src/ui/progress/components/BackgroundTasksPanel.ts`)
-    rebuilds the tree over `dispatchedChildren`
-    (`packages/harness/src/shared/transcript/scriptStage.ts`), which leaves
-    a script's calls to its stage, and computes its own rollup, earliest
-    start and approval. The terminal's status bar, child list and `/status`
-    read the view's rollup and child ids, so a script's calls show there as
-    agents. The owner is the session view: a dispatched-children rollup on
-    the run view. Decision: should the terminal stop counting a script's
-    calls, which changes what its status bar says?
-37. **Which children a run lists.** The web tree drops `process` children
-    (`listedChild`, `packages/texra/src/ui/progress/components/RunTabs.ts`);
-    the terminal's list keeps them
-    (`packages/cli/src/chat/tui/state/cliState.ts`). The terminal has no
-    background panel, so this may be intended. Decision: say so, or give the
-    view one listing.
 
 ### A decision first: tool cards and approvals
 
@@ -172,9 +135,3 @@ and the terminal but the image limits; its refusals are in
     whose flags are user-scoped. A person who finished onboarding in the
     desktop or the terminal still gets the launcher revealed once in VS
     Code. Decision: should the reveal read the funnel's state?
-49. **Two launcher requests have no desktop binding.** `useCurrentFile` and
-    `addOpenedFiles` are the shared window body's
-    (`packages/texra/src/controllers/session/openGuiWindow.ts`), over an
-    optional `editor` binding with `currentFile` and `openedFiles`. The
-    extension binds it; the desktop binds none and rejects both. Decision:
-    does the desktop offer these buttons?

@@ -61,7 +61,6 @@ export {
   descendantRuns,
   needsUser,
   childRuns,
-  rollupOf,
   sessionActivity,
   heldRuns,
   transcriptOf,

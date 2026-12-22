@@ -9,7 +9,7 @@ import {
   formatResultCount,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
-import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
+import { isWorking } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
@@ -240,27 +240,25 @@ function contextGaugeSegment(
   };
 }
 
-// The task's total. A subscription that billed nothing
-// already reads as `subscription`, so a zero total earns no segment.
-function taskCostSegment(
+// The displayed run's total, its agents included. A subscription that billed
+// nothing already reads as `subscription`, so a zero total earns no segment.
+function runCostSegment(
   run: RunView | undefined,
-  view: Pick<SessionListing, 'runs'>,
 ): StatusBarSegment | undefined {
-  const cost = rootRunOf(view, run)?.treeUsage.cost ?? 0;
+  const cost = run?.treeUsage.cost ?? 0;
   if (cost <= 0) return undefined;
   return {
     text: formatCostUsd(cost),
     dim: true,
-    slot: 'taskCost',
+    slot: 'runCost',
   };
 }
 
 // Each kind of segment's place in the fitting: lower priorities yield first
 // when the left status group exceeds the row, each by its policy.
 const STATUS_BAR_SLOTS = {
-  // The task's total is also in `/status` and the exit summary: on a narrow
-  // bar it gives way first.
-  taskCost: { priority: 15, policy: 'drop' },
+  // The run's total is also in `/status`: on a narrow bar it gives way first.
+  runCost: { priority: 15, policy: 'drop' },
   activeSubagent: { priority: 20, policy: 'drop' },
   usage: { priority: 40, policy: 'drop' },
   queuedFollowUp: { priority: 50, policy: 'drop' },
@@ -527,12 +525,11 @@ export function buildStatusBarDisplay(
   const statusLabel = run === undefined ? undefined : runStatus(run).word;
   const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
 
-  // Everything the displayed run started, directly or below, by kind, and
-  // how many of them are live: the view's rollup, the count every surface
-  // reads.
-  const started = run?.rollup.kinds;
+  // What the displayed run started, directly or below, by kind, and how many
+  // of them are live. A script's calls are listed under the script.
+  const started = run?.rollup.dispatched.kinds;
   const counts = started && nestedCountsLabel(started);
-  const running = run?.rollup.running ?? 0;
+  const running = run?.rollup.dispatched.running ?? 0;
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
     [
@@ -603,7 +600,7 @@ export function buildStatusBarDisplay(
         ? undefined
         : { text: input.visiting, dim: true, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),
-      taskCostSegment(run, view),
+      runCostSegment(run),
       queuedCount > 0
         ? {
             text: queuedInputLabel(run?.queuedFollowUps ?? [], 'narrow'),

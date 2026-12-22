@@ -1,6 +1,5 @@
 import type { BillingRoute } from '@texra-ai/llm';
 import {
-  rootRunOf,
   truncateSummary,
   isEmptyUsage,
   runBypasses,
@@ -50,14 +49,13 @@ function costStatusLines(
   view: SessionListing,
   run: RunView | undefined,
 ): string[] {
-  const task = rootRunOf(view, run);
-  if (!task || isEmptyUsage(task.treeUsage)) return [];
-  const cost = `cost: ${usageCostLabel(task.treeUsage)}`;
-  if (!agentsSpent(task.usage, task.treeUsage)) return [cost];
+  if (!run || isEmptyUsage(run.treeUsage)) return [];
+  const cost = `cost: ${usageCostLabel(run.treeUsage)}`;
+  if (!agentsSpent(run.usage, run.treeUsage)) return [cost];
   return [
     `${cost}, agents included`,
-    `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(task.usage)}`,
-    ...childRuns(view, task)
+    `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(run.usage)}`,
+    ...childRuns(view, run)
       .filter((child) => !isEmptyUsage(child.treeUsage))
       .map((child) => `  ${child.label}: ${usageCostLabel(child.treeUsage)}`),
   ];
@@ -105,8 +103,8 @@ export function formatCliSessionStatus(
     `status: ${run ? runStatus(run).word : 'not started'}`,
     ...costStatusLines(view, run),
     // Agents, commands and scripts alike: the rollup counts every kind.
-    ...(run && run.rollup.running > 0
-      ? [`nested: ${nestedRollupLabel(run.rollup)}`]
+    ...(run && run.rollup.dispatched.running > 0
+      ? [`nested: ${nestedRollupLabel(run.rollup.dispatched)}`]
       : []),
     ...(input.activeSkills.length > 0
       ? [`skills: ${input.activeSkills.join(', ')}`]

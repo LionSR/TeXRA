@@ -433,8 +433,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
       return;
     let totals = counts.get(id);
     if (!totals) {
-      const current = parent.run.rollup;
-      totals = { ...current, kinds: { ...current.kinds } };
+      totals = structuredClone(parent.run.rollup);
       counts.set(id, totals);
     }
     countChild(totals, run, delta);
