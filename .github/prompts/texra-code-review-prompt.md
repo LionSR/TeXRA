@@ -42,9 +42,10 @@ Report only what this pull request introduces. Skip style that lint covers, and
 do not ask for tests (`AGENTS.md` "Testing discipline"), except a missing
 regression test for a reproduced defect.
 
-Prefer inline comments for local, actionable issues on changed diff lines; put
-broader concerns in the review body. Use the commentable line anchors file when choosing JSON `comments` line
-numbers.
+Put every finding in an inline comment that states the issue and the smallest
+reasonable fix. Choose its line from the commentable line anchors file. For a
+finding that sits on no changed line, use the closest related changed line and
+name the real place in the comment.
 
 When a previous TeXRA thread has been addressed by the current pull request
 state, add a `resolve` thread action. Omit the `body` unless there is a new
@@ -55,7 +56,7 @@ Return exactly one JSON object and no Markdown fence. Use this schema:
 
 ```json
 {
-  "body": "## TeXRA Code Review\n\nOverall review text.",
+  "body": "1 finding.",
   "comments": [
     {
       "path": "relative/path/to/file.ts",
@@ -84,16 +85,13 @@ Return exactly one JSON object and no Markdown fence. Use this schema:
 }
 ```
 
-The `body` string must start with `## TeXRA Code Review`. If there are
-findings, list them in order of severity. For each finding, explain the issue
-and the smallest reasonable fix. If no actionable issues are found, say so
-plainly and mention any residual risk.
+The `body` is only the number of findings, such as `2 findings.` or
+`No findings.` Write no summary, no list of what you checked and no residual
+risks.
 
 Use `comments` only for lines present in the commentable line anchors file. Use
 `side: "RIGHT"` for new or modified head lines and `side: "LEFT"` for removed
-base lines. For a multi-line inline comment, add `start_line` and
-`start_side`. If a finding cannot be located confidently on a changed diff line,
-put it in `body` instead of inventing a line number. Use `thread_actions` only
-for TeXRA threads listed in the previous review threads file. Use `unresolve`
-only when a prior TeXRA thread was previously resolved but is again valid for
-the current pull request state.
+base lines. For a multi-line inline comment, add `start_line` and `start_side`.
+Use `thread_actions` only for TeXRA threads listed in the previous review
+threads file. Use `unresolve` only when a prior TeXRA thread was previously
+resolved but is again valid for the current pull request state.
