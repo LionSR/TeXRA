@@ -344,6 +344,52 @@ describe('MCP server plugins', () => {
       20_000,
     );
 
+    // Failure mode: a server that exits stays in the project's pool, so every
+    // later run is offered tools whose calls can only fail.
+    it.effect(
+      'starts a server again for the next run once its process has exited',
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          const pidFile = path.join(dir, 'pid');
+          writeFileSync(path.join(dir, 'server.cjs'), FIXTURE_SERVER);
+          writeFileSync(
+            path.join(dir, 'mcp.json'),
+            JSON.stringify({
+              mcpServers: {
+                fixture: {
+                  command: process.execPath,
+                  args: [path.join(dir, 'server.cjs'), pidFile],
+                },
+              },
+            }),
+          );
+          const services = yield* Layer.build(mcpToolTableLayer(dir));
+          // One session, as a chat's runs share it.
+          const session = yield* Context.get(services, ToolCatalogOwner)
+            .session;
+          const open = Effect.map(
+            session.hold(['mcp__fixture__*'], true),
+            ({ entries }) => ({
+              pid: Number(readFileSync(pidFile, 'utf8')),
+              offered: [...entries.keys()],
+            }),
+          );
+          const first = yield* open;
+          process.kill(first.pid, 'SIGKILL');
+          const next = yield* open.pipe(
+            Effect.scoped,
+            Effect.repeat({
+              schedule: Schedule.spaced('20 millis'),
+              while: ({ pid }) => pid === first.pid,
+            }),
+            Effect.timeout('5 seconds'),
+          );
+          expect(next.offered).toEqual(first.offered);
+        }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
+      20_000,
+    );
+
     // Failure mode: a server on an older MCP revision starts with no tools
     // and nothing saying why.
     it.effect(
