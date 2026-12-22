@@ -27,7 +27,9 @@ file, so `npm run gate:docs` fails when one moves.
 - `run/`: the per-run services the loop takes from context.
   [`AgentRun`](run/AgentRun.ts), [`modelCall`](run/modelCall.ts) (a model
   call off the run's rows), [`pricing`](run/pricing.ts),
-  [`compaction`](run/compaction.ts), [`contextTokens`](run/contextTokens.ts),
+  [`compaction`](run/compaction.ts),
+  [`followUpSuggestions`](run/followUpSuggestions.ts) (what the person may send
+  next, asked beside the wait), [`contextTokens`](run/contextTokens.ts),
   [`mediaInput`](run/mediaInput.ts) (a launch's media as model input,
   over the image and PDF conversion in
   [`utils/files/mediaConversion`](../../utils/files/mediaConversion.ts)),

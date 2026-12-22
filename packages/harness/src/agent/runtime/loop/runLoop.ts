@@ -52,13 +52,16 @@ import {
   type RunOutcome,
   STRUCTURED_OUTPUT_TOOL_NAME,
   type ModelFailure,
+  type TokenUsageStats,
 } from '@shared/schemas';
 import {
   RunHistory,
   RunHistoryRefused,
+  SessionViewAccess,
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
+import { runViewOf } from '@shared/session/sessionView';
 import { configRow } from '@shared/session/runFacts';
 import { isResuming, type RunState } from '@shared/session/runState';
 import { openingRequest } from '../messageText';
@@ -71,6 +74,7 @@ import {
   compactAtBoundary,
   type Unsummarized,
 } from '../run/compaction';
+import { suggestFollowUps } from '../run/followUpSuggestions';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
@@ -399,6 +403,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const invoker = yield* ModelInvoker;
   const { runId } = run;
   const isChild = () => run.entry.start.parent !== null;
+  const views = yield* SessionViewAccess;
+  const childrenRunning = Effect.map(
+    views.latest,
+    (view) => (runViewOf(view, runId)?.rollup.dispatched.running ?? 0) > 0,
+  );
 
   // ---------------------------------------------------------------- state
   const { cell, followUps } = opened;
@@ -417,11 +426,23 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // The failure that ended the last turn, kept in memory as Codex keeps it:
   // the next turn clears it, and a resume starts without one.
   let lastError: ModelFailure | null = null;
+  // What the last turn's newest request used, beside it.
+  let lastUsage: TokenUsageStats | null = null;
+  // Whether a person wrote since the run last suggested what they may send
+  // next. Each such message earns one request for suggestions: a turn that a
+  // wake-up or a child's report starts adds none.
+  let asked = run.entry.opening.kind === 'register';
+  const noteAsked = (batch: FollowUpBatch): void => {
+    asked ||=
+      batch.kind === 'followUps' &&
+      batch.followUps.some(({ content }) => content.from.kind === 'user');
+  };
   const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
     lastError = null;
+    lastUsage = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     if (state.at === 'turn.ready') {
@@ -471,8 +492,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // Include corrections before choosing skills and compacting. The
         // reader holds back messages deferred to the end of the turn.
         const queued = input.batch('request');
-        if (queued !== null)
+        if (queued !== null) {
+          noteAsked(queued);
           state = yield* followUps.consume(cell, queued, { position: false });
+        }
         // The step this request opens, its offered set recorded when changed.
         let step = yield* stepFor(run, state, false);
         if (step.rows.length > 0) state = yield* cell.append(step.rows);
@@ -515,7 +538,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       }
       const outcome = yield* invoker.invoke(cell, request);
       state = outcome.state;
-      if (outcome.kind === 'response') continue;
+      if (outcome.kind === 'response') {
+        lastUsage = outcome.usage;
+        continue;
+      }
       if (outcome.kind === 'failed') {
         const compacted = yield* compactAfterOverflow(cell, outcome.error);
         if (compacted !== null) {
@@ -533,6 +559,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     // Whether the turn before was a Stop hook's block, in this activation:
     // that turn's own Stop hooks run with `stop_hook_active`.
     let blocked = false;
+    // Whether the run has just finished a turn, after which it may suggest
+    // what to send next. A wait resumed or entered again suggests nothing.
+    let answered = false;
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting';
@@ -551,10 +580,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           state = yield* cell.append([positionRow(runId, state, 'waiting')]);
         // A root's wait opens a step, recorded like a request's; a
         // child's idle is its parent's.
-        if (!isChild()) {
-          const step = yield* stepFor(run, state, true);
-          if (step.rows.length > 0) state = yield* cell.append(step.rows);
-        }
+        const step = isChild() ? null : yield* stepFor(run, state, true);
+        if (step !== null && step.rows.length > 0)
+          state = yield* cell.append(step.rows);
         // A one-shot run ends when it waits, unless a message queued for it
         // starts its cycle: a child resumed for its parent's message.
         if (run.stopAfterCycle && !queued) {
@@ -564,7 +592,30 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           };
         }
         // The host port stays attached: `/model`, `/compact` land here.
-        const batch = yield* followUps.reader.next(input);
+        const next = followUps.reader.next(input);
+        // Work still running, or a note due later, goes on without the
+        // person: the suggestions wait for the turn that ends it.
+        const suggest =
+          answered &&
+          asked &&
+          step !== null &&
+          !queued &&
+          input.nextDue === undefined &&
+          !(yield* childrenRunning);
+        answered = false;
+        if (suggest) asked = false;
+        // The suggestions are made beside the wait, and dropped unfinished
+        // once anything ends it.
+        const batch = yield* suggest
+          ? Effect.raceFirst(
+              next,
+              suggestFollowUps(
+                state,
+                { system: step.system, tools: step.tools.sent },
+                lastUsage,
+              ).pipe(Effect.andThen(Effect.never)),
+            )
+          : next;
         if (batch === null) {
           // The input ended under the waiting loop: a cancellation.
           return {
@@ -577,6 +628,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           yield* applyPendingModelSwitch(cell, followUps.reader.takeModel());
           continue;
         }
+        noteAsked(batch);
         // The last selected note may have been cancelled before the write.
         if ((yield* followUps.consume(cell, batch)).at === 'waiting') continue;
       }
@@ -601,6 +653,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
       const pin =
         next !== null && !isChild() ? yield* stepFor(run, state, true) : null;
+      if (next !== null) noteAsked(next);
       state =
         next === null
           ? yield* cell.append(ending)
@@ -612,6 +665,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           `progress: ${formatResultCount(state.toolCalls, 'tool call')}, ${formatResultCount(state.edited.length, 'file')} changed`,
         );
       }
+      answered = next === null && goesOn;
       if (block !== null) continue;
       // A one-shot run ends with its completed turn; a handed-down call's
       // run ends when it waits, however its turn ended.

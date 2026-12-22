@@ -19,6 +19,7 @@ import {
   GIT_AUTHOR_EMAIL_SETTING,
   GIT_AUTHOR_NAME_SETTING,
   HELPER_MODEL_SETTING,
+  SUGGEST_FOLLOW_UPS_SETTING,
   settingsCatalog,
   type SettingRow,
   type SettingsCatalog,
@@ -218,6 +219,7 @@ const catalog: SettingsCatalog = settingsCatalog({
   rows: [...TEXRA_UNSHOWN_ROWS, ...TEXRA_PLACED_ROWS],
   defaults: {
     [HELPER_MODEL_SETTING.key]: DEFAULT_HELPER_MODEL,
+    [SUGGEST_FOLLOW_UPS_SETTING.key]: true,
     [GIT_AUTHOR_NAME_SETTING.key]: 'texra-ai',
     [GIT_AUTHOR_EMAIL_SETTING.key]: 'texra-ai@users.noreply.github.com',
   },

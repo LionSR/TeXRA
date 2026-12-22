@@ -308,9 +308,6 @@ export const RunEndSchema = Schema.Struct({
   usage: Schema.optional(TokenUsageStatsSchema),
   exit: Schema.optional(ProcessExitSchema),
   output: RunEndOutputSchema,
-  /** The agent's guess at the message the person sends next, when it made
-   *  one: a composer offers it, and nothing reads it as an instruction. */
-  suggestedFollowUp: Schema.optional(Schema.String),
 });
 /** How a run's activation ended: its outcome, its classified error, its
  *  usage and its output ({@link RunEndSchema}). */
