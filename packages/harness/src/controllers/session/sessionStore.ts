@@ -8,11 +8,13 @@
  *  up to that commit to reach the host. */
 import { Effect, Exit, Stream } from 'effect';
 
-import type { CommitOrdinal } from '@shared/schemas';
+import type { CommitOrdinal, RunId } from '@shared/schemas';
+import type { RunLive } from '@agent/runtime/runRegistry';
 import {
   Database,
-  type DatabaseAggregateClosed,
+  DatabaseAggregateClosed,
   type DatabaseWriteFailed,
+  RunChanged,
 } from '@shared/session/database';
 import {
   InPublisherJob,
@@ -28,12 +30,11 @@ import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { SessionWorkspace } from './sessionWorkspace';
+import { deletionCollector } from './deletionCleanup';
 
 /** Open the log and its one presenter at the same commit. */
 export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
-  function* () {
-    const { storage } = yield* SessionWorkspace;
+  function* (storage: string) {
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewAccess;
@@ -61,6 +62,31 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       presented = through;
       presenter.advance();
     };
+    const deletions = yield* deletionCollector(storage);
+    /** Wait until the host heard of this tree's edits and failures: the
+     *  presenter still needs the old working directory and launch edge,
+     *  which the deletion takes. Answers the last batch it checked, those of
+     *  other trees included. */
+    const presentedUnder = Effect.fnUntraced(function* (id: RunId) {
+      const from = presented;
+      const through = events.noticeHead();
+      if (from >= through) return through;
+      const { listing } = yield* view.reader.applied(through);
+      const last = yield* events.notices(from).pipe(
+        Stream.takeUntil((batch) => batch.through >= through),
+        Stream.runFold(
+          () => from,
+          (latest, { rows }) =>
+            rows.findLast(
+              ({ runId, commit }) =>
+                commit <= through &&
+                inRunTree(listing, runViewOf(listing, runId), id),
+            )?.commit ?? latest,
+        ),
+      );
+      yield* presenter.through(last);
+      return through;
+    });
     const log: SessionLogShape = {
       ...database.reads,
       transact: <A, E>(
@@ -76,28 +102,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       ...makeRunTrace(storage, events),
       drained: Effect.suspend(() => shown(events.head())),
       presented: shown,
-      beforeRemoval: Effect.fnUntraced(function* (id) {
-        const from = presented;
-        const through = events.noticeHead();
-        if (from >= through) return through;
-        // The presenter still needs the old working directory and launch
-        // edge. Only notices for this tree can lose them in the deletion.
-        const { listing } = yield* view.reader.applied(through);
-        const last = yield* events.notices(from).pipe(
-          Stream.takeUntil((batch) => batch.through >= through),
-          Stream.runFold(
-            () => from,
-            (latest, { rows }) =>
-              rows.findLast(
-                ({ runId, commit }) =>
-                  commit <= through &&
-                  inRunTree(listing, runViewOf(listing, runId), id),
-              )?.commit ?? latest,
-          ),
-        );
-        yield* presenter.through(last);
-        return through;
-      }),
       now: events.head,
       // A transaction must see its own uncommitted writes. Outside a job
       // the view already keeps this record, including each plugin fact.
@@ -110,20 +114,17 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
                 return record?.start ? record : null;
               }),
         ),
+      // Read the siblings from one listing. They are ordered by start commit.
       childRecords: (id, after, through) =>
-        Effect.flatMap(InPublisherJob, (writing) => {
-          if (writing) return database.reads.childRecords(id, after, through);
-          // Read the siblings from one listing. They are ordered by start commit.
-          return Effect.map(view.latest, () => {
-            const children: RunRows[] = [];
-            for (const child of view.run(id)?.childIds ?? []) {
-              const facts = view.record(child);
-              if (!facts?.start) continue;
-              if (facts.start.commit <= after) break;
-              if (facts.start.commit <= through) children.push(facts);
-            }
-            return children;
-          });
+        Effect.map(view.latest, () => {
+          const children: RunRows[] = [];
+          for (const child of view.run(id)?.childIds ?? []) {
+            const facts = view.record(child);
+            if (!facts?.start) continue;
+            if (facts.start.commit <= after) break;
+            if (facts.start.commit <= through) children.push(facts);
+          }
+          return children;
         }),
       // The listing already includes every pending delivery. Only use it
       // at the latest listing, never in a job that can have uncommitted
@@ -150,8 +151,58 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       liveText: events.liveText,
       recentRows: events.recentRows,
     };
+    /**
+     * Delete the run that `startCommit` started, with its tree: commit its
+     * deletion marker, then collect it, so the rows and directories are gone
+     * when this answers. `exclusively` holds the run against a launch for one
+     * step.
+     */
+    const removeRun = Effect.fnUntraced(function* (
+      id: RunId,
+      startCommit: CommitOrdinal,
+      exclusively: <A, E>(
+        step: Effect.Effect<A, E>,
+      ) => Effect.Effect<A, E | RunLive>,
+    ) {
+      while (true) {
+        // The wait does not hold the run, so a notice can arrive after it,
+        // even one its parent wrote on resume: then check again.
+        const checked = yield* presentedUnder(id);
+        const marker = yield* exclusively(
+          events
+            .transact(
+              Effect.fnUntraced(function* (append) {
+                if (events.noticeHead() > checked) return undefined;
+                const [target] = yield* database.aggregateState([id]);
+                if (target === undefined || target.closed)
+                  return yield* new DatabaseAggregateClosed({
+                    aggregateId: id,
+                  });
+                if (target.startCommit !== startCommit)
+                  return yield* new RunChanged({ aggregateId: id });
+                const rows = yield* append([
+                  { type: 'run.removed', aggregateId: id },
+                ]);
+                return rows.find((row) => row.type === 'run.removed');
+              }),
+            )
+            .pipe(
+              Effect.map(({ value }) => value),
+              Effect.tap((committed) =>
+                committed ? deletions.collect(committed) : Effect.void,
+              ),
+              // No interrupt between the commit and its collection.
+              Effect.uninterruptible,
+            ),
+        );
+        if (marker) return marker;
+      }
+    });
     return {
       log,
+      removeRun,
+      /** Collect the deletions an earlier session committed and did not. */
+      collectPending: deletions.pending,
       present: <R>(
         show: (notice: SessionNotice) => Effect.Effect<void, never, R>,
       ) =>

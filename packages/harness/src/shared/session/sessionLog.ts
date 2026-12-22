@@ -10,7 +10,6 @@ import type { Effect } from 'effect';
 import type { AgentEvent } from './agentEvent';
 import type {
   DatabaseAggregateClosed,
-  DatabaseReadFailed,
   DatabaseWriteFailed,
   RunReads,
 } from './database';
@@ -19,6 +18,7 @@ import type {
   NonStateDraft,
   SessionEventsShape,
 } from './sessionEvents';
+import type { RunRows } from './runRowsShape';
 
 /** A write the store refused: nothing was written. */
 export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
@@ -58,11 +58,12 @@ export interface SessionLogShape
   readonly drained: Effect.Effect<void>;
   /** Wait only for this activation's end and the notices preceding it. */
   readonly presented: (commit: CommitOrdinal) => Effect.Effect<void>;
-  /** Wait for this tree's edits and failures before deleting it. Returns
-   * the last batch checked for notices, including those in other trees. */
-  readonly beforeRemoval: (
-    runId: RunId,
-  ) => Effect.Effect<CommitOrdinal, DatabaseReadFailed>;
+  /** Children started during this activation, newest first. */
+  readonly childRecords: (
+    parent: RunId,
+    after: CommitOrdinal,
+    through: CommitOrdinal,
+  ) => Effect.Effect<readonly RunRows[]>;
   /** The latest commit on the session's publisher. */
   now(): CommitOrdinal;
 }

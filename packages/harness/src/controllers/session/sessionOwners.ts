@@ -55,10 +55,8 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import { SessionEvents } from '@shared/session/sessionEvents';
-import type { SessionWorkspace } from './sessionWorkspace';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
-import { deletionCollector } from './deletionCleanup';
 import { SessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
@@ -131,7 +129,6 @@ export const sessionOwnersLayer = (
   DatabaseReadFailed,
   | Database
   | SessionEvents
-  | SessionWorkspace
   | SessionViewAccess
   | ToolCatalogOwner
   | PeerSessions
@@ -145,8 +142,8 @@ export const sessionOwnersLayer = (
       const consumers = yield* Scope.fork(yield* Scope.Scope);
       // The session's one publisher, and the store: its doors past the log.
       const events = yield* SessionEvents;
-      const { log, present } = yield* makeSessionStore();
-      const deletions = yield* deletionCollector();
+      const { log, present, removeRun, collectPending } =
+        yield* makeSessionStore(roots.storage);
       const view = yield* SessionViewAccess;
       // The publisher closes after the runs' fibers published their last
       // rows.
@@ -219,13 +216,7 @@ export const sessionOwnersLayer = (
       >().pipe(Effect.provide(withBudget));
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
-        // Collect the committed marker before the deletion answers, with
-        // no interrupt between the commit and its collection.
-        removeRun: (id, createdAt, noticesThrough) =>
-          Effect.tap(
-            events.removeRun(id, createdAt, noticesThrough),
-            (marker) => (marker ? deletions.collect(marker) : Effect.void),
-          ).pipe(Effect.uninterruptible),
+        removeRun,
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         fork,
         ...schedule,
@@ -296,7 +287,7 @@ export const sessionOwnersLayer = (
       );
       yield* sweepLeftoverRuns.pipe(Effect.provide(session), Effect.forkScoped);
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
-      yield* Effect.forkScoped(deletions.pending);
+      yield* Effect.forkScoped(collectPending);
       yield* (yield* ToolAvailability).hold(roots);
       return Context.add(
         session,

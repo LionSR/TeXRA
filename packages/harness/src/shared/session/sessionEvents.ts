@@ -22,13 +22,11 @@ import type {
   StreamStartEvent,
 } from './agentEvent';
 import type {
-  RunChanged,
   DatabaseAggregateClosed,
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from './database';
 import type { LiveText } from './liveText';
-import type { RowOf } from './runRowsShape';
 import type { RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
 
@@ -183,16 +181,6 @@ export class SessionEvents extends Context.Service<
             readonly kind: 'input' | 'lifecycle' | 'transcript';
           },
     ) => Stream.Stream<CommitOrdinal>;
-    /** Remove a run and its dependents. If a new notice arrived since
-     *  the caller checked, return undefined without writing anything. */
-    readonly removeRun: (
-      id: RunId,
-      expectedStartCommit: CommitOrdinal,
-      noticesThrough: CommitOrdinal,
-    ) => Effect.Effect<
-      RowOf<'run.removed'> | undefined,
-      DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
-    >;
     /** Close the session events: no publication is taken after it, and
      *  each reader of {@link changed} and {@link eventBatches} ends after one
      *  more step. Nothing is left to wait for, every job having finished in

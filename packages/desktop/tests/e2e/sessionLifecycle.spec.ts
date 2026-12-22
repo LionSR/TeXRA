@@ -67,20 +67,19 @@ function inEventDatabase<A, E>(
     // @effect-diagnostics-next-line missingEffectContext:off
     operation.pipe(
       Effect.provide(
-        fixture.databaseLayer('persistent').pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Layer.succeed(fixture.SessionWorkspace)({
-                storage: storagePath,
-              }),
-              fixture.nodePlatformServices,
-              fixture.appNamespaceLayer,
-              Layer.succeed(fixture.ToolRegistry)(
-                fixture.toolTable(fixture.harnessBuiltins),
+        fixture
+          .databaseLayer('persistent', storagePath)
+          .pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                fixture.nodePlatformServices,
+                fixture.appNamespaceLayer,
+                Layer.succeed(fixture.ToolRegistry)(
+                  fixture.toolTable(fixture.harnessBuiltins),
+                ),
               ),
             ),
           ),
-        ),
       ),
     ),
   );

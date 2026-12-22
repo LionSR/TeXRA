@@ -39,7 +39,6 @@ import { projectStores } from './projectDatabase';
 import { cannotOpen } from './storeAside';
 import { requiredRead } from './sessionViewLayer';
 import { listSessions } from './sessionLayer';
-import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionView';
 
@@ -95,11 +94,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           const database = Option.isSome(current)
             ? current.value
             : Context.get(
-                yield* Layer.build(
-                  databaseLayer('existing').pipe(
-                    Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
-                  ),
-                ),
+                yield* Layer.build(databaseLayer('existing', storage)),
                 Database,
               );
           const rows = yield* requiredRead(

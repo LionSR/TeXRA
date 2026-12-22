@@ -32,7 +32,7 @@ import {
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import { Database, type DatabaseReadFailed } from '@shared/session/database';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   Rejected,
@@ -372,11 +372,8 @@ const request = Effect.fn('SessionRequests.request')(function* (
       if (target.historyId !== view.reader.historyId)
         return yield* noLongerOpen(runId);
     } else if (runs.get(runId) === undefined) {
-      const [state] = yield* Database.use((store) =>
-        store.aggregateState([runId]),
-      ).pipe(Effect.orDie);
-      if (state?.closed) return yield* noLongerOpen(runId);
-      createdAt = state?.startCommit ?? undefined;
+      yield* view.latest;
+      createdAt = view.run(runId)?.createdAt;
     }
     const run = createdAt === undefined ? runId : { id: runId, createdAt };
     return yield* runs.stop(run, req.reason).pipe(
@@ -444,14 +441,13 @@ export class SessionRequests extends Context.Service<
     session: Context.Context<SessionServices>,
   ) {
     const process = Context.pick(
-      Database,
       GlobalValues,
       FileSystem.FileSystem,
       Path.Path,
       ChildProcessSpawner,
       ToolRegistry,
       HostSkillSources,
-    )(yield* Effect.context<RunServices | Database>());
+    )(yield* Effect.context<RunServices>());
     const services = Context.merge(session, process);
     return (command: RuntimeCommand) =>
       Effect.provideContext(request(command), services);

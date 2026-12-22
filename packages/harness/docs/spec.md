@@ -161,9 +161,6 @@ The publisher offers these doors:
 - `detach(job)`: Run a job from synchronous code, for a producer with no fiber;
   the job has committed or failed when the call returns
   (`agent/runtime/sessionEventsLayer.ts#detach`).
-- `removeRun`: Commit a run's deletion marker (`run.removed`), refused unless
-  the run's start commit is the one the caller read
-  (`agent/runtime/sessionEventsLayer.ts#removeRun`).
 - `close`: Take no publication from here on; nothing is left to wait for
   (`agent/runtime/sessionEventsLayer.ts#closed`).
 
@@ -421,9 +418,9 @@ A run's record (`SessionLog.facts`) consists of the newest rows of its record
 kinds, applied in commit order (`shared/session/runRowReads.ts#recordAfter`).
 After publication the session view already holds this record. A program's
 children are read from the same listing. Inside a transaction the reader
-uses the listing index for both reads so it sees its own writes, including
-children created by the transaction (`controllers/session/sessionStore.ts#facts`,
-`controllers/session/rowReader.ts#READ_RUN_RECORD`, `#READ_CHILD_RECORDS`). A damaged start can
+uses the listing index for a run's record, so it sees its own writes
+(`controllers/session/sessionStore.ts#facts`,
+`controllers/session/rowReader.ts#READ_RUN_RECORD`). A damaged start can
 identify a run in history but cannot authorize a resume. A missing or
 unreadable record row otherwise leaves the run readable from the remaining
 rows (section 2.4).

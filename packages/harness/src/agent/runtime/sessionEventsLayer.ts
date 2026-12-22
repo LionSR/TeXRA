@@ -251,23 +251,6 @@ export const sessionEventsLayer = Layer.effect(
           })),
         ),
       );
-    const removeRun: SessionEventsShape['removeRun'] = (
-      id,
-      expectedStartCommit,
-      noticesThrough,
-    ) =>
-      awaited(
-        commit((_, appended) => {
-          if (noticeHead > noticesThrough) return Effect.undefined;
-          return Effect.map(log.runRemoval(id, expectedStartCommit), (rows) => {
-            const [marker] = rows;
-            if (marker?.type !== 'run.removed')
-              throw new Error(`The removal of ${id} wrote no deletion marker`);
-            appended.push(...rows);
-            return marker;
-          });
-        }),
-      );
     const detach: SessionEventsShape['detach'] = (job, failed) => {
       // Direct sink write: `detach` is the synchronous door for producers
       // with no fiber.
@@ -354,7 +337,6 @@ export const sessionEventsLayer = Layer.effect(
         changes.invalidateUnsafe(['local']);
       },
       changed,
-      removeRun,
       close,
       closed: () => closed,
       head: () => head,

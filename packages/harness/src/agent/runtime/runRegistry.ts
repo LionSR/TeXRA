@@ -43,10 +43,15 @@ import {
   type RunStopReason,
   runNoun,
 } from '@shared/schemas';
-import { DatabaseAggregateClosed, RunChanged } from '@shared/session/database';
+import {
+  DatabaseAggregateClosed,
+  type DatabaseReadFailed,
+  type DatabaseWriteFailed,
+  RunChanged,
+} from '@shared/session/database';
 import { runActionRejection } from '@shared/session/runActions';
 import type { RunView } from '@shared/session/sessionView';
-import type { SessionEventsShape } from '@shared/session/sessionEvents';
+import type { RowOf } from '@shared/session/runRowsShape';
 import {
   RunActive,
   Rejected,
@@ -110,8 +115,22 @@ export interface RunSchedule {
 interface RunRegistryInit extends RunSchedule {
   /** The session's log: each run's parent edge. */
   readonly log: SessionLog['Service'];
-  /** Remove one tree, provided the same run still owns its root. */
-  readonly removeRun: SessionEventsShape['removeRun'];
+  /** Delete the tree of the run `startCommit` started, and its files. The
+   *  step `exclusively` is handed runs while no launch drives the tree. */
+  readonly removeRun: (
+    id: RunId,
+    startCommit: CommitOrdinal,
+    exclusively: <A, E>(
+      step: Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E | RunLive>,
+  ) => Effect.Effect<
+    RowOf<'run.removed'>,
+    | RunLive
+    | DatabaseAggregateClosed
+    | DatabaseReadFailed
+    | DatabaseWriteFailed
+    | RunChanged
+  >;
   /** Tell the session's view which runs are driven here (`runsHere`),
    *  called with the whole set as a fiber is forked or exits. */
   readonly runsHere: (runIds: readonly RunId[]) => void;
@@ -375,22 +394,15 @@ export class SessionRunRegistry {
         new Rejected({ reason: runActionRejection(run, 'delete') }),
       );
     const runId = run.id;
-    return Effect.gen({ self: this }, function* () {
-      while (true) {
-        // Wait without holding the run. A new notice, even one its
-        // parent wrote on resume, makes the publisher ask us to check again.
-        const checked = yield* this.init.log.beforeRemoval(runId);
-        const marker = yield* this.withInactiveRun(
-          runId,
-          this.init.removeRun(runId, run.createdAt, checked),
-        );
-        if (marker) {
-          for (const id of marker.runIds) this.withdraw(id);
-          this.names.delete(runId);
-          return marker.runIds;
-        }
-      }
-    }).pipe(
+    const removed = this.init.removeRun(runId, run.createdAt, (step) =>
+      this.withInactiveRun(runId, step),
+    );
+    return removed.pipe(
+      Effect.map(({ runIds }) => {
+        for (const id of runIds) this.withdraw(id);
+        this.names.delete(runId);
+        return runIds;
+      }),
       Effect.mapError((error): RequestError => {
         if (error instanceof RunLive) return new RunActive({ runId });
         const noun = runNoun(run);

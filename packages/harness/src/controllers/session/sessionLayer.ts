@@ -41,7 +41,6 @@ import {
   stopSessionRuns,
 } from './sessionOwners';
 import { sessionViewLayer } from './sessionViewLayer';
-import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionLayer';
 
@@ -71,15 +70,13 @@ class SessionKey implements Equal.Equal {
 }
 
 /** The runtime graph of one root over its `database`: the root-scoped
- *  services the session's owners are built over (the event log, the
- *  session view and the root itself). */
+ *  services the session's owners are built over (the event log and the
+ *  session view). */
 export const sessionGraphLayer = <E, R>(
   database: Layer.Layer<Database, E, R>,
-  roots: SessionWorkspace['Service'],
 ) =>
   sessionViewLayer.pipe(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
-    Layer.provideMerge(Layer.succeed(SessionWorkspace)(roots)),
   );
 
 /** The database a session of `key` is over: the process's handle on the
@@ -141,9 +138,7 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
     lookup: (key: SessionKey) =>
       Layer.build(
         sessionOwnersLayer(key.open).pipe(
-          Layer.provide(
-            sessionGraphLayer(sessionDatabase(key), key.open.roots),
-          ),
+          Layer.provide(sessionGraphLayer(sessionDatabase(key))),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
           Layer.fresh,
         ),

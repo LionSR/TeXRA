@@ -28,7 +28,6 @@ import { WORKSPACE_STORES } from './appStateStore';
 import { databaseLayer } from './databaseLayer';
 import { asideCopies, isBusy, isDamaged } from './storeAside';
 import { storeFileName } from './storeSchema';
-import { SessionWorkspace } from './sessionWorkspace';
 
 /** What is at a store's path, asked without creating it: no file
  *  (`absent`), a file another process holds open (its exclusive lock is
@@ -66,11 +65,9 @@ export const projectDatabaseLayer = Layer.effect(
   ProjectDatabases,
   RcMap.make({
     lookup: (storage: string) =>
-      Layer.build(
-        databaseLayer('persistent').pipe(
-          Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
-        ),
-      ).pipe(Effect.map((context) => Context.get(context, Database))),
+      Layer.build(databaseLayer('persistent', storage)).pipe(
+        Effect.map((context) => Context.get(context, Database)),
+      ),
   }),
 );
 
