@@ -11642,20 +11642,6 @@
       ]
     },
     {
-      "id": "AUTH-device-code-dialog-shared",
-      "candidate": "one dialog helper for the device code of the extension and the desktop",
-      "why": "The shared text and target are already deviceCodeDetail and verificationTarget. Only the dialog call of each host differs, and sharing it adds a port with two adapters.",
-      "reopenWhen": "a third windowed host shows the same dialog",
-      "ruling": "b73511964a:.agents/docs/proposed/simplification/owner-decisions.md",
-      "symbols": [
-        {
-          "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
-          "symbol": "presentSubscriptionDeviceCode",
-          "signature": "presentSubscriptionDeviceCode("
-        }
-      ]
-    },
-    {
       "id": "LLM-session-token-generic-failure",
       "candidate": "SessionToken generic over its caller's failure",
       "why": "The failure leaves through both Responses transports and the Model interface, so the type parameter would spread through all of them to delete the one routeFailureOf unwrapping.",

@@ -91,16 +91,26 @@ export const verificationTarget = (
 ): string => prompt.verificationUrlComplete ?? prompt.verificationUrl;
 
 /**
- * The text of a windowed host's device-code prompt. The code is copied with
- * `copy` before the prompt shows, since the prompt closes on any button; a
- * failed copy is logged and the steps then do not call the code copied.
+ * A windowed host's device-code prompt. The code is copied before the prompt
+ * shows, since the prompt closes on any button; a failed copy is logged and
+ * the steps then do not call the code copied. A page that does not open
+ * brings the prompt back, as the code still works in any browser.
  */
-export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
-  copy: (text: string) => Effect.Effect<void, HostFailed>,
+export const showDeviceCode = Effect.fn('showDeviceCode')(function* (
   displayName: string,
   prompt: SubscriptionDeviceCodePrompt,
+  host: {
+    copy(text: string): Effect.Effect<void, HostFailed>;
+    /** Show the steps under `heading`, null the first time; whether the
+     *  person asks to open the page. */
+    ask(
+      heading: string | null,
+      steps: string,
+    ): Effect.Effect<boolean, HostFailed>;
+    open(url: string): Effect.Effect<void, HostFailed>;
+  },
 ) {
-  const copied = yield* copy(prompt.userCode).pipe(
+  const copied = yield* host.copy(prompt.userCode).pipe(
     Effect.as(true),
     Effect.catch((error) =>
       Effect.logWarning(
@@ -108,7 +118,21 @@ export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
       ).pipe(withLogChannel(CHANNEL), Effect.as(false)),
     ),
   );
-  return SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
+  const steps = SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
+  let heading: string | null = null;
+  while (yield* host.ask(heading, steps)) {
+    const opened = yield* host.open(verificationTarget(prompt)).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.logWarning(error.message).pipe(
+          withLogChannel(CHANNEL),
+          Effect.as(false),
+        ),
+      ),
+    );
+    if (opened) return;
+    heading = SIGN_IN_PROMPT.pageNotOpened;
+  }
 });
 
 /** One account of a subscription, host-neutral. */
