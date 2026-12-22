@@ -2,8 +2,8 @@
  * Browser-safe Effect Schemas, derived types, and pure read helpers for
  * `@texra-ai/worldline`.
  *
- * > **Guide:** Read [Views, Transcripts & Renderers](/api/views-and-transcripts)
- * > and [Durable Protocol & Recovery](/api/durable-protocol) for how views,
+ * > **Guide:** Read [Live views](/api/views-and-transcripts)
+ * > and [Saved runs, resume and approvals](/api/durable-protocol) for how views,
  * > runtime requests, and approval policies work.
  *
  * - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),

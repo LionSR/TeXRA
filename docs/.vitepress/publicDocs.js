@@ -11,17 +11,18 @@
 // public surface and `srcExclude` as internal. Static assets under public/ are
 // served as-is and are fine to expose.
 
-// Root-level markdown intentionally published to texra.ai. `changelog.md` and
-// `terms.md` are generated into the docs root at build time by the
-// `sync-content` script (from repo-root CHANGELOG.md / TERMS_OF_SERVICE.md) and
+// Root-level markdown intentionally published to texra.ai. `changelog.md`,
+// `changelog-0.x.md` and `terms.md` are generated into the docs root at build time by the
+// `sync-content` script (from repo-root CHANGELOG.md, CHANGELOG-0.x.md and TERMS_OF_SERVICE.md) and
 // are .gitignored; they are listed here so the boundary gate does not flag them
 // as unclassified in a checkout where the build has run.
 export const publicRootDocs = [
   'index.md',
-  'launch.md',
+  'worldline.md',
   'providers.md',
   'work-using-texra.md',
   'changelog.md',
+  'changelog-0.x.md',
   'terms.md',
 ];
 
