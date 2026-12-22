@@ -169,7 +169,8 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
  * memory until the loop takes it, as Codex does: a `/compact` at its next
  * request, waking a loop that waits for input; a switch, which it refuses
  * at once for a model it cannot take, at its next model call or at once
- * while it waits. A process that exits first drops it. A run nobody runs
+ * while it waits. A run that ends first commits the switch with its end; a
+ * process that exits first drops it. A run nobody runs
  * here has no loop to compact, and its model is its newest `run.config`,
  * which a switch writes and its next resume binds.
  */
@@ -186,19 +187,23 @@ const control = Effect.fn('SessionRequests.control')(function* (
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
-  const controls = runs.get(runId)?.controls;
+  const loop = () => runs.get(runId)?.controls;
   if (req.kind === 'run.compact') {
+    const controls = loop();
     if (controls === undefined)
       return yield* unavailable(`This ${noun} has no conversation to compact.`);
     controls.compact();
     return done;
   }
   const { model } = req;
+  const refused = yield* (
+    loop()?.modelSwitchDisabledReason(model) ?? Effect.undefined
+  ).pipe(failed);
+  if (refused !== undefined) return yield* unavailable(refused);
+  // Read again: the loop can leave while its settings are read, and then it
+  // takes no switch.
+  const controls = loop();
   if (controls !== undefined) {
-    const refused = yield* controls
-      .modelSwitchDisabledReason(model)
-      .pipe(failed);
-    if (refused !== undefined) return yield* unavailable(refused);
     controls.switchModel(model);
     return done;
   }

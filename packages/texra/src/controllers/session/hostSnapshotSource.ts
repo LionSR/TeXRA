@@ -753,7 +753,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           case 'refreshUsage':
             // A person's refresh drops the kept quotas, so each read asks.
             if (request.force)
-              yield* PlanQuotas.use((quotas) => quotas.invalidate());
+              yield* PlanQuotas.use((quotas) => quotas.invalidate);
             return yield* loadUsage;
           case 'dismissBanner':
             return yield* SubscriptionRef.updateSome(inputs, (s) =>

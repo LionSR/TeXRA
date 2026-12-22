@@ -270,8 +270,11 @@ export async function runChat(
   // row (the card's request): Auto-approve turns its bypasses on; leaving
   // Auto-approve turns them off, so the next round inherits them cleared;
   // a stricter policy lowers a live run's limit at once, even below the
-  // project's.
-  const setApprovalPolicy = (policy: ApprovalPolicy): Effect.Effect<void> => {
+  // project's. In the chat's order, so a run on its way is the latest one by
+  // then, and takes it too.
+  const changeApprovalPolicy = (
+    policy: ApprovalPolicy,
+  ): Effect.Effect<void> => {
     const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
     chatPolicy = policy;
     // The header names the policy, and is printed once: print it again.
@@ -467,7 +470,11 @@ export async function runChat(
     // The exit controller is built after Ink mounts; `/exit` runs later.
     requestInputExit: () => void exitController.exit(),
     getApprovalPolicy,
-    setApprovalPolicy,
+    setApprovalPolicy: (policy) =>
+      chatController.inOrder(
+        Effect.suspend(() => changeApprovalPolicy(policy)),
+      ),
+    inOrder: chatController.inOrder,
     resetSession: resetSessionForClear,
     resumeRun: chatController.resume,
     resumeTask: chatController.resumeTask,
@@ -475,7 +482,12 @@ export async function runChat(
     getModelSwitchDisabledReason,
   };
   chat.fork(
-    followModelConnection(services.roots, defaults.reason, modelConnection),
+    followModelConnection(
+      services.roots,
+      defaults.reason,
+      modelConnection,
+      chatController.inOrder,
+    ),
   );
 
   // Ink owns the terminal from here: a diagnostic line would land inside
@@ -579,7 +591,9 @@ export async function runChat(
   // root launch, and the normal first-input path stays available so the
   // user can keep chatting (follow-ups target the root run as usual).
   if (initialResume) {
-    untilShutdown.fork(chatController.resume(initialResume.id));
+    untilShutdown.fork(
+      chatController.inOrder(chatController.resume(initialResume.id)),
+    );
   }
   // The person asked for setup, so its first message is sent for them, as a
   // window's Run Setup sends it; without a model it waits for the connection.

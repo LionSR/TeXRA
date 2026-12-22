@@ -11,11 +11,7 @@ import { type PerKeyLane, withPerKeyLane } from '@texra-ai/worldline/plugins';
 
 import { Effect } from 'effect';
 
-import {
-  executeCommand,
-  onMachineEnvironment,
-  type ExecResult,
-} from '@texra-ai/worldline/node';
+import { executeCommand, type ExecResult } from '@texra-ai/worldline/node';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 const LAKE_RUN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -43,8 +39,7 @@ const workspaceLanes = new Map<string, PerKeyLane>();
  * an orphan, which is exactly what this module's lock exists to prevent.
  * `executeCommand` scopes the child inside this call, and that scope's
  * release terminates it and awaits its exit, so the lane is handed to the
- * next waiter only after the process is gone. It runs without an approval,
- * so on the machine's environment, as the Lean server does.
+ * next waiter only after the process is gone.
  */
 export const runLakeCommand = (
   workspaceRoot: string,
@@ -57,8 +52,5 @@ export const runLakeCommand = (
       cwd: workspaceRoot,
       timeout: LAKE_RUN_TIMEOUT_MS,
       quiet: true,
-    }).pipe(
-      onMachineEnvironment,
-      withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot)),
-    ),
+    }).pipe(withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot))),
   );

@@ -23,6 +23,7 @@
  * the failure in its transcript.
  */
 import {
+  Deferred,
   Duration,
   Effect,
   Exit,
@@ -54,7 +55,6 @@ import {
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { inheritedEnv } from '@utils/system/envFlags';
-import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import {
   isPathName,
   pathValue,
@@ -72,6 +72,9 @@ export interface LoadedPluginTools {
   readonly tools: ReadonlyMap<string, ITool<Error, PluginToolServices>>;
   /** Why the server offers no tools (it failed to start). */
   readonly failure?: string;
+  /** Completes once the process of a server that came up has exited: its
+   *  tools can only fail from then on. */
+  readonly exited?: Effect.Effect<void>;
 }
 
 /** The revision the client speaks. A server answering another one fails
@@ -113,13 +116,10 @@ function mcpToolName(server: string, tool: string): string {
 /** This machine's environment, minus credential-shaped names, plus the
  *  entry's, on the PATH its command is pinned on (`externalFiles`), so the
  *  pinned binary runs: the entry's own (`pathValue`), else the process's,
- *  extended either way. A server starts with no approval, so the project's
- *  `.env` must not choose what it loads. */
+ *  extended either way. */
 const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
-  for (const [name, value] of Object.entries(
-    yield* inheritedEnv().pipe(onMachineEnvironment),
-  ))
+  for (const [name, value] of Object.entries(yield* inheritedEnv))
     if (!SENSITIVE_ENV_NAME.test(name) && !isPathName(name)) env[name] = value;
   for (const [name, value] of Object.entries(config.env))
     if (!isPathName(name)) env[name] = value;
@@ -195,10 +195,13 @@ function mcpTool(
  * stderr and drops it; this one keeps its tail and logs it once the process
  * exits, to the process log only, never into tool results, since it may hold
  * credentials. `stopping` marks a stop the scope makes, which logs nothing:
- * the client's own close (stdin, then signals) is the exit there.
+ * the client's own close (stdin, then signals) is the exit there. `exited`
+ * completes once the process has exited and that is logged: its reader closes
+ * the scope the log is written in.
  */
 const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const exited = yield* Deferred.make<void>();
   let stopped = false;
   const stopping = Effect.sync(() => {
     stopped = true;
@@ -219,6 +222,7 @@ const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
             yield* Effect.logWarning(
               `MCP server "${server}" exited (code ${code}); its stderr:\n${tail}`,
             ).pipe(withLogChannel(CHANNEL));
+          yield* Deferred.succeed(exited, undefined);
         }),
       );
       return ChildProcessSpawner.makeHandle({
@@ -227,7 +231,7 @@ const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
       });
     }),
   );
-  return { spawner: logging, stopping };
+  return { spawner: logging, stopping, exited: Deferred.await(exited) };
 });
 
 /**
@@ -306,7 +310,7 @@ const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
     const tool = mcpTool(config.name, client, listed);
     tools.set(tool.definition.name, tool);
   }
-  return tools;
+  return { tools, exited: stderr.exited };
 });
 
 /**
@@ -339,7 +343,7 @@ export const acquireMcpServer = Effect.fn('acquireMcpServer')(function* (
     Scope.provide(scope),
     Effect.result,
   );
-  if (result._tag === 'Success') return { tools: result.success };
+  if (result._tag === 'Success') return result.success;
   yield* Scope.close(scope, Exit.void);
   const failure = `MCP server "${config.name}" did not start: ${result.failure.message}`;
   yield* Effect.logWarning(failure).pipe(withLogChannel(CHANNEL));

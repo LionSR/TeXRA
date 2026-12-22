@@ -15,7 +15,6 @@ import { normalizeProviderError } from '@texra-ai/worldline/host';
 import { withLogChannel, Settings } from '@texra-ai/worldline/plugins';
 import {
   inheritedEnv,
-  onMachineEnvironment,
   statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
@@ -181,7 +180,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
     soxCommand.command,
     [...soxCommand.args, ...soxArgs],
     {
-      env: yield* inheritedEnv().pipe(onMachineEnvironment),
+      env: yield* inheritedEnv,
       extendEnv: false,
       stdin: 'ignore',
       stdout: 'ignore',

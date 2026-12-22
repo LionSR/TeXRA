@@ -17,8 +17,7 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { inheritedEnv } from '@utils/system/envFlags';
-import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
+import { inheritedEnv, inheritedProjectEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 import { appendTail } from '@utils/text/appendTail';
@@ -103,7 +102,7 @@ const releaseLifeline = (handle: ChildProcessHandle): Effect.Effect<void> =>
   );
 
 /**
- * The complete environment a command runs with: {@link inheritedEnv} on the
+ * The complete environment a command runs with: the inherited one on the
  * extended PATH, the caller's overrides, and the project context an agent
  * orients by; a command that runs in no project sees none.
  */
@@ -136,8 +135,11 @@ function execResult(stdout: string, stderr: string, end: ExecEnd): ExecResult {
 
 /** How {@link executeCommand} runs one command. */
 export interface ExecuteCommandBaseOptions {
-  /** Variables set over the process's own environment for this command. */
+  /** Variables set over the inherited environment for this command. */
   readonly env?: Record<string, string>;
+  /** Inherit the project's `.env` too (`inheritedProjectEnv`): only for a
+   *  command the run's approval policy let through. */
+  readonly projectEnv?: true;
   /** Milliseconds; undefined or `<= 0` sets no deadline. */
   readonly timeout?: number;
   /**
@@ -496,7 +498,11 @@ const runCommand = Effect.fn('executeCommand')(function* (
       );
     return execResult('', 'No workspace path found', { _tag: 'NotStarted' });
   }
-  const env = yield* commandEnv(yield* inheritedEnv(), project, options.env);
+  const env = yield* commandEnv(
+    yield* options.projectEnv ? inheritedProjectEnv() : inheritedEnv,
+    project,
+    options.env,
+  );
   if (!options.quiet) {
     yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
   }
@@ -517,9 +523,8 @@ const runCommand = Effect.fn('executeCommand')(function* (
 });
 
 /**
- * Execute an external command in `cwd` with the workspace env, over the
- * process's `ChildProcessSpawner`. Its lines take the caller's log channel.
- * A command nobody approved runs under `onMachineEnvironment`.
+ * Execute an external command in `cwd`, over the process's
+ * `ChildProcessSpawner`. Its lines take the caller's log channel.
  *
  * Never fails: how the command ended (an exit code, a timeout, a max-buffer
  * trip, no start at all, or no exit of its own: a signal or an unreadable
@@ -546,16 +551,15 @@ export const executeCommand = (
  * or lookup probe, or a tool given only absolute paths. It runs in the
  * system's temporary directory, never the process's own working directory
  * (`/` for an app started from the Dock) or a project's, and its child sees
- * no `PROJECT_DIR` or `PROJECT_NAME` and nothing of the project's `.env`.
+ * no `PROJECT_DIR` or `PROJECT_NAME`.
  */
 export const executeOutsideProject = Effect.fn('executeOutsideProject')(
   function* (
     command: Command,
-    options: Omit<ExecuteCommandBaseOptions, 'cwd'>,
+    options: Omit<ExecuteCommandBaseOptions, 'cwd' | 'projectEnv'>,
   ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
     return yield* runCommand(command, { ...options, cwd: os.tmpdir() }, null);
   },
-  onMachineEnvironment,
 );
 
 /**

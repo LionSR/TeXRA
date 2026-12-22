@@ -62,8 +62,7 @@ export {
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
 // Running a program on this machine: run it, in the project or outside it,
-// probe a tool's version, and start one nobody approved without the
-// project's `.env`.
+// and probe a tool's version.
 export {
   executeCommand,
   executeOutsideProject,
@@ -74,7 +73,6 @@ export {
   type ExecResult,
   type ExecuteCommandBaseOptions,
 } from '@utils/system/execUtils';
-export { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 // The PATH any other child gets, extended with the directories an app adds;
 // the home directory, logged at warn where none resolves, and another agent
 // tool's home folder under it; and whether a process id is running.
@@ -98,13 +96,14 @@ export { default as isWsl } from 'is-wsl';
 // environment: the settings catalog's namespace, as the process serves it.
 export { AppNamespace } from '@utils/system/appNamespace';
 // The process environment as the harness reads it: a flag (any value but
-// unset, empty, `0`, `false`, `no` or `off` is on), and the environment a
-// child agent CLI starts from (no provider key but the one it authenticates
-// with), and the person's shell.
+// unset, empty, `0`, `false`, `no` or `off` is on); the environment a child
+// starts from, and the one an agent CLI does (with the project's `.env`, and
+// no provider key but the one it authenticates with); and the person's shell.
 export {
   approvalPolicyEnv,
   envFlag,
   inheritedEnv,
+  inheritedProjectEnv,
   userShell,
 } from '@utils/system/envFlags';
 // git: the reads of a repository, under one timeout and never failing, and

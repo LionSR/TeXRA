@@ -67,7 +67,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   // Detailed `/login status` is user-invoked, so reopening it is the manual
   // refresh path: the cached usage is dropped first, so every read below
   // asks its plan's endpoint.
-  yield* PlanQuotas.use((quotas) => quotas.invalidate());
+  yield* PlanQuotas.use((quotas) => quotas.invalidate);
   const codingPlanUsageEntries = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
     (plan) =>

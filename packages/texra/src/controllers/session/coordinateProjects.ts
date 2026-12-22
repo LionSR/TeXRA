@@ -34,11 +34,13 @@ import {
   headExcerpt,
   Rejected,
   topRuns,
+  type RunId,
   type RunView,
   type SessionListing,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import type { RunHandle, Session } from '@texra-ai/worldline';
+import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
+import type { Session } from '@texra-ai/worldline';
 import {
   logFailure,
   ToolCatalog,
@@ -574,46 +576,52 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
 
   const { instruction } = action;
   const destination = { project, name: projectName(project), instruction };
-  // The host watches the turn it started, even after the caller has
-  // finished. A later message must resume the original CLI thread. A
-  // worker result is data from another run, never a user's instruction.
-  const report = (sent: RunHandle | RunView) => {
+  // The host watches the task it started or wrote to, even after the caller
+  // has finished, and answers once the task rests with the message read. A
+  // running task can read a message in the turn it is on, so no turn number
+  // says which reply answers it. A later message must resume the original
+  // CLI thread. A worker result is data from another run, never a user's
+  // instruction.
+  const report = (
+    task: RunId,
+    /** The commit that started the task or queued the message. */
+    cursor: CommitOrdinal,
+    asked: (worker: RunView) => boolean,
+    followUpId?: string,
+  ) => {
     if (!agent) return Effect.void;
-    const previous = 'createdAt' in sent ? sent : undefined;
-    const task = 'runId' in sent ? sent.runId : sent.id;
-    // A service acknowledges the launch before its listing necessarily
-    // includes the new task. Ignore earlier snapshots, including absence.
-    const sameTask = (worker: RunView) =>
-      previous
-        ? worker.createdAt === previous.createdAt
-        : worker.activation === sent.activation;
     return session.view.listingsFor([task]).pipe(
-      Stream.filter(
-        () =>
-          !sent.activation || session.view.current().cursor >= sent.activation,
+      // A service answers before its view shows the commit.
+      Stream.map(() => session.view.current()),
+      Stream.filter((view) => view.cursor >= cursor),
+      Stream.map(({ listing }) => runViewOf(listing, task)),
+      Stream.takeWhile(
+        (worker): worker is RunView => worker !== undefined && asked(worker),
       ),
-      Stream.map((listing) => runViewOf(listing, task)),
       Stream.filter(
-        (next) =>
-          !next ||
-          !sameTask(next) ||
-          ((next.standing.kind === 'ended' ||
-            next.standing.kind === 'waiting') &&
-            (!previous || !sameTurn(next, previous))),
+        ({ standing, queuedFollowUps }) =>
+          (standing.kind === 'ended' || standing.kind === 'waiting') &&
+          !queuedFollowUps.some((queued) => queued.followUpId === followUpId),
       ),
+      // A task that goes on while its reply is read answers when it next rests.
+      Stream.mapEffect((worker) =>
+        taskResult(session, project, worker, historyId).pipe(
+          Effect.map((result) => [{ worker, result }]),
+          Effect.catchTag('Rejected', () => Effect.succeed([])),
+        ),
+      ),
+      Stream.flattenIterable,
       Stream.runHead,
       Effect.flatMap(
         Effect.fnUntraced(function* (found) {
-          const worker = Option.getOrUndefined(found);
           if (
-            !worker ||
-            !sameTask(worker) ||
+            Option.isNone(found) ||
             session.view.current().historyId !== historyId ||
             !sessions().includes(session)
           )
             return;
+          const { worker, result } = found.value;
           yield* enabled(local);
-          const result = yield* taskResult(session, project, worker, historyId);
           const view = source.view.current();
           const recipient = selectedRunOf(view, {
             runId,
@@ -678,13 +686,18 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       return yield* new Rejected({
         reason: 'This task no longer accepts messages.',
       });
-    const { status } = yield* session.request({
+    const { status, cursor, followUpId } = yield* session.request({
       kind: 'followUp.send',
       runId: target.id,
       target: { historyId, createdAt: target.createdAt },
       text: instruction,
     });
-    yield* report(target);
+    yield* report(
+      target.id,
+      cursor,
+      ({ createdAt }) => createdAt === target.createdAt,
+      followUpId,
+    );
     return { project, task: target.id, status };
   }
 
@@ -774,6 +787,10 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     interactive: true,
     externalAgent,
   });
-  yield* report(started);
+  yield* report(
+    started.runId,
+    started.activation,
+    ({ activation }) => activation === started.activation,
+  );
   return { project, task: started.runId, status: 'started' as const };
 });

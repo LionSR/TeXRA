@@ -3,8 +3,9 @@
  * tool-use loop at its next model boundary: the row that records it is
  * appended by the one fiber that holds the run's state.
  */
-import { Effect, ScopedRef } from 'effect';
+import { Effect, Exit, ScopedRef } from 'effect';
 
+import type { FollowUpReader } from '@agent/followUp/FollowUpReader';
 import { withLogChannel } from '@logger/effectLog';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import { configRow } from '@shared/session/runFacts';
@@ -14,17 +15,18 @@ import type { CellError, RunCell } from '@shared/session/runHistory';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import { AgentRun } from '../run/AgentRun';
 
-/** Apply the model switch asked of the loop (`model`, the latest asked):
+/** Apply the model switch asked of the loop (the reader's, the latest asked):
  *  the `run.config` naming the new model, committed inside the rebind, so
  *  the new binding goes into force only once its row has. The newest
  *  `run.config` is the run's one model fact; the run state drops the old
  *  model's continuation with it. A switch the run cannot take (a model not
  *  registered, or one its routes cannot serve, since the settings changed
- *  after it was asked) is dropped and named in its trace. */
+ *  after it was asked) is dropped and named in its trace. One a stop cuts
+ *  short stays asked, and commits with the run's end. */
 export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
   function* (
     cell: RunCell,
-    model: string | undefined,
+    reader: FollowUpReader,
   ): Effect.fn.Return<
     RunState,
     CellError | CallFailure,
@@ -33,6 +35,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     const run = yield* AgentRun;
     const access = yield* ModelAccess;
     const state = yield* cell.current;
+    const model = reader.askedModel;
     // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
     if (model === undefined || state.modelId === model) return state;
@@ -68,5 +71,13 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
       }).pipe(Effect.interruptible),
     );
     return switched;
+  },
+  (applying, _cell, reader) => {
+    const model = reader.askedModel;
+    return Effect.onExit(applying, (exit) =>
+      Effect.sync(() => {
+        if (!Exit.hasInterrupts(exit)) reader.modelDecided(model);
+      }),
+    );
   },
 );

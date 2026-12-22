@@ -10,7 +10,7 @@ import {
   type SecretsFailed,
 } from '@texra-ai/llm';
 import { Secrets, withLogChannel } from '@texra-ai/worldline/plugins';
-import { inheritedEnv } from '@texra-ai/worldline/node';
+import { inheritedProjectEnv } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
@@ -152,7 +152,7 @@ export const buildClaudeAgentEnv = Effect.fn('buildClaudeAgentEnv')(function* (
   const apiKeyVar = apiKeyEnvName('anthropic');
   // The other providers' keys stay out of the subprocess: what its tools
   // print comes back as a tool result. Its own Anthropic key is resolved below.
-  const env: NodeJS.ProcessEnv = yield* inheritedEnv('anthropic');
+  const env: NodeJS.ProcessEnv = yield* inheritedProjectEnv('anthropic');
   env.CLAUDE_AGENT_SDK_CLIENT_APP = TEXRA_CLIENT.id;
   env.CLAUDE_CODE_ENABLE_TODO_TOOLS = '1';
   const oauthToken = env.CLAUDE_CODE_OAUTH_TOKEN?.trim();

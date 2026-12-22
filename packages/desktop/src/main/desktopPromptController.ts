@@ -26,8 +26,10 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
     readonly routes: DesktopRoutes<typeof DESKTOP_PROMPT_COMMANDS.ANSWER>;
     readonly request: (field: InputField) => Effect.Effect<string | undefined>;
     reviewBot(review: BotReview): Effect.Effect<boolean, Rejected>;
-    /** Ask the current renderer immediately before closing a project. */
-    checkProjectClean(key: string): Effect.Effect<void, Rejected>;
+    /** Whether an editor of the project holds unsaved changes, a hidden
+     *  project's included, asked of the current document; null while the
+     *  document has not loaded the project. */
+    hasUnsavedChanges(key: string): Effect.Effect<boolean | null, Rejected>;
     readonly reset: Effect.Effect<void>;
   },
   never,
@@ -75,10 +77,8 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
             }),
         ),
       ),
-    checkProjectClean: Effect.fn('desktop.checkProjectClean')(function* (
-      key: string,
-    ) {
-      const dirty = yield* ask(client.hasUnsavedChanges({ key })).pipe(
+    hasUnsavedChanges: (key) =>
+      ask(client.hasUnsavedChanges({ key })).pipe(
         Effect.timeout('5 seconds'),
         Effect.mapError(
           () =>
@@ -87,15 +87,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
                 'Could not verify unsaved changes. The project was not closed.',
             }),
         ),
-      );
-      if (dirty !== false)
-        return yield* new Rejected({
-          reason:
-            dirty === true
-              ? 'Save or discard unsaved changes in the project before closing it.'
-              : 'The project is not loaded. Check the Projects list and try again.',
-        });
-    }),
+      ),
     reset: FiberSet.clear(asking),
   };
 });

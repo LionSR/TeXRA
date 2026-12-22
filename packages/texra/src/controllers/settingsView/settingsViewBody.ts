@@ -304,7 +304,12 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // The Models page and the launcher both follow the stored selection,
       // including edits by the terminal or another window.
       setModelEnabled: ({ modelName, enabled }) =>
-        run(setModelEnabled({ model: modelName, enabled, stores: roots })),
+        run(
+          // A refused switch goes back to the stored value.
+          setModelEnabled({ model: modelName, enabled, stores: roots }).pipe(
+            Effect.tapError(() => changed('models')),
+          ),
+        ),
       updateStateSetting: ({ key, value }) =>
         run(updateStateSetting(key, value)),
       setSkillEnabled: ({ key, item, enabled }) =>
@@ -324,7 +329,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       refreshSubscriptionUsage: () =>
         run(
           Effect.andThen(
-            PlanQuotas.use((quotas) => quotas.invalidate()),
+            PlanQuotas.use((quotas) => quotas.invalidate),
             changed('usage'),
           ),
         ),
@@ -443,12 +448,10 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           followSignal('credentialChanged', ({ key }) => {
             const provider = routedApiKeyProvider(key);
             if (provider === undefined) return undefined;
-            const plan = CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute;
-            if (plan === undefined) return changed('credentials');
-            return PlanQuotas.use((quotas) => quotas.invalidate(plan)).pipe(
-              Effect.andThen(changed('credentials')),
-              Effect.andThen(changed('usage')),
-            );
+            const credentials = changed('credentials');
+            return CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute
+              ? Effect.andThen(credentials, changed('usage'))
+              : credentials;
           }),
           // An account, a subscription preference or a row that re-routes
           // models, changed here, by a command or in another process.

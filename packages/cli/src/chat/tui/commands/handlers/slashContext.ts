@@ -16,6 +16,7 @@ import type {
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import type { Effect } from 'effect';
 import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
+import type { ChatSessionController } from '../../../chatSessionController';
 import type { ScopeRunner } from '../../../scopeRunner';
 import type { BuiltinSlashCommands } from '../registerBuiltins';
 
@@ -49,6 +50,9 @@ export interface SlashCommandContext {
   readonly requestInputExit: () => void;
   readonly getApprovalPolicy: () => ApprovalPolicy;
   readonly setApprovalPolicy: (policy: ApprovalPolicy) => Effect.Effect<void>;
+  /** The one order a command that changes the chat takes with the messages
+   *  typed around it. `resetSession` and `resumeRun` run inside it. */
+  readonly inOrder: ChatSessionController['inOrder'];
   /** Start a new task (`/clear`): false, with a notice, while a response
    *  is running. */
   readonly resetSession: () => boolean;

@@ -34,7 +34,7 @@ import type {
   SessionApprovals,
   WaitingRequest,
 } from '@shared/session/sessionApprovals';
-import { runViewOf, type PendingRequest } from '@shared/session/sessionView';
+import type { PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
@@ -119,13 +119,8 @@ export const sessionApprovals = (
           Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
           ancestry(current().listing, runId),
         ),
-      change: (runId, edit, except) => {
-        // The view has applied every change by the time it returns, so a
-        // change the view already shows writes nothing.
-        const shown = runViewOf(current().listing, runId)?.grants;
-        if (shown !== undefined && sameGrants(shown, edit(shown)))
-          return Effect.void;
-        return log
+      change: (runId, edit, except) =>
+        log
           .transact((append) =>
             Effect.gen(function* () {
               const recorded =
@@ -147,8 +142,7 @@ export const sessionApprovals = (
                     });
               }),
             ),
-          );
-      },
+          ),
       ask: (request, preview) =>
         Effect.acquireUseRelease(
           // Listed in the same step that reads the grants: one recorded
