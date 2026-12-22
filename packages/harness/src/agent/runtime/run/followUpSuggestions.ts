@@ -7,6 +7,10 @@
  * nearly all of it from the prompt cache. That holds only while the system
  * text, tools, tool choice and effort are the run's, so none is changed here.
  *
+ * The model decides what to offer, and whether to: it reads how its earlier
+ * offers fared from the run's rows. What is decided here is only what must be
+ * known before it is asked: whether the request is cheap, and wanted at all.
+ *
  * What it answers is the run's `followup.suggested` row, which carries what
  * the request cost and is no part of the conversation the model reads.
  */
@@ -16,13 +20,17 @@ import { normalizeProviderError } from '@common/errors/sdkError/providerErrorFor
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
-import type { TokenUsageStats } from '@shared/schemas';
+import {
+  followUpKind,
+  type RunId,
+  type TokenUsageStats,
+} from '@shared/schemas';
 import type { HistoryMessage } from '@shared/session/historyTurns';
 import { turnText } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { SUGGEST_FOLLOW_UPS_SETTING } from '@shared/state/stateSettings';
-import { collapseWhitespace } from '@utils/text/stringUtils';
+import { collapseWhitespace, truncateSummary } from '@utils/text/stringUtils';
 
 import { ModelInvoker } from '../ModelInvoker';
 import { AgentRun } from './AgentRun';
@@ -35,9 +43,12 @@ import { chainedContinuation, type InvokeRequest } from './recordedRequest';
 
 const CHANNEL = 'followUpSuggestions';
 
+/** What a composer has room for. */
 const MAX_SUGGESTIONS = 3;
 /** A longer line is prose about the conversation, not a message to offer. */
-const MAX_SUGGESTION_LENGTH = 200;
+const MAX_SUGGESTION_LENGTH = 400;
+/** The offers the model is shown again: each is read at full price. */
+const MAX_RECALLED = 10;
 
 /** Room for a few lines and the thinking before them, at the run's effort. */
 const MAX_OUTPUT_TOKENS = 4096;
@@ -50,11 +61,70 @@ const MAX_OUTPUT_TOKENS = 4096;
  */
 const MAX_UNCACHED_TOKENS = 10_000;
 
-const INSTRUCTION = `Predict what the user will send next. Do not continue the task and do not call tools.
+/**
+ * What the model is told, for it to judge whether anything is worth offering,
+ * how many and what: where its answer appears, and how `earlier` offers fared.
+ */
+const instructionAfter = (
+  earlier: string,
+) => `Predict what the user will send next. Do not continue the task and do not call tools: this request and your answer are not part of the conversation.
 
-Write up to ${MAX_SUGGESTIONS} messages the user could send as they stand, likeliest first, one per line, without numbering, quotes or comments. Each is at most 15 words, in the user's language and from their point of view, and asks for something different from the others. If you asked a question, each message is an answer to it. If you offered options, each message picks one. Otherwise each names a specific next step for this work. Do not write thanks, praise or general offers.
+The app shows each line you write in the user's empty input or beside it: the first fifty characters or so, and the rest when they point at it. Taking one puts the whole text in their draft, to edit or send; nothing is sent by itself. A suggestion helps when it is what they were about to type, or a step they will be glad you thought of, worded better than they would have taken the time to. It is in the way when it is generic, says the same as another, or assumes they agree with you when they may well not.
+${earlier}
+Judge from the conversation whether anything is worth offering now, and how many: there is room for ${MAX_SUGGESTIONS}, and fewer or none is often better. Look at your last answer as this user reads it, too. If it is hard to follow, or a proof, theory or draft is more complicated than what it shows, the step worth offering is often to clean it up or to look for a simpler one; name the part that needs it.
 
-If nothing is likely to follow, write only NONE.`;
+Write each as this user would, in their language, ready to send. Begin with what it asks for; add a sentence of detail only where it changes what you would do.
+
+Answer with the messages alone, one per line, likeliest first. If none is worth offering, write only NONE.`;
+
+/** How the run's latest offers fared, in words: what each held, and the
+ *  message the person then sent. Empty before the first. */
+const earlierOffers = Effect.fn(function* (runId: RunId) {
+  const rows = yield* (yield* SessionLog).rows(runId, [
+    'followup.suggested',
+    'followup.queued',
+    'followup.consumed',
+  ]);
+  const takenBack = new Set(
+    rows.flatMap((row) =>
+      row.type === 'followup.consumed' && row.disposition === 'dropped'
+        ? [row.followUpId]
+        : [],
+    ),
+  );
+  const offers: { offered: readonly string[]; sent?: string }[] = [];
+  for (const row of rows) {
+    if (row.type === 'followup.suggested') {
+      offers.push({ offered: row.messages });
+      continue;
+    }
+    const last = offers.at(-1);
+    if (
+      last !== undefined &&
+      last.sent === undefined &&
+      row.type === 'followup.queued' &&
+      followUpKind(row.content) === 'user' &&
+      'text' in row.content &&
+      !takenBack.has(row.followUpId)
+    )
+      last.sent = truncateSummary(row.content.text, MAX_SUGGESTION_LENGTH);
+  }
+  const lines = offers.flatMap(({ offered, sent }) =>
+    sent === undefined
+      ? []
+      : [
+          `- You offered ${offered.length === 0 ? 'nothing' : offered.map((message) => JSON.stringify(message)).join(', ')}. They sent ${JSON.stringify(sent)}.`,
+        ],
+  );
+  return lines.length === 0
+    ? ''
+    : `
+What you offered earlier in this conversation, and what they then sent:
+${lines.slice(-MAX_RECALLED).join('\n')}
+
+This shows how the user writes and whether your offers are of use to them. If they keep writing something else, offer something different, or nothing. What they did not send stays in a list they can open, so repeat one only when it is now the likeliest.
+`;
+});
 
 /** The messages in an answer: its lines, less any list marker or quotes
  *  around them. */
@@ -99,7 +169,9 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
       return;
     const instruction: HistoryMessage = {
       role: 'user',
-      content: [{ kind: 'text', text: INSTRUCTION }],
+      content: [
+        { kind: 'text', text: instructionAfter(yield* earlierOffers(runId)) },
+      ],
     };
     const { config, origin } = yield* ScopedRef.get(model);
     const maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, config.maxOutputTokens);

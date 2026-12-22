@@ -47,6 +47,7 @@ import {
   asToolError,
   GlobalValues,
   optionalInput,
+  Settings,
   ToolError,
   type AgentTrace,
   type CurrentValues,
@@ -57,6 +58,7 @@ import {
   collapseWhitespace,
   NonNegativeIntSchema,
   previewLabel,
+  SUGGEST_FOLLOW_UPS_SETTING,
   type TokenUsageStats,
   type ToolCallStatus,
   type ToolUseLog,
@@ -917,7 +919,9 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     // The CLI guesses the next message after its result, from the turn's
     // own prompt cache. It makes none on a session's first turn, or when the
     // person turned suggestions off in their Claude Code settings.
-    ...(answersPerson ? { promptSuggestions: true } : {}),
+    promptSuggestions:
+      answersPerson &&
+      Settings.getConfig(roots.config, SUGGEST_FOLLOW_UPS_SETTING),
   };
   return {
     modelRef: claudeRun.config.ref,

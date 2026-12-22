@@ -52,7 +52,7 @@ function keyboardSection(shiftEnterNewline: boolean): string {
     '**Keyboard**',
     '- `Enter` sends; during a response the agent reads it at its next step · `Shift-Tab` holds it for the end of the turn · ' +
       newline,
-    '- `↑` in an empty input takes back the newest queued message · `↑`/`↓` browse input history, and `↓` the suggested next messages · `Ctrl-R` searches history',
+    '- `↑` in an empty input takes back the newest queued message · `→` uses the suggested message it shows · `↑`/`↓` browse input history, and `↓` the other suggestions, then earlier ones · `Ctrl-R` searches history',
     // Generated from the editing keymap so this list can't drift from the
     // bindings that actually exist (see textInputBindings.ts).
     `- ${textInputEditingHelp()}`,

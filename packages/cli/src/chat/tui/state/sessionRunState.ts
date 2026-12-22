@@ -4,6 +4,7 @@ import { Array as Arr, Deferred, Effect, HashMap } from 'effect';
 import {
   isChildRun,
   runViewOf,
+  transcriptOf,
   isInterrupted,
   type RunId,
   type RunView,
@@ -19,7 +20,7 @@ import {
   selectedRunId,
   sessionViewFailure,
 } from './cliState';
-import { listing } from './sessionView';
+import { listing, sessionView } from './sessionView';
 import type { InputDraft } from '../input/draftAttachments';
 
 /**
@@ -139,9 +140,23 @@ export const newestWaiting = computed(() =>
   waitingMessages(runOnScreen()).at(-1),
 );
 
-/** The messages the run on screen expects next: what ↓ steps through. */
+/** The messages the run on screen expects next: what ↓ steps through first. */
 export const suggestedFollowUps = computed(
   () => (runOnScreen()?.suggestedFollowUps ?? []).map(safeTerminalText),
+  { equals: Arr.makeEquivalence(Object.is) },
+);
+
+/** Those it suggested before and the person has not sent: what ↓ steps
+ *  through after them. */
+export const earlierSuggestions = computed(
+  () => {
+    const suggested =
+      transcriptOf(sessionView().get(), runOnScreen()?.id)?.suggested ?? [];
+    const now = suggestedFollowUps.get();
+    return suggested
+      .map(safeTerminalText)
+      .filter((message) => !now.includes(message));
+  },
   { equals: Arr.makeEquivalence(Object.is) },
 );
 

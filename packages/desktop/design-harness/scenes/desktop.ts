@@ -201,6 +201,7 @@ const conversationPane = (
           <session-composer
             .run=${active.run ?? null}
             .parent=${runViewOf(active.view, active.run?.parentId)}
+            .snapshots=${active.snapshots}
             .surface=${active.surface}
           ></session-composer>
         </div>
