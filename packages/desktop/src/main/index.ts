@@ -11,10 +11,12 @@ import { app, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
 import { withProcessServices } from '@texra-ai/worldline/host';
+import { nodePlatformServices } from '@texra-ai/worldline/node';
 import { damagedSettingsNotice } from '@texra/controllers/session/openProjectSession';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { reachBundledService } from '@texra/controllers/server/client';
+import { readLoginShellEnvironment } from '@texra/platform/defaults/loginShellEnvironment';
 import { followSlack } from './slack/inbox.js';
 import {
   electronAttentionPort,
@@ -115,6 +117,12 @@ export const startDesktop = (mainDir: string): void => {
   });
   void Effect.runPromise(
     Effect.gen(function* () {
+      // A profile can take a while, and the projects wait for it: the shell
+      // starts first, while Electron and the runtime do.
+      const loginShell = yield* readLoginShellEnvironment.pipe(
+        Effect.provide(nodePlatformServices),
+        Effect.forkChild({ startImmediately: true }),
+      );
       // A rejection is a defect: nothing recovers it, and the fatal report
       // below prints the error Electron raised, not a wrapper around it.
       yield* Effect.promise(() => app.whenReady());
@@ -124,7 +132,7 @@ export const startDesktop = (mainDir: string): void => {
       // The shutdown handlers, the startup program, and every surface they
       // wire run on the process runtime the platform builds.
       const { runtime, processScope, initialize, dataRoot, layout } =
-        yield* initializeElectronPlatform(mainDir);
+        yield* initializeElectronPlatform(mainDir, Fiber.join(loginShell));
       // The process's shutdown is this scope's close. Its finalizers run in
       // the reverse of their registration: the window releases everything it
       // held including any recording, every session closes (its runs stopped

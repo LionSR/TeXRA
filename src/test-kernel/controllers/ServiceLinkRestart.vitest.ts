@@ -17,7 +17,7 @@ import {
 } from '@texra/controllers/server/discovery';
 import {
   BUILD_VERSION,
-  PROTOCOL,
+  protocolDigest,
   TexraRpcs,
 } from '@texra/controllers/server/protocol';
 
@@ -36,7 +36,7 @@ const fakeService = Effect.fn('fakeService')(function* (
   storageRoot: string,
   startedAt: number,
   scope: Scope.Scope,
-  protocol = PROTOCOL.digest,
+  protocol = protocolDigest(),
   onStop: Effect.Effect<void> = Effect.void,
 ) {
   const fs = yield* FileSystem.FileSystem;

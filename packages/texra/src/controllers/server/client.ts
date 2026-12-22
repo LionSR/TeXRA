@@ -62,7 +62,7 @@ import {
 
 import {
   BUILD_VERSION,
-  PROTOCOL,
+  protocolDigest,
   TexraRpcs,
   type ServiceInfo,
 } from './protocol';
@@ -198,9 +198,9 @@ const START_TIMEOUT = '60 seconds';
 /** How long a service that accepts the connection may take to say hello. */
 const HELLO_TIMEOUT = '10 seconds';
 
-/** Whether the service speaks this build's protocol ({@link PROTOCOL}). */
+/** Whether the service speaks this build's protocol ({@link protocolDigest}). */
 const compatible = (info: ServiceInfo): boolean =>
-  info.protocol === PROTOCOL.digest;
+  info.protocol === protocolDigest();
 
 /** Whether both builds are released ones, and `order` holds between the
  *  service's and this one ({@link BUILD_VERSION}; a development build,
@@ -272,7 +272,7 @@ export function probeService(
 ): Effect.Effect<ServiceInfo | null, ServiceUnavailable> {
   return Effect.scoped(
     Effect.flatMap(connectService(socket), (client) =>
-      client['service.hello']({ protocol: PROTOCOL.digest }),
+      client['service.hello']({ protocol: protocolDigest() }),
     ),
   ).pipe(
     Effect.timeout(HELLO_TIMEOUT),
