@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { Layer } from 'effect';
 import { ModelFetch, type AgentPlatform } from '@texra-ai/worldline';
 import { nodePlatform } from '@texra-ai/worldline/node';
-import type { ExportNode } from '@texra-ai/worldline/schemas';
+import { settingsCatalog, type ExportNode } from '@texra-ai/worldline/schemas';
 
 /** The app the examples sign in and send model requests as: the harness and
  *  llm name no client of their own. */
@@ -217,6 +217,7 @@ export async function makeExampleWorkspace(
   const platform = nodePlatform({
     storageDir: join(workspace, 'storage'),
     workspaceDir: workspace,
+    settings: settingsCatalog({ namespace: 'example-app', rows: [] }),
   });
   return {
     workspace,

@@ -11,10 +11,7 @@ import type { CredentialStore } from '@texra-ai/llm';
 // Local imports - platform defaults
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
 import { nodeWorkspaceRoots } from '@platform/defaults/nodeHost';
-import {
-  settingsCatalog,
-  type SettingsCatalog,
-} from '@shared/state/stateSettings';
+import type { SettingsCatalog } from '@shared/state/stateSettings';
 import { canonicalizeWorkspaceRoot } from '@utils/system/nodeWorkspace';
 
 import type { AgentPlatform } from '../agentPlatform';
@@ -31,9 +28,10 @@ export interface NodePlatformOptions {
    * package never falls back to a per-user default directory.
    */
   readonly storageDir: string;
-  /** The catalog the platform's config resolves against (`settingsCatalog`);
-   *  absent, the harness's rows alone, under the `harness` namespace. */
-  readonly settings?: SettingsCatalog;
+  /** The catalog the platform's config resolves against (`settingsCatalog`).
+   *  Its namespace names the app's store files and environment variables
+   *  too, so the app chooses it. */
+  readonly settings: SettingsCatalog;
 }
 
 const unpersisted = () =>
@@ -72,9 +70,7 @@ export function nodePlatform(options: NodePlatformOptions): AgentPlatform {
       storageRoot: path.resolve(options.storageDir),
       // Process-local configuration: an embedder's settings must not be read
       // from, or written to, the user's `.texra/config.json`.
-      config: new MemoryConfigProvider(
-        options.settings ?? settingsCatalog({ namespace: 'harness', rows: [] }),
-      ),
+      config: new MemoryConfigProvider(options.settings),
     }),
   };
 }
