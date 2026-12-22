@@ -64,6 +64,7 @@
   define('tools', freeze(tools));
   for (const name of config.globals)
     define(name, (...args) => call(name + '()', args, name));
+  define('inputs', freeze(config.inputs));
   define('section', (title) => {
     currentSection = String(title);
   });

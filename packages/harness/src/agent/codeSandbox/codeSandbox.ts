@@ -85,6 +85,8 @@ interface ScriptRequest<E, R> {
    * as its input, and finishes as a tool call does.
    */
   readonly globals?: ReadonlyArray<string>;
+  /** Text the script reads as `inputs.<name>`, exactly as given. */
+  readonly inputs?: Readonly<Record<string, string>>;
   /** The modules the script may `import()`, JavaScript module source by
    *  specifier: data the caller pinned. */
   readonly modules?: Readonly<Record<string, string>>;
@@ -209,6 +211,7 @@ const make = Effect.gen(function* () {
         source: request.source,
         tools: [...request.tools],
         globals: [...(request.globals ?? [])],
+        inputs: { ...request.inputs },
         modules: { ...request.modules },
         cpuBudgetMs,
         wasm,
