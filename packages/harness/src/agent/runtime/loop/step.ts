@@ -88,7 +88,7 @@ import { sha256 } from '@utils/core/idHash';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
 import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
-import { contextBlobs, systemTextAt, stored } from '../run/recordedRequest';
+import { contextBlobs, systemTextAt, stored } from '../run/requestContext';
 import { appendRow } from './rows';
 import { stepHooks, type StepHooks } from './hooks';
 import type { AgentRunShape } from '../run/AgentRun';

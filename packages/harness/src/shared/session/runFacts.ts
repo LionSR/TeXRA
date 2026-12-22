@@ -10,6 +10,7 @@
  */
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import type { Schema } from 'effect';
+import type { TurnResult } from '@texra-ai/llm';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type ContextReplaceSchema,
@@ -29,25 +30,8 @@ import {
 import type { RunHistoryDraft, RunInputDraft } from './runState';
 import type { PendingResponse } from './inFlight';
 
-/** A turn's parts as the package's turn and its stored copy both carry
- *  them. */
-interface TurnParts {
-  readonly content: readonly (
-    | {
-        readonly kind: 'message';
-        readonly content: readonly { readonly text: string }[];
-      }
-    | {
-        readonly kind: 'reasoning';
-        readonly summary: readonly { readonly text: string }[];
-        readonly content?: readonly { readonly text: string }[];
-      }
-    | { readonly kind: 'local-call' }
-  )[];
-}
-
 /** The text a completed model turn or assistant message contains, in order. */
-export const turnText = (turn: TurnParts): string =>
+export const turnText = (turn: Pick<TurnResult, 'content'>): string =>
   turn.content
     .flatMap((part) =>
       part.kind === 'message' ? part.content.map((piece) => piece.text) : [],
@@ -56,7 +40,7 @@ export const turnText = (turn: TurnParts): string =>
 
 /** The reasoning a completed model turn shows, its content or else its
  *  summary, one part to a line. */
-export const turnReasoning = (turn: TurnParts): string =>
+export const turnReasoning = (turn: Pick<TurnResult, 'content'>): string =>
   turn.content
     .flatMap((part) =>
       part.kind === 'reasoning'

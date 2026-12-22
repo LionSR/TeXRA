@@ -3,10 +3,14 @@
  * pending calls of a response. A script starts with a `handed-down` call
  * that no model made, so its assistant message has a null origin.
  */
-import type { DispatchFacts, ToolResultPayload } from '@shared/schemas';
+import type {
+  DispatchFacts,
+  HistoryMessage,
+  ModelMessagePayload,
+  ToolResultPayload,
+} from '@shared/schemas';
 import { HashMap, Option, Result } from 'effect';
 
-import type { HistoryMessage, ModelMessagePayload } from './historyTurns';
 import type { RowOf } from './runRowsShape';
 import type { RowRejection, RunState } from './runState';
 
@@ -15,8 +19,8 @@ export const outOfOrder = (
   detail: string,
 ): Result.Result<never, RowRejection> => Result.fail({ detail });
 
-/** A resume observes the accepted operation under its recorded request
- *  until its response or a `retired` row. */
+/** A resume observes the accepted operation until its response or a
+ *  `retired` row. */
 export type AcceptedOperation = Extract<
   ModelMessagePayload,
   { kind: 'accepted' }

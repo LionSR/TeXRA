@@ -392,12 +392,12 @@ effect had not committed runs its hooks again
 
 The `model.message` arms:
 
-- `accepted`: A background operation the provider accepted, with its deadline,
-  request context address, continuation choice and origin.
+- `accepted`: A background operation the provider accepted, with the controls it
+  was submitted with and its deadline.
 - `retired`: The accepted operation is not observed again: a user stop the
   provider confirmed cancelled it, or observing it failed.
 - `response`: The completed turn, its dispatch facts per call and its priced
-  usage. A direct answer also identifies the request it answered.
+  usage.
 - `handed-down`: The one call a script's run opens on; no model made it.
 - `append`: Messages added to history; with `sourceResponse`, the tool group
   that delivers a response.
@@ -549,10 +549,9 @@ A run's history is written through its run cell, `RunCell.append`, which commits
 one batch per call (`agent/runtime/makeRunHistory.ts#'RunCell.commit'`). The loop's
 write points are normative:
 
-- **W1**, `context.blob` rows of a turn's request context: commit before the
-  billed request leaves the process, and `model.message` `accepted` before an
-  accepted operation is observed
-  (`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`).
+- **W1**, `tools.offered` and the `context.blob` rows it names: commit before a
+  billed request of the step leaves the process, and `model.message` `accepted`
+  before an accepted operation is observed.
 - **W2**, `model.message` `response`: commits before any tool call
   dispatches (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`;
   `agent/runtime/loop/runLoop.ts#dispatchPendingResponse`).
@@ -572,13 +571,14 @@ write points are normative:
   (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`,
   `agent/runtime/run/backgroundTurn.ts#observeBackground`).
 
-**W1.** The invoker MUST commit any missing context blobs before it streams
-or submits a request. Selecting a context the run already holds writes no blob
-(`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`,
-`agent/runtime/run/recordedRequest.ts#requestContext`). Background work the
-provider accepted MUST commit its `accepted` row, with the context digest
-(`request`) and origin, before it is observed
-(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). A valid receipt
+**W1.** A step MUST commit what it offers, its system text and tool
+declarations as blobs the run does not hold yet, before a request sends it
+(`agent/runtime/run/requestContext.ts#contextBlobs`). Background work the
+provider accepted MUST commit its `accepted` row, with the operation and the
+`controls` it was submitted with, before it is observed
+(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). A resume rebuilds the
+turn it observes from these rows and prepares nothing again
+(`agent/runtime/run/requestContext.ts#acceptedTurn`). A valid receipt
 naming a queued or running job is enough to commit acceptance. Interim
 output and token counts can change before retrieval. The binding validates
 the terminal result when it arrives. A provider rejection can also carry
@@ -597,15 +597,6 @@ a loop turn may hold none, or several as the loop calls the model again after
 tool results) MUST commit once, as one `response` row with a fresh `responseId`,
 which puts the loop at `response.ready` without a position of its own
 (`shared/session/turnRowHandlers.ts#'response.ready'`).
-
-A foreground answer or a background submission that completes immediately
-MUST record the selected context digest as `request` under `sent` on the
-`response` row. The turn carries its `requestedOrigin`. An observed job
-uses the `accepted` row with the same invocation id and attempt, including
-after a restart. In either case `unchained: true` beside the digest means
-the request omitted a matching continuation. This happens after the provider
-loses it or a resume disables provider storage. The preceding rows supply
-the history, the offered plugin revisions and any matching continuation.
 
 The response carries one dispatch fact per local call
 (`agent/runtime/run/tools.ts#dispatchFact`):
@@ -739,9 +730,9 @@ and MUST refuse, with nothing committed, a batch the fold rejects
 message history against `PreparedHistorySchema` from where the batch changes it
 (`agent/runtime/makeRunHistory.ts#unprepared`). It MUST refuse a durable model
 origin carrying userinfo, a query string or a fragment
-(`agent/runtime/makeRunHistory.ts#endpointViolation`, the rule `@texra-ai/llm` owns). After the commit it folds the
+(`agent/runtime/makeRunHistory.ts#prepare`, the rule `@texra-ai/llm` owns). After the commit it folds the
 committed rows, at the commits the store assigned, and that state is the one the
-loop continues from (`agent/runtime/makeRunHistory.ts#applyStored`). The
+loop continues from (`shared/session/runState.ts#applyRunRows`). The
 read-append-fold region is uninterruptible and serialized per cell
 (`agent/runtime/makeRunHistory.ts#'RunHistory.open'`); rows another writer commits
 to the run (a stop, a run's end, appended in the ending transaction with no
@@ -1072,7 +1063,7 @@ disk.
 
 What survives at each commit point follows from sections 2 to 8:
 
-- **the request context, no response**: The turn has no outcome: it is sent
+- **what the step offers, no response**: The turn has no outcome: it is sent
   again with a fresh budget (section 6). A summary is not resumed: it starts a
   new invocation (section 6).
 - `accepted`: The operation is observed under its recorded deadline, not

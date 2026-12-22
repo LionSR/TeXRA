@@ -21,7 +21,6 @@ import {
   HISTORY_WRITE_SQL,
   type HistoryWrite,
 } from './views';
-import type { RunId } from '@shared/schemas';
 import type { SessionListing, SessionView } from '@shared/session/sessionView';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { PlatformError } from 'effect/PlatformError';
@@ -193,7 +192,7 @@ export interface Store {
   position: number;
   /** Each run's cards by the position of the call that opened them, which
    *  a child names as its launch. */
-  readonly cards: Map<RunId, Map<string, number>>;
+  readonly cards: Map<string, Map<string, number>>;
   readonly requests: Queue.Queue<StoreRequest>;
   readonly replies: Queue.Queue<
     typeof ReplySchema.Type,

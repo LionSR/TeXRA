@@ -39,19 +39,16 @@ import { modelFailureOf } from '@common/errors/failureVerdict';
 import { SessionRoots } from '@platform/rootedFs';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import {
+  type HistoryMessage,
   MESSAGE_TYPES,
   responseStreamId,
   type InvocationRef,
   type ModelFailure,
-  type SentRequest,
   type TokenUsageStats,
   usedUpPlanOf,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import {
-  measureMessages,
-  type HistoryMessage,
-} from '@shared/session/historyTurns';
+import { measureMessages } from '@shared/session/historyTurns';
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import { readCause } from './causeReading';
 import {
@@ -79,10 +76,8 @@ import { priceTurnUsage, reportUsage, usageAgentName } from './run/pricing';
 import {
   acceptedTurn,
   chainedContinuation,
-  checkRecordedRequest,
-  requestContext,
   type InvokeRequest,
-} from './run/recordedRequest';
+} from './run/requestContext';
 import { providerMessages } from './providerMessages';
 import { dispatchFact, localCallsOf } from './run/tools';
 import type { SessionServices } from './rootLaunch';
@@ -185,7 +180,6 @@ export const modelInvokerLayer = (): Layer.Layer<
           if (!root.forkedFrom) break;
         }
       }
-      const recordRequest = requestContext(run);
       const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
       const roots = yield* SessionRoots;
@@ -226,7 +220,6 @@ export const modelInvokerLayer = (): Layer.Layer<
         cell: RunCell,
         invocation: InvocationRef,
         bound: BoundModel,
-        sent: SentRequest,
         events: Stream.Stream<TurnEvent, ModelError | InvokeError, SessionLog>,
       ): Effect.fn.Return<
         InvocationResponse,
@@ -297,9 +290,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         const calls = localCallsOf(turn.content).map((call) =>
           dispatchFact(call.name, registry),
         );
-        // Even a background submission can complete without an acceptance
-        // row. Record the request once, with the first durable result.
-        const next = yield* cell.append(({ accepted }) => [
+        const next = yield* cell.append([
           {
             type: 'model.message',
             aggregateId,
@@ -307,7 +298,6 @@ export const modelInvokerLayer = (): Layer.Layer<
               kind: 'response',
               responseId,
               invocation,
-              ...(accepted === null && { sent }),
               turn,
               calls,
               usage,
@@ -327,9 +317,8 @@ export const modelInvokerLayer = (): Layer.Layer<
       });
 
       /**
-       * One billed attempt: prepare, commit the context blobs it sends that
-       * the rows do not hold yet, stream or submit-and-observe, commit the
-       * `response` row. A resend after a lost chain omits its continuation.
+       * One billed attempt: prepare, stream or submit-and-observe, commit
+       * the `response` row. A resend after a lost chain omits its continuation.
        * Preparation and the events run interruptible. The cell masks
        * every append.
        */
@@ -395,11 +384,6 @@ export const modelInvokerLayer = (): Layer.Layer<
           previous.count <= state.messages.length
             ? history
             : undefined;
-        // A resume can keep its origin but turn off server storage. Record
-        // an omitted continuation only when the history actually has one.
-        const inherited = chainedContinuation(state, bound.origin);
-        const chained =
-          allowContinuation || inherited.continuation === undefined;
         const resolved = yield* bound.model.prepareTurn({
           mode,
           ...(request.system !== undefined ? { system: request.system } : {}),
@@ -409,7 +393,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             ? { toolChoice: request.toolChoice }
             : {}),
           ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
-          ...(chained ? inherited : {}),
+          ...(allowContinuation && chainedContinuation(state, bound.origin)),
           cacheKey,
         });
         prepared.set(cell, {
@@ -417,19 +401,13 @@ export const modelInvokerLayer = (): Layer.Layer<
           count: state.messages.length,
           messages: new WeakRef(resolved.messages),
         });
-        // The context the request sends, which the rows alone must rebuild:
-        // the blobs they do not hold yet, before it goes out.
-        const { sent, rows } = recordRequest(state, resolved, chained);
-        if (rows.length > 0) yield* cell.append(rows);
-        yield* checkRecordedRequest(run, resolved, sent);
         return yield* consume(
           cell,
           invocation,
           bound,
-          sent,
           resolved.mode === 'foreground'
             ? bound.model.streamTurn(resolved)
-            : submitAndObserve(run, cell, resolved, invocation, bound, sent),
+            : submitAndObserve(run, cell, resolved, invocation, bound),
         );
       });
 
@@ -462,7 +440,6 @@ export const modelInvokerLayer = (): Layer.Layer<
             cell,
             accepted.invocation,
             bound,
-            accepted,
             observeBackground(run, cell, background, resolved, accepted),
           );
         },

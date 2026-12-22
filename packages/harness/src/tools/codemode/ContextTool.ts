@@ -24,8 +24,8 @@ import {
   NonNegativeIntSchema,
   runsScript,
   ToolError,
+  type HistoryMessage,
 } from '@shared/schemas';
-import type { HistoryMessage } from '@shared/session/historyTurns';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault } from '@tools/core/inputSchema';
 import type { ToolAnswer } from '@tools/core/result';

@@ -40,6 +40,7 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { turnText } from '@shared/session/runFacts';
 import { runViewOf, type SessionListing } from '@shared/session/sessionView';
 import { followUpDisplay } from '@shared/subagentFollowup';
 
@@ -135,15 +136,17 @@ function modelWrites(
     });
   switch (p.kind) {
     case 'accepted':
-      return [modelAttempt(runId, at, p.invocation, p.origin.requestedModel)];
+      return [
+        modelAttempt(
+          runId,
+          at,
+          p.invocation,
+          p.operation.origin.requestedModel,
+        ),
+      ];
     case 'retired':
       return [modelEnd(runId, at, p.invocation, 'retired', {})];
     case 'response': {
-      const parts = p.turn.content;
-      const text = parts
-        .flatMap((part) => (part.kind === 'message' ? part.content : []))
-        .map((part) => part.text)
-        .join('');
       return [
         // A background request's accepted row opened it already.
         modelAttempt(
@@ -153,12 +156,12 @@ function modelWrites(
           p.turn.requestedOrigin.requestedModel,
         ),
         modelEnd(runId, at, p.invocation, 'completed', {
-          output: cutText(text),
+          output: cutText(turnText(p.turn)),
           usage: p.usage,
         }),
         ...Arr.zipWith(
           responseCalls(p),
-          parts.filter((part) => part.kind === 'local-call'),
+          p.turn.content.filter((part) => part.kind === 'local-call'),
           (call, part) => issue(call, part.argumentsText),
         ),
       ];
@@ -290,7 +293,7 @@ const runWrites = (store: Store, runs: SessionListing['runs']) =>
           : (store.cards.get(run.parentId)?.get(run.launch.card) ?? null),
       ),
     ),
-    Stream.prepend([{ statement: 'clearRuns', params: {} }]),
+    Stream.prepend<HistoryWrite>([{ statement: 'clearRuns', params: {} }]),
   );
 
 /** Whether a run the store holds is gone, or another took its id. A database

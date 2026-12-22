@@ -49,7 +49,7 @@ export * from './toolCard';
 // Layer 7: Composite schemas (depend on multiple layers)
 export * from './runInput';
 export * from './runHistoryEvent';
-export * from './storedTurn';
+export * from './historyMessage';
 export * from './offeredTools';
 export * from './hookOutcome';
 export * from './followUp';

@@ -23,10 +23,9 @@ import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { formatResultCount } from '@utils/text/stringUtils';
-import type { ModelFailure } from '@shared/schemas';
+import type { ModelFailure, HistoryMessage } from '@shared/schemas';
 import type { RunCell } from '@shared/session/runHistory';
 import { turnText } from '@shared/session/runFacts';
-import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { RunState } from '@shared/session/runState';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AgentRun } from './AgentRun';
@@ -36,7 +35,7 @@ import {
   outputBudget,
 } from './contextTokens';
 import { ModelInvoker } from '../ModelInvoker';
-import type { InvokeRequest } from './recordedRequest.js';
+import type { InvokeRequest } from './requestContext.js';
 import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings';
 
 const CHANNEL = 'compaction';

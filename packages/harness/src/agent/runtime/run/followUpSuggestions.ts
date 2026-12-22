@@ -29,8 +29,8 @@ import {
   runEndErrorMessage,
   type RunId,
   type TokenUsageStats,
+  type HistoryMessage,
 } from '@shared/schemas';
-import type { HistoryMessage } from '@shared/session/historyTurns';
 import { turnText } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
@@ -45,7 +45,7 @@ import {
   estimateMessageTokens,
   outputBudget,
 } from './contextTokens';
-import { chainedContinuation, type InvokeRequest } from './recordedRequest';
+import { chainedContinuation, type InvokeRequest } from './requestContext';
 
 const CHANNEL = 'followUpSuggestions';
 

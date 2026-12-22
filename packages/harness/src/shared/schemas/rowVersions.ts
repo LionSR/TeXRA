@@ -72,16 +72,12 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
     'run.report': Object.freeze({ version: 2, listing: 'none' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
-    'model.message': Object.freeze({ version: 3, listing: 'none' }),
-    'context.edit': Object.freeze({ version: 4, listing: 'none' }),
+    'model.message': Object.freeze({ version: 4, listing: 'none' }),
+    'context.edit': Object.freeze({ version: 5, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
     'script.call': Object.freeze({ version: 2, listing: 'none' }),
     'tool.result': Object.freeze({ version: 7, listing: 'none' }),
     'tools.offered': Object.freeze({ version: 2, listing: 'none' }),
-    // The recorded request a blob holds is part of this kind's shape, its
-    // controls as each protocol prepares them: a resumed background turn is
-    // rebuilt from it, so a change to it is a version, never only new
-    // digests.
     'context.blob': Object.freeze({ ...V1, listing: 'none' }),
   });
 

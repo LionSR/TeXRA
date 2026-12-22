@@ -458,8 +458,6 @@ function plainContent(
  *   and calls: a reasoning part or provider evidence there is an invalid
  *   request, so a codec sees reasoning and evidence only from the turn's
  *   own origin.
- *
- * Below the resolved turn, so the recorded request is not what changes.
  */
 export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
   messages: readonly HistoryMessage[],

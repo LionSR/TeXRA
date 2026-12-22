@@ -68,8 +68,8 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   `packages/harness/src/shared/schemas/runRecords.ts`, never the raw field.
 - **Services come from context**, provided once at the `executeAgent` boundary
   or captured by the session layer. No services bag.
-- **Write points are the contract.** The request context's blobs commit before a
-  billed request leaves the process; an accepted background operation's
+- **Write points are the contract.** What a step offers (`tools.offered` and its
+  blobs) commits before a billed request leaves the process; an accepted background operation's
   `accepted` row before it is observed; the `response` row before any tool
   dispatches; `tool.intent`, naming the call alone, as each call's body starts
   (after hooks, guard and approval); `tool.result` before the loop continues; a

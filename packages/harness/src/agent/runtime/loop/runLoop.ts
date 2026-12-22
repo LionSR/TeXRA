@@ -83,7 +83,7 @@ import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '@common/errors/agentErrors';
 import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
 import type { AcceptedOperation } from '@shared/session/inFlight';
-import type { InvokeRequest } from '../run/recordedRequest';
+import type { InvokeRequest } from '../run/requestContext';
 import { type FollowUpBatch, sleepUntil } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
@@ -240,11 +240,10 @@ export const openToolUse = Effect.fn('toolUse.open')(
         if (
           accepted !== null &&
           (bound.model.background === undefined ||
-            !sameModelOrigin(accepted.origin, bound.origin) ||
             !sameModelOrigin(accepted.operation.origin, bound.origin))
         )
           return yield* new LaunchRefused({
-            message: `This run has an accepted background response from ${accepted.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
+            message: `This run has an accepted background response from ${accepted.operation.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
           });
         const refused = foreignProtocol(runId, state, bound);
         if (refused !== null) return yield* refused;

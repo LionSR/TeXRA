@@ -34,7 +34,7 @@ file, so `npm run gate:docs` fails when one moves.
   over the image and PDF conversion in
   [`utils/files/mediaConversion`](../../utils/files/mediaConversion.ts)),
   [`tools`](run/tools.ts),
-  [`recordedRequest`](run/recordedRequest.ts), and
+  [`requestContext`](run/requestContext.ts), and
   [`backgroundTurn`](run/backgroundTurn.ts).
 - `modelAccess/`: the one path from settings to a bound llm `Model`
   ([`ModelAccess`](modelAccess/ModelAccess.ts),
@@ -85,8 +85,8 @@ file, so `npm run gate:docs` fails when one moves.
   publisher over its SQLite database);
   [`makeRunHistory`](makeRunHistory.ts) (the run history over the session's
   log, and every run's cell);
-  [`providerMessages`](providerMessages.ts) (turn and history values to and
-  from their stored shapes, `shared/schemas/storedTurn.ts`);
+  [`providerMessages`](providerMessages.ts) (the history's media by address
+  and by bytes);
   [`runtimePresentationEvents`](runtimePresentationEvents.ts);
   [`HostInteractions`](HostInteractions.ts) (`Interactions`, the session's
   host port: diagnostics, approvals, user questions, plugin
