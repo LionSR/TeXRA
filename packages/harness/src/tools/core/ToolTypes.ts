@@ -163,7 +163,7 @@ export interface ToolContextShape {
     question: UserQuestionRequest,
   ) => Effect.Effect<DecisionOf<'userQuestion'>>;
   /** Transient output for the call's card while it runs, never a row. */
-  readonly emit: (text: string) => void;
+  readonly emit: (text: string) => Effect.Effect<void>;
 }
 
 /** The tool call the running tool serves. */

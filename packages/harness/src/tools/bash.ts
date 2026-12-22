@@ -166,14 +166,17 @@ function backgroundBashTurn(params: {
   };
   const recorded = { stdout: 0, stderr: 0 };
   let capped = false;
-  const record = (stream: ProcessOutputStream, chunk: string): void => {
+  const record = Effect.fnUntraced(function* (
+    stream: ProcessOutputStream,
+    chunk: string,
+  ) {
     if (
       !capped &&
       recorded.stdout + recorded.stderr + chunk.length >
         BASH_BACKGROUND_LOG_CAP_CHARS
     ) {
       capped = true;
-      logger.warn(
+      yield* logger.warn(
         `[Stream log truncated at ${formatCount(BASH_BACKGROUND_LOG_CAP_CHARS)} characters: each stream's first ${formatCount(BACKGROUND_OUTPUT.head)} characters are still recorded, and its last ${formatCount(BACKGROUND_OUTPUT.tail)} when the command ends]`,
       );
     }
@@ -182,9 +185,9 @@ function backgroundBashTurn(params: {
     const text = capped ? head : chunk;
     if (capped && !head) return;
     recorded[stream] += text.length;
-    logger.output(stream, text);
-  };
-  const recordTails = (): void => {
+    yield* logger.output(stream, text);
+  }, Effect.uninterruptible);
+  const recordTails = Effect.gen(function* () {
     if (!capped) return;
     for (const stream of ['stdout', 'stderr'] as const) {
       const { head, tail, elided } = streams[stream].read();
@@ -193,14 +196,14 @@ function backgroundBashTurn(params: {
       const gap = head.length + elided - recorded[stream];
       const text = tail.slice(Math.max(0, -gap));
       if (text)
-        logger.emit({
+        yield* logger.emit({
           type: 'process.output',
           stream,
           text,
           ...(gap > 0 ? { elided: gap } : {}),
         });
     }
-  };
+  });
 
   const run = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
@@ -216,7 +219,7 @@ function backgroundBashTurn(params: {
         stderr: (chunk) => record('stderr', chunk),
         maxChars: Infinity,
       },
-    }).pipe(Effect.ensuring(Effect.sync(recordTails)));
+    }).pipe(Effect.ensuring(recordTails));
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
     // `executeCommand` never fails on a non-zero exit: it answers how the
     // command ended, which the run's end reads as its failure, its output
@@ -266,11 +269,11 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
 ): Effect.fn.Return<ToolResult, Error, Scope.Scope | ChildProcessSpawner> {
   const stdout = boundedOutput('stdout');
   const stderr = boundedOutput('stderr');
-  const shown =
-    (window: ReturnType<typeof boundedOutput>) => (chunk: string) => {
-      window.append(chunk);
-      toolCall.emit(chunk);
-    };
+  const shown = (window: ReturnType<typeof boundedOutput>) => (chunk: string) =>
+    Effect.andThen(
+      Effect.sync(() => window.append(chunk)),
+      toolCall.emit(chunk),
+    );
   const startedAt = yield* Clock.currentTimeMillis;
   const result = yield* executeCommand(command, {
     cwd: toolCall.env.cwd,

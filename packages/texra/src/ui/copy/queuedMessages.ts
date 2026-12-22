@@ -1,7 +1,7 @@
 /** What every host says of the messages waiting for a run to read them. */
 import {
   collapseWhitespace,
-  earliestNoteDue,
+  continuesAt,
   formatResultCount,
   joinFacts,
   pluralize,
@@ -57,22 +57,21 @@ export function queuedMessageLine(message: QueuedMessage): string {
     .join(' ');
 }
 
-/** When a run continues with nobody asking, as a list says it beside the
- *  run; undefined when it holds no note for a later time. */
-export const noteDueLabel = (due: number | undefined): string | undefined =>
-  due === undefined ? undefined : `note due ${formatShortDateTime(due)}`;
+/** When a run continues with nobody asking (`continuesAt`), as a list says
+ *  it beside the run; undefined when nothing will continue it. */
+export const continuesLabel = (at: number | undefined): string | undefined =>
+  at === undefined ? undefined : `due to continue ${formatShortDateTime(at)}`;
 
 /**
  * What waits on a run, as its tab or a status bar says it: the messages it
  * has yet to read (`2 queued messages`, or `queued 2` where a status bar has
- * a chip's room), then the earliest note it wrote itself for a later time
- * (`note due Nov 14, 2026, 09:12 AM`), which is when it continues with
- * nobody asking. Empty when nothing waits. The time is stated, never
- * counted down, so the line stays true of a note that came due while no
- * process held the run.
+ * a chip's room), then when it continues with nobody asking (`due to
+ * continue Nov 14, 2026, 09:12 AM`). Empty when nothing waits. The time is
+ * stated, never counted down, so the line stays true of a time that came
+ * while no process held the run.
  */
 export function queuedInputLabel(
-  run: Pick<RunView, 'queuedFollowUps'>,
+  run: Pick<RunView, 'queuedFollowUps' | 'standing'>,
   style: 'long' | 'narrow' = 'long',
 ): string {
   const count = run.queuedFollowUps.filter(
@@ -83,6 +82,6 @@ export function queuedInputLabel(
       (style === 'narrow'
         ? `queued ${count}`
         : formatResultCount(count, 'queued message')),
-    noteDueLabel(earliestNoteDue(run)),
+    continuesLabel(continuesAt(run)),
   ]);
 }

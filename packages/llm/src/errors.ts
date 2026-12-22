@@ -109,12 +109,13 @@ export const ModelErrorFieldsSchema = Schema.Struct({
    */
   retryAfterMs: Schema.optional(CountSchema),
   /** What a failure that used up a quota used up: a plan, or the account's
-   *  credit (`plan: null`). Such a failure is not retryable as it is: a
-   *  retry carries the route's switch. */
+   *  credit (`plan: null`), and when it resets, in epoch milliseconds, where
+   *  the reply says. Such a failure is not retryable: until then the same
+   *  request meets the same limit. */
   quota: Schema.optional(
     Schema.Struct({
       plan: Schema.NullOr(PlanRouteSchema),
-      resetsInMs: Schema.optional(CountSchema),
+      resetAt: Schema.optional(Schema.Int),
     }),
   ),
   operation: Schema.optional(RemoteOperationSchema),

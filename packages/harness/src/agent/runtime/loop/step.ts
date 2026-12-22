@@ -82,9 +82,8 @@ import {
   loadRuntimeSkillCatalog,
   type SkillCatalogEntry,
 } from '@skills/runtimeSkills';
-import { readDisabledTools } from '@shared/state/disabledTools';
 import type { SessionTools, ToolStep } from '@tools/sessionTools';
-import { ToolRegistry } from '@tools/toolTable';
+import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
@@ -170,11 +169,12 @@ const RecordedDescription = Schema.Struct({ description: Schema.String });
  *  switches read live. */
 const switchesOf = (
   config: Pick<AgentConfig, 'script'>,
+  table: ToolRegistry['Service'],
   roots: Pick<WorkspaceRoots, 'globalState'>,
 ) =>
   programGrants(config).appAuthored
     ? Effect.succeed(new Set<string>())
-    : readDisabledTools(roots.globalState);
+    : switchedOff(table, roots.globalState);
 
 const NO_PROGRAMS: PluginPrograms = { loaded: [], refused: [] };
 
@@ -212,7 +212,9 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
   config: Pick<AgentConfig, 'script'>,
 ) {
   const roots = yield* SessionRoots;
-  const pinned = yield* (yield* ProjectTools).pin(switchesOf(config, roots));
+  const pinned = yield* (yield* ProjectTools).pin(
+    switchesOf(config, yield* ToolRegistry, roots),
+  );
   return moduleRevision(
     scriptModules(pinned, yield* ownProgramsOf(config, roots)),
   );
@@ -246,11 +248,10 @@ const openStep = Effect.fn('Step.open')(function* (
     // approved by its launch.
     const grants = programGrants(run.config);
     const pinned = yield* (yield* ProjectTools).pin(
-      switchesOf(run.config, roots),
+      switchesOf(run.config, yield* ToolRegistry, roots),
       run.toolInputs.held,
     );
     const promptsUnavailable = yield* approvalPromptsUnavailable(run);
-    // The step resolves against the table it read, as its calls do.
     const resolved = yield* resolveStepTools(
       pinned.entries,
       {
@@ -265,7 +266,7 @@ const openStep = Effect.fn('Step.open')(function* (
           !grants.startsApproved && promptsUnavailable,
       },
       recorded,
-    ).pipe(Effect.provideService(ToolRegistry, pinned.table));
+    );
     const { registry } = resolved;
     // A step that offers neither `script` nor `program` can import or start
     // none of the agent's own programs, so it reads none and does not wait
@@ -489,7 +490,7 @@ const openStep = Effect.fn('Step.open')(function* (
   // Reported where the change is recorded, not at every step.
   for (const message of warnings) {
     yield* Effect.logWarning(message).pipe(withLogChannel('Step'));
-    run.logger.warn(message);
+    yield* run.logger.warn(message);
   }
   return {
     step,

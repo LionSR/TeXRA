@@ -20,10 +20,10 @@
  * 5. Switches the model while a turn streams, and stops the run before the
  *    loop makes another call: the run's configuration names that model.
  */
-import { Effect, Layer, Option, Stream } from 'effect';
+import { Effect, Layer } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -64,15 +64,6 @@ const inSession = <A, E>(
     ),
   );
 
-/** The view once the run waits for input with `turn` turns behind it. */
-const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
-  Stream.runHead(
-    Stream.filter(session.view.listingsFor([runId]), (view) => {
-      const run = runViewOf(view, runId);
-      return run?.standing.kind === 'waiting' && (run.turn ?? 0) >= turn;
-    }),
-  ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
-
 const runId = await inSession((session) =>
   Effect.gen(function* () {
     const run = yield* session.start({
@@ -83,7 +74,7 @@ const runId = await inSession((session) =>
       model: route.model,
       interactive: true,
     });
-    yield* waitsAtTurn(session, run.runId, 1);
+    yield* session.view.rest(run.runId);
     return run.runId;
   }),
 );
@@ -128,7 +119,7 @@ await inSession((session) =>
       runId,
       text: 'Fill in step 2.',
     });
-    yield* waitsAtTurn(session, runId, 3);
+    yield* session.view.rest(runId);
     yield* session.drained;
     const models = requests.map((request) => request.model);
     // The turn a `/compact` is: the summary stands in for the earlier turns.

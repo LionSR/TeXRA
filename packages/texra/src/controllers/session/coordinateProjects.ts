@@ -10,7 +10,6 @@ import {
   type Scope,
   Stream,
   Struct,
-  SubscriptionRef,
   Path,
 } from 'effect';
 import { multiAgent } from '@texra-ai/worldline/builtins';
@@ -21,10 +20,12 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
-  earliestNoteDue,
+  atRest,
+  continuesAt,
   heldRuns,
   isChildRun,
   isHeld,
+  isInterrupted,
   isLive,
   outcomeOf,
   toErrorMessage,
@@ -39,7 +40,6 @@ import {
   type SessionListing,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
 import type { Session } from '@texra-ai/worldline';
 import {
   logFailure,
@@ -90,7 +90,7 @@ const summary = (run: RunView) => ({
   status: formatRunStatus(run),
   updated: run.lastTimestamp,
   acceptsMessages: acceptsFollowUp(run),
-  noteDue: earliestNoteDue(run) ?? null,
+  continuesAt: continuesAt(run) ?? null,
 });
 const notOpen = () =>
   new Rejected({
@@ -295,12 +295,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   const owner = agent && codingAgent(agent)?.id;
   const plugins = yield* ToolRegistry;
   const catalog = yield* ToolCatalog;
-  const availability = yield* ToolAvailability;
   const enabled = Effect.fnUntraced(function* (project: string) {
     const off = yield* catalog.disabled;
-    const checks = (yield* SubscriptionRef.get(availability.results)).get(
-      project,
-    );
+    const missing = yield* ToolAvailability.missing(project);
     if (off.has(Bot.id) || (owner && off.has(owner)))
       return yield* new Rejected({
         reason: 'The Bot or agent plugin was turned off.',
@@ -316,9 +313,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       (plugin) =>
         !off.has(plugin.id) &&
         !plugins.natives.some((native) => native.plugin.id === plugin.id) &&
-        !checks?.some(
-          (check) => check.id === plugin.id && check.status === 'not-found',
-        ),
+        !missing.has(plugin.id),
     );
     return {
       agents: [
@@ -372,10 +367,17 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         const view = session.view.current().listing;
         if (view.requests.length) return false;
         // A holder can appear before run.start. Only holders known to be
-        // between turns with no outstanding question are safe to close.
-        for (const [id, asking] of view.local)
-          if (asking || runViewOf(view, id)?.standing.kind !== 'waiting')
+        // between turns with no outstanding question, and not due to
+        // continue by themselves, are safe to close.
+        for (const [id, asking] of view.local) {
+          const run = runViewOf(view, id);
+          if (
+            asking ||
+            run?.standing.kind !== 'waiting' ||
+            continuesAt(run) !== undefined
+          )
             return false;
+        }
         return !Iterable.some(
           HashMap.values(view.runs),
           (run) => run.queuedFollowUps.length > 0,
@@ -552,8 +554,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
             return (
               !latest ||
               latest.createdAt !== run.createdAt ||
-              (latest.standing.kind !== 'created' &&
-                latest.standing.kind !== 'running') ||
+              isInterrupted(latest) ||
+              atRest(latest) ||
               latest.approval === 'own' ||
               latest.rollup.waiting > 0
             );
@@ -582,27 +584,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   // says which reply answers it. A later message must resume the original
   // CLI thread. A worker result is data from another run, never a user's
   // instruction.
-  const report = (
-    task: RunId,
-    /** The commit that started the task or queued the message. */
-    cursor: CommitOrdinal,
-    asked: (worker: RunView) => boolean,
-    followUpId?: string,
-  ) => {
+  const report = (task: RunId, asked: (worker: RunView) => boolean) => {
     if (!agent) return Effect.void;
     return session.view.listingsFor([task]).pipe(
-      // A service answers before its view shows the commit.
-      Stream.map(() => session.view.current()),
-      Stream.filter((view) => view.cursor >= cursor),
-      Stream.map(({ listing }) => runViewOf(listing, task)),
+      Stream.map((listing) => runViewOf(listing, task)),
       Stream.takeWhile(
         (worker): worker is RunView => worker !== undefined && asked(worker),
       ),
-      Stream.filter(
-        ({ standing, queuedFollowUps }) =>
-          (standing.kind === 'ended' || standing.kind === 'waiting') &&
-          !queuedFollowUps.some((queued) => queued.followUpId === followUpId),
-      ),
+      Stream.filter(atRest),
       // A task that goes on while its reply is read answers when it next rests.
       Stream.mapEffect((worker) =>
         taskResult(session, project, worker, historyId).pipe(
@@ -686,18 +675,13 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       return yield* new Rejected({
         reason: 'This task no longer accepts messages.',
       });
-    const { status, cursor, followUpId } = yield* session.request({
+    const { status } = yield* session.request({
       kind: 'followUp.send',
       runId: target.id,
       target: { historyId, createdAt: target.createdAt },
       text: instruction,
     });
-    yield* report(
-      target.id,
-      cursor,
-      ({ createdAt }) => createdAt === target.createdAt,
-      followUpId,
-    );
+    yield* report(target.id, ({ createdAt }) => createdAt === target.createdAt);
     return { project, task: target.id, status };
   }
 
@@ -789,7 +773,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   });
   yield* report(
     started.runId,
-    started.activation,
     ({ activation }) => activation === started.activation,
   );
   return { project, task: started.runId, status: 'started' as const };

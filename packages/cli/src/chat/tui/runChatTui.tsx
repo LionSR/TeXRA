@@ -27,7 +27,7 @@ import {
   toErrorMessage,
   isHeld,
 } from '@texra-ai/worldline/schemas';
-import { isWorking, outcomeOf } from '@texra-ai/worldline/schemas';
+import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   Settings,
@@ -608,7 +608,7 @@ export async function runChat(
     Stream.runForEach(runSession.view.attention, ({ finished }) =>
       Effect.sync(() => {
         const root = finished.find((run) => run.id === rootRunId.get());
-        if (root) notify(runAttentionLine(root, outcomeOf(root) ?? 'waiting'));
+        if (root) notify(runAttentionLine(root, runStatusKey(root)));
       }),
     ),
   );

@@ -159,7 +159,7 @@ export function nativeToolTestLayer(
             ...(workingDirectory !== undefined && { workingDirectory }),
             cwd: workingDirectory ?? roots.workspace,
           },
-          emit: options.emit ?? (() => undefined),
+          emit: options.emit ?? (() => Effect.void),
           ...requests,
         } satisfies ToolContextShape),
         Layer.succeed(RunCall)(runCall),

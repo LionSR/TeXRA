@@ -31,6 +31,7 @@ import {
   type SessionSubscription,
   type SessionViewInput,
   type LocalSnapshot,
+  type ModelRetry,
   type DisplayRow,
   type TranscriptSubscription,
   factName,
@@ -63,6 +64,7 @@ import {
 
 import { runActions } from './runActions';
 import {
+  atTurnEnd,
   emptySessionView,
   hasOpenWork,
   isHeld,
@@ -549,6 +551,8 @@ interface RunWork {
 interface SessionState {
   /** A new watch repeats the local snapshot, including requests awaiting a run. */
   local: LocalSnapshot;
+  /** The model calls waiting to be sent again, by run. */
+  retrying: ReadonlyMap<RunId, ModelRetry>;
   /** The conversation roots another client controls. */
   controlledElsewhere: ReadonlySet<RunId>;
   /** Runs and pending deliveries named by this listing. */
@@ -570,6 +574,7 @@ function emptySessionState(): SessionState {
   const byName: ReadonlyMap<string, RunWork> = runs;
   return {
     local: { runsHere: [], requests: [] },
+    retrying: new Map(),
     controlledElsewhere: new Set(),
     listed: new Set(),
     transcripts: new Map(),
@@ -707,6 +712,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     facts: {},
     workingDirectory: null,
     standing: INTERRUPTED,
+    retrying: u.state.retrying.get(id) ?? null,
     controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
@@ -732,7 +738,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
       event.provenance === null
         ? null
         : { id: event.provenance.from.id, at: event.provenance.at },
-    forkPoint: null,
+    finishedTurn: null,
     childIds: [],
     rollup: emptyRollup(),
     approval: 'none',
@@ -799,10 +805,14 @@ const INTERRUPTED: RunStanding = Object.freeze({ kind: 'interrupted' });
  *  when nobody here holds it). An end outranks the holder, a wait is a
  *  wait whoever holds it, and anything else nobody holds is interrupted. */
 function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
-  const { position, outcome } = work.loop;
+  const { position, outcome, failed } = work.loop;
   if (outcome !== null) return { kind: 'ended', outcome };
   if (position === 'waiting')
-    return { kind: 'waiting', held: asking !== undefined };
+    return {
+      kind: 'waiting',
+      held: asking !== undefined,
+      ...(failed && { failed }),
+    };
   if (asking === undefined) return INTERRUPTED;
   if (position === 'ready') return CREATED;
   return { kind: 'running', since: asking ? null : work.turnStartedAt };
@@ -810,9 +820,6 @@ function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
 
 const turnIsOver = (run: RunView): boolean =>
   run.standing.kind !== 'created' && run.standing.kind !== 'running';
-
-const endsTurn = (run: RunView | undefined): boolean =>
-  run?.standing.kind === 'waiting' || run?.standing.kind === 'ended';
 
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
@@ -833,7 +840,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   u.activity.add(run.id);
   // The next end after leaving a wait belongs to a different turn, even
   // if the run has no further wait before it ends.
-  if (endsTurn(next) || endsTurn(before)) u.finished = true;
+  if (atTurnEnd(next) || (before && atTurnEnd(before))) u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   setRun(u, next);
@@ -930,7 +937,7 @@ function applyRunEvent(
     case 'run.position':
       run.turn = event.payload.turn;
       run.suggestedFollowUps = NO_SUGGESTIONS;
-      if (event.payload.at === 'waiting') run.forkPoint = event.seq;
+      if (event.payload.at === 'waiting') run.finishedTurn = event.payload.turn;
       return run;
     case 'followup.queued':
     case 'followup.consumed': {
@@ -1109,7 +1116,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
   // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    work.loop = { position: standing.position, outcome: standing.outcome };
+    work.loop = standing;
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
@@ -1230,7 +1237,18 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
   if (Equal.equals(local, prior)) return false;
   u.state.local = local;
   u.view.historyId = local.historyId;
-  const { runsHere, requests, controlledElsewhere = [] } = local;
+  const { runsHere, requests, retrying = [], controlledElsewhere = [] } = local;
+  if (retrying.length || u.state.retrying.size) {
+    const known = u.state.retrying;
+    const next = new Map(retrying.map((retry) => [retry.runId, retry]));
+    u.state.retrying = next;
+    for (const id of new Set([...known.keys(), ...next.keys()])) {
+      const run = u.state.runs.get(id)?.run;
+      const retry = next.get(id) ?? null;
+      if (run && !Equal.equals(run.retrying, retry))
+        setRun(u, { ...run, retrying: retry });
+    }
+  }
   if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
     const next = new Set(controlledElsewhere);
     for (const id of u.state.controlledElsewhere)

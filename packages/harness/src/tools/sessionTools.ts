@@ -40,7 +40,6 @@ import { notLoaded } from '@tools/nativePlugins';
 import type { Plugin } from '@tools/plugins';
 import {
   PluginHold,
-  ToolRegistry,
   type NativePlugin,
   type ToolTable,
 } from '@tools/toolTable';
@@ -54,9 +53,6 @@ export interface ToolStep {
    *  then the native plugins it loaded: the step reads their programs and
    *  prompt sections. */
   readonly plugins: readonly Plugin[];
-  /** The plugin table the step read: the listed plugins and the native
-   *  ones it loaded. Its calls read it as their `ToolRegistry`. */
-  readonly table: ToolTable;
   /** The modules its scripts may import, source by specifier: each of the
    *  on built-in and loaded native plugins' `scriptModules` as
    *  `builtIn:<name>`, and each program of the installed plugins it loaded
@@ -71,8 +67,7 @@ export interface ToolStep {
    *  owner whose tool name another owner holds offers no tools. */
   readonly warnings: readonly string[];
   /** The process and session services of the plugins in `used` that the
-   *  step found on, built if down, for the
-   *  caller's scope, with the step's table as the `ToolRegistry`. */
+   *  step found on, built if down, for the caller's scope. */
   readonly services: (
     used: ReadonlySet<string>,
   ) => Effect.Effect<PluginContext, never, Scope.Scope>;
@@ -84,8 +79,8 @@ export interface SessionTools {
   readonly services: (
     plugin: Plugin,
   ) => Effect.Effect<PluginContext, never, Scope.Scope>;
-  /** Read the switches (`off`: the ids held off; only a switched plugin's
-   *  count) and the installed plugins, and pin the tools that read gives,
+  /** Read the switches (`off`: the plugins switched off) and the
+   *  installed plugins, and pin the tools that read gives,
    *  with the run's `held` servers' tools, for the caller's scope. */
   readonly pin: <E>(
     off: Effect.Effect<ReadonlySet<string>, E>,
@@ -108,9 +103,8 @@ interface CatalogRead {
 
 /** The process side every session's catalog reads. */
 export interface ProcessCatalog {
-  /** The built-ins enabled by the given switches, in list order,
-   *  with their entries digested once. */
-  readonly enabledBuiltIns: (off: ReadonlySet<string>) => readonly {
+  /** The built-ins in list order, with their entries digested once. */
+  readonly builtIns: readonly {
     readonly plugin: Plugin;
     readonly entries: ReadonlyMap<string, ToolEntry>;
   }[];
@@ -261,13 +255,14 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   const [offSet, read] = yield* Effect.all([off, shared.read], {
     concurrency: 'unbounded',
   });
-  const { table } = read;
-  const builtIn = shared.enabledBuiltIns(offSet);
+  const builtIn = shared.builtIns.filter(
+    ({ plugin }) => !offSet.has(plugin.id),
+  );
   // Each native plugin's session layer up for the step before the step
   // offers anything of it; one whose layer does not come up is left out of
   // the step, which says why.
   const [up, failed] = yield* holdNatives(
-    table.natives,
+    read.table.natives,
     'sessionLayer',
     session.layers,
   );
@@ -318,7 +313,6 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   return {
     entries: merged.entries,
     plugins,
-    table,
     modules: Object.fromEntries([
       ...plugins.flatMap(({ scriptModules = {} }) =>
         Object.entries(scriptModules).map(
@@ -343,9 +337,7 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     services: (used) =>
       Effect.reduce(
         plugins.filter(({ id }) => used.has(id)),
-        // cast: the step's table is the one service every call reads; the
-        // plugins' own are erased.
-        () => Context.make(ToolRegistry, table) as PluginContext,
+        (): PluginContext => Context.empty(),
         (context, plugin) =>
           Effect.map(session.services(plugin), (services) =>
             Context.merge(context, services),

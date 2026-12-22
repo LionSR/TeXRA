@@ -70,6 +70,9 @@ export const RuntimeCommandSchema = Schema.Union([
   /** Compact a held run's history at its next request; a run waiting for
    *  input wakes for it. Held in its loop's memory, as a switch is. */
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
+  /** Send the turn a failed model call ended again, on the model, account
+   *  and key the settings name now. A run nobody runs here resumes first. */
+  Schema.Struct({ kind: Schema.Literal('run.retry'), ...runScoped }),
   /** The user's title for the run: a `run.description` row by the user,
    *  which a later model title does not replace. */
   Schema.Struct({

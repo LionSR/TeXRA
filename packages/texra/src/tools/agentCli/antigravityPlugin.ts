@@ -38,19 +38,16 @@ export const antigravity = texraPlugin({
     // What the CLI last said of its account's quota, kept while the plugin
     // is on.
     processLayer: AntigravityQuota.layer,
-    availability: {
-      check: () =>
-        Effect.gen(function* () {
-          const binary = yield* findAntigravityBinary;
-          if (binary === undefined)
-            return {
-              available: false,
-              statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${preferredInstallCommand(INSTALL)}`,
-            };
-          const account = yield* antigravityAccountLine(binary);
-          return { available: true, statusDetail: account };
-        }),
-    },
+    availability: Effect.gen(function* () {
+      const binary = yield* findAntigravityBinary;
+      if (binary === undefined)
+        return {
+          available: false,
+          statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${preferredInstallCommand(INSTALL)}`,
+        };
+      const account = yield* antigravityAccountLine(binary);
+      return { available: true, statusDetail: account };
+    }),
   }),
   icons: ANTIGRAVITY_ICONS,
   terminalOutput: [antigravityCli.tool.definition.name],

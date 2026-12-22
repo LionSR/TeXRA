@@ -509,6 +509,49 @@ describe('canonical Google Interactions protocol', () => {
 
   // Failure mode: judging a cancellation refusal must not turn the
   // lifecycle's explicit non-retryable result into a retryable rejection.
+  // Google's gateway answers before the Interactions API does, with a list of
+  // one error. The SDK's decoded `error` drops it, so only the raw body says
+  // that the key was refused and why.
+  it.effect("reads the reply of Google's gateway, a list of one error", () =>
+    Effect.gen(function* () {
+      const message = 'API key not valid. Please pass a valid API key.';
+      fetchModel.mockImplementationOnce(async () =>
+        Response.json(
+          [
+            {
+              error: {
+                code: 400,
+                message,
+                status: 'INVALID_ARGUMENT',
+                details: [
+                  {
+                    '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+                    reason: 'API_KEY_INVALID',
+                    domain: 'googleapis.com',
+                  },
+                ],
+              },
+            },
+          ],
+          { status: 400 },
+        ),
+      );
+      const configured = judgedModel(configuredModel(), 'api-key');
+      const turn = yield* configured.prepareTurn(REQUEST);
+      assert(turn.mode === 'foreground');
+      const failure = yield* configured
+        .streamTurn(turn)
+        .pipe(Stream.runDrain, Effect.flip);
+
+      expect(failure).toMatchObject({
+        kind: 'authentication',
+        status: 400,
+        retryable: false,
+        message,
+      });
+    }),
+  );
+
   it.effect('keeps a completed cancellation target non-retryable', () =>
     Effect.gen(function* () {
       const configured = judgedModel(configuredModel(), 'api-key');

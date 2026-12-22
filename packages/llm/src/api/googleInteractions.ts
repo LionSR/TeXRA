@@ -206,7 +206,8 @@ const HttpFailureSchema = Schema.Struct({
   status: Schema.Int.check(Schema.isBetween({ minimum: 400, maximum: 599 })),
   // The reply's headers, so a 429's `retry-after` reaches the resend.
   headers: Schema.optional(Schema.instanceOf(Headers)),
-  // The raw reply the SDK keeps; it names a refused key, which is a 400.
+  // The reply's raw text. Google's gateway refuses a key with a list of one
+  // error, which the SDK's decoded `error` drops.
   body: Schema.optional(Schema.String),
 });
 

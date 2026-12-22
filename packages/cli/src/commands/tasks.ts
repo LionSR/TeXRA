@@ -21,7 +21,7 @@ import {
   type ServiceClient,
 } from '@texra/controllers/server/client';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
-import { noteDueLabel } from '@ui/copy/queuedMessages';
+import { continuesLabel } from '@ui/copy/queuedMessages';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
@@ -106,7 +106,7 @@ function taskLine(task: ProjectRun): string {
   // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
   // After the project, so the columns a script reads never shift.
-  const due = noteDueLabel(task.noteDue);
+  const due = continuesLabel(task.continuesAt);
   return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})${due ? `  ${due}` : ''}`;
 }
 

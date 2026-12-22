@@ -10,6 +10,7 @@ import {
   selectedRunOf,
   RUN_RECORDS,
   Rejected,
+  type OutcomeSchema,
   type RunView,
   type SessionListing,
   type TranscriptView,
@@ -520,28 +521,39 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       Stream.runHead,
       Effect.map(Option.getOrThrow),
     );
-  const request: Session['request'] = (runtimeRequest) =>
-    callService(
-      link,
-      (reason) => new Rejected({ reason }),
-      (client) => requestOnService(client, workspace, runtimeRequest),
+  // An answer and the listing arrive independently. A window sees what it
+  // started or sent, even when the answer wins that race.
+  const applied = (at: TaskStarted['activation'], historyId: string) => {
+    const current = view.current();
+    if (current.historyId === historyId && current.cursor >= at)
+      return Effect.void;
+    return Effect.raceFirst(
+      watchStopped(historyId),
+      view.applied(at, historyId),
     );
+  };
+  const request: Session['request'] = (runtimeRequest) =>
+    Effect.suspend(() => {
+      const { historyId } = view.current();
+      return callService(
+        link,
+        (reason) => new Rejected({ reason }),
+        (client) => requestOnService(client, workspace, runtimeRequest),
+      ).pipe(
+        // The service took the request, whatever becomes of the watch.
+        Effect.tap((outcome: typeof OutcomeSchema.Type) =>
+          historyId && 'cursor' in outcome
+            ? Effect.ignore(applied(outcome.cursor, historyId))
+            : Effect.void,
+        ),
+      );
+    });
   /** The service names one activation. A later resume has its own result. */
   const runOf = Effect.fn('runOf')(function* (
     started: TaskStarted,
   ): Effect.fn.Return<RunHandle, RunFailure> {
-    // The RPC and listing arrive independently. Session.start promises
-    // a visible run, even when the RPC wins that race.
-    const applied = (at: TaskStarted['activation']) => {
-      const current = view.current();
-      if (current.historyId === started.historyId && current.cursor >= at)
-        return Effect.void;
-      return Effect.raceFirst(
-        watchStopped(started.historyId),
-        view.applied(at, started.historyId),
-      );
-    };
-    yield* applied(started.activation);
+    const { historyId } = started;
+    yield* applied(started.activation, historyId);
     // Keep the received end across interruptions. A later reader can
     // wait on a recovered watch even if an earlier watch failed.
     const answer = yield* Effect.cached(
@@ -552,7 +564,9 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       activation: started.activation,
       result: answer.pipe(
         Effect.flatMap(Fiber.join),
-        Effect.flatMap(({ at, ...end }) => Effect.as(applied(at), end)),
+        Effect.flatMap(({ at, ...end }) =>
+          Effect.as(applied(at, historyId), end),
+        ),
       ),
     };
   });

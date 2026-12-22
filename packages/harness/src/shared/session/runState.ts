@@ -15,6 +15,7 @@ import type { Continuation } from '@texra-ai/llm';
 import {
   CommitOrdinalSchema,
   type CommitOrdinal,
+  type FailedTurn,
   type OfferedTool,
   type PositionAt,
   type SessionRow,
@@ -100,6 +101,9 @@ export type RunState = RunFacts & {
   /** Where the loop stands ({@link LoopAt}); `null` until the opening
    *  `run.position`: no row that needs an opened run comes before it. */
   readonly at: LoopAt | null;
+  /** The failed model call the last turn ended on, from the `waiting` that
+   *  ended it until the next position. */
+  readonly failed: FailedTurn | null;
   /** The model the run is on: its newest `run.config`'s. */
   readonly modelId: string | null;
   /** The backend that config's `binding` names, as written; null before
@@ -161,6 +165,7 @@ export type RunInputDraft = Exclude<
  *  opens from this. */
 export const freshRunState = (commit: CommitOrdinal): RunState => ({
   at: null,
+  failed: null,
   turn: 0,
   commit,
   turnStartedAt: null,
@@ -221,13 +226,14 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
   'run.position': {
     requires: 'any',
     apply: (state, row) => {
-      const { at, turn } = row.payload;
+      const { at, turn, failed = null } = row.payload;
       const problem = turnRegression(state.turn, turn);
       if (problem !== null) return outOfOrder(problem);
       return Result.succeed({
         ...state,
         at,
         turn,
+        failed,
         ...(at === 'turn.begin' && {
           answer: '',
           turnStartedAt: row.at,

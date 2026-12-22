@@ -131,9 +131,12 @@ const storedKeys = (directory: string) =>
  */
 export class FileSecrets implements CredentialStore {
   private readonly directory: string;
-  private readonly onChanged: (key: string) => void;
+  private readonly onChanged: (key: string) => Effect.Effect<void>;
 
-  constructor(directory: string, onChanged: (key: string) => void) {
+  constructor(
+    directory: string,
+    onChanged: (key: string) => Effect.Effect<void>,
+  ) {
     this.directory = directory;
     this.onChanged = onChanged;
   }
@@ -296,7 +299,7 @@ export class FileSecrets implements CredentialStore {
       this.fileOf(key),
     )(FileSystem.FileSystem.use(write)).pipe(
       Effect.mapError((cause) => failure(this.directory, 'write', cause)),
-      Effect.ensuring(Effect.sync(() => this.onChanged(key))),
+      Effect.ensuring(Effect.suspend(() => this.onChanged(key))),
       Effect.provide(nodeFileServices),
     );
   }

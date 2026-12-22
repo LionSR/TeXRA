@@ -4,19 +4,23 @@
  * They remain there until the step commits the corresponding
  * `followup.consumed` rows with the message it constructed.
  *
- * A model switch or a `/compact` request belongs only to the running loop.
- * The reader keeps these requests in memory. When there is nothing to read,
- * it waits for a new message, a scheduled note or a request. Stopping the
- * run interrupts the wait.
+ * A model switch, a `/compact` or a request to send a failed turn again
+ * belongs only to the running loop. The reader keeps these requests in
+ * memory. When there is nothing to read, it waits for a new message, a
+ * scheduled note or a request. Stopping the run interrupts the wait.
  */
-import { Clock, Effect, Latch, Option, Stream } from 'effect';
+import { Clock, Effect, Option, Stream, TxRef } from 'effect';
 
-import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { takesMessages, type InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { wakeNoteOf } from './followUpMessages';
+
+/** The message a `/compact` on an idle run wakes it with; the compaction at
+ *  that turn's request boundary takes the request. */
+const COMPACTION_REQUEST =
+  'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
 /** Messages due by `now`, in commit order, and the next time a waiting
  *  reader must check again even if nothing else is sent. */
@@ -73,7 +77,7 @@ export type FollowUpBatch =
  * waited then: what a step of the loop decides from, so a step reads the
  * input once.
  */
-interface InputReading {
+export interface InputReading {
   /** A request within a turn leaves held messages for the turn's end.
    *  A pending `/compact` takes precedence over all messages. */
   readonly batch: (
@@ -124,7 +128,7 @@ const inputOf = (
 
 /** Sleep until the clock reads `due`, in epoch milliseconds. The clock is
  *  read again after each sleep: one set back leaves time to wait. */
-const sleepUntil = (due: number): Effect.Effect<void> =>
+export const sleepUntil = (due: number): Effect.Effect<void> =>
   Effect.gen(function* () {
     for (;;) {
       const wait = due - (yield* Clock.currentTimeMillis);
@@ -133,108 +137,117 @@ const sleepUntil = (due: number): Effect.Effect<void> =>
     }
   });
 
-/** What a reader reads of the session's log. */
-type ReaderLog = Pick<SessionLogShape, 'inbox' | 'changed' | 'now'>;
+/** What was asked of the loop beside messages, until it takes it. */
+interface Asked {
+  /** The model its next model call switches to: the latest asked wins. */
+  readonly model: string | undefined;
+  /** A `/compact` waits for its next request. */
+  readonly compacting: boolean;
+  /** A person asked for the failed turn again. */
+  readonly retrying: boolean;
+}
 
 /**
  * One run's reader over its pending rows: a row an earlier process left
  * queued and one sent while this run runs arrive the same way, in commit
  * order.
  */
-export class FollowUpReader {
-  private readonly runId: RunId;
-  private readonly log: ReaderLog;
-  /** The model the loop's next model call switches to, the latest asked. */
-  private model: string | undefined;
-  /** A `/compact` waits for the loop's next request. */
-  private compacting = false;
-  /** Opened by a request, so a wait for input ends for it. */
-  private readonly asked = Latch.makeUnsafe(false);
+export const followUpReader = Effect.fnUntraced(function* (
+  runId: RunId,
+  log: Pick<SessionLogShape, 'inbox' | 'changed' | 'now'>,
+) {
+  const asked = yield* TxRef.make<Asked>({
+    model: undefined,
+    compacting: false,
+    retrying: false,
+  });
 
-  constructor(runId: RunId, log: ReaderLog) {
-    this.runId = runId;
-    this.log = log;
-  }
-
-  /** Ask the loop to switch to `model` at its next model call; one waiting
-   *  for input switches at once. The latest switch asked wins. */
-  switchModel(model: string): void {
-    this.model = model;
-    Latch.openUnsafe(this.asked);
-  }
-
-  /** Ask the loop to compact its history at its next request; one waiting
-   *  for input wakes for it. */
-  compact(): void {
-    this.compacting = true;
-    Latch.openUnsafe(this.asked);
-  }
-
-  /** The model switch asked and not decided yet. The run's end commits one
-   *  still here once the loop has gone. */
-  get askedModel(): string | undefined {
-    return this.model;
-  }
-
-  /** The loop applied or refused the switch to `model`. One asked meanwhile
-   *  is still to decide. */
-  modelDecided(model: string | undefined): void {
-    if (this.model === model) this.model = undefined;
-  }
-
-  /** Whether a `/compact` was asked since the last take, taken. */
-  takeCompact(): boolean {
-    const { compacting } = this;
-    this.compacting = false;
-    return compacting;
-  }
+  /** Whether the failed turn was asked again since the last take, taken. */
+  const takeRetry = TxRef.modify(asked, (now) => [
+    now.retrying,
+    { ...now, retrying: false },
+  ]);
 
   /** The run's input now, in one read of its committed rows. */
-  readonly read: Effect.Effect<InputReading> = Effect.suspend(() => {
-    const from = this.log.now();
-    return Effect.all([
-      this.log.inbox(this.runId),
-      Clock.currentTimeMillis,
-    ]).pipe(
-      Effect.map(([{ followUps }, now]) =>
-        inputOf(followUps, from, now, this.compacting),
-      ),
-      Effect.orDie,
-    );
+  const read = Effect.gen(function* () {
+    const from = log.now();
+    const { followUps } = yield* Effect.orDie(log.inbox(runId));
+    const { compacting } = yield* TxRef.get(asked);
+    return inputOf(followUps, from, yield* Clock.currentTimeMillis, compacting);
   });
 
   /** Wait between turns for the next batch, starting from what `seen`
-   *  found, or for a model switch asked meanwhile (`model`, which the loop
-   *  takes and goes on waiting). The session log closing ends the wait. */
-  readonly next = (
+   *  found, or for a request that is no message: a model switch (`model`,
+   *  which the loop takes and goes on waiting), or the failed turn again
+   *  (`retry`). The session log closing ends the wait. */
+  const next = Effect.fnUntraced(function* (
     seen: InputReading,
-  ): Effect.Effect<FollowUpBatch | { readonly kind: 'model' } | null> =>
-    Effect.gen({ self: this }, function* () {
-      for (let input = seen; ; input = yield* this.read) {
-        if (this.model !== undefined) return { kind: 'model' } as const;
-        if (this.compacting)
-          return { kind: 'synthetic', text: COMPACTION_REQUEST } as const;
-        const readable = input.batch('turn');
-        if (readable !== null) return readable;
-        // No request waits: one asked from here on opens the latch again
-        // and ends the wait.
-        Latch.closeUnsafe(this.asked);
-        const arrived = yield* Effect.raceAllFirst([
-          this.log.changed({ runId: this.runId, kind: 'input' }).pipe(
-            Stream.filter((head) => head > input.from),
-            Stream.runHead,
-            Effect.map(Option.isSome),
+  ): Effect.fn.Return<
+    | FollowUpBatch
+    | { readonly kind: 'model' }
+    | { readonly kind: 'retry' }
+    | null
+  > {
+    for (let input = seen; ; input = yield* read) {
+      const { model, compacting } = yield* TxRef.get(asked);
+      if (model !== undefined) return { kind: 'model' };
+      if (yield* takeRetry) return { kind: 'retry' };
+      if (compacting) return { kind: 'synthetic', text: COMPACTION_REQUEST };
+      const readable = input.batch('turn');
+      if (readable !== null) return readable;
+      const arrived = yield* Effect.raceAllFirst([
+        log.changed({ runId, kind: 'input' }).pipe(
+          Stream.filter((head) => head > input.from),
+          Stream.runHead,
+          Effect.map(Option.isSome),
+        ),
+        Effect.tx(
+          Effect.flatMap(TxRef.get(asked), (now) =>
+            now.model !== undefined || now.compacting || now.retrying
+              ? Effect.succeed(true)
+              : Effect.txRetry,
           ),
-          Effect.as(this.asked.await, true),
-          // A note the run wrote to itself becomes readable with no row
-          // committed: the wait ends when its time comes, measured from
-          // the clock as the wait starts (the step opened since the read
-          // takes time, and the clock may have moved past the due time).
-          ...(input.nextDue === undefined
-            ? []
-            : [Effect.as(sleepUntil(input.nextDue), true)]),
-        ]);
-        if (!arrived) return null;
-      }
-    });
-}
+        ),
+        // A note the run wrote to itself becomes readable with no row
+        // committed: the wait ends when its time comes, measured from
+        // the clock as the wait starts (the step opened since the read
+        // takes time, and the clock may have moved past the due time).
+        ...(input.nextDue === undefined
+          ? []
+          : [Effect.as(sleepUntil(input.nextDue), true)]),
+      ]);
+      if (!arrived) return null;
+    }
+  });
+
+  return {
+    read,
+    next,
+    /** Ask the loop to switch to `model` at its next model call; one
+     *  waiting for input switches at once. */
+    switchModel: (model: string) =>
+      TxRef.update(asked, (now) => ({ ...now, model })),
+    /** Ask the loop to compact its history at its next request; one waiting
+     *  for input wakes for it. */
+    compact: TxRef.update(asked, (now) => ({ ...now, compacting: true })),
+    /** Ask the loop, waiting after a failed turn, to send it again. */
+    retry: TxRef.update(asked, (now) => ({ ...now, retrying: true })),
+    takeRetry,
+    /** The model switch asked and not decided yet. The run's end commits one
+     *  still here once the loop has gone. */
+    askedModel: Effect.map(TxRef.get(asked), ({ model }) => model),
+    /** The loop applied or refused the switch to `model`. One asked meanwhile
+     *  is still to decide. */
+    modelDecided: (model: string | undefined) =>
+      TxRef.update(asked, (now) =>
+        now.model === model ? { ...now, model: undefined } : now,
+      ),
+    /** Whether a `/compact` was asked since the last take, taken. */
+    takeCompact: TxRef.modify(asked, (now) => [
+      now.compacting,
+      { ...now, compacting: false },
+    ]),
+  };
+});
+
+export type FollowUpReader = Effect.Success<ReturnType<typeof followUpReader>>;

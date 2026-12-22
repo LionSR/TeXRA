@@ -124,6 +124,12 @@ Everything below is relative to 0.40.10.
   Any agent can message another in the project, and the message appears in both
   conversations as "Vega → reviewer". Codex, Claude Code and Antigravity chats can
   too.
+- **A subscription limit no longer ends the work.** The task says when the limit
+  resets and continues by itself after it. Turn this off under **Settings → Agents →
+  Advanced**.
+- **A failed model request says what went wrong and what to do.** You see each
+  automatic retry count down. If the retries run out, **Try again**, or `/retry` in
+  the terminal, goes on from the same point.
 - **It tells you what to do next, and you choose.** When a turn ends, two to four next
   steps stand over the input, the one TeXRA recommends first. Click one and it is sent;
   the pencil beside it puts it in your draft to change first. `↓` steps through them and
@@ -206,8 +212,13 @@ Everything below is relative to 0.40.10.
   running at OpenAI or Google.
 - **A conversation too long for the model is shortened and sent again** instead of
   failing.
-- **An answer that was cut short or declined says so.** A request that keeps failing
-  ends the turn with the reason; send a message to try again.
+- **An answer that was cut short or declined says so.**
+- **A used-up plan or an empty balance is no longer mistaken for a passing rate
+  limit**, whichever provider reports it. That includes Kimi Code's 5-hour and weekly
+  limits.
+- **Sign in** for Claude Code uses the command current versions have. TeXRA needs
+  Claude Code 2.1.326 or later.
+- **Claude Code's notebook edits** name the notebook they changed.
 - **Lean checks read the file as it is on disk**, and a remaining `sorry` is caught in
   current Lean versions.
 - **Projects with thousands of tasks open without a long wait.**

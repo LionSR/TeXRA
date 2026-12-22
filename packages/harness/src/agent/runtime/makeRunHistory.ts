@@ -271,7 +271,8 @@ const commit = Effect.fn('RunCell.commit')(function* (
  */
 export function makeRunHistory(
   sessionLog: Pick<SessionLogShape, 'transact' | 'rows' | 'facts'>,
-  stopping: (id: RunId) => boolean,
+  /** Whether a stop or the session's close has this run. */
+  stopping: (id: RunId) => Effect.Effect<boolean>,
 ): RunHistory['Service'] {
   const load = Effect.fn('RunHistory.load')((run: RunId, through?: number) =>
     Effect.flatMap(sessionLog.rows(run, RUN_STATE_ROW_TYPES, through), (rows) =>
@@ -296,7 +297,7 @@ export function makeRunHistory(
           Effect.gen(function* () {
             // Opening can reach this transaction with interruption masked.
             // A Stop that already claimed the fiber must survive this read.
-            if (stopping(run)) return yield* Effect.interrupt;
+            if (yield* stopping(run)) return yield* Effect.interrupt;
             const before = yield* load(run);
             yield* opening.activation(before);
             const claimed = opening.claim ? yield* opening.claim : [];

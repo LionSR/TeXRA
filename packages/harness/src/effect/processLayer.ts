@@ -63,12 +63,11 @@ import type { SettingsCatalog } from '@shared/state/stateSettings';
 import { UsageLog } from '@shared/usageLog';
 import { HostSkillSources } from '@skills/runtimeSkills';
 import type { HostSkillOptions } from '@skills/skillSources';
-import { ToolCatalogOwner } from '@tools/liveTools';
-import { pluginCatalogLayer } from '@tools/pluginCatalog';
+import { toolCatalogLayer, type ToolCatalogOwner } from '@tools/liveTools';
 import type { Plugin } from '@tools/plugins';
 import {
   seedDisabledToolDefaults,
-  toolAvailabilityLayer,
+  ToolAvailability,
 } from '@tools/toolAvailability';
 import {
   type ToolCatalog,
@@ -118,10 +117,6 @@ export interface ProcessLayerOptions {
    *  absent, the one under the process's global storage root, seeded with
    *  the first-install tool switches. */
   readonly appState?: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
-  /** The dependency probes every tool gate and Tools dashboard read. Hosts
-   *  leave it absent; only the repository's test kernel passes one, which
-   *  starts no probe, so a suite does not see what the machine installed. */
-  readonly toolAvailability?: typeof toolAvailabilityLayer;
   /** The host's usage layer owns its version-stamped sender and final drain,
    *  so this composition does not reach into telemetry. Absent,
    *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
@@ -253,8 +248,7 @@ export class Sessions extends Context.Service<
  *
  * A plugin list the harness cannot compose (the defects `toolTable`
  * refuses: an id that is not lowercase letters, digits and dashes, an id or
- * tool name listed twice, a switch on a plugin with no availability probe,
- * a `requires` naming a plugin not listed, two script modules of one name,
+ * tool name listed twice, a `requires` naming a plugin not listed, two script modules of one name,
  * a program that is not one of its plugin's script modules) fails the build with {@link PluginsRefused} before
  * anything is built, so the error names the plugin rather than failing
  * the first session open. A global store the process builds itself is
@@ -321,7 +315,6 @@ function processServicesLayer(
     storageRoot,
     settings,
     secrets,
-    toolAvailability = toolAvailabilityLayer,
     usageLog = UsageLog.disabled,
     minimumLogLevel,
     workspace,
@@ -330,7 +323,7 @@ function processServicesLayer(
   const appState =
     options.appState ??
     seeded(globalAppStateLayer(globalStorage, settings), options.plugins);
-  const catalog = pluginCatalogLayer(
+  const catalog = toolCatalogLayer(
     table,
     mcpConfigPathOf(storageRoot),
     nativeCopiesDir(globalStorage),
@@ -355,7 +348,7 @@ function processServicesLayer(
     // ahead of `services` so HTTP reaches it.
     Layer.provideMerge(usageLog),
     // Its probes read the plugins' layers and the services below.
-    Layer.provideMerge(toolAvailability),
+    Layer.provideMerge(ToolAvailability.layer),
     Layer.provideMerge(services),
     // The records' handle on the global storage root: one connection and
     // one change poll per process, outside the entry.

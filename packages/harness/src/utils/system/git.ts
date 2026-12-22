@@ -65,17 +65,6 @@ function gitOutput(
   );
 }
 
-/** The repository name, which can differ from the checkout folder. Only
- * return the last path component. The remote URL may contain credentials. */
-export const gitRepositoryName = (cwd: string) =>
-  Effect.map(
-    gitOutput(cwd, 'remote', 'get-url', 'origin'),
-    (url) =>
-      url
-        ?.replace(/[?#].*/su, '')
-        .match(/\/([\p{L}\p{N}_.-]+?)(?:\.git)?\/?$/u)?.[1] ?? null,
-  );
-
 /**
  * The absolute git directory and top level of the checkout holding `cwd`, or
  * null when `cwd` is in no work tree or git could not say. A failure other

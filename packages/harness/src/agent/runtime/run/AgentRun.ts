@@ -42,7 +42,7 @@ import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { CellError, SessionLog } from '@shared/session/runHistory';
 import { readRunBinding } from '@agent/storage/runOwnership';
 import type { StateReadFailed } from '@shared/config/settings';
-import type { CallFailure } from '../modelAccess/failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { buildTerminalTool } from '@tools/structuredOutput';
 import type { ToolRegistry } from '@tools/toolTable';
@@ -159,7 +159,7 @@ export interface AgentRunShape extends RunLaunch {
  * call shows after the child's name: the model's first call (`started`)
  * and each completed turn's tally.
  */
-export type SubagentProgressNotify = (phrase: string) => void;
+export type SubagentProgressNotify = (phrase: string) => Effect.Effect<void>;
 
 export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
   '@texra-ai/worldline/agent/AgentRun',
@@ -235,7 +235,7 @@ export const agentRunLayer = (
       const held = yield* (yield* ProjectTools)
         .hold(tools, root)
         .pipe(Scope.provide(scope));
-      for (const warning of held.warnings) logger.warn(warning);
+      for (const warning of held.warnings) yield* logger.warn(warning);
       const injects =
         script === null && !textOnly && config.toolScope !== 'declared';
       const toolInputs: AgentRunShape['toolInputs'] = {
@@ -282,7 +282,7 @@ export const agentRunLayer = (
         model,
         scope,
         onProgress: input.onProgress,
-        awaitedCalls: Semaphore.makeUnsafe(
+        awaitedCalls: yield* Semaphore.make(
           yield* resolveChildRunConcurrencyBudget(roots),
         ),
       };

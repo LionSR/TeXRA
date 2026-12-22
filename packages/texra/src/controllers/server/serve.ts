@@ -50,7 +50,11 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { type LocalSession, Sessions } from '@texra-ai/worldline';
-import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  continuesAt,
+  runViewOf,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -63,7 +67,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
-  continueWakeHolders,
+  continueWaiting,
   openLocalSession,
   openProjectRoots,
   type ProjectOpenError,
@@ -225,13 +229,12 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     // (registered after them, so released first); the service's exit
     // closes every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
-    yield* continueWakeHolders(session);
+    yield* continueWaiting(session);
     // A run at work holds the project through a lease of the project's
-    // own, and so does a run waiting with input still queued: a note it
-    // wrote itself for a later time (`wake`), which only its reader here
-    // delivers when due. A run waiting with nothing queued holds nothing:
-    // the service's close stops it, resumable. The entry exists inside its
-    // own lookup's scope.
+    // own, and so does a run waiting with input still queued or due to
+    // continue by itself (`continuesAt`), which only its loop here does. Any
+    // other waiting run holds nothing: the service's close stops it,
+    // resumable. The entry exists inside its own lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
@@ -247,7 +250,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
             // A launch counts even before the listing shows it.
             const run = runViewOf(listing, id);
             return (
-              run?.standing.kind !== 'waiting' || run.queuedFollowUps.length > 0
+              run?.standing.kind !== 'waiting' ||
+              run.queuedFollowUps.length > 0 ||
+              continuesAt(run) !== undefined
             );
           }),
         ),

@@ -32,7 +32,9 @@ export interface WindowHost
   /** Files a task of the project wrote past the editor's own write path,
    *  as the service's announcer heard them: the host tells its own
    *  listeners (a file tree, decorations), as a task here would. */
-  readonly filesWritten?: (absolutePaths: readonly string[]) => void;
+  readonly filesWritten?: (
+    absolutePaths: readonly string[],
+  ) => Effect.Effect<void>;
 }
 
 /** The calls `host` can carry out: each it has the member for, the runtime's
@@ -107,12 +109,7 @@ export const windowHandlers = (host: WindowHost) =>
             ),
       ),
     filesWritten: ({ absolutePaths }) =>
-      told(
-        'filesWritten',
-        host.filesWritten === undefined
-          ? undefined
-          : Effect.sync(() => host.filesWritten?.(absolutePaths)),
-      ),
+      told('filesWritten', host.filesWritten?.(absolutePaths)),
   });
 
 /**

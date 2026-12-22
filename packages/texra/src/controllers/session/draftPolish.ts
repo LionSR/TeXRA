@@ -1,8 +1,9 @@
 import { Effect } from 'effect';
 
-import { helperCall, normalizeProviderError } from '@texra-ai/worldline/host';
+import { classifyAgentError, helperCall } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
+import { shownModelFailure } from '@ui/copy/modelAccess';
 
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 
@@ -71,7 +72,11 @@ export const polishTextWithAI = Effect.fn('polishTextWithAI')(
     return (corrected || responseText).trim();
   },
   Effect.catch((error) => {
-    const { message } = normalizeProviderError(error);
+    const failed = classifyAgentError(error);
+    const message =
+      failed.kind === 'model'
+        ? shownModelFailure(failed.failure)
+        : failed.message;
     return Effect.logError(`Error polishing text: ${message}`).pipe(
       withLogChannel(CHANNEL),
       Effect.andThen(Effect.fail(new Rejected({ reason: message }))),

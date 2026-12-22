@@ -11,11 +11,11 @@ updates:
     ignore:
       - dependency-name: '@types/node'
       - dependency-name: '@types/vscode'
-      # 1.98.0 reports class members read through `this` inside a
-      # `function* (this: …)` body or a nested callback as unused (29 false
-      # positives). Take the next release instead.
+      # 1.98.0 and 1.99.0 report class members read through `this` inside a
+      # `function* (this: …)` body or a nested callback as unused (about 30
+      # false positives). Take the first release that does not.
       - dependency-name: 'oxlint'
-        versions: ['1.98.0']
+        versions: ['1.98.0', '1.99.0']
     # Aggregate routine updates into as few PRs as possible: one grouped PR for
     # all production minor/patch bumps, one for all dev minor/patch bumps. Major
     # bumps stay individual (reviewed one at a time).

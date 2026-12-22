@@ -11,11 +11,19 @@
  * them, so every credential and every request of a binding follows the
  * project the run belongs to, whoever calls.
  */
-import { ConfigProvider, Context, Effect, Layer, type Scope } from 'effect';
+import {
+  Clock,
+  ConfigProvider,
+  Context,
+  Effect,
+  Layer,
+  type Scope,
+} from 'effect';
 import { HttpClient } from 'effect/http';
 import {
   type CredentialRoute,
   type ModelConfig,
+  type PlanRoute,
   selectModel,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -32,7 +40,7 @@ import { bindRoute } from './binding';
 import { acceptSwitch } from './routeDecision';
 import { PlanQuotas } from './planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
-import type { CallFailure } from './failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 
 /**
  * One bound model: llm's `Binding` and the facts
@@ -55,6 +63,8 @@ export interface BoundModel extends Binding {
   /** Bound for a text-only run, with the model's whole output budget; a
    *  rebinding keeps it. */
   readonly textOnly: boolean;
+  /** The signed-in account a subscription's session is pinned to. */
+  readonly account?: string;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
   /** How long the agent itself lets a turn run, on a route where the agent
@@ -104,6 +114,14 @@ export class ModelAccess extends Context.Service<
       modelId: string,
       current: BoundModel,
     ) => Effect.Effect<string | null, RouteUnavailable>;
+    /** When `plan`, which a reply to `account` says ran out without saying
+     *  until when, resets, in epoch milliseconds: asked of the plan's quota
+     *  anew, the last of its used-up windows. Undefined when nothing states
+     *  it. */
+    readonly planResetAt: (
+      plan: PlanRoute,
+      account: string | undefined,
+    ) => Effect.Effect<number | undefined>;
   }
 >()('@texra-ai/worldline/ModelAccess') {}
 
@@ -154,6 +172,21 @@ export const modelAccessLayer = (
             ),
           );
         },
+        planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
+          plan,
+          account,
+        ) {
+          yield* quotas.invalidate;
+          const usage = yield* quotas.read(plan, stores, account);
+          if (usage === undefined || 'unknown' in usage) return undefined;
+          const now = yield* Clock.currentTimeMillis;
+          const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
+            percentUsed >= 100 && resetAt !== undefined && resetAt > now
+              ? [resetAt]
+              : [],
+          );
+          return resets.length > 0 ? Math.max(...resets) : undefined;
+        }, inProject),
       };
     }),
   );

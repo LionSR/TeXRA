@@ -45,17 +45,14 @@ export const claudeAgent = texraPlugin({
     // The binary found and what the CLI said of its account's quota, kept
     // while the plugin is on.
     processLayer: Layer.merge(cliBinariesLayer, ClaudeAccountLimits.layer),
-    availability: {
-      check: () =>
-        probeSdkBinary({
-          importSdk: importClaudeAgentSdk,
-          findBinary: findClaudeBinaryPath,
-          importFailedLabel: 'Claude Code SDK import failed',
-          binaryLabel: 'Claude Code SDK loaded but native `claude` binary',
-          install: CLAUDE_CODE_INSTALL,
-          accountLine: claudeAccountLine,
-        }),
-    },
+    availability: probeSdkBinary({
+      importSdk: importClaudeAgentSdk,
+      findBinary: findClaudeBinaryPath,
+      importFailedLabel: 'Claude Code SDK import failed',
+      binaryLabel: 'Claude Code SDK loaded but native `claude` binary',
+      install: CLAUDE_CODE_INSTALL,
+      accountLine: claudeAccountLine,
+    }),
   }),
   icons: { [claudeCodeCli.tool.definition.name]: 'robot' },
   dashboard: {
@@ -74,7 +71,7 @@ export const claudeAgent = texraPlugin({
               'See: https://code.claude.com/docs/en/setup\n\n' +
               'Authentication (choose one):\n' +
               '  • Store an Anthropic API key in TeXRA, or set ANTHROPIC_API_KEY\n' +
-              '  • claude login         : OAuth sign-in (Pro/Max subscription, recommended)\n' +
+              '  • claude auth login    : OAuth sign-in (Pro/Max subscription, recommended)\n' +
               '  • claude setup-token   : long-lived OAuth token (CLAUDE_CODE_OAUTH_TOKEN)\n' +
               '  • ANTHROPIC_API_KEY    : environment variable with Console API key',
           },
@@ -82,11 +79,11 @@ export const claudeAgent = texraPlugin({
             kind: 'install',
             command: preferredInstallCommand(CLAUDE_CODE_INSTALL),
           },
-          { kind: 'auth', command: 'claude login' },
+          { kind: 'auth', command: 'claude auth login' },
           { kind: 'url', url: 'https://code.claude.com/docs/en/setup' },
         ];
       },
-      configNotes: 'Requires the native `claude` binary.',
+      configNotes: 'Requires the native `claude` binary, 2.1.326 or later.',
     },
   },
 });

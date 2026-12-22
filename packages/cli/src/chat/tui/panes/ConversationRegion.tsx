@@ -1,6 +1,6 @@
 // Conversation render boundary: static scrollback, live transcript, foreground
-// surfaces, and queued follow-ups above the footer, with the compact side
-// panels below it.
+// surfaces, and what follows a failed call and the queued follow-ups above
+// the footer, with the compact side panels below it.
 
 // Third-party imports
 import { Box } from 'ink';
@@ -14,6 +14,7 @@ import { clampModalWidth } from '@cli/tui/ui/theme';
 import { SLASH_PALETTE_ROWS } from '../commands/SlashPalette';
 import { REVERSE_SEARCH_ROWS } from '../input/ReverseSearch';
 import { ConversationPane } from './ConversationPane';
+import { RetryNoticePanel, retryNoticeRowCount } from './RetryNoticePanel';
 import {
   QueuedFollowUpsPanel,
   queuedFollowUpPanelRowCount,
@@ -100,7 +101,11 @@ export function ConversationRegion({
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
     STATUS_ROWS + (inputBarVisible ? inputRows + INPUT_BORDER_ROWS : 0);
-  const remaining = Math.max(0, rows - footerRows);
+  const beforeNotice = Math.max(0, rows - footerRows);
+  const noticeRows = foregroundOpen
+    ? 0
+    : Math.min(beforeNotice, retryNoticeRowCount(activeRun));
+  const remaining = beforeNotice - noticeRows;
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
@@ -200,6 +205,9 @@ export function ConversationRegion({
             </Box>
           ) : null}
         </Box>
+        {activeRun && noticeRows > 0 ? (
+          <RetryNoticePanel run={activeRun} maxRows={noticeRows} />
+        ) : null}
         {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}

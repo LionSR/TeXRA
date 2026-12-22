@@ -57,9 +57,9 @@ import {
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
-import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 import { sessionGraphLayer } from '@controllers/session/sessionLayer';
 import { deletionCollector } from '@controllers/session/deletionCleanup';
+import { makeSessionStore } from '@controllers/session/sessionStore';
 import {
   databaseLayer,
   STORE_HELD_MESSAGE,
@@ -70,7 +70,6 @@ import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
 import { ToolRegistry, toolTable } from '@tools/toolTable';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { runStart } from '@test/support/sessionRows';
 import { readStoreSnapshot, storeFile } from '@test/support/storeFaults';
 import { storePluginsLayer } from '@test/support/texraApp';
@@ -81,7 +80,6 @@ import { REPO_ROOT } from '@test/support/repoRoot';
 const STORE_WRITER = `
 import { Effect, Layer } from 'effect';
 import { databaseLayer } from '@controllers/session/databaseLayer';
-import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { nodePlatformServices } from '@platform/defaults/nodeServices';
 import { Database } from '@shared/session/database';
@@ -93,8 +91,7 @@ const append = Effect.flatMap(Database, (db) =>
     identity: { kind: 'agent', agent: 'chat' }, takesFollowUps: false,
     parent: null, provenance: null,
     grants: { own: {} }, maxCostUsd: null }]));
-await Effect.runPromise(append.pipe(Effect.provide(databaseLayer('persistent').pipe(
-  Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
+await Effect.runPromise(append.pipe(Effect.provide(databaseLayer('persistent', storage).pipe(
   Layer.provide(Layer.succeed(ToolRegistry)(toolTable([]))),
   Layer.provide(Layer.succeed(AppNamespace)('texra')),
   Layer.provide(nodePlatformServices)))));
@@ -173,24 +170,21 @@ const begun: SessionRowDraft = {
  *  `history` before the event log reads its anchor. */
 const graph = (
   history: readonly SessionRowDraft[],
-  store: Layer.Layer<
-    Database,
-    never,
-    SessionWorkspace | FileSystem.FileSystem
-  > = databaseLayer('ephemeral').pipe(
+  store: Layer.Layer<Database, never, FileSystem.FileSystem> = databaseLayer(
+    'ephemeral',
+  ).pipe(
     Layer.orDie,
     Layer.provide(storePluginsLayer),
     Layer.provide(nodePlatformLayer),
   ),
 ) => {
-  const roots = createFakeWorkspaceRoots({ storagePath: '/workspace/framing' });
   const seeded = Layer.effectDiscard(
     Effect.gen(function* () {
       const log = yield* Database;
       yield* log.appendAll(history).pipe(Effect.orDie);
     }),
   );
-  return sessionGraphLayer(seeded.pipe(Layer.provideMerge(store)), roots).pipe(
+  return sessionGraphLayer(seeded.pipe(Layer.provideMerge(store))).pipe(
     Layer.provide(nodePlatformLayer),
   );
 };
@@ -242,17 +236,17 @@ describe('session events and view', () => {
     }).pipe(Effect.provide(graph([runStartRow, waiting]))),
   );
 
-  // A cold read holds the newest row of each listing key, so the wait a
-  // fork cuts at has a key of its own: one newer position must not hide it.
-  it.effect('keeps the fork point of a run read cold in a later turn', () =>
+  // A cold read holds the newest row of each listing key, so the wait after
+  // a turn has a key of its own: one newer position must not hide it.
+  it.effect('keeps the finished turn of a run read cold in a later one', () =>
     Effect.gen(function* () {
       const { reader: view } = yield* SessionViewAccess;
       yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       const run = runViewOf(view.current().listing, RUN);
-      // Unheld and past its wait: interrupted, its fork point kept.
+      // Unheld and past its wait: interrupted, its finished turn kept.
       expect(run).toMatchObject({
         standing: { kind: 'interrupted' },
-        forkPoint: 2,
+        finishedTurn: 0,
       });
     }).pipe(
       Effect.provide(
@@ -267,6 +261,32 @@ describe('session events and view', () => {
         ]),
       ),
     ),
+  );
+
+  // Resuming an idle run activates it and writes its wait again, and neither
+  // is a turn: only the wait that follows one is news.
+  it.effect('announces a finished turn, not a wait resumed', () =>
+    Effect.gen(function* () {
+      const events = yield* SessionEvents;
+      const { reader: view } = yield* SessionViewAccess;
+      const commit = Effect.fnUntraced(function* (row: SessionRowDraft) {
+        yield* events.transact((append) => runStateAppend(append)([row]));
+        yield* view.applied(events.head());
+      });
+      const told = yield* Effect.forkScoped(
+        view.attention.pipe(
+          Stream.flatMap(({ finished }) => Stream.fromIterable(finished)),
+          Stream.runHead,
+        ),
+        { startImmediately: true },
+      );
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
+      yield* commit({ type: 'run.activate', aggregateId: RUN });
+      yield* commit(waiting);
+      yield* commit(begun);
+      yield* commit({ ...waiting, payload: { at: 'waiting', turn: 1 } });
+      expect(yield* Fiber.join(told)).toMatchObject({ value: { turn: 1 } });
+    }).pipe(Effect.provide(graph([runStartRow, waiting]))),
   );
 
   // No table stores a priced row's `usage` row: a display read takes it off
@@ -310,24 +330,6 @@ describe('session events and view', () => {
     ),
   );
 
-  it.effect('commits a detached job before the call returns', () =>
-    Effect.gen(function* () {
-      const events = yield* SessionEvents;
-      const before = events.head();
-      events.detach((append) =>
-        runStateAppend(append)([
-          {
-            type: 'run.position',
-            aggregateId: RUN,
-            payload: { at: 'turn.begin', turn: 1 },
-          },
-        ]),
-      );
-      // The synchronous door's order is the call: nothing is left queued.
-      expect(events.head()).toBeGreaterThan(before);
-    }).pipe(Effect.provide(graph([runStartRow]))),
-  );
-
   // Failure mode: a change's signal waited behind one a stalled reader had
   // not taken, so a reader that was up to date never heard the next change.
   it.effect('wakes a reader for each change while another reader stalls', () =>
@@ -355,7 +357,7 @@ describe('session events and view', () => {
         ),
       );
       for (const [step, reached] of steps.entries()) {
-        if (step > 0) events.setLocal({ runsHere: [] });
+        if (step > 0) yield* events.setLocal(() => ({ runsHere: [] }));
         yield* Deferred.await(reached);
       }
     }).pipe(Effect.provide(graph([runStartRow]))),
@@ -409,14 +411,18 @@ describe('session events and view', () => {
         yield* Deferred.await(following);
         // A deletion can leave both SQLite and the recent rows while
         // the reader is still busy with the first event.
-        const removed = yield* events.removeRun(
-          NEWER,
-          start - 1,
-          events.noticeHead(),
-        );
-        assert(removed);
-        yield* database.deletions.collect(removed, () => Effect.void);
-        for (let turn = 1; turn < jobs; turn++) events.detach(position(turn));
+        const { removeRun } = yield* makeSessionStore(
+          '/workspace/framing',
+        ).pipe(Effect.provide(nodePlatformLayer));
+        // A removal asked for an earlier lifetime of the run is refused as
+        // such, never as a failed write.
+        expect(
+          (yield* Effect.flip(removeRun(NEWER, start, (step) => step)))._tag,
+        ).toBe('RunChanged');
+        yield* removeRun(NEWER, start - 1, (step) => step);
+        expect(yield* database.aggregateState([NEWER])).toEqual([]);
+        for (let turn = 1; turn < jobs; turn++)
+          yield* events.transact(position(turn));
         yield* Deferred.succeed(resume, undefined);
         expect(events.head()).toBe(start + jobs);
         // A missing prefix means a gap, even if the latest row is held.
@@ -483,10 +489,9 @@ describe('the session event table and its one publisher', () => {
   const substrate = (
     storage: string,
     plugins = storePluginsLayer,
-    mode: Parameters<typeof databaseLayer>[0] = 'persistent',
+    mode: 'persistent' | 'existing' = 'persistent',
   ) =>
-    databaseLayer(mode).pipe(
-      Layer.provideMerge(Layer.succeed(SessionWorkspace)({ storage })),
+    databaseLayer(mode, storage).pipe(
       Layer.provide(plugins),
       Layer.provide(nodePlatformLayer),
       Layer.fresh,
@@ -846,7 +851,7 @@ describe('the session event table and its one publisher', () => {
               aggregateId: run,
             },
           ]);
-          yield* (yield* deletionCollector()).pending;
+          yield* (yield* deletionCollector(storage)).pending;
         });
       const opened = Layer.merge(substrate(storage), nodePlatformLayer);
       return Effect.gen(function* () {
@@ -953,13 +958,13 @@ describe('the session event table and its one publisher', () => {
       // Every aggregate this case writes, the unrelated run's among them.
       const stored = rowsOf(first, root, olderStart.aggregateId, CHILD, NEWER);
       const initial = yield* first.appendAll([runStartRow, olderStart, child]);
-      const initialCommit = initial[0]?.commit;
-      assert(initialCommit !== undefined, 'nothing appended');
       expect((yield* first.aggregateState([CHILD]))[0]?.parentId).toBe(root);
       expect(yield* stored).toEqual(initial);
       const committed = [
         ...(yield* first.appendAll([waiting])),
-        ...(yield* first.runRemoval(root, initialCommit)),
+        ...(yield* first.appendAll([
+          { type: 'run.removed', aggregateId: root },
+        ])),
       ];
       expect(committed.at(-1)).toMatchObject({
         type: 'run.removed',
@@ -1018,12 +1023,7 @@ describe('the session event table and its one publisher', () => {
         olderStart.aggregateId,
         unrelated.aggregateId,
       ]);
-      // A removal admitted against the run's earlier lifetime is refused as
-      // such, never as a failed write.
       const replacement = yield* first.appendAll([runStartRow]);
-      expect(
-        (yield* Effect.flip(first.runRemoval(root, initialCommit)))._tag,
-      ).toBe('RunChanged');
       expect(yield* first.reads.rows(root, ROW_TYPES)).toEqual(replacement);
       expect((yield* first.aggregateState([root]))[0]?.closed).toBe(false);
       // The production worker removes the recorded generated directory,
@@ -1038,7 +1038,7 @@ describe('the session event table and its one publisher', () => {
       yield* first.appendAll([
         { type: 'run.removed', aggregateId: unrelated.aggregateId },
       ]);
-      yield* (yield* deletionCollector()).pending;
+      yield* (yield* deletionCollector(storage)).pending;
       expect(existsSync(join(outside, 'keep.tex'))).toBe(true);
       expect(
         yield* first.aggregateState([unrelated.aggregateId]),
@@ -1054,7 +1054,7 @@ describe('the session event table and its one publisher', () => {
         writeFileSync(accepted, 'accepted workspace output');
         symlinkSync(accepted, join(generated, 'reference.tex'));
       });
-      yield* (yield* deletionCollector()).pending;
+      yield* (yield* deletionCollector(storage)).pending;
       expect(existsSync(generated)).toBe(false);
       expect(existsSync(sibling)).toBe(true);
       expect(existsSync(accepted)).toBe(true);
@@ -1075,21 +1075,17 @@ describe('the session event table and its one publisher', () => {
         runStart(id, { parent: { id: over, call: null } });
       return Effect.gen(function* () {
         const store = yield* Database;
-        const [started] = yield* store.appendAll([
+        yield* store.appendAll([
           runStart(parent),
           under(child, parent),
           under(grandchild, child),
           under(deletedFirst, parent),
         ]);
-        assert(started !== undefined, 'nothing appended');
         // A child deleted on its own first, its collection still pending.
-        const [childStart] = yield* store.aggregateState([deletedFirst]);
-        assert(childStart?.startCommit != null, 'no child start');
-        const [childRemoved] = yield* store.runRemoval(
-          deletedFirst,
-          childStart.startCommit,
-        );
-        const [removed] = yield* store.runRemoval(parent, started.commit);
+        const [childRemoved, removed] = yield* store.appendAll([
+          { type: 'run.removed', aggregateId: deletedFirst },
+          { type: 'run.removed', aggregateId: parent },
+        ]);
         // Each marker names the files it alone cleans up.
         expect([childRemoved, removed]).toMatchObject([
           { type: 'run.removed', runIds: [deletedFirst] },

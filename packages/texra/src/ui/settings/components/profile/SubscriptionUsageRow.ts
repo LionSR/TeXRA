@@ -5,23 +5,22 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 
 import { joinFacts } from '@texra-ai/worldline/schemas';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import {
   PLAN_USAGE,
-  currentUsageWindows,
-  formatSubscriptionUsageReset,
   formatSubscriptionUsageUpdated,
   planUsageName,
-  subscriptionQuotaTone,
-  subscriptionQuotaUsed,
   subscriptionUsageUnavailable,
-  subscriptionUsageWindowLabel,
 } from '@ui/copy/subscriptionUsage';
 import { TexraElement } from '@ui/litBase';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
-import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
+import {
+  quotaBarStyles,
+  renderUsageWindows,
+  usageWindowStyles,
+} from '@ui/wa/quotaBar';
 
 @customElement('subscription-usage-row')
 export class SubscriptionUsageRow extends TexraElement {
@@ -29,6 +28,7 @@ export class SubscriptionUsageRow extends TexraElement {
     TexraElement.styles,
     toneStyles,
     quotaBarStyles,
+    usageWindowStyles,
     css`
       :host {
         display: contents;
@@ -52,50 +52,13 @@ export class SubscriptionUsageRow extends TexraElement {
         gap: var(--wa-space-xs);
       }
 
-      .usage-window {
-        display: grid;
-        grid-template-columns: 5rem minmax(0, 1fr) 5.5rem 8rem;
-        align-items: center;
-        gap: var(--wa-space-xs);
-        font-size: var(--font-size);
-      }
-
-      .usage-percent,
-      .usage-reset {
-        white-space: nowrap;
-      }
-
-      wa-progress-bar {
-        width: 100%;
-      }
-
-      .usage-window,
-      .usage-updated {
-        font-variant-numeric: tabular-nums;
-      }
-
       .usage-plan {
         font-weight: var(--font-weight-medium);
-      }
-
-      .usage-reset {
-        text-align: end;
       }
 
       .usage-updated,
       .usage-unavailable-detail {
         ${captionDeclarations}
-      }
-
-      @container settings (max-width: 520px) {
-        .usage-window {
-          grid-template-columns: minmax(0, 1fr) auto auto;
-        }
-
-        .usage-window wa-progress-bar {
-          grid-column: 1 / -1;
-          grid-row: 2;
-        }
       }
     `,
   ];
@@ -130,8 +93,7 @@ export class SubscriptionUsageRow extends TexraElement {
       `;
     }
 
-    const now = this.ticker.now;
-    const planName = planUsageName(snapshot);
+    const { now } = this.ticker;
     // An account's windows sit under its row, which names it; a coding
     // plan has no account row.
     return html`
@@ -141,27 +103,13 @@ export class SubscriptionUsageRow extends TexraElement {
             ${
               codingPlanForUsageRoute(snapshot.plan)
                 ? html`<span class="usage-plan"
-                    ><bdi dir="auto">${PLAN_USAGE.of(planName)}</bdi></span
+                    ><bdi dir="auto"
+                      >${PLAN_USAGE.of(planUsageName(snapshot))}</bdi
+                    ></span
                   >`
                 : nothing
             }
-            ${currentUsageWindows(snapshot, now).map((window) => {
-              const label = subscriptionUsageWindowLabel(window);
-              const percent = subscriptionQuotaUsed(window);
-              const reset = formatSubscriptionUsageReset(window.resetAt, now);
-              return html`
-                <div class="usage-window">
-                  <span><bdi dir="auto">${label}</bdi></span>
-                  ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), PLAN_USAGE.windowOf(planName, label))}
-                  <span class="usage-percent"
-                    ><bdi dir="auto">${percent}</bdi></span
-                  >
-                  <span class="usage-reset"
-                    ><bdi dir="auto">${reset ?? ''}</bdi></span
-                  >
-                </div>
-              `;
-            })}
+            ${renderUsageWindows(snapshot, now)}
             <span class="usage-updated">
               ${formatSubscriptionUsageUpdated(snapshot.at, now)}
             </span>

@@ -8,7 +8,7 @@
 import { Cause, Clock, Context, Effect, Exit } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
-import { logSdkError } from '@agent/trace/traceLogs';
+import { logRunError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
   RUN_LIFECYCLE_CHANNEL,
@@ -16,7 +16,7 @@ import {
   type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
-import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -27,7 +27,6 @@ import {
 import { configRow } from '@shared/session/runFacts';
 import { runViewOf } from '@shared/session/sessionView';
 import {
-  runEndErrorMessage,
   runIdentityName,
   type RunEnd,
   type RunEndError,
@@ -79,7 +78,7 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
   if (
     Exit.isFailure(exit) &&
     Cause.hasInterrupts(exit.cause) &&
-    (yield* RunRegistry).closing &&
+    (yield* (yield* RunRegistry).closing) &&
     (yield* log.facts(runId))?.stop == null
   ) {
     // Nobody reads this fiber's exit, so a failure beside the interruption
@@ -95,15 +94,24 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
   const returned = Exit.isSuccess(exit)
     ? exit.value
     : outcomeFromCause(exit.cause);
+  const thrown =
+    Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
+      ? undefined
+      : ensureError(Cause.squash(exit.cause));
+  if (returned === RUN_OUTCOME.CANCELLED) {
+    // A stop that met a failure (a finalizer that died or failed as the
+    // stop unwound it) is still a stop: the end says CANCELLED and carries
+    // the failure, which is logged, not lost.
+    if (thrown !== undefined)
+      yield* logFailure(
+        RUN_LIFECYCLE_CHANNEL,
+        'A stopped run also failed',
+      )({ runId, error: thrown });
+    return { outcome: returned, thrown, lost };
+  }
   return {
-    outcome:
-      lost !== undefined && returned !== RUN_OUTCOME.CANCELLED
-        ? RUN_OUTCOME.FAILED
-        : returned,
-    thrown:
-      Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
-        ? undefined
-        : ensureError(Cause.squash(exit.cause)),
+    outcome: lost === undefined ? returned : RUN_OUTCOME.FAILED,
+    thrown,
     lost,
   };
 });
@@ -178,7 +186,8 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
       }),
     ),
   );
-  if (ended?.delivered.length) (yield* Inbox).delivered(runId, ended.delivered);
+  if (ended?.delivered.length)
+    yield* (yield* RunRegistry).reported(runId, ended.delivered);
   if (ending.report) yield* reportAway(runId, ending.report, ended?.away ?? []);
   const resolved = ended?.outcome ?? ending.outcome;
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(
@@ -229,23 +238,12 @@ export const endRun = Effect.fn('endRun')(function* <E>(
             message: `Error executing agent ${agentIdentifier}: ${classified.message}`,
           }
         : classified;
-    if (verdict.outcome === RUN_OUTCOME.CANCELLED)
-      // A stop that met a failure (a finalizer that died or failed as the
-      // stop unwound it) is still a stop: the row says CANCELLED and
-      // carries the failure, which is logged, not lost.
-      yield* logFailure(
-        RUN_LIFECYCLE_CHANNEL,
-        'A stopped run also failed',
-      )({
-        runId,
-        error: thrown,
-      });
     // A root's failure is logged here; a child's is delivered to its
     // orchestrator, so a second wrapper error would blame the parent.
     if (ctx.entry.start.parent === null)
-      yield* logSdkError(
+      yield* logRunError(
         ctx.logger,
-        runEndErrorMessage(error),
+        error,
         thrown,
         `execute ${agentIdentifier}`,
       );

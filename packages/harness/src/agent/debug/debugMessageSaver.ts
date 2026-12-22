@@ -53,17 +53,14 @@ export function saveModelIOIfEnabled({
   // A typed failure (the filesystem) and a thrown defect (a non-serializable
   // `object`) are both reported here, and neither is left to kill the run.
   const reportSaveFailure = (error: unknown) =>
-    Effect.sync(() => {
-      logger.error(`Failed to save ${objectType} object`, { data: error });
-    });
+    logger.error(`Failed to save ${objectType} object`, { data: error });
 
   return Effect.gen(function* () {
     if (!(yield* Settings.get(roots, SAVE_MODEL_IO_SETTING))) return;
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(runDir, { recursive: true });
     yield* fs.writeFileString(filePath, JSON.stringify(object, null, 2));
-
-    logger.info(`Saved ${objectType} object to ${filePath}`);
+    yield* logger.info(`Saved ${objectType} object to ${filePath}`);
   }).pipe(
     Effect.catch(reportSaveFailure),
     Effect.catchDefect(reportSaveFailure),

@@ -52,9 +52,7 @@ export interface AppSignalPayloads {
    * The extension and desktop repaint credential-dependent settings on
    * an API key change. Launchers and the CLI status bar re-read model
    * access for a provider key. For other writes, `Secrets.announcing`
-   * checks whether the signed-in account changed. `ToolAvailability`
-   * re-probes each workspace when a plugin lists the changed key in
-   * `reprobeOnSecrets`. The next step reads that tool list.
+   * checks whether the signed-in account changed.
    */
   credentialChanged: { key: string };
 
@@ -127,20 +125,12 @@ export interface AppSignalEvent {
 export class AppSignals extends Context.Service<
   AppSignals,
   {
-    /**
-     * Publish `signal` to every current subscriber and return. Synchronous
-     * by construction: the publish is the enqueue, and the hub is unbounded,
-     * so it always accepts without suspending. The delivery itself runs on
-     * each subscriber's own fiber — see the delivery and error order above.
-     * For an owner whose callbacks run outside any fiber (a secret store's
-     * commit, a registry's close listener), which captures the service
-     * where its layer is built; a program publishes with
-     * {@link emitAppSignal}.
-     */
+    /** Publish `signal` to every current subscriber. The publish is the
+     *  enqueue: the delivery runs on each subscriber's own fiber. */
     readonly emit: <K extends AppSignal>(
       signal: K,
       payload: AppSignalPayloads[K],
-    ) => void;
+    ) => Effect.Effect<void>;
     /** A subscription to every signal, held for the caller's scope. */
     readonly subscribe: Effect.Effect<
       PubSub.Subscription<AppSignalEvent>,
@@ -152,9 +142,8 @@ export class AppSignals extends Context.Service<
   static readonly layer: Layer.Layer<AppSignals> = Layer.effect(
     AppSignals,
     Effect.map(PubSub.unbounded<AppSignalEvent>(), (hub) => ({
-      emit: (signal, payload) => {
-        PubSub.publishUnsafe(hub, { signal, payload });
-      },
+      emit: (signal, payload) =>
+        Effect.asVoid(PubSub.publish(hub, { signal, payload })),
       subscribe: PubSub.subscribe(hub),
     })),
   );
@@ -165,7 +154,7 @@ export const emitAppSignal = <K extends AppSignal>(
   signal: K,
   payload: AppSignalPayloads[K],
 ): Effect.Effect<void, never, AppSignals> =>
-  AppSignals.useSync((signals) => signals.emit(signal, payload));
+  AppSignals.use((signals) => signals.emit(signal, payload));
 
 /**
  * Subscribe to `signal` now, in the caller's scope, and stream its payloads
