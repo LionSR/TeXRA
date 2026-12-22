@@ -34,7 +34,7 @@ export default defineConfig({
     outDir: RESOURCES_OUT_DIR,
     emptyOutDir: true,
     target: 'es2022',
-    rollupOptions: {
+    rolldownOptions: {
       input: resolve(import.meta.dirname, 'src/index.html'),
     },
   },

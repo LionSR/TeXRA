@@ -1,15 +1,10 @@
-.DS_Store
-resources/.DS_Store
-
 .vscode/**
-node_modules/**
 src/**
 .gitignore
 esbuild.config.mjs
 vite.config.mts
 **/*.map
 **/*.ts
-**/.vscode-test.*
 
 # Webview HTML entry points (loaded by BundledViewContentProvider)
 !src/progressView/*.html

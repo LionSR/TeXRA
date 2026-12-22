@@ -372,12 +372,6 @@ export default defineConfig({
   categories: {
     correctness: 'error',
   },
-  ignorePatterns: [
-    'dist/',
-    '**/*.d.ts',
-    '**/*.d.mts',
-    'packages/harness/example/**',
-  ],
   rules: {
     'promise/valid-params': 'off',
     'unicorn/no-useless-spread': 'off',
@@ -412,7 +406,7 @@ export default defineConfig({
       // No type check reads a script, and many run only on the nightly or in
       // a release, where a name nothing defines would first fail.
       files: ['**/*.{mjs,cjs}'],
-      env: { node: true, es2024: true },
+      env: { node: true },
       rules: {
         'no-undef': 'error',
       },
