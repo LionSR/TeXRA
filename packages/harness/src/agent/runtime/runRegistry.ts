@@ -55,7 +55,6 @@ import {
 } from '@shared/session/runtimeRequest';
 import { SessionLog } from '@shared/session/runHistory';
 import { ensureError } from '@utils/errors/errorMessage';
-import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 
 import type { LiveRun, RunControls } from './runs';
 import type { RunServices } from './ToolServices';
@@ -242,17 +241,10 @@ export class SessionRunRegistry {
    *  replaces it, even when a run starts again under the same id. */
   private held: readonly RunId[] = Object.freeze([]);
 
-  private readonly openings = new Map<RunId, PerKeyLane>();
   private readonly requests = new Map<
     RunId,
     { callers: number; stopped: Deferred.Deferred<void> }
   >();
-
-  /** Serialize a check on a parent's children with the opening it allows.
-   *  The child holds the permit even if the caller leaves during its opening. */
-  withChildOpening(parent: RunId) {
-    return withPerKeyLane(this.openings, parent);
-  }
 
   /** Run work is refused once the session is closing
    *  ({@link interruptAll}) or disposed. */

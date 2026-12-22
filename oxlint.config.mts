@@ -231,7 +231,6 @@ const CORE = [
  */
 const REALM = [
   'packages/harness/src/agent/codeSandbox/bridge.js',
-  'packages/harness/src/tools/plan/goal.js',
   'packages/texra/src/tools/theory/programs',
   'packages/texra/src/tools/lean/programs',
 ];

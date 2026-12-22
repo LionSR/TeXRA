@@ -27,7 +27,6 @@ import {
 import {
   AgentProposalRequestSchema,
   BashRequestSchema,
-  PlanApprovalRequestSchema,
   PluginTrustRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
@@ -64,10 +63,6 @@ export const RequestDecisionSchema = Schema.Union([
   Schema.Struct({
     action: Schema.Literal('approve'),
     edit: Schema.optional(ApprovalEditSchema),
-  }),
-  Schema.Struct({
-    action: Schema.Literal('approve_and_goal'),
-    autoApproveAll: Schema.optional(Schema.Literal(true)),
   }),
   /** A user question's answers, keyed by question text. */
   Schema.Struct({
@@ -110,10 +105,6 @@ const RequestPayloadSchema = Schema.Union([
     data: AgentProposalRequestSchema,
   }),
   Schema.Struct({
-    kind: Schema.Literal('planApproval'),
-    data: PlanApprovalRequestSchema,
-  }),
-  Schema.Struct({
     kind: Schema.Literal('userQuestion'),
     data: UserQuestionRequestSchema,
   }),
@@ -139,7 +130,6 @@ const REQUEST_ANSWERS = {
   bash: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
-  planApproval: ['approve', 'approve_and_goal'],
   userQuestion: ['submit', 'skip'],
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 

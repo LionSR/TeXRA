@@ -1,5 +1,5 @@
 // One scrollable text section shared by ConfirmCard approval bodies (bash
-// command, delegation prompt, plan objective) and the readers. Owns wrapping,
+// command, delegation prompt) and the readers. Owns wrapping,
 // scroll state, bounded slicing with overflow markers, the scroll KeyHints
 // footer, and the rows its margins and hint row take from the `rows` it is
 // given.
@@ -50,7 +50,6 @@ interface ScrollableModalTextProps {
   /** A modal supplies prose to wrap. A growing transcript supplies
    * its display lines directly and opens at the bottom. */
   readonly text: string | Chunk.Chunk<string>;
-  readonly trimWrappedLeadingWhitespace?: boolean;
   /** Content width in columns (already inside the card decoration). */
   readonly width: number;
 }
@@ -67,7 +66,6 @@ export function ScrollableModalText(
     scrollHint,
     showScrollHints,
     text,
-    trimWrappedLeadingWhitespace,
     width,
   } = props;
   const continuationPrefix = props.continuationPrefix ?? '';
@@ -78,20 +76,10 @@ export function ScrollableModalText(
       text.split('\n').flatMap((line, index) => {
         const prefixed = `${index === 0 ? firstLinePrefix : continuationPrefix}${line}`;
         if (!prefixed) return [''];
-        const wrapped = wrapAnsiToWidth(prefixed, width).split('\n');
-        // Keep spaces in commands, where quoted whitespace is meaningful.
-        return trimWrappedLeadingWhitespace
-          ? wrapped.map((part, i) => (i === 0 ? part : part.trimStart()))
-          : wrapped;
+        return wrapAnsiToWidth(prefixed, width).split('\n');
       }),
     );
-  }, [
-    text,
-    width,
-    firstLinePrefix,
-    continuationPrefix,
-    trimWrappedLeadingWhitespace,
-  ]);
+  }, [text, width, firstLinePrefix, continuationPrefix]);
   // A spacious body draws its blank row only while it does not scroll and its
   // hint row only while it does; a compact one keeps room for the hint row.
   const hintRows = showScrollHints === false ? 0 : 1;

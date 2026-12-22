@@ -289,7 +289,7 @@ test('settings navigation works by keyboard and stays reachable in a small windo
     await expect(settings.locator('skills-tab')).toBeVisible();
     await settings.getByRole('tab', { name: 'Plugins', exact: true }).click();
     await settings
-      .getByRole('button', { name: 'Goal Mode', exact: true })
+      .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
       .click();
     // A toggle row keeps its switch beside its label, centred on it.
     const availability = settings.locator(

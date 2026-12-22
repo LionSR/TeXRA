@@ -625,7 +625,7 @@ export function transcriptOf(
 
 /** A request a run waits on a person for, as `SessionListing` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is
- *  what is asked: a command, an edit, a plan, a question). */
+ *  what is asked: a command, an edit, a question). */
 export type PendingRequest = SessionListing['requests'][number];
 
 /** Look up a run in this view. A selection can be absent or name a run

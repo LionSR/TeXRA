@@ -121,7 +121,7 @@ async function writeCanonicalRunFixtures(
             takesFollowUps: true,
             parent: null,
             provenance: null,
-            grants: { own: {}, goal: [] },
+            grants: { own: {} },
           },
           { type: 'run.activate', aggregateId: id },
           {
@@ -162,7 +162,7 @@ async function writeCanonicalRunFixtures(
           takesFollowUps: false,
           parent: { id: WAITING_RUN, call: null },
           provenance: null,
-          grants: { own: {}, goal: [] },
+          grants: { own: {} },
         },
         { type: 'run.activate', aggregateId: DELEGATE },
         {
@@ -202,7 +202,7 @@ async function writeCanonicalRunFixtures(
                 }
               : { id: REVIEW, call: null },
             provenance: null,
-            grants: { own: {}, goal: [] },
+            grants: { own: {} },
           },
           { type: 'run.activate', aggregateId: id },
           {
@@ -233,7 +233,7 @@ async function writeCanonicalRunFixtures(
           takesFollowUps: false,
           parent: { id: WAITING_RUN, call: null },
           provenance: null,
-          grants: { own: {}, goal: [] },
+          grants: { own: {} },
         },
         { type: 'run.activate', aggregateId: SEARCH },
         {
@@ -266,7 +266,7 @@ async function writeCanonicalRunFixtures(
           takesFollowUps: false,
           parent: { id: CHECK, call: null },
           provenance: null,
-          grants: { own: {}, goal: [] },
+          grants: { own: {} },
         },
         { type: 'run.activate', aggregateId: UNFINISHED },
         {
@@ -299,16 +299,6 @@ async function writeCanonicalRunFixtures(
           output: { response: 'Review delegated.', files: [] },
         },
       ]);
-      yield* database.appendAll(
-        [REVIEW, ORPHAN_RUN].map((aggregateId) => ({
-          type: 'plugin.fact' as const,
-          aggregateId,
-          plugin: 'goal',
-          kind: 'plan',
-          version: 1,
-          value: { objective: 'Check the sign of each term.' },
-        })),
-      );
       // These rows belong to a stopped writer. The next process must read
       // each run's status from its recorded loop position, without
       // rewriting a single row.
@@ -427,12 +417,6 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   await activity
     .getByRole('listitem', { name: /Review the derivation/ })
     .click();
-  await expect(activity.locator('.plan-document')).toHaveText(
-    'Check the sign of each term.',
-  );
-  await expect(launched.page.locator('run-conversation plan-view')).toHaveCount(
-    0,
-  );
   const conversation = launched.page.locator('run-conversation');
   await expect(activity.locator('.task-row')).toHaveCount(1);
   await expect(conversation).not.toContainText(CHECK_RESULT);
@@ -466,7 +450,9 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   await expect(activity).toBeHidden();
   await railRow(launched, ORPHAN_RUN).locator('.tab-title').click();
   await launched.page.locator('#shell-activity').click();
-  await expect(activity.locator('.plan-document')).toBeVisible();
+  await expect(
+    activity.getByText('No activity yet.', { exact: true }),
+  ).toBeVisible();
   await expect(activity.locator('background-tasks-panel')).toHaveCount(0);
   // The service holds the store: its rows are read from a copy.
   const reloaded = await withStoreCopy(storagePath, (copy) =>
@@ -679,54 +665,6 @@ test('a sent image opens from its stored bytes in a lightbox', async ({
   await expect(message.locator('wa-lightbox')).toHaveAttribute('open', '');
   await page.screenshot({
     path: test.info().outputPath('sent-image-lightbox.png'),
-    animations: 'disabled',
-  });
-});
-
-test('a fork omits the plan when its latest version is unreadable', async ({
-  profile,
-  launch,
-}) => {
-  await closeTexraApp(await launch());
-  const { fixture, storagePath } = await seedCanonicalRuns(profile);
-  const plan = {
-    type: 'plugin.fact' as const,
-    aggregateId: WAITING_RUN,
-    plugin: 'goal',
-    kind: 'plan',
-  };
-  await inEventDatabase(
-    fixture,
-    storagePath,
-    Effect.flatMap(fixture.Database, (db) =>
-      db.appendAll([
-        { ...plan, version: 1, value: { objective: 'Check the old bound.' } },
-        { ...plan, version: 2, value: { objective: 'Check the new bound.' } },
-        {
-          type: 'run.position',
-          aggregateId: WAITING_RUN,
-          payload: { at: 'waiting', turn: 1 },
-        },
-      ]),
-    ),
-  );
-
-  const launched = await launch();
-  const { page } = launched;
-  await dismissOnboarding(page);
-  await railRow(launched, WAITING_RUN).locator('.tab-title').click();
-  await page.getByRole('button', { name: 'Task actions', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Fork', exact: true }).click();
-  await expect(
-    page.getByText('Forked from e2e-waiting (step 8).', { exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
-  const activity = page.getByRole('complementary', { name: 'Activity' });
-  await expect(
-    activity.getByText('No activity yet.', { exact: true }),
-  ).toBeVisible();
-  await page.screenshot({
-    path: test.info().outputPath('fork-plan.png'),
     animations: 'disabled',
   });
 });

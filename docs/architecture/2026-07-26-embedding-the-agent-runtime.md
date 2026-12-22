@@ -38,8 +38,8 @@ skills })` (`packages/harness/src/effect/processLayer.ts`; the shape is
   (required; nothing falls back to a per-user directory), and secrets read
   from the environment (`ANTHROPIC_API_KEY`, …).
 - **`plugins`**: what the runs can use. `harnessBuiltins` from
-  `@texra-ai/worldline/builtins` is the harness's own six (`codemode`,
-  `fileOps`, `goal`, `memoryWorkflow`, `multiAgent`, `web`); an embedder
+  `@texra-ai/worldline/builtins` is the harness's own five (`codemode`,
+  `fileOps`, `memoryWorkflow`, `multiAgent`, `web`); an embedder
   lists its own plugins (`definePlugin` from `@texra-ai/worldline/plugins`)
   beside them. A tool a run names that no listed plugin offers fails the run
   before any model call. A list the harness cannot compose (an id listed
@@ -159,7 +159,7 @@ A run reaches other runs in three ways, all through its tools:
 ## 3. Requests and headless sessions
 
 **Every request a run opens waits until something decides it.** A run that
-needs a person (a command to approve, an edit, a plan, a delegation, a
+needs a person (a command to approve, an edit, a delegation, a
 question) asks, and the call that asked waits in the process that runs it
 for the decision; the session view lists the request meanwhile. Nothing of
 it is stored, as in Codex and opencode: its outcome reaches the model as the

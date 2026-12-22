@@ -36,17 +36,15 @@ import { selectAvailableDelegationModel } from './delegationAvailability';
 
 /** How a delegation was approved, as the child's own grants record it:
  *  by the user's one-off answer (`inherit`), or by the run's proposal
- *  bypass, a human's (`auto-approved`) or an autonomous goal's. */
-type DelegatedChildApproval = 'inherit' | 'auto-approved' | 'goal-approved';
+ *  bypass (`auto-approved`). */
+type DelegatedChildApproval = 'inherit' | 'auto-approved';
 
 /**
  * The grants a delegated child is registered with, stamped on its
  * `run.start`. Beyond them it inherits its parent's live grants through the
  * parent edge, kind by kind, so the parent's command and edit grants
  * reach it exactly as set, and a toggle on the parent
- * after the child started reaches it too. A child a goal's grant approved
- * gets a goal grant of its own, never a human value, so a resume leaves it
- * off until a human re-arms the goal.
+ * after the child started reaches it too.
  */
 export function delegatedChildGrants(
   approval: DelegatedChildApproval,
@@ -55,9 +53,7 @@ export function delegatedChildGrants(
     case 'inherit':
       return NO_APPROVAL_GRANTS;
     case 'auto-approved':
-      return { own: { toolEdit: 'on' }, goal: [] };
-    case 'goal-approved':
-      return { own: {}, goal: ['toolEdit'] };
+      return { own: { toolEdit: 'on' } };
   }
 }
 
@@ -86,12 +82,6 @@ interface DelegationProposalDecision {
 export const AgentRequest = Context.Service<Deferred.Deferred<RequestDecision>>(
   '@texra-ai/worldline/agent/AgentRequest',
 );
-
-/** How a child records an approval the run's delegated-work grant gave. */
-const GRANTED_CHILD = {
-  goal: 'goal-approved',
-  human: 'auto-approved',
-} as const;
 
 /** The decision on a delegation: approved unless the policy blocks it or a
  *  hook asked a person, under the run's bypass grant where one holds.
@@ -122,7 +112,7 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
       // Under `yolo` alone the child inherits, so its bash and edits still
       // gate; the run's delegated-work grant approves them too.
       const granted = (yield* Approvals).bypass(runId, 'superYolo');
-      const childApproval = granted ? GRANTED_CHILD[granted] : 'inherit';
+      const childApproval = granted ? 'auto-approved' : 'inherit';
       return { result: { action: 'approve' }, childApproval };
     }
     // The script's calls share one request.

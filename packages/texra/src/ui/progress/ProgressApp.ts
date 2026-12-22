@@ -19,7 +19,7 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
+import { runViewOf, getBasename } from '@texra-ai/worldline/schemas';
 import { requestsForRun } from '@texra-ai/worldline/transcript';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
@@ -60,7 +60,6 @@ import './components/RunTabs';
 import './components/RunConversation';
 import './components/BackgroundTasksPanel';
 import './components/ActivitySummary';
-import './components/PlanView';
 import './components/SessionBanners';
 import './components/SessionComposer';
 import './components/NewTaskHero';
@@ -156,32 +155,13 @@ export class ProgressApp extends LitElement {
     const desktop = this.placement === 'embedded';
     const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
-    const plan =
-      !desktop && run && !run.program && run.identity.kind !== 'process'
-        ? planOf(run)
-        : null;
     const inline =
-      !desktop && run && (plan || run.childIds.length)
-        ? html`
-            ${
-              plan
-                ? html`<plan-view
-                    .plan=${plan}
-                    .runId=${run.id}
-                    .controls=${surface.runs}
-                  ></plan-view>`
-                : nothing
-            }
-            ${
-              run.childIds.length
-                ? html`<background-tasks-panel
-                    .activity=${{ owner: run, view }}
-                    .controls=${surface.runs.get(run.id)}
-                    .selected=${selected}
-                  ></background-tasks-panel>`
-                : nothing
-            }
-          `
+      !desktop && run?.childIds.length
+        ? html`<background-tasks-panel
+            .activity=${{ owner: run, view }}
+            .controls=${surface.runs.get(run.id)}
+            .selected=${selected}
+          ></background-tasks-panel>`
         : nothing;
 
     const shell = html`
@@ -335,7 +315,7 @@ export class ProgressApp extends LitElement {
                   id: 'shell-activity',
                   icon: ACTION_ICON.activity,
                   label: 'Activity',
-                  tooltip: 'Activity: outputs, agents, jobs, sources, and plan',
+                  tooltip: 'Activity: outputs, agents, jobs, and sources',
                   pressed: this.activityOpen,
                   onClick: () => {
                     this.activityOpen = !this.activityOpen;

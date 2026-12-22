@@ -13,7 +13,7 @@ lists in `Sessions.layer({ platform, plugins, client })` beside its own.
 
 - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
   app options.
-- **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
+- **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`memoryWorkflow`](#memoryworkflow),
   [`multiAgent`](#multiagent) (the `subagent`, `program` and `task` tools), and
   [`web`](#web).
 
@@ -42,17 +42,6 @@ Files and the shell: every agent needs them.
 
 ```ts
 const fileOps: Plugin
-```
-
-## goal
-
-Plans and goals: the `plan` tool proposes a plan, which the user may run
-as a goal: a background script of the conversation that runs its agent
-in rounds through `self()` (`goalScript`), on the default strategy, its
-module `builtIn:goal`, unless `goal.strategy` names another.
-
-```ts
-const goal: Plugin
 ```
 
 ## harnessBuiltins

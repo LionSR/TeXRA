@@ -146,8 +146,8 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
   // A specifier names a module whole: one the host passed loads, any
   // other (a relative path included) rejects the import. The specifier
   // is looked up as written: QuickJS's own normalizer would resolve a
-  // relative one against the importer first, so `./builtIn:goal` would
-  // load `builtIn:goal`.
+  // relative one against the importer first, so `./builtIn:name` would
+  // load `builtIn:name`.
   const offered = Object.keys(input.modules).map((name) => `"${name}"`);
   runtime.setModuleLoader(
     (name) => {

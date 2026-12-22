@@ -16,7 +16,6 @@ export const APPROVAL_FOREGROUND_MAX_ROWS: Record<
   toolEdit: FORM_FOREGROUND_MAX_ROWS,
   proposal: FORM_FOREGROUND_MAX_ROWS,
   pluginTrust: FORM_FOREGROUND_MAX_ROWS,
-  planApproval: undefined,
   userQuestion: undefined,
 });
 

@@ -36,7 +36,6 @@ import { getComposedPathElement } from './composedPath';
 import './ToolEditRequestPanel';
 import './BashRequestPanel';
 import './ProposalRequestPanel';
-import './PlanApprovalRequestPanel';
 import './UserQuestionPanel';
 import './PluginTrustRequestPanel';
 
@@ -47,7 +46,6 @@ const CARD_TAG: Record<RequestPayload['kind'], CardTag> = {
   toolEdit: literal`tool-edit-request-panel`,
   bash: literal`bash-request-panel`,
   proposal: literal`proposal-request-panel`,
-  planApproval: literal`plan-approval-request-panel`,
   userQuestion: literal`user-question-panel`,
   pluginTrust: literal`plugin-trust-request-panel`,
 };

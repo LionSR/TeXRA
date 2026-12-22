@@ -32,7 +32,7 @@ By default TeXRA edits files and runs commands without asking. To approve each o
 ## What it does
 
 - **Agents start agents.** Each one can use a different model: Claude, GPT, Gemini, Grok, DeepSeek and more. [Agents](https://texra.ai/guide/agents)
-- **It works until a goal is met.** An agent that did not do the work checks it, and what fails goes back. [Goals](https://texra.ai/guide/agents#goals)
+- **It can check its own work.** Ask for a new agent to check the result, and what fails goes back. [Long tasks](https://texra.ai/guide/agents#long-tasks)
 - **It uses your tools.** Python, Wolfram, Zotero and a live [Lean 4](https://texra.ai/guide/lean) server, on your own files.
 - **You see each edit.** Open any change as a VS Code diff, or as a PDF with the changes marked. [Review changes](https://texra.ai/guide/vscode#review-changes)
 - **Nothing is lost.** Resume a task after a crash, or fork it to try another route.

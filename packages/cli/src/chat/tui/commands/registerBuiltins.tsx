@@ -50,7 +50,6 @@ import {
   sessionContributions,
   showCliSessionStatus,
   showCliSlashCommandHelp,
-  showCliWorkPlan,
 } from './handlers/sessionCommands';
 import {
   bindSelection,
@@ -268,12 +267,6 @@ export function builtinSlashCommands(options: {
       category: 'session',
       echo: true,
       handler: (_remainder, context) => showCliSessionStatus(context),
-    },
-    {
-      name: 'plan',
-      description: "Read the focused agent's work plan",
-      category: 'session',
-      handler: () => Effect.sync(() => showCliWorkPlan()),
     },
     {
       name: 'resume',

@@ -40,6 +40,6 @@ By default the assistant edits files and runs commands without asking. To approv
 
 ## Next
 
-- [Put more agents on it](./agents.md), or set a goal and let them run
+- [Put more agents on it](./agents.md), or give them a long task and let them run
 - [Prove it in Lean](./lean.md)
 - [Give your project its own rules](./customizing.md)

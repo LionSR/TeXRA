@@ -85,25 +85,22 @@ Each was verified and is a few lines; take one with other work in its file.
     restate the first entry of `SETTINGS_PAGE_SECTIONS`, and
     `packages/texra/src/ui/settings/SettingsApp.ts` always sets the
     property. A property with no default needs a definite-assignment `!`.
-32. **`ConfirmCard`'s `extraActions` has one producer.**
-    `packages/cli/src/chat/tui/modals/ConfirmCardState.ts`: only the plan
-    card passes it; its labels and its compact rule are the plan's own.
-33. **`EditorFileEntry` restates a wire element.**
+32. **`EditorFileEntry` restates a wire element.**
     `packages/desktop/src/renderer/editorTree.ts` restates the `entries`
     element of `packages/texra/src/shared/session/sessionFrames.ts` and
     turns `isDirectory` into a `kind`.
-34. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
+33. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
     (`packages/cli/src/tui/inputKeys.ts`) and `TextInputKey`
     (`packages/cli/src/chat/tui/input/textInputBindings.ts`).
-35. **`renderSettingsBanner`'s `className` and `variant` have one caller
+34. **`renderSettingsBanner`'s `className` and `variant` have one caller
     and one value each.** `packages/texra/src/ui/wa/settingsBanner.ts`. The
     helper is in the UI kit, so whether it keeps the two knobs or moves
     into its one tab is a kit decision.
-36. **`Placement.openForm?: 'skills'` is a one-value literal the reader
+35. **`Placement.openForm?: 'skills'` is a one-value literal the reader
     names again.** `packages/texra/src/shared/settings/settingSurfaces.ts`:
     the CLI's config form tests it for truth and then names `'skills'`
     itself (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`).
-37. **The `/tasks` form keeps three collections per request id with three
+36. **The `/tasks` form keeps three collections per request id with three
     lifetimes.** `packages/cli/src/chat/tui/forms/TasksForm.tsx`: `decided`
     (never pruned), `previews` (pruned to the open requests) and the
     `asked` ref (never pruned). One map of `{ decided, preview? }` pruned

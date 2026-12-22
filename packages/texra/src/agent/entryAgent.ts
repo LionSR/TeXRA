@@ -26,7 +26,6 @@ Follow work through to its result. When a result will exist only later and nothi
 /** The tools it declares, as a run's `tools` names them. A tool whose
  *  plugin is off is withheld at the step. */
 const ENTRY_TOOLS: readonly string[] = Object.freeze([
-  'plan',
   'bash',
   'read_file',
   'write_file',

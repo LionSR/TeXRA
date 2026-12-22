@@ -32,11 +32,6 @@ export const LaunchApprovalSchema = Schema.Literals(['autoApprove', 'ask']);
 /** What a launch asks of its run's approvals ({@link LaunchApprovalSchema}). */
 export type LaunchApproval = typeof LaunchApprovalSchema.Type;
 
-/** A run's own value for one kind: a human's `on` or `off`, or `parent`,
- *  derived at an activation: follow the ancestry's human values, not its
- *  goals. */
-const OwnGrantSchema = Schema.Literals(['on', 'off', 'parent']);
-
 /**
  * A run's own approval grants, the one record of them (its latest
  * `approval.policy` row, else its `run.start`): what the run itself
@@ -45,15 +40,11 @@ const OwnGrantSchema = Schema.Literals(['on', 'off', 'parent']);
  * the rows (`resolveBypass`), never stored here.
  */
 export const ApprovalGrantsSchema = Schema.Struct({
-  /** A human's `on` or `off` per kind, or `parent`: derived when a resume
-   *  ended an ancestor's goal grant, following the ancestry's human values. */
+  /** A person's `on` or `off` per kind. */
   own: Schema.Record(
     Schema.Literals(APPROVAL_BYPASS_KINDS),
-    Schema.optionalKey(OwnGrantSchema),
+    Schema.optionalKey(Schema.Literals(['on', 'off'])),
   ),
-  /** The kinds the run's own goal grants it, over its own values, until the
-   *  goal ends, a human decides the kind, or a resume ends the goal. */
-  goal: Schema.Array(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   /** The most permissive policy the run and its descendants run under: a
    *  launch that asked for a stricter policy than the project's narrows it
    *  for this run only, never widened (`policyLimit`). */
@@ -83,7 +74,6 @@ export function* ancestry(
 /** No grants of its own: every kind defers to the run's ancestry. */
 export const NO_APPROVAL_GRANTS: ApprovalGrants = Object.freeze({
   own: Object.freeze({}),
-  goal: Object.freeze([]),
 });
 
 /** A run and the parent edge along which it inherits approval grants. */
@@ -97,28 +87,20 @@ export interface ApprovalGrantSource {
   >;
 }
 
-/** Who bypasses a kind's prompts: a run's autonomous goal, or a human. */
-export type ApprovalBypasser = 'goal' | 'human';
-
 /**
- * Who bypasses one kind's prompts for a run: the nearest run in its ancestry
- * (itself first) that decides the kind, by its autonomous goal's grant
- * (`goal`) or a human's value (`human` when on); `null` when nothing grants
- * it. Past a `parent` value only human values decide. The one reading of the
- * grants, for enforcement and every surface.
+ * Whether one kind's prompts are bypassed for a run: the value of the nearest
+ * run in its ancestry (itself first) that decides the kind. The one reading
+ * of the grants, for enforcement and every surface.
  */
 export function resolveBypass(
   line: Iterable<ApprovalGrants>,
   kind: ApprovalBypassKind,
-): ApprovalBypasser | null {
-  let goals = true;
+): boolean {
   for (const grants of line) {
-    if (goals && grants.goal.includes(kind)) return 'goal';
     const own = grants.own[kind];
-    if (own === 'parent') goals = false;
-    else if (own !== undefined) return own === 'on' ? 'human' : null;
+    if (own !== undefined) return own === 'on';
   }
-  return null;
+  return false;
 }
 
 /** Every kind's bypass for one run, as surfaces show it. */
@@ -128,8 +110,8 @@ export function runBypasses(
 ): Readonly<Record<ApprovalBypassKind, boolean>> {
   const line = [...ancestry(source, runId)];
   return {
-    bash: resolveBypass(line, 'bash') !== null,
-    toolEdit: resolveBypass(line, 'toolEdit') !== null,
-    superYolo: resolveBypass(line, 'superYolo') !== null,
+    bash: resolveBypass(line, 'bash'),
+    toolEdit: resolveBypass(line, 'toolEdit'),
+    superYolo: resolveBypass(line, 'superYolo'),
   };
 }

@@ -33,7 +33,6 @@ import {
   confirmCardPulsedTitle,
   confirmCardLayout,
   type ConfirmCardHintOptions,
-  type ConfirmCardKeyRow,
 } from './ConfirmCardState';
 import { REJECTION_NOTE_PROMPT } from '@ui/copy/requestCards';
 import { runStatusLook } from '@ui/copy/runStatus';
@@ -63,7 +62,7 @@ export interface RequestCardProps<P> {
   readonly onDecide: (decision: RunDecision) => void;
 }
 
-interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
+interface ConfirmCardProps extends ConfirmCardHintOptions {
   /** Rows granted to the whole card. */
   readonly availableRows: number;
   readonly title: string;

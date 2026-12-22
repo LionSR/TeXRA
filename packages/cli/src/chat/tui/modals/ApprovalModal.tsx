@@ -10,7 +10,6 @@ import { AgentProposal } from './AgentProposal';
 import { BashRequest } from './BashRequest';
 import type { RequestCardProps } from './ConfirmCard';
 import { ToolEditRequest } from './ToolEditRequest';
-import { PlanRequest } from './PlanRequest';
 import { PluginTrustRequest } from './PluginTrustRequest';
 import { UserQuestion } from './UserQuestion';
 import type { TuiRequest } from '../state/approvalQueue';
@@ -33,8 +32,6 @@ function requestCard(props: RequestCardProps<TuiRequest>): React.JSX.Element {
       return <BashRequest {...card} payload={payload.data} />;
     case 'toolEdit':
       return <ToolEditRequest {...card} payload={payload} />;
-    case 'planApproval':
-      return <PlanRequest {...card} payload={payload.data} />;
     case 'proposal':
       return <AgentProposal {...card} payload={payload.data} />;
     case 'pluginTrust':

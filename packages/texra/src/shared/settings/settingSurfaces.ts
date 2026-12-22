@@ -18,7 +18,6 @@ import {
   APPROVAL_POLICY_SETTING,
   CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
-  GOAL_MAX_COST_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   type HarnessRowKey,
@@ -41,7 +40,6 @@ import {
   PROVIDER_ENDPOINT_SETTINGS,
   WEBSOCKET_OPENAI_SETTING,
   CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  GOAL_STRATEGY_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
   XAI_PREFER_SUBSCRIPTION_SETTING,
@@ -158,10 +156,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
 > = Object.freeze({
   // --- Config-file-backed rows ---------------------------------------------
   [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('agents', 'agents'),
-  // The approval card shows one goal's budget. Its default and the strategy
-  // that checks it are set only in the user's global `config.json`.
-  [GOAL_MAX_COST_SETTING.key]: null,
-  [GOAL_STRATEGY_SETTING.key]: null,
   [GOOGLE_INTERACTIONS_SERVER_STATE_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({
       settingsView: 'profile',

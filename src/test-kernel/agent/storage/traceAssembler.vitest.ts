@@ -36,11 +36,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* sessionHandleOf(yield* TestSession.open());
         const runId = Schema.decodeSync(RunIdSchema)('aa11bb22cc33');
         const aggregateId = runId;
-        const planFact = {
-          plugin: 'goal',
-          kind: 'plan',
+        const fact = {
+          plugin: 'notes',
+          kind: 'note',
           version: 1,
-          value: { objective: 'Check the argument' },
+          value: { text: 'Check the argument' },
         };
 
         yield* publishTestRunStart(session, runId);
@@ -76,7 +76,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           },
         ]);
         yield* Context.get(session, SessionLog).transact([
-          { type: 'plugin.fact', aggregateId, ...planFact },
+          { type: 'plugin.fact', aggregateId, ...fact },
         ]);
 
         const facts = yield* Context.get(session, SessionLog).facts(runId);
@@ -113,7 +113,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect.objectContaining({ type: 'run.end', outcome: 'completed' }),
         );
         expect(trace.events).toContainEqual(
-          expect.objectContaining({ type: 'plugin.fact', ...planFact }),
+          expect.objectContaining({ type: 'plugin.fact', ...fact }),
         );
         // The trace viewer reads the same document the export writes.
         expect(() => parseTraceData(trace)).not.toThrow();

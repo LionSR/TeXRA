@@ -21,7 +21,7 @@ TeXRA is a research app where AI models work as a team. Give it a hard problem a
 | I want to                             | Read                                       |
 | ------------------------------------- | ------------------------------------------ |
 | Put many agents on one hard problem   | [Agents](./agents.md#large-teams)          |
-| Keep working until a condition is met | [Goals](./agents.md#goals)                 |
+| Keep working until a condition is met | [Long tasks](./agents.md#long-tasks)       |
 | Check a derivation or find papers     | [Research](./research-tools.md)            |
 | Prove a theorem in Lean               | [Lean 4](./lean.md)                        |
 | Revise a draft or draw a figure       | [Writing](./writing.md)                    |

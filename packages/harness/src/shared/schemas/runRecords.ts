@@ -101,8 +101,7 @@ export function serializeFilteredConfig(record: RunRecord): string {
 /** Whether the run is a script's (`config.script`, a background script or a
  *  program): its one response is its script call. It renders no prompt and
  *  activates no skill, ends when that call does (no later turn, and its
- *  `Stop` hook runs as already active), and is no conversation to fork or
- *  start a goal from. */
+ *  `Stop` hook runs as already active), and is no conversation to fork. */
 export const runsScript = (config: Pick<AgentConfig, 'script'>): boolean =>
   config.script != null;
 
@@ -136,12 +135,6 @@ const SCRIPT_MODULE_PREFIX = 'builtIn:';
  *  qualified name. */
 export const scriptModuleSpecifier = (name: string): string =>
   `${SCRIPT_MODULE_PREFIX}${name}`;
-
-/** A {@link scriptModuleSpecifier} whose module name is letters, digits,
- *  `_` and `-`. */
-export const ScriptModuleSpecifierSchema = Schema.String.check(
-  Schema.isPattern(new RegExp(`^${SCRIPT_MODULE_PREFIX}[A-Za-z0-9_-]+$`)),
-);
 
 /** What the name of a program an agent wrote for itself begins with,
  *  before the colon (`own:<name>`, a file in its memory). No installed
