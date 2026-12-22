@@ -34,8 +34,6 @@ import {
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import type { DatabaseReadFailed } from '@shared/session/database';
-import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   Rejected,
   Unavailable,
@@ -64,12 +62,15 @@ const done: Outcome = Object.freeze({ kind: 'done' } as const);
 const nounOf = (runId: RunId) =>
   SessionViewAccess.useSync((view) => runNoun(view.run(runId)));
 
-/** How a session write the request made fails it: an `Unavailable` that
- *  says what was not written (`unwritten`) and why, a closed run's included. */
-const writeRejection =
-  (unwritten: string) =>
+/** How a session read or write the request made fails it: the request's own
+ *  rejection as it is, and anything else as an `Unavailable` that says what
+ *  was not done (`undone`) and why, a closed run's included. */
+const requestErrorOf =
+  (undone: string) =>
   (cause: Error): RequestError =>
-    new Unavailable({ reason: `${unwritten}: ${cause.message}` });
+    cause instanceof Rejected || cause instanceof Unavailable
+      ? cause
+      : new Unavailable({ reason: `${undone}: ${cause.message}` });
 
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
@@ -103,7 +104,7 @@ const setPolicy = (
   Approvals.use((approvals) =>
     approvals.change(change.runId, policyEdit(change), except),
   ).pipe(
-    Effect.mapError(writeRejection('The approval change could not be saved')),
+    Effect.mapError(requestErrorOf('The approval change could not be saved')),
   );
 
 /** The run action a request performs, where the run's `actions` gates it. */
@@ -159,7 +160,7 @@ const retry = Effect.fn('SessionRequests.retry')(function* (
   if (yield* ask) return done;
   const resumed = yield* resumeRun(runId, {}).pipe(
     Effect.mapError(
-      writeRejection('The task could not be continued to try again'),
+      requestErrorOf('The task could not be continued to try again'),
     ),
   );
   if ('failed' in resumed)
@@ -176,7 +177,7 @@ const rename = (
   SessionLog.use((log) =>
     log.transact([descriptionRow(req.runId, req.title, 'user')]),
   ).pipe(
-    Effect.mapError(writeRejection('The title could not be saved')),
+    Effect.mapError(requestErrorOf('The title could not be saved')),
     Effect.as(done),
   );
 
@@ -382,12 +383,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
       );
     });
     const result = yield* send.pipe(
-      // The rejections a send states: its own, and a skill read that failed.
-      Effect.catchIf(
-        (e): e is DatabaseReadFailed | LogWriteError =>
-          !(e instanceof Rejected) && !(e instanceof Unavailable),
-        Effect.die,
-      ),
+      Effect.mapError(requestErrorOf('The message could not be sent')),
     );
     if (result.status === 'failed')
       return yield* new Unavailable({
@@ -399,7 +395,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
     const removed = yield* (yield* Inbox)
       .remove(req.runId, req.id, ({ content }) => isRemovable(content))
       .pipe(
-        Effect.mapError(writeRejection('The message could not be removed')),
+        Effect.mapError(requestErrorOf('The message could not be removed')),
       );
     if (removed === null)
       return yield* new Rejected({
@@ -465,7 +461,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
       return yield* rename(req);
     case 'run.fork':
       return yield* forkRun(view.record(runId), req.at ?? null).pipe(
-        Effect.catchIf((e) => !(e instanceof Rejected), Effect.die),
+        Effect.mapError(requestErrorOf('The conversation could not be forked')),
       );
     case 'request.decide':
       return yield* decideSurfaceRequest(req, runs);
