@@ -168,7 +168,7 @@ test('draws the pages of an answer, which read the project and answer back', asy
   await inline.locator('#length').fill('9');
   await expect(inline.locator('#period')).toHaveText('6.02 s');
   // A link to a part of the page stays in it.
-  await inline.getByRole('link', { name: 'See what' }).click();
+  await inline.getByRole('link', { name: 'See what' }).press('Enter');
   await expect(inline.locator('#walls:target')).toBeVisible();
 
   // What a page says on its own is dropped; what a person asks for is drafted.
