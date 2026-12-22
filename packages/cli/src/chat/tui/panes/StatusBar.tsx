@@ -247,7 +247,6 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
             ) : (
               <Text
                 key={`${segment.text}-${index}`}
-                aria-hidden={segment.decorative}
                 color={segment.color}
                 dimColor={segment.dim === true}
               >

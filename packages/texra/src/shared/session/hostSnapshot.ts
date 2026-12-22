@@ -90,7 +90,8 @@ const SetupModelSchema = Schema.Struct({
 });
 export type SetupModel = typeof SetupModelSchema.Type;
 
-/** The agents whose session history names the folders a person worked in. */
+/** The agents whose session history, or list of projects, names the folders
+ *  a person worked in. */
 const HistorySourceSchema = Schema.Literals([
   'claude-code',
   'codex',
@@ -98,20 +99,23 @@ const HistorySourceSchema = Schema.Literals([
   'kimi-code',
   'grok',
   'opencode',
+  'orca',
 ]);
 export type HistorySource = typeof HistorySourceSchema.Type;
 
-/** A folder found in another agent's session history, as the project finder
- *  lists it. */
+/** A folder found in another agent's session history or list of projects, as
+ *  the project finder lists it. */
 const FoundProjectSchema = Schema.Struct({
   path: Schema.NonEmptyString,
   name: Schema.String,
   sources: Schema.Array(HistorySourceSchema),
+  /** 0 for a project only Orca lists, which keeps no session count. */
   sessions: Schema.Int,
   /** When its last session was, worded when the history was read
    *  ("3 days ago"). */
   lastActive: Schema.String,
-  /** Used recently and more than once: the page checks it to begin with. */
+  /** Used recently, and more than once or as a project in Orca: the page
+   *  checks it to begin with. */
   suggested: Schema.Boolean,
 });
 export type FoundProject = typeof FoundProjectSchema.Type;

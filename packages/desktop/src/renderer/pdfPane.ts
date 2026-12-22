@@ -7,8 +7,9 @@ import { nothing, render } from 'lit';
 import { filePathOfFileUrl } from '@texra-ai/worldline/schemas';
 
 import type { WorkbenchTabOf } from '../shared/desktopShellState';
-import { createPathToolbar, renderNoticeCallout } from './editorFileNotice';
+import { renderNoticeCallout } from './editorFileNotice';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
 interface PdfView {
   readonly element: HTMLElement;
@@ -68,11 +69,17 @@ export function createPdfPane(options: {
     // The tab's URL is a `file:` URL of a PDF (`PdfUrlSchema`); one whose
     // percent-escapes do not decode names no path.
     const path = filePathOfFileUrl(tab.target) ?? '';
-    const footer = createPathToolbar(path, {
-      text: 'Open externally',
-      icon: ACTION_ICON.openExternal,
-      onClick: () => options.openExternally(path),
-    });
+    const footer = document.createElement('footer');
+    render(
+      renderLabeledActionButton({
+        text: 'Open externally',
+        icon: ACTION_ICON.openExternal,
+        kind: 'ghost',
+        className: 'is-compact',
+        onClick: () => options.openExternally(path),
+      }),
+      footer,
+    );
     element.append(notice, frame, footer);
     views.set(tab.id, view);
     load(view, tab);

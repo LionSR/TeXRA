@@ -21,7 +21,7 @@ import {
   type AgentModelOption,
 } from '@texra/shared/pickerOptions';
 import { clampListIndex } from '@ui/wa/listInteraction';
-import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
+import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
 import {
   cliModelItemDescription,
@@ -91,19 +91,7 @@ function ReasoningPickStrip(props: {
     </Text>
   );
   if (props.compact) return line;
-  return (
-    <Box
-      marginTop={1}
-      borderStyle="single"
-      borderTop
-      borderBottom={false}
-      borderLeft={false}
-      borderRight={false}
-      borderColor={COLOR_BORDER}
-    >
-      {line}
-    </Box>
-  );
+  return <Box marginTop={1}>{line}</Box>;
 }
 
 export function ModelListForm(props: ModelListFormProps): React.JSX.Element {

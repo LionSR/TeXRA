@@ -144,10 +144,10 @@ export class ModelPicker extends TexraElement {
         align-items: center;
         gap: var(--wa-space-xs);
         width: 100%;
-        min-height: var(--row-height);
+        min-height: var(--height-control);
         padding: 0 var(--wa-space-xs);
         ${buttonResetDeclarations}
-        border-radius: var(--field-radius);
+        border-radius: var(--control-radius);
         color: var(--wa-color-text-normal);
         text-align: start;
       }
@@ -196,14 +196,14 @@ export class ModelPicker extends TexraElement {
       .level {
         padding: var(--wa-space-3xs) var(--wa-space-xs);
         ${buttonResetDeclarations}
-        border-radius: var(--field-radius);
+        border-radius: var(--control-radius);
         color: var(--color-text-secondary);
       }
       .level:hover {
         background: var(--surface-hover);
       }
       .level[aria-pressed='true'] {
-        background: var(--wa-color-surface-raised);
+        background: var(--surface-selected);
         color: var(--wa-color-text-normal);
         font-weight: var(--font-weight-medium);
       }

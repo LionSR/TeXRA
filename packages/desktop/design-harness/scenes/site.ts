@@ -578,19 +578,19 @@ function agents(): TemplateResult {
           cliAgents: [
             {
               id: 'codex',
-              name: 'OpenAI Codex CLI',
+              name: 'Codex',
               detail: '',
               enabled: on(1),
             },
             {
               id: 'claude-code',
-              name: 'Claude Code CLI',
+              name: 'Claude Code',
               detail: '',
               enabled: on(2),
             },
             {
               id: 'antigravity',
-              name: 'Google Antigravity CLI',
+              name: 'Antigravity',
               detail: '',
               enabled: on(3),
             },

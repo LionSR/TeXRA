@@ -7,6 +7,7 @@ import stringWidth from 'string-width';
 // Local imports - shared schemas and utilities
 import {
   collapseWhitespace,
+  FACT_SEPARATOR,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -309,12 +310,20 @@ function buildStyledLines(
   const elide = mode === 'preview';
   const compact = elide && isScriptCall(toolRow);
   const indent = compact ? SCRIPT_CALL_INDENT : '';
+  const look = toolRowLook(model);
+  // A script's call has no error block here, so its line says it failed: the
+  // dot's color alone does not survive a copy out of scrollback.
+  const outcome =
+    compact && look.tone === 'danger'
+      ? `${FACT_SEPARATOR}${TOOL_STATUS.failed.word}`
+      : '';
   const budget =
     width === undefined
       ? MAX_HEADER_PREVIEW
       : width -
         indent.length -
         stringWidth(model.headerLabel) -
+        outcome.length -
         HEADER_CHROME_COLS;
   const preview =
     budget >= MIN_HEADER_PREVIEW && model.headerPreview
@@ -325,7 +334,7 @@ function buildStyledLines(
     ...(indent ? [{ text: indent }] : []),
     {
       text: `${STATUS_DOT} `,
-      color: TONE_PAINT[toolRowLook(model).tone].color,
+      color: TONE_PAINT[look.tone].color,
     },
     { text: model.headerLabel, bold: true },
     ...(preview
@@ -337,6 +346,7 @@ function buildStyledLines(
           },
         ]
       : []),
+    ...(outcome ? [{ text: outcome, color: TONE_PAINT.danger.color }] : []),
   ]);
   // The conversation shows one header per script call. Only the reader
   // needs the call's body, which can include a costly file diff.

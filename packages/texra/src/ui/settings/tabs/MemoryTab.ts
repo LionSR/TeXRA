@@ -44,12 +44,7 @@ export class MemoryTab extends TexraSignalElement {
       .memory-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--wa-space-2xs);
-      }
-
-      .memory-note {
-        margin: 0;
-        color: var(--wa-color-text-quiet);
+        gap: var(--wa-space-xs);
       }
     `,
   ];
@@ -58,10 +53,6 @@ export class MemoryTab extends TexraSignalElement {
     return html`
       <div class="memory-view-container tab-content-container">
         ${renderStateSettingToggleRow(MEMORY_ENABLED_SETTING)}
-        <p class="memory-note">
-          Notes are Markdown files. An agent starts from each folder's
-          MEMORY.md.
-        </p>
         <div class="memory-actions" role="group" aria-label="Memory folders">
           ${openFolderButton('user', 'Open your memory folder')}
           ${openFolderButton('project', "Open this project's memory folder")}

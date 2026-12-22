@@ -566,9 +566,9 @@ test('preserves each project’s grid and unsaved editor when switching projects
   await page.locator('#shellToggleTerminalPanel').click();
   await expect(tab('terminal').first()).toBeVisible();
   await openFile('first.ts');
-  const editorA = panel('editor').filter({
-    has: page.locator('[title="first.ts"]'),
-  });
+  const editorA = panel('editor').and(
+    page.locator('[data-panel-id="workbench:editor:first.ts"]'),
+  );
   await editorA.locator('.view-line').first().click();
   await page.keyboard.type('// project A draft ');
   await expect(editorA.locator('.view-lines')).toContainText('project A draft');
@@ -651,9 +651,9 @@ test('Close pane asks about each unsaved editor in turn', async () => {
   const names = ['third.ts', 'fourth.ts'];
   for (const name of names) {
     await openFile(name);
-    const editor = panel('editor').filter({
-      has: page.locator(`[title="${name}"]`),
-    });
+    const editor = panel('editor').and(
+      page.locator(`[data-panel-id="workbench:editor:${name}"]`),
+    );
     await editor.locator('.view-line').first().click();
     await page.keyboard.type('// unsaved ');
     await expect(editor.locator('.view-lines')).toContainText('unsaved');

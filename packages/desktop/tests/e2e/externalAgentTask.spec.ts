@@ -170,14 +170,12 @@ test('starts a task on a coding agent from the form, and a message continues its
     cliAgents.getByRole('heading', { name: 'Coding agent CLIs' }),
   ).toBeVisible();
   const antigravity = cliAgents.getByRole('status', {
-    name: 'Google Antigravity CLI',
+    name: 'Antigravity',
     exact: true,
   });
   await expect(antigravity).toBeVisible();
-  await expect(antigravity).toHaveText('Detected');
-  await expect(antigravity).toHaveAccessibleDescription(
-    /Not signed in\.[\s\S]*Its plugin is off/,
-  );
+  await expect(antigravity).toHaveText('Off');
+  await expect(antigravity).toHaveAccessibleDescription(/Not signed in\./);
   await cliAgents.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath('coding-agent-clis.png'),
@@ -186,7 +184,7 @@ test('starts a task on a coding agent from the form, and a message continues its
 
   const setAgentEnabled = async (enabled: boolean) => {
     await settings
-      .getByRole('button', { name: 'Google Antigravity CLI', exact: true })
+      .getByRole('button', { name: 'Antigravity', exact: true })
       .click();
     const permission = settings.getByRole('switch', {
       name: 'Available to agents',
@@ -203,9 +201,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   await showLauncher(launched);
   const form = page.locator('progress-app session-composer.launch-composer');
   await form.locator('#composer-agent').click();
-  await form
-    .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
-    .click();
+  await form.getByRole('menuitemcheckbox', { name: 'Antigravity' }).click();
   await form.locator('#composer-model').click();
   await form.getByRole('option', { name: 'Sample', exact: true }).click();
   await expect(form.locator('model-picker [role=listbox]')).toBeHidden();
@@ -223,9 +219,7 @@ test('starts a task on a coding agent from the form, and a message continues its
     .click();
   await expect(form.locator('#composer-model')).not.toContainText('Sample');
   await form.locator('#composer-agent').click();
-  await form
-    .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
-    .click();
+  await form.getByRole('menuitemcheckbox', { name: 'Antigravity' }).click();
   await expect(form.locator('#composer-model')).toContainText('Low');
   const instruction = form.getByRole('textbox', { name: 'Instruction' });
   await instruction.fill('First question');
@@ -236,7 +230,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   await setAgentEnabled(false);
   // Leave Settings on a different page so reopening the last page cannot pass.
   await setSettingsTab(launched, 'models');
-  await expect(antigravity).toHaveAccessibleDescription(/Its plugin is off/);
+  await expect(antigravity).toHaveText('Off');
   await page.keyboard.press('Escape');
   await expect(settings.getByRole('dialog')).toBeHidden();
   const agentMenu = form.getByRole('button', {
@@ -246,7 +240,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   const manage = form.getByRole('menuitem', { name: 'Manage agent plugins' });
   await expect(manage).toBeVisible();
   await expect(
-    form.getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' }),
+    form.getByRole('menuitemcheckbox', { name: 'Antigravity' }),
   ).toHaveCount(0);
   await page.keyboard.press('End');
   await expect(manage).toBeFocused();
@@ -317,9 +311,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   const bot = page.locator('progress-app:visible');
   const composer = bot.locator('session-composer.launch-composer');
   await composer.locator('#composer-agent').click();
-  await composer
-    .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
-    .click();
+  await composer.getByRole('menuitemcheckbox', { name: 'Antigravity' }).click();
   await composer
     .getByRole('textbox', { name: 'Instruction' })
     .fill('Coordinate here');

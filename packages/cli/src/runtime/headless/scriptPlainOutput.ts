@@ -20,7 +20,7 @@ import {
   isScriptCall,
   scriptStages,
 } from '@texra-ai/worldline/transcript';
-import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
+import { SECTION_MARK } from '@cli/tui/ui/glyphs';
 import { safeTerminalText } from '../terminal/terminalText';
 import { runStatus } from '@ui/copy/runStatus';
 import { scriptCallLine, scriptStageSummary } from '@ui/copy/scriptStage';
@@ -171,7 +171,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
           if (call.section !== null)
             print(
               `${stage.id}:section:${call.section}`,
-              `${STATUS_DIAMOND} ${call.section}`,
+              `${SECTION_MARK} ${call.section}`,
             );
           print(call.id, scriptCallLine(call));
         }

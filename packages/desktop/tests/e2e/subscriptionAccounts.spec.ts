@@ -71,14 +71,13 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   await setSettingsTab(launched, 'models');
   const settings = launched.page.locator('wa-dialog.desktop-settings-overlay');
   const chatgpt = settings.getByRole('region', {
-    name: 'ChatGPT subscription',
+    name: 'ChatGPT',
   });
   const row = (email: string) =>
     chatgpt.locator('.settings-row').filter({ hasText: email });
 
   await expect(row('alice@example.com')).toContainText('In use');
   await expect(row('bob@example.com')).toBeVisible();
-  await expect(row('carol@example.com')).toContainText('Sign-in needed');
   await expect(
     row('carol@example.com').getByRole('button', {
       name: 'Sign in to carol@example.com again',
@@ -168,7 +167,7 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   ).toHaveCount(0);
   // No hint from the menu the test opened stays on screen: focus leaves
   // its trigger, and so does the pointer.
-  await chatgpt.getByRole('heading', { name: 'ChatGPT subscription' }).click();
+  await chatgpt.getByRole('heading', { name: 'ChatGPT' }).click();
   await launched.page.mouse.move(0, 0);
   await launched.page.screenshot({
     path: test.info().outputPath('subscription-accounts.png'),
@@ -351,7 +350,7 @@ test('offers sign-in again when the active account has expired', async ({
   // The default keeps the subscription selected even when it needs sign-in.
   await expect(
     launched.page
-      .getByRole('region', { name: 'ChatGPT subscription' })
+      .getByRole('region', { name: 'ChatGPT' })
       .getByRole('switch', { name: 'Use an API key instead' }),
   ).not.toBeChecked();
 });

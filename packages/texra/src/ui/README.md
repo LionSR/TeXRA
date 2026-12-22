@@ -42,12 +42,11 @@ supervise each step. Every surface serves one of these:
 2. **Bridge:** `--wa-*`. Each host sets these once from its palette. A
    component never reads a palette token.
 3. **Semantic tokens:** `styles/litStyles.ts`. These are the names
-   components use: `--height-button`, `--height-control-compact`,
-   `--field-radius`, `--field-focus-halo`, `--row-height`, the type ramp. A
-   step that differs per host reads a `--wa-*` indirection.
+   components use, listed under "Type scale" and "Surfaces, corners, heights".
+   A step that differs per host reads a `--wa-*` indirection.
    A floating surface (menu, popover, listbox, tooltip, dialog, Monaco's
-   widgets) is `--menu-background` inside `--menu-border`, under a
-   `--wa-shadow-*` step and `--surface-edge-highlight`.
+   widgets) is `--menu-background` inside `--menu-border`, over
+   `--floating-shadow`.
 4. **Skins:** `styles/controlStyles.ts` and `styles/selectStyles.ts`. These
    are the only place a control's look is defined.
 5. **Content surfaces:** `styles/surfaceStyles.ts` owns the common panel frame
@@ -128,7 +127,7 @@ supervise each step. Every surface serves one of these:
 - **Fields** (`wa-input`, `wa-select`, `wa-textarea`, the composer) have
   one shape:
   - The same height as a button on the host.
-  - `--field-radius`.
+  - `--control-radius`.
   - One focus treatment: the border takes the focus color and
     `--field-focus-halo` hugs it. There is never an offset outline ring. A
     field that is not a Web Awesome one (the composer card, the inline
@@ -174,9 +173,53 @@ supervise each step. Every surface serves one of these:
   share of the row. A section is `.settings-section` with its heading inside.
 - **Few choices, all visible.** Two to four mutually exclusive options are a
   segmented `wa-radio-group` (`appearance="button"`), with the selected
-  option's one-line description under it; on a Settings page that is
-  `renderSettingsChoiceRow` (`wa/settingsSection.ts`). A dropdown is for long
+  option's one-line description under it: `renderSettingsChoiceRow`
+  (`wa/settingsSection.ts`), whose look is `.settings-choice`. A dropdown is for long
   or dynamic lists.
+
+## Type scale
+
+Five sizes, defined once in `styles/litStyles.ts` and the same on every host.
+A host sets only the base (`--wa-font-size-m`); the rest are fractions of it.
+
+| Token                 | At 13px | For                                        |
+| --------------------- | ------- | ------------------------------------------ |
+| `--font-size-caption` | 12      | captions, counts, times, tags, tooltips    |
+| `--font-size`         | 13      | labels, controls, rows, help text          |
+| `--font-size-reading` | 14      | conversation text, the composer, subheads  |
+| `--font-size-heading` | 16      | section headings, the palette's search box |
+| `--font-size-title`   | 20      | the one title of a page                    |
+
+Two texts of one size are told apart by weight or by color, not by a sixth
+size. `--font-size-icon` is the one size of an icon beside text. Code follows
+the editor's size (`--wa-editor-font-size`).
+
+Every conversation, launcher and request card shares one column,
+`--conversation-width`. Running text inside it stops at 40em, about 75
+characters; code, tables and diffs may use the whole column. Blocks of text
+stand `--wa-space-s` apart, and a heading `--wa-space-l` from the text above
+it (`styles/markdownStyles.ts`).
+
+## Surfaces, corners, heights
+
+One token per role, in `styles/litStyles.ts`. A host gives the values, never a
+second name.
+
+| Role                             | Token                                           |
+| -------------------------------- | ----------------------------------------------- |
+| Resting neutral fill             | `--control-fill`                                |
+| Hover, selected or pressed       | `--surface-hover`, `--surface-selected`         |
+| Quiet region (rail, code, strip) | `--wa-color-surface-lowered`                    |
+| Seam between things              | `--color-border`                                |
+| Edge of a field                  | `--wa-form-control-border-color`                |
+| Corner of a chip or menu row     | `--border-radius`                               |
+| Corner of a control, row or menu | `--control-radius`                              |
+| Corner of a panel, card, dialog  | `--panel-radius`                                |
+| Height of a control or row       | `--height-control`, `--height-control-compact`  |
+| Shadow of what floats            | `--floating-shadow` (a dialog: `--wa-shadow-l`) |
+
+The neutral fills are mixed from the text color, so every gray belongs to the
+host's theme. A filled control has an outline only in high contrast.
 
 ## Rules
 
@@ -190,7 +233,7 @@ supervise each step. Every surface serves one of these:
   control do not: a cost, a limit, a consequence, where data goes. One line.
 - **Color says state.** The chrome is neutral: surfaces, borders and text
   come from the neutral steps. Color is for the one accent (what is
-  selected, focused or the view's primary action), a status's tone, and the
+  focused, or the view's primary action), a status's tone, and the
   red text of an action that loses work. A new surface gets no color of its
   own.
 - **Backing out is quiet.** Cancel, Close and Dismiss are `.btn-ghost` or
@@ -230,12 +273,8 @@ supervise each step. Every surface serves one of these:
 
 - Use opaque surfaces: paper for content, a quiet neutral for navigation,
   and a raised surface for inputs. Shadows belong to overlays.
-- At the default text size, captions are 12px, labels and controls 13px,
-  conversation text 14px, section headings 16px, and page titles 20px. These
-  scale with the user's font preference through the `--wa-type-*` bridge.
 - Fields and labeled actions are 30px tall. Compact toolbar actions opt
-  into `.is-compact` at 24px. Controls use 4–6px radii, cards 8px, and
-  overlays 10px. Keep panel seams square; soften bounded controls and content.
+  into `.is-compact` at 24px. Corners are 6px, 8px and 12px. Keep panel seams square; soften bounded controls and content.
 - The toolbar opens Agent, Files and Terminal. Each is a dockable tab, alongside
   editors, previews, review and logs. The left rail owns project and task history.
   Files opens a document in an adjacent group, preserving the explorer under the
@@ -250,12 +289,9 @@ supervise each step. Every surface serves one of these:
   Icon-only actions include a hidden text label inside the button so their
   inner native control is named, independently of the custom-element host.
 - Hover changes the surface color without moving the control. Selection
-  uses the quiet accent fill and a weight, underline, or state indicator.
+  uses the neutral `--surface-selected` fill and a weight, underline, or state indicator.
 - Settings use a vertical category rail on desktop, with Up/Down and
   Home/End navigation. The extension keeps its horizontal tabs.
-- Define all three Web Awesome variant levels (`quiet`, `normal`, `loud`).
-  Leaving `normal` unmapped lets native controls fall back to a different
-  palette even when the custom button skins look correct.
 
 ## Desktop workspace composition
 

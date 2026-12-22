@@ -20,18 +20,18 @@ export const monacoStyles = css`
     /* Monaco also paints its outer context view and scroll wrapper. Without
        its geometry tokens those surfaces keep square corners around our menu. */
     --vscode-cornerRadius-small: var(--border-radius);
-    --vscode-cornerRadius-medium: var(--field-radius);
-    --vscode-cornerRadius-large: var(--border-radius-medium);
+    --vscode-cornerRadius-medium: var(--control-radius);
+    --vscode-cornerRadius-large: var(--control-radius);
     --vscode-strokeThickness: var(--border-thin);
-    --vscode-shadow-lg: var(--wa-shadow-m);
+    --vscode-shadow-lg: var(--floating-shadow);
   }
 
   .context-view.monaco-menu-container:has(.monaco-menu) {
     background: var(--menu-background);
     color: var(--wa-color-text-normal);
     border: var(--border-thin) solid var(--menu-border);
-    border-radius: var(--border-radius);
-    box-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
+    border-radius: var(--control-radius);
+    box-shadow: var(--floating-shadow);
     overflow: hidden;
   }
 
@@ -50,7 +50,7 @@ export const monacoStyles = css`
 
   .monaco-editor .margin-view-overlays .line-numbers {
     font-family: var(--font-family);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     font-variant-numeric: tabular-nums;
   }
 
@@ -63,15 +63,15 @@ export const monacoStyles = css`
   .monaco-hover,
   .monaco-menu-container {
     font-family: var(--font-family);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     /* The listbox's radius: a floating surface rounds as wa-select's does.
        The editor's hover keeps the tooltip radius, set below. */
-    border-radius: var(--border-radius);
+    border-radius: var(--control-radius);
   }
 
   .quick-input-widget {
     border: var(--border-thin) solid var(--menu-border);
-    box-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
+    box-shadow: var(--floating-shadow);
     max-width: calc(100vw - var(--wa-space-l));
     overflow: auto;
   }
@@ -108,7 +108,7 @@ export const monacoStyles = css`
   }
 
   .quick-input-widget .monaco-inputbox {
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
   }
 
   .quick-input-widget .monaco-inputbox > .ibwrapper > .input {
@@ -123,13 +123,13 @@ export const monacoStyles = css`
 
   .quick-input-widget .monaco-keybinding-key {
     font-family: var(--font-family);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     border-radius: var(--border-radius);
     box-shadow: none;
   }
 
   .monaco-editor .find-widget {
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     font-family: var(--font-family);
   }
 `;

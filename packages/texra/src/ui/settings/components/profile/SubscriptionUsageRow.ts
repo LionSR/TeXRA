@@ -49,9 +49,6 @@ export class SubscriptionUsageRow extends TexraElement {
       .usage-card {
         display: grid;
         gap: var(--wa-space-xs);
-        padding: var(--wa-space-xs);
-        background-color: var(--color-bg-secondary);
-        border-radius: var(--border-radius);
       }
 
       .usage-window {
@@ -59,7 +56,7 @@ export class SubscriptionUsageRow extends TexraElement {
         grid-template-columns: 5rem minmax(0, 1fr) 5.5rem 8rem;
         align-items: center;
         gap: var(--wa-space-xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
       }
 
       .usage-percent,

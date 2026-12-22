@@ -68,7 +68,7 @@ const style = html`<style>
     font-family:
       -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
     font-size: 13px;
-    border: 1px solid var(--wa-color-surface-border);
+    border: 1px solid var(--color-border);
   }
   .h-vscode-strip {
     display: flex;
@@ -76,14 +76,14 @@ const style = html`<style>
     gap: 14px;
     height: 34px;
     padding: 0 12px;
-    border-bottom: 1px solid var(--wa-color-surface-border);
+    border-bottom: 1px solid var(--color-border);
     background: var(--wa-color-surface-lowered);
     color: var(--wa-color-text-quiet);
   }
   .h-vscode-strip .active {
     padding: 3px 8px;
     border-radius: 5px;
-    background: var(--wa-color-surface-border);
+    background: var(--color-border);
     color: var(--wa-color-text-normal);
   }
 
@@ -107,7 +107,7 @@ const style = html`<style>
     overflow: hidden;
     background: var(--wa-color-surface-default);
     color: var(--wa-color-text-normal);
-    border: 1px solid var(--wa-color-surface-border);
+    border: 1px solid var(--color-border);
   }
   .h-desktop .shell-sidebar-brand {
     padding-left: 12px;

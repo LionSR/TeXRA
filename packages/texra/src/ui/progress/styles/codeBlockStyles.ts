@@ -13,7 +13,7 @@ export const codeBlockStyles = css`
      it is. Copy shows while the block is pointed at or focused. */
   .code-block {
     position: relative;
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
     overflow: hidden;
     max-width: 100%;
     min-width: 0;
@@ -153,7 +153,7 @@ export const codeBlockStyles = css`
   }
 
   .hljs-strong {
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-semibold);
   }
 
   .hljs-symbol,

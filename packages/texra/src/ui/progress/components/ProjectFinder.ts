@@ -1,6 +1,6 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
-import { Array as Arr } from 'effect';
+import { Array as Arr, Struct } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -10,10 +10,12 @@ import { repeat } from 'lit/directives/repeat.js';
 import { formatResultCount, joinFacts } from '@texra-ai/worldline/schemas';
 import type {
   FoundProject,
+  HistorySource,
   HostSnapshot,
 } from '@texra/shared/session/hostSnapshot';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { HISTORY_SOURCE_NAMES, HISTORY_SOURCES } from '@ui/copy/onboarding';
+import { makerIcon } from '@ui/copy/makerIcons';
+import { HISTORY_SOURCE_NAMES } from '@ui/copy/onboarding';
 import { TexraSignalElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -25,7 +27,17 @@ import {
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { renderRow, welcomeBandStyles } from './welcomeBands';
 
-/** The folder selection in desktop project settings. */
+/** The agents a folder was found through, by their marks. */
+const sourceMarks = (sources: readonly HistorySource[]): TemplateResult =>
+  html`<span class="sources"
+    >${sources.map((source) => {
+      const name = HISTORY_SOURCE_NAMES[source];
+      return waIcon(makerIcon(source) ?? 'robot', { label: name, title: name });
+    })}</span
+  >`;
+
+/** Finds the folders other agents worked in and opens the checked ones: in
+ *  the welcome page's Projects band and in desktop project settings. */
 @customElement('project-finder')
 export class ProjectFinder extends TexraSignalElement {
   static override styles = [
@@ -80,9 +92,12 @@ export class ProjectFinder extends TexraSignalElement {
       }
 
       .row-end {
-        display: flex;
-        align-items: center;
         gap: var(--wa-space-xs);
+      }
+      .sources {
+        display: inline-flex;
+        gap: var(--wa-space-2xs);
+        vertical-align: middle;
       }
       .row {
         flex-wrap: wrap;
@@ -110,7 +125,7 @@ export class ProjectFinder extends TexraSignalElement {
         (source) => HISTORY_SOURCE_NAMES[source],
       );
       return html`
-        ${unavailable.length ? html`<p class="caption" role="alert">Could not read history from ${unavailable.join(', ')}.</p>` : nothing}
+        ${unavailable.length ? html`<p class="caption" role="alert">Could not read projects from ${unavailable.join(', ')}.</p>` : nothing}
         ${found.projects.length ? this.renderFound(found.projects) : html`<div class="row"><span class="row-text caption" role="status">No other project folders found.</span>${this.refresh()}</div>`}
       `;
     }
@@ -121,11 +136,12 @@ export class ProjectFinder extends TexraSignalElement {
     }
     return renderRow({
       lead: waIcon(ACTION_ICON.search),
-      name: 'Bring in your projects',
-      detail: `Find folders you worked in with ${HISTORY_SOURCES}.`,
+      name: 'From your other agents',
+      detail: sourceMarks(Struct.keys(HISTORY_SOURCE_NAMES)),
       end: renderLabeledActionButton({
         id: 'findProjects',
-        text: 'Find my projects',
+        text: 'Find',
+        label: 'Find my projects',
         kind: 'secondary',
         onClick: () => this.scan(),
       }),
@@ -214,11 +230,10 @@ export class ProjectFinder extends TexraSignalElement {
               >
                 <span class="project-name">${project.name}</span>
                 <span class="project-facts"
-                  >${joinFacts([
-                    project.sources
-                      .map((source) => HISTORY_SOURCE_NAMES[source])
-                      .join(', '),
-                    formatResultCount(project.sessions, 'session'),
+                  >${sourceMarks(project.sources)}
+                  ${joinFacts([
+                    project.sessions > 0 &&
+                      formatResultCount(project.sessions, 'session'),
                     project.lastActive,
                   ])}</span
                 >

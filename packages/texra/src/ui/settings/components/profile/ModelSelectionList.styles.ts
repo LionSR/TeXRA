@@ -51,7 +51,7 @@ export const modelSelectionListStyles: CSSResult = css`
   .model-row wa-switch {
     flex: 1;
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .model-row wa-switch::part(base) {
@@ -94,7 +94,7 @@ export const modelSelectionListStyles: CSSResult = css`
    * the base resolves to secondary text when no variant is applied.
    */
   .model-row-icon {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     margin-inline-start: var(--wa-space-3xs);
     /* A warning mark is classed with its tone (statusMarkStyles). */
     color: var(--tone-color, var(--color-text-secondary));

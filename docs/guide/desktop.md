@@ -43,7 +43,7 @@ Panes for files, PDFs, review and a terminal open from a pane's **⋯** menu, an
 
 ::: details Find projects you already have
 
-**Settings → Projects → Find my projects** lists folders you used with other coding agents. Their conversations are not imported.
+**Settings → Projects → Find my projects** lists folders you used with other coding agents, and your local Orca projects. Conversations are not imported.
 
 :::
 

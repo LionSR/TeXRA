@@ -21,15 +21,9 @@ import {
   type WorkbenchTab,
 } from '../shared/desktopShellState';
 import {
-  DESKTOP_LOCAL_COMMANDS,
-  desktopCommandEntry,
-  desktopCommandIcon,
-} from '../shared/desktopCommandSurface';
-import {
   DESKTOP_WORKSPACE_COMMANDS,
   type DesktopWorkspaceRequest,
 } from '../shared/desktopWorkspaceMessages';
-import { createPathToolbar } from './editorFileNotice';
 import { createEditorPane, EditorPaneError } from './editorPane';
 import { createFileTree } from './fileTree';
 import { createPdfPane } from './pdfPane';
@@ -244,14 +238,7 @@ export function createProjectWorkbench(options: {
         );
         if (currentTheme) editor.setTheme(currentTheme);
         editors.set(tab.id, editor);
-        host.append(
-          editor.element,
-          createPathToolbar(tab.target, {
-            text: desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.SAVE_FILE).title,
-            icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
-            onClick: () => void editor.save(),
-          }),
-        );
+        host.append(editor.element);
         void editor.open();
       },
       layout: (tab) => editors.get(tab.id)?.layout(),

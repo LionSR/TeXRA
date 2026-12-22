@@ -92,7 +92,7 @@ export class BackgroundTasksPanel extends TexraElement {
         align-items: center;
         gap: var(--wa-space-2xs);
         min-width: 0;
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         font-weight: var(--font-weight-medium);
       }
       .dispatch-icon {
@@ -129,7 +129,7 @@ export class BackgroundTasksPanel extends TexraElement {
         padding-block: var(--wa-space-3xs);
         padding-inline-end: var(--row-inset);
         border-radius: var(--border-radius);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         color: var(--wa-color-text-normal);
       }
       button.task-row:hover {
@@ -138,7 +138,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
       .task-icon {
         flex-shrink: 0;
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         color: var(--tone-color);
       }
 

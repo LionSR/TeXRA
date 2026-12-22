@@ -28,7 +28,7 @@ export const requestCardStyles: CSSResult = css`
     /* The composer's surface and edge: a request is answered where a
        message is written. */
     border-color: var(--wa-form-control-border-color);
-    background: var(--composer-background, var(--wa-color-surface-raised));
+    background: var(--wa-form-control-background-color);
   }
 
   /* The ask is the card's heading: one sentence naming what the agent
@@ -44,7 +44,7 @@ export const requestCardStyles: CSSResult = css`
 
   .request-card__ask code {
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-variant-ligatures: none;
   }
 
@@ -80,7 +80,7 @@ export const requestCardStyles: CSSResult = css`
   .request-card__context {
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     border-radius: var(--border-radius);
-    background: var(--panel-background);
+    background: var(--wa-color-surface-lowered);
     ${detailTextDeclarations}
     line-height: var(--line-height-normal);
   }

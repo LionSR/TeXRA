@@ -218,11 +218,11 @@ const SETUP_MODELS: HostSnapshot['setup']['models'] = [
 ];
 
 const CLI_AGENTS: HostSnapshot['cliAgents'] = [
-  { id: 'codex', name: 'OpenAI Codex CLI', detail: '', enabled: true },
-  { id: 'claude-code', name: 'Claude Code CLI', detail: '', enabled: false },
+  { id: 'codex', name: 'Codex', detail: '', enabled: true },
+  { id: 'claude-code', name: 'Claude Code', detail: '', enabled: false },
   {
     id: 'antigravity',
-    name: 'Google Antigravity CLI',
+    name: 'Antigravity',
     detail: '',
     enabled: false,
   },
@@ -268,7 +268,10 @@ const FOUND_PROJECTS: FoundProject[] = [
     'claude-code',
     'codex',
   ]),
-  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', ['codex']),
+  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', [
+    'codex',
+    'orca',
+  ]),
   found('/Users/ada/code/dmrg-sweeps', 7, '3 weeks ago', ['claude-code']),
   found('/Users/ada/teaching/qft-problem-sets', 2, 'last month', ['codex']),
   found(
