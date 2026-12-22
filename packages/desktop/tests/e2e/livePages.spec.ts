@@ -1,7 +1,9 @@
+import { createSocket } from 'node:dgram';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import {
   dismissOnboarding,
@@ -86,7 +88,7 @@ const answer = (web: string) => `The period grows with the length.
 const PAGE = `<link rel="stylesheet" href="wide.css" media="(min-width: 5000px)">
 <div id="plot"></div>
 <img src="missing.png" alt="">
-<script src="draw.js"></script>
+<script src="drawing code/draw.js"></script>
 <script>
   fetch('periods.json').then((file) => file.json()).then(draw);
 </script>
@@ -121,7 +123,8 @@ test('draws the pages of an answer, which read the project and answer back', asy
   mkdirSync(figures);
   writeFileSync(join(figures, 'periods.html'), PAGE);
   writeFileSync(join(figures, 'wide.css'), '#plot { display: none; }');
-  writeFileSync(join(figures, 'draw.js'), DRAW);
+  mkdirSync(join(figures, 'drawing code'));
+  writeFileSync(join(figures, 'drawing code', 'draw.js'), DRAW);
   writeFileSync(
     join(figures, 'periods.json'),
     JSON.stringify([1, 2, 3].map((l) => ({ l, t: Math.sqrt(l) }))),
@@ -190,4 +193,33 @@ test('draws the pages of an answer, which read the project and answer back', asy
     .poll(() => JSON.parse(readFileSync(join(bin, 'prompt.json'), 'utf8')))
     .toContainEqual({ type: 'text', text: sent });
   await expect(page.locator('user-message').last()).toContainText(sent);
+
+  // No content policy covers WebRTC, and a frame of the page's own has it. The
+  // browser ends the pages' process, which Playwright takes for the app's.
+  let packets = 0;
+  const stun = createSocket('udp4', () => packets++);
+  await new Promise<void>((listening) => {
+    stun.bind(0, '127.0.0.1', listening);
+  });
+  await file
+    .frameLocator('iframe')
+    .locator('#plot')
+    .evaluate((plot, port) => {
+      const inner = document.createElement('iframe');
+      inner.srcdoc = `<script nonce="${document.scripts[0]?.nonce}">
+        const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${port}' }] });
+        peer.createDataChannel('x');
+        peer.createOffer().then((offer) => peer.setLocalDescription(offer));
+      </script>`;
+      plot.append(inner);
+    }, stun.address().port);
+  await setTimeout(1500);
+  expect(packets).toBe(0);
+  stun.close();
+  const crashed = await launched.app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().map((window) =>
+      window.webContents.isCrashed(),
+    ),
+  );
+  expect(crashed).toEqual([false]);
 });
