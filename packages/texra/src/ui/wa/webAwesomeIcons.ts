@@ -213,12 +213,9 @@ const icons = {
   wrench: faWrench,
   xmark: faXmark,
 } as const satisfies Record<
-  Exclude<IconName, MakerMarkName>,
+  Exclude<IconName, keyof typeof MAKER_MARKS>,
   FontAwesomeIconDefinition
 >;
-
-/** The icon names whose artwork is a maker's mark, not Font Awesome's. */
-type MakerMarkName = Extract<IconName, `brand-${string}`>;
 
 /** Both Web Awesome and standalone glyphs draw the same bundled artwork. */
 const ICON_BY_NAME = new Map<
@@ -237,11 +234,14 @@ for (const [name, definition] of Object.entries(icons)) {
     fillRule: 'nonzero',
   });
 }
-for (const [name, path] of Object.entries(
-  MAKER_MARKS satisfies Record<MakerMarkName, string>,
-)) {
+for (const [name, path] of Object.entries(MAKER_MARKS)) {
   ICON_BY_NAME.set(name, { viewBox: '0 0 24 24', path, fillRule: 'evenodd' });
 }
+
+/** Whether the toolkit draws `name`: a plugin names its tools' icons as plain
+ *  strings, since the app's modules do not import the toolkit. */
+export const isIconName = (name: string): name is IconName =>
+  ICON_BY_NAME.has(name);
 
 let isRegistered = false;
 

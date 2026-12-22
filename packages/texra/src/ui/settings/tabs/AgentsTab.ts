@@ -34,8 +34,7 @@ export class AgentsTab extends TexraSignalElement {
     `,
   ];
 
-  @property({ attribute: false }) section: SettingsSectionName<'agents'> =
-    'skills';
+  @property({ attribute: false }) section!: SettingsSectionName<'agents'>;
 
   private renderSection(): TemplateResult {
     switch (this.section) {

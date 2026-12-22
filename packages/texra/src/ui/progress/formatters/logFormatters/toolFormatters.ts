@@ -22,19 +22,14 @@ import {
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
-import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
+import type { IconName } from '@ui/wa/iconNames';
+import { isIconName } from '@ui/wa/webAwesomeIcons';
 import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/ToolTimer';
-
-/** The names the toolkit draws: a plugin names its tools' icons as plain
- *  strings, since the app's modules do not import the toolkit. */
-const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
-  ICON_NAMES.map((name) => [name, name]),
-);
 
 /**
  * A tool or web search opens in place. An open call of an
@@ -82,7 +77,7 @@ export function formatToolUseTemplate(
     iconName = statusGlyph(look);
   } else {
     const icon = tools.icons[normalizedToolName];
-    const own = icon === undefined ? undefined : DRAWN_ICONS.get(icon);
+    const own = icon !== undefined && isIconName(icon) ? icon : undefined;
     iconNamesTool = own !== undefined;
     iconName = own ?? 'wrench';
   }

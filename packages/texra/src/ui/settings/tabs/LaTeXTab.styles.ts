@@ -87,16 +87,6 @@ export const latexTabStyles: CSSResult = css`
     unicode-bidi: isolate;
   }
 
-  /* The shared settings banner owns the callout; this view only lets the
-     install command consume the remaining action-row width. */
-  .prerequisite-hint {
-    margin-bottom: var(--wa-space-xs);
-  }
-
-  .prerequisite-hint .settings-banner-actions {
-    flex-wrap: nowrap;
-  }
-
   .setting-config {
     font-family: var(--wa-font-family-mono);
     ${detailTextDeclarations}

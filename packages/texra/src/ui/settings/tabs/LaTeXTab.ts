@@ -40,7 +40,7 @@ import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
-import { renderSettingsBanner } from '@ui/wa/settingsBanner';
+import { renderBannerFrame } from '@ui/wa/bannerFrame';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { renderSetStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -101,8 +101,7 @@ export class LaTeXTab extends TexraSignalElement {
     latexTabStyles,
   ];
 
-  @property({ attribute: false }) section: SettingsSectionName<'latex'> =
-    'dependencies';
+  @property({ attribute: false }) section!: SettingsSectionName<'latex'>;
 
   /** The host's LaTeX status, or the defaults until it arrives. */
   private get settings(): LatexSettingsStatus {
@@ -277,18 +276,31 @@ export class LaTeXTab extends TexraSignalElement {
     installCommand: string,
     pmName: string,
   ): TemplateResult {
-    return renderSettingsBanner({
+    return renderBannerFrame({
       id: `latex-${pmName.toLowerCase()}-prerequisite-banner`,
-      className: 'prerequisite-hint',
       variant: 'brand',
-      title,
-      description,
-      actions: html`
-        <code class="install-command-text" dir="ltr">${installCommand}</code>
-        ${this.renderInstallActions(
-          installCommand,
-          `latex-install-${pmName.toLowerCase()}`,
-        )}
+      appearance: 'outlined',
+      size: 's',
+      frameClassName: 'settings-banner',
+      body: html`
+        <div class="settings-banner-layout">
+          <span class="settings-banner-icon icon-surface">
+            ${waIcon('circle-info')}
+          </span>
+          <div class="settings-banner-body">
+            <div class="settings-banner-title">${title}</div>
+            <div class="settings-banner-description">${description}</div>
+          </div>
+          <div class="settings-banner-actions">
+            <code class="install-command-text" dir="ltr"
+              >${installCommand}</code
+            >
+            ${this.renderInstallActions(
+              installCommand,
+              `latex-install-${pmName.toLowerCase()}`,
+            )}
+          </div>
+        </div>
       `,
     });
   }

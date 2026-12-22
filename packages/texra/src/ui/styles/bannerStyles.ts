@@ -52,8 +52,8 @@ export const bannerStyles: CSSResult = css`
   ${bannerFrameStyles}
 `;
 
-/** Canonical Settings banner composition: one callout, title/description
- * hierarchy, optional detail content, and a wrapping action row. */
+/** The LaTeX page's package-manager hint: one callout, title/description
+ * hierarchy, and an action row. */
 export const settingsBannerStyles: CSSResult = css`
   ${bannerFrameStyles}
 
@@ -102,7 +102,6 @@ export const settingsBannerStyles: CSSResult = css`
 
   .settings-banner-actions {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--wa-space-2xs);

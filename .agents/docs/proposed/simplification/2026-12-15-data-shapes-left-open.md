@@ -42,36 +42,14 @@ Each was verified and is a few lines; take one with other work in its file.
     `packages/cli/src/chat/tui/input/textInputDisplay.ts`: `'soft' | 'hard'
     | 'end'`, of which the readers test `'soft'` alone. A `soft: boolean`
     says the same; no line comes out.
-29. **The brand icon names are written twice.** The `brand-*` names in
-    `ICON_NAMES` (`packages/texra/src/ui/wa/iconNames.ts`) repeat the keys
-    of `MAKER_MARKS` (`packages/texra/src/ui/wa/makerMarks.ts`), held in
-    step by a `satisfies`. The names file is the light one that code
-    without artwork imports, so deriving the names would pull the paths
-    into it. The resolver's two maps
-    (`packages/texra/src/ui/wa/webAwesomeIcons.ts`) could be one map of
-    rendered SVG, built for every icon at load instead of on demand.
-30. **The settings tabs' `section` defaults are always overwritten.**
-    `ModelsTab`, `AgentsTab` and `LaTeXTab`
-    (`packages/texra/src/ui/settings/tabs/ModelsTab.ts` and its siblings)
-    restate the first entry of `SETTINGS_PAGE_SECTIONS`, and
-    `packages/texra/src/ui/settings/SettingsApp.ts` always sets the
-    property. A property with no default needs a definite-assignment `!`.
-31. **`EditorFileEntry` restates a wire element.**
-    `packages/desktop/src/renderer/editorTree.ts` restates the `entries`
-    element of `packages/texra/src/shared/session/sessionFrames.ts` and
-    turns `isDirectory` into a `kind`.
-32. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
+29. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
     (`packages/cli/src/tui/inputKeys.ts`) and `TextInputKey`
     (`packages/cli/src/chat/tui/input/textInputBindings.ts`).
-33. **`renderSettingsBanner`'s `className` and `variant` have one caller
-    and one value each.** `packages/texra/src/ui/wa/settingsBanner.ts`. The
-    helper is in the UI kit, so whether it keeps the two knobs or moves
-    into its one tab is a kit decision.
-34. **`Placement.openForm?: 'skills'` is a one-value literal the reader
+30. **`Placement.openForm?: 'skills'` is a one-value literal the reader
     names again.** `packages/texra/src/shared/settings/settingSurfaces.ts`:
     the CLI's config form tests it for truth and then names `'skills'`
     itself (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`).
-35. **The `/tasks` form keeps three collections per request id with three
+31. **The `/tasks` form keeps three collections per request id with three
     lifetimes.** `packages/cli/src/chat/tui/forms/TasksForm.tsx`: `decided`
     (never pruned), `previews` (pruned to the open requests) and the
     `asked` ref (never pruned). One map of `{ decided, preview? }` pruned
