@@ -854,12 +854,10 @@ export function createSessionSurfaces(
     const pages = [...entry.pages];
     const page = pages.findLast(({ name }) => name === asked.path);
     if (page) return page.look(asked.script);
-    const names = pages.map(({ name }) => name).join(', ');
     return Effect.succeed({
-      errors: [
-        `The user does not have ${asked.path} on screen. On screen now: ${names || 'no page'}.`,
-      ],
+      errors: [],
       said: [],
+      onScreen: pages.map(({ name }) => name),
     });
   }
 

@@ -36,6 +36,9 @@ export const PageReportSchema = Schema.Struct({
   errors: Schema.Array(Schema.String),
   /** What the page wrote to its console, in order. */
   said: Schema.Array(Schema.String),
+  /** The pages this view has open, when the one asked for is not among
+   *  them. */
+  onScreen: Schema.optional(Schema.Array(Schema.String)),
 });
 export type PageReport = typeof PageReportSchema.Type;
 
