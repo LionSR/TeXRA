@@ -355,6 +355,8 @@ const PROPERTY_ZONES: Zone<PropertyBan>[] = [
     in: ['packages/cli/src'],
     except: [
       ...CLI_READERS,
+      // What the build stamped, not the user's environment.
+      'packages/cli/src/bin/launch.ts',
       'packages/cli/src/runtime/platform/cliManifest.ts',
     ],
   },

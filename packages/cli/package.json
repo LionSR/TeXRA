@@ -31,7 +31,7 @@
   ],
   "type": "module",
   "bin": {
-    "texra": "dist/texra.js"
+    "texra": "dist/bin/texra.js"
   },
   "engines": {
     "node": "^22.22.2 || >=24.15.0"
