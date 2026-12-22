@@ -116,23 +116,16 @@ function attention([prior, next]: readonly [
   }
   const finished: RunView[] = [];
   for (const run of turnEnds(next, previous)) {
-    const before = runViewOf(beforeListing, run.id);
-    // A single batch can cover another whole turn between two waits.
-    const sameActivation =
-      before?.activation === run.activation &&
-      before.createdAt === run.createdAt;
-    if (
-      sameActivation &&
-      before.standing.kind === 'waiting' &&
-      before.forkPoint === run.forkPoint
-    )
-      continue;
-    const outcome = outcomeOf(run);
-    if (
-      hasNews(run) &&
-      (outcome === null || !sameActivation || outcome !== outcomeOf(before))
-    )
-      finished.push(run);
+    const known = runViewOf(beforeListing, run.id);
+    const before = known?.createdAt === run.createdAt ? known : undefined;
+    // A single batch can cover a whole turn between two waits, or a whole
+    // activation between two ends.
+    const isNew =
+      outcomeOf(run) === null
+        ? run.finishedTurn !== before?.finishedTurn
+        : run.activation !== before?.activation ||
+          outcomeOf(run) !== outcomeOf(before);
+    if (hasNews(run) && isNew) finished.push(run);
   }
   if (view.requests === beforeListing.requests && !finished.length)
     return undefined;

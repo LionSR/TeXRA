@@ -236,17 +236,17 @@ describe('session events and view', () => {
     }).pipe(Effect.provide(graph([runStartRow, waiting]))),
   );
 
-  // A cold read holds the newest row of each listing key, so the wait a
-  // fork cuts at has a key of its own: one newer position must not hide it.
-  it.effect('keeps the fork point of a run read cold in a later turn', () =>
+  // A cold read holds the newest row of each listing key, so the wait after
+  // a turn has a key of its own: one newer position must not hide it.
+  it.effect('keeps the finished turn of a run read cold in a later one', () =>
     Effect.gen(function* () {
       const { reader: view } = yield* SessionViewAccess;
       yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       const run = runViewOf(view.current().listing, RUN);
-      // Unheld and past its wait: interrupted, its fork point kept.
+      // Unheld and past its wait: interrupted, its finished turn kept.
       expect(run).toMatchObject({
         standing: { kind: 'interrupted' },
-        forkPoint: 2,
+        finishedTurn: 0,
       });
     }).pipe(
       Effect.provide(
@@ -261,6 +261,32 @@ describe('session events and view', () => {
         ]),
       ),
     ),
+  );
+
+  // Resuming an idle run activates it and writes its wait again, and neither
+  // is a turn: only the wait that follows one is news.
+  it.effect('announces a finished turn, not a wait resumed', () =>
+    Effect.gen(function* () {
+      const events = yield* SessionEvents;
+      const { reader: view } = yield* SessionViewAccess;
+      const commit = Effect.fnUntraced(function* (row: SessionRowDraft) {
+        yield* events.transact((append) => runStateAppend(append)([row]));
+        yield* view.applied(events.head());
+      });
+      const told = yield* Effect.forkScoped(
+        view.attention.pipe(
+          Stream.flatMap(({ finished }) => Stream.fromIterable(finished)),
+          Stream.runHead,
+        ),
+        { startImmediately: true },
+      );
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
+      yield* commit({ type: 'run.activate', aggregateId: RUN });
+      yield* commit(waiting);
+      yield* commit(begun);
+      yield* commit({ ...waiting, payload: { at: 'waiting', turn: 1 } });
+      expect(yield* Fiber.join(told)).toMatchObject({ value: { turn: 1 } });
+    }).pipe(Effect.provide(graph([runStartRow, waiting]))),
   );
 
   // No table stores a priced row's `usage` row: a display read takes it off

@@ -721,7 +721,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
       event.provenance === null
         ? null
         : { id: event.provenance.from.id, at: event.provenance.at },
-    forkPoint: null,
+    finishedTurn: null,
     childIds: [],
     rollup: emptyRollup(),
     approval: 'none',
@@ -916,7 +916,7 @@ function applyRunEvent(
     case 'run.position':
       run.turn = event.payload.turn;
       run.suggestedFollowUps = NO_SUGGESTIONS;
-      if (event.payload.at === 'waiting') run.forkPoint = event.seq;
+      if (event.payload.at === 'waiting') run.finishedTurn = event.payload.turn;
       return run;
     case 'followup.queued':
     case 'followup.consumed': {
