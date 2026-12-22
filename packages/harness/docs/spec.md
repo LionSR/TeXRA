@@ -22,8 +22,7 @@ cited last.
 Paths are relative to `packages/harness/src/` unless they start with
 `src/test-kernel/` (the repository's test suite), `packages/` or `.agents/`
 (the repository's design notes). `scripts/check-guidance-refs.mjs` fails a
-citation whose file is missing or does not hold its name, and any line number.
-It cannot tell that the named code still does what the sentence says, so a
+citation whose file is missing or does not hold its name. It cannot tell that the named code still does what the sentence says, so a
 change to cited code updates the citation.
 
 "The store" is the session database. "A row" is one record of its `event` table;
