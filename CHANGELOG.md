@@ -912,5 +912,7 @@ relative to 0.40.10.
   the link, a code that cannot be shown ends the sign-in with the reason, and
   signing out of Grok retries before giving up. On the desktop, the welcome
   page waits for the settings to load.
+- **The desktop app's update notice works again**: it looks where the desktop
+  installers are published.
 - **Closing TeXRA no longer leaves tool checks running in the background**,
   and a re-check right after installing a tool finds it.

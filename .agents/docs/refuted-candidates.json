@@ -4806,14 +4806,14 @@
     },
     {
       "id": "PKG-std-html-and-schema-in-functions",
-      "candidate": "jsr:@std/html for escapeHtml in auth-bridge, and Effect Schema for auth-device's request bodies",
-      "why": "The first function has no import map and the helper is five replacements; the second does not load Effect, and each read is one line.",
+      "candidate": "Effect Schema for auth-device's request bodies",
+      "why": "The function does not load Effect, and each read is one line.",
       "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
       "symbols": [
         {
-          "file": "supabase/functions/auth-bridge/index.ts",
-          "symbol": "escapeHtml",
-          "signature": "function escapeHtml(value: string): string {…}"
+          "file": "supabase/functions/auth-device/index.ts",
+          "symbol": "parseApprovalDecision",
+          "signature": "parseApprovalDecision("
         }
       ]
     },
@@ -9921,8 +9921,8 @@
     },
     {
       "id": "SCRIPTS-verify-desktop-on-report-check-failures",
-      "candidate": "`reportCheckFailures` for `scripts/verify-desktop.mjs`, its metafile map loops as one expression each, and `parseArgs` for its one `--app` flag",
-      "why": "The owner calls `process.exit(1)`; the desktop check sets `process.exitCode` so its child processes and timers wind down. The one-expression forms are shorter and no clearer, and `parseArgs` for one flag is not a gain.",
+      "candidate": "`reportCheckFailures` for `scripts/verify-desktop.mjs`, and its metafile map loops as one expression each",
+      "why": "The owner calls `process.exit(1)`; the desktop check sets `process.exitCode` so its child processes and timers wind down. The one-expression forms are shorter and no clearer.",
       "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
       "symbols": [
         {
@@ -11646,7 +11646,7 @@
       "candidate": "one dialog helper for the device code of the extension and the desktop",
       "why": "The shared text and target are already deviceCodeDetail and verificationTarget. Only the dialog call of each host differs, and sharing it adds a port with two adapters.",
       "reopenWhen": "a third windowed host shows the same dialog",
-      "ruling": "b73511964a:.agents/docs/proposed/simplification/owner-decisions.md",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
@@ -11660,7 +11660,7 @@
       "candidate": "SessionToken generic over its caller's failure",
       "why": "The failure leaves through both Responses transports and the Model interface, so the type parameter would spread through all of them to delete the one routeFailureOf unwrapping.",
       "reopenWhen": "the Model interface gains a failure type of its own",
-      "ruling": "b73511964a:.agents/docs/proposed/simplification/owner-decisions.md",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
       "symbols": [
         {
           "file": "packages/llm/src/node.ts",
@@ -11674,7 +11674,7 @@
       "candidate": "a signIn id on PLAN_ROUTES from which SUBSCRIPTION_ROUTES is derived",
       "why": "The id is a CLI command name and a settings wire value, which llm must not own.",
       "reopenWhen": "llm owns sign-in commands itself",
-      "ruling": "b73511964a:.agents/docs/proposed/simplification/owner-decisions.md",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
       "symbols": [
         {
           "file": "packages/llm/src/errors.ts",
@@ -11688,12 +11688,110 @@
       "candidate": "check the ChatGPT account's model list when a run binds or switches",
       "why": "A bind would wait on a network read each time to replace a clear vendor error, and a failed read would block a model that works.",
       "reopenWhen": "the list is stored with the session and needs no request",
-      "ruling": "b73511964a:.agents/docs/proposed/simplification/owner-decisions.md",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/modelAccess/routeDecision.ts",
           "symbol": "acceptSwitch",
           "signature": "acceptSwitch"
+        }
+      ]
+    },
+    {
+      "id": "DOCS-desktop-links-to-releases-repo",
+      "candidate": "point the website's desktop downloads at texra-ai/texra-desktop-releases",
+      "why": "Every public installer is a `desktop-v` release in LionSR/TeXRA, which the site reads; the other repository does not exist.",
+      "reopenWhen": "installers are published elsewhere",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "docs/.vitepress/downloads.js",
+          "symbol": "loadLatestDesktopRelease",
+          "signature": "loadLatestDesktopRelease("
+        }
+      ]
+    },
+    {
+      "id": "SUPA-cors-middleware",
+      "candidate": "Hono's CORS middleware for the server functions",
+      "why": "The headers are one small shared table, and the middleware would have to be configured per function to keep the same origins.",
+      "reopenWhen": "a function needs a CORS rule the table cannot state",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "supabase/functions/_shared/cors.ts",
+          "symbol": "getCorsHeaders",
+          "signature": "getCorsHeaders("
+        }
+      ]
+    },
+    {
+      "id": "HARNESS-row-kind-versions-back-to-one",
+      "candidate": "reset every row-kind version to 1 for the 1.0 release",
+      "why": "Preview builds have written the higher versions, so a reset would make this build read an old row as a new one.",
+      "reopenWhen": "no store written by a preview build can be opened",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/rowVersions.ts",
+          "symbol": "ROW_KINDS",
+          "signature": "ROW_KINDS"
+        }
+      ]
+    },
+    {
+      "id": "LLM-wire-cassettes",
+      "candidate": "record wire cassettes with provider keys for the llm suites",
+      "why": "Recording needs keys and paid calls for each provider, and a cassette goes stale as silently as a hand-built stream.",
+      "reopenWhen": "a provider offers a free recording endpoint",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/llm/test/api/WireContract.vitest.ts",
+          "symbol": "LLM_RECORD",
+          "signature": "LLM_RECORD"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-packaged-smoke-as-playwright",
+      "candidate": "the packaged desktop smoke as a Playwright project",
+      "why": "It changes the installer workflow, which only a dispatched installer run can check.",
+      "reopenWhen": "an installer run is being made anyway",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "scripts/verify-desktop.mjs",
+          "symbol": "smoke-package",
+          "signature": "smoke-package"
+        }
+      ]
+    },
+    {
+      "id": "HARNESS-last-error-in-the-store",
+      "candidate": "store a run's last model error so that a crash keeps it",
+      "why": "It is lost only when the process dies between the failed call and the run's end row, and keeping it adds a stored field.",
+      "reopenWhen": "a report shows a run ended by a crash with no reason",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/runLoop.ts",
+          "symbol": "lastError",
+          "signature": "lastError"
+        }
+      ]
+    },
+    {
+      "id": "STORE-lock-around-moving-a-damaged-store",
+      "candidate": "a lock file around moving a damaged global store aside",
+      "why": "Two processes must open the same damaged file within the same moment, and the loser reopens the fresh one.",
+      "reopenWhen": "a report shows a fresh store moved aside",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/storeSchema.ts",
+          "symbol": "openStore",
+          "signature": "openStore("
         }
       ]
     }
