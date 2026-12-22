@@ -54,6 +54,15 @@ function changedEntries<T extends { readonly name: string }>(
   return { updated, removed: [...remaining.keys()].join(', ') };
 }
 
+/** The programs a run can start, one per line, as tool descriptions and
+ *  updates list them. */
+export const programLines = (
+  programs: NonNullable<PromptSections['script']>['programs'],
+): string =>
+  programs
+    .map(({ name, description }) => `- \`${name}\`: ${description}`)
+    .join('\n');
+
 // A section reaches the model as its text alone, so an update names the
 // earlier one by the line it opened with, never by its key.
 const opening = (text: string) => text.trim().split('\n', 1)[0];
@@ -112,8 +121,9 @@ export function promptLines(
       );
   }
 
-  // The declaration lists these when script first appears. Keep its
-  // cached text and send changes even when this run cannot delegate.
+  // The script tool's description lists these when it first appears, or the
+  // program tool's where there is no script. Keep the cached text and send
+  // changes even when this run cannot delegate.
   if (now.script && told?.script) {
     const added = namesOutside(now.script.modules, told.script.modules);
     const gone = namesOutside(told.script.modules, now.script.modules);
@@ -125,10 +135,8 @@ export function promptLines(
     );
     if (updated.length)
       lines.push(
-        'New or updated programs for `program(name, opts)` (replace earlier entries with these names):',
-        ...updated.map(
-          ({ name, description }) => `- \`${name}\`: ${description}`,
-        ),
+        'New or updated programs (replace earlier entries with these names):',
+        programLines(updated),
       );
     if (removed) lines.push(`Programs no longer available: ${removed}.`);
   }

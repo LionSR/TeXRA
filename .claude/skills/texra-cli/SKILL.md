@@ -32,7 +32,7 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   The chat's one `Scrollback` record (`panes/staticTranscriptRing.ts`) prints
   the session view's finished rows in its own order and moves to a new
   `origin` for anything that is not an append; `ChatScrollback.restart` is the one
-  way to ask for a reprint (`/clear`, a terminal resume). Focused child streams are separate
+  way to ask for a reprint (`/clear`, a new approval policy). Focused child streams are separate
   viewports that temporarily select the child as the `<Static>` scrollback
   owner; root and child histories must not share append-only Static state.
 
@@ -108,7 +108,7 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   synchronous `writeSync` before any async drain; the exit controller
   (`chat/tui/sessionExitController.ts`, SIGINT/SIGTERM/SIGHUP) releases it, and
   its `exit` hook covers every other death. Route new mode toggles through that
-  same synchronous path.
+  same synchronous path. Ctrl-Z and `fg` are Ink's `suspendTerminal` (`App.tsx`).
 
 - **Defer non-terminal content to the host.** The TUI does not render PDFs,
   LaTeX figures, or inline images (iTerm2 / Kitty / Sixel). Hand previews to the

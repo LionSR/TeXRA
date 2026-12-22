@@ -421,6 +421,11 @@ relative to 0.40.10.
   `framing` option is gone from `JsonRpcConnectionOptions` and
   `JsonRpcProcessOptions` (`@texra-ai/worldline/plugins`); a JSON-RPC
   connection speaks only LSP `Content-Length` framing.
+- **Install your plugins again once.** An installed plugin's record now says
+  whether it came from a folder or a Git repository. Records and copies from
+  earlier builds stay on disk, untouched.
+- **`texra run` NDJSON contract 5**: each plugin entry has `name`, `origin` and
+  `path`.
 
 ### Features
 
@@ -930,3 +935,39 @@ relative to 0.40.10.
 - **Model requests.** A reply that was billed but could not be used counts
   toward usage, an OpenAI overload is retried, and an attached file is uploaded
   again once the provider's copy has expired.
+- **Programs and scripts no longer show a model** they do not use, and an agent
+  that can start programs without the script tool sees all of them.
+- **`texra setup`** picks the setup model and sends the first message itself.
+- **`texra run --input <folder>`** takes the files the launch form takes. It
+  skips `figures/` and `draft/` and does not follow links.
+- **Images sent to OpenAI models** are resized to at most 5536 pixels a side.
+- **Comment threads in VS Code** (`inline_comment`) work for tasks that run in
+  the background service.
+- **A Lean server that crashed** is replaced at the next Lean call.
+- **A failed transcript export says why it failed.**
+- **The Codex card recognizes an API key**, and the setup guide names
+  `CODEX_API_KEY`, the variable Codex reads. Checking the Antigravity account no
+  longer lets `agy` update itself.
+- **A program's run no longer offers a resume** that always failed. A program
+  cannot repeat work it had begun, so run it again. A conversation resumes as
+  before.
+- **Leaving a question unanswered.** Ctrl-C ends the command with exit code 130,
+  or leaves the update prompt without opening the chat. Ctrl-D is no longer
+  reported as a bug in TeXRA.
+- **Leaving the terminal chat and coming back.** Ctrl-Z and `fg` keep what you
+  typed and redraw after a resize, and the chat takes keys again after
+  `kill -STOP`.
+- **Keys typed early.** `/login` holds them until your accounts are read, and a
+  bot review ignores what was typed before it could be read.
+- **An attached task in `/tasks` scrolls** with PgUp and PgDn and follows its
+  output.
+- **`/plugins` asks for trust with the same card as the settings page**, and an
+  enabled plugin can always be switched off.
+- **Skipping a question can carry a note** (Tab) in the terminal.
+- **One order of models** in `/config` and the settings page: by provider,
+  newest first. `/resume` says when a task's model is not available and how to
+  sign in or add a key.
+- **Terminal fixes.** The caret in a long scrolled prompt is drawn in its place,
+  zsh completion offers a repeatable flag again, a failed write of the input
+  history is a notice in the chat, and one desktop notification is sent
+  instead of two.

@@ -6,7 +6,7 @@ import {
   type ApprovalBypassKind,
   FACT_SEPARATOR,
 } from '@texra-ai/worldline/schemas';
-import { createContext, useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
@@ -34,9 +34,10 @@ import {
   confirmCardLayout,
   type ConfirmCardHintOptions,
 } from './ConfirmCardState';
-import { REJECTION_NOTE_PROMPT } from '@ui/copy/requestCards';
+import { declineNotePrompt } from '@ui/copy/requestCards';
 import { runStatusLook } from '@ui/copy/runStatus';
 import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
+import { ScrollKeysTaken } from './ScrollableModalText';
 
 const FEEDBACK_MARGIN_ROWS = 1;
 
@@ -45,10 +46,6 @@ const FEEDBACK_MARGIN_ROWS = 1;
  *  wear one frame for every kind. */
 export const REQUEST_CARD_COLOR =
   TONE_PAINT[runStatusLook('waitingOnUser').tone].color;
-
-/** True while the enclosing card's rejection note owns the keyboard, so a
- *  scrollable body releases ↑/↓. The card is the one owner of this state. */
-export const ConfirmCardFeedback = createContext(false);
 
 /** What every request card takes from the modal that shows it
  *  ({@link ApprovalModal}). */
@@ -96,6 +93,7 @@ export function ConfirmCard({
   const now = useLiveNowMs(true);
   const pulsedTitle = confirmCardPulsedTitle(now, title);
   const keyRows = confirmCardKeyRows(keyOptions);
+  const notePrompt = declineNotePrompt(keyOptions.kind);
   const { compact, visibleWidth } = confirmCardLayout(availableRows, columns);
 
   function feedbackInput(marginTop: number): React.JSX.Element {
@@ -103,7 +101,7 @@ export function ConfirmCard({
       <PromptInput
         marginTop={marginTop}
         value={feedback}
-        placeholder={REJECTION_NOTE_PROMPT}
+        placeholder={notePrompt}
         onChange={setFeedback}
         onEscape={() => {
           setFeedbackMode(false);
@@ -157,9 +155,9 @@ export function ConfirmCard({
     : availableRows -
       borderedPanelChromeRows(1) -
       wrappedRowCount(pulsedTitle, bodyWidth) -
-      (feedbackMode ? feedbackRows(visibleWidth, feedback) : 0);
+      (feedbackMode ? feedbackRows(visibleWidth, feedback || notePrompt) : 0);
   return (
-    <ConfirmCardFeedback value={feedbackMode}>
+    <ScrollKeysTaken value={feedbackMode}>
       {compact ? (
         <Box flexDirection="column">
           {stackCompactHints ? (
@@ -191,14 +189,13 @@ export function ConfirmCard({
           {feedbackMode ? feedbackInput(FEEDBACK_MARGIN_ROWS) : null}
         </BorderedPanel>
       )}
-    </ConfirmCardFeedback>
+    </ScrollKeysTaken>
   );
 }
 
 /** Rows the open rejection note takes: its blank margin plus the wrapped
  *  height of what it shows (the typed note, or the prompt while empty). */
-function feedbackRows(columns: number, value: string): number {
-  const text = value.length > 0 ? value : REJECTION_NOTE_PROMPT;
+function feedbackRows(columns: number, text: string): number {
   const width = columns - PROMPT_PREFIX_COLUMNS;
   return FEEDBACK_MARGIN_ROWS + wrappedRowCount(text, width);
 }

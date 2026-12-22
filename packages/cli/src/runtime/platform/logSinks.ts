@@ -194,7 +194,7 @@ export function runCliEntry(
 
 /** A prompt on the terminal got no answer: the input ended or readline
  *  failed. */
-class CliPromptFailed extends Schema.TaggedError<CliPromptFailed>()(
+export class CliPromptFailed extends Schema.TaggedError<CliPromptFailed>()(
   'CliPromptFailed',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
@@ -241,8 +241,14 @@ export function askCliQuestion(
             new CliPromptFailed({ message: ensureError(cause).message, cause }),
         }),
         // readline leaves a pending question unanswered for good when its
-        // input ends (Ctrl-D, a closed pipe); its `close` is the answer.
+        // input ends (Ctrl-D, a closed pipe); its `close` is the answer. It
+        // takes Ctrl-C from the terminal as a key, which ends the command
+        // as the signal would.
         Effect.callback<never, CliPromptFailed>((resume) => {
+          prompt.once('SIGINT', () => {
+            if (!options.hidden) writeRawStderr('\n');
+            resume(Effect.interrupt);
+          });
           prompt.once('close', () =>
             resume(
               Effect.fail(

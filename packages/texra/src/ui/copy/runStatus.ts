@@ -213,9 +213,11 @@ export function stageStatus(
  * outranks a result its end lost.
  */
 export function runNoticeText(
-  run: Pick<RunView, 'statusNotice' | 'standing'>,
+  run: Pick<RunView, 'statusNotice' | 'standing' | 'actions'>,
 ): string | null {
   if (isInterrupted(run))
-    return 'The process running this task stopped before it finished. Resume it to continue.';
+    return run.actions.includes('resume')
+      ? 'The process running this task stopped before it finished. Resume it to continue.'
+      : 'The process running this task stopped before it finished.';
   return run.statusNotice;
 }

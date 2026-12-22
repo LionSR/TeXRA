@@ -72,7 +72,7 @@ interface ImageLimits {
 }
 
 /**
- * The image size limits each wire protocol states, by protocol. Every
+ * The image size limits each wire protocol is held to. Every
  * protocol has a row, so a new one does not compile without its limits.
  */
 export const IMAGE_LIMITS = Object.freeze({
@@ -81,14 +81,18 @@ export const IMAGE_LIMITS = Object.freeze({
     maxDimension: 8000,
     manyImageMaxDimension: 2000,
   }),
-  // Carried over from the harness constants, not established for this
-  // protocol: both numbers are the Anthropic row's.
+  // At the `auto` detail the codec sends, newer models reject an image of
+  // more than 30,000 patches of 32 by 32 pixels: 173 patches a side is the
+  // largest square within it. No limit is stated for a request with many
+  // images, so that number is the Anthropic row's.
+  // https://developers.openai.com/api/docs/guides/images-vision
   'openai-responses': Object.freeze({
-    maxDimension: 8000,
+    maxDimension: 173 * 32,
     manyImageMaxDimension: 2000,
   }),
-  // Carried over from the harness constants, not established for this
-  // protocol: both numbers are the Anthropic row's.
+  // The documentation states no limit in pixels, only that a large image is
+  // tiled, so both numbers are the Anthropic row's.
+  // https://ai.google.dev/gemini-api/docs/image-understanding
   'google-interactions': Object.freeze({
     maxDimension: 8000,
     manyImageMaxDimension: 2000,

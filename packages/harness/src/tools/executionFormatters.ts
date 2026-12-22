@@ -56,7 +56,9 @@ export function formatRunStatus(run: RunView): string {
  *  model reads it; null when there is none. Hosts word it through the app's copy. */
 export function describeRunNotice(run: RunView): string | null {
   if (isInterrupted(run))
-    return 'the process running it stopped before it finished; resume it to continue';
+    return run.actions.includes('resume')
+      ? 'the process running it stopped before it finished; resume it to continue'
+      : 'the process running it stopped before it finished, so its outcome is unknown';
   return run.statusNotice;
 }
 
@@ -64,7 +66,7 @@ export function describeRunNotice(run: RunView): string | null {
  *  relative to the caller: its relation and unread input. */
 export function formatListingLine(run: RunView, marks: string): string {
   const ts = formatUtcSecond(run.launchedAt);
-  const modelTag = run.model === null ? '' : `  ${run.model}`;
+  const modelTag = run.modelLabel === null ? '' : `  ${run.model}`;
   const parentSuffix = run.parentId === null ? '' : `  parent=${run.parentId}`;
   const service = run.messageSource ? `  via ${run.messageSource.service}` : '';
   const markSuffix = marks ? `  ${marks}` : '';

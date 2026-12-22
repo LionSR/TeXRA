@@ -45,7 +45,7 @@ describe('CLI tool display lines', () => {
       },
     );
 
-    const lines = toolUseDisplayLines(entry, { width: 80 });
+    const lines = toolUseDisplayLines(entry, 80);
     const painted = lines.join('\n');
     expect(painted).not.toContain('\u001b');
     expect(painted).not.toContain('\u0007');

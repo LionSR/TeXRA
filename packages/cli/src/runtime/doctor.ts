@@ -1,5 +1,3 @@
-// Node imports
-
 // Third-party imports
 import {
   Effect,
@@ -244,14 +242,6 @@ function checkConfig(
     }),
   );
 }
-
-/**
- * What TeXRA reports about the user's own usage, and how to stop it.
- *
- * `doctor` is where a user goes to see what the CLI is doing, and usage logging
- * is the one thing it does that leaves the machine without being asked for. The
- * wording states what is in a record and how to switch it off.
- */
 
 /** The setting's key as the config file stores it, which the check names
  *  when the setting is what switched usage logging off. */

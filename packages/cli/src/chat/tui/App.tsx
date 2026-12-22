@@ -3,10 +3,11 @@
 // Third-party imports
 import { computed } from '@lit-labs/signals';
 import { Effect, FiberHandle, SubscriptionRef } from 'effect';
-import { Text, useInput, useWindowSize, type Key } from 'ink';
+import { Text, useApp, useInput, useWindowSize, type Key } from 'ink';
 import {
   Fragment,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -22,14 +23,16 @@ import {
   Rejected,
 } from '@texra-ai/worldline/schemas';
 import { commandFromView } from '@texra/shared/session/surface';
+import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
+import { holdSignals } from '@cli/runtime/platform/processSignals';
 import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
   APPROVAL_FOREGROUND_MAX_ROWS,
   chordTextInput,
-  ESC_META_CHORD_INTERRUPT_DELAY_MS,
+  ESC_CHORD_WINDOW_MS,
   FORM_FOREGROUND_MAX_ROWS,
   foregroundSurfaceKind,
   type ForegroundSurfaceKind,
@@ -95,6 +98,7 @@ import {
   type SubmittedDraft,
 } from './input/draftAttachments';
 import { useChatProcess } from './chatProcess';
+import type { TerminalTitleController } from './terminalTitle';
 
 const hidesInput = computed(() => {
   const visited = visitedRun.get();
@@ -137,9 +141,8 @@ interface AppProps {
   /** Hand the second Ctrl+C (the one no draft consumed) to the host's SIGINT
    *  policy. Required: the App owns draft discard, never process lifecycle. */
   readonly onCtrlC: () => void;
-  /** Suspend the process (Ctrl-Z). Raw mode swallows the tty driver's own
-   *  ^Z→SIGTSTP translation, so the parsed key must be routed explicitly. */
-  readonly onSuspend: () => void;
+  /** The terminal's title, idle while Ctrl-Z has the process stopped. */
+  readonly title: TerminalTitleController;
   readonly history: InputHistory;
 }
 
@@ -343,7 +346,7 @@ export function App(props: AppProps): React.JSX.Element {
 
   // A bare Esc waiting out the chord window: the run it navigates from, and
   // the timer as a fiber in the App's mount scope, which the next key clears.
-  const pendingEscapeInterrupt = useRef<
+  const pendingEscapeRef = useRef<
     | { readonly back: RunId | null | undefined; readonly runId: RunId }
     | undefined
   >(undefined);
@@ -361,14 +364,14 @@ export function App(props: AppProps): React.JSX.Element {
   const holdsKeystroke = useCallback(
     (input: string, key: Key): boolean =>
       chordTextInput(input, key) &&
-      (pendingEscapeInterrupt.current !== undefined ||
+      (pendingEscapeRef.current !== undefined ||
         chordResolvedBy.current === input),
     [],
   );
 
-  const clearPendingEscapeInterrupt = () => {
-    if (pendingEscapeInterrupt.current === undefined) return;
-    pendingEscapeInterrupt.current = undefined;
+  const clearPendingEscape = () => {
+    if (pendingEscapeRef.current === undefined) return;
+    pendingEscapeRef.current = undefined;
     mount.sync(FiberHandle.clear(escapeTimer));
   };
 
@@ -406,16 +409,16 @@ export function App(props: AppProps): React.JSX.Element {
   ): boolean => wayBack() === back && handleBareEscape(runId);
 
   const scheduleBareEscape = (runId: RunId) => {
-    clearPendingEscapeInterrupt();
+    clearPendingEscape();
     const back = wayBack();
-    pendingEscapeInterrupt.current = { back, runId };
+    pendingEscapeRef.current = { back, runId };
     mount.fork(
       FiberHandle.run(
         escapeTimer,
-        Effect.sleep(ESC_META_CHORD_INTERRUPT_DELAY_MS).pipe(
+        Effect.sleep(ESC_CHORD_WINDOW_MS).pipe(
           Effect.andThen(
             Effect.sync(() => {
-              pendingEscapeInterrupt.current = undefined;
+              pendingEscapeRef.current = undefined;
               handlePendingBareEscape(runId, back);
             }),
           ),
@@ -441,14 +444,53 @@ export function App(props: AppProps): React.JSX.Element {
     }
   };
 
+  // Job control (Ctrl-Z, `kill -TSTP`, `fg`). Raw mode keeps the tty driver
+  // from turning ^Z into a signal, so the parsed key lands here too. The
+  // process stops inside `kill` and goes on after it, so Ink gives the
+  // terminal back and takes it again around the stop. A listener replaced
+  // SIGTSTP's default action, so the stop is SIGSTOP's.
+  const { suspendTerminal } = useApp();
+  const { title } = props;
+  const stoppedHere = useRef(false);
+  const restore = useCallback(
+    (stop?: () => void): void => {
+      void suspendTerminal(() => {
+        stop?.();
+        // A stopped process is not told of a resize: read the size again.
+        process.kill(process.pid, 'SIGWINCH');
+        title.resume();
+      });
+    },
+    [suspendTerminal, title],
+  );
+  const suspend = useCallback((): void => {
+    if (IS_WINDOWS) return;
+    title.suspend();
+    restore(() => {
+      stoppedHere.current = true;
+      process.kill(process.pid, 'SIGSTOP');
+    });
+  }, [restore, title]);
+  // A `kill -STOP` from outside gives no warning, and the shell takes the
+  // terminal back in its own mode: take it again when the process goes on.
+  const goOn = useCallback((): void => {
+    if (!stoppedHere.current) restore();
+    stoppedHere.current = false;
+  }, [restore]);
+  useEffect(
+    () =>
+      IS_WINDOWS ? undefined : holdSignals({ SIGTSTP: suspend, SIGCONT: goOn }),
+    [suspend, goOn],
+  );
+
   // Single App-level keyboard entry point. Ink broadcasts every keystroke to all
   // mounted useInput handlers, so keeping the App's shortcuts in one always-on
   // handler (gating internally) is clearer than several hooks racing on the same
   // chord. Stays mounted so Ctrl+C works even while a modal/form owns the input.
   useInput((input, key) => {
-    const pendingEscape = pendingEscapeInterrupt.current;
+    const pendingEscape = pendingEscapeRef.current;
     if (pendingEscape !== undefined) {
-      clearPendingEscapeInterrupt();
+      clearPendingEscape();
       if (key.escape) {
         const previousRunId = selectedRunIdSignal.get();
         const handledPendingEscape = handlePendingBareEscape(
@@ -506,7 +548,7 @@ export function App(props: AppProps): React.JSX.Element {
     // foreground surfaces for the same reason Ctrl-C does: process-level
     // job control must not depend on which pane owns the keyboard.
     if (isCtrlInput(input, key, 'z')) {
-      props.onSuspend();
+      suspend();
       return;
     }
 

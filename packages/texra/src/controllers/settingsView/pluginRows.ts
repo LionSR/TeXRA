@@ -212,8 +212,8 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
     ...installed.map((plugin): PluginRow => {
       const recorded = {
         name: plugin.name,
-        source: plugin.source,
-        commit: plugin.commit,
+        origin: plugin.origin,
+        path: plugin.path,
         version: plugin.version,
         enabled: plugin.enabled,
       };

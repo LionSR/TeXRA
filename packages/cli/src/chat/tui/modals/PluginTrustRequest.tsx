@@ -15,7 +15,7 @@ import type { PluginTrustRequest as PluginTrustPayload } from '@texra-ai/worldli
  *  warning line when it carries native code, where it is, then the whole
  *  review, scrollable. */
 export function PluginTrustRequest(
-  props: RequestCardProps<PluginTrustPayload>,
+  props: RequestCardProps<PluginTrustPayload> & { readonly noNote?: boolean },
 ): React.JSX.Element {
   const { payload } = props;
   const facts = pluginTrustFacts(payload);
@@ -25,6 +25,7 @@ export function PluginTrustRequest(
       title={pluginTrustAsk(payload)}
       kind="pluginTrust"
       grant={props.grant}
+      noNote={props.noNote}
       onDecide={props.onDecide}
     >
       {(bodyRows, bodyWidth, compact) => (

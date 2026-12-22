@@ -264,8 +264,8 @@ export function notifyCliUpdate(
 
   const style = createCliStyle(context.stderrColorEnabled);
   return Effect.gen(function* () {
-    // A typed failure or interruption leaves the update decision unset.
-    // A defect is logged before the check exits.
+    // A typed failure leaves the update decision unset. A defect is logged
+    // before the check exits. Ctrl-C at the question ends the command.
     const decision = yield* runDailyUpdateCheck<
       ChildProcessSpawner | HttpClient.HttpClient
     >({
@@ -312,13 +312,15 @@ export function notifyCliUpdate(
           return offer && { ...offer, confirmed };
         }),
       ),
-      Effect.catchCause((cause) =>
-        Cause.hasDies(cause)
-          ? logFailure(
-              CHANNEL,
-              'The update check failed unexpectedly',
-            )(cause).pipe(Effect.as(undefined))
-          : Effect.undefined,
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Cause.hasDies(cause)
+            ? logFailure(
+                CHANNEL,
+                'The update check failed unexpectedly',
+              )(cause).pipe(Effect.as(undefined))
+            : Effect.undefined,
       ),
     );
     if (!decision) return;

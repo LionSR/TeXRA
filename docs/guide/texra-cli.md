@@ -166,6 +166,7 @@ texra resume <id>                         # reopen in the chat
 texra resume <id> --fork                  # continue in a new task
 ```
 
-A finished `texra run` can be read or forked, but not resumed.
+A finished `texra run` can be read or forked, but not resumed. A program never
+resumes: run it again.
 
 `texra config` opens the settings. Add `--help` to any command for its options.

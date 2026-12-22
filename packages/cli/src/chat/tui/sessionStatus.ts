@@ -91,10 +91,13 @@ export function formatCliSessionStatus(
     (kind) => bypasses?.[kind] === true,
   ).map((kind) => RUN_GRANT_NOUN[kind]);
   const access = run?.usage.usageRoute ?? input.modelAccess;
+  const model = run ? run.modelLabel : modelSelectionLabel(input.model);
   return [
     `agent: ${input.agent}`,
-    `model: ${modelSelectionLabel(run?.model ?? input.model)}`,
-    ...(input.modelReasoning ? [`reasoning: ${input.modelReasoning}`] : []),
+    ...(model === null ? [] : [`model: ${model}`]),
+    ...(model !== null && input.modelReasoning
+      ? [`reasoning: ${input.modelReasoning}`]
+      : []),
     `model access: ${typeof access === 'object' ? access.login : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
     `approval: ${approvalPolicyLabel(input.approvalPolicy)}`,
     ...(bypassLabels.length > 0

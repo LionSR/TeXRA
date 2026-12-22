@@ -519,13 +519,11 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   // The report is a private record row, never part of the session view.
   const report = yield* readRunReport(facts);
   const category = runDisplayCategory(run);
-  // One line set for every run, running or finished, because one view
-  // answers for both.
   const lines = [
     `Run ID: ${run.id}`,
     `Agent: ${run.label}`,
     `Category: ${category}`,
-    ...(run.model === null ? [] : [`Model: ${run.model}`]),
+    ...(run.modelLabel === null ? [] : [`Model: ${run.model}`]),
     `Timestamp: ${formatUtcSecond(run.launchedAt)}`,
     `Status: ${formatRunStatus(run)}`,
     ...(run.description ? [`Description: ${run.description}`] : []),
