@@ -399,7 +399,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           expect(result).toMatchObject({
             outcome: 'failed',
-            failure: { failure: { kind: 'context-overflow' } },
+            error: { failure: { kind: 'context-overflow' } },
           });
           expect(summary.attempts()).toBe(0);
           expect(submissions).toBe(2);
