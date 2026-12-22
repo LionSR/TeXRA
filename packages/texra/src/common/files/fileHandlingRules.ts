@@ -8,9 +8,8 @@ export const WORKSPACE_DIFF_SUFFIX = '_diff';
 
 /**
  * Directories that never hold a source the user works on: build output,
- * package and environment trees. Every listing
- * skips them, so each list below starts from this one. Lowercase; a
- * directory name is compared case-insensitively.
+ * package and environment trees. Lowercase; a directory name is compared
+ * case-insensitively.
  */
 const MANAGED_DIRECTORIES = Object.freeze([
   LATEX_BUILD_DIRECTORY,
@@ -63,8 +62,6 @@ export const FILE_HANDLING_RULES = Object.freeze({
   }),
   ignored: Object.freeze({
     inputFiles: Object.freeze(['command.tex', 'commands.tex', 'preamble.tex']),
-    /** Skipped by every listing: no source a person works on is in one. */
-    managedDirectories: MANAGED_DIRECTORIES,
     /** Skipped when listing the text files a run can take. */
     directories: Object.freeze([
       ...MANAGED_DIRECTORIES,
