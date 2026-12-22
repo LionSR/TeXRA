@@ -1219,6 +1219,14 @@ Provider reasoning has no position in a page of displayed messages.
 const MessagePageSchema: Struct<{ readonly messages: $Array<Struct<{ readonly content: String; readonly role: Literals<readonly ["user", "assistant"]>; readonly truncated: Boolean; }>>; readonly total: Int; }>
 ```
 
+## MessageRequest
+
+A request to send one message to another project.
+
+```ts
+type MessageRequest = typeof MessageRequestSchema.Type;
+```
+
 ## MINIMAX_REGION_SETTING
 
 Keys, Coding Plan keys included, work only in the region that issued them.

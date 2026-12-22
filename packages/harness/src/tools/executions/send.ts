@@ -63,9 +63,11 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     const decision = yield* requestApproval(
       { runId: caller, hook: 'ask' },
       {
-        kind: 'bash',
+        kind: 'message',
         data: {
-          command: `Send a message to "${recipient.description ?? recipient.label}" in ${project}, and get its answer back:\n\n${message}`,
+          to: recipient.description ?? recipient.label,
+          project,
+          message,
         },
       },
     );

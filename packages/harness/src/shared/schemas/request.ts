@@ -27,6 +27,7 @@ import {
 import {
   AgentProposalRequestSchema,
   BashRequestSchema,
+  MessageRequestSchema,
   PluginTrustRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
@@ -97,6 +98,10 @@ const RequestPayloadSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('bash'), data: BashRequestSchema }),
   Schema.Struct({
+    kind: Schema.Literal('message'),
+    data: MessageRequestSchema,
+  }),
+  Schema.Struct({
     kind: Schema.Literal('pluginTrust'),
     data: PluginTrustRequestSchema,
   }),
@@ -128,6 +133,7 @@ type AnswerAction = Exclude<
 const REQUEST_ANSWERS = {
   toolEdit: ['approve'],
   bash: ['approve'],
+  message: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
   userQuestion: ['submit', 'skip'],

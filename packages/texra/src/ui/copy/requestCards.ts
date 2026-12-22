@@ -12,6 +12,7 @@ import {
 import {
   shortPluginId,
   type AgentProposalRequest,
+  type MessageRequest,
   type PluginTrustRequest,
   type RequestPayload,
   modelSelectionLabel,
@@ -68,6 +69,7 @@ export const pluginTrustLines = (
  *  user: the terminal's child list. */
 export const REQUEST_NOUN = Object.freeze({
   bash: 'bash',
+  message: 'message',
   toolEdit: 'edit',
   proposal: 'proposal',
   userQuestion: 'question',
@@ -96,6 +98,10 @@ export const PROGRAM_OPTIONS_LABEL = 'Options';
 export const REQUEST_ASK = Object.freeze({
   /** A host showing the directory inline adds `in <dir>`. */
   command: 'Run a command',
+  /** A message within a project asks nobody. */
+  message: 'Send a message to another project',
+  /** What approving it covers besides the message. */
+  messageAnswer: 'The answer comes back without asking again.',
   /** The words before the edited file: `Edit draft.tex`. */
   edit: 'Edit',
   /** The words before the plugin's name; one with native code says so
@@ -191,6 +197,16 @@ export function proposalText(proposal: AgentProposalRequest): string {
   return `${CHILD_AGENT_COPY.promptLabel}:\n${system}\n\n${task}`;
 }
 
+/** Who a message request writes to: the chat's title and its project, a
+ *  line each, so a long title never hides the project. */
+export const messageRecipientLines = ({
+  to,
+  project,
+}: Pick<MessageRequest, 'to' | 'project'>): readonly string[] => [
+  `To “${to}”`,
+  `In ${project}`,
+];
+
 /** A plugin trust request's ask as plain text: `Trust and load plugin
  *  notes 1.2.0`. */
 export const pluginTrustAsk = (request: PluginTrustRequest): string =>
@@ -202,6 +218,8 @@ export function requestAsk(payload: RequestPayload): string {
   switch (payload.kind) {
     case 'bash':
       return `${REQUEST_ASK.command}: ${payload.data.command}`;
+    case 'message':
+      return `${REQUEST_ASK.message}: ${payload.data.message}`;
     case 'toolEdit':
       return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
     case 'proposal':

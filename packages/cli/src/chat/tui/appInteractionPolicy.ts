@@ -13,6 +13,7 @@ export const APPROVAL_FOREGROUND_MAX_ROWS: Record<
   number | undefined
 > = Object.freeze({
   bash: FORM_FOREGROUND_MAX_ROWS,
+  message: FORM_FOREGROUND_MAX_ROWS,
   toolEdit: FORM_FOREGROUND_MAX_ROWS,
   proposal: FORM_FOREGROUND_MAX_ROWS,
   pluginTrust: FORM_FOREGROUND_MAX_ROWS,

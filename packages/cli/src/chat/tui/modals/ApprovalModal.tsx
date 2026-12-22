@@ -9,6 +9,7 @@ import { TypingAhead, useTypingAhead } from '@cli/tui/typingPause';
 import { AgentProposal } from './AgentProposal';
 import { BashRequest } from './BashRequest';
 import type { RequestCardProps } from './ConfirmCard';
+import { MessageRequest } from './MessageRequest';
 import { ToolEditRequest } from './ToolEditRequest';
 import { PluginTrustRequest } from './PluginTrustRequest';
 import { UserQuestion } from './UserQuestion';
@@ -30,6 +31,8 @@ function requestCard(props: RequestCardProps<TuiRequest>): React.JSX.Element {
   switch (payload.kind) {
     case 'bash':
       return <BashRequest {...card} payload={payload.data} />;
+    case 'message':
+      return <MessageRequest {...card} payload={payload.data} />;
     case 'toolEdit':
       return <ToolEditRequest {...card} payload={payload} />;
     case 'proposal':

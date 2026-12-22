@@ -356,6 +356,7 @@ export {
   MODEL_AVAILABILITY_STATUS,
   ModelAvailabilityKindSchema,
   FileFieldsSchema,
+  type MessageRequest,
   type PluginTrustRequest,
   type RequestKind,
   // Who answers a request: a person, or the run grant that answers it.

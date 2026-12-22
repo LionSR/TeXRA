@@ -157,8 +157,8 @@ type Approval =
 
 type Question = Extract<RequestPayload, { kind: 'userQuestion' }>;
 
-/** Only a shell command can use the shell grant. Trusting native code and
- * answering questions always take a person, as does a hook's explicit ask. */
+/** Only a shell command can use the shell grant. Trusting native code,
+ * a message to another project and a question always take a person, as does a hook's explicit ask. */
 function answererOf(
   request: Approval | Question | { readonly kind: 'toolEdit' | 'proposal' },
   hook: HookAnswer,
@@ -173,6 +173,7 @@ function answererOf(
       return 'superYolo';
     case 'pluginTrust':
       return request.data.native ? 'person' : 'superYolo';
+    case 'message':
     case 'userQuestion':
       return 'person';
   }

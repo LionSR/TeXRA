@@ -35,6 +35,7 @@ import { getComposedPathElement } from './composedPath';
 // Side-effect imports to register the cards
 import './ToolEditRequestPanel';
 import './BashRequestPanel';
+import './MessageRequestPanel';
 import './ProposalRequestPanel';
 import './UserQuestionPanel';
 import './PluginTrustRequestPanel';
@@ -45,6 +46,7 @@ type CardTag = ReturnType<typeof literal>;
 const CARD_TAG: Record<RequestPayload['kind'], CardTag> = {
   toolEdit: literal`tool-edit-request-panel`,
   bash: literal`bash-request-panel`,
+  message: literal`message-request-panel`,
   proposal: literal`proposal-request-panel`,
   userQuestion: literal`user-question-panel`,
   pluginTrust: literal`plugin-trust-request-panel`,

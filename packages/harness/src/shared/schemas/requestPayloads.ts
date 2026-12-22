@@ -58,6 +58,18 @@ export const BashRequestSchema = Schema.Struct({
 /** A request to approve one shell command. */
 export type BashRequest = typeof BashRequestSchema.Type;
 
+/** A run asks a person to let a message, and its answer, cross between two
+ *  projects. */
+export const MessageRequestSchema = Schema.Struct({
+  /** The recipient's title. */
+  to: Schema.String,
+  /** The recipient's project, by its folder. */
+  project: Schema.String,
+  message: Schema.String,
+});
+/** A request to send one message to another project. */
+export type MessageRequest = typeof MessageRequestSchema.Type;
+
 /**
  * A run asks a person to trust an installed plugin as it is now, and load
  * it: what it is and where, and whether it carries native code, which runs

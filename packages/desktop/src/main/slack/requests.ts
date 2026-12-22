@@ -32,6 +32,7 @@ import {
   runGrantLabel,
 } from '@ui/copy/delegationApproval';
 import {
+  messageRecipientLines,
   pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
@@ -96,6 +97,14 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       );
       break;
     }
+    case 'message':
+      lines.push(
+        REQUEST_ASK.message,
+        ...messageRecipientLines(payload.data),
+        REQUEST_ASK.messageAnswer,
+        payload.data.message,
+      );
+      break;
     case 'toolEdit': {
       const { preview } = yield* session.request({
         kind: 'request.preview',
