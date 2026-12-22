@@ -30,7 +30,6 @@ const RELEASE_TAG_PREFIX = /^(?:cli-v|v)/;
 const MAX_PATCH_VERSION = 10;
 
 const OPTIONS = {
-  check: { type: 'boolean', default: false },
   from: { type: 'string' },
   version: { type: 'string' },
 };
@@ -39,14 +38,13 @@ function printUsage() {
   console.error(
     [
       'Usage:',
-      '  node scripts/bump-workspace-version.mjs --from <release-tag> [--check]',
-      '  node scripts/bump-workspace-version.mjs --version <version> [--check]',
+      '  node scripts/bump-workspace-version.mjs --from <release-tag>',
+      '  node scripts/bump-workspace-version.mjs --version <version>',
       '',
       'Examples:',
       '  node scripts/bump-workspace-version.mjs --from v0.37.10',
       '  node scripts/bump-workspace-version.mjs --from cli-v0.37.10',
       '  node scripts/bump-workspace-version.mjs --from v1.0.0-preview.1',
-      '  node scripts/bump-workspace-version.mjs --version 0.38.0 --check',
       '  node scripts/bump-workspace-version.mjs --version 1.0.0-preview.2',
     ].join('\n'),
   );
@@ -59,8 +57,8 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  // Strict: an unknown flag (a `-check` typo included) or a stray positional
-  // fails loudly instead of falling through.
+  // Strict: an unknown flag or a stray positional fails loudly instead of
+  // falling through.
   let args;
   try {
     ({ values: args } = parseNodeArgs({ args: argv, options: OPTIONS }));
@@ -112,10 +110,6 @@ function normalizeVersion(rawVersion) {
   return formatVersion(parseReleaseVersion(rawVersion, 'Version'));
 }
 
-function writeManifest(manifestPath, manifest) {
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-}
-
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const newVersion =
@@ -125,24 +119,12 @@ function main() {
 
   // Version badges stay the word "latest", and download links stay on the
   // releases list. A bump still rewrites the install commands below.
-  const version = parseReleaseVersion(newVersion, 'Version');
-  const preview = version.preview != null;
-  const mismatches = [];
+  const preview = parseVersion(newVersion).preview != null;
 
   for (const manifestPath of MANIFEST_PATHS) {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-
-    if (args.check) {
-      if (manifest.version !== newVersion) {
-        mismatches.push(
-          `${manifestPath}: expected ${newVersion}, found ${manifest.version}`,
-        );
-      }
-      continue;
-    }
-
     manifest.version = newVersion;
-    writeManifest(manifestPath, manifest);
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   }
 
   for (const file of [
@@ -168,15 +150,7 @@ function main() {
           ? 'code --install-extension texra-ai.texra --pre-release'
           : 'code --install-extension texra-ai.texra',
       );
-    if (updated === current) continue;
-    if (args.check)
-      mismatches.push(`${file}: install commands do not match ${newVersion}`);
-    else fs.writeFileSync(file, updated);
-  }
-
-  if (mismatches.length > 0) {
-    console.error(mismatches.join('\n'));
-    process.exit(1);
+    if (updated !== current) fs.writeFileSync(file, updated);
   }
 
   process.stdout.write(`${newVersion}\n`);
