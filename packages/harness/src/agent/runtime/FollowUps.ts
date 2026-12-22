@@ -25,12 +25,10 @@ import {
   ScopedRef,
 } from 'effect';
 
-import { wakeNoteOf, wakeNoteText } from '@agent/followUp/followUpMessages';
 import {
   type FollowUpBatch,
   FollowUpReader,
 } from '@agent/followUp/FollowUpReader';
-import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { logFollowUps } from '@agent/trace/traceLogs';
 import {
   ACTIVATED_SKILLS_MAX,
@@ -47,7 +45,7 @@ import {
   type RunCell,
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { formatDelivery } from './deliveryEnvelope';
+import { followUpText } from './messageText';
 import { ModelAccess } from './modelAccess/ModelAccess';
 import type { RunControls } from './runs';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
@@ -79,10 +77,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   const log = yield* SessionLog;
 
   /** Keep each item's text, media and badges together until the reader
-   *  knows which messages it can still deliver. Render a child's
-   *  delivery here, once, as the envelope the model
-   *  reads (`formatDelivery`), and a note the run wrote to itself as its
-   *  own (`wakeNoteText`). The media is the row's by address; a PDF for
+   *  knows which messages it can still deliver. The media is the row's by address; a PDF for
    *  a model that takes images but no PDF is sent as its pages, as an
    *  opening message's is. A medium the model does not take, or one whose
    *  pages cannot be rendered, is a text part saying so
@@ -108,20 +103,8 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       const kinds: MediaAttachmentKind[] = [];
       messages.push({ row, parts, kinds });
       const { content } = row;
-      if ('delivery' in content) {
-        parts.push({ kind: 'text', text: formatDelivery(content.delivery) });
-        continue;
-      }
-      const note = wakeNoteOf(row);
-      parts.push({
-        kind: 'text',
-        text:
-          content.from.kind === 'user'
-            ? withMessageSource(content.text, content.from.source)
-            : note === undefined
-              ? content.text
-              : wakeNoteText(note, now),
-      });
+      parts.push({ kind: 'text', text: followUpText(row, now) });
+      if ('delivery' in content) continue;
       for (const media of content.media ?? []) {
         const sent = yield* storedMediaParts(media, blobs(media.digest), bound);
         if ('notSent' in sent)

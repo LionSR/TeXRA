@@ -20,29 +20,6 @@ import {
 } from '@texra/latex/criticismParser';
 import { DiagnosticCommandSchema } from '@texra/tools/diagnosticFormatting';
 
-/**
- * The host could not read a file's diagnostics. The message says why: the
- * LaTeX build the read triggers faulted, the host's diagnostics collection
- * threw, or, for a service window, it closed before answering or did not
- * answer in time.
- */
-export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
-  'DiagnosticsReadFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** The host's viewer refused a PDF the tool had already located on disk. */
-export class PdfOpenFailed extends Schema.TaggedError<PdfOpenFailed>()(
-  'PdfOpenFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
 /** A resolved path and the report to prepare before answering the service. */
 export const DiagnosticReadSchema = Schema.Struct({
   path: Schema.String,
@@ -117,7 +94,7 @@ export interface EditorCapabilities {
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,
-  ) => Effect.Effect<string, DiagnosticsReadFailed>;
+  ) => Effect.Effect<string, Error>;
   /** Add one critique; false where inline criticism is off. */
   readonly addCriticism?: (
     entry: ManualCriticismEntry,
@@ -131,7 +108,7 @@ export interface EditorCapabilities {
   readonly openPdf?: (request: {
     readonly path: string;
     readonly preserveFocus: boolean;
-  }) => Effect.Effect<void, PdfOpenFailed>;
+  }) => Effect.Effect<void, Error>;
 }
 
 /** The host capabilities an editor serves (`HostCapabilities`): its

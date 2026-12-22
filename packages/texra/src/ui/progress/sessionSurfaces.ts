@@ -59,6 +59,7 @@ import {
 } from './sessionTransport';
 import {
   runViewOf,
+  selectedRunOf,
   transcriptOf,
   type SelectedRunSchema,
   type OutcomeSchema,
@@ -739,18 +740,22 @@ export function createSessionSurfaces(
 
   function dispatch(entry: Held, action: SurfaceAction): void {
     // A click can reach us after a deletion but before the next paint.
-    if (action.kind === 'select' && action.target) {
-      const { historyId, listing } = entry.view$.get();
-      if (
-        action.target.historyId !== historyId ||
-        runViewOf(listing, action.runId)?.createdAt !== action.target.createdAt
-      ) {
-        act(entry, {
-          kind: 'reportError',
-          reason: 'The sending run is no longer available.',
-        });
-        return;
-      }
+    if (
+      action.kind === 'select' &&
+      action.target &&
+      !(
+        action.runId &&
+        selectedRunOf(entry.view$.get(), {
+          ...action.target,
+          runId: action.runId,
+        })
+      )
+    ) {
+      act(entry, {
+        kind: 'reportError',
+        reason: 'The sending run is no longer available.',
+      });
+      return;
     }
     act(entry, action);
     if (

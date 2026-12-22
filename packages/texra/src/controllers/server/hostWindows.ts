@@ -41,8 +41,6 @@ import {
 } from 'effect/rpc';
 
 import {
-  DiagnosticsReadFailed,
-  PdfOpenFailed,
   editorRegistry,
   type EditorCapabilities,
 } from '@texra/tools/editorHost';
@@ -261,13 +259,6 @@ export const makeWindowTable = () => {
         return (request) =>
           ask(key, 'readDiagnostics', (calls) =>
             calls.readDiagnostics(request),
-          ).pipe(
-            Effect.mapError(
-              (failure) =>
-                new DiagnosticsReadFailed({
-                  message: failure.message,
-                }),
-            ),
           );
       },
       get addCriticism(): EditorCapabilities['addCriticism'] {
@@ -291,14 +282,7 @@ export const makeWindowTable = () => {
       get openPdf(): EditorCapabilities['openPdf'] {
         if (!offers(key, 'openPdf')) return undefined;
         return (request) =>
-          ask(key, 'openPdf', (calls) => calls.openPdf(request)).pipe(
-            Effect.mapError(
-              (failure) =>
-                new PdfOpenFailed({
-                  message: failure.message,
-                }),
-            ),
-          );
+          ask(key, 'openPdf', (calls) => calls.openPdf(request));
       },
     };
   };

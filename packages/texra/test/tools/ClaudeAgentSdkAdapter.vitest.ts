@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Cache, Effect, Layer, Stream } from 'effect';
+import { Cache, Effect, Layer, Schema, Stream } from 'effect';
 import { assert, describe, expect, it } from 'vitest';
 
 // Local imports
@@ -22,6 +22,7 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 import { memoryWorkflow } from '@texra-ai/worldline/builtins';
+import { AgentConfigSchema } from '@texra-ai/worldline/schemas';
 import {
   ClaudeAccountLimits,
   claudeResultSpend,
@@ -140,6 +141,21 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
           yield* Effect.gen(function* () {
             const session = yield* TestSession.open(undefined, {
               persistent: true,
+            });
+            // The skills picked for its first message are read, not dropped.
+            const refused = yield* session
+              .start({
+                externalAgent: 'claude_code',
+                config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                  label: 'Claude Code',
+                  model: 'anthropic/claude-sonnet-5-6',
+                  instruction: 'Read the project.',
+                  skills: ['missing'],
+                }),
+              })
+              .pipe(Effect.flip);
+            expect(refused).toMatchObject({
+              message: 'The skill missing is not enabled.',
             });
             const run = yield* session.start({
               externalAgent: 'claude_code',

@@ -46,6 +46,7 @@ import {
   ioError,
   PluginError,
   PluginRequestError,
+  readInstalledPlugin,
   readPlugin,
 } from './pluginManifest';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -417,14 +418,14 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
     Effect.fnUntraced(function* (plugin) {
       const { name, origin } = plugin;
       if (origin.kind === 'local') {
-        yield* readPlugin(plugin.path, plugin);
+        yield* readInstalledPlugin(plugin);
         return { name } satisfies PluginUpdate;
       }
       const dir = managedDir(env, name);
       const commit = yield* fetchPinned(dir, origin.url, origin.ref);
       // The new checkout must read as a plugin, or the record would pin a
       // commit no host can load.
-      yield* readPlugin(plugin.path, plugin).pipe(
+      yield* readInstalledPlugin(plugin).pipe(
         Effect.tapError(() =>
           checkoutDetached(dir, origin.commit).pipe(
             // The reread failure is the one to report; a failed restore is

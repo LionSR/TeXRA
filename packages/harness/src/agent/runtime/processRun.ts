@@ -20,7 +20,15 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import { Context, Effect, Exit, Option, Schema, SubscriptionRef } from 'effect';
+import {
+  Clock,
+  Context,
+  Effect,
+  Exit,
+  Option,
+  Schema,
+  SubscriptionRef,
+} from 'effect';
 import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
@@ -81,7 +89,7 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import { parseWorkingDirectory } from './AgentLaunchContext';
-import { formatDelivery } from './deliveryEnvelope';
+import { followUpText, openingRequest } from './messageText';
 import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
@@ -401,6 +409,9 @@ export const externalAgentRun = (
     let activation: CommitOrdinal;
     let prompt: string;
     if (entry.kind === 'fresh') {
+      // Read before the run is registered: a skill that is not enabled
+      // refuses the launch and leaves no run behind.
+      const request = yield* openingRequest(config, roots);
       activation = yield* registerRun(runId, config, {
         ...entry.registration,
         identity: {
@@ -411,15 +422,18 @@ export const externalAgentRun = (
         takesFollowUps: true,
       });
       // An agent CLI is sent no media: it reads the attached files by path.
-      prompt =
-        config.mediaFiles.length === 0
-          ? config.instruction
+      prompt = [
+        withMessageSource(request, config.messageSource),
+        ...(config.mediaFiles.length === 0
+          ? []
           : [
-              config.instruction,
               'Attached files, to read from disk:',
               ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
-            ].join('\n');
-      logUserMessage(logger, getDisplayedInstruction(config));
+            ]),
+      ].join('\n');
+      logUserMessage(logger, getDisplayedInstruction(config), {
+        from: { kind: 'user', source: config.messageSource },
+      });
     } else {
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
@@ -439,16 +453,16 @@ export const externalAgentRun = (
         }),
       );
       logFollowUps(logger, queued);
+      const now = yield* Clock.currentTimeMillis;
       prompt = queued
-        .map(({ content }) =>
-          'delivery' in content
-            ? formatDelivery(content.delivery)
-            : (content.media ?? []).length > 0
-              ? `${content.text}\n\n(This message had attachments, which are not passed to this agent.)`
-              : content.from.kind === 'user'
-                ? withMessageSource(content.text, content.from.source)
-                : content.text,
-        )
+        .flatMap((row) => [
+          followUpText(row, now),
+          ...('media' in row.content && row.content.media?.length
+            ? [
+                '(This message had attachments, which are not passed to this agent.)',
+              ]
+            : []),
+        ])
         .join('\n\n');
     }
     const turn = registered.agent.turn({
