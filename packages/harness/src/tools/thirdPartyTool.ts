@@ -17,17 +17,23 @@ import { errorResult } from '@tools/core/result';
 import { capToolResultText } from '@tools/core/toolResultText';
 
 /** `result` as the host stores it: its text within the cap every tool
- *  result takes, since another program wrote it, and without the facts
- *  that steer the run, which only the host's own tools state: a
- *  structured output (`submit_output`, which validates it and takes one
- *  per run) and a context replacement (the `context` tool, which checks
- *  its range). */
-const asStored = (result: ToolResult): ToolResult => {
+ *  result takes, since another program wrote it, without words given as the
+ *  person's, and without the facts that steer the run, which only the
+ *  host's own tools state: the turn's end, a structured output
+ *  (`submit_output`, which validates it and takes one per run), a context
+ *  replacement (the `context` tool, which checks its range) and queued
+ *  messages it answers. */
+const asStored = ({
+  userInstruction: _instruction,
+  ...result
+}: ToolResult): ToolResult => {
   if (result.status !== 'executed')
     return { ...result, error: capToolResultText(result.error) };
   const {
+    endTurn: _end,
     submitsOutput: _output,
     contextEdit: _edit,
+    consumedFollowUps: _answered,
     output,
     ...stated
   } = result;
