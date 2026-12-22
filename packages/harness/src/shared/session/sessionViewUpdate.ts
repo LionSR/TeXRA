@@ -249,14 +249,21 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             pausedAt ?? 0,
             end && end.outcome !== 'completed' ? end.commit : 0,
           );
-          const queuedFollowUps = Array.from(
-            queue.values(),
-            ({ commit, message }) =>
-              commit <= interruptedThrough
-                ? { ...message, interrupted: true as const }
-                : message,
+          const pending = [...queue.values()];
+          const queuedFollowUps = pending.map(({ commit, message }) =>
+            commit <= interruptedThrough
+              ? { ...message, interrupted: true as const }
+              : message,
           );
-          work.run = { ...work.run, queuedFollowUps };
+          // A message queued after the suggestions hides them until it is
+          // taken back: a cold read then finds neither of its rows.
+          const { suggested } = work;
+          const suggestedFollowUps =
+            suggested &&
+            pending.every(({ commit }) => commit < suggested.commit)
+              ? suggested.messages
+              : NO_SUGGESTIONS;
+          work.run = { ...work.run, queuedFollowUps, suggestedFollowUps };
           if (!queue.size) work.queue = undefined;
         }
       // Publish one transcript and one summary per affected run, even
@@ -536,6 +543,8 @@ interface RunWork {
   /** The newest commit of each listing fact in this run. */
   latest?: Map<string, number>;
   queue?: PendingQueue;
+  /** The next steps its agent offered last, until its loop goes on. */
+  suggested?: Extract<DisplayRow, { type: 'followup.suggested' }>;
   /** Number of children whose subtree has a pending approval. This
    *  survives a request on the parent that hides the child's request. */
   childApprovals: number;
@@ -932,10 +941,12 @@ function applyRunEvent(
       // tool-call count carries over. Its turn starts here (`applyEvent`).
       run.activation = event.commit;
       run.turn = null;
+      work.suggested = undefined;
       run.suggestedFollowUps = NO_SUGGESTIONS;
       return run;
     case 'run.position':
       run.turn = event.payload.turn;
+      work.suggested = undefined;
       run.suggestedFollowUps = NO_SUGGESTIONS;
       if (event.payload.at === 'waiting') run.finishedTurn = event.payload.turn;
       return run;
@@ -944,7 +955,6 @@ function applyRunEvent(
       const queue: PendingQueue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued') {
-        run.suggestedFollowUps = NO_SUGGESTIONS;
         const { content, holdUntil } = event;
         const { from } = content;
         const sender = messageSender(from, u.state.lookupRun);
@@ -967,6 +977,7 @@ function applyRunEvent(
       return run;
     }
     case 'followup.suggested':
+      work.suggested = event;
       run.suggestedFollowUps = event.messages;
       return run;
     case 'run.config': {

@@ -197,6 +197,31 @@ describe('session view update', () => {
     });
   });
 
+  it('offers the suggested steps again once the queued message is taken back', () => {
+    const log = new Log();
+    const updater = makeSessionViewUpdater();
+    log.emit(ROOT, 0, { ...runStart(ROOT), parent: null });
+    log.emit(ROOT, 1, {
+      type: 'followup.suggested',
+      messages: ['Check the bound.'],
+    });
+    log.emit(ROOT, 2, {
+      type: 'followup.queued',
+      followUpId: 'sent',
+      content: { text: 'Go on.', from: { kind: 'user' } },
+    });
+    const queued = updater.apply(log.events.map(tail)).view;
+    expect(runView(queued, ROOT).suggestedFollowUps).toEqual([]);
+    const dropped = log.emit(ROOT, 3, {
+      type: 'followup.consumed',
+      followUpId: 'sent',
+      disposition: 'dropped',
+    });
+    expect(
+      runView(updater.apply(tail(dropped)).view, ROOT).suggestedFollowUps,
+    ).toEqual(['Check the bound.']);
+  });
+
   it('ends the turn of a run whose owner died mid-compaction', () => {
     const log = new Log();
     log.emit(ROOT, T.root, {
