@@ -23,7 +23,7 @@ import {
 } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
-  earliestNoteDue,
+  continuesAt,
   isHeld,
   requireRun,
   runStatusKey,
@@ -126,7 +126,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
       const run = requireRun(view.listing, id);
       const live = isHeld(run);
       if (live) remaining -= 1;
-      const noteDue = earliestNoteDue(run);
+      const due = continuesAt(run);
       runs.push({
         workspace,
         historyId: view.historyId,
@@ -136,7 +136,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
         statusKey: runStatusKey(run),
         launchedAt: run.launchedAt,
         live,
-        ...(noteDue !== undefined && { noteDue }),
+        ...(due !== undefined && { continuesAt: due }),
       });
     }
   }

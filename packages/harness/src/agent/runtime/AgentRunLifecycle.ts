@@ -8,7 +8,7 @@
 import { Cause, Clock, Context, Effect, Exit } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
-import { logSdkError } from '@agent/trace/traceLogs';
+import { logRunError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
   RUN_LIFECYCLE_CHANNEL,
@@ -16,7 +16,7 @@ import {
   type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
-import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -27,7 +27,6 @@ import {
 import { configRow } from '@shared/session/runFacts';
 import { runViewOf } from '@shared/session/sessionView';
 import {
-  runEndErrorMessage,
   runIdentityName,
   type RunEnd,
   type RunEndError,
@@ -242,9 +241,9 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     // A root's failure is logged here; a child's is delivered to its
     // orchestrator, so a second wrapper error would blame the parent.
     if (ctx.entry.start.parent === null)
-      yield* logSdkError(
+      yield* logRunError(
         ctx.logger,
-        runEndErrorMessage(error),
+        error,
         thrown,
         `execute ${agentIdentifier}`,
       );

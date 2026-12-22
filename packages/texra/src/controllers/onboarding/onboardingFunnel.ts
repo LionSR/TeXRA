@@ -100,7 +100,8 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
         HashMap.values(runs),
         (run) =>
           run.identity.kind === 'agent' &&
-          (run.standing.kind === 'waiting' ||
+          ((run.standing.kind === 'waiting' &&
+            run.standing.failed === undefined) ||
             outcomeOf(run) === RUN_OUTCOME.COMPLETED),
       );
     let recorded = false;

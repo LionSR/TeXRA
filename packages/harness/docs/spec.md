@@ -648,7 +648,10 @@ delivery its settlements do not match is a defect
 
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
 (`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
-outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
+outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A
+`waiting` that ends a turn on a failed model call names the failure, and when
+the loop sends the turn again by itself, if it does
+(`shared/schemas/runHistoryEvent.ts#FailedTurnSchema`). A run's end
 is its `run.end` alone, committed in one transaction with any report
 (`agent/storage/runLifecycle.ts#endIn`). A stop drops scheduled notes
 and leaves ordinary unread messages in the queue. It commits a `run.stop` row
@@ -771,50 +774,68 @@ be refused when the run already exists
 
 ## 6. Retry
 
-A turn's model call MUST go through one loop, `ModelInvoker.invoke`
-(`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`), which keeps the
-turn's attempts and their failures in memory, as Codex and opencode keep them.
-A call off the rows (a compaction summary, a helper call) is the other loop,
-`callModel` (`agent/runtime/run/modelCall.ts#callModel`): `Effect.retry` while
-llm says the same request can succeed, with no row and no person.
+Every automatic resend MUST go through one loop
+(`agent/runtime/resend.ts#resending`), which keeps a call's attempts and their
+failures in memory, as Codex and opencode keep them. It sends again while llm
+says the same request can succeed and the budget lasts. Two callers use it: a
+turn's call, `ModelInvoker.invoke`
+(`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`), and a call off the
+rows (a compaction summary, a helper call), `callModel`
+(`agent/runtime/run/modelCall.ts#callModel`), which has no row and no person.
 
-| The turn holds                       | Move                                         |
-| ------------------------------------ | -------------------------------------------- |
-| no accepted operation                | send the next attempt                        |
-| an accepted operation                | observe it; never resubmit                   |
-| a failure, `retry` or `unchain` next | wait the resend delay, send the next attempt |
-| a failure, `stop` next               | end the turn failed, with that failure       |
+| The turn holds                             | What `invoke` does                     |
+| ------------------------------------------ | -------------------------------------- |
+| no accepted operation                      | send the next attempt                  |
+| an accepted operation                      | observe it; never resubmit             |
+| a failure that may pass, within the budget | wait, then send the next attempt       |
+| any other failure                          | end the turn failed, with that failure |
 
-What follows a failure is decided once, in the loop
-(`agent/runtime/ModelInvoker.ts#StepAfterFailure`):
+What a failed attempt means for its turn is decided once
+(`agent/runtime/ModelInvoker.ts#failedAttempt`):
 
-- A failed observation of an accepted operation always stops. Both the
+- A failed observation of an accepted operation always ends the turn. Both the
   first retrieval and one after a restart retire the matching invocation
   and attempt. Neither can trigger a resend or overflow compaction.
 - For an immediate background reply, the binding applies the provider's
   retry policy to an explicit rejection. Invalid usage on a rejection
   produces a warning and no counts. It cannot change the retry decision.
   Cancellation and an unreadable completed result stop the submission.
-- A `continuation-gone` failure of an attempt that sent a continuation answers
-  `unchain`, once per turn: the next attempt sends the full transcript.
-- A retryable failure answers `retry` while the turn's earlier failures,
-  `unchain` ones excluded, are fewer than the budget.
-- Anything else answers `stop`.
+- After a `continuation-gone` failure of an attempt that sent a continuation,
+  the full transcript is sent at once. This happens once per turn and spends
+  none of the budget.
 
 The invoker reports any usage the provider returns, including on a failed
 observation after restart. Each process times only its own stream
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`). The invoker logs the
 failure that ends a turn and passes it to the loop. Only an overflow before
 acceptance can trigger compaction (`agent/runtime/loop/runLoop.ts#runTurn`).
-The failure stays in memory. A resume or the person's next message starts
+An attempt that fails writes nothing. While the loop pauses before an automatic
+retry, the session view names the call's failure, the attempt and its time
+(`agent/runtime/runRegistry.ts#retrying`). The failure that ends the turn is on
+the `waiting` it leaves. A resume, a retry or the person's next message starts
 with a fresh retry budget. A request interrupted before acceptance was
 recorded is sent again.
 
+A failed turn is sent again in two ways, each a `turn.ready` after that
+`waiting`:
+
+- **A person asks** (`run.retry`,
+  `controllers/session/SessionRequests.ts#'SessionRequests.retry'`). A run
+  nobody runs here resumes first. For a retry and for a person's message after a
+  failure the run binds its model again, so a new key, sign-in or plan setting
+  takes effect (`agent/runtime/loop/modelSwitch.ts#rebindModel`).
+- **The plan that ran out resets.** A root that waits for its person records when
+  (`agent/runtime/loop/runLoop.ts#'toolUse.failedTurn'`), unless
+  `model.retry.atReset` is off or nothing states the reset. It keeps the account
+  it is bound to. When the run is on another model or account by then, the loop
+  MUST NOT send the turn by itself. An app that opens the project resumes the run
+  to wait for a time still ahead; a time already past waits for the person.
+
 Each call MUST count its own resends and share no state with any other
-call, run or project, as Codex's does. Before a `retry` or `unchain` the loop
-pauses as long as the provider asked (`retryAfterMs`), else a jittered
-backoff that starts at 1,000 ms and doubles with each failure of the call,
-capped at five minutes (`agent/runtime/resend.ts#resendDelayMs`).
+call, run or project, as Codex's does. Before each resend the loop pauses as
+long as the provider asked (`retryAfterMs`), else a jittered backoff that
+starts at 1,000 ms and doubles with each failure of the call, capped at five
+minutes (`agent/runtime/resend.ts#resendDelayMs`).
 
 An accepted operation a resume finds MUST be observed and MUST NOT be
 resubmitted (`agent/runtime/ModelInvoker.ts#'ModelInvoker.observeAccepted'`).
@@ -829,10 +850,10 @@ A subscription session's token is llm's to renew, inside the request: the
 binding hands the transport the session's token
 (`agent/runtime/modelAccess/credentials.ts#subscriptionCredential`), which llm
 reads before each request and, when the provider rejects it, renews once and
-sends the request again; the rejected request was not billed, and neither loop
+sends the request again; the rejected request was not billed, and the loop never
 sees it. A session that cannot give or renew a token fails the attempt as the
 route's own failure, which says how to sign in again
-(`agent/runtime/modelAccess/failureInfo.ts#routeFailureOf`).
+(`common/errors/failureVerdict.ts#modelFailureOf`).
 
 ## 7. One process per project store
 

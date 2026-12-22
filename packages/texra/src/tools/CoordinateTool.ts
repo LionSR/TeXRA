@@ -122,9 +122,9 @@ const taskSummary = {
   status: Schema.String,
   updated: Schema.Finite,
   acceptsMessages: Schema.Boolean,
-  /** When the task continues by itself: the earliest note it wrote for a
-   *  later time (`wake`), in epoch milliseconds like `updated`. */
-  noteDue: Schema.NullOr(Schema.Finite),
+  /** When the task continues by itself (a note it wrote for a later time, or
+   *  its plan's limit resetting), in epoch milliseconds like `updated`. */
+  continuesAt: Schema.NullOr(Schema.Finite),
 };
 const total = MessagePageSchema.fields.total;
 const paging = {
@@ -382,7 +382,7 @@ const declarations = [
     name: capability,
     audience: 'both',
     description:
-      'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with noteDue continues by itself at that time (epoch milliseconds, as updated).',
+      'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with continuesAt continues by itself at that time (epoch milliseconds, as updated).',
     schema: TaskInput,
     returns: TaskResult,
     requiresApproval: 'inBody',

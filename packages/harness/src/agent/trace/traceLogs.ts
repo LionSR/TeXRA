@@ -4,8 +4,7 @@
  * Every helper takes the trace as its first argument and reduces to a
  * single primitive call (`info` / `warn` / `error` / `emit`).
  * Agent code uses these instead of the bigger
- * `error(msg, { data: buildErrorLogData(...), messageType })` blocks so
- * call sites stay 1 line.
+ * `info(msg, { data, messageType })` blocks so call sites stay 1 line.
  *
  * The transcript projection renders `level=error` with `messageType: ERROR` as
  * an error row.
@@ -14,20 +13,16 @@
 import { Effect, Struct } from 'effect';
 
 // Local imports
-import {
-  classifyAgentError,
-  normalizeProviderError,
-} from '@common/errors/sdkError/providerErrorFormat';
+import { callFailureIn } from '@common/errors/failureVerdict';
 import { logFailure } from '@logger/effectLog';
 import {
   MESSAGE_TYPES,
   type CompactionActivityData,
   type CompactionActivityOutcome,
   type ContextManagementData,
-  type ErrorLogData,
   type FollowUpSender,
   type MediaAttachmentKind,
-  type ModelFailure,
+  type RunEndError,
   type StoredMedia,
 } from '@shared/schemas';
 
@@ -37,46 +32,32 @@ import type { AgentTrace } from './AgentTrace';
 
 // ─── Error / progress / internal ────────────────────────────────────────
 
-/** Emit an error as a structured error log, with the `operation` it
- *  happened in. */
-export function logSdkError(
+/**
+ * Log what a run failed on as an error row, with the `operation` it happened
+ * in: a model call's failure as its verdict, which each reader words, any
+ * other in its own words. `raised` is the error it was read from. What caused
+ * a failed call (the vendor's raw response body) stays out of the row, since
+ * it can echo the request, and goes to the process log.
+ */
+export function logRunError(
   trace: AgentTrace,
-  message: string,
-  err: unknown,
-  operation: string,
+  error: RunEndError,
+  raised: unknown,
+  operation?: string,
 ): Effect.Effect<void> {
-  return Effect.andThen(
-    logErrorData(trace, message, buildErrorLogData(err, operation)),
-    logProviderBody(message, normalizeProviderError(err).rawErrorBody),
-  );
+  return Effect.gen(function* () {
+    const failure = error.kind === 'model' ? error.failure : undefined;
+    const message =
+      error.kind === 'model' ? 'Model request failed' : error.message;
+    yield* trace.error(message, {
+      messageType: MESSAGE_TYPES.ERROR,
+      data: { failure, operation },
+    });
+    const cause = failure && callFailureIn(raised)?.cause;
+    if (cause !== undefined)
+      yield* logFailure('agentTrace', `${message} (its cause)`)(cause);
+  });
 }
-
-/** Log a model call's failure: its verdict on the stream log, the vendor's
- *  raw response body on the process log only. */
-export function logProviderError(
-  trace: AgentTrace,
-  message: string,
-  failure: ModelFailure,
-  rawErrorBody: unknown,
-): Effect.Effect<void> {
-  return Effect.andThen(
-    logErrorData(trace, message, { failure }),
-    logProviderBody(message, rawErrorBody),
-  );
-}
-
-/** The provider's raw response body stays out of the stream log and every
- *  session row, since it can echo the request; it is a diagnostic for the
- *  process log. */
-function logProviderBody(message: string, body: unknown): Effect.Effect<void> {
-  return body === undefined
-    ? Effect.void
-    : logFailure('agentTrace', `${message} (provider response body)`)(body);
-}
-
-/** Emit an error log row. The vendor's raw body never rides `data`. */
-const logErrorData = (trace: AgentTrace, message: string, data: ErrorLogData) =>
-  trace.error(message, { messageType: MESSAGE_TYPES.ERROR, data });
 
 const COMPACTION_ACTIVITY_LOG_TEXT: Record<
   CompactionActivityData['state'],
@@ -189,11 +170,3 @@ export const logContextManagementEvent = (
   text: string,
   data: ContextManagementData,
 ) => trace.info(text, { messageType: MESSAGE_TYPES.CONTEXT_MANAGEMENT, data });
-
-/** What an error row carries: a model failure's verdict, else the error's
- *  message, with where it happened. */
-function buildErrorLogData(err: unknown, operation: string): ErrorLogData {
-  const found = classifyAgentError(err);
-  if (found.kind === 'model') return { failure: found.failure, operation };
-  return { message: found.message, operation };
-}

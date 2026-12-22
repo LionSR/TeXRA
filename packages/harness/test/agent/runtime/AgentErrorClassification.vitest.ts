@@ -4,7 +4,7 @@ import { classifySqliteError, SqlError } from 'effect/sql/SqlError';
 import { describe, expect, it } from 'vitest';
 
 import { RouteUnavailable } from '@texra-ai/worldline';
-import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { DatabaseWriteFailed } from '@shared/session/database';
 import { errnoError } from '@test/support/fsTestUtils';
 

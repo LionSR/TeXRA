@@ -3,6 +3,7 @@ import { Effect, Exit, Stream } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { KeyPlanRoute } from '@texra-ai/llm';
+import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
   runViewOf,
   isEmptyUsage,
@@ -14,7 +15,6 @@ import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
-import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
@@ -169,14 +169,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   };
   const modelAccess = displayUsage?.usageRoute ?? prospectiveRoute;
 
-  // `subscriptionUsage` always succeeds (see its module): a failed request
-  // is the usage record's `unknown`, not an error, and a plan with no key
-  // has no record.
   // The plan whose quota is shown: the route of completed usage, else the
   // one the next request would take, when it bills a coding plan.
   const quotaPlan = codingPlanForUsageRoute(modelAccess)?.usageRoute;
   const readQuota = useCallback(
-    (plan: KeyPlanRoute) => subscriptionUsage(roots, plan),
+    (plan: KeyPlanRoute) =>
+      PlanQuotas.use((quotas) => quotas.read(plan, roots)),
     [roots],
   );
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, quotaReads);

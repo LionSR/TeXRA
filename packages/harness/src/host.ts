@@ -69,7 +69,6 @@ export { ownKeyCredential } from '@agent/runtime/modelAccess/credentials';
 // What the process knows of each subscription plan's quota.
 export {
   PlanQuotas,
-  type PlanQuota,
   type PlanQuotasShape,
 } from '@agent/runtime/modelAccess/planQuotas';
 // The models a host offers: each visible model's option, the models a person
@@ -98,7 +97,7 @@ export {
 export { helperCall, type HelperPrompt } from '@agent/runtime/helperModel';
 // Who a helper call's usage is billed to, and why a model call can fail.
 export type { UsageAttribution } from '@agent/runtime/run/pricing';
-export type { CallFailure } from '@agent/runtime/modelAccess/failureInfo';
+export type { CallFailure } from '@common/errors/agentErrors';
 export { getHelperModelName } from '@agent/runtime/helperModelName';
 // Where every model call's usage goes, and the record it is given.
 export {
@@ -140,11 +139,9 @@ export type { HookEvent, InstalledPlugin } from '@shared/schemas';
 // The files a run left in its storage directory, under a session's storage
 // (the executions tool's listing, for a host that shows it outside a run).
 export { listRunGeneratedFiles } from '@tools/executions/runGeneratedFiles';
-// Failures as hosts and plugins read them: a failure's plain words with a
-// model call's verdict (the route failure, `RouteUnavailable`, is on the
-// root entry).
-export { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
-export type { ProviderError } from '@shared/schemas';
+// What a raised failure is, as a run's end records it, for a host that words
+// it (the route failure, `RouteUnavailable`, is on the root entry).
+export { classifyAgentError } from '@common/errors/failureVerdict';
 // Whether a file is a binary office document, which the Read tool attaches
 // and no text view lists.
 export { isOfficeDocument } from '@utils/files/mimeUtils';

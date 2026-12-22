@@ -52,7 +52,7 @@ import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { openTrace } from '@agent/trace/AgentTrace';
-import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import {
   exitFailure,
   type AgentConfig,

@@ -9,7 +9,11 @@
  * durable row or re-derives liveness from a missing in-process handle.
  */
 
-import type { RunId, RunIdentity } from '@shared/schemas';
+import {
+  modelFailureText,
+  type RunId,
+  type RunIdentity,
+} from '@shared/schemas';
 import {
   isInterrupted,
   outcomeOf,
@@ -61,6 +65,9 @@ export function describeRunNotice(run: RunView): string | null {
     return run.actions.includes('resume')
       ? 'the process running it stopped before it finished; resume it to continue'
       : 'the process running it stopped before it finished, so its outcome is unknown';
+  const { standing } = run;
+  if (standing.kind === 'waiting' && standing.failed !== undefined)
+    return `its last turn failed: ${modelFailureText(standing.failed.failure)}`;
   return run.statusNotice;
 }
 

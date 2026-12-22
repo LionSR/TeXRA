@@ -4,7 +4,7 @@
  * other method builds an event for it. A diagnostic is no event: it is
  * `Effect.logDebug`, which the process log takes.
  *
- * App-specific helpers (`logSdkError`, `logUserMessage`, …) are plain
+ * App-specific helpers (`logRunError`, `logUserMessage`, …) are plain
  * functions in `traceLogs.ts` over this interface; there is no host subtype.
  */
 import { Effect, Ref, Result, Schema, type Scope, Stream } from 'effect';

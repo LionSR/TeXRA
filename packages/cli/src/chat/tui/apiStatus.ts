@@ -11,9 +11,8 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { PlanQuotas } from '@texra-ai/worldline/host';
 import { Secrets, type SettingsStores } from '@texra-ai/worldline/plugins';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
-import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
@@ -67,12 +66,13 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   // Detailed `/login status` is user-invoked, so reopening it is the manual
   // refresh path: the cached usage is dropped first, so every read below
   // asks its plan's endpoint.
-  yield* PlanQuotas.use((quotas) => quotas.invalidate);
+  const quotas = yield* PlanQuotas;
+  yield* quotas.invalidate;
   const codingPlanUsageEntries = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
     (plan) =>
       Effect.map(
-        subscriptionUsage(stores, plan.usageRoute),
+        quotas.read(plan.usageRoute, stores),
         (usage) => [plan.usageRoute, usage] as const,
       ),
     { concurrency: 'unbounded' },

@@ -19,14 +19,28 @@ export interface ResponsesRequest {
   }[];
 }
 
-/** What the endpoint answers: text, or one call of the `script` tool. */
-type Answer = string | { readonly title: string; readonly code: string };
+/** A request the endpoint refuses, as a provider does: its status, the
+ *  `error` of its body, and how many seconds it asks the client to wait. */
+export class ProviderFailure {
+  readonly status: number;
+  readonly error: object;
+  readonly retryAfter: number | undefined;
+  constructor(status: number, error: object, retryAfter?: number) {
+    this.status = status;
+    this.error = error;
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** What the endpoint answers with: text, or one call of the `script` tool. */
+type Reply = string | { readonly title: string; readonly code: string };
+type Answer = Reply | ProviderFailure;
 
 /** The reply stream of the Responses API for one answer. */
 function responseStream(
   id: number,
   model: string,
-  answer: Answer,
+  answer: Reply,
   usage: object | null,
 ): string {
   const item =
@@ -87,12 +101,18 @@ export async function serveModel(
     const body: ResponsesRequest = JSON.parse(
       Buffer.concat(chunks).toString('utf8'),
     );
-    const stream = responseStream(
-      ++served,
-      body.model,
-      await answer(body),
-      usage,
-    );
+    const answered = await answer(body);
+    if (answered instanceof ProviderFailure) {
+      const { status, error, retryAfter } = answered;
+      reply
+        .writeHead(status, {
+          'content-type': 'application/json',
+          ...(retryAfter !== undefined && { 'retry-after': `${retryAfter}` }),
+        })
+        .end(JSON.stringify({ error }));
+      return;
+    }
+    const stream = responseStream(++served, body.model, answered, usage);
     reply.writeHead(200, { 'content-type': 'text/event-stream' }).end(stream);
   });
   server.listen(0, '127.0.0.1');

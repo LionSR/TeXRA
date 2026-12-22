@@ -12,7 +12,7 @@
  *   - ANTHROPIC_API_KEY env var (or the Anthropic key TeXRA stores)
  *   - CLAUDE_CODE_OAUTH_TOKEN env var (long-lived OAuth token from
  *     `claude setup-token`)
- *   - OAuth session from `claude login` (Pro/Max subscription)
+ *   - OAuth session from `claude auth login` (Pro/Max subscription)
  *   - Bedrock / Vertex (configured via CLI/env vars)
  *
  * Requires the native `claude` CLI, checked in claudeAgentPlugin.ts.
@@ -105,6 +105,22 @@ import type {
   SDKResultMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import type {
+  AgentInput,
+  BashInput,
+  FileEditInput,
+  FileReadInput,
+  FileWriteInput,
+  GlobInput,
+  GrepInput,
+  NotebookEditInput,
+  TaskCreateInput,
+  TaskGetInput,
+  TaskListInput,
+  TaskUpdateInput,
+  WebFetchInput,
+  WebSearchInput,
+} from '@anthropic-ai/claude-agent-sdk/sdk-tools';
 
 // ============================================================================
 // Model and effort
@@ -334,13 +350,38 @@ function buildClaudeToolUseLog(params: {
       };
 }
 
-type ToolInput = { readonly [x: PropertyKey]: unknown };
-type ToolSummary = (input: ToolInput, toolName: string) => string | undefined;
+/** The input of each built-in tool a card describes, by the SDK's types. */
+interface ToolInputs {
+  readonly Agent: AgentInput;
+  readonly Bash: BashInput;
+  readonly Edit: FileEditInput;
+  readonly Glob: GlobInput;
+  readonly Grep: GrepInput;
+  readonly NotebookEdit: NotebookEditInput;
+  readonly Read: FileReadInput;
+  readonly TaskCreate: TaskCreateInput;
+  readonly TaskGet: TaskGetInput;
+  readonly TaskList: TaskListInput;
+  readonly TaskUpdate: TaskUpdateInput;
+  readonly WebFetch: WebFetchInput;
+  readonly WebSearch: WebSearchInput;
+  readonly Write: FileWriteInput;
+}
+
+/** `input` as it arrives: its fields are named by the SDK, not validated. */
+type Unchecked<Input> = { readonly [Field in keyof Input]?: unknown };
+type ToolSummary<Input> = (
+  input: Unchecked<Input>,
+  toolName: string,
+) => string | undefined;
 
 /** The input's string field `field` after `label` (the tool's name). */
 const fieldSummary =
-  (field: string, label?: string): ToolSummary =>
-  (input, toolName) => {
+  <Field extends string>(field: Field, label?: string) =>
+  (
+    input: { readonly [Name in Field]?: unknown },
+    toolName: string,
+  ): string | undefined => {
     const value = input[field];
     return typeof value === 'string'
       ? `${label ?? toolName} ${value}`
@@ -349,44 +390,44 @@ const fieldSummary =
 
 /** A summary line for each supported built-in tool, undefined when its
  *  input lacks the field the line names. */
-const TOOL_SUMMARIES = new Map<string, ToolSummary>([
-  [
-    'Bash',
-    ({ command }) => (typeof command === 'string' ? command : undefined),
-  ],
-  ['Read', fieldSummary('file_path')],
-  ['Edit', fieldSummary('file_path')],
-  ['Write', fieldSummary('file_path')],
-  ['NotebookEdit', fieldSummary('file_path')],
-  ['Glob', fieldSummary('pattern')],
-  ['Grep', fieldSummary('pattern')],
-  ['WebFetch', fieldSummary('url')],
-  ['WebSearch', fieldSummary('query')],
-  ['Agent', fieldSummary('description')],
-  ['TaskCreate', fieldSummary('subject', 'Create task:')],
-  ['TaskGet', fieldSummary('taskId', 'Get task:')],
-  ['TaskList', () => 'List tasks'],
-  [
-    'TaskUpdate',
-    ({ subject, taskId, status }) => {
-      const task = [subject, taskId].find(
-        (value): value is string => typeof value === 'string',
-      );
-      if (!task) return undefined;
-      return typeof status === 'string'
-        ? `Update task: ${task} → ${status}`
-        : `Update task: ${task}`;
-    },
-  ],
-]);
+const TOOL_SUMMARIES: {
+  readonly [Name in keyof ToolInputs]: ToolSummary<ToolInputs[Name]>;
+} = Object.freeze({
+  Agent: fieldSummary('description'),
+  Bash: ({ command }) => (typeof command === 'string' ? command : undefined),
+  Edit: fieldSummary('file_path'),
+  Glob: fieldSummary('pattern'),
+  Grep: fieldSummary('pattern'),
+  NotebookEdit: fieldSummary('notebook_path'),
+  Read: fieldSummary('file_path'),
+  TaskCreate: fieldSummary('subject', 'Create task:'),
+  TaskGet: fieldSummary('taskId', 'Get task:'),
+  TaskList: () => 'List tasks',
+  TaskUpdate: ({ subject, taskId, status }) => {
+    const task = [subject, taskId].find(
+      (value): value is string => typeof value === 'string',
+    );
+    if (!task) return undefined;
+    return typeof status === 'string'
+      ? `Update task: ${task} → ${status}`
+      : `Update task: ${task}`;
+  },
+  WebFetch: fieldSummary('url'),
+  WebSearch: fieldSummary('query'),
+  Write: fieldSummary('file_path'),
+});
 
 /**
  * Produce a short summary line for the supported built-in tools. Falls back
  * to the tool name when the input shape isn't recognized.
  */
 function describeToolInput(toolName: string, input: unknown): string {
-  if (!Predicate.isObject(input)) return toolName;
-  return TOOL_SUMMARIES.get(toolName)?.(input, toolName) ?? toolName;
+  if (!Predicate.isObject(input) || !Object.hasOwn(TOOL_SUMMARIES, toolName))
+    return toolName;
+  // cast: `toolName` is one of the table's own keys, checked above.
+  return (
+    TOOL_SUMMARIES[toolName as keyof ToolInputs](input, toolName) ?? toolName
+  );
 }
 
 // ============================================================================
@@ -932,7 +973,7 @@ export const claudeCodeCli = agentCliTool(
     description:
       'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
       "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
-      'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
+      'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude auth login` OAuth session. ' +
       'Each call runs one turn. ' +
       'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
     schema: ClaudeAgentInputSchema,

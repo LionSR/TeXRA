@@ -21,7 +21,7 @@ import {
 import {
   acceptsFollowUp,
   atRest,
-  earliestNoteDue,
+  continuesAt,
   heldRuns,
   isChildRun,
   isHeld,
@@ -90,7 +90,7 @@ const summary = (run: RunView) => ({
   status: formatRunStatus(run),
   updated: run.lastTimestamp,
   acceptsMessages: acceptsFollowUp(run),
-  noteDue: earliestNoteDue(run) ?? null,
+  continuesAt: continuesAt(run) ?? null,
 });
 const notOpen = () =>
   new Rejected({
@@ -367,10 +367,17 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         const view = session.view.current().listing;
         if (view.requests.length) return false;
         // A holder can appear before run.start. Only holders known to be
-        // between turns with no outstanding question are safe to close.
-        for (const [id, asking] of view.local)
-          if (asking || runViewOf(view, id)?.standing.kind !== 'waiting')
+        // between turns with no outstanding question, and not due to
+        // continue by themselves, are safe to close.
+        for (const [id, asking] of view.local) {
+          const run = runViewOf(view, id);
+          if (
+            asking ||
+            run?.standing.kind !== 'waiting' ||
+            continuesAt(run) !== undefined
+          )
             return false;
+        }
         return !Iterable.some(
           HashMap.values(view.runs),
           (run) => run.queuedFollowUps.length > 0,

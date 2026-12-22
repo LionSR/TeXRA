@@ -71,7 +71,7 @@ export const claudeAgent = texraPlugin({
               'See: https://code.claude.com/docs/en/setup\n\n' +
               'Authentication (choose one):\n' +
               '  • Store an Anthropic API key in TeXRA, or set ANTHROPIC_API_KEY\n' +
-              '  • claude login         : OAuth sign-in (Pro/Max subscription, recommended)\n' +
+              '  • claude auth login    : OAuth sign-in (Pro/Max subscription, recommended)\n' +
               '  • claude setup-token   : long-lived OAuth token (CLAUDE_CODE_OAUTH_TOKEN)\n' +
               '  • ANTHROPIC_API_KEY    : environment variable with Console API key',
           },
@@ -79,11 +79,11 @@ export const claudeAgent = texraPlugin({
             kind: 'install',
             command: preferredInstallCommand(CLAUDE_CODE_INSTALL),
           },
-          { kind: 'auth', command: 'claude login' },
+          { kind: 'auth', command: 'claude auth login' },
           { kind: 'url', url: 'https://code.claude.com/docs/en/setup' },
         ];
       },
-      configNotes: 'Requires the native `claude` binary.',
+      configNotes: 'Requires the native `claude` binary, 2.1.326 or later.',
     },
   },
 });

@@ -222,6 +222,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       ),
     switchModel: reader.switchModel,
     compact: reader.compact,
+    retry: reader.retry,
   };
   return { reader, consume, controls };
 });

@@ -49,7 +49,7 @@
     "prepack": "npm run build"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.5",
+    "@babel/core": "^8.1.9",
     "@effect/platform-node": "catalog:",
     "@lit-labs/signals": "catalog:",
     "@texra-ai/worldline": "workspace:*",

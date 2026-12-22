@@ -11,6 +11,7 @@ import { customElement, property } from 'lit/decorators.js';
 import {
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
+  MODEL_RETRY_AT_RESET_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   SUGGEST_FOLLOW_UPS_SETTING,
 } from '@texra-ai/worldline/schemas';
@@ -64,6 +65,7 @@ export class AgentsTab extends TexraSignalElement {
         ${renderStateSettingNumberRow(MODEL_RETRY_MAX_ATTEMPTS_SETTING, {
           step: 1,
         })}
+        ${renderStateSettingToggleRow(MODEL_RETRY_AT_RESET_SETTING)}
         ${renderStateSettingNumberRow(CHILD_RUN_CONCURRENCY_BUDGET_SETTING, {
           step: 1,
         })}

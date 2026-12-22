@@ -15,6 +15,7 @@ import { continuationOf } from '@agent/storage/continuation';
 import { readAgentConfig } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
+import type { RunControls } from '@agent/runtime/runs';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { unknownModelSentence } from '@model/computeModelOptions';
@@ -26,6 +27,7 @@ import {
 } from '@shared/approvalBypassKind';
 import {
   answerMismatch,
+  describeRejection,
   externalAgentOf,
   isLoopDriven,
   type RunAction,
@@ -54,6 +56,8 @@ import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
 import { registeredAgent, ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+
+import { resumeRun } from './resumeRun';
 
 const done: Outcome = Object.freeze({ kind: 'done' } as const);
 /** What the request names the run by (`runNoun`), from the session's view. */
@@ -105,6 +109,7 @@ const setPolicy = (
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
   'run.compact': 'compact',
+  'run.retry': 'retry',
   'run.rename': 'rename',
   'policy.set': 'grant',
 };
@@ -124,6 +129,45 @@ const noLongerOpen = (runId: RunId) =>
   Effect.flatMap(nounOf(runId), (noun) =>
     Effect.fail(new Unavailable({ reason: `The ${noun} is no longer open.` })),
   );
+
+/** The controls of the loop that runs `runId` here, while one is attached. */
+const controlsOf = (runId: RunId, runs: RunRegistry['Service']) =>
+  Effect.suspend(() => runs.get(runId)?.controls ?? Effect.undefined);
+
+/** Ask the loop that runs `runId` here, and answer whether one was attached:
+ *  a loop that has left is never asked. */
+const askLoop = (
+  runId: RunId,
+  runs: RunRegistry['Service'],
+  ask: (controls: RunControls) => Effect.Effect<void>,
+) =>
+  Effect.tx(
+    Effect.flatMap(controlsOf(runId, runs), (controls) =>
+      controls === undefined
+        ? Effect.succeed(false)
+        : Effect.as(ask(controls), true),
+    ),
+  );
+
+/** Send a run's failed turn again. A loop waiting here takes it at once; a
+ *  run nobody runs here is resumed first, to wait where its rows left it. */
+const retry = Effect.fn('SessionRequests.retry')(function* (
+  runId: RunId,
+  runs: RunRegistry['Service'],
+): Effect.fn.Return<Outcome, RequestError, RunRegistry | SessionViewAccess> {
+  const ask = askLoop(runId, runs, ({ retry }) => retry);
+  if (yield* ask) return done;
+  const resumed = yield* resumeRun(runId, {}).pipe(
+    Effect.mapError(
+      writeRejection('The task could not be continued to try again'),
+    ),
+  );
+  if ('failed' in resumed)
+    return yield* new Unavailable({
+      reason: describeRejection(resumed.failed),
+    });
+  return (yield* ask) ? done : yield* noLongerOpen(runId);
+});
 
 /** The user's title: the run's `run.description` row. */
 const rename = (
@@ -187,18 +231,12 @@ const control = Effect.fn('SessionRequests.control')(function* (
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
-  const loop = Effect.suspend(
-    () => runs.get(runId)?.controls ?? Effect.undefined,
-  );
-  if (req.kind === 'run.compact') {
-    const controls = yield* loop;
-    if (controls === undefined)
-      return yield* unavailable(`This ${noun} has no conversation to compact.`);
-    yield* controls.compact;
-    return done;
-  }
+  if (req.kind === 'run.compact')
+    return (yield* askLoop(runId, runs, ({ compact }) => compact))
+      ? done
+      : yield* unavailable(`This ${noun} has no conversation to compact.`);
   const { model } = req;
-  const refused = yield* loop.pipe(
+  const refused = yield* controlsOf(runId, runs).pipe(
     Effect.flatMap(
       (controls) =>
         controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
@@ -208,14 +246,8 @@ const control = Effect.fn('SessionRequests.control')(function* (
   if (refused !== undefined) return yield* unavailable(refused);
   // The loop can have left while its settings were read. It takes the switch
   // only while it is attached, so its run's end commits one it never reaches.
-  const taken = yield* Effect.tx(
-    Effect.flatMap(loop, (controls) =>
-      controls === undefined
-        ? Effect.succeed(false)
-        : Effect.as(controls.switchModel(model), true),
-    ),
-  );
-  if (taken) return done;
+  if (yield* askLoop(runId, runs, ({ switchModel }) => switchModel(model)))
+    return done;
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
   const log = yield* SessionLog;
@@ -427,6 +459,8 @@ const request = Effect.fn('SessionRequests.request')(function* (
     case 'run.compact':
     case 'run.model':
       return yield* control(req, run, runs);
+    case 'run.retry':
+      return yield* retry(runId, runs);
     case 'run.rename':
       return yield* rename(req);
     case 'run.fork':

@@ -77,11 +77,6 @@ function retainedDeadline(
   return [];
 }
 
-/** The message a `/compact` on an idle run wakes it with (`followUpReader`);
- *  the compaction at that turn's request boundary takes the request. */
-export const COMPACTION_REQUEST =
-  'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
-
 /** A context update for a normal summary, the whole system prompt after overflow. */
 const COMPACTION_INSTRUCTIONS = `Summarize the conversation for the next turn. Do not continue the task or call tools. Preserve:
 - The original user request and goals

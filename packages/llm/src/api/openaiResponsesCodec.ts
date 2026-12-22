@@ -190,7 +190,9 @@ const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
 function responseFailure(
   response: Pick<ResponseValue, 'status' | 'error' | 'usage'>,
 ): ModelError {
-  const status = statusOfErrorCode(response.error?.code);
+  const status = response.error
+    ? statusOfErrorCode(response.error.code)
+    : undefined;
   return new ModelError({
     kind: 'provider-rejection',
     message:

@@ -45,6 +45,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import {
   type CommitOrdinal,
+  type ModelRetry,
   type RunId,
   type RunStopReason,
   runNoun,
@@ -344,6 +345,12 @@ interface SessionRuns {
    *  running loop reads its own queue. Any other run is opened once nothing
    *  here holds it ({@link openWoken}). */
   readonly wake: (id: RunId, keys?: MessageKeys) => Effect.Effect<void>;
+  /** Wait out `pause` before a run's failed model call is sent again, the
+   *  view showing `retry` meanwhile. */
+  readonly retrying: (
+    retry: ModelRetry,
+    pause: Effect.Effect<void>,
+  ) => Effect.Effect<void>;
   /** The end of `sender` queued its report on `recipients`, which wake once
    *  the sender has given up its id. */
   readonly reported: (
@@ -430,6 +437,23 @@ const makeRuns = Effect.fnUntraced(function* ({
    *  commits, so the view shows it held by the time its rows apply) and as
    *  it leaves. */
   const publishHeld = events.setLocal(() => ({ runsHere: heldIds() }));
+
+  const retrying: SessionRuns['retrying'] = (retry, pause) => {
+    const show = (shown: readonly ModelRetry[]) =>
+      events.setLocal(() => ({
+        retrying: [
+          ...(events.local().retrying ?? []).filter(
+            ({ runId }) => runId !== retry.runId,
+          ),
+          ...shown,
+        ],
+      }));
+    return Effect.acquireUseRelease(
+      show([retry]),
+      () => pause,
+      () => show([]),
+    );
+  };
 
   /** Let go of what `by` holds of `runId`, if it still does: a hold, or the
    *  claim of a stop on its live run, whose reason stands unless the stop
@@ -1006,6 +1030,7 @@ const makeRuns = Effect.fnUntraced(function* ({
   );
 
   return {
+    retrying,
     heldIds,
     get: (runId) => liveIn(entries.value.get(runId)),
     closing: Effect.map(TxRef.get(session), (state) => state !== 'open'),
