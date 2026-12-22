@@ -241,6 +241,9 @@ export const commandShell: Effect.Effect<string> = Effect.sync(() =>
   IS_WINDOWS ? process.env.ComSpec || 'cmd.exe' : '/bin/sh',
 );
 
+/** A line for the shell, or a program and its arguments. */
+export type Command = string | readonly [program: string, ...args: string[]];
+
 /** Output kept so far; partial text survives a deadline. */
 interface Captured {
   stdout: string;
@@ -248,7 +251,7 @@ interface Captured {
 }
 
 function buildCommand(
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
   env: Record<string, string | undefined>,
 ): ChildProcess.StandardCommand {
@@ -260,7 +263,7 @@ function buildCommand(
     // `Path`/`PATH` duplicate `commandEnv` removed.
     extendEnv: false,
   };
-  if (Array.isArray(command)) {
+  if (typeof command !== 'string') {
     const [argv0, ...args] = command;
     // A process group only when asked: without one, a descendant that
     // inherited stdio is left alone by an interruption or timeout.
@@ -318,15 +321,17 @@ function drain(
 
 /** The command for a log or a message: argv quoted as this platform's
  *  programs split a command line, with control characters escaped. */
-function displayCommand(command: string | string[]): string {
-  return Array.isArray(command)
-    ? CommandLine.display(command, { format: IS_WINDOWS ? 'windows' : 'posix' })
-    : command;
+function displayCommand(command: Command): string {
+  return typeof command === 'string'
+    ? command
+    : CommandLine.display(command, {
+        format: IS_WINDOWS ? 'windows' : 'posix',
+      });
 }
 
 function resultFromOutcome(
   { end: outcome, stdout, stderr }: ProcessRun,
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
 ): ExecResult {
   switch (outcome._tag) {
@@ -482,7 +487,7 @@ export const runProcess = Effect.fn('runProcess')(function* (
 /** {@link executeCommand}'s body, with the project its child sees: a command
  *  outside any project has its own cwd and a null project. */
 const runCommand = Effect.fn('executeCommand')(function* (
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
   project: string | null,
 ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
@@ -536,7 +541,7 @@ const runCommand = Effect.fn('executeCommand')(function* (
  * without running the release.
  */
 export const executeCommand = (
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
 ): Effect.Effect<ExecResult, never, ChildProcessSpawner> =>
   runCommand(command, options, options.cwd ?? null);
@@ -550,7 +555,7 @@ export const executeCommand = (
  */
 export const executeOutsideProject = Effect.fn('executeOutsideProject')(
   function* (
-    command: string | string[],
+    command: Command,
     options: Omit<ExecuteCommandBaseOptions, 'cwd' | 'projectEnv'>,
   ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
     return yield* runCommand(command, { ...options, cwd: os.tmpdir() }, null);
@@ -591,13 +596,13 @@ export const keepStderrTail = <E>(
  * ended. The one reading of "this tool is installed" a probe makes.
  */
 export const probeVersion = Effect.fn('probeVersion')(function* (
-  command: readonly string[],
+  command: Command,
 ): Effect.fn.Return<
   { readonly answered: boolean; readonly result: ExecResult },
   never,
   ChildProcessSpawner
 > {
-  const result = yield* executeOutsideProject([...command], {
+  const result = yield* executeOutsideProject(command, {
     timeout: 5000,
     quiet: true,
   });

@@ -168,7 +168,6 @@ const assistantMessage = Effect.fnUntraced(function* (
 
 const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'anthropic-messages' }>,
-  config: AnthropicMessagesConfiguration,
   fileIdFor: FileIdFor,
   previous?: ResolvedTurn['messages'],
   encoded?: MessageCreateParamsStreaming,
@@ -602,7 +601,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
       }),
       uploads,
       (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
-        invocationBody(turn, config, fileIdFor, previous, encoded),
+        invocationBody(turn, fileIdFor, previous, encoded),
     );
 
     // The beta fields go only to Anthropic's own API: a compatible endpoint

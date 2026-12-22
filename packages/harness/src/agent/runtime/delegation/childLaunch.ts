@@ -43,18 +43,29 @@ type FreshRegistration = Extract<
   { kind: 'fresh' }
 >['registration'];
 
-/** A child's own opening checks its config against the tools it will use.
- *  Its first commit answers the parent whether or not it awaits the end. */
-export const childLaunch = (
+/**
+ * Start a background child of `call` under `runId`. Its parent edge is
+ * read off the call once, for both its registration and the registry, which
+ * reaches it by that edge before it commits. Answers once its opening has
+ * committed; its report arrives on the parent's input when it ends.
+ */
+export const startBackgroundChild = (
+  call: RunToolCall,
   runId: RunId,
   config: AgentConfig,
-  registration: FreshRegistration,
-  onProgress?: SubagentProgressNotify,
-) =>
-  executeAgent(runId, config, {
-    entry: { kind: 'fresh', registration },
-    onProgress,
-  });
+  registration: Omit<FreshRegistration, 'parent'>,
+) => {
+  const parent = childOf(call, false);
+  return RunRegistry.use((runs) =>
+    runs.start(
+      runId,
+      executeAgent(runId, config, {
+        entry: { kind: 'fresh', registration: { ...registration, parent } },
+      }),
+      parent.id,
+    ),
+  );
+};
 
 /** What awaiting a child fails with: its launch, or its end not read or
  *  not recorded, as the call's error. */
@@ -86,14 +97,13 @@ export const executeSubagentInBand = (
   call.run.awaitedCalls.withPermits(1)(
     Effect.gen(function* () {
       const runs = yield* RunRegistry;
-      const launch = childLaunch(
-        runId,
-        config,
-        { ...registration, parent: childOf(call, true) },
-        notify,
-      );
+      const parent = childOf(call, true);
+      const launch = executeAgent(runId, config, {
+        entry: { kind: 'fresh', registration: { ...registration, parent } },
+        onProgress: notify,
+      });
       const { end: result } = yield* Effect.acquireUseRelease(
-        runs.register(runId, launch, call.run.runId),
+        runs.register(runId, launch, parent.id),
         ({ answer }) => Effect.flatMap(answer, (at) => awaitRunEnd(runId, at)),
         ({ release }, exit) =>
           Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)

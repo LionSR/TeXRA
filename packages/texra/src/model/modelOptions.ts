@@ -125,7 +125,7 @@ function reasoningLevelLabel(
 }
 
 /** One verdict as a picker row. */
-function optionRow(verdict: ModelVerdict): ModelOptionData {
+export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
   const { model, availability, unavailableReason } = verdict;
   if (!('config' in verdict)) {
     return { value: model, label: model, availability, unavailableReason };
@@ -159,10 +159,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
     value: model,
     label: config.label,
     provider: source,
-    context:
-      config.contextWindow === undefined
-        ? undefined
-        : formatCompactTokenCount(config.contextWindow),
+    context: formatCompactTokenCount(config.contextWindow),
     cost: formatCost(config.inputPrice, config.outputPrice),
     // The tooltip describes the model as published; the window and prices
     // are the ones it runs with on its route.
@@ -180,7 +177,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
 export function modelOptionsFrom(
   options: readonly ModelVerdict[],
 ): ModelOptionData[] {
-  return options.map(optionRow);
+  return options.map(modelOptionFrom);
 }
 
 /**

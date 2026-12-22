@@ -99,7 +99,9 @@ export class Secrets extends Context.Service<Secrets, CredentialStore>()(
       // Watch the read-only account status once per store, including changes
       // another host made and sessions a rejected refresh removed.
       Layer.tap(
-        Effect.fnUntraced(function* (context) {
+        Effect.fnUntraced(function* (
+          context: Context.Context<SubscriptionAccounts>,
+        ) {
           const accounts = Context.get(context, SubscriptionAccounts);
           const writes = yield* subscribeAppSignal('credentialChanged');
           const read = Effect.forEach(

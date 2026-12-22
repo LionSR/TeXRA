@@ -216,7 +216,7 @@ const compact = Effect.fn('compaction.compact')(function* (
   trigger: Trigger,
   offered: SummaryPrefix | null,
   /** The tokens a threshold summary leaves as written. */
-  tail = 0,
+  tail: number = 0,
   /** Takes the attempt when a summary was tried and came to nothing. */
   unsummarized?: Ref.Ref<Unsummarized | null>,
 ) {

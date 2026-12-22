@@ -72,7 +72,7 @@ export const gitRepositoryName = (cwd: string) =>
     gitOutput(cwd, 'remote', 'get-url', 'origin'),
     (url) =>
       url
-        ?.split(/[?#]/u, 1)[0]
+        ?.replace(/[?#].*/su, '')
         .match(/\/([\p{L}\p{N}_.-]+?)(?:\.git)?\/?$/u)?.[1] ?? null,
   );
 

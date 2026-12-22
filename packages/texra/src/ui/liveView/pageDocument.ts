@@ -5,7 +5,7 @@
  */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 // Local imports
 import { escapeAttr } from '@texra-ai/worldline/schemas';
@@ -94,20 +94,24 @@ const withProjectFiles = Effect.fnUntraced(function* (
   // The page's own closing tag ends whichever script stands here.
   const scripts = yield* Effect.forEach(
     [...html.matchAll(LOCAL_SCRIPT)],
-    ([, before, address, after]) =>
-      filled(address, (url) => Effect.succeed(before + url + after)),
+    (match) => {
+      const [, before, , after] = match;
+      return filled(Arr.getUnsafe(match, 2), (url) =>
+        Effect.succeed(`${before}${url}${after}`),
+      );
+    },
     { concurrency: 'unbounded' },
   );
   // With the link's attributes, its `media` among them, and on one line, so
   // the page's own lines keep their numbers.
   const styles = yield* Effect.forEach(
     [...html.matchAll(LOCAL_STYLES)],
-    ([link, address]) =>
-      filled(address, (url) =>
+    (match) =>
+      filled(Arr.getUnsafe(match, 1), (url) =>
         Effect.map(
           textOf(url),
           (css) =>
-            `${link.replace(/^<link/i, '<style')}${css.replaceAll('\n', ' ')}</style>`,
+            `${match[0].replace(/^<link/i, '<style')}${css.replaceAll('\n', ' ')}</style>`,
         ),
       ),
     { concurrency: 'unbounded' },
@@ -115,8 +119,8 @@ const withProjectFiles = Effect.fnUntraced(function* (
   let script = 0;
   let sheet = 0;
   return html
-    .replace(LOCAL_SCRIPT, () => scripts[script++])
-    .replace(LOCAL_STYLES, () => styles[sheet++]);
+    .replace(LOCAL_SCRIPT, () => Arr.getUnsafe(scripts, script++))
+    .replace(LOCAL_STYLES, () => Arr.getUnsafe(styles, sheet++));
 });
 
 /**

@@ -62,7 +62,7 @@ const ZSTD_LEVEL_3 = { params: { [constants.ZSTD_c_compressionLevel]: 3 } };
 const renameRefShaped = (value: object, rename: (key: string) => string) =>
   Object.keys(value).some((key) => REF_SHAPED.test(key))
     ? Object.fromEntries(
-        Object.entries(value).map(([key, field]) => [
+        Object.entries(value).map(([key, field]: [string, unknown]) => [
           REF_SHAPED.test(key) ? rename(key) : key,
           field,
         ]),
@@ -364,7 +364,8 @@ export function decodeStoredRow(
       // The value is stored canonical, so its text hashes to its address.
       const text = readText(field.value);
       if (sha256Hex(text) !== field.digest) throw new Error('digest mismatch');
-      data = { ...data, payload: { ...field, value: JSON.parse(text) } };
+      const value: unknown = JSON.parse(text);
+      data = { ...data, payload: { ...field, value } };
     }
   } catch (error) {
     return skip(causeOf(error));

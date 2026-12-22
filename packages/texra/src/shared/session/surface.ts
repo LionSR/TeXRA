@@ -569,10 +569,10 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
   if (surface.shown._tag !== 'Proposal') {
     if (host.botModel && !launch.chat && !launch.agent) {
       if (launch.model !== host.botModel) patch.model = host.botModel;
-    } else if (host.modelOptions.length > 0 && current === undefined) {
+    } else if (current === undefined) {
       const next =
         host.modelOptions.find(isModelOptionAvailable) ?? host.modelOptions[0];
-      patch.model = next.value;
+      if (next) patch.model = next.value;
     }
   }
   if (

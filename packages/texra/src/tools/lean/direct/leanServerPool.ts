@@ -143,11 +143,11 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     return yield* serverFor(root).pipe(
       Effect.catchIf(
         (error) => isFileTableExhausted(error),
-        Effect.fnUntraced(function* (error) {
+        Effect.fnUntraced(function* (error: LeanFailed) {
           const others = (yield* heldRoots).filter(
             (held) => held.root !== root && startedServer(held),
           );
-          if (others.length === 0) return yield* Effect.fail(error);
+          if (others.length === 0) return yield* error;
           yield* Effect.logWarning(
             `Lean spawn hit a full file table; stopping other servers and retrying (${toErrorMessage(error)})`,
           ).pipe(withLogChannel(LOG_CHANNEL));

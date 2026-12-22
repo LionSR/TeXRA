@@ -266,7 +266,7 @@ export function fileLinkTarget(
   const link = getComposedPathElement(event, FILE_LINK, HTMLElement);
   const path = link?.dataset.file;
   if (!path) return undefined;
-  const line = Number(link?.dataset.fileLine);
+  const line = Number(link.dataset.fileLine);
   return { path, ...(Number.isInteger(line) && line > 0 && { line }) };
 }
 

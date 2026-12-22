@@ -56,7 +56,7 @@ const openUrl = (url: string) =>
 const promptInput = Effect.fn('promptInput')(function* (
   title: string,
   prompt: string,
-  password = false,
+  password: boolean = false,
 ): Effect.fn.Return<string | null, HostFailed> {
   const val = yield* inputBox({
     title,

@@ -127,9 +127,8 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         const from = cards
           ? 0
           : (transcriptPrefix(priorTranscript, transcript) ?? 0);
-        for (let i = from; i < rows.length; ++i) {
-          const row = rows[i];
-          const last = prior[i];
+        for (const [offset, row] of rows.slice(from).entries()) {
+          const last = prior[from + offset];
           if (last === row && !cards?.has(row.id)) continue;
           if (
             last &&

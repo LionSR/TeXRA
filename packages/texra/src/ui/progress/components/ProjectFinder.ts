@@ -1,5 +1,6 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
+import type WaCheckbox from '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
 import { Array as Arr, Struct } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -171,13 +172,9 @@ export class ProjectFinder extends TexraSignalElement {
           .indeterminate=${live(
             picked.size > 0 && picked.size < projects.length,
           )}
-          @change=${(event: Event) => {
-            // cast: the listener is on the `wa-checkbox` this template
-            // renders.
+          @change=${({ currentTarget }: { currentTarget: WaCheckbox }) => {
             this.picked = new Set(
-              (event.target as HTMLInputElement).checked
-                ? projects.map(({ path }) => path)
-                : [],
+              currentTarget.checked ? projects.map(({ path }) => path) : [],
             );
           }}
         >
@@ -219,11 +216,13 @@ export class ProjectFinder extends TexraSignalElement {
             html`<li class="project">
               <wa-checkbox
                 .checked=${live(picked.has(project.path))}
-                @change=${(event: Event) => {
+                @change=${({
+                  currentTarget,
+                }: {
+                  currentTarget: WaCheckbox;
+                }) => {
                   const next = new Set(picked);
-                  // cast: the listener is on this `wa-checkbox`.
-                  if ((event.target as HTMLInputElement).checked)
-                    next.add(project.path);
+                  if (currentTarget.checked) next.add(project.path);
                   else next.delete(project.path);
                   this.picked = next;
                 }}

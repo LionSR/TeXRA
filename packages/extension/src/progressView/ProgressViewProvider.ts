@@ -422,7 +422,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       if (closed()) return;
       surface.attached = attached;
       yield* scopedDisposable(() =>
-        view.webview.onDidReceiveMessage((message) => {
+        view.webview.onDidReceiveMessage((message: unknown) => {
           this.fork(attached.receive(message));
         }),
       ).pipe(Scope.provide(attached.scope));

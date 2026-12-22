@@ -17,11 +17,7 @@ import {
   type ExternalToolCheckResult,
   type PluginEnv,
 } from '@texra-ai/worldline/host';
-import {
-  type Plugin,
-  ToolRegistry,
-  ToolCatalog,
-} from '@texra-ai/worldline/plugins';
+import { ToolRegistry, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import type { CliAgent } from '@texra/shared/pickerOptions';
 import type {
@@ -37,9 +33,8 @@ import { SettingsRequestFailed } from './settingsHostBindings';
 
 /** The card a plugin of TeXRA's list carries (`texraPlugins`), which the
  *  table holds as listed; none for a plugin another list adds. */
-const cardOf = (plugin: Plugin | undefined): PluginCard | undefined =>
-  // cast: the registry holds TeXRA's plugin list as listed, each a `TexraPlugin`.
-  (plugin as TexraPlugin | undefined)?.dashboard;
+const cardOf = (plugin: TexraPlugin | undefined): PluginCard | undefined =>
+  plugin?.dashboard;
 
 /**
  * The terminal command, and the terminal's name, of a tool-dashboard
@@ -155,10 +150,9 @@ export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
     ToolCatalog,
     (catalog) => catalog.disabled,
   );
-  // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
-  const plugins = [
+  const plugins: readonly TexraPlugin[] = [
     ...(yield* ToolRegistry).entries.values(),
-  ] as readonly TexraPlugin[];
+  ];
   return plugins.flatMap((plugin): CliAgent[] => {
     const launchesAgent = Object.keys(plugin.externalAgents ?? {}).some(
       (name) => codingAgent(name) !== undefined,

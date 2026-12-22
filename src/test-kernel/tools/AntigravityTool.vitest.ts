@@ -12,6 +12,8 @@
  * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
  *   it in a new session that has forgotten the first;
+ * - a resume of such a task whose opening fails after activating it leaves
+ *   the task activated with no end;
  * - its chat cannot reach the project's other chats, or never gets their
  *   answer;
  * - a message to another project goes out unasked because the policy
@@ -30,12 +32,16 @@ import type { LocalSession } from '@texra-ai/worldline';
 import type { RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
+import { queueMessage } from '@agent/followUp/Inbox';
 import {
   callTool,
   nativeToolTestLayer,
 } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
-import { persistentTestSession } from '@test/support/storeFaults';
+import {
+  failNextAppend,
+  persistentTestSession,
+} from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { SessionLog } from '@shared/session/runHistory';
 import { AntigravitySessions } from '@texra/tools/agentCli/agentCliSessionStores';
@@ -161,7 +167,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             const [agent] = Object.values(antigravityCli.plugin.externalAgents);
-            assert(agent.quota);
+            assert(agent?.quota);
             const quota = agent.quota.pipe(
               Effect.provide(AntigravityQuota.layer),
               Effect.provideService(
@@ -339,6 +345,52 @@ layer(texraHosted, { excludeTestServices: true })(
             'resumed s-1, asked: Second question',
           );
           expect(rows).toContain('asked: First question');
+        }),
+    );
+
+    it.effect.skipIf(process.platform === 'win32')(
+      'leaves its last end standing when a resume fails as it takes its input',
+      () =>
+        Effect.gen(function* () {
+          installFakeAgy();
+          const { roots } = yield* FakeHost;
+          const session = yield* TestSession.open(undefined, {
+            persistent: true,
+            answeredFromView: true,
+          });
+          const handle = yield* sessionHandleOf(session);
+          const log = Context.get(handle, SessionLog);
+          const run = yield* session.start({
+            externalAgent: 'antigravity',
+            system: '',
+            model: 'google/antigravity',
+            instruction: 'First question',
+          });
+          yield* run.result;
+          yield* Context.get(handle, RunRegistry).awaitDrained(run.runId);
+          const ended = yield* log.facts(run.runId);
+          // Two faults: a wake that sees the message fails as this resume
+          // does, and neither can answer it.
+          yield* failNextAppend(roots.storage, 'followup.consumed');
+          yield* failNextAppend(roots.storage, 'followup.consumed');
+          // Queued past the inbox, which would wake the run for it.
+          yield* log
+            .transact((append) =>
+              Effect.flatMap(
+                queueMessage(log, run.runId, {
+                  text: 'Second question',
+                  from: { kind: 'user' },
+                }),
+                append,
+              ),
+            )
+            .pipe(Effect.orDie);
+          const resumed = yield* Effect.exit(session.resume(run.runId));
+          expect(resumed._tag).toBe('Failure');
+          const facts = yield* log.facts(run.runId);
+          expect(facts?.activation?.commit).toBe(ended?.activation?.commit);
+          expect(facts?.end).not.toBeNull();
+          expect((yield* log.inbox(run.runId)).followUps).toHaveLength(1);
         }),
     );
 

@@ -222,6 +222,10 @@ export type RunOpening<E = never> =
   | {
       /** Check the stored state before committing the activation. */
       readonly activation: (state: RunState | null) => Effect.Effect<void, E>;
+      /** What the activation takes off the run's input, read under its
+       *  transaction's lock and committed with its `run.activate`: an
+       *  activation that fails leaves the input as it was. */
+      readonly claim?: Effect.Effect<readonly SessionRowDraft[], E>;
     };
 
 /** The run history over one session's log. */

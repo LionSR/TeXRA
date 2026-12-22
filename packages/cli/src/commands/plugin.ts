@@ -1,4 +1,4 @@
-import { Effect, Option } from 'effect';
+import { Array as Arr, Effect, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { ToolCatalog, ToolRegistry } from '@texra-ai/worldline/plugins';
@@ -323,9 +323,9 @@ const pluginShowCommand = cliCommand('show', {
       return yield* emitCliResult(
         cliResult('plugin', selected.listing, selected.text),
       );
-    const [plugin] = yield* InstalledPlugins.list(
-      [name],
-      (yield* cliPlatform).roots,
+    const plugin = Arr.getUnsafe(
+      yield* InstalledPlugins.list([name], (yield* cliPlatform).roots),
+      0,
     );
     return yield* emitCliResult(
       cliResult('plugin', plugin, yield* formatPluginShow(plugin)),
@@ -414,10 +414,9 @@ const pluginUpdateCommand = cliCommand('update', {
         Effect.flatMap((updates) =>
           emitCliResult({
             json: updates,
-            ndjson: {
-              kind: 'result',
-              result: { command: 'plugin update', updates },
-            },
+            ndjson: [
+              { kind: 'result', result: { command: 'plugin update', updates } },
+            ],
             text:
               updates.length === 0
                 ? 'No plugins installed.'

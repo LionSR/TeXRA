@@ -138,7 +138,7 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
     Effect.mapError(
       (error) =>
         new ToolError(
-          `Value rejected for ${input.key}: ${error.message}. ${row.description ?? ''}`,
+          `Value rejected for ${input.key}: ${error.message}. ${row.description}`,
         ),
     ),
   );

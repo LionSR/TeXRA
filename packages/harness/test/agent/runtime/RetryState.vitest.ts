@@ -8,6 +8,7 @@
 
 // Third-party imports
 import {
+  Array as Arr,
   Clock,
   Context,
   Deferred,
@@ -305,7 +306,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             prepareTurn: (request) =>
               Effect.map(stub.model.prepareTurn(request), (turn) => {
                 if (turn.protocol !== 'openai-responses') return turn;
-                const maxOutputTokens = limits[stub.attempts()];
+                const maxOutputTokens = Arr.getUnsafe(limits, stub.attempts());
                 return {
                   ...turn,
                   controls: { ...turn.controls, maxOutputTokens },

@@ -17,7 +17,8 @@ function size(value: unknown): number {
   if (typeof value === 'string') return value.length + 2;
   if (value === null || typeof value !== 'object') return 16;
   let length = 2;
-  for (const [key, field] of Object.entries(value)) {
+  const fields: readonly [string, unknown][] = Object.entries(value);
+  for (const [key, field] of fields) {
     length += key.length + 4 + size(field);
     if (length >= FRAME_SIZE) break;
   }
