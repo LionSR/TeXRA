@@ -3,7 +3,7 @@
  * when a recipient needs a reader.
  */
 // Third-party imports
-import { Array as Arr, Context, Effect } from 'effect';
+import { Context, Effect } from 'effect';
 
 // Local imports
 import type { RunRegistry } from '@agent/runtime/runRegistry';
@@ -66,15 +66,11 @@ type InboxItem = (
  * one), or it was not accepted, with the words that say why. A delivery the
  * acceptance boundary had already accepted is `sent`. A resume the input
  * started that the run refused is told by the resume itself. An accepted
- * message carries the id a removal names and its commit, unless it was a
- * repeat.
+ * message carries the id a removal names, unless it was a repeat, and the
+ * log's head once it had committed.
  */
 type SubmitFollowUpResult =
-  | {
-      status: 'sent' | 'queued';
-      followUpId?: string;
-      cursor?: CommitOrdinal;
-    }
+  | { status: 'sent' | 'queued'; followUpId?: string; cursor: CommitOrdinal }
   | { status: 'failed'; message: string };
 
 type UserMessage = Extract<RuntimeCommand, { kind: 'followUp.send' }>;
@@ -181,22 +177,20 @@ export function runMessages(
           { holdUntil, skills, through, facts },
         );
         const commit = log.transact((append) =>
-          Effect.gen(function* () {
-            const [row] = yield* message;
-            if (!row) return;
-            const { commit } = Arr.getUnsafe(yield* append([row]), 0);
-            return { followUpId: row.followUpId, cursor: commit };
-          }),
+          Effect.tap(message, (rows) =>
+            rows.length ? append(rows) : Effect.void,
+          ),
         );
         return yield* commit.pipe(
           // The holder may have left during preparation. Ask for the wake
           // before releasing the sender, without waiting for the new run.
           Effect.tap(() => runs.wake(runId, keys)),
           Effect.map(
-            (queued) =>
+            ([row]) =>
               ({
-                status: queued && !live ? 'queued' : 'sent',
-                ...queued,
+                status: row && !live ? 'queued' : 'sent',
+                ...(row && { followUpId: row.followUpId }),
+                cursor: log.now(),
               }) as const,
           ),
           Effect.catchTag('Rejected', ({ reason }) =>

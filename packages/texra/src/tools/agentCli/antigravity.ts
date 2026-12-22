@@ -38,7 +38,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 // Local imports
 import {
   CommandDirs,
-  inheritedEnv,
+  inheritedProjectEnv,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import {
@@ -383,7 +383,7 @@ function runTurn(
             // Other providers' keys never reach the CLI or what it prints.
             // An update mid-turn would replace the binary under the session.
             env: {
-              ...(yield* inheritedEnv('google')),
+              ...(yield* inheritedProjectEnv('google')),
               AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
             },
             extendEnv: false,

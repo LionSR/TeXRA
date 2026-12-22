@@ -542,7 +542,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       ).pipe(
         // The service took the request, whatever becomes of the watch.
         Effect.tap((outcome: typeof OutcomeSchema.Type) =>
-          historyId && 'cursor' in outcome && outcome.cursor !== undefined
+          historyId && 'cursor' in outcome
             ? Effect.ignore(applied(outcome.cursor, historyId))
             : Effect.void,
         ),

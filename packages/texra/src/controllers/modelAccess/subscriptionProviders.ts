@@ -177,35 +177,31 @@ export interface SubscriptionProvider {
    * The sign-out program, the mirror of `signIn`: `account` signed out (it
    * stays listed, to sign in to again), and when no other account of the
    * provider is signed in to take over, no account in use, so its models
-   * stop routing to the plan; `modelAccessChanged` is announced however
-   * the sign-out ends. A host runs it at its own edge; a failure is the
-   * provider's own auth error or the secret store's rejection.
+   * stop routing to the plan. A host runs it at its own edge; a failure is
+   * the provider's own auth error or the secret store's rejection. The
+   * account records announce their own change (`Secrets.announcing`), here
+   * and below.
    */
   signOut(
     account: string,
   ): Effect.Effect<
     SubscriptionSignOutResult,
     SubscriptionFailure,
-    SubscriptionAccounts | HttpClient.HttpClient | AppSignals
+    SubscriptionAccounts | HttpClient.HttpClient
   >;
   /** Make `account` the active one, which the next run of the provider's
-   *  models bills, and announce `modelAccessChanged`. A run already going
-   *  keeps the account it started with. */
+   *  models bills. A run already going keeps the account it started with. */
   switchTo(
     account: string,
   ): Effect.Effect<
     SubscriptionAccount,
     SubscriptionFailure,
-    SubscriptionAccounts | AppSignals
+    SubscriptionAccounts
   >;
-  /** Forget a signed-out `account`, and announce `modelAccessChanged`. */
+  /** Forget a signed-out `account`. */
   remove(
     account: string,
-  ): Effect.Effect<
-    void,
-    SubscriptionFailure,
-    SubscriptionAccounts | AppSignals
-  >;
+  ): Effect.Effect<void, SubscriptionFailure, SubscriptionAccounts>;
   /**
    * The accounts and the active one. A store that cannot be read fails
    * rather than reading as signed out.
@@ -322,9 +318,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
         options.account,
       )
       .pipe(Effect.raceFirst(Deferred.await(notShown)));
-    // The session is stored by now, so the change is announced whether
-    // or not the preference write follows it, as the sign-out's is.
-    yield* Settings.set(options.stores, preference, true).pipe(
+    yield* setPreference(options.stores, true).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
@@ -332,7 +326,6 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
             cause,
           }),
       ),
-      Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
     );
     return labelled({
       key: session.account,
@@ -365,24 +358,16 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     id,
     setPreferSubscription: setPreference,
     signIn,
-    signOut: (key: string) =>
-      signOut(key).pipe(
-        // The local tokens are dropped even when ending the session at the
-        // provider fails, so the change is announced however it ends.
-        Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
-      ),
+    signOut,
     switchTo: (key: string) =>
       Effect.gen(function* () {
         const coordinator = yield* account;
         yield* coordinator.switchTo(key);
-        yield* emitAppSignal('modelAccessChanged', undefined);
         const { active } = yield* coordinator.getStatus();
         return labelled(active ?? { key, signedIn: true });
       }),
     remove: (key: string) =>
-      Effect.flatMap(account, (coordinator) => coordinator.remove(key)).pipe(
-        Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
-      ),
+      Effect.flatMap(account, (coordinator) => coordinator.remove(key)),
     getStatus: () =>
       Effect.flatMap(account, (coordinator) => coordinator.getStatus()),
   });

@@ -571,23 +571,39 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
 
   const { instruction } = action;
   const destination = { project, name: projectName(project), instruction };
-  // The host watches the task it started or messaged, even after the caller
-  // has finished. A later message must resume the original CLI thread. A
-  // worker result is data from another run, never a user's instruction.
-  const report = (task: RunId, sameTask: (worker: RunView) => boolean) => {
+  // The host watches the task it started or wrote to, even after the caller
+  // has finished, and answers once the task rests with the message read. A
+  // running task can read a message in the turn it is on, so no turn number
+  // says which reply answers it. A later message must resume the original
+  // CLI thread. A worker result is data from another run, never a user's
+  // instruction.
+  const report = (task: RunId, asked: (worker: RunView) => boolean) => {
     if (!agent) return Effect.void;
-    return session.view.rest(task).pipe(
+    return session.view.listingsFor([task]).pipe(
+      Stream.map((listing) => runViewOf(listing, task)),
+      Stream.takeWhile(
+        (worker): worker is RunView => worker !== undefined && asked(worker),
+      ),
+      Stream.filter(atRest),
+      // A task that goes on while its reply is read answers when it next rests.
+      Stream.mapEffect((worker) =>
+        taskResult(session, project, worker, historyId).pipe(
+          Effect.map((result) => [{ worker, result }]),
+          Effect.catchTag('Rejected', () => Effect.succeed([])),
+        ),
+      ),
+      Stream.flattenIterable,
+      Stream.runHead,
       Effect.flatMap(
-        Effect.fnUntraced(function* (worker) {
+        Effect.fnUntraced(function* (found) {
           if (
-            !worker ||
-            !sameTask(worker) ||
+            Option.isNone(found) ||
             session.view.current().historyId !== historyId ||
             !sessions().includes(session)
           )
             return;
+          const { worker, result } = found.value;
           yield* enabled(local);
-          const result = yield* taskResult(session, project, worker, historyId);
           const view = source.view.current();
           const recipient = selectedRunOf(view, {
             runId,

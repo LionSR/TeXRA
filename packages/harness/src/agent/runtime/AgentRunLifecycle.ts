@@ -24,6 +24,7 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
+import { configRow } from '@shared/session/runFacts';
 import { runViewOf } from '@shared/session/sessionView';
 import {
   runEndErrorMessage,
@@ -210,6 +211,8 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
 export const endRun = Effect.fn('endRun')(function* <E>(
   ctx: RunLaunch,
   exit: Exit.Exit<RunReport, E>,
+  /** The model switch the loop left before deciding, if any. */
+  askedModel?: string,
 ): Effect.fn.Return<void, EndError, AgentRunServices> {
   const { runId } = ctx;
   const agentIdentifier = runIdentityName(ctx.entry.start.identity);
@@ -256,6 +259,12 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   };
   yield* commitEnd(runId, {
     ...report,
+    ...(askedModel !== undefined && {
+      config: configRow(runId, ctx.config, {
+        modelId: askedModel,
+        backend: null,
+      }),
+    }),
     // What the run tells the runs it worked for.
     report: yield* childEndReport(
       ctx,

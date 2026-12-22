@@ -189,14 +189,14 @@ export type RuntimeCommand = typeof RuntimeCommandSchema.Type;
 export const OutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   /** A message accepted: `sent` to a run a launch here holds, `queued` for
-   *  the run's next resume. `followUpId` names it until the run reads it,
-   *  and `cursor` is its commit; both absent for a delivery the run already
-   *  had. */
+   *  the run's next resume. `followUpId` names it until the run reads it;
+   *  absent for a delivery the run already had. A view at `cursor` or past
+   *  it lists the message until then. */
   Schema.Struct({
     kind: Schema.Literal('followUp'),
     status: Schema.Literals(['sent', 'queued']),
     followUpId: Schema.optionalKey(Schema.String),
-    cursor: Schema.optionalKey(CommitOrdinalSchema),
+    cursor: CommitOrdinalSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('forked'),

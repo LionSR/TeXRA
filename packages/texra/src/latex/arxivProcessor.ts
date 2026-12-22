@@ -17,7 +17,6 @@ import {
   Cause,
   Duration,
   Effect,
-  Exit,
   FileSystem,
   Option,
   Path,
@@ -372,7 +371,7 @@ export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
     );
 
     if (!(yield* hasExistingSource(isRoot, paperDirFull))) {
-      yield* claimDirAndPlaceSource(id, paperDirFull, isRoot);
+      yield* Effect.scoped(downloadAndPlaceSource(id, paperDirFull, isRoot));
     }
 
     progress('arXiv source downloaded successfully!', 100);
@@ -418,108 +417,26 @@ const hasExistingSource: (
 }, withLogChannel(ARXIV_CHANNEL));
 
 /**
- * Remove the paper directory an unfinished download created: a partial
- * tree holding one `.tex` would pass `hasExistingSource` on the next
- * download, which would then report an incomplete source as downloaded.
- * A removal that fails is a warning, and its message is what the
- * download's own failure carries, so the user knows to remove the tree.
- * @returns null once removed, else the message naming what is left.
- */
-function removeUnfinishedPaperDir(
-  paperDirFull: string,
-): Effect.Effect<string | null, never, FileSystem.FileSystem> {
-  return Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    return yield* fs.remove(paperDirFull, { recursive: true, force: true });
-  }).pipe(
-    Effect.as(null),
-    Effect.catch((error) => {
-      const message = `A partial source was left at ${paperDirFull} (${toErrorMessage(error)}); remove it before downloading again.`;
-      return Effect.logWarning(message).pipe(Effect.as(message));
-    }),
-    withLogChannel(ARXIV_CHANNEL),
-  );
-}
-
-/**
- * Download the arXiv source and place it into the paper directory
- * (`downloadAndPlaceSource`). A paper directory this download creates is its
- * own until the source is fully placed: any other exit -- a PDF-only
- * submission, a failed extraction, or Cancel mid-extraction -- removes it
- * (`removeUnfinishedPaperDir`), and a failure whose directory could not be
- * removed says so. A directory that was already there, and the workspace
- * root, belong to the user and stay.
- */
-const claimDirAndPlaceSource = Effect.fn(
-  'arxivProcessor.claimDirAndPlaceSource',
-)(function* (id: string, paperDirFull: string, isRoot: boolean) {
-  const fs = yield* FileSystem.FileSystem;
-  // The claim is the create itself: a non-recursive `makeDirectory` either
-  // makes the directory, and this download owns it, or fails
-  // `AlreadyExists`, and it is the user's or a concurrent download's. An
-  // existence probe before the create let two downloads of one id (two
-  // runs, or a run and the host command) both pass it, both believe they
-  // owned the directory, and the loser's cleanup remove the winner's
-  // placed source.
-  const ownsPaperDir = isRoot
-    ? false
-    : yield* permanentFs(
-        fs.makeDirectory(path.dirname(paperDirFull), { recursive: true }).pipe(
-          Effect.andThen(fs.makeDirectory(paperDirFull)),
-          Effect.as(true),
-          Effect.catchReason('PlatformError', 'AlreadyExists', () =>
-            Effect.succeed(false),
-          ),
-        ),
-      );
-  // `Effect.scoped` closes the staging directory's finalizer here, on
-  // success, failure and interruption alike, before the paper directory
-  // that holds it is removed.
-  const placed = Effect.scoped(downloadAndPlaceSource(id, paperDirFull));
-  if (!ownsPaperDir) return yield* placed;
-  const removeUnfinished = removeUnfinishedPaperDir(paperDirFull);
-  return yield* placed.pipe(
-    // Cancel or a defect reads no failure message: the warning is all.
-    Effect.onExit((exit) =>
-      Exit.isFailure(exit) &&
-      (Cause.hasInterrupts(exit.cause) || !Cause.hasFails(exit.cause))
-        ? Effect.asVoid(removeUnfinished)
-        : Effect.void,
-    ),
-    // A failure carries what its cleanup left behind; with a partial
-    // tree in place, trying again cannot help, so it is permanent.
-    Effect.catch((error) =>
-      Effect.flatMap(removeUnfinished, (left) =>
-        Effect.fail(
-          left === null
-            ? error
-            : new ArxivSourcePermanentError({
-                message: `${error.message} ${left}`,
-              }),
-        ),
-      ),
-    ),
-  );
-});
-
-/**
- * Download the arXiv source into a unique staging directory in the paper
- * directory and place the source files into the paper root. The staging directory is removed by a scope
- * finalizer, so the caller must run this inside `Effect.scoped`.
+ * Download the arXiv source into a staging directory beside the paper
+ * directory (in the workspace root for a root download) and, once it is
+ * complete, place it. Nothing of an unfinished download is ever in the paper
+ * directory, so a cancelled or failed one has only its own staging to
+ * remove, which a scope finalizer does: the caller runs this inside
+ * `Effect.scoped`.
  */
 const downloadAndPlaceSource = Effect.fn(
   'arxivProcessor.downloadAndPlaceSource',
-)(function* (id: string, paperDirFull: string) {
+)(function* (id: string, paperDirFull: string, isRoot: boolean) {
   const fs = yield* FileSystem.FileSystem;
   const progress = yield* LatexProgress;
-  // A staging directory of this download's own: a fixed name derived from
-  // the id would be shared by two downloads of the same paper, which
-  // would then stream into one archive file and remove each other's
-  // staging. The prefix keeps it clear of a user's `download/` folder.
-  const downloadDirFull = yield* Effect.acquireRelease(
+  const parent = isRoot ? paperDirFull : path.dirname(paperDirFull);
+  yield* permanentFs(fs.makeDirectory(parent, { recursive: true }));
+  // Named at random: two downloads of one paper never share a staging
+  // directory. The prefix keeps it clear of a user's `download/` folder.
+  const staging = yield* Effect.acquireRelease(
     permanentFs(
       fs.makeTempDirectory({
-        directory: paperDirFull,
+        directory: parent,
         prefix: `.arxiv-download-${paperDirName(id)}-`,
       }),
     ),
@@ -528,106 +445,107 @@ const downloadAndPlaceSource = Effect.fn(
         recursive: true,
       }).pipe(withLogChannel(ARXIV_CHANNEL)),
   );
-  const downloadedPath = path.join(downloadDirFull, 'source');
+  const downloadedPath = path.join(staging, 'download');
 
   progress(`Downloading arXiv source for ${id}...`, 20);
 
-  const downloadUrl = `https://arxiv.org/src/${id}`;
-  yield* downloadFile(downloadUrl, downloadedPath);
-  yield* placeSourceFiles(downloadedPath, downloadDirFull, paperDirFull);
+  yield* downloadFile(`https://arxiv.org/src/${id}`, downloadedPath);
+  const sourceDir = path.join(staging, 'source');
+  yield* permanentFs(fs.makeDirectory(sourceDir));
+  yield* unpackSource(downloadedPath, sourceDir);
+
+  progress('Placing source files...', 80);
+  yield* placeSource(sourceDir, paperDirFull, isRoot);
 });
 
 /**
- * Place the downloaded source into the paper directory: extract a tar
- * archive in staging and move its entries in, or name a single source file
- * main.tex; nothing existing is overwritten. What the download is (a PDF,
+ * Unpack the downloaded source into `sourceDir`: the entries of a tar
+ * archive, or a single source file as main.tex. What the download is (a PDF,
  * gzipped or not, an archive or one file) is read from its bytes: the file
  * name and content type a server sends are claims about them.
  */
-const placeSourceFiles = Effect.fn('arxivProcessor.placeSourceFiles')(
-  function* (
-    downloadedPath: string,
-    downloadDirFull: string,
-    paperDirFull: string,
-  ) {
-    const fs = yield* FileSystem.FileSystem;
-    const progress = yield* LatexProgress;
-    const downloaded = fs
-      .stream(downloadedPath)
-      .pipe(Stream.mapError(permanentFsError));
-    const start = yield* firstBytes(downloaded, 4);
-    if (start.toString('latin1') === '%PDF') {
-      return yield* new ArxivSourcePermanentError({
-        message: PDF_ONLY_SUBMISSION_ERROR,
-      });
-    }
-    const gzipped = start[0] === 0x1f && start[1] === 0x8b;
-    const source = gzipped ? downloaded.pipe(gunzip) : downloaded;
-    const end = TAR_MAGIC.offset + TAR_MAGIC.text.length;
-    const isArchive =
-      (yield* firstBytes(source, end))
-        .subarray(TAR_MAGIC.offset, end)
-        .toString('latin1') === TAR_MAGIC.text;
+const unpackSource = Effect.fn('arxivProcessor.unpackSource')(function* (
+  downloadedPath: string,
+  sourceDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const progress = yield* LatexProgress;
+  const downloaded = fs
+    .stream(downloadedPath)
+    .pipe(Stream.mapError(permanentFsError));
+  const start = yield* firstBytes(downloaded, 4);
+  if (start.toString('latin1') === '%PDF') {
+    return yield* new ArxivSourcePermanentError({
+      message: PDF_ONLY_SUBMISSION_ERROR,
+    });
+  }
+  const gzipped = start[0] === 0x1f && start[1] === 0x8b;
+  const source = gzipped ? downloaded.pipe(gunzip) : downloaded;
+  const end = TAR_MAGIC.offset + TAR_MAGIC.text.length;
+  const isArchive =
+    (yield* firstBytes(source, end))
+      .subarray(TAR_MAGIC.offset, end)
+      .toString('latin1') === TAR_MAGIC.text;
 
-    if (isArchive) {
-      progress('Extracting source files...', 60);
-      // Staged fresh (a killed run's leftover never collides): no entry
-      // overwrites the workspace; Cancel cannot split the moves.
-      const extractedDir = yield* permanentFs(
-        fs.makeTempDirectory({ directory: downloadDirFull, prefix: 'x-' }),
-      );
-      const staged = (entry: string) => path.join(extractedDir, entry);
-      const placed = (entry: string) => path.join(paperDirFull, entry);
-      yield* extractTarFile(source, extractedDir);
-      const entries = yield* permanentFs(fs.readDirectory(extractedDir));
-      const collisions = yield* Effect.filter(
-        entries,
-        (entry) =>
-          permanentFs(
-            Effect.map(
-              entryTypeIn(fs, placed(entry)),
-              (type) => type !== undefined,
-            ),
-          ),
-        { concurrency: 16 },
-      );
-      if (collisions.length > 0) {
-        const message = `Target already exists: ${collisions.map(placed).join(', ')}`;
-        return yield* new ArxivSourcePermanentError({ message });
-      }
-      progress('Placing source files...', 80);
-      yield* permanentFs(
-        Effect.forEach(entries, (e) => fs.rename(staged(e), placed(e)), {
-          discard: true,
-        }),
-      ).pipe(Effect.uninterruptible);
-      return;
-    }
+  progress('Extracting source files...', 60);
+  if (isArchive) return yield* extractTarFile(source, sourceDir);
+  // Chunk by chunk; interruption closes gunzip and both handles.
+  yield* source.pipe(
+    Stream.run(fs.sink(path.join(sourceDir, 'main.tex'))),
+    Effect.catchTag('PlatformError', (error) =>
+      Effect.fail(permanentFsError(error)),
+    ),
+  );
+});
 
-    // A gzipped single file is decompressed in staging first, chunk by
-    // chunk; interruption closes gunzip and both handles.
-    let sourceFilePath = downloadedPath;
-    if (gzipped) {
-      progress('Decompressing source file...', 60);
-      sourceFilePath = path.join(downloadDirFull, 'main.tex');
-      yield* source.pipe(
-        Stream.run(fs.sink(sourceFilePath)),
-        Effect.catchTag('PlatformError', (error) =>
-          Effect.fail(permanentFsError(error)),
+/**
+ * Move the complete source in `sourceDir` to the paper directory, in one
+ * rename when that is new. A directory that is already there, and the
+ * workspace root, are the user's: the source's entries join theirs, and
+ * nothing existing is overwritten. One another download of this paper
+ * filled meanwhile already holds the source.
+ */
+const placeSource = Effect.fn('arxivProcessor.placeSource')(function* (
+  sourceDir: string,
+  paperDirFull: string,
+  isRoot: boolean,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const exists = (entry: string) =>
+    permanentFs(
+      Effect.map(entryTypeIn(fs, entry), (type) => type !== undefined),
+    );
+  if (!isRoot) {
+    const moved = yield* permanentFs(fs.rename(sourceDir, paperDirFull)).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.flatMap(exists(paperDirFull), (there) =>
+          there ? Effect.succeed(false) : Effect.fail(error),
         ),
-      );
-    }
-
-    // Rename to main.tex and move to paper root. Node's
-    // `rename` overwrites silently, so an existing target is checked for first. A dangling
-    // `main.tex` symlink names an entry too, and must block the rename
-    // rather than be replaced by a regular file.
-    const targetPath = path.join(paperDirFull, 'main.tex');
-    if ((yield* permanentFs(entryTypeIn(fs, targetPath))) !== undefined) {
-      return yield* new ArxivSourcePermanentError({
-        message: `Target already exists: ${targetPath}`,
-      });
-    }
-    yield* permanentFs(fs.rename(sourceFilePath, targetPath));
-  },
-);
+      ),
+    );
+    if (moved || (yield* hasExistingSource(isRoot, paperDirFull))) return;
+  }
+  const placed = (entry: string) => path.join(paperDirFull, entry);
+  const entries = yield* permanentFs(fs.readDirectory(sourceDir));
+  // Node's `rename` overwrites silently, so an existing target is checked
+  // for first. A dangling symlink names an entry too, and must block the
+  // rename rather than be replaced by a regular file.
+  const collisions = yield* Effect.filter(
+    entries,
+    (entry) => exists(placed(entry)),
+    { concurrency: 16 },
+  );
+  if (collisions.length > 0) {
+    const message = `Target already exists: ${collisions.map(placed).join(', ')}`;
+    return yield* new ArxivSourcePermanentError({ message });
+  }
+  // Cancel cannot split the moves.
+  yield* permanentFs(
+    Effect.forEach(
+      entries,
+      (entry) => fs.rename(path.join(sourceDir, entry), placed(entry)),
+      { discard: true },
+    ),
+  ).pipe(Effect.uninterruptible);
+});

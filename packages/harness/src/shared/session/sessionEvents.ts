@@ -85,7 +85,7 @@ export type Alongside = Effect.Effect<
 /** One ordered append to the log, as the publisher hands it to a job: a
  *  savepoint of the job's one transaction. A row that is part of a run's
  *  state goes through `runStateAppend` instead, which only the run's cell
- *  (`RunCell.append`) and the session's requests hold. */
+ *  (`RunCell.append`), a run's end and the session's requests hold. */
 export type Append = (
   events: readonly NonStateDraft[],
 ) => Effect.Effect<

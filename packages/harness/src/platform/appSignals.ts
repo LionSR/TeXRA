@@ -60,9 +60,9 @@ export interface AppSignalPayloads {
    * A model route may have changed.
    * Each listener re-reads the routes it shows.
    *
-   * `Secrets.announcing` reports account changes, including sign-out in
-   * another process. The app announces sign-in, sign-out, subscription
-   * preferences, coding plan toggles and writes to settings marked
+   * `Secrets.announcing` reports every account change, whichever process
+   * made it. The app announces what it writes to settings: subscription
+   * preferences, coding plan toggles and rows marked
    * `invalidatesModelOptions`. The terminal rechecks route and quota.
    * The desktop and extension recheck credentials and the catalog.
    * Changes to the picker selection travel through `modelPickerChanges`.

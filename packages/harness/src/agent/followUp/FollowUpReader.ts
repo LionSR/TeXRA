@@ -210,11 +210,15 @@ export const followUpReader = Effect.fnUntraced(function* (
     /** Ask the loop to compact its history at its next request; one waiting
      *  for input wakes for it. */
     compact: TxRef.update(asked, (now) => ({ ...now, compacting: true })),
-    /** The model switch asked since the last take, taken. */
-    takeModel: TxRef.modify(asked, (now) => [
-      now.model,
-      { ...now, model: undefined },
-    ]),
+    /** The model switch asked and not decided yet. The run's end commits one
+     *  still here once the loop has gone. */
+    askedModel: Effect.map(TxRef.get(asked), ({ model }) => model),
+    /** The loop applied or refused the switch to `model`. One asked meanwhile
+     *  is still to decide. */
+    modelDecided: (model: string | undefined) =>
+      TxRef.update(asked, (now) =>
+        now.model === model ? { ...now, model: undefined } : now,
+      ),
     /** Whether a `/compact` was asked since the last take, taken. */
     takeCompact: TxRef.modify(asked, (now) => [
       now.compacting,
@@ -222,3 +226,5 @@ export const followUpReader = Effect.fnUntraced(function* (
     ]),
   };
 });
+
+export type FollowUpReader = Effect.Success<ReturnType<typeof followUpReader>>;

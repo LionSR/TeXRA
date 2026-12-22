@@ -253,7 +253,7 @@ export function sessionContributions(): SlashCommand[] {
       description: 'Fork this conversation into a new task',
       category: 'session',
       echo: true,
-      handler: (_remainder, context) => forkCliTask(context),
+      handler: (_remainder, context) => context.inOrder(forkCliTask(context)),
     },
     {
       name: 'rename',

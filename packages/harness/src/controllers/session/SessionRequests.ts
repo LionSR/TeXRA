@@ -169,7 +169,8 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
  * memory until the loop takes it, as Codex does: a `/compact` at its next
  * request, waking a loop that waits for input; a switch, which it refuses
  * at once for a model it cannot take, at its next model call or at once
- * while it waits. A process that exits first drops it. A run nobody runs
+ * while it waits. A run that ends first commits the switch with its end; a
+ * process that exits first drops it. A run nobody runs
  * here has no loop to compact, and its model is its newest `run.config`,
  * which a switch writes and its next resume binds.
  */
@@ -186,22 +187,35 @@ const control = Effect.fn('SessionRequests.control')(function* (
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
-  const controls = yield* runs.get(runId)?.controls ?? Effect.undefined;
+  const loop = Effect.suspend(
+    () => runs.get(runId)?.controls ?? Effect.undefined,
+  );
   if (req.kind === 'run.compact') {
+    const controls = yield* loop;
     if (controls === undefined)
       return yield* unavailable(`This ${noun} has no conversation to compact.`);
     yield* controls.compact;
     return done;
   }
   const { model } = req;
-  if (controls !== undefined) {
-    const refused = yield* controls
-      .modelSwitchDisabledReason(model)
-      .pipe(failed);
-    if (refused !== undefined) return yield* unavailable(refused);
-    yield* controls.switchModel(model);
-    return done;
-  }
+  const refused = yield* loop.pipe(
+    Effect.flatMap(
+      (controls) =>
+        controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+    ),
+    failed,
+  );
+  if (refused !== undefined) return yield* unavailable(refused);
+  // The loop can have left while its settings were read. It takes the switch
+  // only while it is attached, so its run's end commits one it never reaches.
+  const taken = yield* Effect.tx(
+    Effect.flatMap(loop, (controls) =>
+      controls === undefined
+        ? Effect.succeed(false)
+        : Effect.as(controls.switchModel(model), true),
+    ),
+  );
+  if (taken) return done;
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
   const log = yield* SessionLog;

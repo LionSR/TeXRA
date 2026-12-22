@@ -40,14 +40,9 @@ export function createProjectRail(deps: {
     /** A project row's `+` and `×`: each acts on its own project, and a
      *  new task shows that project. */
     runProjectAction(key: string, action: ProjectAction): void {
-      const project = workbenches.get(key);
       switch (action) {
         case 'close':
-          postToMain({
-            command: DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT,
-            key,
-            hasUnsavedChanges: project?.hasUnsavedChanges() ?? false,
-          });
+          postToMain({ command: DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT, key });
           return;
         case 'new-task':
           sessions.act(key, { kind: 'selectNew' });

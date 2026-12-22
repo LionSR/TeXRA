@@ -469,10 +469,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // The step's one reading of the run's input: a row queued after it is
         // the next step's.
         const input = yield* followUps.reader.read;
-        state = yield* applyPendingModelSwitch(
-          cell,
-          yield* followUps.reader.takeModel,
-        );
+        state = yield* applyPendingModelSwitch(cell, followUps.reader);
         if (state.pendingResponse !== null) {
           // Input queued meanwhile is delivered at the request that follows.
           state = yield* dispatchPendingResponse(
@@ -633,10 +630,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         }
         // A switch asked of a waiting run is applied now, and it waits on.
         if (batch.kind === 'model') {
-          yield* applyPendingModelSwitch(
-            cell,
-            yield* followUps.reader.takeModel,
-          );
+          yield* applyPendingModelSwitch(cell, followUps.reader);
           continue;
         }
         noteAsked(batch);
