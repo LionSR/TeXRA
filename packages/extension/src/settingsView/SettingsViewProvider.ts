@@ -4,13 +4,12 @@ import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { executeVscodeCommand } from '@frontend/system/commandUtils';
-import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { scopedDisposable } from '@frontend/vscode/vscodeEvents';
 import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
+import { openDirectory, openFile } from '../progressView/openFile';
 import { BundledViewContentProvider } from '../common/webview/BundledViewContentProvider';
 import { SettingsClientEnvelopeSchema } from '@texra/shared/settingsView/settingsViewMessages';
 import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsViewBody';
@@ -60,9 +59,8 @@ export class SettingsViewProvider {
         bindings: {
           dialogs: vscodeUi,
           externalOpener: vscodeOpener,
-          openPath: (filePath) => Effect.asVoid(openFileInEditor(filePath)),
-          openDirectory: (directory) =>
-            executeVscodeCommand('revealFileInOS', vscode.Uri.file(directory)),
+          openPath: (filePath) => openFile(filePath),
+          openDirectory,
           signInSubscription: (providerId, account) =>
             signInWithSubscription(roots, providerId, account),
           runInTerminal: (name, command) =>
