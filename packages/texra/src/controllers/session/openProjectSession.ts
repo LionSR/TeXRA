@@ -226,9 +226,8 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
  * closed with the caller's scope, and record the onboarding milestone its
  * first completed run marks: the one local open every host makes (a GUI
  * window, the CLI's platform, a project of the background service). A
- * damaged store moved aside at open is said here: as a warning in the log,
- * which a command that attaches no host prints, and as a notice to the first
- * host that attaches.
+ * damaged store moved aside at open is said here, to the first host that
+ * attaches; the store's own warning is in the log.
  */
 export const openLocalSession = (
   sessions: Context.Service.Shape<typeof Sessions>,
@@ -244,16 +243,11 @@ export const openLocalSession = (
     Effect.tap(recordFirstCompletedRun),
     Effect.tap((session) => {
       const moved = session.storeMovedAside;
-      if (moved === null) return Effect.void;
-      const message = `Saved task history for this project was damaged and moved to ${moved.aside}. Starting fresh.`;
-      return Effect.logWarning(message).pipe(
-        withLogChannel(CHANNEL),
-        Effect.andThen(
-          session.emit('requestShowInstruction', {
+      return moved === null
+        ? Effect.void
+        : session.emit('requestShowInstruction', {
             key: `store-moved-aside-${moved.aside}`,
-            message,
-          }),
-        ),
-      );
+            message: `Saved task history for this project was damaged and moved to ${moved.aside}. Starting fresh.`,
+          });
     }),
   );
