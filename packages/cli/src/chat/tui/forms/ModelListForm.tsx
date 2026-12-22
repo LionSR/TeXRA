@@ -11,6 +11,7 @@ import { useState } from 'react';
 
 import {
   effectiveReasoningPick,
+  persistentHint,
   matchesModelChoice,
   REASONING_PICK_LABELS,
   reasoningPicks,
@@ -54,6 +55,8 @@ function ReasoningPickStrip(props: {
   readonly levels: readonly ReasoningPick[];
   readonly activeLevel: ReasoningPick | undefined;
   readonly canAdjust: boolean;
+  /** What the highlighted level costs, where that is not the usual. */
+  readonly hint?: string;
   readonly compact?: boolean;
   readonly onStep: (direction: -1 | 1) => void;
 }): React.JSX.Element {
@@ -91,7 +94,12 @@ function ReasoningPickStrip(props: {
     </Text>
   );
   if (props.compact) return line;
-  return <Box marginTop={1}>{line}</Box>;
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      {line}
+      {props.hint && <Text dimColor>{props.hint}</Text>}
+    </Box>
+  );
 }
 
 export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
@@ -192,6 +200,11 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
                 levels={focusedLevels}
                 activeLevel={focusedEffort}
                 canAdjust={canAdjustFocused}
+                hint={
+                  focusedEffort === 'persistent'
+                    ? persistentHint(focusedRow)
+                    : undefined
+                }
                 onStep={stepFocusedEffort}
               />
             ),

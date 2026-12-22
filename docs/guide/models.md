@@ -59,7 +59,7 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 
 With an OpenAI API key, attach a WAV, MP3, M4A, Ogg or WebM audio (`.weba`) recording directly to a user message. TeXRA treats `.webm` as video. The SDK also accepts explicitly typed `audio/webm` input. [OpenAI limits](https://developers.openai.com/api/docs/guides/audio-understanding) each clip to 20 minutes and each inline data URL to 50 MiB. The 64 MiB decoded limit includes earlier audio still in context.
 
-**Persistent reasoning (beta).** In the desktop app or VS Code, choose **GPT-6.3 Astra** in the composer, then reopen the model picker and select **Persistent (24h)**. In the terminal, choose it with `/model` or `/effort persistent`, or start a chat with `texra chat --model=openai/gpt-6.3-astra+persistent`. Selecting a fixed effort such as **High** switches back. Persistent mode leaves the saved effort for the model unchanged.
+**Persistent reasoning (beta).** In the desktop app or VS Code, choose **GPT-6.3 Astra** in the composer, then reopen the model picker and select **Persistent (24h)**. In the terminal, highlight the model in `/model` and press → to reach **Persistent**, or start a chat with `texra chat --model=openai/gpt-6.3-astra+persistent`. Selecting a fixed effort such as **High** switches back. Persistent mode leaves the saved effort for the model unchanged.
 
 Persistent mode follows the selected billing method. It can use substantially more tokens.
 

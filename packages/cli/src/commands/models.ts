@@ -1,9 +1,13 @@
 import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
-import { MODEL_CONFIGS } from '@texra-ai/llm';
+import { MODEL_CONFIGS, modelRefOf } from '@texra-ai/llm';
 
-import { modelOptionsFor, type ModelVerdict } from '@texra-ai/worldline/host';
+import {
+  modelOptionsFor,
+  setModelEnabled,
+  type ModelVerdict,
+} from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   isModelOptionAvailable,
@@ -14,13 +18,8 @@ import type {
   AgentModelOption,
   ModelOptionData,
 } from '@texra/shared/pickerOptions';
-import { enabledLabel } from '@ui/copy/format';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 
-import {
-  listCliEnabledModelCatalog,
-  setCliModelEnabled,
-} from '../runtime/models/enabledModels';
 import {
   CLI_SETUP_RECOVERY,
   cliModelStatus,
@@ -249,101 +248,48 @@ const modelsShowCommand = cliCommand('show', {
   catchExitCode: reportModelPlatformFailure,
 });
 
-const listEnabledModels = Effect.fn('listEnabledModels')(function* () {
-  const services = yield* cliPlatform;
-  const { enabled, rows } = yield* listCliEnabledModelCatalog(services.roots);
-  // The record a script reads names a model by `id`, as every other
-  // `texra models` record does.
-  const catalog = rows.map((row) => ({
-    id: row.ref,
-    label: row.label,
-    provider: row.provider,
-    enabled: row.enabled,
-  }));
-  yield* emitPagedCliResult({
-    json: { enabled, catalog },
-    ndjson: [
-      { kind: 'models-enabled' as const, models: enabled },
-      ...catalog.map((model) => ({
-        kind: 'model-catalog' as const,
+/** `texra models enable` and `disable`: the model list of `/config`, for a
+ *  script. */
+const modelSwitchCommand = (name: 'enable' | 'disable', description: string) =>
+  cliCommand(name, {
+    description,
+    config: {
+      id: Argument.String('id').pipe(
+        Argument.withDescription(
+          'Model id, as `texra models list --all` shows it',
+        ),
+      ),
+    },
+    run: Effect.fn('modelSwitchCommand.run')(function* (_, { id }) {
+      const { roots } = yield* cliPlatform;
+      const known = resolveKnownCliModelId(id);
+      if (!known) return yield* failUsage(unknownCliModelMessage(id));
+      // Being listed belongs to the model, not to an effort or mode suffix.
+      const model = modelRefOf(known);
+      const list = yield* setModelEnabled({
         model,
-      })),
-    ],
-    text: catalog
-      .map(
-        (model) =>
-          `${enabledLabel(model.enabled)}\t${model.id}\t${model.label}\t${model.provider}`,
-      )
-      .join('\n'),
-  });
-});
-
-const setModelEnabled = Effect.fn('setModelEnabled')(function* (
-  id: string,
-  enabled: boolean,
-) {
-  const services = yield* cliPlatform;
-  return yield* setCliModelEnabled(services.roots, id, enabled).pipe(
-    Effect.flatMap((result) =>
-      emitCliResult({
-        json: result,
+        enabled: name === 'enable',
+        stores: roots,
+      }).pipe(Effect.catch((error) => failUsage(toErrorMessage(error))));
+      const enabled = list.includes(model);
+      yield* emitCliResult({
+        json: { model, enabled, list },
         ndjson: {
           kind: 'model-enabled',
-          model: {
-            id: result.model,
-            enabled: result.enabled,
-            list: result.list,
-          },
+          model: { id: model, enabled, list },
         },
-        text: result.enabled
-          ? `Enabled ${result.model} in the model picker.`
-          : `Disabled ${result.model} in the model picker.`,
-      }),
-    ),
-    Effect.catchCause((cause) => failUsage(toErrorMessage(cause))),
-  );
-});
-
-const modelsEnabledCommand = cliCommand('enabled', {
-  description: 'List models enabled in pickers (`/model`)',
-  config: {},
-  run: () => listEnabledModels(),
-  catchExitCode: reportModelPlatformFailure,
-});
-
-const modelsEnableCommand = cliCommand('enable', {
-  description: 'Add a model to the picker',
-  config: {
-    id: Argument.String('id').pipe(
-      Argument.withDescription(
-        'Model id, as `texra models list --all` shows it',
-      ),
-    ),
-  },
-  run: (_, input) => setModelEnabled(input.id, true),
-  catchExitCode: reportModelPlatformFailure,
-});
-
-const modelsDisableCommand = cliCommand('disable', {
-  description: 'Remove a model from the picker',
-  config: {
-    id: Argument.String('id').pipe(
-      Argument.withDescription(
-        'Model id currently shown by `texra models enabled`',
-      ),
-    ),
-  },
-  run: (_, input) => setModelEnabled(input.id, false),
-  catchExitCode: reportModelPlatformFailure,
-});
+        text: `${enabled ? 'Enabled' : 'Disabled'} ${model} in the model picker.`,
+      });
+    }),
+    catchExitCode: reportModelPlatformFailure,
+  });
 
 export const modelsCommand = Command.make('models').pipe(
   Command.withDescription('Inspect and manage TeXRA models'),
   Command.withSubcommands([
     modelsListCommand,
     modelsShowCommand,
-    modelsEnabledCommand,
-    modelsEnableCommand,
-    modelsDisableCommand,
+    modelSwitchCommand('enable', 'Add a model to the picker'),
+    modelSwitchCommand('disable', 'Remove a model from the picker'),
   ]),
 );

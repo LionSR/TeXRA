@@ -54,8 +54,8 @@ interface ServicePaths {
 const SOCKET_NAME = /^serve-(\d+)\.sock$/;
 const socketName = (pid: number) => `serve-${pid}.sock`;
 
-/** The subcommand that runs the service. */
-export const SERVICE_SUBCOMMAND = 'serve';
+/** The command that runs the service: `texra service run`. */
+export const SERVICE_COMMAND = ['service', 'run'] as const;
 
 /** The service files of `storageRoot` (`~/.texra` in production). */
 export function servicePaths(storageRoot: string): ServicePaths {

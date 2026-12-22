@@ -55,7 +55,7 @@ import {
 import {
   prepareServiceDirectories,
   readServiceRecord,
-  SERVICE_SUBCOMMAND,
+  SERVICE_COMMAND,
   serviceRecordChanges,
   servicePaths,
 } from './discovery';
@@ -434,7 +434,7 @@ export const reachBundledService = (
       spawnService(
         storageRoot,
         process.execPath,
-        [bundle, SERVICE_SUBCOMMAND],
+        [bundle, ...SERVICE_COMMAND],
         {
           ELECTRON_RUN_AS_NODE: '1',
         },

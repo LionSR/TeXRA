@@ -2,12 +2,12 @@
  * The CLI's binding of the service link (`linkService`,
  * `@texra/controllers/server/client`): the service is started from this
  * build's own entry, and what the link waits on or could not reach is said
- * on stderr. `texra serve` itself is `serve`
+ * on stderr. `texra service run` itself is `serve`
  * (`@texra/controllers/server/serve`).
  */
 import { Effect } from 'effect';
 
-import { SERVICE_SUBCOMMAND } from '@texra/controllers/server/discovery';
+import { SERVICE_COMMAND } from '@texra/controllers/server/discovery';
 import {
   linkService,
   ServiceUnavailable,
@@ -32,7 +32,7 @@ export const linkCliService = (storageRoot: string, startsService: boolean) =>
     spawnService(storageRoot, process.execPath, [
       ...process.execArgv,
       readCliEntrypointPath(),
-      SERVICE_SUBCOMMAND,
+      ...SERVICE_COMMAND,
     ]),
     {
       startsService,

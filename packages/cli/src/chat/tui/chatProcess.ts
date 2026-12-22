@@ -1,5 +1,5 @@
 // How an Ink tree runs its programs, and the project it works in: one value
-// per root (`texra chat`, `texra config edit`), read by every component that
+// per root (`texra chat`, `texra config`), read by every component that
 // runs a program instead of passed down by hand.
 
 // Third-party imports

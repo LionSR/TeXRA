@@ -35,8 +35,6 @@ interface SlashCommandBase {
   /** Echo the typed line to the scrollback when the command runs (a form
    *  echoes it when it persists); a failure echoes it either way. */
   readonly echo?: true;
-  /** Additional exact remainders that open the canonical form. */
-  readonly formRemainders?: readonly string[];
   /**
    * Keep the raw command line out of transcripts and persistent input history.
    * Use for commands whose remainder could contain a credential even when the
@@ -48,7 +46,7 @@ interface SlashCommandBase {
 /**
  * Run the command. The trimmed remainder is empty for a bare `/name`; a
  * command that also declares a form only reaches its handler with a
- * remainder the form does not claim.
+ * remainder.
  */
 type SlashHandler = (
   remainder: string,
@@ -56,9 +54,9 @@ type SlashHandler = (
 ) => SlashCommandEffect;
 
 /**
- * Canonical structured form: opened when the remainder is empty (or matches
- * `formRemainders`), and mounted instead of routing through the input when
- * the command is picked from the palette.
+ * Canonical structured form: opened when the remainder is empty, and mounted
+ * instead of routing through the input when the command is picked from the
+ * palette.
  */
 type SlashForm = React.ComponentType<SlashFormProps>;
 

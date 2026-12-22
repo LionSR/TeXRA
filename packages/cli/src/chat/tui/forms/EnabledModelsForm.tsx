@@ -6,11 +6,11 @@ import { Effect } from 'effect';
 
 import { joinFacts } from '@texra-ai/worldline/schemas';
 
+import { setModelEnabled } from '@texra-ai/worldline/host';
 import {
-  listCliEnabledModelCatalog,
-  setCliModelEnabled,
-} from '@cli/runtime/models/enabledModels';
-import type { EnableableModelRow } from '@texra/controllers/settingsView/modelSelection';
+  enableableModelRows,
+  type EnableableModelRow,
+} from '@texra/controllers/settingsView/modelSelection';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import { AsyncListForm } from './_shared/ListForm';
 import { enabledLabel } from '@ui/copy/format';
@@ -42,7 +42,14 @@ export function EnabledModelsForm(
       title={joinFacts(['/config', MODEL_LIST_LABEL])}
       loadingLabel="Loading models…"
       load={() =>
-        Effect.map(listCliEnabledModelCatalog(roots), ({ rows }) => rows)
+        // The enabled models first, then by label.
+        Effect.map(enableableModelRows(roots), ({ rows }) =>
+          rows.toSorted(
+            (a, b) =>
+              Number(b.enabled) - Number(a.enabled) ||
+              a.label.localeCompare(b.label),
+          ),
+        )
       }
       list={(models) => ({
         items: {
@@ -59,7 +66,13 @@ export function EnabledModelsForm(
       action="toggle"
       onSelect={(row, { update }) => {
         if (!row.locked)
-          update(setCliModelEnabled(roots, row.ref, !row.enabled));
+          update(
+            setModelEnabled({
+              model: row.ref,
+              enabled: !row.enabled,
+              stores: roots,
+            }),
+          );
       }}
       onCancel={props.onClose}
     />

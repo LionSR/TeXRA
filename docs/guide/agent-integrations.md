@@ -180,8 +180,8 @@ texra run --agent antigravity --model gemini-4-neon-high --instruction "List the
 `--agent` selects the coding agent for `texra run`, `texra chat` or
 `texra tasks start`. Its CLI handles authentication and billing. Omit
 `--model` for the agent's default or choose a model supported by your
-account. In `texra chat`, `/model` and `/effort` change the next turn
-on the same thread. These choices leave your TeXRA model preferences
+account. In `texra chat`, `/model` changes the next turn
+on the same thread. This choice leaves your TeXRA model preferences
 unchanged. `/status` identifies the CLI that manages model access.
 
 ## Bot with a coding agent

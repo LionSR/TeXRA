@@ -82,8 +82,7 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
       const { handler } = registered;
       if (
         handler === undefined ||
-        (registered.formComponent !== undefined &&
-          (!rest || registered.formRemainders?.includes(rest.toLowerCase())))
+        (registered.formComponent !== undefined && !rest)
       ) {
         openRegisteredCliSlashForm(registered, () =>
           appendSlashCommandEcho(commands, line),

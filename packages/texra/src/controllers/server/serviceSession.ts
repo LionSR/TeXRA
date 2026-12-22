@@ -1,6 +1,6 @@
 /**
  * A window's session held by the background service: the `Session` a
- * window drives when its runs run in `texra serve`. Starts, resumes and
+ * window drives when its runs run in `texra service run`. Starts, resumes and
  * requests are procedures of the service, so this window writes nothing to
  * the run history; the view it reads run state from is the service's
  * listing applied here, and a watch is the service's feed, read back as the

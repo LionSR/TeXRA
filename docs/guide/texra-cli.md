@@ -275,8 +275,7 @@ Slash commands inside the session:
 - `/login`: sign in and choose which provider subscriptions authenticate their models (`/login status` prints how each model is billed).
 - `/approval`: set the approval policy and revoke grants given with `a` on an approval card (`/status` lists active grants).
 - `/config`: open settings and integrations, and choose the models `/model` offers.
-- `/model` lists the current agent’s models. Choose one between replies to use it on the next turn. Native TeXRA conversations can switch models within the same provider.
-- `/effort` lists the reasoning levels for the selected model. For coding agents, the choice applies to this conversation.
+- `/model` lists the current agent’s models; ←/→ sets the reasoning level. Choose one between replies to use it on the next turn. Native TeXRA conversations can switch models within the same provider.
 - `/skills`: list available skills and apply one to your next request.
 - `/resume`: restore a stored execution (`/resume all` continues every interrupted task).
 - `/rename <title>`: rename the focused task.
@@ -486,7 +485,6 @@ Continue a stored task on its saved model:
 
 ```bash
 texra resume <id>
-texra --resume <id>
 ```
 
 How `texra resume` handles each kind of run:
@@ -539,7 +537,7 @@ Manage the service directly:
 texra service status    # pid, version, socket, clients, running tasks
 texra service stop      # stop the service (running tasks can be resumed)
 texra service restart   # reload shell PATH, keys, or config.json changes
-texra serve             # run in the foreground
+texra service run       # run in the foreground
 ```
 
 The service listens on a user-only socket in `~/.texra/run/` (logs in `~/.texra/run/serve.log`) and inherits `PATH` and keys from your login shell. When a newer TeXRA version starts, it signals any older running service to complete active tasks and exit before starting the updated service.
@@ -554,14 +552,13 @@ disabled. User-installed plugins are also managed from the shell with
 
 ## Models and memories
 
-List available models and manage which ones appear in the model pickers:
+List the available models, and choose which ones `/model` offers (**Model
+list** in `/config` does the same):
 
 ```bash
 texra models list
 texra models show deepseek/deepseek-v4-pro
-texra models enabled
-texra models enable xai/grok-4.7
-texra models disable xai/grok-4.7
+texra models disable xai/grok-4.7    # or enable
 ```
 
 ## Project defaults

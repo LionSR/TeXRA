@@ -1,5 +1,5 @@
 /**
- * `texra serve`: the service's lifetime over its own socket. It listens on
+ * `texra service run`: the service's lifetime over its own socket. It listens on
  * a socket only it uses, claims the record (refusing to start beside a live
  * service), and then lives until one of three things ends it:
  *
