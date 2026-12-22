@@ -21,7 +21,7 @@ import {
 import {
   NonEmptyJwtClaim,
   absentWhenInvalid,
-  decodeJwtClaimsWithSchema,
+  grantClaims,
 } from '../jwtDecode.js';
 import {
   OAuthHttpError,
@@ -104,7 +104,6 @@ const XaiJwtClaimsSchema = Schema.Struct({
   subject: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
 });
-type XaiJwtClaims = typeof XaiJwtClaimsSchema.Type;
 
 /** Validates an UNTRUSTED decoded JWT payload and distills the claims we read. */
 const XaiJwtPayloadSchema = Schema.Struct({
@@ -120,16 +119,6 @@ const XaiJwtPayloadSchema = Schema.Struct({
     encode: SchemaGetter.forbidden(() => 'decode-only'),
   }),
 );
-
-const EMPTY_CLAIMS: XaiJwtClaims = {};
-
-/**
- * Decode + validate a JWT's claims (middle base64url segment). Returns empty
- * claims on any structural error; never throws.
- */
-function decodeXaiJwtClaims(token: string): XaiJwtClaims {
-  return decodeJwtClaimsWithSchema(token, XaiJwtPayloadSchema, EMPTY_CLAIMS);
-}
 
 /** Begin the RFC 8628 device-code flow. */
 const requestDeviceCode = Effect.fn('xai.requestDeviceCode')(function* (
@@ -278,19 +267,14 @@ export const xaiPolicy = (
       kind: 'device',
       grant: (onPrompt) => xaiDeviceGrant(client.id, onPrompt),
     },
-    accountOf: (tokens) =>
-      (tokens.id_token ? decodeXaiJwtClaims(tokens.id_token) : {}).subject ??
-      decodeXaiJwtClaims(tokens.access_token).subject,
+    accountOf: (tokens) => grantClaims(tokens, XaiJwtPayloadSchema).subject,
     buildSession(tokens, refreshToken, expiresAtMs, previous) {
-      const idClaims = tokens.id_token
-        ? decodeXaiJwtClaims(tokens.id_token)
-        : {};
-      const accessClaims = decodeXaiJwtClaims(tokens.access_token);
       return {
         accessToken: tokens.access_token,
         refreshToken,
         expiresAtMs,
-        email: idClaims.email ?? accessClaims.email ?? previous?.email,
+        email:
+          grantClaims(tokens, XaiJwtPayloadSchema).email ?? previous?.email,
       };
     },
   });

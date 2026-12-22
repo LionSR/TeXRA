@@ -70,6 +70,7 @@ export {
   inRunTree,
   rootRunOf,
   runViewOf,
+  selectedRunOf,
   earliestNoteDue,
   type RunSetup,
   AgentRunListingEntrySchema,

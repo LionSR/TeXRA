@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { withLogChannel, type StateStore } from '@texra-ai/worldline/plugins';
 import { withCommandDirs } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { askNotice } from '@frontend/hosts/VscodeUiHost';
+import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
@@ -63,7 +63,7 @@ export function initializeLatexSupport(
         'LaTeX Workshop extension not found, prompting installation',
       );
       const choice = yield* askUnlessSilenced(
-        askNotice,
+        vscodeUi.ask,
         globalState,
         'latex-workshop-install',
         `Install LaTeX Workshop for ${LATEX_WORKSHOP_FEATURES}?`,

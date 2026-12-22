@@ -199,7 +199,8 @@ export function settingsToolCommands(ports: {
   /**
    * The rows' input changes whenever this workspace's results change,
    * whoever probed: a session opening, the Re-check button, a credential
-   * write, an editor extension installed. Runs until interrupted.
+   * write, an editor extension installed. It changes too with the plugin
+   * switches, whoever wrote them. Runs until interrupted.
    *
    * The surface holds its workspace's results for as long as it follows
    * them. Results are kept only while something holds their root, and a
@@ -209,8 +210,8 @@ export function settingsToolCommands(ports: {
    * again, probed again, without end.
    */
   const followToolAvailability = Effect.flatMap(
-    ToolAvailability,
-    (availability) =>
+    Effect.all([ToolAvailability, ToolCatalog]),
+    ([availability, catalog]) =>
       Effect.scoped(
         Effect.andThen(
           availability.hold(roots),
@@ -218,6 +219,7 @@ export function settingsToolCommands(ports: {
             Stream.map((held) => held.get(roots.workspace)),
             Stream.changes,
             Stream.filter(Predicate.isNotUndefined),
+            Stream.merge(catalog.enabled),
             Stream.runForEach(() => changed('plugins')),
           ),
         ),
@@ -229,7 +231,7 @@ export function settingsToolCommands(ports: {
       run(
         Effect.flatMap(ToolCatalog, (catalog) =>
           catalog.setEnabled(toolId, enabled),
-        ).pipe(Effect.andThen(changed('plugins'))),
+        ),
       ),
     // The command is looked up from the plugin's card, never taken from
     // the webview.

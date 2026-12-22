@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Fiber, Option } from 'effect';
+import { Effect, Fiber, Option, Schema } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - common
@@ -12,13 +12,20 @@ import {
   diagnosticReport,
   DiagnosticSeveritySchema,
 } from '@texra/tools/diagnosticFormatting';
-import {
-  type DiagnosticRead,
-  DiagnosticsReadFailed,
-} from '@texra/tools/editorHost';
+import type { DiagnosticRead } from '@texra/tools/editorHost';
 
 const CHANNEL = 'LinterUtils';
 const DIAGNOSTIC_UPDATE_TIMEOUT_MS = 7500;
+
+/** A file's diagnostics could not be read: the LaTeX build the read triggers
+ *  faulted, or VS Code's diagnostics collection threw. */
+class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
+  'DiagnosticsReadFailed',
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
 
 /**
  * Prepare the requested report here so a count never sends messages or

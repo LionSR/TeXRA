@@ -29,6 +29,7 @@ import {
   outcomeOf,
   toErrorMessage,
   runViewOf,
+  selectedRunOf,
   runEndErrorMessage,
   headExcerpt,
   Rejected,
@@ -615,10 +616,13 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           yield* enabled(local);
           const result = yield* taskResult(session, project, worker, historyId);
           const view = source.view.current();
-          const recipient = runViewOf(view.listing, runId);
+          const recipient = selectedRunOf(view, {
+            runId,
+            historyId: sourceId,
+            createdAt: caller.createdAt,
+          });
           if (
-            view.historyId !== sourceId ||
-            recipient?.createdAt !== caller.createdAt ||
+            !recipient ||
             recipient.controlledElsewhere ||
             outcomeOf(recipient) === 'cancelled' ||
             !sessions().includes(session) ||

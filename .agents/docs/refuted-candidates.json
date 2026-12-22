@@ -904,7 +904,7 @@
     {
       "id": "SERVER-asked-capability-table",
       "candidate": "one ASKED table for the window host calls in packages/texra/src/controllers/server/ (each capability's wait and its own error), with the window's handlers, the service's editor record and HostCapabilitySchema generated from it, so the capability set is not spelled in seven places and a failure is not converted to HostCallFailed and back",
-      "why": "Built and measured on 2026-12-18: for four capabilities, the generated handlers and record need mapped generic types (the payload, call and failure of a capability by key), six new exports and two casts where Object.fromEntries and a constructor indexed by a generic key lose the key's type, and the change still adds about 25 lines. The seven spellings are four short rows each kept in step by the compiler (`satisfies` checks on the capability literals), so the generated form is harder to read than what it replaces. The double error conversion and the `notices`/`emit` special case are the parts worth taking alone, without the generic table.",
+      "why": "Built and measured on 2026-12-18: for four capabilities, the generated handlers and record need mapped generic types (the payload, call and failure of a capability by key), six new exports and two casts where Object.fromEntries and a constructor indexed by a generic key lose the key's type, and the change still adds about 25 lines. The seven spellings are four short rows each kept in step by the compiler (`satisfies` checks on the capability literals), so the generated form is harder to read than what it replaces. The `notices`/`emit` special case is the part worth taking alone, without the generic table.",
       "ruling": "packages/texra/src/controllers/server/hostCalls.ts#ASKED_WITHIN",
       "symbols": [
         {
@@ -2769,8 +2769,8 @@
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
-          "symbol": "desktopSignInPresenters",
-          "signature": "export function desktopSignInPresenters( window: BrowserWindow, openExternal: (url: string) => Effect.Effect<void, Error>, ) {…}"
+          "symbol": "desktopSignInPresenter",
+          "signature": "export const desktopSignInPresenter = (options: {…}) => (providerId: SubscriptionProviderId): SubscriptionSignInPresenter => {…};"
         }
       ]
     },
@@ -4500,14 +4500,14 @@
     },
     {
       "id": "PKG-jose-decode-unverified",
-      "candidate": "Jwt.decodeUnverified (effect/jose) for decodeJwtClaimsWithSchema",
+      "candidate": "Jwt.decodeUnverified (effect/jose) for decodeClaims",
       "why": "It returns an Effect, and the callers build a session synchronously; making that effectful to save a split('.') is the larger change.",
       "ruling": "83e3e1e3:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md",
       "symbols": [
         {
           "file": "packages/llm/src/oauth/jwtDecode.ts",
-          "symbol": "decodeJwtClaimsWithSchema",
-          "signature": "export function decodeJwtClaimsWithSchema<T>( token: string, schema: Schema.Codec<T, unknown>, empty: T, ): T {…}"
+          "symbol": "decodeClaims",
+          "signature": "function decodeClaims<T>( token: string, schema: Schema.Codec<T, unknown>, ): T | undefined {…}"
         }
       ]
     },
@@ -7081,11 +7081,6 @@
           "file": "packages/texra/src/ui/settings/settingsNav.ts",
           "symbol": "SETTINGS_TAB_METADATA",
           "signature": "label: 'Approval'"
-        },
-        {
-          "file": "packages/texra/src/ui/settings/tabs/ApprovalTab.ts",
-          "symbol": "ApprovalTab",
-          "signature": "'Approval & safety'"
         }
       ]
     },
@@ -8637,8 +8632,8 @@
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
-          "symbol": "desktopSignInPresenters",
-          "signature": "export function desktopSignInPresenters( window: BrowserWindow, openExternal: (url: string) => Effect.Effect<void, Error>, ) {…}"
+          "symbol": "desktopSignInPresenter",
+          "signature": "export const desktopSignInPresenter = (options: {…}) => (providerId: SubscriptionProviderId): SubscriptionSignInPresenter => {…};"
         }
       ]
     },

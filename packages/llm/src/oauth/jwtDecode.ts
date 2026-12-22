@@ -5,7 +5,8 @@
  * Tokens are assumed to come from the provider token endpoint over TLS; we
  * decode the middle segment and validate through a schema at the boundary.
  */
-import { Effect, Option, Schema } from 'effect';
+import { Effect, Option, Schema, Struct } from 'effect';
+import type { SubscriptionTokenResponse } from './subscriptionCoordinator.js';
 
 /**
  * An optional field of a provider's reply where a value of another shape
@@ -38,11 +39,7 @@ export function tokenExpiry(
   },
   nowMs: number,
 ): number {
-  const { exp } = decodeJwtClaimsWithSchema(
-    grant.access_token,
-    ExpiryClaimSchema,
-    {},
-  );
+  const exp = decodeClaims(grant.access_token, ExpiryClaimSchema)?.exp;
   const granted =
     grant.expires_in ??
     (exp === undefined ? DEFAULT_EXPIRES_IN_SEC : Number.POSITIVE_INFINITY);
@@ -54,16 +51,32 @@ export function tokenExpiry(
 
 /**
  * Decode a JWT's middle base64url segment as JSON and parse it with `schema`.
- * Returns `empty` on any structural or schema failure; never throws.
+ * Undefined on any structural or schema failure; never throws.
  */
-export function decodeJwtClaimsWithSchema<T>(
+function decodeClaims<T>(
   token: string,
   schema: Schema.Codec<T, unknown>,
-  empty: T,
-): T {
+): T | undefined {
   const parts = token.split('.');
-  if (parts.length !== 3) return empty;
-  return Schema.decodeUnknownOption(Schema.fromJsonString(schema))(
-    Buffer.from(parts[1], 'base64url').toString('utf-8'),
-  ).pipe(Option.getOrElse(() => empty));
+  if (parts.length !== 3) return undefined;
+  return Option.getOrUndefined(
+    Schema.decodeUnknownOption(Schema.fromJsonString(schema))(
+      Buffer.from(parts[1], 'base64url').toString('utf-8'),
+    ),
+  );
+}
+
+/**
+ * The claims of a grant's two tokens, from the ID token first, field by
+ * field. A token that does not decode states none.
+ */
+export function grantClaims<T extends object>(
+  tokens: SubscriptionTokenResponse,
+  schema: Schema.Codec<T, unknown>,
+): Partial<T> {
+  const claims: Partial<T> = { ...decodeClaims(tokens.access_token, schema) };
+  const id: Partial<T> = decodeClaims(tokens.id_token ?? '', schema) ?? {};
+  for (const claim of Struct.keys(id))
+    claims[claim] = id[claim] ?? claims[claim];
+  return claims;
 }

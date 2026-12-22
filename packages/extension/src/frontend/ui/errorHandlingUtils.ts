@@ -66,7 +66,7 @@ export function showLoggedErrorMessage(
   return Effect.gen(function* () {
     yield* Effect.logError(message);
     const choice = yield* announce(
-      vscodeUi.ask('error', message, { items: [INSTALL_GUIDE_ACTION] }),
+      vscodeUi.ask('error', message, [INSTALL_GUIDE_ACTION]),
     );
     if (choice === INSTALL_GUIDE_ACTION)
       yield* vscodeOpener

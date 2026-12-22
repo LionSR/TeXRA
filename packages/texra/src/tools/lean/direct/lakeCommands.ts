@@ -11,7 +11,11 @@ import { type PerKeyLane, withPerKeyLane } from '@texra-ai/worldline/plugins';
 
 import { Effect } from 'effect';
 
-import { executeCommand, onMachineEnvironment } from '@texra-ai/worldline/node';
+import {
+  executeCommand,
+  onMachineEnvironment,
+  type ExecResult,
+} from '@texra-ai/worldline/node';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 const LAKE_RUN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -22,13 +26,6 @@ const LAKE_RUN_TIMEOUT_MS = 10 * 60 * 1000;
  * finishes, so the map does not grow with every root visited.
  */
 const workspaceLanes = new Map<string, PerKeyLane>();
-
-interface LakeCommandResult {
-  /** lake exited with code 0. */
-  success: boolean;
-  stdout: string;
-  stderr: string;
-}
 
 /**
  * Run a `lake` subcommand against a workspace root, one at a time per
@@ -52,7 +49,7 @@ interface LakeCommandResult {
 export const runLakeCommand = (
   workspaceRoot: string,
   args: readonly string[],
-): Effect.Effect<LakeCommandResult, never, ChildProcessSpawner> =>
+): Effect.Effect<ExecResult, never, ChildProcessSpawner> =>
   // `path.resolve` stays inside the suspend: a relative `workspaceRoot`
   // resolves against the process cwd at run time.
   Effect.suspend(() =>
@@ -62,19 +59,6 @@ export const runLakeCommand = (
       quiet: true,
     }).pipe(
       onMachineEnvironment,
-      Effect.map(({ success, stdout, stderr, end }) => ({
-        success,
-        // executeCommand trims both ends of each stream, so leading
-        // whitespace on lake's first line is not kept.
-        stdout,
-        // A non-zero exit that printed nothing still tells the agent why the
-        // command failed.
-        stderr:
-          stderr ||
-          (end._tag === 'Exited' && end.code !== 0 && !stdout
-            ? `lake exited with code ${end.code}: lake ${args.join(' ')}`
-            : ''),
-      })),
       withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot)),
     ),
   );

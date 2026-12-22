@@ -16,7 +16,7 @@ import { entryAgent } from '@texra/agent/entryAgent';
 import {
   SelectedRunSchema,
   isPlainAgentIdentity,
-  runViewOf,
+  selectedRunOf,
   topRuns,
   transcriptOf,
   type SessionView,
@@ -73,19 +73,6 @@ export const slackThreads = Effect.fn('slack.threads')(function* (
   );
 });
 
-/** A binding outlives a listing. Match the original conversation, including
- * across an id being recycled or the project's history changing. */
-export const selectedRun = (
-  { listing, historyId }: SessionView,
-  thread: SlackThread,
-) => {
-  const run = runViewOf(listing, thread.run.runId);
-  return historyId === thread.run.historyId &&
-    run?.createdAt === thread.run.createdAt
-    ? run
-    : undefined;
-};
-
 /** The sidebar and private messages continue one conversation. Prefer the
  * connected DM. Before the first DM, use the original local conversation.
  * Opening a channel, a fork or a new task never replaces it. */
@@ -98,13 +85,14 @@ export const botHome = Effect.fn('desktop.botHome')(function* (
   const view = session.view.current();
   const linked = new Map(
     threads
-      .filter(({ value }) => selectedRun(view, value))
+      .filter(({ value }) => selectedRunOf(view, value.run))
       .map((entry) => [entry.value.run.runId, entry]),
   );
   const direct = [...linked.values()]
     .filter(({ value }) => value.channel.startsWith('D'))
     .toSorted((a, b) => b.value.run.createdAt - a.value.run.createdAt)[0];
-  if (direct) return { run: selectedRun(view, direct.value), binding: direct };
+  if (direct)
+    return { run: selectedRunOf(view, direct.value.run), binding: direct };
   const label = entryAgent().label;
   const local = topRuns(view.listing)
     .filter(
@@ -159,16 +147,15 @@ export function slackTurn(
   return { event: id, text, continued: false, edits };
 }
 
+const sameSelection = Schema.toEquivalence(SelectedRunSchema);
+
 /** A reused run id must never open or inherit a different Slack conversation. */
 export const findSlackThread = Effect.fn('slack.findThread')(function* (
   profile: SlackProfile,
   selection: typeof SelectedRunSchema.Type,
 ) {
   return (yield* slackThreads(yield* GlobalValues, profile)).find(
-    ({ value: { run } }) =>
-      run.historyId === selection.historyId &&
-      run.runId === selection.runId &&
-      run.createdAt === selection.createdAt,
+    ({ value: { run } }) => sameSelection(run, selection),
   );
 });
 

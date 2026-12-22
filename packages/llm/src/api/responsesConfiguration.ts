@@ -87,7 +87,6 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
       // token reaches no Files API either.
       return {
         ...base,
-        requestedModel: config.id,
         protocol: 'openai-responses',
         background: false,
         // The plan's backend takes no input files.

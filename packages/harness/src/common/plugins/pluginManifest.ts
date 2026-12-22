@@ -24,7 +24,11 @@ import {
 } from 'effect';
 
 // Local imports - common
-import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
+import {
+  SKILL_FILE_NAME,
+  SkillNameSchema,
+  type InstalledPlugin,
+} from '@shared/schemas';
 import {
   MCP_NAME_SEPARATOR,
   MCP_SERVER_NAME_MAX_LENGTH,
@@ -534,11 +538,13 @@ function presentComponents(
  * programs, MCP servers, and the components it carries that the harness does not load.
  * `fallback` stands in for a manifest when the directory has none: the
  * marketplace entry, as a non-strict Claude Code marketplace allows, or on a
- * reread the plugin's own record.
+ * reread the plugin's own record. `installedAs` is the name an installed
+ * plugin is recorded under; without it, the plugin takes its manifest's.
  */
 export const readPlugin = Effect.fn('readPlugin')(function* (
   dir: string,
   fallback?: PluginFallback,
+  installedAs?: string,
 ) {
   const found = yield* readPluginManifests(dir);
   const manifests: PluginFallback[] = [...found];
@@ -549,7 +555,9 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
       `No plugin manifest in ${dir}: expected ${formatWordList(PLUGIN_MANIFEST_FILES, 'or')}.`,
     );
   }
-  const name = Schema.decodeUnknownResult(SkillNameSchema)(primary.name);
+  const name = Schema.decodeUnknownResult(SkillNameSchema)(
+    installedAs ?? primary.name,
+  );
   if (!Result.isSuccess(name)) {
     return yield* failPlugin(
       `Plugin name "${primary.name}" is not usable: ${name.failure.message}.`,
@@ -611,6 +619,14 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
     warnings: [...mcp.warnings, ...native.warnings],
   } satisfies ResolvedPlugin;
 });
+
+/**
+ * Read an installed plugin as it is now. Everything it contributes is named
+ * by its record, whose name was checked as unique and unreserved when it was
+ * installed: a manifest renamed since then renames nothing.
+ */
+export const readInstalledPlugin = (record: InstalledPlugin) =>
+  readPlugin(record.path, record, record.name);
 
 /** Count the skill directories (`<name>/SKILL.md`) under one skill root; an
  *  entry that is not a directory has no `SKILL.md` under it. */

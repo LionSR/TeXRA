@@ -59,9 +59,6 @@ const createSettingsFixture = (config: ConfigProvider) =>
       ipc.receive('view', message),
     );
     const ipc = yield* createDesktopSettingsIpc({
-      spawn: (program) => {
-        spawn(program);
-      },
       fork: yield* scopedFork<ProcessServices>().pipe(
         Effect.provide(yield* runtime.contextEffect),
       ),
@@ -70,11 +67,10 @@ const createSettingsFixture = (config: ConfigProvider) =>
         setImmediate(() => spawn(receive(message)));
       },
       bindings: createStubSettingsBindings(),
-      signInPresentation: {
-        openSubscriptionSignInUrl: () => Effect.void,
-        presentSubscriptionSignInUrl: () => Effect.void,
-        presentSubscriptionDeviceCode: () => Effect.void,
-      },
+      signInPresenter: () => ({
+        presentSignInUrl: () => Effect.void,
+        presentDeviceCode: () => Effect.void,
+      }),
       roots: session.roots,
     });
     return yield* RpcClient.make(SettingsRpcs).pipe(

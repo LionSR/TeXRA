@@ -15,12 +15,12 @@ import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
-import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
+import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { openFilesDialog, quickPick } from '@frontend/ui/dialogs';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
-import type { HostFailed, NoticeLevel } from '@texra/hosts/uiHosts';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
@@ -103,10 +103,8 @@ export function createExtensionHostRequests(
   };
 
   return {
-    // The host's members read `this`, so they cross the boundary bound.
-    notify: (level: NoticeLevel, message: string) =>
-      vscodeUi.notify(level, message),
-    ask: askNotice,
+    notify: vscodeUi.notify,
+    ask: vscodeUi.ask,
     openPath: (file, line) => runHandler('openFile', openFile(file, line)),
     openFiles: openFilesDialog,
     openSettings: (target) =>
