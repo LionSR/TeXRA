@@ -88,7 +88,7 @@ const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (
 
 const rootCommand = Command.make('texra', chatConfig, startChatOrHelp).pipe(
   Command.withDescription(
-    `TeXRA CLI: open a new research direction with many models, in the terminal. Learn more: ${TEXRA_SITE_URL}`,
+    `TeXRA CLI: open a new research direction, in the terminal. Learn more: ${TEXRA_SITE_URL}`,
   ),
   Command.withSubcommands([
     chatCommand,

@@ -2,9 +2,9 @@
 
 # Worldline
 
-**Build agents that build agents.**
+**Write long agent work as a program.**
 
-A TypeScript library for agents that start other agents, on any model, with every step saved.
+A TypeScript library in which every agent step is saved, so a run resumes after a crash and forks to try another route.
 
 [![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
@@ -100,12 +100,12 @@ return judge.response;
 
 ## What you get
 
-- **It reads only the answer.** Results stay in the script, so a hundred calls do not fill the conversation.
 - **It continues after a crash.** Every step is saved in SQLite. [Resume a run, or fork it](https://texra.ai/api/durable-protocol) to try another route.
+- **It reads only the answer.** Results stay in the script, so a hundred calls do not fill the conversation.
 - **It is built on [Effect](https://effect.website).** Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed.
 - **It takes your tools.** [A tool](https://texra.ai/api/plugins-and-codemode) is one function with a typed input. Local MCP servers work too: list them in `mcp.json` in `storageDir`.
 - **It shows its work.** [Follow every agent live](https://texra.ai/api/views-and-transcripts) from a browser, an editor or a terminal.
-- **It tests without a key.** Answer the model requests from a script. [Fourteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
+- **It tests without a key.** Answer the model requests from a script. [Thirteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
 
 [TeXRA](https://texra.ai)'s desktop app, VS Code extension and terminal are all built on it.
 

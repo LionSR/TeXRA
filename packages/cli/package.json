@@ -1,7 +1,7 @@
 {
   "name": "@texra-ai/cli",
   "version": "1.0.0-preview.12",
-  "description": "TeXRA CLI: open a new research direction with many models, in the terminal.",
+  "description": "TeXRA CLI: put the AI subscriptions you already have on one hard problem, from the terminal.",
   "license": "Apache-2.0",
   "author": "TeXRA.ai",
   "homepage": "https://texra.ai",
@@ -13,14 +13,15 @@
     "url": "https://github.com/LionSR/TeXRA/issues"
   },
   "keywords": [
-    "latex",
-    "tex",
-    "ai",
-    "cli",
-    "llm",
     "research",
-    "academic",
-    "writing",
+    "mathematics",
+    "physics",
+    "theorem-proving",
+    "lean4",
+    "latex",
+    "agent",
+    "llm",
+    "cli",
     "texra"
   ],
   "files": [

@@ -1,9 +1,9 @@
 # TeXRA
 
-TeXRA is a research app where AI models work as a team. Give it a hard problem and it starts as many agents as the problem needs.
+TeXRA puts the AI subscriptions you already have on one hard problem, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the terminal app.
-2. [**Connect a model**](./installation.md#setting-up-api-keys) with an API key or a subscription.
+2. [**Connect a model**](./installation.md#setting-up-api-keys) with a subscription or an API key. Connect several to use them together.
 3. [**Ask your first question**](./quick-start.md). It takes about five minutes.
 
 <AppShot
@@ -20,6 +20,7 @@ TeXRA is a research app where AI models work as a team. Give it a hard problem a
 
 | I want to                             | Read                                       |
 | ------------------------------------- | ------------------------------------------ |
+| Use my subscriptions together         | [Models](./models.md)                      |
 | Put many agents on one hard problem   | [Agents](./agents.md#large-teams)          |
 | Keep working until a condition is met | [Long tasks](./agents.md#long-tasks)       |
 | Check a derivation or find papers     | [Research](./research-tools.md)            |

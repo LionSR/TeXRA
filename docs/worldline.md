@@ -1,8 +1,8 @@
 ---
 layout: home
-title: 'Worldline: build agents that build agents'
+title: 'Worldline: write long agent work as a program'
 titleTemplate: false
-description: A TypeScript library for agents that start other agents, on any model, with every step saved.
+description: A TypeScript library for long agent work. Every step is saved, so a run can resume after a crash or be forked.
 ---
 
 <script setup>
@@ -128,7 +128,7 @@ const answers = Effect.forEach(questions, ask, {
 <li><a href="/api/plugins-and-codemode#writing-custom-tools-definetool">Add a tool</a>One function with a typed input.</li>
 <li><a href="/api/durable-protocol#approvals-commands-and-resume-in-code">Ask before it acts</a>Approve each command and edit.</li>
 <li><a href="/api/views-and-transcripts">Show it live</a>Follow every agent from a browser.</li>
-<li><a href="https://github.com/LionSR/TeXRA/tree/main/packages/harness/example">Copy an example</a>Fourteen programs, no key needed.</li>
+<li><a href="https://github.com/LionSR/TeXRA/tree/main/packages/harness/example">Copy an example</a>Thirteen programs, no key needed.</li>
 </ul>
 
 <InstallLine command="npm install @texra-ai/worldline effect" />

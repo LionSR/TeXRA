@@ -1,7 +1,7 @@
 {
   "name": "@texra/desktop",
   "version": "1.0.0-preview.12",
-  "description": "The TeXRA desktop app: open a new research direction with many models.",
+  "description": "The TeXRA desktop app: put the AI subscriptions you already have on one hard problem, in your own files.",
   "author": "TeXRA.ai <contact@texra.ai>",
   "homepage": "https://texra.ai",
   "repository": {

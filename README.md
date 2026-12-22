@@ -8,8 +8,8 @@
 
 # TeXRA
 
-**Open a new research direction with many models.**<br />
-An open-source workspace for theory, on the desktop, in VS Code, and in the terminal.
+**Open a new research direction.**<br />
+Put the AI subscriptions you already have on one hard problem. Open source, on the desktop, in VS Code and in the terminal.
 
 [![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -28,23 +28,24 @@ An open-source workspace for theory, on the desktop, in VS Code, and in the term
 
 </div>
 
-Some problems are too hard for one model in one conversation. TeXRA puts a
-society of models on them. You describe the problem, and the assistant builds
-the team.
+You may pay for ChatGPT, Grok and Claude, and use each in its own window. None of
+them knows what the others found.
 
-- **It writes its own team.** The assistant writes a short script that starts
-  other agents in parallel, and each of them can do the same.
-- **Use every agent you have.** Claude, GPT, Gemini, Grok, DeepSeek and others
-  work on one task, next to Codex, Claude Code and Antigravity.
-- **It can check its own work.** A script can start a new agent, without the
-  conversation that did the work, to check the result and send back what fails.
-- **Work adds up.** Agents keep notes and write programs that later tasks can
-  use. Every task is saved, so you can resume it after a crash or fork it to try
-  another route.
+TeXRA puts them on one problem, in one folder. GPT works on the proof with your
+ChatGPT plan, Grok looks for a counterexample with your Grok plan, and Claude
+Code runs the numerics with its own sign-in. They read each other's results, and
+you get one answer.
 
-It works in your own files, with Python, Wolfram, a live Lean 4 server, Zotero
-and LaTeX. There is no TeXRA account: bring an API key or a subscription you
-already have, and model requests go straight from your machine to the provider.
+- **Use what you already pay for.** Sign in to ChatGPT or Grok, add a Kimi Code or
+  GLM plan, or use API keys. Codex, Claude Code and Antigravity join with their
+  own sign-in. There is no TeXRA account, and requests go straight from your
+  machine to the provider.
+- **Give it the whole direction.** Every task is saved. Leave it running, come
+  back after a crash, or fork it to try another route.
+- **Keep your tools.** Lean 4, Python, Wolfram, Zotero and LaTeX, on files that
+  stay yours.
+- **Explain your project once.** Notation, conventions and settled results stay in
+  notes and programs that later tasks use.
 
 ## Install
 
@@ -54,7 +55,8 @@ already have, and model requests go straight from your machine to the provider.
 | **VS Code** (1.125+) | `code --install-extension texra-ai.texra --pre-release`, or [Open VSX](https://open-vsx.org/extension/texra-ai/texra) for Cursor and Windsurf |
 | **Terminal**         | `npm install -g @texra-ai/cli@preview` (Node.js 22.22.2+ or 24.15+)                                                                           |
 
-Add a key in **Settings → Models**, or let the terminal guide you:
+Sign in to your plans or add a key in **Settings → Models**, or let the terminal
+guide you:
 
 ```sh
 texra setup    # connect a model and run a first task
@@ -67,8 +69,8 @@ The three apps share credentials, settings and task history.
 
 ## What to ask for
 
-> Work toward a proof of the conjecture in `notes.tex`. Try three independent
-> routes, and have a different model look for gaps in each.
+> Work toward a proof of the conjecture in `notes.tex`. Have GPT and Grok each try
+> a different route, then swap and look for gaps in the other's.
 
 > Rederive every numbered equation in the appendices, one helper per appendix.
 
@@ -99,8 +101,9 @@ Guides: [Agents and scripts](https://texra.ai/guide/agents) ·
   with Gaussian and non-Gaussian states, in JAX.
 - **[Co-Designing Quantum Codes with Transversal Diagonal Gates](https://arxiv.org/abs/2510.20728):**
   codes found with multi-agent systems.
-- **[Can Theoretical Physics Research Benefit from Language Agents?](https://arxiv.org/abs/2506.06214)**
-  (ICML 2026): the position paper behind TeXRA.
+- **[Can Theoretical Physics Research Benefit from Language Agents?](https://arxiv.org/abs/2506.06214):**
+  the position paper behind TeXRA, published at
+  [ICML 2026](https://proceedings.mlr.press/v306/lu26av.html).
 
 [All papers and projects](https://texra.ai/work-using-texra). To add yours, open
 an issue or a pull request.
@@ -111,7 +114,7 @@ TeXRA runs on two TypeScript libraries, written in Effect 4, that you can use in
 your own app:
 
 - **[Worldline](packages/harness/README.md)** (`@texra-ai/worldline`): write long
-  agent work as a program that is recorded, resumed and forked. It has 14
+  agent work as a program that is recorded, resumed and forked. It has 13
   runnable [examples](packages/harness/example/README.md).
 - **[`@texra-ai/llm`](packages/llm/README.md):** one typed model interface over
   ten providers.

@@ -30,7 +30,7 @@ export const WELCOME_TITLE = 'Welcome to TeXRA';
 /**
  * What TeXRA is, in one line, wherever a first impression forms.
  */
-export const TEXRA_TAGLINE = 'Open a new research direction with many models.';
+export const TEXRA_TAGLINE = 'Open a new research direction.';
 
 /**
  * The own-keys choice. Same name as the model-access setting's option, so the

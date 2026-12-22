@@ -5,14 +5,14 @@ Changes in TeXRA 1.0 and later. Earlier versions are in the
 
 ## Unreleased
 
-TeXRA 1.0 is about many models working on one problem.
+TeXRA 1.0 puts the AI subscriptions you already have on one hard problem.
 
-- **Agents start agents.** The assistant writes a script that starts others, on
-  any model you have.
+- **Your subscriptions work together.** One task can use your ChatGPT plan, your
+  Grok plan and your API keys, with a different one for each agent.
 - **Tasks keep running** after you close the window, and continue after a crash.
 - **Codex, Claude Code and Antigravity** can take a task, with their own
   sign-in.
-- **There is no TeXRA account.** Use an API key or a subscription.
+- **There is no TeXRA account.**
 
 Before you upgrade: 1.0 starts with an empty task list, and you enter your keys
 again. Your files and your 0.40 data are not changed. Everything below is
@@ -56,9 +56,7 @@ relative to 0.40.10.
   `texra-sample` draft, the welcome view's **Start from a sample** row and
   the **Create sample project** button of an empty project are removed.
   Open the folder of a paper you have, or bring one in with **Import
-  Overleaf** or **Import arXiv**; the
-  [first-run guide](https://texra.ai/guide/first-run) has a six-line test
-  file.
+  Overleaf** or **Import arXiv**.
 
 - **LaTeX formatting is gone.** **Format Current LaTeX File**, the
   formatting step after **Download arXiv Source**, the **Formatting**
