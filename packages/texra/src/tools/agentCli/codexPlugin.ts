@@ -1,16 +1,13 @@
 /** The Codex CLI plugin: the `codex` tool and its threads, its
  *  availability check, its icons and its card. */
 
-// Third-party imports
-import { Effect } from 'effect';
-
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { CodexThreads } from './agentCliSessionStores';
 import {
   installCommandLines,
   preferredInstallCommand,
-  probeSdkBinaryStatus,
+  probeSdkBinary,
   type InstallCommands,
 } from './availabilityProbes';
 import { codexAccountLine } from './cliAccounts';
@@ -45,18 +42,13 @@ export const codex = texraPlugin({
     // tool as not installed.
     availability: {
       check: () =>
-        Effect.gen(function* () {
-          const status = yield* probeSdkBinaryStatus({
-            importSdk: importCodexClass,
-            findBinary: findCodexBinaryPath,
-            importFailedLabel: 'Codex SDK import failed',
-            binaryLabel: 'Codex SDK loaded but native binary',
-            install: CODEX_INSTALL,
-          });
-          if (!status.ok)
-            return { available: false, statusDetail: status.message };
-          const account = yield* codexAccountLine();
-          return { available: true, statusDetail: account };
+        probeSdkBinary({
+          importSdk: importCodexClass,
+          findBinary: findCodexBinaryPath,
+          importFailedLabel: 'Codex SDK import failed',
+          binaryLabel: 'Codex SDK loaded but native binary',
+          install: CODEX_INSTALL,
+          accountLine: () => codexAccountLine(),
         }),
     },
   }),
