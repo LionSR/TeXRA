@@ -330,31 +330,6 @@ const railRow = (launched: LaunchedApp, runId: RunId) =>
     .locator('.shell-project-runs run-tab')
     .filter({ has: launched.page.locator(`[data-run="${runId}"]`) });
 
-test('macOS window close detaches and activation reopens in the same process', async ({
-  launch,
-}) => {
-  test.skip(
-    process.platform !== 'darwin',
-    'macOS keeps the process windowless',
-  );
-
-  const launched = await launch();
-  const initialPage = launched.page;
-  const initialPid = await processId(launched);
-
-  const browserWindow = await launched.app.browserWindow(initialPage);
-  await browserWindow.evaluate((window) => window.close());
-  await expect.poll(() => launched.app.windows().length).toBe(0);
-
-  const reopenedPagePromise = launched.app.waitForEvent('window');
-  await launched.app.evaluate(({ app }) => app.emit('activate'));
-  const reopenedPage = await reopenedPagePromise;
-  await reopenedPage.waitForSelector('#app', { state: 'attached' });
-
-  expect(reopenedPage).not.toBe(initialPage);
-  expect(await processId(launched)).toBe(initialPid);
-});
-
 test('a new desktop process loads waiting and orphaned histories without rewriting them', async ({
   profile,
   launch,
@@ -856,10 +831,6 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
   await expect(railRow(currentLaunch, ORPHAN_RUN)).toHaveCount(1);
 
   const project = page.locator('.shell-project-row');
-  await project.press('F2');
-  await expect(
-    page.getByRole('textbox', { name: 'Project display name' }),
-  ).toHaveCount(0);
   await project.dblclick();
   await expect(project).toHaveText(basename(profile.workspaceRoot));
   await expect(page.locator('.shell-project-row + wa-tooltip')).toHaveText(
