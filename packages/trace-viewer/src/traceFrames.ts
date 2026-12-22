@@ -46,7 +46,7 @@ export function tracePositions(trace: TraceDocument): TracePosition[] {
 export function traceFrame(
   trace: TraceDocument,
   subscribe: SessionSubscription,
-  cut: number | null = null,
+  cut: number | null,
 ): readonly SessionViewInput[] {
   const events =
     cut === null

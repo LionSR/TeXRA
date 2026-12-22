@@ -1,6 +1,6 @@
 /**
- * Runtime validation for trace data loaded from `trace.json` or
- * a standalone page's JSON data block. `TraceDocumentSchema` owns the format: a document
+ * Runtime validation for the trace in an exported page's JSON data block.
+ * `TraceDocumentSchema` owns the format: a document
  * written by an older export fails the parse loudly below rather than being
  * normalized (a field this build does not declare included). A plugin fact is
  * kept as written, marked `unavailable` (`readTraceFacts`): the viewer loads no
