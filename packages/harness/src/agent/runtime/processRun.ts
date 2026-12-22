@@ -2,8 +2,8 @@
  * A process child: a run whose one turn an external process is (a
  * background shell, a coding agent's CLI). The tool launching it supplies
  * the turn ({@link ProcessChildLaunch}); the harness registers the run
- * under the launching call, forks the turn under the run's id on the
- * session's registry, and ends the run with what the turn reports: its
+ * under the launching call, builds and forks the turn under the run's id on
+ * the session's registry, and ends the run with what the turn reports: its
  * delivery (`run.report`, queued on the parent's input by the end's
  * transaction), the process's exit (on its `run.end`), and its failure: an
  * exit other than 0, or, with no exit of its own, a report that carries a
@@ -20,11 +20,11 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import { Clock, Context, Effect, Exit, Option, Schema } from 'effect';
+import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from 'effect';
 import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
-import type { PlatformServices } from '@platform/processRuntime';
+import type { PlatformServices, PluginContext } from '@platform/processRuntime';
 import { Inbox } from '@agent/followUp/Inbox';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { nameChild } from '@agent/runtime/agentNames';
@@ -39,6 +39,7 @@ import {
   type EndError,
   registerRun,
   type RegistrationError,
+  RUN_LIFECYCLE_CHANNEL,
 } from '@agent/storage/runLifecycle';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginError } from '@common/plugins/pluginManifest';
@@ -51,6 +52,8 @@ import { convertToolSchema } from '@tools/core/toolSchema';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
+import { logFailure } from '@logger/effectLog';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 import { openTrace } from '@agent/trace/AgentTrace';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import {
@@ -77,6 +80,7 @@ import {
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
+import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
   Approvals,
   type CellError,
@@ -213,7 +217,8 @@ export type AgentQuota =
  */
 const endProcessChild = Effect.fnUntraced(function* (
   runId: RunId,
-  turn: ProcessTurn,
+  kind: RunIdentity['kind'],
+  turn: ProcessTurn | undefined,
   exit: Exit.Exit<ProcessReport, Error>,
 ): Effect.fn.Return<void, EndError | CellError, AgentRunServices> {
   const verdict = yield* endVerdict(
@@ -226,7 +231,29 @@ const endProcessChild = Effect.fnUntraced(function* (
   );
   if (verdict === null) return;
   const { outcome, thrown, lost } = verdict;
-  if (Exit.isFailure(exit))
+  if (Exit.isFailure(exit)) {
+    // The turn words its failure. One that was never built, or that throws
+    // as it does so, leaves the error alone.
+    const reportOf = (error: Error) =>
+      Effect.sync(() => turn?.reportError(error)).pipe(
+        Effect.catchDefect((defect) =>
+          Effect.as(
+            logFailure(
+              RUN_LIFECYCLE_CHANNEL,
+              `Run ${runId}: its turn could not report its failure`,
+            )(defect),
+            undefined,
+          ),
+        ),
+        Effect.map(
+          (report) =>
+            report ?? {
+              family: DELIVERY_FAMILY[kind],
+              runId,
+              message: toErrorMessage(error),
+            },
+        ),
+      );
     // A stop delivers nothing, even one whose cleanup failed.
     return yield* commitEnd(runId, {
       outcome,
@@ -234,8 +261,9 @@ const endProcessChild = Effect.fnUntraced(function* (
       report:
         outcome === RUN_OUTCOME.CANCELLED || thrown === undefined
           ? null
-          : turn.reportError(thrown),
+          : yield* reportOf(thrown),
     });
+  }
   const { report, exit: processExit, suggestedFollowUp } = exit.value;
   const failure = failureOf(exit.value);
   yield* commitEnd(runId, {
@@ -268,9 +296,32 @@ const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
 };
 
 /**
+ * The run of one turn, over its plugin's `services`, and its end. `build`
+ * calls the plugin's code inside the run, so one that throws ends the run as
+ * a turn that throws does.
+ */
+const turnRun = <A>(
+  answer: A,
+  runId: RunId,
+  kind: RunIdentity['kind'],
+  build: Effect.Effect<ProcessTurn>,
+  services: PluginContext = Context.empty(),
+) => {
+  let turn: ProcessTurn | undefined;
+  return openedRun(
+    answer,
+    Effect.flatMap(build, (built) => {
+      turn = built;
+      return built.run;
+    }).pipe(Effect.provide(services)),
+    (exit) => endProcessChild(runId, kind, turn, exit),
+  );
+};
+
+/**
  * Launch a process child of the calling run on the session's registry: its
- * fiber registers it under the call, builds its turn around its trace and
- * runs it. Answers its run id once the registration committed, so a launch
+ * fiber registers it under the call, then builds its turn around its trace
+ * and runs it. Answers its run id once the registration committed, so a launch
  * that fails before the run exists fails here with no run behind it; the
  * turn's own failure is the run's end, never the launch's.
  */
@@ -295,9 +346,11 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
           description: launch.description,
         });
         const logger = yield* openTrace((event) => log.publish(runId, event));
-        const turn = launch.turn({ logger, runId });
-        return openedRun(runId, turn.run, (exit) =>
-          endProcessChild(runId, turn, exit),
+        return turnRun(
+          runId,
+          runId,
+          identity.kind,
+          Effect.sync(() => launch.turn({ logger, runId })),
         );
       });
       return RunRegistry.use((runs) => runs.start(runId, open, parent.id));
@@ -372,14 +425,23 @@ export const externalAgentRun = (
       env,
       logger,
     );
-    let activation: CommitOrdinal;
-    let prompt: string;
-    let asked: string;
+    const turnFor = (prompt: string, asked: string, autoApproved: boolean) =>
+      registered.agent.turn({
+        logger,
+        runId,
+        prompt,
+        asked,
+        model: config.model,
+        previous: entry.kind === 'resume' ? entry.previous : null,
+        autoApproved,
+        env,
+        tools,
+      });
     if (entry.kind === 'fresh') {
       // Read before the run is registered: a skill that is not enabled
       // refuses the launch and leaves no run behind.
       const request = yield* openingRequest(config, env.roots);
-      activation = yield* registerRun(runId, config, {
+      const activation = yield* registerRun(runId, config, {
         ...entry.registration,
         identity: {
           kind: 'agent',
@@ -389,7 +451,7 @@ export const externalAgentRun = (
         takesFollowUps: true,
       });
       // An agent CLI is sent no media: it reads the attached files by path.
-      prompt = [
+      const prompt = [
         withMessageSource(request, config.messageSource),
         ...(config.mediaFiles.length === 0
           ? []
@@ -398,54 +460,63 @@ export const externalAgentRun = (
               ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
             ]),
       ].join('\n');
-      asked = getDisplayedInstruction(config);
+      const asked = getDisplayedInstruction(config);
       yield* logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
       });
-    } else {
-      // The messages leave the queue with the activation, before the turn
-      // that answers them starts: a crash mid-turn does not send them
-      // twice, and an activation that fails leaves them queued.
-      let queued: readonly QueuedFollowUp[] = [];
-      const cell = yield* (yield* RunHistory).open(runId, {
-        activation: () => Effect.void,
-        claim: Effect.map(log.inbox(runId), ({ followUps }) => {
-          queued = followUps;
-          return followUps.map(({ followUpId }) =>
-            consumedRow(runId, followUpId, 'turn'),
-          );
-        }),
-      });
-      activation = cell.opened.activatedAt;
-      for (const row of queued) yield* logFollowUp(logger, row);
-      asked = queued
-        .map(({ content }) => followUpDisplay(content))
-        .join('\n\n');
-      const now = yield* Clock.currentTimeMillis;
-      prompt = queued
-        .flatMap((row) => [
-          followUpText(row, now),
-          ...('media' in row.content && row.content.media?.length
-            ? [
-                '(This message had attachments, which are not passed to this agent.)',
-              ]
-            : []),
-        ])
-        .join('\n\n');
+      const autoApproved = yield* workAutoApproved(runId);
+      return turnRun(
+        activation,
+        runId,
+        'agent',
+        Effect.sync(() => turnFor(prompt, asked, autoApproved)),
+        services,
+      );
     }
-    const turn = registered.agent.turn({
-      logger,
-      runId,
-      prompt,
-      asked,
-      model: config.model,
-      previous: entry.kind === 'resume' ? entry.previous : null,
-      autoApproved: yield* workAutoApproved(runId),
-      env,
-      tools,
+    const autoApproved = yield* workAutoApproved(runId);
+    const now = yield* Clock.currentTimeMillis;
+    const turn = yield* Deferred.make<ProcessTurn>();
+    let queued: readonly QueuedFollowUp[] = [];
+    // The messages leave the queue with the activation, once the turn that
+    // answers them is built and before it starts: a crash mid-turn does not
+    // send them twice, and an activation that fails leaves them queued.
+    const cell = yield* (yield* RunHistory).open(runId, {
+      activation: () => Effect.void,
+      claim: Effect.gen(function* () {
+        ({ followUps: queued } = yield* log.inbox(runId));
+        const prompt = queued
+          .flatMap((row) => [
+            followUpText(row, now),
+            ...('media' in row.content && row.content.media?.length
+              ? [
+                  '(This message had attachments, which are not passed to this agent.)',
+                ]
+              : []),
+          ])
+          .join('\n\n');
+        const asked = queued
+          .map(({ content }) => followUpDisplay(content))
+          .join('\n\n');
+        const built = yield* Effect.try({
+          try: () => turnFor(prompt, asked, autoApproved),
+          catch: (error) =>
+            new LaunchRefused({
+              message: `The agent "${name}" could not start a turn: ${toErrorMessage(error)}`,
+            }),
+        });
+        yield* Deferred.succeed(turn, built);
+        return queued.map(({ followUpId }) =>
+          consumedRow(runId, followUpId, 'turn'),
+        );
+      }),
     });
-    return openedRun(activation, Effect.provide(turn.run, services), (exit) =>
-      endProcessChild(runId, turn, exit),
+    for (const row of queued) yield* logFollowUp(logger, row);
+    return turnRun(
+      cell.opened.activatedAt,
+      runId,
+      'agent',
+      Deferred.await(turn),
+      services,
     );
   });
 
