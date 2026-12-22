@@ -5,7 +5,7 @@ import {
   isEmptyUsage,
   runBypasses,
   childRuns,
-  getModelLabel,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
@@ -95,7 +95,7 @@ export function formatCliSessionStatus(
   const access = run?.usage.usageRoute ?? input.modelAccess;
   return [
     `agent: ${input.agent}`,
-    `model: ${getModelLabel(run?.model ?? input.model)}`,
+    `model: ${modelSelectionLabel(run?.model ?? input.model)}`,
     ...(input.modelReasoning ? [`reasoning: ${input.modelReasoning}`] : []),
     `model access: ${typeof access === 'object' ? access.login : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
     `approval: ${approvalPolicyLabel(input.approvalPolicy)}`,
