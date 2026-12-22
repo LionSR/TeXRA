@@ -33,10 +33,11 @@ export function lineToRange(
   return new vscode.Range(start, 0, end, Number.MAX_SAFE_INTEGER);
 }
 
-/** Find the already-visible editor for `uri`, if any. */
+/** Find the already-visible editor for `uri`, if any. The whole address is
+ *  compared: a diff's old side has the file's path under another scheme. */
 function findVisibleEditor(uri: vscode.Uri): vscode.TextEditor | undefined {
   return vscode.window.visibleTextEditors.find(
-    (e) => e.document.uri.fsPath === uri.fsPath,
+    (e) => e.document.uri.toString() === uri.toString(),
   );
 }
 
