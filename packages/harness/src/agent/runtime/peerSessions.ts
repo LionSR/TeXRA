@@ -10,7 +10,11 @@ import { SessionRoots } from '@platform/rootedFs';
 import { ToolError } from '@shared/schemas';
 import type { SessionViewAccess } from '@shared/session/runHistory';
 
-type PeerSession = Context.Context<SessionRoots | SessionViewAccess | Inbox>;
+import type { RunRegistry } from './runRegistry';
+
+type PeerSession = Context.Context<
+  SessionRoots | SessionViewAccess | RunRegistry | Inbox
+>;
 
 /** The sessions open here besides this one, read at each use: a project
  *  can open or close while a run works. */
@@ -30,10 +34,13 @@ export const openProjects = Effect.gen(function* () {
   );
 });
 
-/** The session of the open project at `project`. */
+/** The session of the other open project a call names, or undefined when it
+ *  names none or its own. */
 export const openProject = Effect.fn('openProject')(function* (
-  project: string,
+  project: string | null | undefined,
 ) {
+  if (project == null || project === (yield* SessionRoots).workspace)
+    return undefined;
   const projects = yield* openProjects;
   const peer = projects.get(project);
   if (peer) return peer;

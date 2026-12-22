@@ -9,27 +9,22 @@
 import { Effect, Schema } from 'effect';
 
 // Local imports
+import { openProject } from '@agent/runtime/peerSessions';
 import { inToolSession } from '@agent/runtime/RunCall';
-import { SessionRoots } from '@platform/rootedFs';
-import { NonNegativeIntSchema, RunIdSchema, ToolError } from '@shared/schemas';
-import { SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf } from '@shared/session/sessionView';
+import { NonNegativeIntSchema, RunIdSchema } from '@shared/schemas';
 
 // Local file imports
 import { defineTool } from './core/definition';
-import { nullishWithDefault, optionalInput } from './core/inputSchema';
-import { showConversation, waitForRuns } from './ExecutionsTool';
+import { nullishWithDefault } from './core/inputSchema';
+import { readRun, showConversation, waitForRuns } from './ExecutionsTool';
 import { listExecutions } from './executions/executionListing';
-import { sendToProject, sendToRun } from './executions/send';
+import { sendToRun } from './executions/send';
+import { projectField } from './executions/toolInput';
 
 /** An MCP client gives up on a call after about a minute. */
 const MAX_WAIT_SECONDS = 45;
 
 const id = RunIdSchema.annotate({ description: 'The session, by its ID.' });
-const project = optionalInput(
-  Schema.NonEmptyString,
-  'Another open project, by absolute path. Omit for this project.',
-);
 const page = {
   offset: nullishWithDefault(
     NonNegativeIntSchema,
@@ -44,7 +39,11 @@ const page = {
 };
 
 const SessionsInputSchema = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list'), project, ...page }),
+  Schema.Struct({
+    action: Schema.Literal('list'),
+    project: projectField,
+    ...page,
+  }),
   Schema.Struct({ action: Schema.Literal('read'), id, ...page }),
   Schema.Struct({
     action: Schema.Literal('wait'),
@@ -62,7 +61,7 @@ const SessionsInputSchema = Schema.Union([
     action: Schema.Literal('send'),
     id,
     message: Schema.NonEmptyString,
-    project,
+    project: projectField,
   }),
 ]);
 
@@ -88,26 +87,15 @@ A reply reaches you as your next message, so finish your turn instead of waiting
             input.project,
           );
         if (input.action === 'send') {
-          const { workspace } = yield* SessionRoots;
-          if (input.project != null && input.project !== workspace)
-            return yield* sendToProject(
-              runId,
-              input.project,
-              input.id,
-              input.message,
-            );
+          const read = readRun(input.id);
+          const peer = yield* openProject(input.project);
+          const { run } = yield* peer ? Effect.provide(read, peer) : read;
+          return yield* sendToRun(runId, run, input.message, input.project);
         }
         if (input.action === 'wait')
           yield* waitForRuns(runId, input.seconds, [input.id]);
-        const view = yield* (yield* SessionViewAccess).latest;
-        const run = runViewOf(view, input.id);
-        if (!run)
-          return yield* new ToolError(
-            `No session ${input.id} in this project. List sessions to choose one.`,
-          );
-        return input.action === 'send'
-          ? yield* sendToRun(runId, { view, run }, input.message)
-          : yield* showConversation(run.id, input.offset, input.limit);
+        const { run } = yield* readRun(input.id);
+        return yield* showConversation(run.id, input.offset, input.limit);
       }),
     ),
 });

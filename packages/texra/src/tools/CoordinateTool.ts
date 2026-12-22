@@ -81,34 +81,41 @@ const page = {
 const optionalProject = {
   project: Schema.optional(Schema.NullOr(folder.project)),
 };
-const executionReads = <
-  P extends typeof folder.project | typeof optionalProject.project,
->(
-  project: P,
-) =>
-  [
-    Schema.Struct({ action: Schema.Literal('list'), project, ...page }),
-    Schema.Struct({
-      action: Schema.Literal('conversation'),
-      project,
-      ...BotTask.fields,
-      ...page,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('files'),
-      project,
-      ...BotTask.fields,
-      ...page,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('report'),
-      project,
-      ...BotTask.fields,
-    }),
-  ] as const;
-export const ProjectExecutionsInput = Schema.Union(
-  executionReads(folder.project),
-);
+/** Reads of this project's runs, or an open project's. No SQL, arbitrary
+ * history query or run controls. */
+export const ProjectExecutionsInput = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal('list'),
+    ...optionalProject,
+    ...page,
+  }),
+  Schema.Struct({
+    action: Schema.Literals(['conversation', 'files']),
+    ...optionalProject,
+    ...BotTask.fields,
+    ...page,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('report'),
+    ...optionalProject,
+    ...BotTask.fields,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('status'),
+    ...optionalProject,
+    ...BotTask.fields,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('wait'),
+    ...optionalProject,
+    ...BotTask.fields,
+    seconds: Schema.optional(
+      Schema.NullOr(
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 45 })),
+      ),
+    ),
+  }),
+]);
 const taskSummary = {
   ...BotTask.fields,
   title: ProjectRunSchema.fields.label,
@@ -125,6 +132,12 @@ const paging = {
   next: Schema.NullOr(MessagePageQuerySchema.fields.offset),
 };
 const ProjectExecutionsResult = Schema.Union([
+  Schema.Struct({
+    ...folder,
+    ...taskSummary,
+    pendingRequests: NonNegativeIntSchema,
+    timedOut: Schema.Boolean,
+  }),
   Schema.Struct({
     ...folder,
     ...paging,
@@ -189,25 +202,6 @@ export const TaskInput = Schema.Union([
   Schema.Struct({ ...sendTask, ...folder }),
 ]);
 
-/** The external reader has no SQL, arbitrary history query or run controls. */
-const ExecutionInput = Schema.Union([
-  ...executionReads(optionalProject.project),
-  Schema.Struct({
-    action: Schema.Literal('status'),
-    ...BotTask.fields,
-    ...optionalProject,
-  }),
-  Schema.Struct({
-    action: Schema.Literal('wait'),
-    ...BotTask.fields,
-    ...optionalProject,
-    seconds: Schema.optional(
-      Schema.NullOr(
-        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 45 })),
-      ),
-    ),
-  }),
-]);
 const ProgramInput = Schema.Union([
   listProjects,
   Schema.Struct({
@@ -259,15 +253,6 @@ const SessionResult = Schema.Union([
     agents: Schema.Array(TaskAgentName),
   }),
   ...TaskResult.members,
-]);
-const ExecutionResult = Schema.Union([
-  Schema.Struct({
-    ...folder,
-    ...taskSummary,
-    pendingRequests: NonNegativeIntSchema,
-    timedOut: Schema.Boolean,
-  }),
-  ...ProjectExecutionsResult.members,
 ]);
 const ProgramResult = Schema.Union([
   Schema.Struct({
@@ -404,19 +389,11 @@ const declarations = [
   }),
   declareTool({
     name: 'project_executions',
-    audience: 'native',
+    audience: 'both',
     description:
-      'Read one open project by absolute path. List executions including finished children, or use a task ID for conversation, workspace file metadata or report. Pages use zero-based offset and limit (default 20, max 50). Continue at next until null. Read only.',
+      'Read TeXRA runs including finished children. Omit project for this one or supply an open project path. List runs, get status, wait for a reply or request (default 20 seconds, max 45), or read a conversation, workspace file metadata or report by task ID. Pages use zero-based offset and limit (default 20, max 50). Continue at next until null. Read only.',
     schema: ProjectExecutionsInput,
     returns: ProjectExecutionsResult,
-  }),
-  declareTool({
-    name: 'executions',
-    audience: 'external',
-    description:
-      'Read TeXRA runs including finished children. Omit project for this session or supply an open project path. List runs, get status, wait for a reply or request (default 20 seconds, max 45), or read a conversation, file metadata or report by task ID. Pages use offset and limit (max 50).',
-    schema: ExecutionInput,
-    returns: ExecutionResult,
   }),
   declareTool({
     name: 'program',

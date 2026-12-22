@@ -64,7 +64,7 @@ async function reply(prompt) {
   assert.equal((await post({})).status, 403);
   delete headers.origin;
   const init = await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'test', version: '1' }, capabilities: {} });
-  if (bot) assert(init.instructions.includes('session') && !init.instructions.includes('project_executions'));
+  if (bot) assert(init.instructions.includes('session') && init.instructions.includes('project_executions'));
   headers['mcp-protocol-version'] = init.protocolVersion;
   await rpc('notifications/initialized');
   const { tools } = await rpc('tools/list');
@@ -75,7 +75,7 @@ async function reply(prompt) {
     return 'agy heard: ' + prompt + ' (' + session + ', ' + model + ')';
   }
   assert.deepEqual(tools.map(({ name }) => name).sort(),
-    ['ask_user_question', 'coordinate', 'executions', 'program', 'projects', 'resources', 'session', 'slack']);
+    ['ask_user_question', 'coordinate', 'program', 'project_executions', 'projects', 'resources', 'session', 'slack']);
   const toolCall = { name: 'call_mcp_tool', kind: 'execute', rawInput: {
     ServerName: server.name, ToolName: 'session', Arguments: { action: 'current' }
   } };
@@ -83,8 +83,8 @@ async function reply(prompt) {
   send({ id: 'check', method: 'session/request_permission', params: { toolCall, options } });
   const [decision] = await once(permissions, 'check');
   assert.equal(decision.outcome.optionId, 'allow_once');
-  assert((await call('executions', {action: 'kill', task:'123456789abc'})).isError);
-  assert((await call('executions', {action: 'query', sql: 'SELECT 1'})).isError);
+  assert((await call('project_executions', {action: 'kill', task:'123456789abc'})).isError);
+  assert((await call('project_executions', {action: 'query', sql: 'SELECT 1'})).isError);
   const current = await result('session', { action: 'current', instruction: null });
   assert.equal(current.agent, 'antigravity');
   const { open } = await result('projects', {action: 'list'});
@@ -106,9 +106,9 @@ async function reply(prompt) {
   assert.equal(prompt, 'Coordinate here');
   const { models } = await result('session', { action: 'models' });
   assert(models.some(model => model.efforts?.variants?.some(variant => variant.value.endsWith('sample-low'))));
-  const status = await result('executions', { action: 'status', task:current.task });
+  const status = await result('project_executions', { action: 'status', task:current.task });
   assert.equal(status.project, current.project);
-  assert((await call('executions', { action: 'wait', task:current.task })).isError);
+  assert((await call('project_executions', { action: 'wait', task:current.task })).isError);
   assert(Array.isArray((await result('program', {action:'list'})).programs));
   const resources = await result('resources', {});
   assert(resources.now);

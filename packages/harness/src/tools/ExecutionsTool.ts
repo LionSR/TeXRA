@@ -26,6 +26,7 @@ import {
   resolveRunWorkspaceFilePath,
 } from '@agent/storage/runWorkspaceFiles';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
+import { openProject } from '@agent/runtime/peerSessions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import {
@@ -88,7 +89,7 @@ import {
   type ExecutionsToolInput,
 } from './executions/toolInput';
 import { listExecutions } from './executions/executionListing';
-import { sendToProject, sendToRun } from './executions/send';
+import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
 /** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
@@ -193,8 +194,8 @@ const RUN_ROUTES: readonly RunRoute[] = [
         return { ...summary, consumedFollowUps: answered };
       }),
       kill: ({ caller, run }) => handleKill(caller, run),
-      send: ({ caller, input, ...target }) =>
-        sendToRun(caller, target, input.message),
+      send: ({ caller, input, run }) =>
+        sendToRun(caller, run, input.message, input.project),
     },
   },
   {
@@ -401,27 +402,17 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
     run.runId,
     segments[1] ?? EXECUTIONS_CURRENT_RUN,
   );
-  if (
-    'project' in input &&
-    input.project != null &&
-    input.project !== (yield* SessionRoots).workspace
-  ) {
-    if (input.action === 'send')
-      return yield* sendToProject(
-        run.runId,
-        input.project,
-        runId,
-        input.message,
-      );
+  const peer = yield* openProject('project' in input ? input.project : null);
+  if (peer && input.action !== 'send')
     return yield* new ToolError(
       'Only the list of runs and send reach another project.',
     );
-  }
   // A wait reads the run as the wait leaves it, so a run launched here that
   // has not opened yet is waited for rather than refused.
   if (input.action === 'wait')
     yield* waitForRuns(run.runId, input.timeout, [runId]);
-  const target = yield* readRun(runId);
+  const read = readRun(runId);
+  const target = yield* peer ? Effect.provide(read, peer) : read;
   const category = runDisplayCategory(target.run);
   if (!route.kinds.includes(category)) {
     return yield* new ToolError(
@@ -449,7 +440,7 @@ function resolveRunId(
 /** The one rejection of a run id no run answers to. */
 const runNotFound = (runId: RunId) =>
   new ToolError(
-    `Run not found: ${runId}. /executions lists this project's runs.`,
+    `Run not found: ${runId}. List the project's runs to choose one.`,
   );
 
 /**
@@ -459,7 +450,9 @@ const runNotFound = (runId: RunId) =>
  * launched here and has not opened yet (it is born with its opening, so it
  * has no rows, but it is no unknown run).
  */
-const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
+export const readRun = Effect.fn('ExecutionsTool.readRun')(function* (
+  runId: RunId,
+) {
   const views = yield* SessionViewAccess;
   const view = yield* views.latest;
   const run = runViewOf(view, runId);

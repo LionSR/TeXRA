@@ -14,7 +14,6 @@ import { HashMap, Effect, Predicate } from 'effect';
 
 // Local imports
 import { openProject, openProjects } from '@agent/runtime/peerSessions';
-import { SessionRoots } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
 import {
   earliestNoteDue,
@@ -37,10 +36,9 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   limit: number,
   project?: string | null,
 ) {
-  if (project != null && project !== (yield* SessionRoots).workspace)
-    return yield* listRuns(caller, offset, limit).pipe(
-      Effect.provide(yield* openProject(project)),
-    );
+  const peer = yield* openProject(project);
+  if (peer)
+    return yield* listRuns(caller, offset, limit).pipe(Effect.provide(peer));
   const listed = yield* listRuns(caller, offset, limit);
   const others = [...(yield* openProjects).keys()];
   return others.length === 0

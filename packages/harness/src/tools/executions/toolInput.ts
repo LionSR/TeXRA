@@ -38,7 +38,7 @@ const PathFieldSchema = Schema.String.annotate({
 
 /** A run is addressed in the caller's own project unless a call names
  *  another one. */
-const projectField = optionalInput(
+export const projectField = optionalInput(
   Schema.NonEmptyString,
   'Another open project, by absolute path. Omit for this project.',
 );
