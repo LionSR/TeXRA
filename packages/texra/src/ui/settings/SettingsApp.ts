@@ -7,6 +7,8 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/scroller/scroller.js';
 
 // Local imports - shared schemas and constants
+import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 import type {
   SettingsSectionName,
   SettingsTabPanelName,
@@ -18,16 +20,18 @@ import { listMoveOfKey, nextListIndex } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view
+import {
+  renderStateSettingChoiceRow,
+  renderStateSettingToggleRow,
+} from './components/shared/stateSettingRows';
 import { SETTINGS_NAV_ENTRIES, type SettingsNavEntry } from './settingsNav';
 import { settingsViewStyles } from './styles';
 
 // Side-effect: register tab components
 import './tabs/MemoryTab';
-import './tabs/PrivacyTab';
 import './tabs/SubscriptionsTab';
 import './tabs/ModelsTab';
 import './tabs/AgentsTab';
-import './tabs/ApprovalTab';
 import './tabs/PluginsTab';
 import './tabs/SkillsTab';
 import './tabs/GitTab';
@@ -42,6 +46,13 @@ import {
   selectSettingsPage,
   selectSettingsTarget,
 } from './settingsState';
+
+/** A section that holds one setting. */
+const oneRowSection = (row: TemplateResult): TemplateResult => html`
+  <div class="tab-content-container">
+    <div class="settings-section">${row}</div>
+  </div>
+`;
 
 @customElement('settings-app')
 export class SettingsApp extends TexraSignalElement {
@@ -253,10 +264,15 @@ export class SettingsApp extends TexraSignalElement {
       case 'general':
         if (desktopHost && section === 'appearance')
           return html`<slot name="appearance"></slot>`;
-        if (section === 'approval') return html`<approval-tab></approval-tab>`;
+        if (section === 'approval')
+          return oneRowSection(
+            renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING),
+          );
         return section === 'git'
           ? html`<git-tab></git-tab>`
-          : html`<privacy-tab></privacy-tab><slot name="privacy"></slot>`;
+          : html`${oneRowSection(renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING))}<slot
+                name="privacy"
+              ></slot>`;
     }
     // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
     const unhandled: never = activePanel;
