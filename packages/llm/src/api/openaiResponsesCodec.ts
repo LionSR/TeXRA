@@ -5,6 +5,7 @@ import OpenAI from 'openai';
 // Local imports - canonical model contract
 import {
   fillModelError,
+  isRetryableStatus,
   ModelError,
   sdkHttpFailure,
   sdkModelError,
@@ -14,7 +15,6 @@ import {
 } from '../errors.js';
 import {
   decodeWireOrFail,
-  parseInboundToolArguments,
   rejectionUsage,
   sdkStream,
   unsupportedStreamEvent,
@@ -31,6 +31,7 @@ import {
   type ResponseValue,
 } from './openaiResponsesWire.js';
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
+import { statusOfErrorCode } from './failureReply.js';
 import type { FileIdFor } from './uploadCache.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
 import { mediaTypeOf, takesImageInput } from '../protocol.js';
@@ -43,7 +44,7 @@ import {
 
 type Append = Extract<PartEvent, { kind: 'append' }>;
 
-/** Classifies failures shared by the two direct OpenAI protocols. */
+/** Classifies a failure of the OpenAI SDK. */
 export function openaiFailure(cause: unknown): ModelError {
   const http = sdkHttpFailure(
     cause,
@@ -173,7 +174,7 @@ function responsesUsage(
   };
 }
 
-/** A completed item; an unfinished one, or a call without JSON arguments, fails. */
+/** A completed item; an unfinished one fails. */
 const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
   item: OutputItem,
 ): Effect.fn.Return<Part, ModelError> {
@@ -182,39 +183,28 @@ const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
       kind: 'provider-rejection',
       message: 'Unfinished model items cannot form a completed tool exchange.',
     });
-  if (item.type === 'function_call') {
-    if (item.status === 'incomplete')
-      return yield* new ModelError({
-        kind: 'provider-rejection',
-        message: 'Incomplete local calls are not dispatchable.',
-      });
-    yield* parseInboundToolArguments(item.arguments, 'The model');
-  }
+  if (item.type === 'function_call' && item.status === 'incomplete')
+    return yield* new ModelError({
+      kind: 'provider-rejection',
+      message: 'Incomplete local calls are not dispatchable.',
+    });
   return itemPart(item);
 });
-
-/**
- * The failure codes of a `failed` response that a repeat can clear. Every
- * other code (a policy, the prompt, an image, data residency) fails the same
- * request the same way again.
- */
-const TRANSIENT_FAILURE_CODES: ReadonlySet<string> = new Set([
-  'server_error',
-  'rate_limit_exceeded',
-  'vector_store_timeout',
-] satisfies OpenAI.Responses.ResponseError['code'][]);
 
 function responseFailure(
   response: Pick<ResponseValue, 'status' | 'error' | 'usage'>,
 ): ModelError {
+  const status = statusOfErrorCode(response.error?.code);
   return new ModelError({
     kind: 'provider-rejection',
     message:
       response.error?.message ??
       `The model response ended with status ${response.status}.`,
+    // A code the table does not name (a policy, the prompt, an image) fails
+    // the same request the same way again.
     retryable:
       response.error == null ||
-      TRANSIENT_FAILURE_CODES.has(response.error.code),
+      (status !== undefined && isRetryableStatus(status)),
     cause: response.error,
     usage: response.usage ? responsesUsage(response.usage) : undefined,
   });

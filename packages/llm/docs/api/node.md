@@ -230,10 +230,10 @@ class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
 
 ## LoopbackTransportUnavailableError
 
-The loopback route could never be established — the registered callback
-port(s) could not be bound, or the host could not reach a browser at all.
+The loopback route could never be established: no local port could be
+opened for the callback, or the host could not reach a browser at all.
 Distinct from every other sign-in failure because nothing was asked of the
-user yet: a host with a device-code transport can retry on that instead.
+user yet.
 
 ```ts
 class LoopbackTransportUnavailableError extends Schema.TaggedError<LoopbackTransportUnavailableError>()(

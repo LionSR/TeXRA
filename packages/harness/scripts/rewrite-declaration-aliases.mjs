@@ -41,7 +41,6 @@ function emittedPath(sourcePath) {
   const relative = path.relative(sourceRoot, sourcePath);
   return path
     .join(outputRoot, relative)
-    .replace(/\.d\.ts$/u, '.d.ts')
     .replace(/\.tsx?$/u, '.d.ts')
     .replace(/\.mts$/u, '.d.mts');
 }

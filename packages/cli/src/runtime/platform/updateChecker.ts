@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { Cause, Effect, Exit, Option, Result, Schema } from 'effect';
-import { executeCommand } from '@texra-ai/worldline/node';
+import { executeOutsideProject } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   fetchUpdateSource,
@@ -127,15 +127,11 @@ function fetchCliDistTagVersions(): Effect.Effect<
 
 const readBrewStdout = Effect.fn('readBrewStdout')(function* (
   args: readonly string[],
-  cwd: string,
 ): Effect.fn.Return<string | undefined, Error, ChildProcessSpawner> {
-  // Runs before platform init (chat startup), so pass an
-  // explicit cwd — the wrapper's workspace-root default would throw — no
-  // setting slots, since none are open yet, and quiet: true so wrapper debug
-  // lines can't leak to the console sink.
-  const result = yield* executeCommand(['brew', ...args], {
+  // Quiet, so the wrapper's debug lines cannot reach the console sink of a
+  // chat that has not started yet.
+  const result = yield* executeOutsideProject(['brew', ...args], {
     timeout: HOMEBREW_COMMAND_TIMEOUT_MS,
-    cwd,
     quiet: true,
   });
   return result.success ? result.stdout : undefined;
@@ -192,14 +188,17 @@ function parseHomebrewFormulaVersion(
  */
 const fetchLatestHomebrewFormulaVersion = Effect.fn(
   'fetchLatestHomebrewFormulaVersion',
-)(function* (
-  cwd: string,
-): Effect.fn.Return<UpdateCheckFetchResult, Error, ChildProcessSpawner> {
-  const refreshStdout = yield* readBrewStdout(['update', '--quiet'], cwd);
-  const stdout = yield* readBrewStdout(
-    ['info', '--json=v2', CLI_HOMEBREW_FORMULA],
-    cwd,
-  );
+)(function* (): Effect.fn.Return<
+  UpdateCheckFetchResult,
+  Error,
+  ChildProcessSpawner
+> {
+  const refreshStdout = yield* readBrewStdout(['update', '--quiet']);
+  const stdout = yield* readBrewStdout([
+    'info',
+    '--json=v2',
+    CLI_HOMEBREW_FORMULA,
+  ]);
   const version =
     stdout == null
       ? undefined
@@ -214,7 +213,7 @@ function runCliUpdate(
   commandLine: string,
 ): Effect.Effect<boolean, never, ChildProcessSpawner> {
   // On the terminal: the package manager may print an interactive prompt or
-  // password request, which executeCommand's buffered output cannot forward.
+  // password request, which the wrapper's buffered output cannot forward.
   return runForegroundCommand(commandLine).pipe(
     Effect.map((code) => code === 0),
     Effect.catch((error: PlatformError) =>
@@ -274,7 +273,7 @@ export function notifyCliUpdate(
       host: 'cli',
       fetchLatest:
         method === 'brew'
-          ? fetchLatestHomebrewFormulaVersion(context.cwd)
+          ? fetchLatestHomebrewFormulaVersion()
           : fetchCliDistTagVersions().pipe(
               Effect.map((versions) => ({
                 versions,

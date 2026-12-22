@@ -43,11 +43,9 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
     { url: 'http://127.0.0.1/', name: 'IPv4 loopback' },
     { url: 'http://[::1]/', name: 'bracketed IPv6 loopback' },
     { url: 'http://10.0.0.1/', name: 'RFC 1918 private range' },
-    // Carrier-grade NAT (RFC 6598) — missed by the old prefix-list check.
+    // Carrier-grade NAT (RFC 6598).
     { url: 'http://100.64.0.1/', name: 'carrier-grade NAT range' },
-    // IPv4-mapped IPv6 loopback, in the bracketed form a URL actually
-    // produces — bypassed both the old IPv6-prefix-only check and an
-    // unbracketed `ipaddr.isValid` call.
+    // IPv4-mapped IPv6 loopback, in the bracketed form a URL produces.
     {
       url: 'http://[::ffff:127.0.0.1]/',
       name: 'bracketed IPv4-mapped IPv6 loopback',

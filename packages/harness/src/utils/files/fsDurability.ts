@@ -215,24 +215,18 @@ export interface EditorText {
   readonly crlf: boolean;
 }
 
-const readText = (fs: FileSystem.FileSystem, target: string) =>
-  fs.readFile(target).pipe(
-    Effect.map((bytes) => {
-      const raw = Buffer.from(
-        bytes.buffer,
-        bytes.byteOffset,
-        bytes.byteLength,
-      ).toString('utf-8');
-      const text = raw.replaceAll(/\r\n/g, '\n');
-      return { text, crlfCount: raw.length - text.length };
-    }),
-  );
+/** `raw` with LF line endings, and how many were CRLF. */
+const normalizeLineEndings = (raw: string) => {
+  const text = raw.replaceAll(/\r\n/g, '\n');
+  return { text, crlfCount: raw.length - text.length };
+};
 
 /**
  * The file's bytes decoded as UTF-8, as an editor holds them
  * ({@link EditorText}). `FileSystem.readFileString` is not this: it decodes
  * through a `TextDecoder`, which drops a leading UTF-8 BOM, and the editor
- * then writes its buffer back without it.
+ * then writes its buffer back without it. A file that is not valid UTF-8
+ * fails: its text written back would lose every byte that did not decode.
  *
  * The caller passes the filesystem it reads from, so a rooted view answers for
  * the paths inside its root and the process filesystem answers for the rest.
@@ -241,8 +235,27 @@ export const readEditorText = (
   fs: FileSystem.FileSystem,
   target: string,
 ): Effect.Effect<EditorText, PlatformError.PlatformError> =>
-  readText(fs, target).pipe(
-    Effect.map(({ text, crlfCount }) => {
+  fs.readFile(target).pipe(
+    Effect.flatMap((bytes) =>
+      Effect.try({
+        try: () =>
+          new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+            bytes,
+          ),
+        catch: (cause) =>
+          PlatformError.systemError({
+            _tag: 'InvalidData',
+            module: 'FileSystem',
+            method: 'readEditorText',
+            pathOrDescriptor: target,
+            description:
+              'the file is not valid UTF-8, so it cannot be edited as text. Convert it to UTF-8 first',
+            cause,
+          }),
+      }),
+    ),
+    Effect.map((raw) => {
+      const { text, crlfCount } = normalizeLineEndings(raw);
       // Only a writer needs the prevailing line ending. An unterminated
       // last line casts no vote.
       const crlf =
@@ -252,12 +265,26 @@ export const readEditorText = (
     }),
   );
 
-/** The text of {@link readEditorText}, for a reader that writes nothing back. */
+/** The text of {@link readEditorText}, for a reader that writes nothing back:
+ *  bytes that are not UTF-8 read as replacement characters. */
 export const readNormalizedFile = (
   fs: FileSystem.FileSystem,
   target: string,
 ): Effect.Effect<string, PlatformError.PlatformError> =>
-  readText(fs, target).pipe(Effect.map((file) => file.text));
+  fs
+    .readFile(target)
+    .pipe(
+      Effect.map(
+        (bytes) =>
+          normalizeLineEndings(
+            Buffer.from(
+              bytes.buffer,
+              bytes.byteOffset,
+              bytes.byteLength,
+            ).toString('utf-8'),
+          ).text,
+      ),
+    );
 
 /**
  * Make the file at `target` hold `text`, an editor's LF text: written with
@@ -294,6 +321,9 @@ export const writeEditorText = Effect.fn('fsDurability.writeEditorText')(
           existing?.crlf ? text.replaceAll('\n', '\r\n') : text,
           'utf-8',
         ),
+        // Created with the file's mode, so its text is never readable more
+        // widely; the umask can narrow that, which the chmod then corrects.
+        mode === undefined ? {} : { mode },
       )
       .pipe(
         Effect.andThen(

@@ -55,14 +55,12 @@ import {
   type SessionListing,
 } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
-import { assertNoParentTraversal } from '@tools/pathResolution';
-import { entryExists } from '@utils/files/fsEntryExists';
+import { fileReadFailure } from '@tools/pathResolution';
 import {
   executed,
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
@@ -622,17 +620,14 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
   viewRange?: LineRange,
 ) {
   const displayPath = `/executions/${runId}/files/${filePath}`;
-  yield* assertNoParentTraversal(filePath);
+  if (getPathSegments(filePath).includes('..'))
+    return yield* new ToolError(`path must not contain '..': ${filePath}`);
   const storageFs = yield* StorageFs;
   const storagePath = nodePath.posix.join(
     WORKSPACE_STORAGE_LAYOUT.runs,
     runId,
     filePath,
   );
-  if (!(yield* entryExists(storageFs, storagePath))) {
-    return yield* new ToolError(`File not found: ${displayPath}`);
-  }
-
   return yield* readFileContent(storageFs, storagePath, displayPath, viewRange);
 });
 
@@ -724,13 +719,9 @@ const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
   displayPath: string,
   viewRange: LineRange | undefined,
 ) {
-  // A recorded file the user since deleted is an outcome the model reads, not
-  // a defect.
-  const unreadable = (cause: unknown) =>
-    new ToolError(`Cannot read ${displayPath}: ${toErrorMessage(cause)}`);
+  const unreadable = fileReadFailure(displayPath);
   const stats = yield* fs.stat(fullPath).pipe(Effect.mapError(unreadable));
-  // A symlink to a directory counts, which is what the bitmask probe this
-  // replaced answered for: the standard `stat` follows the link.
+  // A symlink to a directory counts: `stat` follows the link.
   if (stats.type === 'Directory') {
     return yield* new ToolError(
       `Path is a directory: ${displayPath}. Use without trailing path to list.`,

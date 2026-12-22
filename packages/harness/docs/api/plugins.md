@@ -357,10 +357,10 @@ The `inner` schedule carries the growth and any jitter; a caller that wants
 to stop retrying adds its own `Schedule.upTo(...)` at the use site.
 
 ```ts
-function cappedBackoff<E = never, R = never>(
-  inner: Schedule.Schedule<Duration.Duration, unknown, E, R>,
+function cappedBackoff(
+  inner: Schedule.Schedule<Duration.Duration, unknown>,
   cap: Duration.Input,
-): Schedule.Schedule<Duration.Duration, unknown, E, R>
+): Schedule.Schedule<Duration.Duration, unknown>
 ```
 
 ## ChildRunDelivery
@@ -1582,8 +1582,8 @@ const resolveToolPath: (call: ToolPathCall, targetPath?: string | undefined) => 
 
 Run `request` under a per-attempt deadline, retrying only transient
 failures (timeout, transport failure, 408/429, 5xx) with exponential
-backoff and full jitter — the pattern every network-boundary tool (web
-fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
+backoff scaled by a uniform factor in [1, 2) — the pattern every
+network-boundary tool (web fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
 status, a response-shape or size-limit failure reported by `request` — ends
 the retry immediately and is the program's failure. Interruption stops both
 the active attempt and the backoff sleep.

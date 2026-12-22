@@ -548,11 +548,6 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     config: AnthropicMessagesConfiguration,
     transport: { readonly apiKey: string; readonly fetch?: typeof fetch },
   ): Effect.fn.Return<Model, ModelError, Scope.Scope> {
-    if (!transport.apiKey) {
-      return yield* invalidRequest(
-        'Anthropic Messages requires an explicit API key.',
-      );
-    }
     // The SDK otherwise lets these ambient headers override selected credentials and protocol.
     yield* refuseAmbientHeaders(
       'ANTHROPIC_CUSTOM_HEADERS',

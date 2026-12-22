@@ -259,7 +259,7 @@ const keyPlanOn: (stores: SettingsStores, route: KeyPlanRoute) => Effect<boolean
 
 ## listRunGeneratedFiles
 
-List the generated (non-KV) files under a run's storage directory, sorted by
+List the generated files under a run's storage directory, sorted by
 path. Returns `[]` when the run has no storage directory at all.
 
 `storage` is the session's storage directory (`WorkspaceRoots.storage`),

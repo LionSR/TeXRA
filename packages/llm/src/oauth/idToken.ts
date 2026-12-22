@@ -1,8 +1,7 @@
 /**
  * OpenID Connect ID-token verification for a subscription sign-in: an RS256
  * signature against the issuer's published keys, then the issuer, the
- * audience (the client the sign-in used), expiry and nonce. The verified
- * subject identifies the account.
+ * audience (the client the sign-in used), expiry and nonce.
  */
 
 // Third-party imports
@@ -32,7 +31,7 @@ const signatureLayer = Signature.layerWebCrypto.pipe(
   Layer.provide(SecureRandom.layerWebCrypto),
 );
 
-/** The subject of `token`, verified for `attempt`'s client and nonce. */
+/** Fails unless `token` verifies for `attempt`'s client and nonce. */
 export const verifyIdToken = Effect.fn('idToken.verify')(function* (
   issuer: IdTokenIssuer,
   token: string,
@@ -69,5 +68,4 @@ export const verifyIdToken = Effect.fn('idToken.verify')(function* (
   );
   if (claims.nonce !== attempt.nonce)
     return yield* rejected('another sign-in attempt');
-  return claims.sub;
 });
