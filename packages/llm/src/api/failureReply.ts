@@ -159,9 +159,13 @@ export function readReply(error: ModelError): Reply {
   /** The SDK error, or the failure itself when the adapter kept none. */
   const source: Error & { readonly error?: unknown; readonly body?: unknown } =
     error.cause instanceof Error ? error.cause : error;
-  // The SDKs expose decoded bodies as `error`; Google also keeps a raw
-  // `body` when it could not decode one. Terminal events are plain objects.
+  // The SDKs expose decoded bodies as `error`. Google's also keeps the raw
+  // text, which is read first: its decoded object drops the reply of Google's
+  // gateway, a list of one error. Terminal events are plain objects.
+  const raw =
+    typeof source.body === 'string' ? parsedJson(source.body) : undefined;
   const decoded =
+    (Array.isArray(raw) ? raw[0] : raw) ??
     source.error ??
     (Predicate.isObjectOrArray(error.cause) && source === error
       ? error.cause
@@ -181,7 +185,9 @@ export function readReply(error: ModelError): Reply {
     status,
     text: [error.message, own, said].join('\n'),
     // Empty when the only text there is would show the serialized body.
-    message: said ?? (serializes(own, decoded ?? source.body) ? '' : own),
+    message:
+      said ??
+      (serializes(own, source.error ?? decoded ?? source.body) ? '' : own),
     resetsInSeconds: firstNumber(decoded, 'resets_in_seconds'),
   };
 }
