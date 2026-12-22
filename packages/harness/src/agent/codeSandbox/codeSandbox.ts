@@ -238,6 +238,9 @@ const make = Effect.gen(function* () {
           () =>
             new WorkerThread(workerSource, {
               eval: true,
+              // Unasked, Node parses the source twice more to tell whether
+              // it is TypeScript or a module.
+              execArgv: ['--input-type=commonjs'],
               workerData,
             }),
         ),
