@@ -119,7 +119,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
       title="/model"
       loadingLabel="Loading models…"
       load={() =>
-        Effect.flatMap(chatModelOptions(roots), (models) =>
+        Effect.flatMap(chatModelOptions(roots, props.currentModel), (models) =>
           cliPickerModels(models, props.getModelSwitchDisabledReason),
         )
       }

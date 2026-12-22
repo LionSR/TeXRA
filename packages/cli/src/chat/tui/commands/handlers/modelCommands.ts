@@ -26,16 +26,24 @@ import {
 } from '@cli/chat/tui/state/transcript';
 import { selectChatModel, type SlashCommandContext } from './slashContext';
 
-/** The models this chat can choose: the coding agent's own, or TeXRA's. */
+/** The models this chat can choose: the coding agent's own, or the enabled
+ *  ones and `current`, which a chat may run without its being enabled. */
 export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
   stores: SettingsStores,
+  current: string,
 ) {
   const agent = yield* cliAgent(sessionMeta.get().externalAgent);
   if (agent) {
     const models: readonly AgentModelOption[] = yield* agent.listModels;
     return models;
   }
-  return yield* loadModelOptions(stores);
+  const enabled = yield* loadModelOptions(stores);
+  if (!current || enabled.some((row) => matchesModelChoice(row, current)))
+    return enabled;
+  return [
+    ...(yield* loadModelOptions(stores, [modelRefOf(current)])),
+    ...enabled,
+  ];
 });
 
 /** The model currently in effect for this chat: the next launch's selection or the held root's model. */
