@@ -148,6 +148,9 @@ export const pageDocument = Effect.fnUntraced(function* (page: {
   const before = [
     '<!doctype html><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
+    // Otherwise the app's own address, and a link to a part of the page would
+    // leave the page.
+    '<base href="about:srcdoc">',
     `<style>${FRAME_STYLES}</style>`,
     `<style id="live-view-theme">${theme}</style>`,
     // Plot draws with D3.

@@ -48,6 +48,7 @@ const answer = (web: string) => `The period grows with the length.
 <output id="period"></output> <tex-math>T = 2\\pi\\sqrt{\\ell/g}</tex-math>
 <button id="use">Use this length</button>
 <p id="walls"></p>
+<a href="#walls">See what it reached</a>
 <script>
   const show = () => {
     period.textContent = (2 * Math.PI * Math.sqrt(length.value / 9.81)).toFixed(2) + ' s';
@@ -166,6 +167,9 @@ test('draws the pages of an answer, which read the project and answer back', asy
   await expect(inline.locator('#walls')).toHaveText('reached: nothing');
   await inline.locator('#length').fill('9');
   await expect(inline.locator('#period')).toHaveText('6.02 s');
+  // A link to a part of the page stays in it.
+  await inline.getByRole('link', { name: 'See what' }).click();
+  await expect(inline.locator('#walls:target')).toBeVisible();
 
   // What a page says on its own is dropped; what a person asks for is drafted.
   const message = page.locator(
