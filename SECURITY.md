@@ -37,7 +37,7 @@ anonymous.
   tool results, or fetched pages that makes an agent take an action the approval
   gate should have covered.
 - **Hosted services** — the anonymous usage-reporting endpoint at
-  `remote.texra.ai`, which current versions use, and the authentication and
+  `remote.texra.ai` and the Slack relay, which current versions use, and the authentication and
   remote-agent catalog services used by earlier versions.
 - **Webview and renderer isolation** — the VS Code webviews and the Electron
   renderer, including navigation policy and any path from rendered content to
@@ -59,7 +59,7 @@ TeXRA runs agents against model providers using your own API keys or provider
 subscription credentials. Where a key lives depends on how you supplied it:
 
 - **Entered through TeXRA** (`TeXRA: Set API Key`, the desktop credential
-  settings, or `texra auth`) — stored in one folder every host shares,
+  settings, `/key` in the terminal chat, or `texra setup`) — stored in one folder every host shares,
   `~/.texra/secrets/`, one file per key. The files are readable by your user
   alone (mode 0600, in a 0700 directory), like `~/.ssh` keys or the `gh` CLI's tokens; they are
   **not** encrypted with the OS keychain. One shared store is what lets the VS Code
