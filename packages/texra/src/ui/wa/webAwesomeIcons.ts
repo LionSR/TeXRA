@@ -243,8 +243,6 @@ for (const [name, path] of Object.entries(MAKER_MARKS)) {
 export const isIconName = (name: string): name is IconName =>
   ICON_BY_NAME.has(name);
 
-let isRegistered = false;
-
 function texraIconResolver(name: string): string {
   const icon = ICON_BY_NAME.get(name);
   if (!icon) return '';
@@ -259,8 +257,6 @@ function texraIconResolver(name: string): string {
 }
 
 export function registerTeXRAWebAwesomeIcons(): void {
-  if (isRegistered) return;
-
   registerIconLibrary(TEXRA_ICON_LIBRARY, { resolver: texraIconResolver });
   // WA's own internal components resolve icons through the 'default' library,
   // which WA hardcodes to a live CDN (ka-f.fontawesome.com) — confirmed via
@@ -268,7 +264,6 @@ export function registerTeXRAWebAwesomeIcons(): void {
   // host (extension, desktop, webview, trace-viewer) depends on that CDN for
   // any icon, anywhere.
   registerIconLibrary('default', { resolver: texraIconResolver });
-  isRegistered = true;
 }
 
 /** The icons that point along the line of text. Each one carries
