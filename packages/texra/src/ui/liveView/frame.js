@@ -299,6 +299,16 @@
       } else if (element.matches('script, style, link')) {
         twin.remove();
       }
+      const { scrollLeft, scrollTop, clientWidth, clientHeight } = element;
+      if (element !== root && (scrollLeft !== 0 || scrollTop !== 0)) {
+        // A copy starts unscrolled, unless something in it asks to be in view:
+        // this covers what shows now.
+        const shown = document.createElement('i');
+        shown.style = `all: initial; position: absolute; left: ${scrollLeft}px; top: ${scrollTop}px; width: ${clientWidth}px; height: ${clientHeight}px; scroll-initial-target: nearest`;
+        if (getComputedStyle(element).position === 'static')
+          addStyle(twin, 'position: relative');
+        twin.append(shown);
+      }
     }
     const style = document.createElement('style');
     style.textContent = [
