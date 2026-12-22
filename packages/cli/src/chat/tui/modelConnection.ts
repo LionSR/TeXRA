@@ -31,6 +31,7 @@ import {
   appendLocalNotice,
 } from './state/transcript';
 import { selectChatModel } from './commands/handlers/slashContext';
+import type { ChatSessionController } from '../chatSessionController';
 
 /**
  * No model route is usable yet: the chat opened without a credential, so the
@@ -105,9 +106,10 @@ export const followModelConnection = (
   stores: SettingsStores,
   modelSource: RunModelDecisionReason,
   connection: ModelConnection,
+  inOrder: ChatSessionController['inOrder'],
 ): Effect.Effect<void, never, ProcessServices> =>
   Stream.runForEach(Stream.unwrap(subscribeModelAccessChanges), () =>
-    connectChatModel(stores, modelSource, connection),
+    inOrder(connectChatModel(stores, modelSource, connection)),
   );
 
 const connectChatModel = Effect.fn('connectChatModel')(function* (
