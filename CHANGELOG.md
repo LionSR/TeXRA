@@ -218,6 +218,7 @@ Everything below is relative to 0.40.10.
   limits.
 - **Sign in** for Claude Code uses the command current versions have. TeXRA needs
   Claude Code 2.1.326 or later.
+- **Claude Code's notebook edits** name the notebook they changed.
 - **Lean checks read the file as it is on disk**, and a remaining `sorry` is caught in
   current Lean versions.
 - **Projects with thousands of tasks open without a long wait.**
