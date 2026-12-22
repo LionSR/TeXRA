@@ -98,6 +98,7 @@ export type {
 // What a run reports while it runs, and how it ended.
 export type {
   AgentEvent,
+  StoredAgentEvent,
   StreamChunkEvent,
   StreamEndEvent,
   StreamStartEvent,

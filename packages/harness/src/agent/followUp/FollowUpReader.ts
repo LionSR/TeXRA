@@ -73,7 +73,7 @@ export type FollowUpBatch =
  * waited then: what a step of the loop decides from, so a step reads the
  * input once.
  */
-interface InputReading {
+export interface InputReading {
   /** A request within a turn leaves held messages for the turn's end.
    *  A pending `/compact` takes precedence over all messages. */
   readonly batch: (
