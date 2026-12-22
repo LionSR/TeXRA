@@ -5,8 +5,8 @@
  * answers the commit of that batch to the launcher; the loop with the
  * per-run layer; and the one terminal (`endRun`, `AgentRunLifecycle`). A
  * root launch reaches it through `rootRun` (`session.start`), a resume
- * through `resumeRun`, and a child's launch through `childLaunch`
- * (`delegation/childLaunch.ts`).
+ * through `resumeRun`, and a child's launch through `startBackgroundChild`
+ * or `executeSubagentInBand` (`delegation/childLaunch.ts`).
  */
 import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
 
