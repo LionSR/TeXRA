@@ -20,9 +20,9 @@ import {
   Duration,
   Effect,
   FileSystem,
-  Latch,
   Layer,
   Option,
+  Queue,
   RcMap,
   type Scope,
   SubscriptionRef,
@@ -88,6 +88,9 @@ export type AvailabilityResults = ReadonlyMap<
   readonly ExternalToolCheckResult[]
 >;
 
+/** Someone waiting for a round that starts after they asked. */
+type Asked = Deferred.Deferred<readonly ExternalToolCheckResult[]>;
+
 const make = Effect.gen(function* () {
   const catalog = yield* ToolCatalog;
   const plugins = [...(yield* ToolRegistry).entries.values()];
@@ -143,55 +146,57 @@ const make = Effect.gen(function* () {
     );
   };
 
-  // One worker per held workspace probes it a round at a time. Asking while
-  // a round runs asks for the one after it, which every such caller shares,
-  // so an answer never predates the question. The last holder's release ends
-  // the round in flight and drops the workspace's results.
+  /** One round of `workspace`: every plugin's probe, published. */
+  const round = (workspace: string | undefined) =>
+    Effect.forEach(plugins, probe, { concurrency: 'unbounded' }).pipe(
+      Effect.map((found) => found.flat()),
+      Effect.tap((found) =>
+        SubscriptionRef.update(results, (held) =>
+          new Map(held).set(workspace, found),
+        ),
+      ),
+    );
+
+  // One worker per held workspace probes it a round at a time, each for
+  // everyone who asked before it began. So an answer never predates the
+  // question, and all who ask while a round runs share the one after it. The
+  // last holder's release ends the round in flight and drops the results.
   const workspaces = yield* RcMap.make({
-    lookup: (workspace: string | undefined) =>
-      Effect.gen(function* () {
-        const asked = yield* Latch.make();
-        const answer = Deferred.makeUnsafe<readonly ExternalToolCheckResult[]>;
-        let next = answer();
-        yield* Effect.addFinalizer(() =>
-          Effect.andThen(
-            Deferred.interrupt(next),
-            SubscriptionRef.update(results, (held) => {
-              const kept = new Map(held);
-              kept.delete(workspace);
-              return kept;
+    lookup: Effect.fnUntraced(function* (workspace: string | undefined) {
+      const asked = yield* Queue.unbounded<Asked>();
+      yield* Effect.addFinalizer(() =>
+        Effect.andThen(
+          Effect.flatMap(
+            Queue.clear(asked),
+            Effect.forEach(Deferred.interrupt),
+          ),
+          SubscriptionRef.update(results, (held) => {
+            const kept = new Map(held);
+            kept.delete(workspace);
+            return kept;
+          }),
+        ),
+      );
+      yield* Queue.takeAll(asked).pipe(
+        Effect.flatMap((waiting) =>
+          Effect.onExit(round(workspace), (exit) =>
+            Effect.forEach(waiting, (answer) => Deferred.done(answer, exit), {
+              discard: true,
             }),
           ),
-        );
-        yield* asked.await.pipe(
-          Effect.andThen(() => {
-            asked.closeUnsafe();
-            const round = next;
-            next = answer();
-            return Effect.forEach(plugins, probe, {
-              concurrency: 'unbounded',
-            }).pipe(
-              Effect.map((found) => found.flat()),
-              Effect.tap((found) =>
-                SubscriptionRef.update(results, (held) =>
-                  new Map(held).set(workspace, found),
-                ),
-              ),
-              Deferred.into(round),
-            );
-          }),
-          Effect.forever,
-          Effect.forkScoped,
-        );
-        return Effect.sync(() => {
-          const round = next;
-          asked.openUnsafe();
-          return round;
-        });
-      }),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+      return asked;
+    }),
   });
-  const ask = (workspace: string | undefined) =>
-    Effect.flatten(RcMap.get(workspaces, workspace));
+  const ask = Effect.fnUntraced(function* (workspace: string | undefined) {
+    const asked = yield* RcMap.get(workspaces, workspace);
+    const answer = yield* Deferred.make<readonly ExternalToolCheckResult[]>();
+    yield* Queue.offer(asked, answer);
+    return answer;
+  });
 
   return {
     /** Each workspace's last results; a dashboard follows its changes. */

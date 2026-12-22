@@ -18,10 +18,10 @@ export interface RunControls {
   ): Effect.Effect<string | undefined, RouteUnavailable>;
   /** Switch to `model` at the next model call, or at once while the loop
    *  waits for input; the latest switch asked wins. */
-  switchModel(model: string): void;
+  switchModel(model: string): Effect.Effect<void>;
   /** Compact the history at the next request; a loop waiting for input
    *  wakes for it. */
-  compact(): void;
+  readonly compact: Effect.Effect<void>;
 }
 
 /** A run held in this process, from registration through finalization. */

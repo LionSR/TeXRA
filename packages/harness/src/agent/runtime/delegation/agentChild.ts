@@ -23,6 +23,7 @@ import {
   type Deferred,
   Effect,
   FileSystem,
+  Ref,
   Schema,
   Stream,
 } from 'effect';
@@ -82,7 +83,7 @@ export const childOutputSchema = (
 const AGENT_CALL_LIMIT = 1000;
 
 /** The key of the children a script has launched (`ScriptScope.shared`). */
-const AgentLaunches = Context.Service<Deferred.Deferred<{ count: number }>>(
+const AgentLaunches = Context.Service<Deferred.Deferred<Ref.Ref<number>>>(
   '@texra-ai/worldline/agent/AgentLaunches',
 );
 
@@ -95,20 +96,16 @@ export const countLaunch = (
   script: ScriptScope,
   name: string,
 ): Effect.Effect<Extract<ToolResult, { status: 'error' }> | null> =>
-  Effect.map(
-    script.shared(
-      AgentLaunches,
-      Effect.sync(() => ({ count: 0 })),
+  script.shared(AgentLaunches, Ref.make(0)).pipe(
+    Effect.flatMap(Ref.getAndUpdate((count) => count + 1)),
+    Effect.map((launched) =>
+      launched < AGENT_CALL_LIMIT
+        ? null
+        : errorResult(
+            `A script may launch at most ${AGENT_CALL_LIMIT} agents; '${name}' did not run.`,
+            { name: 'CallLimit' },
+          ),
     ),
-    (launches) => {
-      if (launches.count >= AGENT_CALL_LIMIT)
-        return errorResult(
-          `A script may launch at most ${AGENT_CALL_LIMIT} agents; '${name}' did not run.`,
-          { name: 'CallLimit' },
-        );
-      launches.count += 1;
-      return null;
-    },
   );
 
 /** The bytes behind a script call's files, hashed for its reuse key. */
@@ -141,9 +138,9 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
 
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
-const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
-  '@texra-ai/worldline/agent/AgentKeys',
-);
+const AgentKeys = Context.Service<
+  Deferred.Deferred<Ref.Ref<ReadonlySet<string>>>
+>('@texra-ai/worldline/agent/AgentKeys');
 
 /**
  * A completed call in the reuse scope whose key is `key`, or a rejection when
@@ -156,17 +153,20 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   script: ScriptScope,
   key: string,
 ) {
+  // Claimed before the rows are read, so two calls at once cannot both pass.
   const claimed = yield* script.shared(
     AgentKeys,
-    Effect.sync(() => new Set<string>()),
+    Ref.make<ReadonlySet<string>>(new Set()),
   );
-  // Claimed before the read yields, so two calls at once cannot both pass.
-  if (claimed.has(key))
+  if (
+    (yield* Ref.getAndUpdate(claimed, (keys) => new Set(keys).add(key))).has(
+      key,
+    )
+  )
     return errorResult(
       'Another subagent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
       { name: 'DuplicateCall' },
     );
-  claimed.add(key);
   // A script shares calls with its current launcher and siblings. A saved
   // launch id can name a different parent after deletion.
   const access = yield* SessionViewAccess;

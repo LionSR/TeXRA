@@ -9,7 +9,7 @@
  * it waits for a new message, a scheduled note or a request. Stopping the
  * run interrupts the wait.
  */
-import { Clock, Effect, Latch, Option, Stream } from 'effect';
+import { Clock, Effect, Option, Stream, TxRef } from 'effect';
 
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
@@ -133,103 +133,92 @@ const sleepUntil = (due: number): Effect.Effect<void> =>
     }
   });
 
-/** What a reader reads of the session's log. */
-type ReaderLog = Pick<SessionLogShape, 'inbox' | 'changed' | 'now'>;
+/** What was asked of the loop beside messages, until it takes it. */
+interface Asked {
+  /** The model its next model call switches to: the latest asked wins. */
+  readonly model: string | undefined;
+  /** A `/compact` waits for its next request. */
+  readonly compacting: boolean;
+}
 
 /**
  * One run's reader over its pending rows: a row an earlier process left
  * queued and one sent while this run runs arrive the same way, in commit
  * order.
  */
-export class FollowUpReader {
-  private readonly runId: RunId;
-  private readonly log: ReaderLog;
-  /** The model the loop's next model call switches to, the latest asked. */
-  private model: string | undefined;
-  /** A `/compact` waits for the loop's next request. */
-  private compacting = false;
-  /** Opened by a request, so a wait for input ends for it. */
-  private readonly asked = Latch.makeUnsafe(false);
-
-  constructor(runId: RunId, log: ReaderLog) {
-    this.runId = runId;
-    this.log = log;
-  }
-
-  /** Ask the loop to switch to `model` at its next model call; one waiting
-   *  for input switches at once. The latest switch asked wins. */
-  switchModel(model: string): void {
-    this.model = model;
-    Latch.openUnsafe(this.asked);
-  }
-
-  /** Ask the loop to compact its history at its next request; one waiting
-   *  for input wakes for it. */
-  compact(): void {
-    this.compacting = true;
-    Latch.openUnsafe(this.asked);
-  }
-
-  /** The model switch asked since the last take, taken. */
-  takeModel(): string | undefined {
-    const { model } = this;
-    this.model = undefined;
-    return model;
-  }
-
-  /** Whether a `/compact` was asked since the last take, taken. */
-  takeCompact(): boolean {
-    const { compacting } = this;
-    this.compacting = false;
-    return compacting;
-  }
+export const followUpReader = Effect.fnUntraced(function* (
+  runId: RunId,
+  log: Pick<SessionLogShape, 'inbox' | 'changed' | 'now'>,
+) {
+  const asked = yield* TxRef.make<Asked>({
+    model: undefined,
+    compacting: false,
+  });
 
   /** The run's input now, in one read of its committed rows. */
-  readonly read: Effect.Effect<InputReading> = Effect.suspend(() => {
-    const from = this.log.now();
-    return Effect.all([
-      this.log.inbox(this.runId),
-      Clock.currentTimeMillis,
-    ]).pipe(
-      Effect.map(([{ followUps }, now]) =>
-        inputOf(followUps, from, now, this.compacting),
-      ),
-      Effect.orDie,
-    );
+  const read = Effect.gen(function* () {
+    const from = log.now();
+    const { followUps } = yield* Effect.orDie(log.inbox(runId));
+    const { compacting } = yield* TxRef.get(asked);
+    return inputOf(followUps, from, yield* Clock.currentTimeMillis, compacting);
   });
 
   /** Wait between turns for the next batch, starting from what `seen`
    *  found, or for a model switch asked meanwhile (`model`, which the loop
    *  takes and goes on waiting). The session log closing ends the wait. */
-  readonly next = (
+  const next = Effect.fnUntraced(function* (
     seen: InputReading,
-  ): Effect.Effect<FollowUpBatch | { readonly kind: 'model' } | null> =>
-    Effect.gen({ self: this }, function* () {
-      for (let input = seen; ; input = yield* this.read) {
-        if (this.model !== undefined) return { kind: 'model' } as const;
-        if (this.compacting)
-          return { kind: 'synthetic', text: COMPACTION_REQUEST } as const;
-        const readable = input.batch('turn');
-        if (readable !== null) return readable;
-        // No request waits: one asked from here on opens the latch again
-        // and ends the wait.
-        Latch.closeUnsafe(this.asked);
-        const arrived = yield* Effect.raceAllFirst([
-          this.log.changed({ runId: this.runId, kind: 'input' }).pipe(
-            Stream.filter((head) => head > input.from),
-            Stream.runHead,
-            Effect.map(Option.isSome),
+  ): Effect.fn.Return<FollowUpBatch | { readonly kind: 'model' } | null> {
+    for (let input = seen; ; input = yield* read) {
+      const { model, compacting } = yield* TxRef.get(asked);
+      if (model !== undefined) return { kind: 'model' };
+      if (compacting) return { kind: 'synthetic', text: COMPACTION_REQUEST };
+      const readable = input.batch('turn');
+      if (readable !== null) return readable;
+      const arrived = yield* Effect.raceAllFirst([
+        log.changed({ runId, kind: 'input' }).pipe(
+          Stream.filter((head) => head > input.from),
+          Stream.runHead,
+          Effect.map(Option.isSome),
+        ),
+        Effect.tx(
+          Effect.flatMap(TxRef.get(asked), (now) =>
+            now.model !== undefined || now.compacting
+              ? Effect.succeed(true)
+              : Effect.txRetry,
           ),
-          Effect.as(this.asked.await, true),
-          // A note the run wrote to itself becomes readable with no row
-          // committed: the wait ends when its time comes, measured from
-          // the clock as the wait starts (the step opened since the read
-          // takes time, and the clock may have moved past the due time).
-          ...(input.nextDue === undefined
-            ? []
-            : [Effect.as(sleepUntil(input.nextDue), true)]),
-        ]);
-        if (!arrived) return null;
-      }
-    });
-}
+        ),
+        // A note the run wrote to itself becomes readable with no row
+        // committed: the wait ends when its time comes, measured from
+        // the clock as the wait starts (the step opened since the read
+        // takes time, and the clock may have moved past the due time).
+        ...(input.nextDue === undefined
+          ? []
+          : [Effect.as(sleepUntil(input.nextDue), true)]),
+      ]);
+      if (!arrived) return null;
+    }
+  });
+
+  return {
+    read,
+    next,
+    /** Ask the loop to switch to `model` at its next model call; one
+     *  waiting for input switches at once. */
+    switchModel: (model: string) =>
+      TxRef.update(asked, (now) => ({ ...now, model })),
+    /** Ask the loop to compact its history at its next request; one waiting
+     *  for input wakes for it. */
+    compact: TxRef.update(asked, (now) => ({ ...now, compacting: true })),
+    /** The model switch asked since the last take, taken. */
+    takeModel: TxRef.modify(asked, (now) => [
+      now.model,
+      { ...now, model: undefined },
+    ]),
+    /** Whether a `/compact` was asked since the last take, taken. */
+    takeCompact: TxRef.modify(asked, (now) => [
+      now.compacting,
+      { ...now, compacting: false },
+    ]),
+  };
+});

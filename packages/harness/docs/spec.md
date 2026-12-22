@@ -513,7 +513,7 @@ also read by `applyRunRows`.
   remain, the selection adds no message and starts no turn.
   A person's `/compact` and model switch are no rows: the
   loop that runs the run holds them in memory until it takes them
-  (`agent/followUp/FollowUpReader.ts#FollowUpReader`), and a switch of a run
+  (`agent/followUp/FollowUpReader.ts#followUpReader`), and a switch of a run
   nobody runs is its `run.config`.
 - `approval.policy` (folded: no): A change of the run's approval policy.
 - `run.position` (folded: yes): Where the loop stands.

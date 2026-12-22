@@ -77,7 +77,7 @@ function retainedDeadline(
   return [];
 }
 
-/** The message a `/compact` on an idle run wakes it with (`FollowUpReader.next`);
+/** The message a `/compact` on an idle run wakes it with (`followUpReader`);
  *  the compaction at that turn's request boundary takes the request. */
 export const COMPACTION_REQUEST =
   'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';

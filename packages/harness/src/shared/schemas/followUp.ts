@@ -116,7 +116,7 @@ const FollowUpMessageSchema = Schema.Struct({
  * note (`from.kind: 'self'`) is framed as one there (`wakeNoteText`). A
  * loop's own maintenance wake and a
  * person's `/compact` or model switch are never follow-up rows: the run's
- * loop holds those in memory (`FollowUpReader`).
+ * loop holds those in memory (`followUpReader`).
  */
 const FollowUpContentSchema = Schema.Union([
   FollowUpMessageSchema,

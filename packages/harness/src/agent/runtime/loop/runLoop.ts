@@ -444,7 +444,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       batch.kind === 'followUps' &&
       batch.followUps.some(({ content }) => content.from.kind === 'user');
   };
-  const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
+  const unsummarized = yield* Ref.make<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
@@ -470,7 +470,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         const input = yield* followUps.reader.read;
         state = yield* applyPendingModelSwitch(
           cell,
-          followUps.reader.takeModel(),
+          yield* followUps.reader.takeModel,
         );
         if (state.pendingResponse !== null) {
           // Input queued meanwhile is delivered at the request that follows.
@@ -512,7 +512,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         state = yield* compactAtBoundary(
           cell,
-          followUps.reader.takeCompact(),
+          yield* followUps.reader.takeCompact,
           { system: step.system, tools: step.tools.sent },
           unsummarized,
         );
@@ -632,7 +632,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         }
         // A switch asked of a waiting run is applied now, and it waits on.
         if (batch.kind === 'model') {
-          yield* applyPendingModelSwitch(cell, followUps.reader.takeModel());
+          yield* applyPendingModelSwitch(
+            cell,
+            yield* followUps.reader.takeModel,
+          );
           continue;
         }
         noteAsked(batch);

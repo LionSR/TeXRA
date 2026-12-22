@@ -190,7 +190,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
   if (req.kind === 'run.compact') {
     if (controls === undefined)
       return yield* unavailable(`This ${noun} has no conversation to compact.`);
-    controls.compact();
+    yield* controls.compact;
     return done;
   }
   const { model } = req;
@@ -199,7 +199,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
       .modelSwitchDisabledReason(model)
       .pipe(failed);
     if (refused !== undefined) return yield* unavailable(refused);
-    controls.switchModel(model);
+    yield* controls.switchModel(model);
     return done;
   }
   // No loop owns the run until the switch commits. Its next resume reads
