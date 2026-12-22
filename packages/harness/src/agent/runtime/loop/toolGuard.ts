@@ -12,7 +12,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 
-import { Cause, Effect, Exit, Result, Schema } from 'effect';
+import { Cause, Effect, Exit, Option, Result, Schema } from 'effect';
 
 import { ToolContext, type ITool } from '@tools/core/ToolTypes';
 import {
@@ -180,16 +180,24 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   const read = decoded.value as never;
   const call = yield* ToolContext;
 
-  if (
-    !asks ||
-    (typeof requiresApproval === 'object' && requiresApproval.inBody(read))
-  )
-    return undefined;
-  if (declared === undefined)
+  if (!asks) return undefined;
+  if (declared === undefined) {
+    if (typeof requiresApproval === 'object' && requiresApproval.inBody(read))
+      return undefined;
+    // The person reads what the tool reads, as the JSON its schema takes: a
+    // decoded value can be one that JSON has no text for. A schema that only
+    // decodes leaves the input as issued.
+    const shown = definition.schema
+      ? Option.getOrElse(
+          Schema.encodeUnknownOption(definition.schema)(read),
+          () => input.raw,
+        )
+      : read;
     return yield* callApproval(call.runId, hook, {
       kind: 'toolCall',
-      data: { tool: definition.name, input: toJsonValue(read) },
+      data: { tool: definition.name, input: toJsonValue(shown) },
     });
+  }
   const cwd = call.env.cwd?.trim();
   return yield* callApproval(call.runId, hook, {
     kind: 'bash',

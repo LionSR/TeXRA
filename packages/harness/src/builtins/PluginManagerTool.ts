@@ -164,9 +164,9 @@ const NEXT_STEP =
 
 const PLUGIN_MANAGER_TOOL_NAME = 'plugin_manager';
 
-/** Whether the person is asked before the command runs. */
-const asksFirst = ({ command }: PluginManagerInput) =>
-  command === 'disable' || command === 'remove';
+/** Whether the command asks the person itself. */
+const asksInBody = ({ command }: PluginManagerInput) =>
+  command === 'enable' || command === 'disable' || command === 'remove';
 
 const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   call: RunToolCall,
@@ -175,13 +175,10 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   const { roots } = call.env;
   const fail = (error: { readonly message: string }) =>
     new ToolError(error.message);
-  if (asksFirst(input)) {
-    const rejected = yield* callApproval(call.runId, call.hook, {
-      kind: 'toolCall',
-      data: { tool: PLUGIN_MANAGER_TOOL_NAME, input: toJsonValue(input) },
-    });
-    if (rejected !== undefined) return rejected;
-  }
+  const askAboutCall = callApproval(call.runId, call.hook, {
+    kind: 'toolCall',
+    data: { tool: PLUGIN_MANAGER_TOOL_NAME, input: toJsonValue(input) },
+  });
   switch (input.command) {
     case 'list': {
       const plugins = yield* InstalledPlugins.list([], roots);
@@ -226,6 +223,12 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
         now.plugin.native !== null && !now.record.enabled
           ? { ...now, trusted: false }
           : now;
+      // The trust question answers a hook that asked. A plugin trusted as it
+      // is opens none.
+      if (asRead.trusted && call.hook === 'ask') {
+        const rejected = yield* askAboutCall;
+        if (rejected !== undefined) return rejected;
+      }
       const shown: string[] = [];
       yield* enableAsRead(asRead, roots, (review) => {
         shown.push(...review.review);
@@ -246,6 +249,8 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'disable': {
+      const rejected = yield* askAboutCall;
+      if (rejected !== undefined) return rejected;
       yield* InstalledPlugins.disable(input.name, roots).pipe(
         Effect.mapError(fail),
       );
@@ -255,6 +260,8 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'remove': {
+      const rejected = yield* askAboutCall;
+      if (rejected !== undefined) return rejected;
       const removed = yield* InstalledPlugins.remove(input.name, roots).pipe(
         Effect.mapError(fail),
       );
@@ -269,9 +276,8 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
 /** The `plugin_manager` tool. */
 export const PluginManagerTool = defineTool({
   name: PLUGIN_MANAGER_TOOL_NAME,
-  // An enable asks in the body too, but only about a plugin that is not
-  // trusted as it is; a listing and an install ask nothing.
-  requiresApproval: { inBody: asksFirst },
+  // A listing and an install ask nothing.
+  requiresApproval: { inBody: asksInBody },
   description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:

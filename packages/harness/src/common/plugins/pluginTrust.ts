@@ -114,16 +114,15 @@ const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
     { concurrency: 'unbounded' },
   ).pipe(Effect.map(Num.sumAll));
 
-/** Characters a surface breaks a line at, acts on, or reorders text by. */
-const UNSEEN = /[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu;
+/** Characters a surface breaks a line at, acts on, reorders text by or draws
+ *  nothing for. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu;
 
 /** `text`, which a plugin wrote, with each such character written out: it
  *  can neither hide a part of itself nor add a line to the review. */
 const spelledOut = (text: string): string =>
   text.replaceAll(UNSEEN, (char) =>
-    char === '\n'
-      ? '\\n'
-      : `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    char === '\n' ? '\\n' : `\\u{${char.codePointAt(0)?.toString(16)}}`,
   );
 
 /** The capabilities a plugin declares, as the trust prompt lists them:
@@ -141,7 +140,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (runs.servers.length === 0) lines.push('MCP servers: none');
   else {
     lines.push(
-      'MCP servers (each runs as a process on this machine, its tools approved like shell commands):',
+      'MCP servers (each runs as a process on this machine, each call of its tools asks under your approval policy):',
     );
     for (const { server, external: files } of runs.servers) {
       lines.push(`  ${describeServer(plugin.name, server)}`);
