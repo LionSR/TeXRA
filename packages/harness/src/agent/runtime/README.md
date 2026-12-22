@@ -80,9 +80,7 @@ file, so `npm run gate:docs` fails when one moves.
   session can observe).
 - **Input**: [`Inbox`](../followUp/Inbox.ts) (ordered submission and
   removal of queued messages).
-- **Session**: [`SessionHandle`](SessionHandle.ts) (what opening a session
-  supplies, and the shape of its requests);
-  [`sessionEventsLayer`](sessionEventsLayer.ts) (the session's event
+- **Session**: [`sessionEventsLayer`](sessionEventsLayer.ts) (the session's event
   publisher over its SQLite database);
   [`makeRunHistory`](makeRunHistory.ts) (the run history over the session's
   log, and every run's cell);

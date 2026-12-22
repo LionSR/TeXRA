@@ -17,6 +17,7 @@ import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import { GlobalValues } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -212,7 +213,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
     const continuation = continuationOf(facts);
     // A CLI validates its own model ids, just as on its first turn.
     if (isLoopDriven(identity) && selectModel(model) === undefined)
-      return yield* unavailable(`Model ${model} is not registered`);
+      return yield* unavailable(unknownModelSentence(model));
     if (!continuation.failed && continuation.config.model === model) return;
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
     if (!config)

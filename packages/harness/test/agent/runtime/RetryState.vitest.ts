@@ -226,6 +226,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               endpoint: 'https://example.test',
               contextWindow: 200_000,
             },
+            turnLimitMs: 86_400_000,
             automaticRetries: 1,
           });
           const { runId } = kit;

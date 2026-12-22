@@ -24,7 +24,6 @@ import {
   type CommitOrdinal,
   type RunId,
   type RunIdentity,
-  type SubagentProgressNotify,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
@@ -40,7 +39,11 @@ import { type LoopError, openToolUse, runToolUse } from './loop/runLoop';
 import { endLeftoverChildren } from './leftoverChildren';
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
-import { agentRunLayer, type RunLaunch } from './run/AgentRun';
+import {
+  agentRunLayer,
+  type RunLaunch,
+  type SubagentProgressNotify,
+} from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
 import { type Launch, LaunchKeys, openedRun } from './runRegistry';
 import { parseWorkingDirectory, validateLaunch } from './AgentLaunchContext';

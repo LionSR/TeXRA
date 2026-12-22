@@ -150,6 +150,7 @@ export {
 } from './models/modelRoute.js';
 export type {
   KeyPlanRoute,
+  SessionPlanRoute,
   CredentialRoute,
   ModelRoute,
   RouteFacts,
