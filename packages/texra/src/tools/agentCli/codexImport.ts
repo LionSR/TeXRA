@@ -20,7 +20,7 @@ import * as path from 'node:path';
 
 import { Effect, type FileSystem } from 'effect';
 
-import { inheritedEnv, IS_WINDOWS } from '@texra-ai/worldline/node';
+import { inheritedProjectEnv, IS_WINDOWS } from '@texra-ai/worldline/node';
 import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
 import {
   binaryIfPresent,
@@ -175,7 +175,7 @@ export const openCodexClient = Effect.fn('codex.openClient')(function* (
         }),
     ),
   );
-  const env = yield* inheritedEnv('openai');
+  const env = yield* inheritedProjectEnv('openai');
   return yield* Effect.try({
     // The SDK flattens config into argv. Only the variable's name may go there.
     try: () =>

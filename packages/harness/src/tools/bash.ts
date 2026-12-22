@@ -207,6 +207,7 @@ function backgroundBashTurn(params: {
     const result = yield* executeCommand(command, {
       cwd: params.cwd,
       env: params.env,
+      projectEnv: true,
       timeout: params.timeoutMs,
       // A stop interrupts this call: its release signals the shell's whole
       // process group, so no backgrounded job or piped child is left.
@@ -274,6 +275,7 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
   const result = yield* executeCommand(command, {
     cwd: toolCall.env.cwd,
     env: yield* gitAuthorEnv(toolCall.env.roots),
+    projectEnv: true,
     timeout: timeoutMs,
     // The string command form gets shell teardown: interruption and
     // timeout signal the whole process group so piped children and

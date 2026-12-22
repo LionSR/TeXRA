@@ -14,7 +14,6 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { appendTail, toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   executeCommand,
-  onMachineEnvironment,
   probeVersion,
   type ExecuteCommandBaseOptions,
   whichOnExtendedPath,
@@ -191,7 +190,6 @@ export const toolReport = Effect.fn('toolChecks.toolReport')(function* <
  *
  * Interruption tears the spawned process down: `executeCommand` is an Effect
  * whose own finalizer terminates the child, so there is nothing to thread.
- * Nobody approves these runs, so they start on the machine's environment.
  */
 export const runTool = Effect.fn('toolChecks.runTool')(function* (
   tool: LatexToolName,
@@ -227,7 +225,7 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
     ...(end._tag === 'TimedOut' && { timeoutMs: options.timeout }),
     stderr: redactSecrets(result.stderr),
   });
-}, onMachineEnvironment);
+});
 
 /**
  * Whether this platform's package manager, the one every install command is

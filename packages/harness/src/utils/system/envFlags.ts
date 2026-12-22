@@ -112,21 +112,20 @@ export const approvalPolicyEnv = (namespace: string): string =>
   appEnvName(namespace, 'APPROVAL_POLICY');
 
 /**
- * The environment a child process the harness spawns starts from: this
- * process's with its project's `.env` variables over it (`environment`), on
- * the PATH extended with the app's command directories (`withCommandDirs`,
- * so a GUI-launched host's child finds what its probes found), minus every
- * provider API-key variable the harness reads as its own credential
- * ({@link API_KEY_ENV_NAMES}) and the requested approval policy
- * ({@link approvalPolicyEnv}). What a child prints lands in tool results and
- * the transcript, so the key is never there to print. `keep` names the one
- * provider whose key a child agent CLI authenticates with itself. Windows
- * matches variable names case-insensitively, as its environment does.
+ * `env` as a child process starts from it: on the PATH extended with the
+ * app's command directories (`withCommandDirs`, so a GUI-launched host's
+ * child finds what its probes found), minus every provider API-key variable
+ * the harness reads as its own credential ({@link API_KEY_ENV_NAMES}) and the
+ * requested approval policy ({@link approvalPolicyEnv}). What a child prints
+ * lands in tool results and the transcript, so the key is never there to
+ * print. `keep` names the one provider whose key a child agent CLI
+ * authenticates with itself. Windows matches variable names
+ * case-insensitively, as its environment does.
  */
-export const inheritedEnv = Effect.fn('envFlags.inheritedEnv')(function* (
+const childEnv = Effect.fn('envFlags.childEnv')(function* (
+  env: Readonly<Record<string, string | undefined>>,
   keep?: ApiKeyProviderId,
 ): Effect.fn.Return<Record<string, string>> {
-  const env = yield* environment;
   // Read where served, not required: every process runtime serves it (its
   // stores require it), and a bare program outside one has no app whose
   // variable a child could inherit.
@@ -148,3 +147,19 @@ export const inheritedEnv = Effect.fn('envFlags.inheritedEnv')(function* (
     ),
   );
 });
+
+/**
+ * The environment a child process starts from: this machine's, never the
+ * project's `.env`. A project the user only opened must not choose the
+ * program, or what it loads.
+ */
+export const inheritedEnv: Effect.Effect<Record<string, string>> =
+  Effect.suspend(() => childEnv(process.env));
+
+/**
+ * {@link inheritedEnv} with the project's `.env` over it (`environment`): for
+ * the shell commands and agent CLIs a run starts under its approval policy,
+ * and nothing else.
+ */
+export const inheritedProjectEnv = (keep?: ApiKeyProviderId) =>
+  Effect.flatMap(environment, (env) => childEnv(env, keep));

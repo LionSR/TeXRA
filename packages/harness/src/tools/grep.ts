@@ -15,7 +15,6 @@ import { resolveToolPath, type ToolPathCall } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
 import { executeCommand } from '@utils/system/execUtils';
-import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import { withLogChannel } from '@logger/effectLog';
 import { headExcerpt } from '@utils/text/appendTail';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
@@ -212,7 +211,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const result = yield* executeCommand(command, {
     cwd: gitignore.root ?? call.cwd ?? parse(path.absolute).root,
     output: { stdout: read },
-  }).pipe(onMachineEnvironment);
+  });
 
   if (result.end._tag === 'LimitExceeded') {
     return yield* new ToolError(

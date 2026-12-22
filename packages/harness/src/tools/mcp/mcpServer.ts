@@ -55,7 +55,6 @@ import {
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { inheritedEnv } from '@utils/system/envFlags';
-import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import {
   isPathName,
   pathValue,
@@ -117,13 +116,10 @@ function mcpToolName(server: string, tool: string): string {
 /** This machine's environment, minus credential-shaped names, plus the
  *  entry's, on the PATH its command is pinned on (`externalFiles`), so the
  *  pinned binary runs: the entry's own (`pathValue`), else the process's,
- *  extended either way. A server starts with no approval, so the project's
- *  `.env` must not choose what it loads. */
+ *  extended either way. */
 const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
-  for (const [name, value] of Object.entries(
-    yield* inheritedEnv().pipe(onMachineEnvironment),
-  ))
+  for (const [name, value] of Object.entries(yield* inheritedEnv))
     if (!SENSITIVE_ENV_NAME.test(name) && !isPathName(name)) env[name] = value;
   for (const [name, value] of Object.entries(config.env))
     if (!isPathName(name)) env[name] = value;
