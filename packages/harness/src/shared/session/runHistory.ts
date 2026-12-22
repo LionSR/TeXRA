@@ -129,8 +129,9 @@ export function runWriteError(
   return new RunHistoryRefused({ runId, detail });
 }
 
-/** The run cell may append state rows. An inactive model switch holds the
- *  run exclusively until its configuration commits. */
+/** The run cell may append state rows. A model switch no loop will apply is
+ *  the exception: its configuration commits with the end of the run it was
+ *  asked of, or holds an inactive run exclusively until it has. */
 export const runStateAppend = (
   append: Append,
 ): ((events: readonly SessionRowDraft[]) => ReturnType<Append>) =>

@@ -304,11 +304,16 @@ export const executeAgent = (
     const opened = yield* withLaunchKeys(
       openAgent(runId, config, options),
     ).pipe(onTable(table));
+    const { activation, followUps } = opened.opening;
     return openedRun(
-      opened.opening.activation,
+      activation,
       withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
+      // The loop has gone, and its controls with it: nobody asks a switch of
+      // its reader any more.
       (exit) =>
-        withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(table)),
-      opened.opening.followUps.controls,
+        withLaunchKeys(
+          endRun(opened.launch, exit, followUps.reader.askedModel),
+        ).pipe(onTable(table)),
+      followUps.controls,
     );
   });

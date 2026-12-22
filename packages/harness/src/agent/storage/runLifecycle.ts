@@ -32,6 +32,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import {
   type CellError,
   RunHistory,
+  runStateAppend,
   SessionLog,
 } from '@shared/session/runHistory';
 import {
@@ -142,6 +143,10 @@ export interface RunEnding {
    *  it (it reads the report itself). Null, or absent: nothing to report
    *  (a stop). */
   readonly report?: ChildRunDelivery | null;
+  /** The configuration naming the model a person switched the run to after
+   *  its last model call: what its next activation binds, as for a switch
+   *  asked once the run had ended. */
+  readonly config?: ReturnType<typeof configRow>;
 }
 
 /** The committed outcome and the runs whose input the report reached. */
@@ -236,7 +241,8 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
 
 /**
  * A run's end in a transaction's job (its `append`), decided from what it reads under the lock
- * (its queued messages stay for its resume): its `run.end`, its report
+ * (its queued messages stay for its resume): its `run.end`, a model switch
+ * its loop left undecided, its report
  * with the delivery to the run it works for ({@link replyDelivery}), and
  * a stop's rows ahead of them when the stop ends the run.
  * A run never created has nothing to end; one that ended in its current
@@ -250,7 +256,7 @@ const endIn = Effect.fn('endIn')(function* (
   input: RunEnding,
   ahead: readonly NonStateDraft[] = [],
 ): Effect.fn.Return<EndedRun, EndError> {
-  const { outcome, error, exit, suggestedFollowUp } = input;
+  const { outcome, error, exit, suggestedFollowUp, config } = input;
   if (facts.end !== null) {
     if (error !== undefined)
       yield* Effect.logWarning(
@@ -280,8 +286,11 @@ const endIn = Effect.fn('endIn')(function* (
           },
           ...replies.rows,
         ];
-  const committed = yield* append([
+  const committed = yield* runStateAppend(append)([
     ...ahead,
+    ...(config && config.config.model !== facts.launch?.config.model
+      ? [config]
+      : []),
     { type: 'run.end', aggregateId: runId, ...end },
     ...(suggestedFollowUp
       ? [
