@@ -353,8 +353,8 @@ type ModelVerdict =
       readonly savedEffort: ReasoningEffort | undefined;
       /**
        * What a run on the route sends for reasoning; absent when the model
-       * does not reason there, or no backend serves the route (a model
-       * with no route, whose row is unavailable).
+       * does not reason there, or has no route (`no-api-key`: its row is
+       * unavailable).
        */
       readonly reasoning: RouteReasoning | undefined;
     };
@@ -736,19 +736,56 @@ function processLayer(
 
 ## ProcessLayerOptions
 
-What a composition root composes its process from: the services' options
-and its skill sources.
+What a composition root composes its process from: the app's plugins and
+skill sources and the host's own ports; what every host builds the same
+way (the global root's database and state store) has a default.
 
 ```ts
-interface ProcessLayerOptions extends Omit<
-  ProcessServicesOptions,
-  'appState'
-> {
+interface ProcessLayerOptions {
+  /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
+  readonly storageRoot: string;
+  /** The config's catalog: the state stores key rows under its namespace. */
+  readonly settings: SettingsCatalog;
+  /**
+   * The app's plugins, in order, `harnessBuiltins` among them (the harness
+   * names no plugin of its own): the process serves them as `ToolRegistry`
+   * and the tool catalog over it (`ToolCatalog`).
+   */
+  readonly plugins: readonly Plugin[];
+  /** The process's store and the subscription accounts over it
+   *  (`Secrets.layer`, `Secrets.announcing`). */
+  readonly secrets: Layer.Layer<
+    Secrets | SubscriptionAccounts,
+    never,
+    AppSignals
+  >;
+  /** The global application-state layer, acquired in this runtime's scope;
+   *  absent, the one under the process's global storage root, seeded with
+   *  the first-install tool switches. */
+  readonly appState?: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
+  /** The dependency probes every tool gate and Tools dashboard read. Hosts
+   *  leave it absent; only the repository's test kernel passes one, which
+   *  starts no probe, so a suite does not see what the machine installed. */
+  readonly toolAvailability?: typeof toolAvailabilityLayer;
+  /** The host's usage layer owns its version-stamped sender and final drain,
+   *  so this composition does not reach into telemetry. Absent,
+   *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
+   *  has no version or editor of its own to stamp entries with. */
+  readonly usageLog?: Layer.Layer<
+    UsageLog,
+    never,
+    HttpClient.HttpClient | AppState
+  >;
+  /** The runtime's emission threshold for Effect diagnostics, from facts that
+   *  cannot change mid-process: the surface (the extension's channel filters
+   *  itself: `'Trace'`; the desktop's log file: `'Debug'`) or the CLI's
+   *  `--quiet` / `--verbose`; no live setting changes it. Absent (an
+   *  embedder), no logger, level or tracer is installed: its own decide. */
+  readonly minimumLogLevel?: LogLevel.LogLevel;
+  /** A single-project host's folder, whose `.env` its own reads see. */
+  readonly workspace?: string;
   /** The host's skill sources; absent, the process discovers no skills. */
   readonly skills?: HostSkillOptions;
-  /** The global store; absent, the one under the process's global storage
-   *  root. */
-  readonly appState?: ProcessServicesOptions['appState'];
 }
 ```
 
@@ -777,58 +814,6 @@ these; the {@link Sessions} above them is the composition root's alone
 
 ```ts
 type ProcessServices = RunServices | ToolCatalog;
-```
-
-## ProcessServicesOptions
-
-What the process services are composed from: the app's plugins and the
-host's own ports; what every host builds the same way (the process
-identity, the global root's database) has a default.
-
-```ts
-interface ProcessServicesOptions {
-  /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
-  readonly storageRoot: string;
-  /** The config's catalog: the state stores key rows under its namespace. */
-  readonly settings: SettingsCatalog;
-  /**
-   * The app's plugins, in order, `harnessBuiltins` among them (the harness
-   * names no plugin of its own): the process serves them as `ToolRegistry`
-   * and the tool catalog over it (`ToolCatalog`).
-   */
-  readonly plugins: readonly Plugin[];
-  /** The process's store and the subscription accounts over it
-   *  (`Secrets.layer`, `Secrets.announcing`). */
-  readonly secrets: Layer.Layer<
-    Secrets | SubscriptionAccounts,
-    never,
-    AppSignals
-  >;
-  /** The global application-state layer, acquired in this runtime's scope
-   *  (`processLayer` picks the host's and seeds it). */
-  readonly appState: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
-  /** The dependency probes every tool gate and Tools dashboard read. Hosts
-   *  leave it absent; only the repository's test kernel passes one, which
-   *  starts no probe, so a suite does not see what the machine installed. */
-  readonly toolAvailability?: typeof toolAvailabilityLayer;
-  /** The host's usage layer owns its version-stamped sender and final drain,
-   *  so this composition does not reach into telemetry. Absent,
-   *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
-   *  has no version or editor of its own to stamp entries with. */
-  readonly usageLog?: Layer.Layer<
-    UsageLog,
-    never,
-    HttpClient.HttpClient | AppState
-  >;
-  /** The runtime's emission threshold for Effect diagnostics, from facts that
-   *  cannot change mid-process: the surface (the extension's channel filters
-   *  itself: `'Trace'`; the desktop's log file: `'Debug'`) or the CLI's
-   *  `--quiet` / `--verbose`; no live setting changes it. Absent (an
-   *  embedder), no logger, level or tracer is installed: its own decide. */
-  readonly minimumLogLevel?: LogLevel.LogLevel;
-  /** A single-project host's folder, whose `.env` its own reads see. */
-  readonly workspace?: string;
-}
 ```
 
 ## programLaunch

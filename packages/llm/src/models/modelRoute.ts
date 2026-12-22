@@ -46,6 +46,10 @@ export type KeyPlanRoute = {
     : never;
 }[PlanRoute];
 
+/** A plan a signed-in subscription session pays through (its credential is
+ *  a `session`). */
+export type SessionPlanRoute = Exclude<PlanRoute, KeyPlanRoute>;
+
 /** The facts a route reads, and nothing else. */
 export interface RouteFacts {
   /** The reasoning mode the request asks for, if any. */
@@ -91,7 +95,7 @@ export type ModelRoute =
     }
   | {
       readonly kind: 'session';
-      readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>;
+      readonly plan: Exclude<SessionPlanRoute, 'chatgpt-subscription'>;
       readonly endpoint: string;
     }
   | {

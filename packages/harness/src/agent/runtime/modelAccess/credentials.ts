@@ -14,6 +14,7 @@ import {
   ModelError,
   ownKeyRoute,
   providerDisplayName,
+  type SessionPlanRoute,
 } from '@texra-ai/llm';
 import {
   type SessionToken,
@@ -30,9 +31,6 @@ import {
 import { readEndpointFacts } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { SettingsStores } from '@shared/config/settings';
-
-/** A route that bills a signed-in subscription session. */
-type SessionRoute = Extract<CredentialRoute, { kind: 'session' }>['plan'];
 
 /**
  * The credential of one route: `bearer` is what the transport sends, a key
@@ -65,7 +63,7 @@ interface KeyCredential {
  * {@link RouteUnavailable}.
  */
 const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
-  route: SessionRoute,
+  route: SessionPlanRoute,
 ): Effect.fn.Return<
   RouteCredential,
   RouteUnavailable,

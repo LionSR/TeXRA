@@ -46,13 +46,13 @@ import { designTokens } from '@ui/styles';
 import { renderFilterField } from '@ui/wa/filterField';
 import {
   renderIconActionButton,
-  renderIconActionButtonParts,
+  renderActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import { statusGlyph } from '@ui/copy/runStatus';
+import { runStatusLabel, statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
 import { progressAppStyles } from './progressAppStyles';
@@ -252,17 +252,19 @@ export class ProgressApp extends LitElement {
     const elsewhere =
       !surface.drawerOpen &&
       view.requests.some(({ runId }) => runId !== shownId);
-    const sessions = renderIconActionButtonParts({
+    const sessions = renderActionButtonParts({
       id: 'shell-sessions',
       icon: ACTION_ICON.tasks,
-      label: elsewhere ? 'Tasks (waiting for input)' : 'Tasks',
+      label: elsewhere
+        ? `Tasks (${runStatusLabel('waitingOnUser').toLowerCase()})`
+        : 'Tasks',
       className: `sessions-button ${elsewhere ? 'has-request' : ''}`,
       slot: 'start',
       pressed: surface.drawerOpen,
       onClick: this.toggleDrawer,
     });
     const newTaskTitle = commandCatalogById['texra.showMainView'].title;
-    const newTask = renderIconActionButtonParts({
+    const newTask = renderActionButtonParts({
       id: 'shell-new-task',
       icon: ACTION_ICON.add,
       label: newTaskTitle,

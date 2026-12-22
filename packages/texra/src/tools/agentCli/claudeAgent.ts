@@ -418,7 +418,7 @@ const SUGGESTION_MAX = 200;
 /** The CLI's guess at the person's next message as one line, or undefined
  *  when it is empty or too long to offer. */
 const readSuggestion = (text: string): string | undefined => {
-  const line = text.trim().replaceAll(/\s+/g, ' ');
+  const line = collapseWhitespace(text);
   return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
 };
 

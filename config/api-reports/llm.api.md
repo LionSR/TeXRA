@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 105
+Exports: 106
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -64,7 +64,7 @@ Exports: 105
 - `ModelProvider` — `declare enum ModelProvider { ANTHROPIC = "anthropic", OPENAI = "openai", GOOGLE = "google", DEEPSEEK = "deepseek", XAI = "xai", MOONSHOT = "moonshot", DASHSCOPE = "dashscope", MINIMAX = "minimax", COPILOT = "copilot", GLM = "glm", META = "meta", OTHERS = "others" }`
 - `ModelRef` — `` type ModelRef = `${ModelProvider}/${string}`; ≡ `anthropic/${string}` | `copilot/${string}` | `dashscope/${string}` | `deepseek/${string}` | `glm/${string}` | `google/${string}` | `meta/${string}` | `minimax/${string}` | `moonshot/${string}` | `openai/${string}` | `others/${string}` | `xai/${string}` ``
 - `modelRefOf` — `function modelRefOf: (id: string) => string`
-- `ModelRoute` — `type ModelRoute = { readonly kind: 'session'; readonly plan: 'chatgpt-subscription'; readonly endpoint: string; readonly contextWindow: number; } | { readonly kind: 'session'; readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>; readonly endpoint: string; } | { readonly kind: 'api-key'; readonly endpoint: string; readonly provider: ApiKeyProviderId; readonly plan: KeyPlanRoute | null; } | { readonly kind: 'no-api-key'; }; ≡ ModelRoute`
+- `ModelRoute` — `type ModelRoute = { readonly kind: 'session'; readonly plan: 'chatgpt-subscription'; readonly endpoint: string; readonly contextWindow: number; } | { readonly kind: 'session'; readonly plan: Exclude<SessionPlanRoute, 'chatgpt-subscription'>; readonly endpoint: string; } | { readonly kind: 'api-key'; readonly endpoint: string; readonly provider: ApiKeyProviderId; readonly plan: KeyPlanRoute | null; } | { readonly kind: 'no-api-key'; }; ≡ ModelRoute`
 - `nearestEffort` — `function nearestEffort: (accepted: readonly ReasoningEffort[], wanted: ReasoningEffort) => ReasoningEffort | undefined`
 - `OWN_KEY_ROUTE_FACTS` — `const OWN_KEY_ROUTE_FACTS: RouteFacts`
 - `ownKeyRoute` — `function ownKeyRoute: (provider: string, facts: Pick<RouteFacts, "chinaPlatforms" | "endpoints">) => { readonly endpoint: string; readonly kind: "api-key"; readonly plan: KeyPlanRoute | null; readonly provider: ApiKeyProviderId; } | { readonly kind: "no-api-key"; }`
@@ -96,6 +96,7 @@ Exports: 105
 - `SecretsFailed` — `class SecretsFailed extends Schema.TaggedError<SecretsFailed>()("SecretsFailed", { message: Schema.String, cause: Schema.optional(Schema.Defect()), }) { constructor: new (props: { readonly _tag?: "SecretsFailed" | undefined; readonly cause?: unknown; readonly message: string; }, options?: MakeOptions | undefined) => SecretsFailed; static: ; instance: cause: unknown; message: string }`
 - `SelectedModel` — `interface SelectedModel { readonly id: string; readonly config: ModelConfig; readonly request: ReasoningRequest; }`
 - `selectModel` — `function selectModel: (id: string) => SelectedModel | undefined`
+- `SessionPlanRoute` — `type SessionPlanRoute = Exclude<PlanRoute, KeyPlanRoute>; ≡ SessionPlanRoute`
 - `takesAudioType` — `const takesAudioType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
 - `takesImageInput` — `const takesImageInput: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", image: { readonly base64: string; readonly mimeType: string; }) => boolean`
 - `takesImageType` — `const takesImageType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`

@@ -5,13 +5,7 @@
  * text names a subscription by the provider it bills.
  */
 import { Struct } from 'effect';
-import type { CredentialRoute } from '@texra-ai/llm';
-
-/** A plan that bills a signed-in subscription session. */
-export type SessionPlanRoute = Extract<
-  CredentialRoute,
-  { kind: 'session' }
->['plan'];
+import type { SessionPlanRoute } from '@texra-ai/llm';
 
 /**
  * The route each provider's session bills, which names its account

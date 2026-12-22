@@ -106,7 +106,7 @@ export const AGENT_LIST = Object.freeze({
   /** Status-bar Tab action: `Tab agents`. */
   openAction: 'agents',
   /** Help / prose for the same Tab binding. */
-  openHelp: 'lists running tasks and their agents',
+  openHelp: 'lists open tasks and their agents',
   /**
    * Input-bar placeholder while the list owns keys. Esc here only returns
    * typing to this view — it does not walk to the parent.

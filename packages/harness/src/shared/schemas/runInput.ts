@@ -5,7 +5,8 @@
  * layer; the agent modules import them back. The facts read back from those
  * rows are `session/runFacts.ts`.
  */
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
+import { BACKEND_PROTOCOLS } from '@texra-ai/llm';
 
 import { ActivatedSkillsSchema } from './activeSkills';
 import { Sha256Schema } from './identifiers';
@@ -13,32 +14,18 @@ import { Sha256Schema } from './identifiers';
 // ---------------------------------------------------------- model backend
 
 /**
- * The model providers as stored rows name them: a run's backend and the
- * API-key provider a retry offer names (with the coding plans) both read
- * this one list, so a new provider is added once.
+ * Who serves a run's conversation: the model's own provider, one of llm's
+ * backends (`BACKEND_PROTOCOLS`, whose plugin names the protocol). A run
+ * keeps its backend: a resume or a model switch rebinds it, whatever the
+ * subscription preferences say now.
  */
-export const MODEL_PROVIDERS = Object.freeze([
-  'openai',
-  'anthropic',
-  'google',
-  'xai',
-  'deepseek',
-  'moonshot',
-  'dashscope',
-  'minimax',
-  'glm',
-  'meta',
-] as const);
-
-/**
- * Who serves a run's conversation: the model's own provider, whose plugin
- * names the protocol. A run keeps its
- * backend: a resume or a model switch rebinds it, whatever the subscription
- * preferences say now.
- */
-export const ModelBackendSchema = Schema.Literals(MODEL_PROVIDERS);
+export const ModelBackendSchema = Schema.Literals(
+  Struct.keys(BACKEND_PROTOCOLS),
+);
 /** Who serves a run's conversation ({@link ModelBackendSchema}). */
 export type ModelBackend = typeof ModelBackendSchema.Type;
+/** Whether a provider id, or a stored backend name, is one this build serves. */
+export const isModelBackend = Schema.is(ModelBackendSchema);
 
 // ------------------------------------------------------------ run input
 
@@ -68,7 +55,7 @@ export type RunInput = typeof RunInputSchema.Type;
  * `backend` reads as written: a row naming a provider this build no longer
  * has still decodes, so its run stays readable, and the run's next bind
  * refuses it by name (`decideRoute`). What a bind writes is a
- * {@link ModelBackend}, so the stored names only grow with this list.
+ * {@link ModelBackend}.
  */
 export const RunBindingSchema = Schema.Struct({
   backend: Schema.NonEmptyString,

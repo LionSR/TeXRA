@@ -64,7 +64,7 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
 /** How each section reads, in the order the sections are painted: its
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
-const RUN_SECTIONS = Object.freeze({
+export const RUN_SECTIONS = Object.freeze({
   waiting: RUN_STATUS.waitingOnUser,
   running: RUN_STATUS.running,
   interrupted: RUN_STATUS.interrupted,

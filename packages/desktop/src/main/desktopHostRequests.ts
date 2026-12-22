@@ -78,7 +78,7 @@ export const createDesktopHostRequests = (
             prompts.reviewBot,
           ),
         open,
-        close: (root, session, safe) =>
+        close: (root, session, stillSafe) =>
           options.projects.close(root, (target) =>
             Effect.gen(function* () {
               if (target.session !== session)
@@ -86,10 +86,7 @@ export const createDesktopHostRequests = (
                   reason: 'The project was reopened before confirmation.',
                 });
               yield* prompts.checkProjectClean(target.key);
-              if (!safe())
-                return yield* new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
-                });
+              yield* stillSafe;
             }),
           ),
       },

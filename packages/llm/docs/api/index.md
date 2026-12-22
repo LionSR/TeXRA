@@ -847,7 +847,7 @@ type ModelRoute =
     }
   | {
       readonly kind: 'session';
-      readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>;
+      readonly plan: Exclude<SessionPlanRoute, 'chatgpt-subscription'>;
       readonly endpoint: string;
     }
   | {
@@ -1255,6 +1255,15 @@ The model and reasoning request a stored model string names, or `undefined` when
 
 ```ts
 function selectModel(id: string): SelectedModel | undefined
+```
+
+## SessionPlanRoute
+
+A plan a signed-in subscription session pays through (its credential is
+a `session`).
+
+```ts
+type SessionPlanRoute = Exclude<PlanRoute, KeyPlanRoute>;
 ```
 
 ## takesAudioType
