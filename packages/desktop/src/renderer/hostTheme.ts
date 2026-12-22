@@ -1,4 +1,4 @@
-// Host-neutral helper for applying theme classes onto <body> + <html>.
+// Applies the theme's classes to <body> and <html>.
 //
 // Only the Electron renderer calls this: it is the host there, so it has to
 // write the body signals itself. Inside VS Code the host writes them and the

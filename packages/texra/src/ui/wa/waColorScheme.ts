@@ -40,31 +40,15 @@ export function themeIsDark(theme: Theme): boolean {
   return theme === 'dark' || theme === 'high-contrast';
 }
 
-interface SchemeNotifyState {
-  readonly listeners: Set<() => void>;
-  queued: boolean;
-}
-
-let observer: MutationObserver | null = null;
-const schemeStateByDoc = new WeakMap<Document, SchemeNotifyState>();
-
-function getSchemeState(): SchemeNotifyState | null {
-  if (typeof document === 'undefined') return null;
-  let state = schemeStateByDoc.get(document);
-  if (!state) {
-    state = { listeners: new Set(), queued: false };
-    schemeStateByDoc.set(document, state);
-  }
-  return state;
-}
+const listeners = new Set<() => void>();
+let notifyQueued = false;
 
 function scheduleSchemeNotify(): void {
-  const state = getSchemeState();
-  if (!state || state.queued || state.listeners.size === 0) return;
-  state.queued = true;
+  if (notifyQueued || listeners.size === 0) return;
+  notifyQueued = true;
   queueMicrotask(() => {
-    state.queued = false;
-    for (const listener of [...state.listeners]) listener();
+    notifyQueued = false;
+    for (const listener of [...listeners]) listener();
   });
 }
 
@@ -74,16 +58,14 @@ function scheduleSchemeNotify(): void {
  * classes settle. Returns an unsubscribe callback.
  */
 export function onWaColorSchemeChange(listener: () => void): () => void {
-  const state = getSchemeState();
-  if (!state) return () => {};
-  state.listeners.add(listener);
+  listeners.add(listener);
   return () => {
-    state.listeners.delete(listener);
+    listeners.delete(listener);
   };
 }
 
 function isDarkTheme(): boolean {
-  const kind = document.body?.dataset.vscodeThemeKind;
+  const kind = document.body.dataset.vscodeThemeKind;
   if (kind) {
     const theme = THEME_KINDS.find((known) => `vscode-${known}` === kind);
     return theme !== undefined && themeIsDark(theme);
@@ -108,7 +90,6 @@ function syncWaClass(notify = false): void {
  * renderer alike.
  */
 export function setWaColorScheme(dark: boolean): void {
-  if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const next = dark ? 'wa-dark' : 'wa-light';
   const changed = !root.classList.contains(next);
@@ -117,24 +98,13 @@ export function setWaColorScheme(dark: boolean): void {
   if (changed) scheduleSchemeNotify();
 }
 
+/** Runs once, as a page's module script loads, when its body is parsed. */
 export function applyInitialWaColorScheme(): void {
-  if (typeof document === 'undefined') return;
   syncWaClass();
-  if (observer) return;
-  observer = new MutationObserver(() => syncWaClass(true));
-  // Body may not exist yet if this module loads before <body> parses.
-  const start = (): void => {
-    if (!document.body) {
-      requestAnimationFrame(start);
-      return;
-    }
-    syncWaClass();
-    observer?.observe(document.body, {
-      attributes: true,
-      attributeFilter: ['data-vscode-theme-kind'],
-    });
-  };
-  start();
+  new MutationObserver(() => syncWaClass(true)).observe(document.body, {
+    attributes: true,
+    attributeFilter: ['data-vscode-theme-kind'],
+  });
   // Also react to OS-level dark-mode changes when the host hasn't set a class.
   window
     .matchMedia('(prefers-color-scheme: dark)')

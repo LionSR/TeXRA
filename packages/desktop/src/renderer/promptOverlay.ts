@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, Semaphore, type ManagedRuntime } from 'effect';

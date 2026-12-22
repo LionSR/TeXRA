@@ -89,25 +89,13 @@ export const LaunchSurfaceSchema = FileFieldsSchema.mapFields(
 );
 type LaunchSurface = typeof LaunchSurfaceSchema.Type;
 
-/** Each launcher field as an optional field of its decoded value alone:
- *  a field's decoding default would otherwise fill an absent key. */
-interface OptionalValueLambda extends Struct.Lambda {
-  <S extends Schema.Top>(field: S): Schema.optional<Schema.toType<S>>;
-  readonly '~lambda.out': this['~lambda.in'] extends Schema.Top
-    ? Schema.optional<Schema.toType<this['~lambda.in']>>
-    : never;
-}
-const optionalValue = Struct.lambda<OptionalValueLambda>((field) =>
-  Schema.optional(Schema.toType(field)),
-);
-
 /** A change to the launcher, carried by the host's `surface.action`: every
  *  field optional, without the decoding default the full record gives an
  *  absent key, so `{ model }` leaves the agent, the draft and the file
  *  lists as they are. */
 export const LaunchPatchSchema = LaunchSurfaceSchema.mapFields(
-  Struct.map(optionalValue),
-);
+  Struct.map(Schema.toType),
+).mapFields(Struct.map(Schema.optional));
 type LaunchPatch = typeof LaunchPatchSchema.Type;
 
 /** What a task takes with it from the launcher when it starts. The model,

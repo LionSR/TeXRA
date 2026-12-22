@@ -30,11 +30,10 @@ import { waSpinner } from '@ui/wa/spinner';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
-// Side-effect import - register the <copy-button> element drawn below
+// Side-effect imports - register the elements drawn below
+import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/wa/CopyButton';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
-
-// Local imports - formatter helpers
 
 // Threshold constants for diff detection heuristics
 const DIFF_DETECTION_LINE_LIMIT = 20;

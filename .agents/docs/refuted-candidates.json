@@ -6943,24 +6943,6 @@
       ]
     },
     {
-      "id": "UI-desktop-welcome-panel-as-empty-state",
-      "candidate": "build the desktop's no-project panel with renderEmptyState and its actions beside it",
-      "why": "The panel is a page, not an empty state: a title, a capabilities list in a card frame and a primary action. renderEmptyState has no slot for the list or the action, so the panel would keep its frame and list and gain a second call site for three of its lines; the welcome and starting panels were checked against the helper on 2026-12-17 and left for the same reason.",
-      "ruling": "d661f80:.agents/docs/proposed/simplification/2026-12-15-ui-kit-bypasses-left-open.md#open",
-      "symbols": [
-        {
-          "file": "packages/desktop/src/renderer/main.ts",
-          "symbol": "noWorkspacePlaceholder",
-          "signature": "<section class=\"desktop-empty-workspace-panel\">"
-        },
-        {
-          "file": "packages/texra/src/ui/wa/emptyState.ts",
-          "symbol": "renderEmptyState",
-          "signature": "export function renderEmptyState"
-        }
-      ]
-    },
-    {
       "id": "UI-terminal-output-focus-ring-in-kit",
       "candidate": "move the terminal output's :has(.xterm-helper-textarea:focus-visible) inset ring into focusRingStyles",
       "why": "It is the one canvas widget whose focus sits in a hidden textarea inside it; a kit rule with one reader is a single-caller extraction. Monaco's focus is drawn by Monaco.",

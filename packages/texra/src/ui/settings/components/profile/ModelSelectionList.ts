@@ -30,12 +30,9 @@ import {
   renderSettingsRow,
 } from '@ui/wa/settingsSection';
 
-// Side-effect imports - register WA icon component
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
+// Side-effect imports - register the WA select
 import '@awesome.me/webawesome/dist/components/select/select.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
-import '@awesome.me/webawesome/dist/components/switch/switch.js';
-import '@awesome.me/webawesome/dist/components/button/button.js';
 
 // Local imports - profile view styles and events
 import { readSelectValue } from '@ui/wa/selectTemplates';

@@ -72,13 +72,6 @@ export const DesktopShellStateSchema = Schema.Struct({
 });
 export type DesktopShellState = typeof DesktopShellStateSchema.Type;
 
-export function initialDesktopShellState(): DesktopShellState {
-  return openWorkbenchTab(
-    Schema.decodeUnknownSync(DesktopShellStateSchema)({}),
-    { kind: 'agent' },
-  );
-}
-
 /** A workbench tab's id, which the shell's stored layout keeps: the kind,
  *  and for a kind with several tabs, its target (a terminal's serial). */
 export function workbenchTabId(

@@ -19,7 +19,6 @@ import {
   settingTextValue,
 } from '@texra/shared/settingsView/settingRows';
 import { askHost } from '@ui/settings/settingsHost';
-import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
 import type { SettingRow } from '@texra-ai/worldline/schemas';
 import {
@@ -85,12 +84,11 @@ type StateSettingNumberRowOptions = Omit<
  */
 export function renderStateSettingNumberRow(
   row: SettingRow<number>,
-  options: StateSettingNumberRowOptions = {},
+  options: StateSettingNumberRowOptions,
 ): TemplateResult {
-  const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
   return renderSettingsNumberRow({
-    label: entry.title,
-    description: entry.description,
+    label: row.title,
+    description: row.description,
     ...settingNumberBounds(row),
     ...options,
     value: settingValue(row),
@@ -107,12 +105,11 @@ export function renderStateSettingNumberRow(
 export function renderStateSettingChoiceRow(
   row: SettingRow<string>,
 ): TemplateResult {
-  const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
   return renderSettingsChoiceRow({
-    label: entry.title,
-    description: entry.description,
+    label: row.title,
+    description: row.description,
     value: settingValue(row),
-    choices: settingEnumChoices(entry) ?? [],
+    choices: settingEnumChoices(row) ?? [],
     onChange: (selected) => postStateSetting(row.key, selected),
   });
 }

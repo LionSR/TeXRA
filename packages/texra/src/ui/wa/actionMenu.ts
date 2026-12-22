@@ -29,7 +29,6 @@ export interface ActionMenuItem {
   readonly variant?: 'danger';
   /** A divider separates this item from the ones above it. */
   readonly dividerBefore?: boolean;
-  readonly disabled?: boolean;
   /** The item is one choice of a set and shows whether it is the chosen
    *  one. Absent, the item is a plain action. */
   readonly checked?: boolean;
@@ -52,7 +51,6 @@ export function actionMenu(items: readonly ActionMenuItem[]): {
             variant=${item.variant ?? nothing}
             type=${item.checked === undefined ? nothing : 'checkbox'}
             .checked=${live(item.checked ?? false)}
-            ?disabled=${item.disabled ?? false}
             >${item.icon ? waIcon(item.icon, { slot: 'icon' }) : nothing}${item.label}</wa-dropdown-item
           >`,
     )}`,

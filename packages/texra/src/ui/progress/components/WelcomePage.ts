@@ -1,5 +1,4 @@
 // Third-party imports
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';

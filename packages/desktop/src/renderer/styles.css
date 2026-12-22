@@ -6,8 +6,7 @@
  * Two things to know before editing:
  *
  * 1. Every value is a token. The canonical controls (`.btn-*`,
- *    `.action-icon-button`, `.icon-surface`, `.settings-row`, the focus ring) are
- *    not restyled here: the renderer adopts `packages/texra/src/ui/styles/controlStyles.ts`
+ *    `.action-icon-button`, `.settings-row`, the focus ring) are not restyled here: the renderer adopts `packages/texra/src/ui/styles/controlStyles.ts`
  *    on its document (designTokens.ts), the same sheets every component
  *    adopts, so there is one definition for both trees.
  * 2. Type and motion resolve through the shared token names (`--font-size-*`,
@@ -350,7 +349,7 @@ span.desktop-command-palette-meta {
 }
 
 /* =====================================================================
-   Startup and empty workspace
+   Startup
    --------------------------------------------------------------------- */
 
 .desktop-startup {
@@ -375,40 +374,6 @@ span.desktop-command-palette-meta {
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
   text-wrap: balance;
-}
-
-.desktop-empty-workspace {
-  display: grid;
-  min-height: 100%;
-  place-items: center;
-  padding: var(--wa-space-l);
-}
-
-.desktop-empty-workspace-panel {
-  max-width: 560px;
-  text-align: center;
-}
-
-.desktop-empty-workspace-panel h1 {
-  margin: 0 0 var(--wa-space-2xs);
-  color: var(--wa-color-text-normal);
-}
-
-.desktop-empty-workspace-panel p {
-  margin: 0 0 var(--wa-space-m);
-  color: var(--color-text-secondary);
-  line-height: var(--line-height-normal);
-}
-
-.shell-empty-icon {
-  margin: 0 auto var(--wa-space-s);
-}
-
-.desktop-empty-workspace-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--wa-space-s);
 }
 
 /* =====================================================================

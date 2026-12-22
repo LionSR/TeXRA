@@ -17,9 +17,6 @@ import {
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
-// Side-effect imports - register the WA button component
-import '@awesome.me/webawesome/dist/components/button/button.js';
-
 // Side-effect imports - settings view components
 import '../components/profile/ProviderKeyList';
 import '../components/profile/SubscriptionSection';

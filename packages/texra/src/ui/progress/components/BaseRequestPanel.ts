@@ -24,7 +24,6 @@ import { live } from 'lit/directives/live.js';
 
 // Side-effect imports - register WA components used by the card
 import '@awesome.me/webawesome/dist/components/button-group/button-group.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import WaTextarea from '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 // Local imports - shared schemas

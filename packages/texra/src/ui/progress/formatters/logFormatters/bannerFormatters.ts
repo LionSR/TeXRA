@@ -4,9 +4,6 @@
  * Uses Lit templates with unsafeHTML for markdown content rendering.
  */
 
-// Side-effect imports - register WA components
-import '@awesome.me/webawesome/dist/components/details/details.js';
-
 // Third-party imports - Lit utilities
 import { html, nothing, type TemplateResult } from 'lit';
 import { Directive, directive } from 'lit/directive.js';

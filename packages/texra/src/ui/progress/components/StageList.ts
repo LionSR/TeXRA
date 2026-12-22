@@ -53,7 +53,6 @@ import { designTokens } from '@ui/styles';
 
 // Side-effect imports - register Web Awesome components
 import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';

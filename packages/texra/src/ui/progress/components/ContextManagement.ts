@@ -5,10 +5,6 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-// Side-effect imports - register WA components
-import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-
 // Local imports - shared styles
 import type { IconName } from '@ui/wa/iconNames';
 import { TexraElement } from '@ui/litBase';

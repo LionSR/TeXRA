@@ -6,7 +6,6 @@
 
 import { joinFacts, pluginSourceText } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import {
   html,

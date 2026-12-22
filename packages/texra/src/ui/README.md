@@ -112,7 +112,7 @@ supervise each step. Every surface serves one of these:
   and the view's delegated click reads it with `fileLinkTarget`
   (`progress/formatters/htmlBuilders.ts`).
 - **Page titles.** A page's one title is `pageTitleDeclarations`
-  (`styles/commonViewStyles.ts`; `.page-title` in the desktop's light DOM).
+  (`styles/commonViewStyles.ts`).
 - **Fact separators.** Facts on one line are joined by `joinFacts` when they
   are strings and by `factDot()` (`wa/factDot.ts`) when they are elements.
 - **Disclosure toggles.** A button that opens a section passes `expanded`

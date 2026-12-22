@@ -41,7 +41,6 @@ import type {
 } from '@texra-ai/worldline/transcript';
 
 // Side-effect imports - register the output elements
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@ui/progress/components/TerminalOutput';
 
 /** Line count past which a text section becomes a fixed-height scroll box. */

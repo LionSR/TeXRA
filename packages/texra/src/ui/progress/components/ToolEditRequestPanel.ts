@@ -6,7 +6,6 @@ import { customElement } from 'lit/decorators.js';
 
 // Side-effect imports - register WA components used by this template
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 
 // Local imports - shared styles
 import { isLatexFile } from '@texra/shared/latexFileTypes';

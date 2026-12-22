@@ -22,10 +22,6 @@ import '@ui/styles/documentStyles';
 import './monacoStyles';
 
 import '@ui/wa';
-import '@awesome.me/webawesome/dist/components/button/button.js';
-import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/popover/popover.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
@@ -46,7 +42,6 @@ import {
   renderIconActionButton,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { waSpinner } from '@ui/wa/spinner';
 import { themeIsDark } from '@ui/wa/waColorScheme';
 import { FATAL_ERROR_HEADLINE } from '@ui/copy/fatalError';
@@ -58,10 +53,7 @@ import { type Shell } from './shell';
 
 import {
   BOT_ICON,
-  BOT_NAME,
   DESKTOP_LOCAL_COMMANDS,
-  desktopCommandEntry,
-  desktopCommandIcon,
   dispatchDesktopCommand,
   type DesktopCommandActions,
 } from '../shared/desktopCommandSurface';
@@ -78,7 +70,6 @@ import {
   type RailProject,
 } from './desktopShell';
 import {
-  initialDesktopShellState,
   openWorkbenchTab,
   workbenchTabId,
   setSidebarWidth,
@@ -341,10 +332,7 @@ function currentWorkbench() {
 }
 
 function shellState(): DesktopShellState {
-  return (
-    projectWorkbenches.get(shell.active)?.getState() ??
-    initialDesktopShellState()
-  );
+  return currentWorkbench().getState();
 }
 
 function layoutChanged(session: string, previous: DesktopShellState): void {
@@ -370,47 +358,6 @@ function showFilesView(): void {
 
 function openBot(): void {
   postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_BOT });
-}
-
-const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
-{
-  // Bot creates its working folder on demand.
-  noWorkspacePlaceholder.className = 'desktop-empty-workspace';
-  render(
-    html`
-      <section class="desktop-empty-workspace-panel">
-        <div class="shell-empty-icon icon-surface">
-          ${waIcon(desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER))}
-        </div>
-        <h1 class="page-title">What would you like to do?</h1>
-        <p>
-          Chat with ${BOT_NAME} here, or open a project to work with its files.
-        </p>
-        <div class="desktop-empty-workspace-actions">
-          ${renderLabeledActionButton({
-            icon: BOT_ICON,
-            text: `Open ${BOT_NAME}`,
-            kind: 'primary',
-            onClick: openBot,
-          })}
-          ${renderLabeledActionButton({
-            icon: desktopCommandIcon(
-              DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-            ),
-            text: desktopCommandEntry(
-              DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-            ).title,
-            kind: 'secondary',
-            onClick: () =>
-              postToMain({
-                command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-              }),
-          })}
-        </div>
-      </section>
-    `,
-    noWorkspacePlaceholder,
-  );
 }
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
@@ -526,9 +473,7 @@ function rememberSidebarWidth(event: Event): void {
   if (applyingProjectList || shellState().sidebarCollapsed) return;
   const width = measuredSplitPosition(event);
   if (width == null) return;
-  projectWorkbenches
-    .get(shell.active)
-    ?.updateState(setSidebarWidth(shellState(), width));
+  currentWorkbench().updateState(setSidebarWidth(shellState(), width));
 }
 
 function projectWorkbenchesTemplate(): TemplateResult {
@@ -674,17 +619,15 @@ function rerenderShell(): void {
   render(
     project
       ? shellTemplate(projects)
-      : recentProjects === undefined
-        ? html`
-            <div class="desktop-startup">
-              ${unsafeSVG(TEXRA_MARK_SVG)}
-              <div role="status" aria-atomic="true">
-                ${waSpinner()}
-                <span>${startupStatus}</span>
-              </div>
+      : html`
+          <div class="desktop-startup">
+            ${unsafeSVG(TEXRA_MARK_SVG)}
+            <div role="status" aria-atomic="true">
+              ${waSpinner()}
+              <span>${startupStatus}</span>
             </div>
-          `
-        : noWorkspacePlaceholder,
+          </div>
+        `,
     appRoot,
   );
 }

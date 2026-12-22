@@ -6,7 +6,6 @@ import {
   buttonStyles,
   focusRingStyles,
   formControlStyles,
-  iconSurfaceStyles,
   buttonResetDeclarations,
   settingsRowStyles,
   truncateDeclarations,
@@ -77,9 +76,8 @@ export const fillColumnDeclarations: CSSResult = css`
 `;
 
 /**
- * A page's one title: the welcome page, a new task, a Settings page, the
- * desktop's empty workspace. Interpolate it into the rule that places the
- * heading; the desktop's light DOM uses {@link pageTitleStyles}.
+ * A page's one title: the welcome page, a new task, a Settings page.
+ * Interpolate it into the rule that places the heading.
  */
 export const pageTitleDeclarations: CSSResult = css`
   font-size: var(--font-size-title);
@@ -87,13 +85,6 @@ export const pageTitleDeclarations: CSSResult = css`
   letter-spacing: var(--letter-spacing-tight);
   line-height: var(--line-height-heading);
   text-wrap: balance;
-`;
-
-/** {@link pageTitleDeclarations} as a class, for the desktop's light DOM. */
-export const pageTitleStyles: CSSResult = css`
-  .page-title {
-    ${pageTitleDeclarations}
-  }
 `;
 
 /** {@link overlineDeclarations} as a class, for a tree that adopts sheets
@@ -325,7 +316,6 @@ export const commonViewStyles: CSSResult = css`
   }
 
   ${buttonStyles}
-  ${iconSurfaceStyles}
   ${busyIconButtonStyles}
   ${formControlStyles}
   ${focusRingStyles}

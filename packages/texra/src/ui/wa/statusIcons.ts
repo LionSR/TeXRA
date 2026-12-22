@@ -1,9 +1,7 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import { css, html, type CSSResult, type TemplateResult } from 'lit';
-import { ifDefined } from 'lit/directives/if-defined.js';
 
 // Local imports
 import { credentialOriginLabel } from '@ui/copy/credentials';
@@ -41,7 +39,6 @@ interface StatusBadgeOptions {
   readonly icon?: TemplateResult;
   readonly label: string;
   readonly appearance?: StatusBadgeAppearance;
-  readonly className?: string;
 }
 
 /**
@@ -55,16 +52,15 @@ export function renderStatusBadge({
   icon = tone === undefined ? undefined : statusMark({ tone }),
   label,
   appearance = 'tag',
-  className,
 }: StatusBadgeOptions): TemplateResult {
   const content = icon === undefined ? label : html`${icon} ${label}`;
   const variant = toneVariant(tone ?? 'neutral');
   if (appearance === 'badge') {
     // prettier-ignore
-    return html`<wa-badge variant=${variant} appearance="filled" class=${ifDefined(className)}>${content}</wa-badge>`;
+    return html`<wa-badge variant=${variant} appearance="filled">${content}</wa-badge>`;
   }
   // prettier-ignore
-  return html`<wa-tag variant=${variant} size="s" class=${ifDefined(className)}>${content}</wa-tag>`;
+  return html`<wa-tag variant=${variant} size="s">${content}</wa-tag>`;
 }
 
 interface SetStatusIconOptions<Status extends string, Success extends Status> {

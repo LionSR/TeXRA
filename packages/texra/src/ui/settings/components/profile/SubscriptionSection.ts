@@ -30,10 +30,8 @@ import {
 } from '@ui/wa/settingsSection';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
-// Side-effect imports - register WA and settings components
-import '@awesome.me/webawesome/dist/components/button/button.js';
+// Side-effect imports - register the account row
 import './SubscriptionAccountRow';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /** What a subscription's section adds to the shared one, keyed by the provider

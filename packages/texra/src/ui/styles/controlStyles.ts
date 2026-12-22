@@ -555,34 +555,6 @@ export const buttonStyles: CSSResult = css`
 `;
 
 /**
- * Bordered surface for a decorative leading icon.
- *
- * This is deliberately separate from `.action-icon-button`: it is presentation, not
- * an interactive target, so it has no hover/focus/pressed states. It is the
- * size of a compact control.
- */
-export const iconSurfaceStyles: CSSResult = css`
-  .icon-surface {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: var(--height-control-compact);
-    height: var(--height-control-compact);
-    border-radius: var(--control-radius);
-    background: var(--control-fill);
-    color: var(--color-text-secondary);
-  }
-
-  .icon-surface wa-icon {
-    width: 1em;
-    min-width: 1em;
-    height: 1em;
-    min-height: 1em;
-    font-size: var(--font-size-icon);
-  }
-`;
-
-/**
  * Both input skins.
  *
  * The default skin covers `wa-input` / `wa-select` (via

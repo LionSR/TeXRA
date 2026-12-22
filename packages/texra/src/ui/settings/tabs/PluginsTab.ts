@@ -9,9 +9,6 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 
-import '@awesome.me/webawesome/dist/components/option/option.js';
-import '@awesome.me/webawesome/dist/components/select/select.js';
-
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { askHost } from '@ui/settings/settingsHost';
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';

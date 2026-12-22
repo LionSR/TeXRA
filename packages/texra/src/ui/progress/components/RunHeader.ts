@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import { HashMap } from 'effect';
 import {
@@ -42,11 +41,7 @@ import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/progress/components/ToolTimer';
-import '@awesome.me/webawesome/dist/components/divider/divider.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { shellActions } from '../windowAction';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';

@@ -3,8 +3,9 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { guard } from 'lit/directives/guard.js';
 import { live } from 'lit/directives/live.js';
 
-// Web Awesome switch, radio group + input (the rows render them; the input
-// and the group are checked by class)
+// Web Awesome button, switch, radio group + input (the rows render them; the
+// input and the group are checked by class)
+import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/radio/radio.js';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';

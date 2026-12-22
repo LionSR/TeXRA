@@ -23,8 +23,6 @@ export class ModelsTab extends TexraElement {
       :host {
         display: block;
       }
-
-      /* max-width and centering provided by .tab-content-container */
     `,
   ];
 

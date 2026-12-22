@@ -4,9 +4,6 @@ import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { join } from 'lit/directives/join.js';
 
-// Side-effect imports - register WA components
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-
 // Local imports - shared schemas, styles, and constants
 import {
   formatCount,

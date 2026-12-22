@@ -50,10 +50,6 @@ import type {
 } from '@texra-ai/worldline/transcript';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
-// Side-effect imports - register Web Awesome components
-import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-
 const scriptStageStyles = css`
   :host {
     display: block;

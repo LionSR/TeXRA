@@ -10,11 +10,7 @@
 // the sheets load in.
 import './standalonePalette.css';
 import { designTokens, visuallyHiddenStyles } from '@ui/styles';
-import {
-  overlineStyles,
-  pageTitleStyles,
-  truncateStyles,
-} from '@ui/styles/commonViewStyles';
+import { overlineStyles, truncateStyles } from '@ui/styles/commonViewStyles';
 import { placeholderStyles } from '@ui/wa/emptyState';
 import { lineChangeStatsStyles, noticeStyles } from '@ui/styles/surfaceStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
@@ -22,7 +18,6 @@ import {
   buttonStyles,
   focusRingStyles,
   formControlStyles,
-  iconSurfaceStyles,
   settingsRowStyles,
 } from '@ui/styles/controlStyles';
 
@@ -32,7 +27,6 @@ shared.replaceSync(
     designTokens,
     focusRingStyles,
     buttonStyles,
-    iconSurfaceStyles,
     formControlStyles,
     settingsRowStyles,
     noticeStyles,
@@ -42,7 +36,6 @@ shared.replaceSync(
     lineChangeStatsStyles,
     placeholderStyles,
     overlineStyles,
-    pageTitleStyles,
     truncateStyles,
   ]
     .map((sheet) => sheet.cssText)

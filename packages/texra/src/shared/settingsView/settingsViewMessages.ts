@@ -248,7 +248,8 @@ const LatexSettingsStatusSchema = Schema.Struct({
 });
 export type LatexSettingsStatus = typeof LatexSettingsStatusSchema.Type;
 
-/** Shared default — used by SettingsApp and LaTeXTab before backend data arrives. */
+/** What the LaTeX page shows before its status arrives, and what a failed
+ *  detection answers. */
 export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   {
     editor: null,
