@@ -34,7 +34,7 @@ import {
   type SettingsViewRow,
   type TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
-import type { SettingsViewSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
+import type { DerivedSettingsSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
 
 // The terminal client's own `.texra/config.json` rows (`model`, `chat`,
 // `run`, `outputFormat`): which model a command starts with, and how it
@@ -275,7 +275,7 @@ export const TEXRA_SETTINGS = Object.freeze({
    * on the wire.
    */
   snapshotEntries: (
-    snapshot: SettingsViewSnapshot,
+    snapshot: DerivedSettingsSnapshot,
   ): readonly SettingsViewRow[] =>
     placedRows.filter(
       (row): row is SettingsViewRow => row.surfaces.settingsView === snapshot,

@@ -45,7 +45,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 
 // Local imports - profile view styles and events
-import { postStateSetting } from '../shared/stateSettingRows';
+import { postSettingText, postStateSetting } from '../shared/stateSettingRows';
 import { providerKeyListStyles } from './ProviderKeyList.styles';
 import './SubscriptionUsageRow';
 
@@ -139,11 +139,8 @@ export class ProviderKeyList extends TexraSignalElement {
               placeholder="Leave blank for default"
               @change=${(e: Event) => {
                 if (!(e.target instanceof WaInput)) return;
-                // A blank field resets the row, as `/config` does: the
-                // default endpoint is the row's default, not a stored ''.
-                const value = e.target.value?.trim() || null;
                 const endpoint = providerEndpointSetting(entry.provider);
-                if (endpoint) postStateSetting(endpoint.key, value);
+                if (endpoint) postSettingText(endpoint, e.target.value ?? '');
               }}
             ></wa-input>`,
           })

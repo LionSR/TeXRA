@@ -875,6 +875,12 @@ relative to 0.40.10.
   An exported trace's page is named as its task is.
 - **A chat that answered while you were elsewhere is marked in the task list**,
   as one that finished is. A task you cancelled no longer is.
+- **A cleared settings field goes back to its default** in the windows and in
+  `/config`, and spaces around what you type are dropped. A cleared Compaction
+  threshold or Automatic retries used to become 0; type 0 for that. A number
+  outside the allowed range is refused with the reason and no longer changed to
+  the nearest one.
+- **A failed edit shows its error alone**, in the windows as in the terminal.
 - **A plan has one name everywhere**: "Kimi Code subscription", "GLM Coding Plan
   subscription", "ChatGPT subscription". `texra models list` writes these and
   the other statuses as the windows do ("API key set").

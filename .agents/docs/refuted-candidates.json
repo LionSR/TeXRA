@@ -11575,6 +11575,24 @@
           "signature": "export function runSection(run: RunView): RunSection {…}"
         }
       ]
+    },
+    {
+      "id": "LAYER-tool-section-restates-header-mark",
+      "candidate": "Mark on the shared tool row model which sections restate the header, by the web's rule (a file whose path is the whole header, an identifier the header quotes, unlabeled code equal to it), and have the terminal hide only those (toolSections.ts, toolRenderers.tsx).",
+      "why": "The two surfaces hide different sections because one card is closed and the other is printed. The web's rule keeps the file of a call whose header is a sentence (`Read notes.tex`, `Edited a.tex: replaced 1 occurrence`), where the section is the link a click opens inside a closed card. In the terminal the same rule prints `File: notes.tex` under every read, write and edit, and the argument dump under every generic call. A wider shared rule costs the web its link. With a mark, each host would keep its own rule beside it, so nothing is deleted.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/panes/toolRenderers.tsx",
+          "symbol": "isHeaderRedundantSection",
+          "signature": "function isHeaderRedundantSection(section: ToolSection, model: ToolRow['model'], mode: ToolDisplayMode): boolean"
+        },
+        {
+          "file": "packages/texra/src/ui/progress/formatters/logFormatters/toolFormatters/toolSections.ts",
+          "symbol": "renderToolSections",
+          "signature": "export function renderToolSections(model: ToolRowModel, terminal: boolean, said: string): TemplateResult"
+        }
+      ]
     }
   ]
 }

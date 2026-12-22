@@ -176,22 +176,14 @@ export function renderSettingsToggleRow(
 export interface SettingsNumberRowOptions {
   readonly label: string;
   readonly description: string;
-  /** `null` shows an empty field with {@link placeholder}. */
-  readonly value: number | null;
-  readonly placeholder?: string;
+  readonly value: number;
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
   /** Optional unit text rendered beside the input. */
   readonly unit?: string;
-  /**
-   * What a cleared field means: `'revert'` (the default) shows the last
-   * committed value again; `'zero'` commits 0 through the normal step/clamp
-   * math, so a row with a positive `min` commits that minimum: for a setting
-   * where 0 is a meaningful value; a function resets the setting.
-   */
-  readonly onEmpty?: 'revert' | 'zero' | (() => void);
-  readonly onChange: (value: number) => void;
+  /** Takes the field's text as typed; a cleared field is empty text. */
+  readonly onChange: (text: string) => void;
   /** The parent's acknowledgement generation: a bump repaints the saved
    *  value over a rejected edit even when the host rebroadcast it unchanged.
    *  Required: without one, a rejected edit would stay painted. */
@@ -199,59 +191,22 @@ export interface SettingsNumberRowOptions {
 }
 
 /**
- * Shared numeric settings row used by the catalog-bound rows and the
- * subscription section. What cleared input does is `onEmpty`'s.
- * `onChange` receives the parsed, stepped, and clamped value. The visible label
- * is a real `<label for>` (see the toggle row for the accessibility rationale).
+ * The numeric settings row the catalog-bound rows use. The visible label is
+ * a real `<label for>` (see the toggle row for the accessibility rationale).
  */
 export function renderSettingsNumberRow(
   options: SettingsNumberRowOptions,
 ): TemplateResult {
   const id = settingsRowId('number', options.label);
-  const shown = options.value === null ? '' : String(options.value);
-
-  const commit = (input: WaInput, raw: string): void => {
-    const parsed = Number(raw);
-    if (Number.isNaN(parsed)) {
-      input.value = shown;
-      return;
-    }
-    const stepOrigin = options.min ?? 0;
-    const stepped =
-      options.step === undefined
-        ? parsed
-        : stepOrigin +
-          Math.round((parsed - stepOrigin) / options.step) * options.step;
-    const value = Math.max(
-      options.min ?? -Infinity,
-      Math.min(options.max ?? Infinity, stepped),
-    );
-    if (value !== parsed) input.value = String(value);
-    options.onChange(value);
-  };
+  const shown = String(options.value);
 
   const handleChange = (event: Event): void => {
     const input = event.target;
     if (!(input instanceof WaInput)) return;
-    const raw = input.value;
-    if (typeof raw !== 'string' || raw.trim() === '') {
-      // A number input reads empty for unparseable text too; only a field
-      // the user emptied clears the setting.
-      const { onEmpty = 'revert' } = options;
-      if (typeof onEmpty === 'function' && !input.input.validity.badInput) {
-        onEmpty();
-        return;
-      }
-      if (onEmpty === 'zero') {
-        commit(input, '0');
-        return;
-      }
-      // Treat a cleared field as "no change" — `Number('')` would silently
-      // coerce to 0/min and overwrite the saved value.
-      input.value = shown;
-      return;
-    }
-    commit(input, raw);
+    // A number input reads empty for unparseable text too; only a field the
+    // user emptied is a change.
+    if (input.input.validity.badInput) input.value = shown;
+    else options.onChange(input.value ?? '');
   };
 
   return renderSettingsRow({
@@ -269,7 +224,6 @@ export function renderSettingsNumberRow(
           // typed but not yet committed.
           guard([shown, options.ackGeneration], () => live(shown))
         }
-        placeholder=${options.placeholder ?? nothing}
         min=${options.min ?? nothing}
         max=${options.max ?? nothing}
         step=${options.step ?? nothing}

@@ -19,6 +19,7 @@ import {
 import {
   settingEnumChoices,
   settingNumberBounds,
+  settingTextValue,
 } from '@texra/shared/settingsView/settingRows';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
@@ -45,6 +46,10 @@ export function postStateSetting(key: string, value: StateSettingValue): void {
     value,
   });
 }
+
+/** Write the text typed into a row's field, as every host reads it. */
+export const postSettingText = (row: SettingRow, text: string): void =>
+  postStateSetting(row.key, settingTextValue(row, text));
 
 /**
  * The shared switch row, bound to a catalog row: the label and description
@@ -88,10 +93,11 @@ type StateSettingNumberRowOptions = Omit<
  * bounds are the row schema's; step and unit stay the caller's.
  */
 export function renderStateSettingNumberRow(
-  row: SettingRow<number | null>,
+  row: SettingRow<number>,
   options: StateSettingNumberRowOptions = {},
 ): TemplateResult {
   const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
+  const { settingsView } = entry.surfaces;
   return renderSettingsNumberRow({
     label: entry.title,
     description: entry.description,
@@ -99,8 +105,10 @@ export function renderStateSettingNumberRow(
     ...options,
     value: settingSignal(row).get(),
     ackGeneration:
-      settingsSnapshotRevisions.get()[entry.surfaces.settingsView] ?? 0,
-    onChange: (value) => postStateSetting(row.key, value),
+      settingsView === true
+        ? 0
+        : (settingsSnapshotRevisions.get()[settingsView] ?? 0),
+    onChange: (text) => postSettingText(row, text),
   });
 }
 

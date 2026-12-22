@@ -66,10 +66,6 @@ const SetTabMessageSchema = Schema.Struct({
  * The snapshots whose whole payload is a plain list of catalog rows. They all
  * travel under the one `UPDATE_SETTINGS_SNAPSHOT` command, discriminated by
  * `snapshot`.
- *
- * A snapshot absent from this list is one whose payload is not a plain list of
- * catalog rows (`profile`, `models`); those cases still declare their own shape
- * below or in their own module.
  */
 export const DERIVED_SETTINGS_SNAPSHOTS = Object.freeze([
   'agents',
@@ -82,13 +78,8 @@ export const DERIVED_SETTINGS_SNAPSHOTS = Object.freeze([
 ] as const);
 
 /** A snapshot whose whole payload is derived from the settings catalog. */
-type DerivedSettingsSnapshot = (typeof DERIVED_SETTINGS_SNAPSHOTS)[number];
-
-/** Every settings-view snapshot: what a row's `surfaces.settingsView` names. */
-export type SettingsViewSnapshot =
-  | DerivedSettingsSnapshot
-  | 'models'
-  | 'profile';
+export type DerivedSettingsSnapshot =
+  (typeof DERIVED_SETTINGS_SNAPSHOTS)[number];
 
 /**
  * One snapshot's member of the outbound snapshot case: its name plus one

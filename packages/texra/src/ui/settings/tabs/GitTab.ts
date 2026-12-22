@@ -17,7 +17,7 @@ import { TexraSignalElement } from '@ui/litBase';
 
 // Local imports - catalog-driven settings rows
 import {
-  postStateSetting,
+  postSettingText,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
 import { settingSignal, settingsSnapshotRevisions } from '../settingsState';
@@ -49,15 +49,10 @@ export class GitTab extends TexraSignalElement {
     `,
   ];
 
-  private handleIdentityInputChange(
-    event: Event,
-    row: SettingRow<string | undefined>,
-  ): void {
-    // An emptied field resets to the default identity its placeholder shows;
-    // `null` clears the key (the catalog rejects a blank name or email).
-    const value =
-      event.target instanceof WaInput ? event.target.value?.trim() : undefined;
-    postStateSetting(row.key, value || null);
+  /** An emptied field resets to the default identity its placeholder shows. */
+  private handleIdentityInputChange(event: Event, row: SettingRow): void {
+    if (event.target instanceof WaInput)
+      postSettingText(row, event.target.value ?? '');
   }
 
   override render(): TemplateResult {

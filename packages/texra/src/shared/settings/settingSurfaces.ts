@@ -44,7 +44,7 @@ import {
   XAI_PREFER_SUBSCRIPTION_SETTING,
 } from '@texra-ai/worldline/schemas';
 import { KEY_PAGES } from '@texra/shared/model/keyPages';
-import type { SettingsViewSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
+import type { DerivedSettingsSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
 
 /**
  * One provider's control in the Models tab. `label` and `description` default
@@ -71,14 +71,17 @@ export const CliConfigGroupSchema = Schema.Literals([
 ]);
 export type CliConfigGroup = typeof CliConfigGroupSchema.Type;
 
+type SettingsViewPlacement = DerivedSettingsSnapshot | true;
+
 /** The TeXRA UIs that render a row. */
 interface SettingSurfaces {
   /**
-   * Rendered by the extension/desktop settings view; the value names the
-   * snapshot rebroadcast after a write. Presence also makes the row writable
-   * through the generic `UPDATE_STATE_SETTING` boundary.
+   * Rendered by the extension/desktop settings view, which may write the row
+   * through the generic `UPDATE_STATE_SETTING` boundary. It names the snapshot
+   * that carries the row's value, or is `true` for a row the Models page's own
+   * data carries.
    */
-  readonly settingsView?: SettingsViewSnapshot;
+  readonly settingsView?: SettingsViewPlacement;
   /** Listed as an editable row in the CLI `/config` panel, under this group. */
   readonly cliConfig?: CliConfigGroup;
   /** Shown as a per-provider toggle in the Models tab. */
@@ -103,13 +106,13 @@ export type TexraSettingRow<A = unknown> = SettingRow<A> & Placement;
 /** A row the extension/desktop settings view owns the write path for. */
 export type SettingsViewRow = TexraSettingRow & {
   readonly surfaces: SettingSurfaces & {
-    readonly settingsView: SettingsViewSnapshot;
+    readonly settingsView: SettingsViewPlacement;
   };
 };
 
-/** A row on one settings-view snapshot and in one `/config` group. */
+/** A row in the settings view and in one `/config` group. */
 const shown = (
-  settingsView: SettingsViewSnapshot,
+  settingsView: SettingsViewPlacement,
   cliConfig: CliConfigGroup,
 ): Placement =>
   Object.freeze({ surfaces: Object.freeze({ settingsView, cliConfig }) });
@@ -120,7 +123,7 @@ const SKILLS_FORM: Placement = Object.freeze({
 });
 /** Every backend's custom-endpoint row: on the profile page and in `/config`. */
 const ENDPOINT_PLACEMENTS = Object.fromEntries(
-  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown('profile', 'model')]),
+  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown(true, 'model')]),
   // cast: one entry per endpoint row, under that row's key.
 ) as Record<(typeof PROVIDER_ENDPOINT_SETTINGS)[number]['key'], Placement>;
 
@@ -132,7 +135,7 @@ function providerToggle(
   return Object.freeze({
     ...(invalidatesModelOptions && { invalidatesModelOptions }),
     surfaces: Object.freeze({
-      settingsView: 'profile',
+      settingsView: true,
       cliConfig: 'model',
       model: Object.freeze({
         ...model,
@@ -154,7 +157,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('agents', 'agents'),
   [GOOGLE_INTERACTIONS_SERVER_STATE_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({
-      settingsView: 'profile',
+      settingsView: true,
       model: Object.freeze({ provider: 'google' }),
     }),
   }),
@@ -191,7 +194,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   }),
   ...ENDPOINT_PLACEMENTS,
   [HELPER_MODEL_SETTING.key]: Object.freeze({
-    surfaces: Object.freeze({ settingsView: 'models' }),
+    surfaces: Object.freeze({ settingsView: true }),
   }),
   [KIMI_CODE_PREFER_SETTING.key]: providerToggle(
     { provider: 'kimiCode', label: 'Use Kimi Code' },

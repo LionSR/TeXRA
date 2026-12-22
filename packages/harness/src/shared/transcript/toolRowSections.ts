@@ -467,8 +467,7 @@ export function dispatchSections(
     return { sections: withLineChanges(sections, result.parsed) };
 
   // MCP suppresses raw output even when another builder matched first.
-  // For example, mcp:server/edit has a diff and suppresses raw output
-  // even when the edit failed.
+  // For example, mcp:server/edit has a diff and suppresses raw output.
   let holdsOutput = mcp;
   if ((kind === 'edit' && input.filePath) || kind === 'write') {
     // The call's own file leads its sections: the link opens it where the
@@ -505,8 +504,10 @@ export function dispatchSections(
     const extra = mcpResultSections(result);
     if (extra.length) sections = [...sections, ...extra];
   }
-  // An applied diff stands for its confirmation. A failed edit's output
-  // is the failure, which the diff cannot show.
+  // A failed edit changed nothing, so its row shows the failure and no diff.
+  if (kind === 'edit' && failed)
+    sections = sections.filter((section) => section.kind !== 'diff');
+  // An applied diff stands for its confirmation.
   if (holdsOutput) return { sections, output: 'rendered-by-sections' };
   if (kind === 'edit' && !failed)
     return { sections, output: 'replaced-by-diff' };

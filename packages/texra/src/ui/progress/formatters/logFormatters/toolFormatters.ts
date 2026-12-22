@@ -117,7 +117,7 @@ export function formatToolUseTemplate(
     }),
     body: () => body(headerPreview),
     // The script's source stays behind its title while its calls run, and a
-    // failed edit's diff, which changed nothing, behind its error.
+    // failed edit has no diff to open on.
     open:
       model.kind !== 'script' && (running || (model.isEdit && !showAsError)),
     classes: {

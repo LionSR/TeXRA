@@ -59,24 +59,6 @@ and the terminal but the image limits; its refusals are in
 
 ### A decision first: tool cards and approvals
 
-42. **The tool-row sections that repeat the header are decided per host,
-    differently.** The web (`renderToolSections`,
-    `packages/texra/src/ui/progress/formatters/logFormatters/toolFormatters/toolSections.ts`)
-    drops a file section naming the header's path and an identifier the
-    header quotes. The terminal (`isHeaderRedundantSection`,
-    `packages/cli/src/chat/tui/panes/toolRenderers.tsx`) drops any file
-    section without a line range and the unlabeled yaml and shell dumps. One
-    row shows different sections per surface. The row model already decides
-    output (`rowOutput`,
-    `packages/harness/src/shared/transcript/toolRowModel.ts`); a
-    `restatesHeader` mark per section would hold the rule there. Decision:
-    which rule a row keeps, since the two surfaces head a row with different
-    text and merging the rule sets changes what each shows.
-43. **A failed edit's diff.** The terminal paints none
-    (`patchGroupsFromSections`,
-    `packages/cli/src/chat/tui/panes/toolRenderers.tsx`); the web card paints
-    it above the error and opens the card. The row model can drop the diff
-    sections of a failed edit once one behavior is chosen.
 44. **Switching an installed plugin is decided per host.** The settings card
     switches any enabled plugin off
     (`packages/texra/src/ui/settings/components/plugins/PluginCard.ts`). The
@@ -101,16 +83,6 @@ and the terminal but the image limits; its refusals are in
 
 ### A decision first: hosts and setup
 
-47. **What a blank or padded settings field means is decided per tab and per
-    host.** The Git tab trims and resets on blank; the Agents tab turns a
-    blank number into zero (`onEmpty: 'zero'`,
-    `packages/texra/src/ui/settings/tabs/AgentsTab.ts`); `/config`
-    (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`) stores a string
-    untrimmed, resets a blank string and rejects a blank number. One
-    host-neutral reading beside `settingEnumChoices`
-    (`packages/texra/src/shared/settingsView/settingRows.ts`) would answer a
-    value, a reset or an error for a row and its raw text. Decision: does a
-    cleared number mean zero or the default?
 48. **The extension keeps its own first-run flag** (`WELCOME_SHOWN_KEY`,
     `packages/extension/src/extension.ts`) beside the app's onboarding
     funnel (`packages/texra/src/controllers/onboarding/onboardingFunnel.ts`),

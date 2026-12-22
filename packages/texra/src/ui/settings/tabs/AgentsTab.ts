@@ -58,13 +58,9 @@ export class AgentsTab extends TexraSignalElement {
       <div class="settings-section">
         ${renderStateSettingNumberRow(MODEL_COMPACTION_THRESHOLD_SETTING, {
           unit: '%',
-          // Clearing the field commits 0, which is the documented way to
-          // disable compaction — not a no-op edit to be reverted.
-          onEmpty: 'zero',
         })}
         ${renderStateSettingNumberRow(MODEL_RETRY_MAX_ATTEMPTS_SETTING, {
           step: 1,
-          onEmpty: 'zero',
         })}
         ${renderStateSettingNumberRow(CHILD_RUN_CONCURRENCY_BUDGET_SETTING, {
           step: 1,
