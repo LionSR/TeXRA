@@ -101,11 +101,12 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
   registration: ChildRegistration & { readonly name: string },
   {
     timeoutMs,
-    reuseKey,
+    reuse,
   }: {
     readonly timeoutMs: number | null | undefined;
-    /** What a later call with the same key is answered by this one under. */
-    readonly reuseKey?: string;
+    /** What a later call may take the result under (`reusable`): its key
+     *  and, for a program, the revision the child ran. */
+    readonly reuse?: { readonly key: string; readonly revision?: string };
   },
 ) {
   const { name } = registration;
@@ -174,6 +175,9 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
       cost: requireRun(view, runId).treeUsage.cost,
       spent: requireRun(view, call.run.runId).treeUsage.cost,
     },
-    ...(reuseKey !== undefined && { reuseKey }),
+    ...(reuse !== undefined && {
+      reuseKey: reuse.key,
+      ...(reuse.revision !== undefined && { revision: reuse.revision }),
+    }),
   };
 });

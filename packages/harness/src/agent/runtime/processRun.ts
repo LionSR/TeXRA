@@ -74,6 +74,7 @@ import {
   consumedRow,
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
+import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
 import {
@@ -402,23 +403,20 @@ export const externalAgentRun = (
         from: { kind: 'user', source: config.messageSource },
       });
     } else {
+      // The messages leave the queue with the activation, before the turn
+      // that answers them starts: a crash mid-turn does not send them
+      // twice, and an activation that fails leaves them queued.
+      let queued: readonly QueuedFollowUp[] = [];
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
+        claim: Effect.map(log.inbox(runId), ({ followUps }) => {
+          queued = followUps;
+          return followUps.map(({ followUpId }) =>
+            consumedRow(runId, followUpId, 'turn'),
+          );
+        }),
       });
       activation = cell.opened.activatedAt;
-      // The messages leave the queue before the turn that answers them
-      // starts: a crash mid-turn does not send them twice.
-      const queued = yield* log.transact((append) =>
-        Effect.gen(function* () {
-          const messages = (yield* log.inbox(runId)).followUps;
-          yield* append(
-            messages.map(({ followUpId }) =>
-              consumedRow(runId, followUpId, 'turn'),
-            ),
-          );
-          return messages;
-        }),
-      );
       for (const row of queued) yield* logFollowUp(logger, row);
       asked = queued
         .map(({ content }) => followUpDisplay(content))

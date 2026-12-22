@@ -11,7 +11,8 @@
  * (`leftoverChildren.ts`).
  *
  * A script's awaited call may also be answered by a completed call before
- * it with the same prompt, options and file bytes (`reusable`).
+ * it with the same prompt, options and file bytes, and for a program the
+ * same code (`reusable`).
  */
 
 // Node imports
@@ -40,6 +41,7 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { requireRun, runViewOf } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
+import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 /** What a script's awaited call resolves to once its child completed: the
@@ -109,7 +111,7 @@ export const countLaunch = (
   );
 
 /** The bytes behind a script call's files, hashed for its reuse key. */
-export const fingerprint = Effect.fn('agent.fingerprint')(function* (
+const fingerprint = Effect.fn('agent.fingerprint')(function* (
   paths: readonly (readonly string[])[],
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -136,6 +138,19 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
   return hash.digest('hex');
 });
 
+/**
+ * The key a script's awaited call is reused under: what its child is and
+ * is handed (`launch`) and the bytes of the files it names. The call's
+ * limits are no part of it: a completed result answers the call under any
+ * of them, and reusing it spends nothing.
+ */
+export const reuseKey = Effect.fn('agent.reuseKey')(function* (
+  launch: Readonly<Record<string, unknown>>,
+  files: readonly (readonly string[])[],
+) {
+  return sha256({ ...launch, files: yield* fingerprint(files) });
+});
+
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
 const AgentKeys = Context.Service<
@@ -146,12 +161,17 @@ const AgentKeys = Context.Service<
  * A completed call in the reuse scope whose key is `key`, or a rejection when
  * one of this same script holds it: two calls of one script that would
  * answer the same must say how they differ (`id`). Read from the runs'
- * `tool.result` rows; only an executed result carries a key.
+ * `tool.result` rows; only an executed result carries a key. A program's
+ * result is also a rejection when the revision its child ran is not the
+ * one a new child would run (`revision`, read only once a result is found):
+ * returning it would answer with other code, and running the program again
+ * unasked could repeat its writes.
  */
-export const reusable = Effect.fn('agent.reusable')(function* (
+export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   call: RunToolCall,
   script: ScriptScope,
   key: string,
+  revision: Effect.Effect<string | undefined, E, R>,
 ) {
   // Claimed before the rows are read, so two calls at once cannot both pass.
   const claimed = yield* script.shared(
@@ -185,6 +205,11 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;
+  if (result.revision !== (yield* revision))
+    return errorResult(
+      `Call ${from} ran this program with other code than it has now, so its result is stale. Give this call a new \`id\` to run the program again.`,
+      { name: 'StaleResult' },
+    );
   const { value } = result;
   const reused = {
     ...result,

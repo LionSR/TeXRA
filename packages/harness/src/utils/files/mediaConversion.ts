@@ -8,7 +8,7 @@ import { imageSize } from 'image-size';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
-import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
+import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -165,7 +165,7 @@ export const getBase64EncodedMedia = Effect.fn(
   const fs = yield* FileSystem.FileSystem;
   // The read answers whether the file exists: no separate probe.
   const mediaBytes = yield* (
-    isImageMimeType(getMimeType(mediaPath))
+    mediumOf(getMimeType(mediaPath)) === 'image'
       ? resizeImageIfNeeded(mediaPath, maxImageDimension)
       : fs.readFile(mediaPath)
   ).pipe(

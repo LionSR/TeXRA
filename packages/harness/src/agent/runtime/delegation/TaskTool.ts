@@ -32,7 +32,7 @@ import { optionalInput } from '@tools/core/inputSchema';
 import { errorResult, executed } from '@tools/core/result';
 
 // Local file imports
-import { childModel } from './AgentTool';
+import { childModel } from './delegationAvailability';
 import { CHILD_FIELDS, rejectUnusableWorkingDirectory } from './inputFields';
 import { decideDelegation } from './proposalFlow';
 

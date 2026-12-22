@@ -29,6 +29,7 @@ import {
   type ProgramOrigin,
 } from '@shared/schemas';
 import { ToolRegistry, type Program } from '@tools/toolTable';
+import { sha256 } from '@utils/core/idHash';
 
 /**
  * The script a program's run makes: import the program's module (a
@@ -68,6 +69,13 @@ export type ScriptCall = Omit<
   Extract<AgentConfig['script'], { kind: 'background' }>,
   'kind'
 >;
+
+/** The revision of the code a script runs with `modules` to import: one
+ *  digest of every module's source by its specifier, with no import
+ *  followed, so a change to any helper is a new revision. */
+export const moduleRevision = (modules: {
+  readonly [specifier: string]: string;
+}): string => sha256(modules);
 
 /** The program started by `name` in the project at `roots`. Only the files
  *  of the name's origin are read: none for a listed program. A name no

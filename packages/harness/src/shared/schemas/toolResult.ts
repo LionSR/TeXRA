@@ -20,8 +20,9 @@ const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
  *  address of bytes the store holds. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
-    /** The file's bytes. A tool that withholds them (an image too large for
-     *  the model) says why in `description`, and none are stored. */
+    /** The file's bytes. A tool that withholds them says why in
+     *  `description`. An image too large for a model has none stored,
+     *  whichever tool attached it (`captureAttachments`). */
     bytes: Schema.optional(Schema.Uint8Array),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */
@@ -140,6 +141,10 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   /** The key a later call of the same tool in this run may take this result
    *  under instead of running again; only an executed result carries one. */
   reuseKey: Schema.optional(Schema.NonEmptyString),
+  /** With `reuseKey`, for a program's call: the revision its child ran
+   *  (`AgentConfig.script.revision`). A later call takes the result only
+   *  while a new child would run the same. */
+  revision: Schema.optional(Sha256Schema),
   /** The call whose result this one took under its `reuseKey`. */
   reusedFrom: Schema.optional(Schema.NonEmptyString),
   ...ToolResultSharedFields,

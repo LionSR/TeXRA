@@ -55,12 +55,15 @@ import {
 import { subscriptionDeadline } from '@agent/runtime/modelAccess/ModelAccess';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
+import { moduleRevision } from '@agent/runtime/programRun';
 import type { ITool } from '@tools/core/ToolTypes';
+import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import type { Plugin } from '@tools/plugins';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/rootedFs';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Settings } from '@shared/config/settings';
 import {
   type AgentConfig,
@@ -79,7 +82,7 @@ import {
   loadRuntimeSkillCatalog,
   type SkillCatalogEntry,
 } from '@skills/runtimeSkills';
-import type { SessionTools } from '@tools/sessionTools';
+import type { SessionTools, ToolStep } from '@tools/sessionTools';
 import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 
@@ -161,6 +164,62 @@ const equalTools = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.tools);
 const equalNames = Equivalence.Array(Equivalence.String);
 const RecordedDescription = Schema.Struct({ description: Schema.String });
 
+/** What a program's origin grants its step: a listed program's tools are
+ *  fixed; anyone else's, a program read from a file among them, follow the
+ *  switches read live. */
+const switchesOf = (
+  config: Pick<AgentConfig, 'script'>,
+  table: ToolRegistry['Service'],
+  roots: Pick<WorkspaceRoots, 'globalState'>,
+) =>
+  programGrants(config).appAuthored
+    ? Effect.succeed(new Set<string>())
+    : switchedOff(table, roots.globalState);
+
+const NO_PROGRAMS: PluginPrograms = { loaded: [], refused: [] };
+
+/** The programs the project's agent wrote for itself, as their files read
+ *  now: a file written during one step is a program at the next. The run
+ *  of a program a plugin ships loads none: what it imports would run under
+ *  the approval its launch gave it, which the agent's own text never gets.
+ *  It can still start one, as a run of its own. */
+const ownProgramsOf = (
+  config: Pick<AgentConfig, 'script'>,
+  roots: Pick<WorkspaceRoots, 'storage'>,
+) =>
+  programGrants(config).startsApproved
+    ? Effect.succeed(NO_PROGRAMS)
+    : readOwnPrograms(roots.storage);
+
+/** The modules a step's scripts may import, source by specifier: the
+ *  pinned plugins' and the agent's own programs. */
+const scriptModules = (
+  pinned: Pick<ToolStep, 'modules'>,
+  own: PluginPrograms,
+): { readonly [specifier: string]: string } => ({
+  ...pinned.modules,
+  ...Object.fromEntries(own.loaded.map(({ name, source }) => [name, source])),
+});
+
+/**
+ * The revision a step of a run on `config`, a program's, would hand its
+ * script now: the digest of every module it could import, read as that
+ * step reads them, with no import followed. The run is held to it
+ * (`programOf(config).revision`), so a call that reuses the run's result
+ * compares the code that ran with the code a new run would.
+ */
+export const programRevision = Effect.fn('Step.programRevision')(function* (
+  config: Pick<AgentConfig, 'script'>,
+) {
+  const roots = yield* SessionRoots;
+  const pinned = yield* (yield* ProjectTools).pin(
+    switchesOf(config, yield* ToolRegistry, roots),
+  );
+  return moduleRevision(
+    scriptModules(pinned, yield* ownProgramsOf(config, roots)),
+  );
+}, Effect.scoped);
+
 /**
  * Open the run's next step: read the switches and pin the tools they give
  * in the session's catalog (`SessionTools.pin`), release the previous
@@ -185,15 +244,13 @@ const openStep = Effect.fn('Step.open')(function* (
   // in progress (a plugin's start).
   const acquire = Effect.gen(function* () {
     const scope = yield* Effect.scope;
-    // What a program's origin grants its step: a listed program's tools
-    // are fixed; anyone else's, a program read from a file among them,
-    // follow the switches read live. The runs a program a plugin ships
-    // starts, listed or installed, stand approved by its launch.
+    // The runs a program a plugin ships starts, listed or installed, stand
+    // approved by its launch.
     const grants = programGrants(run.config);
-    const off = grants.appAuthored
-      ? Effect.succeed(new Set<string>())
-      : switchedOff(yield* ToolRegistry, roots.globalState);
-    const pinned = yield* (yield* ProjectTools).pin(off, run.toolInputs.held);
+    const pinned = yield* (yield* ProjectTools).pin(
+      switchesOf(run.config, yield* ToolRegistry, roots),
+      run.toolInputs.held,
+    );
     const promptsUnavailable = yield* approvalPromptsUnavailable(run);
     const resolved = yield* resolveStepTools(
       pinned.entries,
@@ -211,33 +268,21 @@ const openStep = Effect.fn('Step.open')(function* (
       recorded,
     );
     const { registry } = resolved;
-    // The programs the project's agent wrote for itself, as their files
-    // read now: a file written during one step is a program at the next.
-    // All of them load; the description names the first by name. The run
-    // of a program a plugin ships loads none: what it imports would run
-    // under the approval its launch gave it, which the agent's own text
-    // never gets. It can still start one, as a run of its own. A step that
-    // offers neither `script` nor `program` can import or start none, so it
-    // reads none and does not wait on the directory listing.
+    // A step that offers neither `script` nor `program` can import or start
+    // none of the agent's own programs, so it reads none and does not wait
+    // on the directory listing.
     const scripts = registry.has(SCRIPT_TOOL_NAME);
     const programs = registry.has(PROGRAM_TOOL_NAME);
     const own =
-      grants.startsApproved || !(scripts || programs)
-        ? { loaded: [], refused: [] }
-        : yield* readOwnPrograms(roots.storage);
+      scripts || programs
+        ? yield* ownProgramsOf(run.config, roots)
+        : NO_PROGRAMS;
     // A plugin whose dependency is missing gives the step no program and no
     // prompt section, as it gives it no tool.
     const available = pinned.plugins.filter(
       ({ id }) => !resolved.unavailable.has(id),
     );
-    const modules = !scripts
-      ? {}
-      : {
-          ...pinned.modules,
-          ...Object.fromEntries(
-            own.loaded.map(({ name, source }) => [name, source]),
-          ),
-        };
+    const modules = scripts ? scriptModules(pinned, own) : {};
     // The listing names at most OWN_PROGRAMS_LISTED of the agent's own.
     const listedModules: string[] = [];
     let ownModules = 0;
