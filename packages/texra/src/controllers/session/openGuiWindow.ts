@@ -355,7 +355,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             'No TeXRA view is open to draw the page. It is drawn when the user opens the message that shows it.',
         });
       // Any view can draw a new copy, and a hidden one is slow to.
-      if (!look.open) return yield* Effect.raceAllFirst(views.map(lookIn));
+      if (look.open === undefined)
+        return yield* Effect.raceAllFirst(views.map(lookIn));
       // The sidebar and the editor tab can show different conversations, or
       // two copies of one page. The script runs in the first that has it.
       const onScreen: string[] = [];
@@ -365,7 +366,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         onScreen.push(...report.onScreen);
       }
       return yield* new Unavailable({
-        reason: `The user does not have ${look.path} on screen. On screen now: ${onScreen.join(', ') || 'no page'}.`,
+        reason: `The user does not have ${look.open} on screen. On screen now: ${onScreen.join(', ') || 'no page'}.`,
       });
     }),
     emit: (event, payload) => notices[event](payload),

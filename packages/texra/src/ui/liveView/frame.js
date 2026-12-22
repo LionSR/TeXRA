@@ -9,8 +9,9 @@
   const { folder, linesBefore } = own.dataset;
   own.remove();
 
-  // A content policy does not cover WebRTC. This keeps a page from using it
-  // by accident; one set on it can take it from a frame of its own.
+  // A content policy does not cover WebRTC. The desktop app closes it for its
+  // whole page; elsewhere this keeps a page from using it by accident, and one
+  // set on it can take it from a frame of its own.
   delete globalThis.RTCPeerConnection;
   delete globalThis.webkitRTCPeerConnection;
 
@@ -233,34 +234,59 @@
   /** The page as a picture: a copy of the document, with what only the live
    *  one holds written into it, drawn through an SVG image. */
   async function takePicture(width, height) {
+    const twins = new Map();
+    // As text: read back from a style object, `all: initial` with some of its
+    // properties changed is not valid CSS.
+    const addStyle = (twin, css) =>
+      twin.setAttribute('style', `${twin.getAttribute('style') ?? ''};${css}`);
+    const plain = 'all: initial; color-scheme: inherit';
+    const bare = document.createElement('i');
+    bare.style = plain;
+    const initial = getComputedStyle(bare);
+    const copyOf = (node, inComponent) => {
+      const twin = node.cloneNode(false);
+      if (!(node instanceof Element)) return twin;
+      twins.set(node, twin);
+      // What a component draws in its shadow root is copied as its content.
+      // The root's rules stay behind and the page's are not meant for it, so
+      // each element takes its styles along. So does an animated one, which
+      // then stands still as it is now. The root of a <tex-math> has no rules.
+      const styled =
+        inComponent || (node.shadowRoot && node.localName !== 'tex-math');
+      const animations = node.getAnimations();
+      if (styled || animations.length > 0) {
+        const now = getComputedStyle(node);
+        const variables = animations
+          .flatMap(({ effect }) => effect.getKeyframes().flatMap(Object.keys))
+          .filter((name) => name.startsWith('--'));
+        const own = [...now, ...variables]
+          .map((name) => [name, now.getPropertyValue(name)])
+          .filter(([name, value]) => value !== initial.getPropertyValue(name))
+          .map((rule) => rule.join(':'));
+        addStyle(twin, [plain, ...own].join(';'));
+      }
+      const slotted = node.localName === 'slot' ? node.assignedNodes() : [];
+      const content =
+        slotted.length > 0 ? slotted : (node.shadowRoot ?? node).childNodes;
+      for (const child of content) twin.append(copyOf(child, styled));
+      return twin;
+    };
     const root = document.documentElement;
-    const copy = root.cloneNode(true);
-    const elements = [root, ...root.querySelectorAll('*')];
-    const copies = [copy, ...copy.querySelectorAll('*')];
-    // A copy would start its animations anew: it stands still at the values
-    // they have now.
-    for (const { effect } of document.getAnimations()) {
-      const twin = copies[elements.indexOf(effect.target)];
-      if (!twin || effect.pseudoElement) continue;
-      const now = getComputedStyle(effect.target);
-      for (const property of effect.getKeyframes().flatMap(Object.keys))
-        if (property.startsWith('--'))
-          twin.style.setProperty(property, now.getPropertyValue(property));
-        else twin.style[property] = now[property];
-    }
-    for (const [index, element] of elements.entries()) {
-      const twin = copies[index];
+    root.append(bare);
+    const copy = copyOf(root, false);
+    bare.remove();
+    twins.get(bare).remove();
+    for (const [element, twin] of twins) {
       if (element instanceof HTMLCanvasElement) {
         // Where no script runs, a canvas is an empty inline element.
-        const { display } = getComputedStyle(element);
+        const { display, backgroundColor } = getComputedStyle(element);
         const box = element.getBoundingClientRect();
-        Object.assign(twin.style, {
-          display: display === 'inline' ? 'inline-block' : display,
-          boxSizing: 'border-box',
-          width: `${box.width}px`,
-          height: `${box.height}px`,
-          background: `url(${element.toDataURL()}) 0 0 / 100% 100%`,
-        });
+        addStyle(
+          twin,
+          `display: ${display === 'inline' ? 'inline-block' : display};
+          box-sizing: border-box; width: ${box.width}px; height: ${box.height}px;
+          background: url(${element.toDataURL()}) 0 0 / 100% 100% no-repeat content-box border-box ${backgroundColor}`,
+        );
       } else if (element instanceof HTMLInputElement) {
         twin.setAttribute('value', element.value);
         twin.toggleAttribute('checked', element.checked);
@@ -268,8 +294,6 @@
         twin.textContent = element.value;
       } else if (element instanceof HTMLOptionElement) {
         twin.toggleAttribute('selected', element.selected);
-      } else if (element.localName === 'tex-math') {
-        twin.innerHTML = element.output.innerHTML;
       } else if (element.matches('script, style, link')) {
         twin.remove();
       }

@@ -67,7 +67,7 @@ export const LookAtPageTool = defineTool({
     const { absolute, display } = yield* resolveToolPath(env, input.path);
     const report = yield* drawPage({
       path: workspaceRelativePath(env.roots.workspace, absolute),
-      open: input.open,
+      open: input.open ? input.path.trim() : undefined,
       width: input.width ?? undefined,
       script: input.script,
     }).pipe(Effect.mapError(({ message }) => new ToolError(message)));

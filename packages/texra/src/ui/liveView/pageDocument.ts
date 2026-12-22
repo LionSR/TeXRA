@@ -45,8 +45,9 @@ export function themeStyles(element: Element): string {
   return `:root{color-scheme:${style.colorScheme};--font-size:${style.fontSize};${variables.join(';')}}`;
 }
 
-/** An address without a scheme, which names a file of the project. */
-const LOCAL = String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)[^"'\s>]+`;
+/** An address without a scheme, which names a file of the project. Only one
+ *  in quotes can hold spaces. */
+const LOCAL = String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)(?:(?<=")[^">]+|(?<=')[^'>]+|(?<!["'])[^"'\s>]+)`;
 const LOCAL_SCRIPT = new RegExp(
   String.raw`(<script\b[^>]*?\ssrc\s*=\s*["']?)(${LOCAL})([^>]*>)`,
   'gi',

@@ -164,8 +164,8 @@ const MAX_PAGE_STATE = 4000;
  * sees what was sent. The state is the page's own data, which could say
  * anything, so it stays JSON in a code span that it cannot close.
  */
-function pagesUsed(pages: Iterable<ShownPage>): string {
-  const uses = Array.from(pages, ({ name, state }) => {
+function pagesUsed(pages: Iterable<{ readonly page: ShownPage }>): string {
+  const uses = Array.from(pages, ({ page: { name, state } }) => {
     if (state === undefined) return name;
     if (state.length > MAX_PAGE_STATE)
       return `${name} (its state is too long to send: ${state.length} characters)`;
@@ -189,8 +189,9 @@ export function createSessionSurfaces(
     /** The live pages on the person's screen. */
     readonly pages: Set<ShownPage>;
     /** Those the person used since their last message to each run, by the
-     *  page itself: a conversation shown again draws its pages anew. */
-    readonly pagesUsed: Map<RunId, Map<string, ShownPage>>;
+     *  page itself: a conversation shown again draws its pages anew. Each use
+     *  is a new record, so one made while a message is sent outlives it. */
+    readonly pagesUsed: Map<RunId, Map<string, { readonly page: ShownPage }>>;
     followSelection(): void;
     close(): void;
   }
@@ -640,7 +641,10 @@ export function createSessionSurfaces(
     // no restoration, and a later edit remains independent of this send.
     const submitted =
       request.kind === 'followUp.send'
-        ? entry.surface$.get().drafts.get(request.runId)
+        ? {
+            draft: entry.surface$.get().drafts.get(request.runId),
+            pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
+          }
         : undefined;
     // Read before the answer: the view may retire the request, and the
     // form's hold on it, before the response arrives.
@@ -675,7 +679,12 @@ export function createSessionSurfaces(
     entry: Held,
     request: SurfaceCommand,
     result: Answer<Outcome>,
-    submitted: FollowUpDraft | undefined,
+    submitted:
+      | {
+          readonly draft: FollowUpDraft | undefined;
+          readonly pages: readonly (readonly [string, object])[];
+        }
+      | undefined,
     fromForm: boolean,
   ): void {
     const runId = 'runId' in request ? request.runId : null;
@@ -714,7 +723,6 @@ export function createSessionSurfaces(
       });
     }
     if (Result.isFailure(result)) return;
-    if (request.kind === 'followUp.send') entry.pagesUsed.delete(request.runId);
     if (request.kind === 'followUp.remove' && request.draft !== undefined) {
       const { runId, draft } = request;
       act(entry, {
@@ -723,10 +731,13 @@ export function createSessionSurfaces(
         patch: appendDraft(runDraft(entry.surface$.get(), runId), draft),
       });
     }
+    if (request.kind !== 'followUp.send' || submitted === undefined) return;
+    const used = entry.pagesUsed.get(request.runId);
+    for (const [key, use] of submitted.pages)
+      if (used?.get(key) === use) used.delete(key);
     if (
-      request.kind === 'followUp.send' &&
-      submitted !== undefined &&
-      entry.surface$.get().drafts.get(request.runId) === submitted
+      submitted.draft !== undefined &&
+      entry.surface$.get().drafts.get(request.runId) === submitted.draft
     ) {
       act(entry, {
         kind: 'draft',
@@ -850,9 +861,11 @@ export function createSessionSurfaces(
   /** A page as the model asked to see it: its own drawing of a file, or the
    *  person's copy, which the script then runs in. */
   function look(entry: Held, asked: PageLook): Effect.Effect<PageReport> {
-    if (!asked.open) return drawPage(asked, pageSession(entry));
+    if (asked.open === undefined) return drawPage(asked, pageSession(entry));
     const pages = [...entry.pages];
-    const page = pages.findLast(({ name }) => name === asked.path);
+    const page = pages.findLast(
+      ({ name }) => name === asked.path || name === asked.open,
+    );
     if (page) return page.look(asked.script);
     return Effect.succeed({
       errors: [],
@@ -867,10 +880,10 @@ export function createSessionSurfaces(
     used(page) {
       const runId = shownRun(entry.surface$.get());
       if (runId === null) return;
-      const used = entry.pagesUsed.get(runId) ?? new Map<string, ShownPage>();
+      const used = entry.pagesUsed.get(runId) ?? new Map();
       // The page used last is named last.
       used.delete(page.key);
-      entry.pagesUsed.set(runId, used.set(page.key, page));
+      entry.pagesUsed.set(runId, used.set(page.key, { page }));
     },
     run: (program) => entry.run(program),
     readFile: (path) =>
