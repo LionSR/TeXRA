@@ -76,17 +76,13 @@ export const progressAppStyles = css`
 
   /* Workspace controls live in the host's own title bar. This header
      belongs to the task and aligns with the host's file-tab strip. */
-  :host([placement='embedded']) {
-    --wa-conversation-width: 960px;
-  }
-
   :host([placement='embedded']) .shell-header {
     border-bottom: 0;
   }
   /* One readable column, as the wide editor tab has: the host's window
      is wide and a launcher stretched edge to edge reads as packed. */
   :host([placement='embedded']) .reading > .empty {
-    width: min(740px, 100%);
+    width: min(var(--conversation-width), 100%);
     margin: 0 auto;
   }
   /* The embedded new task is one centred group: hero, attachments and
@@ -97,7 +93,6 @@ export const progressAppStyles = css`
     justify-content: safe center;
     --hero-align: start;
     --hero-text-align: start;
-    --hero-heading-size: 28px;
     --hero-padding-inline: 0;
     box-sizing: border-box;
     padding: var(--wa-space-l) var(--wa-space-l) var(--wa-space-4xl);
@@ -120,7 +115,7 @@ export const progressAppStyles = css`
     height: 100%;
     padding: 0 var(--wa-space-2xs) 0 var(--wa-space-xs);
     border-inline-end: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   .header-main {
@@ -163,7 +158,7 @@ export const progressAppStyles = css`
       width: min(340px, 100%);
       box-sizing: border-box;
       z-index: var(--layer-pinned);
-      box-shadow: var(--wa-shadow-m);
+      box-shadow: var(--floating-shadow);
     }
   }
 
@@ -198,8 +193,8 @@ export const progressAppStyles = css`
     position: absolute;
     inset-block-start: var(--wa-space-3xs);
     inset-inline-end: var(--wa-space-3xs);
-    width: 7px;
-    height: 7px;
+    width: var(--status-dot-size);
+    height: var(--status-dot-size);
     border-radius: 50%;
     background: var(--color-warning);
     pointer-events: none;
@@ -221,7 +216,7 @@ export const progressAppStyles = css`
     align-items: stretch;
   }
   .shell.is-docked .reading > .empty {
-    width: min(760px, 100%);
+    width: min(var(--conversation-width), 100%);
     margin: 0 auto;
   }
 
@@ -251,7 +246,7 @@ export const progressAppStyles = css`
     align-items: center;
     gap: var(--wa-space-2xs);
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .context-files {

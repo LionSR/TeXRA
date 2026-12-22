@@ -103,12 +103,10 @@ export function createFileTree(
     }
     return html`
       <div class="desktop-editor-tree-header">
-        <span class="overline">Files</span>
         ${renderIconActionButton({
           id: 'editor-tree-refresh',
           icon: ACTION_ICON.refresh,
           label: 'Refresh file list',
-          className: 'desktop-editor-tree-refresh',
           onClick: () => void refresh(),
         })}
       </div>

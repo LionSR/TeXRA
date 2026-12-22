@@ -48,7 +48,7 @@ class TexraDiffView extends LitElement {
       :is(.loading-state, .empty-state) {
         min-height: var(--diff-min-height);
         border: var(--border-thin) solid var(--color-border);
-        background: var(--color-bg-secondary);
+        background: var(--wa-color-surface-lowered);
       }
     `,
   ];

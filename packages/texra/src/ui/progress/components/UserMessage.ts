@@ -89,7 +89,7 @@ export class UserMessage extends LitElement {
         padding: var(--panel-padding-block) var(--panel-padding-inline);
         border: var(--border-thin) solid transparent;
         border-radius: var(--panel-radius);
-        background: var(--wa-color-surface-raised);
+        background: var(--control-fill);
       }
 
       .message-source {
@@ -97,7 +97,7 @@ export class UserMessage extends LitElement {
         align-items: center;
         gap: var(--wa-space-2xs);
         margin-block-end: var(--wa-space-3xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         color: var(--color-text-secondary);
       }
 
@@ -136,7 +136,7 @@ export class UserMessage extends LitElement {
         height: 3lh;
         max-width: min(240px, 100%);
         object-fit: cover;
-        border-radius: var(--wa-border-radius-m);
+        border-radius: var(--control-radius);
         cursor: pointer;
       }
 
@@ -164,7 +164,7 @@ export class UserMessage extends LitElement {
       .user-message--structured-delivery .user-message-content {
         max-height: min(45vh, 520px);
         overflow: auto;
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         line-height: var(--line-height-normal);
         white-space: normal;
       }

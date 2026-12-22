@@ -79,8 +79,7 @@ interface DependencyInfo {
 const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'compiler',
-    missingDesc:
-      'A TeX distribution (TeX Live, MacTeX, or MiKTeX) is required to compile LaTeX documents.',
+    missingDesc: 'TeX Live, MacTeX or MiKTeX. Needed to compile.',
     pathLines: [['pdflatex'], ['latexmk']],
   },
   {
@@ -89,15 +88,13 @@ const DEPENDENCIES: DependencyInfo[] = [
   },
   {
     key: 'latexdiff',
-    missingDesc:
-      'Install via your TeX distribution to enable diff comparisons.',
+    missingDesc: 'Comes with most TeX distributions. Needed for diffs.',
     pathLines: [['latexdiff']],
   },
   {
     key: 'image',
     missingDesc:
-      'Needed to generate PNG previews of compiled PDF pages. ' +
-      'Requires Ghostscript and either GraphicsMagick or ImageMagick.',
+      'Ghostscript with GraphicsMagick or ImageMagick. Needed for page previews.',
     pathLines: [['gs'], ['gm', 'magick']],
   },
 ];
@@ -210,30 +207,30 @@ export class LaTeXTab extends TexraSignalElement {
                   <bdi dir="auto">${p}</bdi>
                 </div>`,
             )}
+            ${
+              installCmd
+                ? html`
+                    <div class="dependency-install-actions">
+                      ${this.renderInstallActions(installCmd, `latex-install-${key}`)}
+                    </div>
+                  `
+                : nothing
+            }
+            ${
+              guideText
+                ? html`
+                    <wa-details
+                      class="collapsible-quiet dependency-guide-details"
+                      summary=${PLUGINS_PAGE.setUp(name)}
+                    >
+                      <div class="dependency-guide">${guideText}</div>
+                    </wa-details>
+                  `
+                : nothing
+            }
           </div>
           ${actionSlot}
         </div>
-        ${
-          installCmd
-            ? html`
-                <div class="dependency-install-actions">
-                  ${this.renderInstallActions(installCmd, `latex-install-${key}`)}
-                </div>
-              `
-            : nothing
-        }
-        ${
-          guideText
-            ? html`
-                <wa-details
-                  class="collapsible-quiet dependency-guide-details"
-                  summary=${PLUGINS_PAGE.setUp(name)}
-                >
-                  <div class="dependency-guide">${guideText}</div>
-                </wa-details>
-              `
-            : nothing
-        }
       </div>
     `;
   }
@@ -250,7 +247,7 @@ export class LaTeXTab extends TexraSignalElement {
     if (wanted === 'brew') {
       return this.renderPmHint(
         'Homebrew not detected',
-        'Most dependencies below can be installed with a single brew install command. Install Homebrew first to enable quick-install buttons.',
+        'Install it first for one-click installs below.',
         HOMEBREW_INSTALL_COMMAND,
         'Homebrew',
       );
@@ -260,7 +257,7 @@ export class LaTeXTab extends TexraSignalElement {
     if (wanted === 'scoop') {
       return this.renderPmHint(
         'Scoop not detected',
-        'Some dependencies below can be installed with a single scoop install command. Install Scoop first to enable quick-install buttons.',
+        'Install it first for one-click installs below.',
         SCOOP_INSTALL_COMMAND,
         'Scoop',
       );
@@ -273,10 +270,6 @@ export class LaTeXTab extends TexraSignalElement {
    *  hint is the command it runs, as a plugin's install button's is. */
   private renderInstallActions(command: string, id: string): TemplateResult {
     return html`
-      <copy-button
-        .text=${command}
-        .label=${COPY_INSTALL_COMMAND}
-      ></copy-button>
       ${renderLabeledActionButton({
         icon: ACTION_ICON.runInTerminal,
         text: PLUGINS_PAGE.installInTerminal,
@@ -285,6 +278,10 @@ export class LaTeXTab extends TexraSignalElement {
         tooltip: command,
         onClick: () => this.handleRunInTerminal(command),
       })}
+      <copy-button
+        .text=${command}
+        .label=${COPY_INSTALL_COMMAND}
+      ></copy-button>
     `;
   }
 
@@ -353,16 +350,12 @@ export class LaTeXTab extends TexraSignalElement {
                   icon: ACTION_ICON.reset,
                   text: 'Reset',
                   kind: 'secondary',
-                  id: `latex-setting-reset-${field}`,
-                  tooltip: 'Reset this setting to default',
                   onClick: () => this.handleApply(field, true),
                 })
               : renderLabeledActionButton({
                   icon: 'check',
                   text: 'Apply',
                   kind: 'secondary',
-                  id: `latex-setting-apply-${field}`,
-                  tooltip: 'Apply this setting',
                   onClick: () => this.handleApply(field),
                 })
           }
@@ -408,8 +401,6 @@ export class LaTeXTab extends TexraSignalElement {
                 icon: 'check-double',
                 text: 'Apply all',
                 kind: 'secondary',
-                id: 'latex-settings-apply-all',
-                tooltip: 'Apply all recommended settings',
                 onClick: () => this.handleApply(),
               }),
         })}

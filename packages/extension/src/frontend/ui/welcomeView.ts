@@ -66,7 +66,7 @@ function renderWelcomeHtml(): string {
     }
     h1 {
       margin: 0 0 4px;
-      font-size: 1.5em;
+      font-size: calc(1em * 20 / 13);
       font-weight: 600;
       line-height: 1.25;
     }
@@ -82,7 +82,7 @@ function renderWelcomeHtml(): string {
     }
     .band-name {
       margin: 0;
-      font-size: 0.9em;
+      font-size: calc(1em * 12 / 13);
       font-weight: 400;
       line-height: 2.4;
       color: var(--vscode-descriptionForeground);
@@ -98,7 +98,7 @@ function renderWelcomeHtml(): string {
     .row-name { display: block; font-weight: 500; }
     .row-detail {
       display: block;
-      font-size: 0.9em;
+      font-size: calc(1em * 12 / 13);
       color: var(--vscode-descriptionForeground);
     }
     a {

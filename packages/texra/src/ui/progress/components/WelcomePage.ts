@@ -10,7 +10,6 @@ import {
   SUBSCRIPTION_ROUTES,
   isModelOptionAvailable,
 } from '@texra-ai/worldline/schemas';
-import { PLAN_ROUTES } from '@texra-ai/llm';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
@@ -40,6 +39,7 @@ import type { IconName } from '@ui/wa/iconNames';
 import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
+import './ProjectFinder';
 import {
   renderBand,
   renderProjectStarter,
@@ -71,7 +71,7 @@ export class WelcomePage extends TexraElement {
 
       .page {
         box-sizing: border-box;
-        max-width: 720px;
+        max-width: var(--conversation-width);
         margin-inline: auto;
         padding: var(--wa-space-l);
       }
@@ -105,7 +105,7 @@ export class WelcomePage extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-2xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         font-weight: var(--font-weight-medium);
       }
 
@@ -210,10 +210,7 @@ export class WelcomePage extends TexraElement {
               const account = SUBSCRIPTION_AUTH_COPY[provider];
               return this.renderWay({
                 id: `onboarding-${provider}`,
-                icon:
-                  makerIcon(
-                    PLAN_ROUTES[SUBSCRIPTION_ROUTES[provider]].provider,
-                  ) ?? 'comments',
+                icon: makerIcon(provider) ?? 'comments',
                 name: account.subscriptionLabel,
                 detail: account.connect.description,
                 action: 'Sign in',
@@ -281,7 +278,7 @@ export class WelcomePage extends TexraElement {
       name: 'Detected CLIs',
       rows: cliAgents.map((agent) =>
         renderRow({
-          lead: waIcon('terminal'),
+          lead: waIcon(makerIcon(agent.id) ?? 'terminal'),
           name: agent.name,
           end: agent.enabled
             ? renderToneLine('success', 'On', 'ready')
@@ -310,17 +307,9 @@ export class WelcomePage extends TexraElement {
       rows: html`${
         foundProjects === null
           ? nothing
-          : renderRow({
-              lead: waIcon(ACTION_ICON.search),
-              name: 'Find my projects',
-              end: renderLabeledActionButton({
-                id: 'welcomeProjectSettings',
-                text: 'Open project settings',
-                kind: 'secondary',
-                onClick: () =>
-                  this.send({ kind: 'openSettings', target: 'projects' }),
-              }),
-            })
+          : html`<project-finder
+              .read=${() => this.host.foundProjects}
+            ></project-finder>`
       }
       ${
         banners.gettingStarted

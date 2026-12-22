@@ -153,7 +153,7 @@ export const GOAL_MAX_COST_SETTING = {
   configTarget: 'global',
   title: 'Default goal budget (USD)',
   description:
-    'Budget for a goal that specifies no amount. Set to 0 for no default limit. Spending is checked between rounds.',
+    'For goals that name no amount, checked between rounds. 0 means no limit.',
 } as const satisfies SettingRow<number>;
 
 /**
@@ -241,7 +241,7 @@ export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
   schema: booleanWithDefault(true),
   title: 'ChatGPT subscription',
   description:
-    'Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead.',
+    'Run supported OpenAI models on your plan. Off bills your API key.',
 } as const satisfies SettingRow<boolean>;
 
 /** The largest ChatGPT-subscription input budget, in the row's unit. */
@@ -279,8 +279,7 @@ export const XAI_PREFER_SUBSCRIPTION_SETTING = {
   slot: 'config',
   schema: booleanWithDefault(true),
   title: 'Grok subscription',
-  description:
-    'Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead.',
+  description: 'Run xAI models on your plan. Off bills your API key.',
 } as const satisfies SettingRow<boolean>;
 
 /** Each sign-in provider's "prefer my subscription" switch: the row its
@@ -298,8 +297,7 @@ export const MAX_IMAGE_DIMENSION_SETTING = {
     2000,
   ),
   title: 'Maximum image size (px)',
-  description:
-    'Resize attached images larger than this dimension (width or height, in pixels).',
+  description: 'Attached images wider or taller than this are resized.',
 } as const satisfies SettingRow<number>;
 
 export const SAVE_MODEL_IO_SETTING = {
@@ -307,8 +305,7 @@ export const SAVE_MODEL_IO_SETTING = {
   slot: 'config',
   schema: booleanWithDefault(false),
   title: 'Save model requests and responses',
-  description:
-    'Save raw model requests and responses (JSON) and final prompts (XML) for debugging.',
+  description: 'Keep raw requests, responses and final prompts for debugging.',
 } as const satisfies SettingRow<boolean>;
 
 /** Whether agents receive the skills discovered from every source. */
@@ -395,8 +392,7 @@ export const GIT_AUTHOR_NAME_SETTING = {
   slot: 'repoState',
   schema: Schema.UndefinedOr(Schema.NonEmptyString),
   title: 'Agent commit author',
-  description:
-    'Author and committer name used for agent-authored commits when commit marking is enabled.',
+  description: 'Author and committer name on marked agent commits.',
 } as const satisfies SettingRow<string | undefined>;
 
 /** The email beside {@link GIT_AUTHOR_NAME_SETTING}, by the same rule. */
@@ -405,8 +401,7 @@ export const GIT_AUTHOR_EMAIL_SETTING = {
   slot: 'repoState',
   schema: Schema.UndefinedOr(Schema.NonEmptyString),
   title: 'Agent commit email',
-  description:
-    'Author and committer email used for agent-authored commits when commit marking is enabled.',
+  description: 'Author and committer email on marked agent commits.',
 } as const satisfies SettingRow<string | undefined>;
 
 /** While on, a step with file tools is given the memory folders and shown
@@ -425,8 +420,7 @@ export const WEBSOCKET_OPENAI_SETTING = {
   slot: 'globalState',
   schema: booleanWithDefault(false),
   title: 'OpenAI WebSocket',
-  description:
-    'Experimental: send OpenAI API-key requests over WebSocket for lower latency (off by default).',
+  description: 'Experimental. Lower latency for OpenAI API-key requests.',
 } as const satisfies SettingRow<boolean>;
 
 /**

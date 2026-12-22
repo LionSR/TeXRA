@@ -6,6 +6,7 @@ import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import { actionMenu } from '@ui/wa/actionMenu';
 import type { IconName } from '@ui/wa/iconNames';
@@ -33,16 +34,23 @@ export function launcherChipMenus(
   const menus: ChipMenu[] = [];
   // If a draft's agent disappears, the user can re-enable it or choose TeXRA.
   if (host.agents.length > 0 || launch.agent !== '') {
-    const options = [{ name: '', label: 'TeXRA' }, ...host.agents];
+    const options = [
+      { name: '', label: 'TeXRA', icon: 'robot' as const },
+      ...host.agents.map(({ name, label, plugin }) => ({
+        name,
+        label,
+        icon: makerIcon(plugin) ?? 'robot',
+      })),
+    ];
+    const chosen = options.find((option) => option.name === launch.agent);
     menus.push({
       id: 'composer-agent',
-      icon: 'robot',
-      label:
-        options.find((option) => option.name === launch.agent)?.label ??
-        `${launch.agent} (unavailable)`,
+      icon: chosen?.icon ?? 'robot',
+      label: chosen?.label ?? `${launch.agent} (unavailable)`,
       title: 'Agent that runs the task',
       ...actionMenu([
         ...options.map((option) => ({
+          icon: option.icon,
           label: option.label,
           checked: option.name === launch.agent,
           activate: () => actions.setLaunch({ agent: option.name }),

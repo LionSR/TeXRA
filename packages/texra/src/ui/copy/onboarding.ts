@@ -18,7 +18,6 @@
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HistorySource } from '@texra/shared/session/hostSnapshot';
 import type { IconName } from '@ui/wa/iconNames';
-import { formatWordList } from '@texra-ai/worldline/schemas';
 import { OWN_API_KEYS } from './modelAccess';
 
 /** The credential prompt's name: the CLI's connect panel's title, and what
@@ -87,9 +86,5 @@ export const HISTORY_SOURCE_NAMES = Object.freeze({
   'kimi-code': 'Kimi Code',
   grok: 'Grok',
   opencode: 'OpenCode',
+  orca: 'Orca',
 } as const satisfies Record<HistorySource, string>);
-
-export const HISTORY_SOURCES = formatWordList(
-  Object.values(HISTORY_SOURCE_NAMES),
-  'and',
-);

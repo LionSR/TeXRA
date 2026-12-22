@@ -30,7 +30,7 @@ The last selected sub-tab on each page is preserved while Settings remains open.
 - **General**: **Appearance** (desktop app only), **Approval** (the approval
   policy and project-folder protection), **Privacy**
   (telemetry), and **Git** (Git commit attribution).
-- **Projects** (desktop app only) finds local project folders from agent session history.
+- **Projects** (desktop app only) finds local project folders from agent session history and Orca's project list.
 
 Commands such as **TeXRA: Model Settings**, **TeXRA: Approval Settings**, or **TeXRA: Git Settings**
 open the matching section directly.

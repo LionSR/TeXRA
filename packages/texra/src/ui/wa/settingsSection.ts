@@ -14,7 +14,7 @@ import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/rad
 import { waIcon } from './webAwesomeIcons';
 
 interface SettingsSectionHeadingOptions {
-  readonly title: string;
+  readonly title: string | TemplateResult;
   readonly description?: string | TemplateResult;
   readonly actions?: TemplateResult | typeof nothing;
   readonly id?: string;
@@ -78,7 +78,7 @@ export function renderDisclosureToggle(
 }
 
 interface SettingsRowOptions {
-  readonly label: string;
+  readonly label: string | TemplateResult;
   /** The id of the control the label names. A control that carries its own
    *  label (a radio group, a select) gives none, and the row's label is then
    *  for the eye only. */

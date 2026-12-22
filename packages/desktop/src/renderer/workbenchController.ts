@@ -333,8 +333,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
               html`
                 ${renderEmptyState({
                   icon: 'table-columns',
-                  title: target ? 'Empty pane' : 'Open a view',
-                  body: 'Drag a tab here, or choose a view below.',
+                  title: 'Drag a tab here, or open a view',
                 })}
                 <div class="shell-dock-empty-actions">
                   ${(['agent', 'files', 'terminal'] as const).map((kind) =>

@@ -107,7 +107,7 @@ const multiFilesStyles = css`
   }
 
   .multiple-files-list {
-    background-color: var(--background-color);
+    background-color: var(--wa-color-surface-lowered);
     border: var(--border-thin) solid var(--color-border);
     border-radius: var(--border-radius);
     padding: var(--wa-space-2xs);
@@ -154,7 +154,7 @@ const multiFilesStyles = css`
   }
 
   .file-folder wa-icon {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     margin-inline-end: var(--wa-space-3xs);
   }
 

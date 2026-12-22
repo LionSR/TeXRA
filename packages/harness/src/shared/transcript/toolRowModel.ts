@@ -416,15 +416,17 @@ export function toolRow(
   const inputPreview = labeled ?? prepared.preview;
   // A script is named only by its title. A shell command takes precedence
   // over the summary, even when a description replaces it in the header:
-  // output that repeats the description is still a result.
+  // output that repeats the description is still a result. A failed call is
+  // named by what it was asked: its error has a place of its own.
+  const failed = log.status === TOOL_CALL_STATUS.FAILED;
   const echoPreview =
-    kind === 'script' || (kind === 'bash' && inputPreview)
+    kind === 'script' || ((kind === 'bash' || failed) && inputPreview)
       ? inputPreview
       : headerSummaryText(texts.headerSummary) || inputPreview;
   const { sections, output: sectionsOutput } = dispatchSections(
     body,
     output,
-    log.status === TOOL_CALL_STATUS.FAILED,
+    failed,
     prepared.mcp,
   );
   const shownOutput = rowOutput(

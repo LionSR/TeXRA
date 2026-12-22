@@ -47,7 +47,8 @@ const MAX_SESSIONS = 2000;
  *  the folder is left out. */
 const MAX_FOLDER_TRIES = 3;
 const READ_CONCURRENCY = 16;
-/** A folder used this recently and this often is checked to begin with. */
+/** A folder used this recently and this often, or this recently and a
+ *  project in Orca, is checked to begin with. */
 const SUGGESTED_WITHIN_MS = 30 * 86_400_000;
 const SUGGESTED_MIN_SESSIONS = 3;
 const MAX_LISTED = 100;
@@ -155,7 +156,18 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       'antigravity-cli',
       'antigravity-ide',
     ].map((name) => path.join(home, '.gemini', name));
+    // Orca keeps its state where its platform keeps an app's data.
+    const orcaHome = path.join(
+      yield* process.platform === 'darwin'
+        ? Effect.succeed(path.join(home, 'Library', 'Application Support'))
+        : process.platform === 'win32'
+          ? agentHome('APPDATA', path.join('AppData', 'Roaming'), home)
+          : agentHome('XDG_CONFIG_HOME', '.config', home),
+      'orca',
+    );
     const agentHomes = [
+      // Where Orca puts the worktrees it makes, unless told otherwise.
+      path.join(home, 'orca', 'workspaces'),
       claudeHome,
       codexHome,
       kimiHome,
@@ -416,6 +428,37 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           : [],
       );
     });
+    // A project a person added to Orca, last used when one of its worktrees
+    // was. Projects on another machine are left out.
+    const orca = Effect.gen(function* () {
+      const profiles = path.join(orcaHome, 'profiles');
+      const uses = yield* Effect.forEach(
+        yield* list(profiles),
+        Effect.fnUntraced(function* (profile) {
+          const file = path.join(profiles, profile, 'profile-state.db');
+          if (!(yield* statIfPresent(fs, file))) return [];
+          const rows = yield* readIndex(
+            file,
+            `SELECT repo.value->>'path' AS path,
+                    max(repo.value->>'addedAt', coalesce((
+                      SELECT max(payload->>'lastActivityAt')
+                      FROM profile_state_document_parts
+                      WHERE domain='worktreeMeta'
+                        AND instr(part_key->>0, (repo.value->>'id') || '::')=1
+                    ), 0)) AS at
+             FROM profile_state_documents, json_each(payload) AS repo
+             WHERE domain='repos' AND repo.value->>'connectionId' IS NULL
+               AND coalesce(repo.value->>'executionHostId','local')='local'`,
+          );
+          return rows.flatMap(({ path: folder, at }): FolderUse[] =>
+            typeof folder === 'string' && typeof at === 'number'
+              ? [{ folder, source: 'orca', sessions: 0, lastActiveMs: at }]
+              : [],
+          );
+        }),
+      );
+      return uses.flat();
+    });
     const scans: Record<
       HistorySource,
       Effect.Effect<FolderUse[], PlatformError>
@@ -426,6 +469,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       grok: grouped('grok', grokHome),
       antigravity,
       opencode,
+      orca,
     };
     const unavailable: HistorySource[] = [];
     const uses = yield* Effect.forEach(
@@ -509,7 +553,8 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
                     ),
                     suggested:
                       now - use.lastActiveMs <= SUGGESTED_WITHIN_MS &&
-                      use.sessions >= SUGGESTED_MIN_SESSIONS,
+                      (use.sources.has('orca') ||
+                        use.sessions >= SUGGESTED_MIN_SESSIONS),
                   }
                 : undefined,
             ),

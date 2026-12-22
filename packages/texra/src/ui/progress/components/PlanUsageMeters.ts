@@ -62,7 +62,7 @@ export class PlanUsageMeters extends TexraElement {
         height: 100%;
         padding: 0 var(--wa-space-xs);
         ${buttonResetDeclarations}
-        border-radius: var(--field-radius);
+        border-radius: var(--control-radius);
         color: inherit;
       }
       .chips:hover {

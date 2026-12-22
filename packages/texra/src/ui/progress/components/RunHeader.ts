@@ -117,7 +117,7 @@ export class RunHeader extends TexraElement {
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
         ${buttonResetDeclarations}
         border-radius: var(--border-radius);
-        background: var(--wa-color-neutral-fill-quiet);
+        background: var(--control-fill);
         color: var(--color-text-secondary);
       }
       .run-chip:hover {
@@ -125,7 +125,7 @@ export class RunHeader extends TexraElement {
       }
       .forked-from {
         ${truncateDeclarations}
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
       }
 
       .status-label {
@@ -149,7 +149,7 @@ export class RunHeader extends TexraElement {
       .status-working {
         display: inline-flex;
         flex-shrink: 0;
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
         color: var(--tone-color);
       }
 
@@ -172,7 +172,7 @@ export class RunHeader extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
       }
       .ancestor-label {
         ${truncateDeclarations}
@@ -289,6 +289,8 @@ export class RunHeader extends TexraElement {
   override render(): TemplateResult {
     const run = this.run;
     const status = runStatus(run);
+    // The session view keeps a start only while the run works.
+    const startedAt = turnStartedAt(run);
     // The header offers exactly what the session view's `actions` licenses.
     const canStop = run.actions.includes('stop');
     const canGrant = run.actions.includes('grant');
@@ -316,8 +318,19 @@ export class RunHeader extends TexraElement {
         <wa-tooltip for="statusIndicator">
           ${runNoticeText(run) ?? status.word}
         </wa-tooltip>
-        <span class="status-label" aria-hidden="true">${status.word}</span>
-        ${this.renderRunElapsed(run)}
+        ${
+          // The spinner and the clock say a run is working.
+          status.tone === 'running' && startedAt !== null
+            ? nothing
+            : html`<span class="status-label" aria-hidden="true"
+                >${status.word}</span
+              >`
+        }
+        ${
+          startedAt === null
+            ? nothing
+            : html`<tool-timer .startTime=${startedAt}></tool-timer>`
+        }
         <span class="header-spacer"></span>
         ${
           canGrant
@@ -423,14 +436,6 @@ export class RunHeader extends TexraElement {
         activate: () => this.dispatchEvent(SessionUiEvents.deleteTask(run)),
       });
     return items;
-  }
-
-  private renderRunElapsed(run: RunView): TemplateResult | typeof nothing {
-    // The session view keeps a start only while the run works: no clock
-    // otherwise.
-    const startedAt = turnStartedAt(run);
-    if (startedAt === null) return nothing;
-    return html`<tool-timer .startTime=${startedAt}></tool-timer>`;
   }
 
   /** The path to this conversation, with a link to each ancestor.

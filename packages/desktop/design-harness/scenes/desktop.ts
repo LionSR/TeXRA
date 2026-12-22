@@ -179,7 +179,7 @@ const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
   html`<wa-button
     appearance="plain"
     size="s"
-    class="shell-header-button action-icon-button is-size-l"
+    class="shell-header-button action-icon-button"
     aria-label=${label}
     title=${label}
     >${waIcon(name)}</wa-button

@@ -29,13 +29,12 @@ export const heroStyles = css`
     width: 24px;
     height: 24px;
     color: var(--wa-color-brand-on-quiet);
-    font-size: var(--font-size-h1);
+    font-size: var(--font-size-title);
   }
 
   .hero h1 {
     margin: var(--wa-space-3xs) 0 0;
     ${pageTitleDeclarations}
-    font-size: var(--hero-heading-size, var(--font-size-h1));
   }
 
   .hero p {

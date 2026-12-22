@@ -101,7 +101,6 @@ export function dockGroupActions(
           id: `dock-pane-actions-${group.id}`,
           icon: ACTION_ICON.more,
           label: 'Pane actions',
-          size: 'm',
         },
         items,
       }),
@@ -165,7 +164,6 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
             label: `Close ${tab.title}`,
             kind: 'ghost',
             className: 'is-compact',
-            size: 's',
             onClick: () => actions.close(id),
           })}
         </span>
@@ -184,16 +182,20 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
       label: string,
     ) => ({
       label,
-      disabled: alone,
       activate: () => {
         if (panel) panel.api.moveTo({ group: panel.group, position });
       },
     });
     const menu = actionMenu([
-      moveToNewGroup('right', 'Move right'),
-      moveToNewGroup('bottom', 'Move down'),
-      moveToNewGroup('left', 'Move left'),
-      moveToNewGroup('top', 'Move up'),
+      // The only tab of its pane has nothing to split away from.
+      ...(alone
+        ? []
+        : [
+            moveToNewGroup('right', 'Move right'),
+            moveToNewGroup('bottom', 'Move down'),
+            moveToNewGroup('left', 'Move left'),
+            moveToNewGroup('top', 'Move up'),
+          ]),
       ...groups.map((group, index) => ({
         label: `Move to ${group.activePanel?.title ?? `empty pane ${index + 1}`}`,
         dividerBefore: index === 0,

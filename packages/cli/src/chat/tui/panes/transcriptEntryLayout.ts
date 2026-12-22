@@ -37,7 +37,6 @@ import type { TranscriptRowKind } from '@texra-ai/worldline/transcript';
 
 const USER_ENTRY_MARGIN_TOP_ROWS = 1;
 const USER_ENTRY_MARGIN_BOTTOM_ROWS = 1;
-const ASSISTANT_ENTRY_MARGIN_BOTTOM_ROWS = 0;
 const LIVE_TAIL_ROWS = 24;
 
 /**
@@ -63,7 +62,7 @@ const PROSE_GEOMETRY: RowGeometry = {
   firstPrefix: '',
   continuationPrefix: '',
   inset: 0,
-  marginBottomRows: ASSISTANT_ENTRY_MARGIN_BOTTOM_ROWS,
+  marginBottomRows: 0,
   marginTopRows: 0,
 };
 
@@ -89,7 +88,8 @@ const ROW_GEOMETRY = {
     marginBottomRows: 0,
     marginTopRows: 0,
   },
-  assistant: PROSE_GEOMETRY,
+  // An answer stands clear of the calls printed above it.
+  assistant: { ...PROSE_GEOMETRY, marginTopRows: 1 },
   log: PROSE_GEOMETRY,
   thinking: DETAIL_GEOMETRY,
   webSearch: DETAIL_GEOMETRY,
