@@ -34,7 +34,6 @@ import {
   type SettingsViewRow,
   type TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
-import type { DerivedSettingsSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
 
 // The terminal client's own `.texra/config.json` rows (`model`, `chat`,
 // `run`, `outputFormat`): which model a command starts with, and how it
@@ -160,12 +159,12 @@ export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   description: `${USAGE_LOGGING_SENDS} Turning this off stops all reporting.`,
   configTarget: 'global',
   projectMayOptOut: true,
-  surfaces: Object.freeze({ settingsView: 'telemetry' }),
+  surfaces: Object.freeze({ settingsView: 'settings' }),
 } as const satisfies TexraSettingRow<boolean>);
 
 /**
  * Editor squiggles and Problems-panel entries exist only in VS Code. The
- * shared LaTeX snapshot reads the row on every host; the desktop LaTeX page
+ * settings page reads the row on every host; the desktop LaTeX page
  * hides it.
  */
 export const INLINE_CRITICISM_SETTING = Object.freeze({
@@ -174,7 +173,7 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   title: 'Show criticism as editor diagnostics',
   description: 'Mark \\criticize annotations in the editor.',
   slot: 'globalState',
-  surfaces: Object.freeze({ settingsView: 'latex' }),
+  surfaces: Object.freeze({ settingsView: 'settings' }),
 } as const satisfies TexraSettingRow<boolean>);
 
 /** The audio tools' SoX binary, when automatic detection should not decide. */
@@ -260,7 +259,7 @@ export const TEXRA_SETTINGS = Object.freeze({
   /**
    * The row a settings-view control or signal is built for. One with no
    * settings-view placement is a defect in the render code that names it:
-   * no snapshot would ever reach it, so it throws.
+   * no host state would ever carry it, so it throws.
    */
   settingsViewRow: (key: string): SettingsViewRow => {
     const row = TEXRA_SETTINGS.settingsViewByKey(key);
@@ -268,18 +267,11 @@ export const TEXRA_SETTINGS = Object.freeze({
       throw new Error(`No settings-view catalog row for setting "${key}"`);
     return row;
   },
-  /**
-   * The rows one settings-view snapshot carries, in catalog order: the
-   * outbound payload's schema, the backend's read loop and the webview's
-   * apply step each iterate this list, so placing a row on a snapshot puts it
-   * on the wire.
-   */
-  snapshotEntries: (
-    snapshot: DerivedSettingsSnapshot,
-  ): readonly SettingsViewRow[] =>
-    placedRows.filter(
-      (row): row is SettingsViewRow => row.surfaces.settingsView === snapshot,
-    ),
+  /** The rows whose values the settings view's `settings` page carries, in
+   *  catalog order: the host's read and the wire schema both list these. */
+  settingsPageRows: Object.freeze(
+    placedRows.filter((row) => row.surfaces.settingsView === 'settings'),
+  ),
   /** The `/config` panel's rows: the ones `surfaces.cliConfig` groups. */
   cliRows: Object.freeze(
     placedRows.filter((row) => row.surfaces.cliConfig !== undefined),

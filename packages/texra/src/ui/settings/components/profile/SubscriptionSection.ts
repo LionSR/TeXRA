@@ -18,8 +18,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
+import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { subscriptionStatusText } from '@ui/copy/modelAccess';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -114,11 +113,9 @@ export class SubscriptionSection extends TexraSignalElement {
   private readonly handlePreferSubscriptionChange = (useKey: boolean): void => {
     // The switch asks for the API key, so the plan is on when it is off.
     const enabled = !useKey;
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.SET_SUBSCRIPTION_PREFERENCE,
-      provider: this.provider,
-      enabled,
-    });
+    askHost((host) =>
+      host.setSubscriptionPreference({ provider: this.provider, enabled }),
+    );
   };
 
   override render(): TemplateResult {
@@ -137,11 +134,7 @@ export class SubscriptionSection extends TexraSignalElement {
       text: ACCOUNT_LIST.add,
       label: ACCOUNT_LIST.addHelp(copy.label),
       kind: 'secondary',
-      onClick: () =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION,
-          provider,
-        }),
+      onClick: () => askHost((host) => host.signInSubscription({ provider })),
     });
     return html`
       <section id=${sectionId} aria-labelledby=${headingId}>

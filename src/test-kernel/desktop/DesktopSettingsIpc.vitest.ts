@@ -1,21 +1,21 @@
 import { layer } from '@effect/vitest';
-import { Effect, FiberSet, Result, Schema } from 'effect';
+import { Effect, FiberSet } from 'effect';
+import { RpcClient } from 'effect/rpc';
 import { expect, vi } from 'vitest';
 import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 import type { DesktopSettingsIpcOptions } from '@desktop/main/desktopSettingsIpc';
 import { fakeConfig, FakeStateStore } from '@test/support/FakePlatform';
 import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { SettingsViewInboundMessageSchema } from '@texra/shared/settingsView/settingsViewMessages';
+import { callOverMessages } from '@texra/shared/rpcOverMessages';
+import { SettingsRpcs } from '@texra/shared/settingsView/settingsViewMessages';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
-import type { ProcessServices } from '@texra-ai/worldline/host';
+import { scopedFork, type ProcessServices } from '@texra-ai/worldline/host';
 
 const noOpEffect = (): Effect.Effect<void> => Effect.void;
 
 /** Inert settings bindings; a test overrides the members it observes. */
 function createStubSettingsBindings(): DesktopSettingsIpcOptions['bindings'] {
   return {
-    post: noOpEffect,
     dialogs: {
       notify: noOpEffect,
       input: () => Effect.undefined,
@@ -30,7 +30,7 @@ function createStubSettingsBindings(): DesktopSettingsIpcOptions['bindings'] {
 
 /**
  * The settings IPC over a session whose roots carry `config` and stores of
- * their own, for the test's scope: one root holds one session, and the IPC
+ * their own, and a client of it, for the test's scope: one root holds one session, and the IPC
  * subscribes to the process app-signal bus, so both end with the test.
  */
 const createSettingsFixture = (config: ConfigProvider) =>
@@ -55,9 +55,19 @@ const createSettingsFixture = (config: ConfigProvider) =>
     const { createDesktopSettingsIpc } = yield* Effect.promise(
       () => import('@desktop/main/desktopSettingsIpc'),
     );
+    const { protocol, receive } = yield* callOverMessages((message) =>
+      ipc.receive('view', message),
+    );
     const ipc = yield* createDesktopSettingsIpc({
       spawn: (program) => {
         spawn(program);
+      },
+      fork: yield* scopedFork<ProcessServices>().pipe(
+        Effect.provide(yield* runtime.contextEffect),
+      ),
+      send: ({ message }) => {
+        // A window's channel answers on a later turn.
+        setImmediate(() => spawn(receive(message)));
       },
       bindings: createStubSettingsBindings(),
       signInPresentation: {
@@ -67,22 +77,9 @@ const createSettingsFixture = (config: ConfigProvider) =>
       },
       roots: session.roots,
     });
-    return {
-      settings: {
-        ...ipc,
-        // Whether the shared inbound schema takes the message; a message it
-        // rejects runs a warning and nothing else. Runs an owned command's
-        // program the way the window's router does.
-        handleMessage(message: Parameters<typeof ipc.route>[0]) {
-          spawn(ipc.route(message));
-          return Result.isSuccess(
-            Schema.decodeUnknownResult(SettingsViewInboundMessageSchema)(
-              message,
-            ),
-          );
-        },
-      },
-    };
+    return yield* RpcClient.make(SettingsRpcs).pipe(
+      Effect.provideService(RpcClient.Protocol, protocol),
+    );
   });
 
 // Live clock: the IPC's programs finish on real event-loop turns.
@@ -96,20 +93,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const config = fakeConfig();
           const update = vi.spyOn(config, 'update');
 
-          const { settings } = yield* createSettingsFixture(config);
+          const settings = yield* createSettingsFixture(config);
 
-          expect(
-            settings.handleMessage({
-              command: SETTINGS_VIEW_COMMANDS.UPDATE_STATE_SETTING,
-              key: APPROVAL_POLICY_SETTING.key,
-              value: 'yolo',
-            }),
-          ).toBe(true);
-          yield* Effect.promise(() =>
-            vi.waitFor(() =>
-              expect(config.get(APPROVAL_POLICY_SETTING.key)).toBe('yolo'),
-            ),
-          );
+          yield* settings.updateStateSetting({
+            key: APPROVAL_POLICY_SETTING.key,
+            value: 'yolo',
+          });
+          expect(config.get(APPROVAL_POLICY_SETTING.key)).toBe('yolo');
           // Security-adjacent scope pin: a per-workspace approval bypass must
           // never be written to the global config target (see issue #7085),
           // nor to the project file a cloned repository controls.

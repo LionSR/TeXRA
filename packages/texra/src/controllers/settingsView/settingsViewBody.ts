@@ -3,37 +3,29 @@
  * desktop each answered the same commands with the same controllers, the same
  * refresh tails and the same error sentences, drifting apart one case at a
  * time; the body lives here and a host binds a table of what it performs its
- * own way: how a message reaches its view, how it asks and tells the user,
- * and how it opens a file or picks a folder. The launchers follow the app
- * signals its writes announce.
+ * own way: how it asks and tells the user, and how it opens a file or picks a
+ * folder. The launchers follow the app signals its writes announce.
  *
- * The body answers every command; a host hands each message its view sent,
- * unparsed, to the body's `handleMessage`. The binding table is
+ * `serve` answers the procedures (`SettingsRpcs`) of one open view: one
+ * `RpcServer` in the scope the host gives it, which is the view's lifetime.
+ * The view's `state` call builds the pages and follows their inputs, so a
+ * view that is not open costs no reads. A command runs on the host's `fork`
+ * instead: closing the view leaves it running. The binding table is
  * `settingsHostBindings.ts`; what only some hosts have (an editor's
  * extensions and settings) is the `EditorIntegration` the process serves.
  */
-import {
-  Cause,
-  Effect,
-  FileSystem,
-  Predicate,
-  Result,
-  Schema,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, FileSystem, Stream, SubscriptionRef } from 'effect';
+import { RpcServer } from 'effect/rpc';
 import { type KeyPlanRoute, routedApiKeyProvider } from '@texra-ai/llm';
 
 import {
   modelPickerChanges,
   PlanQuotas,
-  sessionFsLayer,
   setModelEnabled,
   Skills,
 } from '@texra-ai/worldline/host';
 import {
   Settings,
-  type StorageFs,
   memoryFolders,
   type AppSignal,
   type AppSignalPayloads,
@@ -53,14 +45,13 @@ import {
 import { allSubscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
-  hostStatePage,
   settingsPresentation,
   type HostEffect,
-  type SettingsHostBindings,
   type SettingsInput,
   type SettingsInputCounts,
   type SettingsPage,
-  type SettingsViewInboundHandlerRegistry,
+  type SettingsProcedures,
+  type SettingsViewBodyPorts,
 } from '@texra/controllers/settingsView/settingsHostBindings';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
@@ -76,12 +67,13 @@ import {
   type StateSettingUpdateResult,
   type WritableRow,
 } from '@texra/controllers/settingsView/stateSettingWrite';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
+import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import {
-  DERIVED_SETTINGS_SNAPSHOTS,
-  type SettingsViewInboundMessage,
-  SettingsViewInboundMessageSchema,
+  SettingsRpcs,
+  type SettingsHostState,
+  type SettingsServerEnvelope,
   type StateSettingValue,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -89,21 +81,11 @@ import {
   CODING_PLAN_BY_API_PROVIDER,
   codingPlanForUsageSetting,
 } from '@texra/shared/model/codingPlans';
-import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
-
-type SettingsHandlers = SettingsViewInboundHandlerRegistry<
-  ProcessServices | StorageFs
->;
-
-interface SettingsViewBodyPorts {
-  readonly roots: WorkspaceRoots;
-  readonly bindings: SettingsHostBindings;
-}
 
 /**
  * Build the settings body over one host's bindings. Each page is rebuilt
- * and sent as the inputs it follows change, so a mutation writes and says
+ * as the inputs it follows change, so a mutation writes and says
  * which input it changed, and the pages' dependencies are spelled once, at
  * the pages.
  */
@@ -112,57 +94,68 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     const { bindings, roots } = ports;
     const inputs = yield* SubscriptionRef.make<SettingsInputCounts>({});
 
-    const present = settingsPresentation(bindings, inputs);
-    const { notice, alert, report, reported, changed } = present;
+    const present = settingsPresentation(ports, inputs);
+    const { notice, alert, report, reported, changed, finish, run } = present;
 
     // ── Controllers ──
 
     const toolsPage = settingsToolCommands({ roots, bindings, present });
-    const pluginsPage = settingsPluginCommands({ roots, bindings, present });
+    const pluginProcedures = settingsPluginCommands({
+      roots,
+      bindings,
+      present,
+    });
 
     // ── Pages ──
 
-    const pages: ReadonlyArray<SettingsPage<ProcessServices | StorageFs>> = [
-      // A derived snapshot is the catalog rows tagged for it, each read
-      // with its row's default and validation.
-      ...DERIVED_SETTINGS_SNAPSHOTS.map((snapshot) => ({
-        follows: ['settings'] as const,
+    let revision = 0;
+    const pages: readonly SettingsPage[] = [
+      // Each row read with its own default and validation.
+      {
+        follows: ['settings'],
         build: Effect.map(
-          Effect.forEach(TEXRA_SETTINGS.snapshotEntries(snapshot), (entry) =>
+          Effect.forEach(TEXRA_SETTINGS.settingsPageRows, (entry) =>
             Effect.map(
               Settings.get(roots, entry),
               (value) => [entry.key, value] as const,
             ),
           ),
           (values) => ({
-            command: SETTINGS_VIEW_COMMANDS.UPDATE_SETTINGS_SNAPSHOT,
-            snapshot,
-            values: Object.fromEntries(values),
+            settings: {
+              revision: ++revision,
+              values: Object.fromEntries(values),
+            },
           }),
         ),
-      })),
-      hostStatePage(
-        'profile',
-        ['settings', 'credentials'],
-        buildProfilePage(roots),
-      ),
-      hostStatePage(
-        'models',
-        ['settings', 'credentials', 'models'],
-        buildModelSelectionPage(roots),
-      ),
+      },
+      {
+        follows: ['settings', 'credentials'],
+        build: Effect.map(buildProfilePage(roots), (profile) => ({ profile })),
+      },
+      {
+        follows: ['settings', 'credentials', 'models'],
+        build: Effect.map(buildModelSelectionPage(roots), (models) => ({
+          models,
+        })),
+      },
       // A plugin's skills are listed on the Skills page as `<plugin>:<name>`.
-      hostStatePage('skills', ['settings', 'plugins'], Skills.display(roots)),
-      hostStatePage(
-        'subscriptionAuth',
-        ['subscriptions'],
-        subscriptionAuthStatuses(roots),
-      ),
-      hostStatePage(
-        'subscriptionUsage',
-        ['usage'],
-        allSubscriptionUsage(roots),
-      ),
+      {
+        follows: ['settings', 'plugins'],
+        build: Effect.map(Skills.display(roots), (skills) => ({ skills })),
+      },
+      {
+        follows: ['subscriptions'],
+        build: Effect.map(
+          subscriptionAuthStatuses(roots),
+          (subscriptionAuth) => ({ subscriptionAuth }),
+        ),
+      },
+      {
+        follows: ['usage'],
+        build: Effect.map(allSubscriptionUsage(roots), (subscriptionUsage) => ({
+          subscriptionUsage,
+        })),
+      },
       ...toolsPage.pages,
     ];
 
@@ -321,97 +314,96 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         ),
       );
 
-    const handlers = {
-      // The view (re)opened: every page is sent, and this workspace's tools
-      // are probed again (a follower below), which the Plugins page follows.
-      webviewReady: () => changed('view'),
-      setProviderKey: (message) =>
-        keyAction(setProviderKey(bindings.dialogs, message.provider)),
-      removeProviderKey: (message) =>
-        keyAction(removeProviderKey(bindings.dialogs, message.provider)),
-      openExternalUrl: (message) =>
-        bindings.externalOpener.openExternal(message.url),
+    const procedures = {
+      setProviderKey: ({ provider }) =>
+        run(keyAction(setProviderKey(bindings.dialogs, provider))),
+      removeProviderKey: ({ provider }) =>
+        run(keyAction(removeProviderKey(bindings.dialogs, provider))),
+      openExternalUrl: ({ url }) =>
+        run(bindings.externalOpener.openExternal(url)),
       // The Models page and the launcher both follow the stored selection,
       // including edits by the terminal or another window.
-      setModelEnabled: (message) =>
-        setModelEnabled({
-          model: message.modelName,
-          enabled: message.enabled,
-          stores: roots,
-        }),
-      updateStateSetting: (message) =>
-        updateStateSetting(message.key, message.value),
-      setSkillEnabled: (message) =>
-        toggleSkill(message.key, message.item, message.enabled),
+      setModelEnabled: ({ modelName, enabled }) =>
+        run(setModelEnabled({ model: modelName, enabled, stores: roots })),
+      updateStateSetting: ({ key, value }) =>
+        run(updateStateSetting(key, value)),
+      setSkillEnabled: ({ key, item, enabled }) =>
+        run(toggleSkill(key, item, enabled)),
 
       // ── Subscriptions ──
-      signInSubscription: (message) =>
-        signInSubscription(message.provider, message.account),
-      signOutSubscription: (message) =>
-        signOutSubscription(message.provider, message.account),
-      useSubscriptionAccount: (message) =>
-        useSubscriptionAccount(message.provider, message.account),
-      removeSubscriptionAccount: (message) =>
-        removeSubscriptionAccount(message.provider, message.account),
-      setSubscriptionPreference: (message) =>
-        setSubscriptionPreference(message.provider, message.enabled),
-      getSubscriptionUsage: () =>
-        Effect.andThen(
-          PlanQuotas.use((quotas) => quotas.invalidate()),
-          changed('usage'),
+      signInSubscription: ({ provider, account }) =>
+        run(signInSubscription(provider, account)),
+      signOutSubscription: ({ provider, account }) =>
+        run(signOutSubscription(provider, account)),
+      useSubscriptionAccount: ({ provider, account }) =>
+        run(useSubscriptionAccount(provider, account)),
+      removeSubscriptionAccount: ({ provider, account }) =>
+        run(removeSubscriptionAccount(provider, account)),
+      setSubscriptionPreference: ({ provider, enabled }) =>
+        run(setSubscriptionPreference(provider, enabled)),
+      refreshSubscriptionUsage: () =>
+        run(
+          Effect.andThen(
+            PlanQuotas.use((quotas) => quotas.invalidate()),
+            changed('usage'),
+          ),
         ),
 
       // A memory folder no note was ever written to is made first.
       openMemoryFolder: ({ folder }) => {
         const { path } = memoryFolders(roots)[folder];
-        return reported(
-          'Failed to open memory folder',
-          Effect.flatMap(FileSystem.FileSystem, (fs) =>
-            Effect.andThen(
-              fs.makeDirectory(path, { recursive: true }),
-              bindings.openDirectory(path),
+        return run(
+          reported(
+            'Failed to open memory folder',
+            Effect.flatMap(FileSystem.FileSystem, (fs) =>
+              Effect.andThen(
+                fs.makeDirectory(path, { recursive: true }),
+                bindings.openDirectory(path),
+              ),
             ),
           ),
         );
       },
-      ...toolsPage.handlers,
-      ...pluginsPage.handlers,
-    } satisfies SettingsHandlers;
+      ...toolsPage.procedures,
+      ...pluginProcedures,
+    } satisfies Omit<SettingsProcedures, 'state' | 'targets'>;
 
-    // ── The boundary every settings program finishes on ──
+    // ── The state one open view is sent ──
 
-    const finish = <E>(
-      work: Effect.Effect<void, E, ProcessServices | StorageFs>,
-    ): Effect.Effect<void, never, ProcessServices> =>
-      Effect.provide(work, sessionFsLayer(roots)).pipe(
-        Effect.catchCause((cause) => {
-          if (Cause.hasInterruptsOnly(cause)) return Effect.void;
-          return report(
-            'The settings view could not complete that action',
-            Cause.squash(cause),
-          );
-        }),
-      );
-
-    /** Build the first snapshot when the view is ready, then follow its
-     *  inputs. A catalog change before first open has no receiver. */
+    /** Now, and each time the view is shown again or an input in `follows`
+     *  changes. Inputs that arrive while a reader works are answered once
+     *  more, not once each. */
     const moved = (follows: readonly SettingsInput[]) =>
       SubscriptionRef.changes(inputs).pipe(
-        Stream.dropWhile((counts) => counts.view === undefined),
         Stream.map((counts) =>
           ['view' as const, ...follows].map((key) => counts[key] ?? 0).join(),
         ),
         Stream.changes,
-      );
-
-    /** Rebuild and send `page` each time an input it follows changes, one
-     *  build at a time; inputs that arrive during a build are answered by one
-     *  more build. */
-    const followPage = (page: SettingsPage<ProcessServices | StorageFs>) =>
-      moved(page.follows).pipe(
         Stream.buffer({ capacity: 1, strategy: 'sliding' }),
-        Stream.runForEach(() => finish(bindings.post(page.build))),
       );
+    const state = Stream.unwrap(
+      Effect.gen(function* () {
+        const shown = yield* SubscriptionRef.make<SettingsHostState>({});
+        const show = (page: SettingsHostState) =>
+          SubscriptionRef.update(shown, (known) => ({ ...known, ...page }));
+        yield* Effect.forEach(pages, ({ follows, build }) =>
+          moved(follows).pipe(
+            Stream.runForEach(() => finish(Effect.flatMap(build, show))),
+            Effect.forkScoped,
+          ),
+        );
+        // The re-probe's network checks never hold a page back.
+        yield* moved([]).pipe(
+          Stream.runForEach(() => finish(toolsPage.refresh)),
+          Effect.forkScoped,
+        );
+        // Only the latest state matters to a view that reads slowly.
+        return SubscriptionRef.changes(shown).pipe(
+          Stream.buffer({ capacity: 1, strategy: 'sliding' }),
+        );
+      }),
+    );
+
     /** Turn each app signal the view follows into the input it changes. */
     const followSignal = <K extends AppSignal>(
       signal: K,
@@ -424,55 +416,46 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       );
 
     return {
-      /** Finish the program one message from the view selects. One that
-       *  does not parse is drift between the view and this body; every click
-       *  either runs its command or says why it did not. */
-      handleMessage(raw: unknown): Effect.Effect<void, never, ProcessServices> {
-        const parsed = Schema.decodeUnknownResult(
-          SettingsViewInboundMessageSchema,
-        )(raw);
-        if (Result.isFailure(parsed)) {
-          const command =
-            Predicate.hasProperty(raw, 'command') &&
-            typeof raw.command === 'string'
-              ? raw.command
-              : 'unknown';
-          return report(
-            `Settings could not handle the '${command}' request`,
-            parsed.failure,
-          );
-        }
-        const message = parsed.success;
-        return finish(
-          Effect.suspend(() => {
-            // cast: the discriminant selects exactly this handler's member of
-            // the union.
-            const run = handlers[message.command] as (
-              message: SettingsViewInboundMessage,
-            ) => Effect.Effect<unknown, Error, ProcessServices | StorageFs>;
-            return run(message);
-          }).pipe(Effect.asVoid),
+      /**
+       * Serve one open view for the caller's scope: `send` posts to it, and
+       * `targets` is where the host asks it to go. Answers what takes each
+       * message the view sends.
+       */
+      serve: Effect.fnUntraced(function* (
+        send: (message: SettingsServerEnvelope) => Effect.Effect<void>,
+        targets: Stream.Stream<SettingsTarget>,
+      ) {
+        const { protocol, receive } = yield* serveOverMessages(
+          (client, message) => send({ client, message }),
         );
-      },
-      /** Say an input changed; the host says the view was revealed. */
+        yield* RpcServer.make(SettingsRpcs).pipe(
+          Effect.provide(
+            SettingsRpcs.toLayer({
+              ...procedures,
+              state: () => state,
+              targets: () => targets,
+            }),
+          ),
+          Effect.provideService(RpcServer.Protocol, protocol),
+          Effect.forkScoped,
+        );
+        return receive;
+      }),
+      /** Say an input changed; the host says the open view is shown again. */
       changed,
       signInSubscription,
       /**
-       * Follow, until interrupted, every page's inputs and what feeds them:
-       * this workspace's tool availability (the Plugins page) and the app
-       * signals below. Every follower is a child fiber started at once, so it
-       * is subscribed by the end of the turn that forks this.
+       * Follow, until interrupted, what feeds the inputs whether or not a
+       * view is open: this workspace's tool availability (the Plugins page)
+       * and the app signals below. Every follower is a child fiber started at
+       * once, so it is subscribed by the end of the turn that forks this.
        */
       follow: Effect.forEach(
         [
-          ...pages.map(followPage),
           toolsPage.followToolAvailability,
           modelPickerChanges('enabled').pipe(
             Stream.runForEach(() => changed('models')),
           ),
-          // The re-probe's network checks never hold the
-          // view's ready answer, so the host's tab reveal is not kept waiting.
-          moved([]).pipe(Stream.runForEach(() => finish(toolsPage.refresh))),
           // A provider key written by any writer (a command, another
           // window). OAuth tokens and other
           // secrets are not provider keys, so they change nothing here.

@@ -1,4 +1,4 @@
-// Settings scenes: the real settings view, fed the messages its host posts.
+// Settings scenes: the real settings view, answered with one host state.
 // The Plugins page lists one fixture row of each kind; General › Approval
 // holds the approval policy. The Git page shows the
 // identity fields under their toggle, and the two Models pages one provider
@@ -10,7 +10,6 @@
 import { html, type TemplateResult } from 'lit';
 
 import '@ui/settings/SettingsApp';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type {
   ModelSelectionPage,
   PluginRow,
@@ -213,31 +212,30 @@ const LATEX: SettingsHostState['latex'] = {
   },
 };
 
-/** The settings view on one page, its data posted as the host would. */
+/** What the scene's host answers `state` with. */
+const STATE = {
+  plugins: { rows: ROWS, mcpWarnings: [] },
+  profile: PROFILE,
+  models: MODELS,
+  subscriptionAuth: SUBSCRIPTION_AUTH,
+  subscriptionUsage: SUBSCRIPTION_USAGE,
+  cliAgents: CLI_AGENTS,
+  latex: LATEX,
+} satisfies SettingsHostState;
+
 function settingsAt(tab: SettingsTarget): TemplateResult {
-  queueMicrotask(() => {
-    window.postMessage({ command: SETTINGS_VIEW_COMMANDS.SET_TAB, tab }, '*');
-    window.postMessage(
-      {
-        command: SETTINGS_VIEW_COMMANDS.UPDATE_HOST_STATE,
-        patch: {
-          plugins: { rows: ROWS, mcpWarnings: [] },
-          profile: PROFILE,
-          models: MODELS,
-          subscriptionAuth: SUBSCRIPTION_AUTH,
-          subscriptionUsage: SUBSCRIPTION_USAGE,
-          cliAgents: CLI_AGENTS,
-          latex: LATEX,
-        },
-      },
-      '*',
-    );
+  const app = document.createElement('settings-app');
+  app.connect(({ client, message }) => {
+    if (message._tag !== 'Request' || message.tag !== 'state') return;
+    const answer = { _tag: 'Chunk', requestId: message.id, values: [STATE] };
+    queueMicrotask(() => app.receive({ client, message: answer }));
   });
+  app.show(tab);
   return html`<div
     id="frame"
     style="width: 900px; height: 1100px; overflow: hidden; background: var(--wa-color-surface-default)"
   >
-    <settings-app></settings-app>
+    ${app}
   </div>`;
 }
 
