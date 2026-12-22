@@ -12,7 +12,10 @@ import { Duration, Effect, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import { IS_WINDOWS } from '@texra-ai/worldline/node';
+import {
+  installProcessHttpDispatcher,
+  IS_WINDOWS,
+} from '@texra-ai/worldline/node';
 import { ensureError, toErrorMessage } from '@texra-ai/worldline/schemas';
 
 /** What the shell prints before its environment, so profile noise ahead of
@@ -146,22 +149,23 @@ export const readLoginShellEnvironment: Effect.Effect<
  * `TEXRA_*` settings its starter passed), except PATH: a Dock-launched app
  * already has a minimal one, so the login shell's entries come first and
  * the process's own follow where the shell's lack them. Children this
- * process spawns inherit the result. Says once which PATH it runs with.
+ * process spawns inherit the result, and its HTTP goes through the proxy the
+ * shell names. Says once which PATH it runs with.
  */
-export const adoptLoginShellEnvironment = (
+export const adoptLoginShellEnvironment = Effect.fnUntraced(function* (
   login: Readonly<Record<string, string>>,
-): Effect.Effect<void> =>
-  Effect.suspend(() => {
-    for (const [name, value] of Object.entries(login))
-      if (process.env[name] === undefined) process.env[name] = value;
-    if (login.PATH === undefined) return Effect.void;
-    const entries = login.PATH.split(delimiter);
-    const own = (process.env.PATH ?? '').split(delimiter);
-    process.env.PATH = [
-      ...entries,
-      ...own.filter((entry) => entry && !entries.includes(entry)),
-    ].join(delimiter);
-    return Effect.logInfo(
-      `Using the login shell's environment (PATH=${process.env.PATH})`,
-    );
-  });
+) {
+  for (const [name, value] of Object.entries(login))
+    if (process.env[name] === undefined) process.env[name] = value;
+  yield* installProcessHttpDispatcher;
+  if (login.PATH === undefined) return;
+  const entries = login.PATH.split(delimiter);
+  const own = (process.env.PATH ?? '').split(delimiter);
+  process.env.PATH = [
+    ...entries,
+    ...own.filter((entry) => entry && !entries.includes(entry)),
+  ].join(delimiter);
+  yield* Effect.logInfo(
+    `Using the login shell's environment (PATH=${process.env.PATH})`,
+  );
+});
