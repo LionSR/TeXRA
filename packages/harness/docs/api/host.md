@@ -353,8 +353,8 @@ type ModelVerdict =
       readonly savedEffort: ReasoningEffort | undefined;
       /**
        * What a run on the route sends for reasoning; absent when the model
-       * does not reason there, or no backend serves the route (a model
-       * with no route, whose row is unavailable).
+       * does not reason there, or has no route (`no-api-key`: its row is
+       * unavailable).
        */
       readonly reasoning: RouteReasoning | undefined;
     };
