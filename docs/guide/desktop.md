@@ -30,14 +30,14 @@ Panes for files, PDFs, review and a terminal open from a pane's **⋯** menu, an
 
 ::: details Shortcuts
 
-| Action              | macOS          | Linux, Windows |
-| ------------------- | -------------- | -------------- |
-| Search all commands | `Cmd+K`        | `Ctrl+K`       |
-| New task            | `Cmd+Option+M` | `Ctrl+Alt+M`   |
-| Open project folder | `Cmd+O`        | `Ctrl+O`       |
-| Save                | `Cmd+S`        | `Ctrl+S`       |
-| Show files          | `Cmd+Option+B` | `Ctrl+Alt+B`   |
-| Show terminal       | `Cmd+J`        | `Ctrl+J`       |
+| Action              | macOS          | Linux, Windows  |
+| ------------------- | -------------- | --------------- |
+| Search all commands | `Cmd+K`        | `Ctrl+K`        |
+| New task            | `Cmd+Shift+F6` | `Ctrl+Shift+F6` |
+| Open project folder | `Cmd+O`        | `Ctrl+O`        |
+| Save                | `Cmd+S`        | `Ctrl+S`        |
+| Show files          | `Cmd+Option+B` | `Ctrl+Alt+B`    |
+| Show terminal       | `Cmd+J`        | `Ctrl+J`        |
 
 :::
 

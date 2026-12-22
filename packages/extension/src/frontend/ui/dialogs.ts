@@ -11,37 +11,13 @@ import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePic
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { withCancellationToken } from '@frontend/hosts/VscodeUiHost';
 
-export function quickPick<T extends string | vscode.QuickPickItem>(
+export function quickPick<T extends vscode.QuickPickItem>(
   items: readonly T[],
   options: vscode.QuickPickOptions,
 ): Effect.Effect<T | undefined, HostFailed> {
-  // A string shows as an item with that label; the pick maps back to its entry.
-  const entries = items.map((item) => {
-    const shown: string | vscode.QuickPickItem = item;
-    return {
-      item,
-      pick: typeof shown === 'string' ? { label: shown } : shown,
-    };
-  });
   return withCancellationToken(
-    async (token) => {
-      const picked = await vscode.window.showQuickPick(
-        entries.map(({ pick }) => pick),
-        options,
-        token,
-      );
-      return entries.find(({ pick }) => pick === picked)?.item;
-    },
+    (token) => vscode.window.showQuickPick(items, options, token),
     (cause) => hostFailed('quickPick', cause),
-  );
-}
-
-export function inputBox(
-  options: vscode.InputBoxOptions,
-): Effect.Effect<string | undefined, HostFailed> {
-  return withCancellationToken(
-    (token) => vscode.window.showInputBox(options, token),
-    (cause) => hostFailed('inputBox', cause),
   );
 }
 

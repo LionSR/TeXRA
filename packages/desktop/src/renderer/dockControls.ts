@@ -162,8 +162,6 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
             id: `dock-tab-close-${id}`,
             icon: ACTION_ICON.dismiss,
             label: `Close ${tab.title}`,
-            kind: 'ghost',
-            className: 'is-compact',
             onClick: () => actions.close(id),
           })}
         </span>

@@ -54,23 +54,23 @@ export function deleteImageChip(
 /**
  * Determine the numbering from the complete draft. The same replacements
  * apply to the visible text, the contents of each long paste and any prefix
- * ending at the caret. A replacement must never match its own result.
+ * ending at the caret. A replacement must never match its own result, and no
+ * label in `taken` is given out.
  */
 export function renumberImageChips<
   Image extends { readonly reference: string },
->(text: string, images: readonly Image[]) {
+>(text: string, images: readonly Image[], taken: Iterable<string> = []) {
   const byReference = new Map(images.map((image) => [image.reference, image]));
   const labels = imageChips(text);
-  const literals = new Set(
-    [...labels].filter((label) => !byReference.has(label)),
-  );
+  const reserved = new Set(taken);
+  for (const label of labels) if (!byReference.has(label)) reserved.add(label);
   const kept: Image[] = [];
   const renamed = new Map<string, string>();
   let number = 1;
   for (const label of labels) {
     const image = byReference.get(label);
     if (!image) continue;
-    number = nextImageNumber(literals, number);
+    number = nextImageNumber(reserved, number);
     const reference = imageChip(number++);
     if (reference !== label) renamed.set(label, reference);
     kept.push(reference === label ? image : { ...image, reference });

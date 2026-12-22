@@ -96,7 +96,7 @@ const buildWebviewHtml = Effect.fnUntraced(function* (
 
 /**
  * Content provider for views whose view-specific assets are a Vite bundle and
- * stylesheet under `dist/`. Covers the main, progress, and settings views.
+ * stylesheet under `dist/`. Covers the progress and settings views.
  */
 export class BundledViewContentProvider {
   private readonly context: vscode.ExtensionContext;

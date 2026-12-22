@@ -15,7 +15,6 @@ import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
-import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { openFilesDialog, quickPick } from '@frontend/ui/dialogs';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
@@ -31,7 +30,7 @@ import {
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
-import { openFile } from './openFile';
+import { openDirectory, openFile } from './openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
@@ -80,17 +79,6 @@ function runHandler<A, E, R>(
   handler: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, HostFailed | RequestRejection, R> {
   return Effect.mapError(handler, (cause) => hostFailure(command, cause));
-}
-
-/** Reveal `fsPath` in the OS file manager, with the command's own result
- *  discarded. */
-function revealFileInOS(fsPath: string) {
-  return Effect.asVoid(
-    runHandler(
-      'revealFileInOS',
-      executeVscodeCommand('revealFileInOS', vscode.Uri.file(fsPath)),
-    ),
-  );
 }
 
 /** This window's half of its `openGuiWindow`, for the view's scope: every
@@ -145,7 +133,7 @@ export function createExtensionHostRequests(
     gettingStarted: (action) =>
       Effect.asVoid(runHandler(action, gettingStarted(action))),
     // Each command is named, so a failure carries a tag, never a rejection.
-    openDirectory: revealFileInOS,
+    openDirectory,
     pickExportFormat: quickPick(TRANSCRIPT_EXPORT_COPY.formats, {
       title: TRANSCRIPT_EXPORT_COPY.pick.title,
       placeHolder: TRANSCRIPT_EXPORT_COPY.pick.prompt,

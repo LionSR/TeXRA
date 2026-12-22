@@ -54,7 +54,7 @@ Each run writes its evidence (`_evidence.ts`) to a new directory, `.agents/docs/
 ## How `scripts/example-packed.mjs` runs
 
 1. Copies `package.json`, `tsconfig.json`, `_support.ts`, `acceptance.ts` with `_evidence.ts`, and `01-*.ts`..`14-*.ts` into a temporary directory outside the repository.
-2. Runs `pnpm --filter @texra-ai/llm pack` and `pnpm --filter @texra-ai/worldline pack` into that directory as `llm.tgz` and `harness.tgz`, and `npm pack acme-notes/` as `acme-notes.tgz`.
+2. Packs `@texra-ai/llm` and `@texra-ai/worldline` into that directory as `llm.tgz` and `harness.tgz` (`scripts/pack-sdk.mjs`; a release passes the pair it is about to publish instead), and `npm pack acme-notes/` as `acme-notes.tgz`.
 3. Runs `npm install --no-audit --no-fund` (plain `node_modules`, no workspace lockfile).
 4. Runs `tsc -p` with `strict: true`, `moduleResolution: "nodenext"`, and `skipLibCheck: false`.
 5. Runs `npm start` (executing `01` through `14` in order), or with `--acceptance` `node acceptance.ts`, and removes the temporary directory on success.

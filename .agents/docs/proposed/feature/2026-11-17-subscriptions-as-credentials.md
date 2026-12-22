@@ -179,7 +179,7 @@ In the order they should land. Each is its own PR.
    readout can show? Not verified.
 3. Can the xAI plan token serve transcription? One peer documents reusing
    it for speech; this ties to the transcription-credential question in
-   [the owner's decisions](../simplification/owner-decisions.md).
+   the owner's decisions (`394e9068:.agents/docs/proposed/simplification/owner-decisions.md`).
 4. Should the SDK ship a file secret store, so a process that embeds the
    harness can use a plan the user signed in to with `texra`?
 

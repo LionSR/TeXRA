@@ -971,3 +971,22 @@ relative to 0.40.10.
   zsh completion offers a repeatable flag again, a failed write of the input
   history is a notice in the chat, and one desktop notification is sent
   instead of two.
+- **New shortcuts on Windows and Linux keyboards with AltGr.** Run Task is
+  `Ctrl+F6` (`Cmd+F6`) and New Task is `Ctrl+Shift+F6` (`Cmd+Shift+F6`), which
+  type no character on any layout. Other shortcuts work on layouts with dead
+  keys.
+- **Unsent work stays with its message.** A started task takes its files with
+  it, closing a proposal's form gives back the task you were writing, a pasted
+  image stays in the message it was pasted into, and a reply moved to the parent
+  task joins what you had written there.
+- **The New Task form shows pasted images** and waits until they are stored.
+- **Desktop on Windows and Linux** has minimize, maximize and close buttons.
+- **Desktop fixes.** The Files tree keeps its folders open when files change, a
+  web link also opens in the browser on a middle click, and closing the window
+  no longer waits for the update notice.
+- **VS Code fixes.** "Open folder" opens the folder itself, a multi-line
+  `\criticize` is underlined in full, and the old side of a Git diff is no longer
+  taken for the file on disk.
+- **Light high-contrast themes** are shown as light, and `%` inside a URL is not
+  coloured as a comment.
+- **A fatal error** shows the same message and issue link in every app.

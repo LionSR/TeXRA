@@ -7,7 +7,6 @@ import { Schema } from 'effect';
 const CliPackageManifest = Schema.Struct({
   version: Schema.NonEmptyString,
   engines: Schema.Struct({ node: Schema.NonEmptyString }),
-  bugs: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
 });
 type CliPackageManifest = typeof CliPackageManifest.Type;
 
@@ -32,16 +31,3 @@ export const readCliVersion = () => loadCliPackageManifest().version;
 
 /** Use npm's engine constraint for the Node check in `texra doctor`. */
 export const readCliNodeRange = () => loadCliPackageManifest().engines.node;
-
-/** A broken manifest can be the very crash being reported. Its error has
- *  already reached stderr, so omit the tracker line in that case. */
-export function formatCrashReportLine(): string | undefined {
-  let bugsUrl: string | undefined;
-  try {
-    bugsUrl = loadCliPackageManifest().bugs?.url;
-  } catch {
-    return undefined;
-  }
-  if (!bugsUrl) return undefined;
-  return `This looks like a bug — please report it at ${bugsUrl} (include the command and the message above).`;
-}

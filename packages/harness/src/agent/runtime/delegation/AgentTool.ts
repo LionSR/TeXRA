@@ -64,6 +64,7 @@ import {
 } from './childLaunch';
 import {
   CALL_FIELDS,
+  CHILD_REJECTIONS,
   CHILD_TIMING,
   fileList,
   rejectUnusableWorkingDirectory,
@@ -522,7 +523,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
 
 In a script, \`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
-Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),

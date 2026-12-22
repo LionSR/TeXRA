@@ -10,9 +10,8 @@ import type { HostFailed } from '@texra/hosts/uiHosts';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { choose } from './desktopDialogs.js';
 
-/** A synchronous clipboard throw is a typed failure. Copying the sign-in
- *  link lets it reach the presenter's `onError` and the failure dialog; the
- *  device-code dialog logs it and still shows the code. */
+/** A clipboard that throws is a typed failure. Copying the sign-in link
+ *  fails with it; the device-code dialog logs it and still shows the code. */
 const copyToClipboard = (text: string) =>
   fromHostSync('clipboard.writeText', () => clipboard.writeText(text));
 

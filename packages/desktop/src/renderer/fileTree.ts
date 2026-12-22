@@ -7,6 +7,7 @@ import '@awesome.me/webawesome/dist/components/tree/tree.js';
 import WaTreeItem from '@awesome.me/webawesome/dist/components/tree-item/tree-item.js';
 import { Effect, Fiber, FiberMap, type ManagedRuntime, Result } from 'effect';
 import { html, render, type TemplateResult } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 
 // Local imports - file tree
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -20,7 +21,7 @@ import { renderNoticeCallout } from './editorFileNotice';
 import type { EditorPaneError } from './editorPane';
 import {
   buildEditorDirectoryEntries,
-  type EditorDirectoryEntry,
+  type EditorTreeEntry,
   type EditorFileEntry,
 } from './editorTree';
 
@@ -36,7 +37,7 @@ interface FileTreeCallbacks {
 
 interface FileTree {
   readonly element: HTMLElement;
-  /** Lists the tree again from disk, with every folder closed. */
+  /** Lists the tree again from disk. The folders open in it stay open. */
   refresh(): Promise<void>;
   dispose(): void;
 }
@@ -90,9 +91,7 @@ export function createFileTree(
     if (path) callbacks.onRequestOpen(path);
   }
 
-  function treeTemplate(
-    entries: readonly EditorDirectoryEntry[],
-  ): TemplateResult {
+  function treeTemplate(entries: readonly EditorTreeEntry[]): TemplateResult {
     if (entries.length === 0) {
       return renderEmptyState({
         icon: WORKBENCH_KIND_META.files.icon,
@@ -119,7 +118,7 @@ export function createFileTree(
         @wa-lazy-load=${handleLazyLoad}
         @click=${{ capture: true, handleEvent: handleTreeClick }}
       >
-        ${entries.map(treeNodeTemplate)}
+        ${treeRows(entries)}
       </wa-tree>
     `;
   }
@@ -145,7 +144,12 @@ export function createFileTree(
     }
   }
 
-  function treeNodeTemplate(node: EditorDirectoryEntry): TemplateResult {
+  /** Keyed by path, so a folder keeps its row and what is open in it when
+   *  the listing around it changes. */
+  const treeRows = (entries: readonly EditorTreeEntry[]) =>
+    repeat(entries, ({ kind, path }) => `${kind}:${path}`, treeNodeTemplate);
+
+  function treeNodeTemplate(node: EditorTreeEntry): TemplateResult {
     return html`
       <wa-tree-item
         class="desktop-editor-tree-row"
@@ -161,18 +165,23 @@ export function createFileTree(
 
   // Web Awesome owns each folder's open state. Lit appends its children
   // after the existing label. No sibling or ancestor needs another render.
-  function loadDirectory(folder?: WaTreeItem) {
+  // Listing a directory again replaces its earlier listing, and lists the
+  // folders opened in it again too.
+  function loadDirectory(
+    folder?: WaTreeItem,
+  ): Effect.Effect<Fiber.Fiber<void>> {
     const path = folder?.dataset.path ?? '';
     const target = folder ?? element;
     const load = Effect.gen(function* () {
-      render(
-        folder
-          ? html`<wa-tree-item class="desktop-editor-tree-status" disabled
-              >Loading…</wa-tree-item
-            >`
-          : renderLoadingState('Loading project files…'),
-        target,
-      );
+      if (folder?.lazy)
+        render(
+          html`<wa-tree-item class="desktop-editor-tree-status" disabled
+            >Loading…</wa-tree-item
+          >`,
+          folder,
+        );
+      else if (!folder && !element.querySelector('wa-tree'))
+        render(renderLoadingState('Loading project files…'), element);
       const result = yield* Effect.result(callbacks.listFiles(path));
       if (Result.isFailure(result)) {
         callbacks.onError(result.failure);
@@ -189,25 +198,23 @@ export function createFileTree(
         return;
       }
       const entries = buildEditorDirectoryEntries(result.success);
-      render(
-        folder ? entries.map(treeNodeTemplate) : treeTemplate(entries),
-        target,
-      );
+      render(folder ? treeRows(entries) : treeTemplate(entries), target);
       if (folder) folder.lazy = false;
+      const rows = (folder ?? element.querySelector('wa-tree'))?.children ?? [];
+      for (const row of rows)
+        if (
+          row instanceof WaTreeItem &&
+          row.dataset.kind === 'directory' &&
+          (row.expanded || !row.lazy)
+        )
+          yield* loadDirectory(row);
     });
-    return FiberMap.run(listings, path, logDefect(load), {
-      onlyIfMissing: folder !== undefined,
-    });
+    return FiberMap.run(listings, path, logDefect(load));
   }
 
-  /** A refresh interrupts the old root listing and any folder loads. */
   function refresh(): Promise<void> {
     return run(
-      FiberMap.clear(listings).pipe(
-        Effect.andThen(loadDirectory()),
-        Effect.flatMap(Fiber.await),
-        Effect.asVoid,
-      ),
+      loadDirectory().pipe(Effect.flatMap(Fiber.await), Effect.asVoid),
     );
   }
 

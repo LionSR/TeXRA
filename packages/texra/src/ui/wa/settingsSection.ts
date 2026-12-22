@@ -254,7 +254,7 @@ interface SettingsChoiceRowOptions<T extends string> {
 /**
  * The row of a Settings page for two to four exclusive options, all visible:
  * label and help on the left, a segmented radio group in the control slot.
- * The help is the setting's description followed by the chosen option's.
+ * The help is the chosen option's description, else the setting's.
  * The group carries the label as well, visually hidden, because Web Awesome
  * names its internal radio group from it.
  */

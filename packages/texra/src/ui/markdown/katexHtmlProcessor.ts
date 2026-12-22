@@ -78,8 +78,8 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
   };
   const renderer = createMarkdownRenderer({
     highlight: highlightCode,
-    usePlugin: (md) => {
-      const configured = md.use(texmath, {
+    configure: (md) => {
+      md.use(texmath, {
         // KaTeX hides its visual glyphs from screen readers. Give each
         // formula its TeX source instead of building a hidden second tree.
         engine: {
@@ -92,14 +92,14 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         delimiters: [...DELIMITERS],
         katexOptions,
       });
-      configured.core.ruler.before('normalize', 'katex_fresh_macros', () => {
+      md.core.ruler.before('normalize', 'katex_fresh_macros', () => {
         katexOptions.macros = { ...katexMacros };
       });
       // A reference set aside is put back as its command wherever markup
       // means nothing: the text KaTeX typesets, code (which the highlighter
       // would also split the placeholder in), an image's alternative text
       // and an attribute's value such as a link's address.
-      configured.core.ruler.push('katex_reference_sources', (state) => {
+      md.core.ruler.push('katex_reference_sources', (state) => {
         const restore: unknown = state.env?.restoreLatexReferenceSources;
         if (typeof restore !== 'function') return;
         const restoreIn = (token: Token, plain: boolean): void => {
@@ -116,23 +116,22 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         };
         for (const token of state.tokens) restoreIn(token, false);
       });
-      addDisplayMathParagraphInterruptions(configured);
+      addDisplayMathParagraphInterruptions(md);
       // A picture named by a path is a file of the project, which only the
       // host can read: the view's <project-image> asks for it. One named by
       // an address (https:, data:) stays an <img>, loaded or refused by the
       // page's content policy. A scheme has two letters or more, so a
       // Windows drive letter is a path.
-      const drawImage = configured.renderer.rules.image;
-      configured.renderer.rules.image = (tokens, idx, options, env, self) => {
+      const drawImage = md.renderer.rules.image;
+      md.renderer.rules.image = (tokens, idx, options, env, self) => {
         const token = tokens[idx];
         const src = String(token.attrGet('src') ?? '');
         if (drawImage && /^[a-z][a-z\d+.-]+:/i.test(src))
           return drawImage(tokens, idx, options, env, self);
-        const path = configured.utils.lib.mdurl.decode(src);
+        const path = md.utils.lib.mdurl.decode(src);
         const alt = self.renderInlineAsText(token.children ?? [], options, env);
         return `<project-image path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></project-image>`;
       };
-      return configured;
     },
   });
   const render = createMarkdownProcessor({ renderer });

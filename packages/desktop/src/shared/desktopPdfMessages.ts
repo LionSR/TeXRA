@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 
-// IPC for the PDF workbench tab. `desktopPreviewHost.openBuildDisplay`
+// IPC for the PDF workbench tab. `openBuildDisplayIn`
 // compiles a TeX source (or takes a PDF as it is) and posts `desktop:showPdf`
 // keyed by session; the renderer opens one `pdf` workbench tab per URL
 // (`workbenchController` + `pdfPane`, an `<iframe src="file://...">` on
@@ -14,7 +14,6 @@ import { Schema } from 'effect';
 //     main-process post can't turn the iframe into a generic browsing surface.
 //   - `build`: the host's count of the builds it has shown. A rebuild posts
 //     the same URL, so this is what tells the open tab to reload.
-
 //
 // `desktop:pdfLoadFailed` reports a PDF frame the window could not load (a
 // file deleted since its tab was opened or restored). The frame gives the

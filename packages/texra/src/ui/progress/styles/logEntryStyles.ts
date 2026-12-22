@@ -270,11 +270,10 @@ export const logEntryStyles = css`
 `;
 
 /**
- * Shared collapsing rules for the custom-element banner panels
- * (`<context-management>`, and `<latexdiff-results>` in the file list). These run inside the
- * component shadow root, so the class-scoped `.banner-details` rule in this
- * sheet cannot reach them; each panel loads this block alongside its own
- * `wa-details` margin.
+ * Collapsing rules for the `<context-management>` banner. It renders in its
+ * own shadow root, where the class-scoped `.banner-details` rule in this
+ * sheet cannot reach, so it loads this block alongside its own `wa-details`
+ * margin.
  */
 export const bannerDetailsWaDetailsStyles = css`
   wa-details {

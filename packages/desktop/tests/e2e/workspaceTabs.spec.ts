@@ -1,4 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -168,6 +174,8 @@ beforeAllWithApp(
         join(workspaceRoot, `${name}.ts`),
         `export const ${name}Document = true;\n`,
       );
+    mkdirSync(join(workspaceRoot, 'sections', 'proofs'), { recursive: true });
+    writeFileSync(join(workspaceRoot, 'sections', 'proofs', 'lemma.txt'), '');
   },
 );
 
@@ -644,6 +652,24 @@ test('preserves each project’s grid and unsaved editor when switching projects
   } finally {
     cleanupDirectory(otherPath);
   }
+});
+
+test('folders stay open when the project is listed again', async () => {
+  await launched.page.locator('#shellToggleSidePanel').click();
+  const row = (path: string) =>
+    panel('files').locator(`.desktop-editor-tree-row[data-path="${path}"]`);
+  await row('sections').click();
+  await row('sections/proofs').click();
+  await expect(row('sections/proofs/lemma.txt')).toBeVisible();
+  writeFileSync(
+    join(launched.profile.workspaceRoot, 'sections', 'proofs', 'new.txt'),
+    '',
+  );
+  await panel('files')
+    .getByRole('button', { name: 'Refresh file list' })
+    .click();
+  await expect(row('sections/proofs/new.txt')).toBeVisible();
+  await expect(row('sections/proofs/lemma.txt')).toBeVisible();
 });
 
 test('Close pane asks about each unsaved editor in turn', async () => {

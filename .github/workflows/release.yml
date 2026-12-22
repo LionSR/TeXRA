@@ -87,15 +87,8 @@ jobs:
         run: pnpm --filter texra build:fast
 
       - name: Check VSIX contents
-        run: node scripts/verify-vsix-contents.mjs
-
-      - name: Locate built VSIX
         id: vsix
-        run: |
-          version=$(node -p "require('./packages/extension/package.json').version")
-          path="releases/texra-${version}.vsix"
-          test -f "$path"
-          echo "path=$path" >> "$GITHUB_OUTPUT"
+        run: node scripts/verify-vsix-contents.mjs
 
       - name: Publish to Visual Studio Marketplace
         # Trusted Publishing over OIDC, not a stored PAT: Azure DevOps retires
@@ -194,11 +187,5 @@ jobs:
       - name: Use an npm CLI recent enough for trusted publishing
         run: npm install -g npm@^11.5.1
 
-      - name: Install the packed tarballs and run the example
-        run: pnpm --filter @texra-ai/worldline run example:packed
-
-      - name: Dry-run the publish
-        run: node packages/harness/scripts/publish-npm.mjs --dry-run
-
-      - name: Publish @texra-ai/llm, then @texra-ai/worldline
+      - name: Pack, run the example, publish @texra-ai/llm, then @texra-ai/worldline
         run: node packages/harness/scripts/publish-npm.mjs

@@ -77,6 +77,11 @@ const PLAN_NAMES = Object.freeze({
   { plan: string; compact: string; fallback: string }
 >);
 
+/** `route`'s plan where width is short. */
+export function planCompactName(route: PlanRoute): string {
+  return PLAN_NAMES[route].compact;
+}
+
 /** What a model of `route`'s plan takes with the plan's switch off. */
 export function planFallbackName(route: PlanRoute): string {
   return PLAN_NAMES[route].fallback;
