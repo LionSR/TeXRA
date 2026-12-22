@@ -561,11 +561,9 @@ export type CardInput = (
   read: () => unknown,
 ) => { readonly input: Schema.Json; readonly card?: ToolCard } | undefined;
 
-const cards = new Set<SessionRow['type']>(CARD_ROW_TYPES);
 /** The display events behind one stored row, before usage is added. */
 export function displayParts(row: SessionRow, input: CardInput): DisplayRow[] {
   if (isDisplayRow(row)) return [row];
-  if (!cards.has(row.type)) return [];
   return [...responseRow(row), ...callCard(row, input)];
 }
 

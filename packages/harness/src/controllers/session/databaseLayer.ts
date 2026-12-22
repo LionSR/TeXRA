@@ -211,8 +211,6 @@ const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
 const editedPaths = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
-/** The `event` table's autoincrement sequence: a non-negative integer. */
-const EventSeqSchema = NonNegativeIntSchema;
 /** Where a display page after a commit ends: at the last of the stored rows
  *  it covers. A page may end at any row, as each display row is shown from
  *  one stored row. No row: the page runs to the end. Counted in rows, so a
@@ -267,7 +265,7 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
 ] satisfies SessionRow['type'][]);
 // The end itself distinguishes an uncharged activation from a removed one.
 const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
-const partNumber = Schema.decodeUnknownSync(NonNegativeIntSchema);
+const readOrdinal = Schema.decodeUnknownSync(NonNegativeIntSchema);
 const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
@@ -351,9 +349,7 @@ export const databaseLayer = (
         ]).pipe(waitForReader, mapDatabaseFailure(openFailed));
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
-        row === undefined
-          ? 0
-          : Schema.decodeUnknownSync(EventSeqSchema)(row.seq);
+        row === undefined ? 0 : readOrdinal(row.seq);
       const table = yield* ToolRegistry;
       const { factKinds } = table;
       const shown = shownOver(table);
@@ -709,7 +705,7 @@ export const databaseLayer = (
               (rows) => {
                 const totals: (TokenUsageStats[] | undefined)[] = [];
                 for (const { part, usage } of rows) {
-                  const list = (totals[partNumber(part)] ??= []);
+                  const list = (totals[readOrdinal(part)] ??= []);
                   if (usage !== null) list.push(decodeStoredUsage(usage).usage);
                 }
                 return totals;
@@ -795,7 +791,7 @@ export const databaseLayer = (
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
                 if (event) return event;
-                at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
+                at = readOrdinal(last.seq) - 1;
               }
             }),
           ),
