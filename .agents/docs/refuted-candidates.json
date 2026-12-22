@@ -11505,8 +11505,8 @@
       "symbols": [
         {
           "file": "packages/cli/src/chat/tui/panes/statusBarDisplay.ts",
-          "symbol": "taskCostSegment",
-          "signature": "function taskCostSegment("
+          "symbol": "runCostSegment",
+          "signature": "function runCostSegment("
         }
       ]
     },

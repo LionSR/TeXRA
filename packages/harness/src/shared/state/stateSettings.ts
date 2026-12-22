@@ -380,7 +380,7 @@ export const GLM_CODING_PLAN_SETTING = {
   key: 'glm.codingPlan',
   slot: 'globalState',
   schema: booleanWithDefault(false),
-  title: 'GLM Coding Plan',
+  title: 'GLM Coding Plan subscription',
   description:
     'Track usage against your Coding Plan. Ignored with a custom endpoint.',
 } as const satisfies SettingRow<boolean>;

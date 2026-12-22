@@ -900,7 +900,7 @@ const GIT_MARK_COMMITS_SETTING: { readonly description: "Commits agents make car
 Track usage against your Coding Plan. Ignored with a custom endpoint.
 
 ```ts
-const GLM_CODING_PLAN_SETTING: { readonly description: "Track usage against your Coding Plan. Ignored with a custom endpoint."; readonly key: "glm.codingPlan"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "GLM Coding Plan"; }
+const GLM_CODING_PLAN_SETTING: { readonly description: "Track usage against your Coding Plan. Ignored with a custom endpoint."; readonly key: "glm.codingPlan"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "GLM Coding Plan subscription"; }
 ```
 
 ## GLM_REGION_SETTING
