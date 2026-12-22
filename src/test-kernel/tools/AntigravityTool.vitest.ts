@@ -23,9 +23,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Context, Effect, Schedule } from 'effect';
+import { Context, Effect, Stream } from 'effect';
 import { afterEach, assert, expect, vi } from 'vitest';
 
+import type { LocalSession } from '@texra-ai/worldline';
 import type { RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
@@ -287,6 +288,22 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 layer(texraHosted, { excludeTestServices: true })(
   "antigravity as a task's own agent",
   (it) => {
+    const transcript = (session: LocalSession, runId: RunId) =>
+      Effect.gen(function* () {
+        const handle = yield* sessionHandleOf(session);
+        const log = Context.get(handle, SessionLog);
+        return JSON.stringify(yield* log.display(runId));
+      });
+    const waitForReply = (session: LocalSession, runId: RunId, text: string) =>
+      session.view.turnEnds.pipe(
+        Stream.filter((run) => run.id === runId),
+        Stream.mapEffect(() => transcript(session, runId)),
+        Stream.filter((rows) => rows.includes(text)),
+        Stream.runHead,
+        Effect.flatMap((rows) => Effect.fromOption(rows)),
+        Effect.timeout('10 seconds'),
+      );
+
     it.effect.skipIf(process.platform === 'win32')(
       'answers a second message in the session of the first',
       () =>
@@ -313,17 +330,15 @@ layer(texraHosted, { excludeTestServices: true })(
             runId: run.runId,
             text: 'Second question',
           });
-          const second = yield* report.pipe(
-            Effect.filterOrFail((text) => text?.includes('Second') === true),
-            Effect.retry({
-              schedule: Schedule.spaced('50 millis'),
-              times: 200,
-            }),
+          const rows = yield* waitForReply(
+            session,
+            run.runId,
+            'asked: Second question',
           );
-          expect(second).toContain('resumed s-1, asked: Second question');
-          const transcript = JSON.stringify(yield* log.display(run.runId));
-          expect(transcript).toContain('asked: First question');
-          expect(transcript).toContain('asked: Second question');
+          expect(yield* report).toContain(
+            'resumed s-1, asked: Second question',
+          );
+          expect(rows).toContain('asked: First question');
         }),
     );
 
@@ -369,23 +384,6 @@ layer(texraHosted, { excludeTestServices: true })(
                 })),
               ),
             );
-          const transcript = (session: typeof here, runId: RunId) =>
-            Effect.gen(function* () {
-              const handle = yield* sessionHandleOf(session);
-              const log = Context.get(handle, SessionLog);
-              return JSON.stringify(yield* log.display(runId));
-            });
-          const until = (read: ReturnType<typeof transcript>, text: string) =>
-            read.pipe(
-              Effect.filterOrFail(
-                (rows) => rows.includes(text),
-                (rows) => new Error(`No "${text}" in ${rows}`),
-              ),
-              Effect.retry({
-                schedule: Schedule.spaced('50 millis'),
-                times: 200,
-              }),
-            );
           const local = yield* chat(here, 'Local');
           const remote = yield* chat(there, 'Remote');
           yield* Effect.all([local.result, remote.result]);
@@ -396,15 +394,16 @@ layer(texraHosted, { excludeTestServices: true })(
             message: 'ping here',
           });
           expect(sent.text).toContain('Queued to');
-          yield* until(transcript(here, local.runId), 'heard: <run-message');
+          yield* waitForReply(here, local.runId, 'heard: <run-message');
           // The answer comes back to the chat that asked.
-          yield* until(
-            transcript(here, sent.runId),
+          const reply = yield* waitForReply(
+            here,
+            sent.runId,
             'heard: <antigravity-result',
           );
           expect(asked).toEqual([]);
           // The report repeats the question's words, not its envelope.
-          expect(yield* transcript(here, sent.runId)).toMatch(
+          expect(reply).toMatch(
             /heard: <antigravity-result [^>]*prompt=\\+"ping here\\+"/,
           );
           const newest = yield* call({
@@ -432,15 +431,17 @@ layer(texraHosted, { excludeTestServices: true })(
           answer.action = 'approve';
           const crossed = yield* call(across);
           expect(crossed.text).toContain('Queued to');
-          const rows = yield* until(
-            transcript(there, remote.runId),
+          const rows = yield* waitForReply(
+            there,
+            remote.runId,
             'heard: <run-message',
           );
           expect(rows).toContain(crossed.runId);
           expect(rows).toContain('elsewhere');
           // The one approval covers the answer, which comes back by itself.
-          yield* until(
-            transcript(here, crossed.runId),
+          yield* waitForReply(
+            here,
+            crossed.runId,
             'heard: <antigravity-result',
           );
           expect(asked).toHaveLength(2);
