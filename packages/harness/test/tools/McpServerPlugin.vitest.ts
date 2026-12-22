@@ -33,6 +33,7 @@ import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionRoots } from '@platform/rootedFs';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
+import { captureLogEntries } from '@test/support/logSinkCapture';
 import { nativeToolTestLayer, noStep } from '@test/support/nativeToolTestLayer';
 import { noopTrace } from '@test/support/noopTrace';
 import { testBinding } from '@test/support/modelConfigTestUtils';
@@ -59,10 +60,19 @@ const TEST_REVISION_KEY = Effect.succeed('00'.repeat(32));
  *  input has an array property named `default` that names no `items`. With
  *  `FIXTURE_MODE=hang` it never answers a call: it records the call's id
  *  beside its pid file, and the last cancellation it receives. With
- *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. */
+ *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. With
+ *  `FIXTURE_MODE=crash` a child of it writes the last of its stderr once it
+ *  is gone. */
 const FIXTURE_SERVER = `
 const fs = require('node:fs');
 fs.writeFileSync(process.argv[2], String(process.pid));
+if (process.env.FIXTURE_MODE === 'crash') {
+  const last = require('node:child_process').spawn(process.execPath, ['-e',
+    "process.stdin.on('end', () => console.error('fixture: out of memory')).resume()",
+  ], { stdio: ['pipe', 'ignore', 'inherit'] });
+  last.unref();
+  last.stdin.unref();
+}
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 // Written whole, then renamed into place: a reader never sees it partial.
 const record = (suffix, text) => {
@@ -344,12 +354,14 @@ describe('MCP server plugins', () => {
       20_000,
     );
 
-    // Failure mode: a server that exits stays in the project's pool, so every
-    // later run is offered tools whose calls can only fail.
+    // Failure modes: a server that exits stays in the project's pool, so every
+    // later run is offered tools whose calls can only fail; or it leaves the
+    // pool before its stderr is read, and nothing says why it exited.
     it.effect(
       'starts a server again for the next run once its process has exited',
       () =>
         Effect.gen(function* () {
+          const log = yield* captureLogEntries;
           const dir = yield* tempDir;
           const pidFile = path.join(dir, 'pid');
           writeFileSync(path.join(dir, 'server.cjs'), FIXTURE_SERVER);
@@ -360,6 +372,7 @@ describe('MCP server plugins', () => {
                 fixture: {
                   command: process.execPath,
                   args: [path.join(dir, 'server.cjs'), pidFile],
+                  env: { FIXTURE_MODE: 'crash' },
                 },
               },
             }),
@@ -375,7 +388,7 @@ describe('MCP server plugins', () => {
               offered: [...entries.keys()],
             }),
           );
-          const first = yield* open;
+          const first = yield* Effect.scoped(open);
           process.kill(first.pid, 'SIGKILL');
           const next = yield* open.pipe(
             Effect.scoped,
@@ -386,6 +399,9 @@ describe('MCP server plugins', () => {
             Effect.timeout('5 seconds'),
           );
           expect(next.offered).toEqual(first.offered);
+          expect(log.at('WARN').map(({ message }) => message)).toEqual([
+            expect.stringContaining('fixture: out of memory'),
+          ]);
         }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
       20_000,
     );

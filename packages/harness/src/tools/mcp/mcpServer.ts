@@ -196,7 +196,8 @@ function mcpTool(
  * exits, to the process log only, never into tool results, since it may hold
  * credentials. `stopping` marks a stop the scope makes, which logs nothing:
  * the client's own close (stdin, then signals) is the exit there. `exited`
- * completes with the process.
+ * completes once the process has exited and that is logged: its reader closes
+ * the scope the log is written in.
  */
 const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -215,13 +216,13 @@ const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
             handle.exitCode,
             () => 'unknown' as const,
           );
-          yield* Deferred.succeed(exited, undefined);
           yield* stderr.ended.pipe(Effect.timeoutOption(STOP_TIMEOUT));
           const tail = (yield* stderr.tail).trim();
           if (!stopped && tail)
             yield* Effect.logWarning(
               `MCP server "${server}" exited (code ${code}); its stderr:\n${tail}`,
             ).pipe(withLogChannel(CHANNEL));
+          yield* Deferred.succeed(exited, undefined);
         }),
       );
       return ChildProcessSpawner.makeHandle({
