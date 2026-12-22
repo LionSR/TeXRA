@@ -32,8 +32,8 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   CommitOrdinalSchema,
-  SessionViewInputSchema,
   SessionSubscriptionSchema,
+  type SessionViewInput,
 } from '@texra-ai/worldline/transcript';
 import {
   RpcClientMessageSchema,
@@ -122,11 +122,24 @@ const HostSurfaceActionSchema = Schema.Union([
 ]);
 export type HostSurfaceAction = typeof HostSurfaceActionSchema.Type;
 
+/**
+ * A view input on its way from the session that read it to a window's page,
+ * through the service's socket and the host's channel. The store checks each
+ * row as it reads it, both ends of either hop are one build (a service of
+ * another shape is refused, `protocolDigest`), and an input is already JSON,
+ * so a hop passes it on unread. Checking each row four more times cost about
+ * as much as reading the history.
+ */
+export const RelayedViewInputSchema = Schema.declare(
+  (_input): _input is SessionViewInput => true,
+  { toCodecJson: () => undefined },
+);
+
 /** The procedures of one session's connection, served by the host. */
 export const SessionRpcs = RpcGroup.make(
   Rpc.make('session.frames', {
     payload: SessionSubscriptionSchema,
-    success: Schema.Array(SessionViewInputSchema),
+    success: Schema.Array(RelayedViewInputSchema),
     stream: true,
   }),
   Rpc.make('session.host', { success: HostSnapshotSchema, stream: true }),

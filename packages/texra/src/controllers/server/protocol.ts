@@ -73,6 +73,7 @@ import {
   SessionViewInputSchema,
 } from '@texra-ai/worldline/transcript';
 import { Internal } from '@texra/shared/session/bridgeErrors';
+import { RelayedViewInputSchema } from '@texra/shared/session/sessionFrames';
 import { ExpectedFileSchema } from '@texra/controllers/session/projectFileWrite';
 import {
   HostCapabilitySchema,
@@ -225,7 +226,7 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('task.watch', {
     // `workspace` names the project.
     payload: { workspace, subscribe: SessionSubscriptionSchema },
-    success: SessionViewInputSchema,
+    success: RelayedViewInputSchema,
     error: TaskFailed,
     stream: true,
   }),
@@ -375,8 +376,9 @@ export const procedureShapes = (): Readonly<Record<string, string>> =>
 let digest: string | undefined;
 
 /**
- * The protocol's identity: the digest of {@link procedureShapes} and the
- * project store format. A client and a service
+ * The protocol's identity: the digest of {@link procedureShapes}, the view
+ * inputs `task.watch` relays unread and the project store format. A client
+ * and a service
  * with one digest speak the same protocol; with two, the newer build
  * retires the older (`isOlder`, `client.ts`), and a build that is neither
  * (a development build) restarts the service. `service.hello` and
@@ -391,6 +393,7 @@ export const protocolDigest = (): string =>
     // A service that understands the RPCs but writes a different project
     // history must finish its tasks before the new host attaches.
     PROJECT_STORE_FORMAT,
+    Schema.toJsonSchemaDocument(SessionViewInputSchema),
     // Code-unit order: the two ends of a link may run under different locales.
     Object.entries(procedureShapes()).toSorted(([a], [b]) =>
       Order.String(a, b),
