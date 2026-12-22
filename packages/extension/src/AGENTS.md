@@ -39,6 +39,6 @@ adding a control, an icon or a local style override.
 - Surface errors with `showLoggedErrorMessage`
   (`packages/extension/src/frontend/ui/errorHandlingUtils.ts`); notices go through
   `vscodeUi` (`packages/extension/src/frontend/hosts/VscodeUiHost.ts`).
-- Run VS Code commands with `safeExecuteCommand`
+- Run VS Code commands with `executeVscodeCommand`
   (`packages/extension/src/frontend/system/commandUtils.ts`) and shell commands
   with `executeCommand` (`packages/harness/src/utils/system/execUtils.ts`).

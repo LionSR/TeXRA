@@ -5,8 +5,7 @@ import * as vscode from 'vscode';
 // Local imports - utilities
 import { CommandDirs } from '@texra-ai/worldline/node';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
-import { copyText, vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { inputBox } from '@frontend/ui/dialogs';
+import { copyText, inputBox, vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { announce, showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
