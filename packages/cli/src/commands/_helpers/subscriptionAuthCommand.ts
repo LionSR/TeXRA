@@ -107,8 +107,8 @@ export const readAuthStatus = Effect.fn('subscriptionAuth.readAuthStatus')(
 
 /**
  * The shared skeleton of the `<provider> login|logout|use|remove`
- * command group for subscription OAuth providers (ChatGPT, Grok). Each provider supplies
- * its runtime bindings; its help text is the account copy every host shows
+ * command group for subscription OAuth providers (ChatGPT, Grok). A provider is named
+ * by its id; its help text is the account copy every host shows
  * (`SUBSCRIPTION_AUTH_COPY`), and the control flow, output payloads, and
  * exit codes live here exactly once.
  */
