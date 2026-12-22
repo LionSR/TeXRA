@@ -42,8 +42,9 @@ interface CliRunnableModelResolution {
 
 interface CliRunnableModelOptions {
   readonly stores: SettingsStores;
-  /** What to do when no model can run, as one sentence; the shell's
-   *  `texra setup` unless the surface has its own way to add a key. */
+  /** What to do about a model that cannot run, as one sentence, on a surface
+   *  with its own way to add a key. With no model at all, the shell's
+   *  `texra setup` stands in for it. */
   readonly recovery?: string;
 }
 
@@ -117,7 +118,11 @@ function formatUnavailableModelMessage(
   if (availableIds.length === 0)
     return formatCliNoRunnableModelsMessage(options.recovery);
   const status = entry ? ` (${modelAvailabilityLabel(entry)})` : '';
-  return `Model "${model}" is not available${status}. Available models: ${availableIds.join(', ')}.`;
+  return [
+    `Model "${model}" is not available${status}.`,
+    `Available models: ${availableIds.join(', ')}.`,
+    ...(options.recovery ? [options.recovery] : []),
+  ].join(' ');
 }
 
 /**
