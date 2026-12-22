@@ -655,7 +655,18 @@ describe('native OpenAI Responses protocol', () => {
               .mockResolvedValueOnce(
                 response([...events([]).slice(0, -1), failed]),
               )
-              .mockResolvedValueOnce(response([failed])),
+              .mockResolvedValueOnce(response([failed]))
+              .mockResolvedValueOnce(
+                response([
+                  {
+                    ...failed,
+                    response: {
+                      ...failed.response,
+                      usage: { input_tokens: -1, output_tokens: 2 },
+                    },
+                  },
+                ]),
+              ),
             BACKGROUND,
           );
           const turn = yield* model.prepareTurn(REQUEST);
@@ -676,6 +687,11 @@ describe('native OpenAI Responses protocol', () => {
             operation: { providerResponseId: 'resp_1' },
             requestId: 'request_1',
           });
+          const malformed = yield* Effect.flip(
+            model.background.submit(background),
+          );
+          expect(malformed.retryable).toBe(retryable);
+          expect(malformed.usage).toBeUndefined();
         }
       }),
   );

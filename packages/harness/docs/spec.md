@@ -779,8 +779,9 @@ What follows a failure is decided once, in the loop
   first retrieval and one after a restart retire the matching invocation
   and attempt. Neither can trigger a resend or overflow compaction.
 - For an immediate background reply, the binding applies the provider's
-  retry policy to a decoded rejection. If the provider reports completion
-  and the result cannot be read, the binding marks the failure non-retryable.
+  retry policy to an explicit rejection. Invalid usage on a rejection
+  produces a warning and no counts. It cannot change the retry decision.
+  Cancellation and an unreadable completed result stop the submission.
 - A `continuation-gone` failure of an attempt that sent a continuation answers
   `unchain`, once per turn: the next attempt sends the full transcript.
 - A retryable failure answers `retry` while the turn's earlier failures,
