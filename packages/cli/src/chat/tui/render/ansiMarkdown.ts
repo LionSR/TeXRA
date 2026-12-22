@@ -15,7 +15,7 @@
 // markdown equivalents produce (`applyHtmlTags`); every other tag prints as
 // its literal text.
 
-import { Array as Arr, Number as Num, Predicate } from 'effect';
+import { Array as Arr, Number as Num } from 'effect';
 import Table from 'cli-table3';
 import { highlight, supportsLanguage } from 'cli-highlight';
 import { LRUCache } from 'lru-cache';
@@ -33,6 +33,7 @@ import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
 import {
   MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
+  latexRestorersOf,
 } from '@ui/markdown/createMarkdownProcessor';
 import {
   createMarkdownRenderer,
@@ -200,17 +201,6 @@ function renderAnsiTable(
   return lines
     .filter((line, i) => !unwrapped || i === headRule || !isRule(line))
     .join('\n');
-}
-
-/** `cell` with the protected LaTeX restored by the `restoreProtectedLatex`
- *  function the markdown processor puts on the render env, which reaches here
- *  through markdown-it's untyped env bag, so it is checked here. */
-function restoreProtectedLatexInCell(cell: string, env: unknown): string {
-  if (!Predicate.hasProperty(env, 'restoreProtectedLatex')) return cell;
-  const restore = env.restoreProtectedLatex;
-  if (!Predicate.isFunction(restore)) return cell;
-  const restored: unknown = restore(cell);
-  return typeof restored === 'string' ? restored : cell;
 }
 
 // A tag markdown-it tokenized that the terminal knows how to show. The name
@@ -835,14 +825,13 @@ function configureAnsi(
             );
           break;
         }
-        case 'inline':
-          cells.push(
-            restoreProtectedLatexInCell(
-              renderInline(token.children ?? [], options, env),
-              env,
-            ),
-          );
+        case 'inline': {
+          // Columns are sized to the text they show, so a cell's protected
+          // LaTeX is restored before the table is laid out.
+          const cell = renderInline(token.children ?? [], options, env);
+          cells.push(latexRestorersOf(env)?.shown(cell) ?? cell);
           break;
+        }
       }
     }
     // A table the token stream never closes still renders, up to its end.

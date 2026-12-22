@@ -1,6 +1,9 @@
 // Each renderer caches its own final output. HTML and terminal text at
 // different widths can all come from the same Markdown source.
 
+// Third-party imports
+import type { Env } from 'markdown-it';
+
 // Local imports - shared text
 import { escapeAttr, escapeText } from '@texra-ai/worldline/schemas';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
@@ -19,6 +22,25 @@ import {
   placeholderRestorer,
   selectPlaceholderTag,
 } from './latexPlaceholders';
+
+/** How a renderer puts back the LaTeX the processor set aside, before the
+ *  processor restores the whole output. */
+interface LatexRestorers {
+  /** Everything set aside, as the output shows it. */
+  readonly shown: (text: string) => string;
+  /** Each reference as its source; undefined when none was set aside. */
+  readonly referenceSources: ((text: string) => string) | undefined;
+}
+
+// Keyed by the `env` markdown-it hands each rule of a render, whose own
+// fields are untyped.
+const latexRestorers = new WeakMap<Env, LatexRestorers>();
+
+/** The restorers of the render `env` belongs to; undefined when the
+ *  processor set nothing aside. */
+export const latexRestorersOf = (
+  env: Env | undefined,
+): LatexRestorers | undefined => env && latexRestorers.get(env);
 
 /** Each renderer keys its output by the complete source. The character
  *  budget includes both the source and the rendered text. */
@@ -149,10 +171,12 @@ export function createMarkdownProcessor(
     const restoreProtectedLatex = (value: string): string =>
       restoreReferences(mathProtection.restore(macroProtection.restore(value)));
 
-    const rendered = config.renderer.render(protectedContent, {
-      restoreProtectedLatex,
-      restoreLatexReferenceSources,
+    const env: Env = {};
+    latexRestorers.set(env, {
+      shown: restoreProtectedLatex,
+      referenceSources: restoreLatexReferenceSources,
     });
+    const rendered = config.renderer.render(protectedContent, env);
     return restoreProtectedLatex(rendered);
   };
 }

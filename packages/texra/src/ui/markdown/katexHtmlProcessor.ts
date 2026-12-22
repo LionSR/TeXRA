@@ -21,6 +21,7 @@ import { highlightCode } from '@ui/highlighting/highlightCode';
 import {
   MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
+  latexRestorersOf,
   type MarkdownProcessor,
 } from './createMarkdownProcessor';
 import {
@@ -109,8 +110,8 @@ export function createKatexHtmlProcessor({
       // would also split the placeholder in), an image's alternative text
       // and an attribute's value such as a link's address.
       md.core.ruler.push('katex_reference_sources', (state) => {
-        const restore: unknown = state.env?.restoreLatexReferenceSources;
-        if (typeof restore !== 'function') return;
+        const restore = latexRestorersOf(state.env)?.referenceSources;
+        if (restore === undefined) return;
         const restoreIn = (token: Token, plain: boolean): void => {
           // Display equations use the opening delimiter as their tag.
           if (
@@ -119,7 +120,9 @@ export function createKatexHtmlProcessor({
             PLAIN_TOKENS.has(token.type)
           )
             token.content = restore(token.content);
-          for (const attr of token.attrs ?? []) attr[1] = restore(attr[1]);
+          // A list's `start` is a number, which holds no reference.
+          for (const attr of token.attrs ?? [])
+            if (typeof attr[1] === 'string') attr[1] = restore(attr[1]);
           for (const child of token.children ?? [])
             restoreIn(child, plain || token.type === 'image');
         };
