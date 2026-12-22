@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 // they are not the usual ones, its scene, its only step and its height.
 const SCENES = {
   society: { beats: 5, open: [/Show \d+ more/] },
-  script: { beats: 4, open: ['Worked for', 'Three proofs, one judge'] },
+  script: { beats: 4, open: ['Worked for', 'GPT proves, Grok refutes'] },
   tidy: { beats: 5 },
   agents: { beats: 4 },
   approve: { beats: 1, step: 9 },
@@ -20,7 +20,7 @@ const SCENES = {
   subscriptions: {
     beats: 1,
     scene: 'settings-subscriptions',
-    height: 470,
+    height: 872,
   },
 };
 const only = process.argv.slice(2);
@@ -32,7 +32,7 @@ async function shoot(
   colorScheme,
 ) {
   const page = await browser.newPage({
-    viewport: { width: 1300, height: 800 },
+    viewport: { width: 1300, height: 900 },
     deviceScaleFactor: 2,
     colorScheme,
     timezoneId: 'Asia/Shanghai',

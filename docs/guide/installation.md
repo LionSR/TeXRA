@@ -32,7 +32,7 @@ You need Node.js 22.22.2 or later in 22.x, or 24.15 or later. With Homebrew, run
 
 TeXRA is free and has no account of its own. You pay your model provider, through a subscription or an API key.
 
-<AppShot name="agents" :beats="4" :height="600" alt="The welcome page: five model providers connected, and Codex, Claude Code and Antigravity turned on." />
+<AppShot name="agents" :beats="4" :height="600" alt="The welcome page: ChatGPT, Grok, Kimi Code and GLM subscriptions connected, and Codex, Claude Code and Antigravity turned on." />
 
 - **Desktop and VS Code:** use the welcome page, or **Settings → Models**.
 - **Terminal:** run `texra setup`. In a chat, `/login` signs in to a subscription and `/key` adds a key.

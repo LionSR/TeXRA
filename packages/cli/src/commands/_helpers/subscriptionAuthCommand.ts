@@ -175,7 +175,7 @@ export function defineSubscriptionAuthCommand(
     config: {
       device: boolFlag(
         'device',
-        'Sign in with a one-time code (best for SSH or headless shells)',
+        'For SSH or headless shells: show a one-time code (Grok) or print the sign-in link (ChatGPT)',
       ),
       noBrowser: boolFlag(
         'no-browser',

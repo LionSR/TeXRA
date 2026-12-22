@@ -22,7 +22,7 @@ Each task keeps its own conversation. Start a new one when the subject changes.
 
 ## Follow your tasks
 
-**Tasks** lists the project's tasks under Running, Waiting for input, Interrupted and Recent. Select one to read its conversation, tool calls and results. While tasks are active, the status bar shows how many are running, or that one is waiting for you.
+**Tasks** lists the project's tasks under Waiting for input, Active, Interrupted and Recent. Select one to read its conversation, tool calls and results. While tasks are active, the status bar shows how many are running, or that one is waiting for you.
 
 For more room, choose **Open Tasks in Editor** below the list. Double-click a task to rename it.
 

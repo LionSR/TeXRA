@@ -5,266 +5,137 @@ description: Cut a TeXRA release — changelog, tags, GitHub Releases, and the d
 
 # Releasing TeXRA
 
-TeXRA ships three release tracks off the same commit, with identical
-user-facing notes. Publishing is CI-driven
-(`.github/workflows/release.yml`, fired by `release: published`) — the manual
-steps are only: update the changelog, cut two tags, and create two GitHub
-Releases. No local `vsce` / `ovsx` / `npm publish` invocation and no OTP. The
-SDK packages are released apart from the app, on their own version and their
-own `sdk-v` tag, by the same workflow (see "npm packages" below).
-Stable releases follow the steps below; a preview (`X.Y.Z-preview.N`) follows
-"Preview releases" further down and never touches the stable channel.
+The app ships as three tracks off one commit with the same notes: extension, CLI
+and desktop. The two SDK packages have their own version and tag. Publishing runs in
+CI (`.github/workflows/release.yml`, on `release: published`); you write the
+changelog, cut tags, create GitHub Releases and dispatch the desktop build. Only a
+new npm package's first version is published by hand.
 
-## Steps
+**Every publish job stops before publishing anything** when the tag and the
+manifest version differ, when the version's channel and the release's pre-release
+flag disagree, or when the newest `CI` or `Nightly` run on the commit is not green.
 
-1. **Changelog.** Move the `## Unreleased` content into a new
-   dated `## [X.Y.Z] - YYYY-MM-DD` section, folding in anything that
-   accumulated since a prior draft that never shipped. Commit it and push
-   to `main`. The release also promises the
-   store's contracts in `packages/harness/README.md`: "Durable invariants",
-   "Storage failures", and "Generated files and deletion".
+## Stable release
 
-2. **Tags.** Cut both off that commit and push:
+1. **Changelog.** Move `## Unreleased` into `## [X.Y.Z] - YYYY-MM-DD`, commit and
+   push to `main`. The release also promises the store's contracts in
+   `packages/harness/README.md`: "Durable invariants", "Storage failures", and
+   "Generated files and deletion".
+2. **Tags**, once that manifest version is on `main`:
 
    ```bash
    git tag vX.Y.Z <sha> && git tag cli-vX.Y.Z <sha>
    git push origin vX.Y.Z cli-vX.Y.Z
    ```
 
-   Both publish jobs and the desktop publish job refuse to run unless the
-   newest `CI` run and the newest `Nightly` run on that commit are both green
-   (`.github/actions/require-green-ci`). `CI` is the static checks and a
-   compile; `Nightly` is every test suite, and no pull request or push runs
-   it, so a release commit has one only if it was `main`'s tip at the
-   scheduled run. Dispatch it on the tag and wait
-   (`gh workflow run Nightly --ref vX.Y.Z`). A red, missing, or cancelled run
-   of either fails the release job (a later push to `main` cancels the
-   earlier commit's `CI` run): dispatch that workflow on the tag
-   (`gh workflow run CI --ref vX.Y.Z`), then re-run the release job once
-   both are green.
+3. **Green runs.** No push or pull request runs `Nightly`, so a release commit has a
+   run only if it was `main`'s tip at the scheduled time, and a later push cancels
+   an earlier commit's `CI`. Dispatch what is missing and wait:
 
-3. **GitHub Releases.** Create two, body = the changelog section for that
-   version (extract with e.g.
-   `awk '/^## \[X.Y.Z\]/{f=1} /^## \[PREV\]/{f=0} f' CHANGELOG.md`; versions before 1.0 are
-   in `CHANGELOG-0.x.md`):
+   ```bash
+   gh workflow run Nightly --ref vX.Y.Z
+   gh workflow run CI --ref vX.Y.Z
+   ```
 
-   - `gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes>` — triggers
-     `publish-extension`: builds the VSIX (`pnpm --filter texra build:fast`)
-     and publishes to the VS Code Marketplace over Trusted Publishing (OIDC
-     `id-token: write`, `vsce publish --oidc`; the publisher's Trusted
-     Publishing policy names this repository and `release.yml`) and to Open
-     VSX with the stored `OVSX_PAT`; both skip a version already published.
-   - `gh release create cli-vX.Y.Z --title cli-vX.Y.Z --notes-file <notes>` —
-     triggers `publish-cli`: `npm publish` from `packages/cli` over npm Trusted
-     Publishing (OIDC `id-token: write`), so it runs unattended in CI.
+   If a release job already failed on this, re-run it once both are green.
+4. **GitHub Releases.** The body of both is the changelog section:
 
-4. **Desktop.** `.github/workflows/desktop-package.yml` is
-   `workflow_dispatch`-only (**not** release-triggered). Build signed
-   macOS/Linux/Windows installers and publish them to the public
-   `texra-ai/texra-desktop-releases` repo by dispatching it on the tagged
-   commit with `run_desktop_installers`, `require_desktop_signing`, and
-   `publish_desktop_release_artifacts` all `true`, **and `release_tag` =
-   `vX.Y.Z`**. The publish job fails closed on an empty `release_tag`, on one
-   that does not match `packages/desktop/package.json`, and on one with no
-   GitHub Release here or whose pre-release flag disagrees with the version,
-   for every dispatch, stable as well as preview.
+   ```bash
+   awk '/^## \[X.Y.Z\]/{f=1} /^## \[PREV\]/{f=0} f' CHANGELOG.md > <notes>
+   gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes>
+   gh release create cli-vX.Y.Z --title cli-vX.Y.Z --notes-file <notes>
+   ```
 
-5. **`llm-zoo` pin.** `packages/llm/package.json` is the one workspace
-   manifest that declares `llm-zoo`, pinned exactly; everything else imports
-   the catalog from `@texra-ai/llm`. The edge functions need no bump:
-   `log-usage-v2` stores the list price the client computed, and
-   `log-usage`'s own pin (`supabase/functions/log-usage/deno.json`) prices
-   only what 0.40 clients send.
+   `v` publishes the extension to the VS Code Marketplace (Trusted Publishing) and
+   Open VSX (`OVSX_PAT`). `cli-v` publishes to npm (Trusted Publishing). Versions
+   already published are skipped, so a failed job can be re-run. Versions before 1.0
+   are in `CHANGELOG-0.x.md`.
+5. **Desktop.** `.github/workflows/desktop-package.yml` is not triggered by a
+   release. Dispatch it on the tagged commit with `run_desktop_installers`,
+   `require_desktop_signing` and `publish_desktop_release_artifacts` all `true`, and
+   `release_tag` = `vX.Y.Z`. It publishes to `texra-ai/texra-desktop-releases`.
 
-## npm packages: `@texra-ai/llm` and `@texra-ai/worldline`
+Then `version-bump.yml` opens a PR with the next version, against `main`, or against
+`release/X.Y` for a tag not on `main`. Take it as is: it rolls
+`X.Y.10` over to the next even minor by itself.
 
-The SDK pair is released apart from the app: its own version, its own tag
-(`sdk-vX.Y.Z`), cut only when what the two packages ship changed. The
-`publish-sdk` job in `release.yml` publishes it over npm Trusted Publishing,
-like the CLI. Both are releasable at 0.x.
+`llm-zoo` is pinned in `packages/llm/package.json` alone. The edge functions need no
+bump for a release.
 
-- **One version for both.** `packages/llm/package.json` and
-  `packages/harness/package.json` carry the same `version`;
-  `packages/harness/scripts/publish-npm.mjs` refuses to publish when they
-  differ. `bump-workspace-version.mjs` leaves both alone: set both by hand.
-  The harness names `@texra-ai/llm` as a peer with `workspace:^`, which the
-  pack writes as a caret range on that shared version, so llm publishes
-  first.
-- **Effect peers.** `effect`, `@effect/platform-node` and
-  `@effect/sql-sqlite-node` are peers whose ranges come from the `peers`
-  catalog in `pnpm-workspace.yaml`; its floor must equal the `catalog`
-  versions the workspace builds against. Effect releases in patch lockstep,
-  so an Effect bump raises both.
-- **What the tarballs hold:** `dist/`, `docs/` (the API reference),
-  `LICENSE.txt`, `NOTICE.txt`, `README.md` and `package.json`, with no
-  `workspace:` or `catalog:` specifier left (`pack-sdk.mjs` checks the
-  last).
+## Preview release
 
-Steps:
+`X.Y.Z-preview.N`, N from 1. Users get one only by opting in. `-beta` and `-rc` are
+rejected. The check is `scripts/release-version.mjs`.
 
-1. Set `version` in both manifests to `X.Y.Z` (or `X.Y.Z-preview.N`) and
-   land it on `main`.
-2. Tag the commit `sdk-vX.Y.Z` once its `CI` and `Nightly` runs are green, push the
-   tag, and create the release (with `--prerelease` for a preview, which
-   publishes under the npm dist-tag `preview`):
+1. `node scripts/bump-workspace-version.mjs --version X.Y.Z-preview.N`, or
+   `--from vX.Y.Z-preview.(N-1)`. Commit to `main`. Keep `## Unreleased`; a preview
+   gets no dated section. No PR bumps the version afterwards.
+2. Tag `vX.Y.Z-preview.N` and `cli-vX.Y.Z-preview.N`, and get green runs as above.
+3. Create both releases with `--prerelease`, with the `## Unreleased` section as
+   notes.
+4. Dispatch the desktop build with `release_tag` = `vX.Y.Z-preview.N`.
+
+**Marketplace numbers.** The Marketplace refuses suffixes, so a preview is cut only
+for the `.0` of an even minor and its VSIX is published as `X.(Y+1).N`
+(`v1.0.0-preview.3` is `1.1.3`). Stable versions from 1.0 therefore use even minors.
+npm and the installers keep the real version; npm uses the dist-tag `preview`.
+
+**Before the first preview of a train**, prove the channel on a version number you
+are willing to burn, since a published version cannot be taken back:
+
+1. Release only `cli-v…-preview.N`. The log must print `npm dist-tag preview`, and
+   `npm view @texra-ai/cli dist-tags` must show `latest` unchanged.
+2. Release `v…-preview.N`. The VSIX must carry `X.(Y+1).N`, listed under
+   "Pre-Release" with the stable listing untouched. Check Open VSX too, and that
+   `version-bump.yml` was skipped.
+3. Recreate the `cli-v` release without `--prerelease` and confirm that
+   `publish-cli` fails without publishing. Delete that release and tag.
+4. Dispatch the desktop build and confirm its release is marked pre-release.
+
+## SDK: `@texra-ai/llm` and `@texra-ai/worldline`
+
+Release these only when what they ship changed.
+
+1. Set the same `version` in `packages/llm/package.json` and
+   `packages/harness/package.json` by hand, and land it. The bump script leaves them
+   alone, and `packages/harness/scripts/publish-npm.mjs` refuses two versions.
+2. Once `CI` and `Nightly` are green on the commit:
 
    ```bash
    git tag sdk-vX.Y.Z <sha> && git push origin sdk-vX.Y.Z
    gh release create sdk-vX.Y.Z --title sdk-vX.Y.Z --notes-file <notes>
    ```
 
-3. `publish-sdk` checks the green CI, then runs `publish-npm.mjs`: it packs
-   both once, installs those tarballs into a fresh consumer and runs the
-   example, then publishes the same llm tarball and then the harness one. A version already on npm
-   is skipped, so a failed job can be re-run as is. A version is permanent
-   once published (`npm deprecate` is the only way back).
-4. **Verify from the registry.** In an empty directory, `npm install
-   @texra-ai/worldline @texra-ai/llm @effect/platform-node
-   @effect/sql-sqlite-node effect` and import `@texra-ai/worldline`,
-   `@texra-ai/worldline/node`, `@texra-ai/worldline/builtins` and
-   `@texra-ai/worldline/plugins`.
+   Add `--prerelease` for a preview. The job packs both, runs the example against
+   the tarballs in a fresh project, then publishes llm and then the harness.
+3. Check from the registry: in an empty folder, install `@texra-ai/worldline
+   @texra-ai/llm @effect/platform-node @effect/sql-sqlite-node effect`, and import
+   `@texra-ai/worldline` and its `/node`, `/builtins` and `/plugins` entries.
 
-**First publish, once per package.** npm attaches a Trusted Publisher only to
-a package that exists, so the owner publishes the first version by hand,
-then configures it:
+**Effect** and its two companion packages are peers. Their ranges are the `peers`
+catalog in `pnpm-workspace.yaml`, whose floor must equal the `catalog` version, so
+an Effect bump raises both.
 
-1. `node packages/harness/scripts/publish-npm.mjs --dry-run` runs the
-   example, then names both packages, the version and its dist-tag.
-2. `npm login`, then `node packages/harness/scripts/publish-npm.mjs` (npm
-   asks for the OTP).
-3. On npmjs.com, for each of `@texra-ai/llm` and `@texra-ai/worldline`:
-   Settings, Trusted Publisher, GitHub Actions, with this repository and the
-   workflow `release.yml`, as for `@texra-ai/cli`. From then on, releases
-   go through the tag.
+**A new npm package** needs one publish by hand, because npm attaches a Trusted
+Publisher only to a package that exists: run `publish-npm.mjs --dry-run`, then
+`npm login` and `publish-npm.mjs`, then on npmjs.com set Trusted Publisher to this
+repository and `release.yml`.
 
-## Preview releases
+## When something is stuck
 
-A preview is the same three tracks on a second channel that existing users
-never receive unless they opt in. Every publish job decides the channel from
-the package version **and** the GitHub pre-release flag, and fails closed when
-the two disagree, so a preview cannot land on stable by a missing flag. The
-one check is `scripts/release-version.mjs`, run by
-`.github/actions/release-channel`; the module also holds the version grammar
-and the Marketplace rule below.
+- **A tag exists but its workflow never ran:** run `gh release create` again without
+  `--target`, which fails with 422 on an existing tag.
+- **Wrong channel:** delete the release and recreate it with the right flag.
+- **A signed build of `main` for yourself:** dispatch `desktop-package.yml` on `main`
+  with installers and signing on and publishing off. Check the artifact with
+  `stapler validate` and `spctl -a -vv`, move the installed app aside and copy the
+  new one in. macOS refuses edits inside an installed bundle.
 
-- **Version scheme:** `X.Y.Z-preview.N`, N from 1. It is the one prerelease
-  form the bump script and the workflows accept (`-beta`, `-rc` are rejected).
-  Tags follow the stable pair: `vX.Y.Z-preview.N` and `cli-vX.Y.Z-preview.N`.
-- **Marketplace numbering rule:** the VS Code Marketplace refuses semver
-  suffixes and tells pre-release from stable only by version order and the
-  `--pre-release` stamp, so a preview is cut for the `.0` of an **even-minor**
-  train and `publish-extension` packages it as the bare `X.(Y+1).N`
-  pre-release (`v1.0.0-preview.3` publishes as `1.1.3`, pre-release). From
-  1.0 on, stable extension trains use even minor numbers (1.0, 1.2, ...); the
-  check refuses, for any `v` tag (the desktop installers share it), an
-  odd-minor stable version and a preview of a `.Z ≠ 0` or odd-minor version.
-  Only the VSIX is renumbered; npm and the desktop installers carry
-  `X.Y.Z-preview.N` as-is.
-- **CLI:** `publish-cli` runs `npm publish --tag preview` for a preview version
-  and `--tag latest` for a stable one, never the implicit default. Users opt in
-  with `npm install -g @texra-ai/cli@preview`.
-- **Desktop:** the same `desktop-package.yml` dispatch, with `release_tag` set
-  to `vX.Y.Z-preview.N`. The publish step creates the release in
-  `texra-ai/texra-desktop-releases` marked pre-release. The job takes the
-  pre-release flag from this repository's release for `release_tag`, and
-  refuses to attach installers when that flag or an existing release's in
-  `texra-ai/texra-desktop-releases` disagrees with the version, to a tag that
-  does not match `packages/desktop/package.json`, or when
-  `DESKTOP_RELEASES_TOKEN` is unset.
-- **No version bump:** `version-bump.yml` skips pre-releases, so the next
-  preview number is set by hand (below).
+## Changelog
 
-Procedure:
+Plain language, under Features, Bug Fixes and, rarely, Breaking Changes.
 
-1. Set the manifests and commit to `main`:
-   `node scripts/bump-workspace-version.mjs --version X.Y.Z-preview.N` (or
-   `--from vX.Y.Z-preview.(N-1)` to increment the previous one). The
-   changelog keeps its `## Unreleased` section; previews do not get a dated
-   entry.
-2. Tag both off that commit and push, as for a stable release.
-3. Create both GitHub Releases with `--prerelease`; the notes are the current
-   `## Unreleased` section:
-
-   ```bash
-   gh release create vX.Y.Z-preview.N --prerelease --title vX.Y.Z-preview.N --notes-file <notes>
-   gh release create cli-vX.Y.Z-preview.N --prerelease --title cli-vX.Y.Z-preview.N --notes-file <notes>
-   ```
-
-4. Dispatch `desktop-package.yml` on the tagged commit with the three booleans
-   `true` and `release_tag` = `vX.Y.Z-preview.N`.
-
-Verify on a throwaway tag before the first real preview of a train:
-
-1. Push a commit whose manifests read `X.Y.0-preview.N` and cut only the
-   `cli-v` tag and release, with `--prerelease`. In the `publish-cli` log the
-   channel step must print `npm dist-tag preview`; then
-   `npm view @texra-ai/cli dist-tags` must show `preview` at that version and
-   `latest` unchanged.
-2. Cut the `v` tag and release with `--prerelease`. The channel step must print
-   the Marketplace number `X.(Y+1).N`, the VSIX must be named after it, and
-   the Marketplace listing must show that version under "Pre-Release" with the
-   stable listing untouched; Open VSX likewise.
-3. Confirm `version-bump.yml` was skipped for the `v` tag (no
-   `chore: bump version to ...` PR opened).
-4. Recreate the `cli-v` release **without** `--prerelease` (`gh release delete`
-   then create again) and confirm `publish-cli` fails at the channel step
-   without publishing; delete the release and tag afterwards.
-5. Dispatch `desktop-package.yml` with `release_tag` and confirm the
-   `texra-ai/texra-desktop-releases` entry is marked pre-release.
-6. `npm deprecate` / `npm dist-tag rm` and Marketplace unpublish are the only
-   ways back for a published throwaway, so use a version number you are
-   willing to burn (`N` high enough not to collide with a real preview).
-
-## Gotchas
-
-- **Every publish job asserts the release tag matches the corresponding
-  `package.json` version and fails closed if it doesn't.** Cut the tags only
-  after that manifest version is actually on `main`.
-- **Take the version `version-bump.yml` proposes as-is, including at the end
-  of a patch train.** `nextWorkspaceVersion` in
-  `scripts/bump-workspace-version.mjs` bumps the patch (`X.Y.Z` to
-  `X.Y.(Z+1)`) up to `.10`, then rolls `X.Y.10` over to a new minor with
-  patch `0`: `0.(Y+1).0` on 0.x, and `X.(Y+2).0` from 1.0 on, stepping over
-  the odd minor that is the previous train's Marketplace pre-release number
-  and that `publish-extension` refuses as a stable version. So the automatic
-  PR after a `1.Y.10` release already proposes `1.(Y+2).0`; no hand edit is
-  needed.
-
-- **`version-bump.yml` is gated to the plain `vX.Y.Z` tag only**, so it doesn't
-  double-fire off the `cli-` tag, and it skips pre-releases entirely. It opens
-  a PR bumping every package manifest to the next dev version, against `main`
-  or, for a tag not on `main`, its `release/X.Y`; that PR does
-  **not** touch `CHANGELOG.md`.
-
-- **Every publish job fails closed on a channel mismatch.** A `-preview.N`
-  version whose GitHub release is not marked pre-release, or a bare version
-  whose release is, stops before anything is published. Delete the release,
-  recreate it with the right flag, and the workflow re-runs.
-
-- **Re-running an abandoned release.** If a tag/release for a version was
-  created previously but the workflow never ran, re-running
-  `gh release create` reuses the existing tag — pass no `--target` (an explicit
-  `--target` on a tag that already has a commit 422s).
-
-- **Installing a build of `main` as the desktop app.** The signing identity
-  exists only as repository secrets, so a local package is not signed. Dispatch
-  `desktop-package.yml` on `main` with `run_desktop_installers` and
-  `require_desktop_signing` true and publishing off, download the macOS
-  artifact, check it with `stapler validate` and `spctl -a -vv`, then move the
-  installed app aside and copy the new one in. macOS refuses edits inside the
-  installed bundle.
-
-## Changelog content rules
-
-Cover user-visible features and fixes in plain language, grouped into
-Features, Bug Fixes, and (rarely) Breaking Changes. The rules most often
-gotten wrong:
-
-- Describe the net difference from the previous released version, not the
-  sequence of commits made during development.
-- Never document defects introduced and fixed before the release — intermediate
-  implementation states are not release changes.
-- Don't expose internal architecture, protocol names, schemas, or codenames;
-  describe the effect in product terms.
-- Exclude refactors, tests, and dependency maintenance with no user-visible
-  effect.
+- Describe the difference from the last released version, not the commits. A defect
+  introduced and fixed before the release is not an entry.
+- Say what the user sees. No architecture, protocol names, schemas or codenames, and
+  no refactors, tests or dependency updates they cannot notice.
