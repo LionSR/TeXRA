@@ -39,13 +39,13 @@ import {
   type AgentRunServices,
 } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import type { SessionHandleInit } from '@agent/runtime/SessionHandle';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';
 import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
   Approvals,
@@ -63,6 +63,39 @@ import { makeSessionStore } from './sessionStore';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
 
 const CHANNEL = 'sessionOwners';
+
+/** How a root's session is opened. A later open of the same root gets the
+ *  session already there, and must ask for the same store: one that
+ *  differs fails with `SessionOptionsConflict`. What `answeredFromView`
+ *  says is read only by the open that builds the session. */
+export interface OpenOptions {
+  /** Keep the session's history in the root's SQLite store (under
+   *  `roots.storage`, the store every host keeps), so a later process
+   *  reopens it and resumes its runs. Absent, the store is in memory and
+   *  ends with the session. */
+  readonly persistent?: boolean;
+  /**
+   * True when a person is present to answer the runs' requests from the
+   * view (`request.decide`), as in an editor window. Absent or false,
+   * nobody can answer until a host with an `approve` handler attaches
+   * ({@link Session.attach}), so every request is denied. A session
+   * resumes nothing at open either way: a run a closed or crashed process
+   * left unfinished is listed as interrupted and continues on a resume.
+   */
+  readonly answeredFromView?: boolean;
+}
+
+/**
+ * What opening a session supplies (`openSession`): the caller's options as
+ * it gave them, and the roots it opened. The event layer is the session's
+ * own, built per workspace root, so a separately injected event layer could
+ * not silently drop a session's facts onto one nobody reads.
+ */
+export interface SessionHandleInit extends OpenOptions {
+  /** The workspace this session works on: the opener is the one caller that
+   *  knows which project it opened. */
+  readonly roots: WorkspaceRoots;
+}
 
 /** Interrupt every run of `session` and wait for their fibers to exit
  *  within the close budget. Nothing is written for them: each is left as

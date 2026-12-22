@@ -22,7 +22,6 @@ import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import type { RunServices } from '@agent/runtime/ToolServices';
-import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { nativeCopiesDir } from '@common/plugins/installedPlugins';
 import { mcpConfigPathOf } from '@common/plugins/mcpServers';
@@ -33,6 +32,7 @@ import {
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import { projectDatabaseLayer } from '@controllers/session/projectDatabase';
 import { projectRuns } from '@controllers/session/projectRuns';
+import type { OpenOptions } from '@controllers/session/sessionOwners';
 import {
   closeAllSessions,
   closeSession,

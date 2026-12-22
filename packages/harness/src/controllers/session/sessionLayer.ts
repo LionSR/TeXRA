@@ -22,7 +22,6 @@ import {
   SESSION_CLOSE_DEADLINE_MS,
   sessionEventsLayer,
 } from '@agent/runtime/sessionEventsLayer';
-import type { SessionHandleInit } from '@agent/runtime/SessionHandle';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -35,7 +34,11 @@ import {
 } from '@shared/session/database';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { databaseLayer } from './databaseLayer';
-import { sessionOwnersLayer, stopSessionRuns } from './sessionOwners';
+import {
+  type SessionHandleInit,
+  sessionOwnersLayer,
+  stopSessionRuns,
+} from './sessionOwners';
 import { sessionViewLayer } from './sessionViewLayer';
 import { SessionWorkspace } from './sessionWorkspace';
 
