@@ -18,7 +18,12 @@ import {
   Schema as S,
 } from 'effect';
 
-import { inputSchema, mapSubschemas } from '@tools/core/toolSchema';
+import {
+  fieldsOf,
+  inputSchema,
+  mapSubschemas,
+  resolveRef,
+} from '@tools/core/toolSchema';
 import type { ToolDefinition } from '@shared/schemas';
 import { firstSentence } from '@utils/text/stringUtils';
 
@@ -45,12 +50,6 @@ const union = (types: readonly string[]): string => {
   return unique.length === 0 ? 'never' : unique.join(' | ');
 };
 
-/** An object schema's named fields and the ones it requires. */
-const fieldsOf = ({ properties, required }: Schema) => ({
-  properties: Predicate.isObject(properties) ? properties : {},
-  required: new Set(Arr.isArray(required) ? required : []),
-});
-
 /** A JSON Schema as a TypeScript type; `full` spreads objects one field per
  *  line, each under its description. */
 function typeOf(
@@ -64,26 +63,7 @@ function typeOf(
     return schema === false ? 'never' : 'unknown';
   const recur = (inner: unknown, at = indent) =>
     typeOf(inner, root, full, at, resolving);
-  if (typeof schema.$ref === 'string') {
-    const ref = schema.$ref;
-    const target = ref.startsWith('#/')
-      ? ref
-          .slice(2)
-          .split('/')
-          .reduce<unknown>(
-            (node, key) => (Predicate.isObject(node) ? node[key] : undefined),
-            root,
-          )
-      : undefined;
-    return target === undefined || resolving.has(ref)
-      ? 'unknown'
-      : typeOf(target, root, full, indent, new Set([...resolving, ref]));
-  }
-  if ('const' in schema) return JSON.stringify(schema.const);
-  if (Arr.isArray(schema.enum))
-    return union(schema.enum.map((value) => JSON.stringify(value)));
-  const variants = schema.anyOf ?? schema.oneOf;
-  if (Arr.isArray(variants)) {
+  const branches = (variants: readonly unknown[]): string => {
     const spread =
       full &&
       variants.some(
@@ -101,17 +81,45 @@ function typeOf(
         return `\n${doc}${indent}| ${recur(variant)}`;
       })
       .join('');
+  };
+  if (typeof schema.$ref === 'string') {
+    const ref = schema.$ref;
+    const target = resolveRef(root, ref);
+    return target === undefined || resolving.has(ref)
+      ? 'unknown'
+      : typeOf(target, root, full, indent, new Set([...resolving, ref]));
   }
-  const { allOf, ...own } = schema;
-  if (Arr.isArray(allOf)) {
-    // The object's own fields beside `allOf` are a part of the intersection.
-    const parts =
-      own.type === undefined && own.properties === undefined
-        ? allOf
-        : [own, ...allOf];
+  if ('const' in schema) return JSON.stringify(schema.const);
+  if (Arr.isArray(schema.enum))
+    return union(schema.enum.map((value) => JSON.stringify(value)));
+  const { anyOf, oneOf, allOf, ...own } = schema;
+  const variants = anyOf ?? oneOf;
+  if (Arr.isArray(variants) || Arr.isArray(allOf)) {
+    const declared = fieldsOf(own).properties;
+    // A part that only requires fields the object declares ("give `id` or
+    // `text`") shows those fields, required.
+    const partOf = (part: unknown): unknown =>
+      Predicate.isObject(part) &&
+      part.properties === undefined &&
+      Arr.isArray(part.required)
+        ? {
+            ...part,
+            properties: EffectRecord.filter(declared, (_, name) =>
+              fieldsOf(part).required.has(name),
+            ),
+          }
+        : part;
+    const types = [
+      // A bare `object` beside its parts says nothing they do not.
+      own.type === 'object' && own.properties === undefined
+        ? 'unknown'
+        : recur(own),
+      Arr.isArray(variants) ? branches(variants.map(partOf)) : 'unknown',
+      ...(Arr.isArray(allOf) ? allOf.map((part) => recur(partOf(part))) : []),
+    ].filter((type) => type !== 'unknown');
+    if (types.length < 2) return types[0] ?? 'unknown';
     // `&` binds tighter than `|`, so a part that holds a union is wrapped.
-    return parts
-      .map((part) => recur(part))
+    return types
       .map((type) => (type.includes('|') ? `(${type})` : type))
       .join(' & ');
   }
