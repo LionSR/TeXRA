@@ -47,7 +47,7 @@ const unpersisted = () =>
     }),
   );
 
-/** Holds nothing; an API key comes from its env var via `resolveCredential`. */
+/** Holds nothing; an API key comes from its env var via `apiKey`. */
 const unpersistedSecrets: CredentialStore = {
   get: () => Effect.undefined,
   set: unpersisted,

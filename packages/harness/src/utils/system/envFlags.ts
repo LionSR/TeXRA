@@ -2,8 +2,8 @@
  * How the harness reads the process environment.
  *
  * Effect programs read env through Effect `Config`, served by the
- * `ConfigProvider` `processLayer` installs over the live `process.env`
- * (`nodePlatform`'s, the project's `.env` over it). Tests replace it with a
+ * `ConfigProvider` that `workspaceEnvironmentLayer` installs over the live
+ * `process.env`, the project's `.env` over it. Tests replace it with a
  * provider record instead of mutating `process.env`.
  *
  * - `fromEnvRecord(process.env)`, not a bare `fromEnv()`: the latter copies
