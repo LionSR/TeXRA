@@ -24,6 +24,7 @@ import {
   openDesktopProjectRegistry,
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
+import { SCRIPT_NONCE } from './desktopBrowserWindow.js';
 import { openDesktopWindow } from './desktopWindow.js';
 import { installDesktopBeforeQuitWiring } from './desktopWindowLifecycle.js';
 import { createDesktopWindows } from './desktopWindows.js';
@@ -38,26 +39,35 @@ if (DESKTOP_HEADLESS && process.platform === 'darwin')
 
 // The packaged renderer uses Lit style attributes and bundled font data URLs
 // (codicons/KaTeX). Keep script run locked to app files while allowing
-// those renderer primitives.
+// those renderer primitives. A live view's sandboxed frame inherits the policy:
+// the nonce is for the scripts written into it, and `blob:` for its workers.
 const PRODUCTION_CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  `script-src 'self' 'nonce-${SCRIPT_NONCE}'`,
+  "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' data:",
+  "connect-src 'self' data: blob:",
 ].join('; ');
 const DEVELOPMENT_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-eval'",
+  `script-src 'self' 'unsafe-eval' 'nonce-${SCRIPT_NONCE}'`,
+  "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' data: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
+  "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
 ].join('; ');
 
+// The page and the live views in it, which inherit this too, connect to
+// nothing but the page's own origin. A content policy leaves out WebRTC and
+// DNS prefetches, either of which could carry a project's text out. A view
+// that tries WebRTC from a frame of its own has its process ended.
+const CONNECTIONS = '(response-origin)';
+
 /**
- * Sets the policy on the app's own responses: its page and assets, which a
+ * Sets the policies on the app's own responses: its page and assets, which a
  * build reads from disk and a development run takes from the renderer's dev
  * server. Every other response keeps the headers it came with. Chromium's
  * PDF viewer in a PDF tab is one: its pages (`chrome-extension:`, loading
@@ -81,6 +91,7 @@ function installContentSecurityPolicy(): void {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [policy],
+          'Connection-Allowlist': [CONNECTIONS],
         },
       });
     },

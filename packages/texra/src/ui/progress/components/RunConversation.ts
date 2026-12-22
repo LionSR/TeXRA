@@ -32,6 +32,7 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
+import '@ui/liveView/LiveView';
 import { conversationContentStyles } from './ConversationContent.styles';
 import './SessionComposer';
 import './RequestPanels';

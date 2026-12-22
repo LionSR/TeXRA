@@ -4,11 +4,11 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Layer, Stream, Context } from 'effect';
+import { Effect, Fiber, Layer, Schedule, Stream, Context } from 'effect';
 import { describe, expect } from 'vitest';
 
 // Local imports
-import type { TurnProtocolSchema } from '@texra-ai/llm';
+import type { TurnProtocolSchema, TurnResult } from '@texra-ai/llm';
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import { appendRow, positionRow } from '@agent/runtime/loop/rows';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
@@ -21,6 +21,8 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
+import { runViewOf } from '@shared/session/sessionView';
+import { SUGGEST_FOLLOW_UPS_SETTING } from '@shared/state/stateSettings';
 import {
   scriptedModel,
   startedRun,
@@ -79,7 +81,7 @@ const forkLoop = Effect.fn('test.forkLoop')(function* (init: LoopInit) {
       Stream.take(n + 1),
       Stream.runDrain,
     );
-  return { fiber, attempts: scripted.attempts, park };
+  return { fiber, ...scripted, park };
 });
 
 /** A 1x1 PNG. */
@@ -87,6 +89,24 @@ const PIXEL =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const quietSession = () => isolatedTestSession({ emit: () => {} });
+
+/** {@link textTurn} on a provider that read its prompt from the cache. */
+const cachedTurn = (text: string): TurnResult => ({
+  ...textTurn(text),
+  usage: {
+    inputTokens: 50_000,
+    outputTokens: 20,
+    totalTokens: 50_020,
+    cachedInputTokens: 49_900,
+    cacheWriteTokens: null,
+    reasoningTokens: null,
+    toolUsePromptTokens: null,
+  },
+});
+
+/** Read again until `done`. */
+const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+  Effect.repeat(read, { schedule: Schedule.spaced('5 millis'), until: done });
 
 /** The plain text of every user message the run recorded. */
 function userTexts(state: RunState | null): string[] {
@@ -260,6 +280,88 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* Fiber.interrupt(resumed.fiber);
 
             expect(resumed.attempts()).toBe(1);
+          }),
+      );
+
+      it.effect(
+        'suggests what to send next on the turn’s own prefix, and drops an unfinished request for input',
+        () =>
+          Effect.gen(function* () {
+            const session = yield* quietSession();
+            const { config } = Context.get(session, SessionRoots);
+            yield* Effect.acquireRelease(
+              config.update(SUGGEST_FOLLOW_UPS_SETTING.key, true, 'global'),
+              () =>
+                Effect.orDie(
+                  config.update(
+                    SUGGEST_FOLLOW_UPS_SETTING.key,
+                    undefined,
+                    'global',
+                  ),
+                ),
+            );
+            const runId = yield* startedRun(session);
+            const run = yield* forkLoop({
+              runId,
+              session,
+              script: [
+                cachedTurn('Shall I check the appendix too?'),
+                cachedTurn('1. Yes, check the appendix\n- "No, stop here"\n'),
+                cachedTurn('the job finished'),
+                cachedTurn('checked'),
+                'hang',
+                cachedTurn('done'),
+              ],
+            });
+            const { reader } = Context.get(session, SessionViewAccess);
+            const suggested = Effect.map(
+              reader.read([]),
+              (view) => runViewOf(view.listing, runId)?.suggestedFollowUps,
+            );
+            const send = (text: string) =>
+              Context.get(session, Inbox)
+                .submit(runId, { text, from: { kind: 'user' } })
+                .pipe(Effect.provide(session));
+
+            expect(
+              yield* until(suggested, (messages) => messages?.length !== 0),
+            ).toEqual(['Yes, check the appendix', 'No, stop here']);
+            const [turn, aside] = run.requests;
+            // What the provider caches of the turn's request is a prefix of
+            // this one, under the same tools and controls.
+            expect(aside).toMatchObject({
+              system: turn?.system,
+              tools: turn?.tools,
+              controls: turn?.controls,
+            });
+            expect(aside?.messages.slice(0, turn?.messages.length)).toEqual(
+              turn?.messages,
+            );
+
+            yield* holdTestRun(session, runId);
+            // A turn no person started asks for no suggestions, or a task
+            // that wakes itself would pay for them unattended.
+            yield* Context.get(session, Inbox)
+              .submit(runId, {
+                text: 'look at the job',
+                from: { kind: 'self', due: 0 },
+              })
+              .pipe(Effect.provide(session));
+            yield* until(Effect.sync(run.attempts), (n) => n === 3);
+            yield* run.park(1);
+            yield* send('Yes, check the appendix');
+            // The next turn's own request never answers; input ends it.
+            yield* until(Effect.sync(run.attempts), (n) => n === 5);
+            expect(yield* suggested).toEqual([]);
+            yield* send('and stop');
+            yield* until(Effect.sync(run.attempts), (n) => n >= 6);
+            yield* Fiber.interrupt(run.fiber);
+
+            const state = yield* Context.get(session, RunHistory).load(runId);
+            expect(userTexts(state).slice(-2)).toEqual([
+              'Yes, check the appendix',
+              'and stop',
+            ]);
           }),
       );
     });

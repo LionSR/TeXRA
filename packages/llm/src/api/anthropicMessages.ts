@@ -253,7 +253,11 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
           tool_choice: { type: 'auto' },
         }),
   };
-  return { encoded: body, prefix: prefix?.value };
+  return {
+    encoded: body,
+    prefix: prefix?.value,
+    fork: controls.fork ?? false,
+  };
 });
 
 const FINISH = {
@@ -594,6 +598,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         ...config.defaults,
         maxOutputTokens:
           input.maxOutputTokens ?? config.defaults.maxOutputTokens,
+        ...(input.fork && { fork: true }),
       }),
       uploads,
       (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
@@ -645,8 +650,12 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     const streamTurn: Model['streamTurn'] = (input) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const { encoded: body, prefix } = yield* wire(input, 'foreground');
-          const { source, finalize } = yield* send(body, prefix);
+          const {
+            encoded: body,
+            prefix,
+            fork,
+          } = yield* wire(input, 'foreground');
+          const { source, finalize } = yield* send(body, prefix, fork);
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(

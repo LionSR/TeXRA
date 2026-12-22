@@ -42,12 +42,13 @@ import {
 import { BridgeErrorSchema } from './bridgeErrors';
 import { HostCommandSchema } from './hostRequest';
 import { HostSnapshotSchema } from './hostSnapshot';
+import { PageLookSchema } from './livePage';
 import { LaunchPatchSchema } from './surface';
 
 /** What the host answers a `host.request` with: the pickers and
  *  the drop return the paths they accepted, a polish returns its text, a
  *  stored image its absolute path, the workspace's file I/O a listing, a
- *  file's contents, a picture, or a write refused because the file changed
+ *  file's contents, a picture, a file's bytes, or a write refused because the file changed
  *  since it was read; everything else is done. */
 const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
@@ -69,6 +70,8 @@ const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('contents'), contents: Schema.String }),
   /** A picture of the project as a `data:` address an `<img>` draws. */
   Schema.Struct({ kind: Schema.Literal('image'), url: Schema.String }),
+  /** Any file of the project as a `data:` address. */
+  Schema.Struct({ kind: Schema.Literal('data'), url: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('changedOnDisk') }),
 ]);
 export type HostOutcome = typeof HostOutcomeSchema.Type;
@@ -109,6 +112,13 @@ const HostSurfaceActionSchema = Schema.Union([
   /** A change to the launcher's form the host makes: the run Run again…
    *  opens it on. */
   Schema.Struct({ kind: Schema.Literal('launch'), patch: LaunchPatchSchema }),
+  /** Draw a page for the agent that wrote it, out of sight. The surface
+   *  answers with `pageDrawn` under the same `id`. */
+  Schema.Struct({
+    kind: Schema.Literal('drawPage'),
+    id: Schema.String,
+    look: PageLookSchema,
+  }),
 ]);
 export type HostSurfaceAction = typeof HostSurfaceActionSchema.Type;
 

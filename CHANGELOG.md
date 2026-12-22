@@ -122,6 +122,12 @@ Everything below is relative to 0.40.10.
   then, with no window open on macOS and Linux.
 - **Agents have names**: the label they were given, or a star's name such as Vega.
   Any agent can message another in the project, and the message appears in both
+  conversations as "Vega → reviewer".
+- **It suggests what to send next.** When a turn ends, up to three messages appear.
+  Click one, press `Tab` for the first, or `↓` in the terminal; it fills your draft and
+  sends nothing. Each message you send costs at most one short extra request, and a long
+  conversation your provider has not cached gets none. Turn it off under **Settings → Agents →
+  Advanced**.
   conversations as "Vega → reviewer". Codex, Claude Code and Antigravity chats can
   too.
 - **Conversations in different open projects can message each other.** TeXRA asks you
@@ -130,6 +136,11 @@ Everything below is relative to 0.40.10.
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by
   name.
+- **Answers you can work with.** An answer can hold a live page: a curve that follows
+  a slider, a surface you turn, a data set you filter. The assistant looks at what it
+  drew before it answers, and your next message tells it which pages you used and how
+  you left them. A page reads the project's files, in VS Code once you allow it, and
+  loads nothing from the web.
 
 #### Tasks
 

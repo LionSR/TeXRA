@@ -49,6 +49,7 @@ import {
   ModelError,
   ResolvedTurnSchema,
   type Model,
+  type ResolvedTurn,
   type TurnEvent,
   type TurnResult,
 } from '@texra-ai/llm';
@@ -61,6 +62,8 @@ export interface ScriptedModel {
   readonly model: Model;
   /** Attempts the model has served, in order. */
   readonly attempts: () => number;
+  /** The requests they answered, as the invoker prepared them. */
+  readonly requests: readonly ResolvedTurn[];
 }
 
 /**
@@ -73,6 +76,7 @@ export function scriptedModel(
   script: readonly ScriptedAttempt[],
 ): ScriptedModel {
   let served = 0;
+  const requests: ResolvedTurn[] = [];
   const next = (): ScriptedAttempt => {
     const attempt = script[Math.min(served, script.length - 1)];
     served += 1;
@@ -100,9 +104,10 @@ export function scriptedModel(
           },
         }),
       ),
-    streamTurn: () =>
+    streamTurn: (request) =>
       Stream.unwrap(
         Effect.sync(() => {
+          requests.push(request);
           const attempt = next();
           if (attempt === 'hang') return Stream.never;
           if (attempt instanceof ModelError) return Stream.fail(attempt);
@@ -123,7 +128,7 @@ export function scriptedModel(
         }),
       ),
   };
-  return { model, attempts: () => served };
+  return { model, attempts: () => served, requests };
 }
 
 type HttpContent = TurnResult['content'];

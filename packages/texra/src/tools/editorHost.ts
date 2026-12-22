@@ -1,7 +1,8 @@
 /**
  * The host editor's capabilities TeXRA's tools use: a file's diagnostics, an
- * inline criticism, comment threads, and a PDF in the host's viewer, read by
- * a session's storage root. A composition's reading is its window table's
+ * inline criticism, comment threads, a PDF in the host's viewer and a page
+ * drawn, read by a session's storage root. A composition's reading is its
+ * window table's
  * (`makeWindowTable`): what the project's attached windows offer, routed to
  * the one focused last. The same reading serves the harness's
  * `HostCapabilities`, one capability per offered member, so a tool that
@@ -18,6 +19,7 @@ import {
   CriticismConfidenceSchema,
   CriticismSeveritySchema,
 } from '@texra/latex/criticismParser';
+import type { PageLook, PageReport } from '@texra/shared/session/livePage';
 import { DiagnosticCommandSchema } from '@texra/tools/diagnosticFormatting';
 
 /** A resolved path and the report to prepare before answering the service. */
@@ -110,6 +112,9 @@ export interface EditorCapabilities {
     readonly path: string;
     readonly preserveFocus: boolean;
   }) => Effect.Effect<void, Error>;
+  /** Draw a page of the project as a live view would, out of sight, or look
+   *  at the copy on the person's screen. */
+  readonly drawPage?: (look: PageLook) => Effect.Effect<PageReport, Error>;
 }
 
 /** The host capabilities an editor serves (`HostCapabilities`): its

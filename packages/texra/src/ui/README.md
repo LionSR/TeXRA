@@ -44,6 +44,19 @@ error with details keeps a frame. Consecutive finished calls read as one sentenc
 and a finished turn's work stands behind "Worked for 1m 3s"
 (`progress/turnLayout.ts`). A running turn and a running call stay open.
 
+**A finished answer can show live pages** (`liveView/LiveView.ts`): any HTML, CSS and
+JavaScript the model writes, as an `html live` fence or a file of the project. Nothing
+else that renders Markdown draws one.
+
+- A page runs in a sandboxed frame with an origin and a process of its own and no
+  network. It reaches the app only by the messages `LiveView.ts` answers.
+- Only the desktop app can close WebRTC and DNS to a page (`Connection-Allowlist`).
+  Elsewhere a person lets each page read the project's files.
+- The theme names in `liveView/pageDocument.ts` are also in the prompt (`LIVE_PAGES`
+  in `packages/texra/src/tools/registry.ts`). Change the two together.
+- A message names the pages used before it, in its own text, so the person sees what
+  was sent. Add nothing to a message unseen.
+
 ## Use the helper
 
 | For                                       | Use                                                                       |

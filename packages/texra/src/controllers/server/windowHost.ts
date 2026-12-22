@@ -96,6 +96,7 @@ export const windowHandlers = (host: WindowHost) =>
       asked('inlineComments', host.inlineComments?.(request)),
     coordinate: (request) => asked('coordinate', host.coordinate?.(request)),
     openPdf: (request) => asked('openPdf', host.openPdf?.(request)),
+    drawPage: (look) => asked('drawPage', host.drawPage?.(look)),
     notices: ({ notice }) =>
       told(
         'notices',

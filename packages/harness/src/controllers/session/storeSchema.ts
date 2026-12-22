@@ -193,8 +193,8 @@ const PROJECT_ADDITIVE = [
   ) STRICT`,
   // Keep the delivery id after consumption. Only pending deliveries
   // belong to the listing, and only work from a run can earn a report.
-  // The sender is [runId, uid], and its project when that is another one.
-  // A name alone cannot receive a report.
+  // The sender is [runId, uid, project], the last null for a run of this
+  // project. A name alone cannot receive a report.
   `CREATE TABLE IF NOT EXISTS follow_up (
     aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
     id        TEXT NOT NULL,

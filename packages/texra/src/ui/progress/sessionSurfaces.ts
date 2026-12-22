@@ -42,7 +42,13 @@ import {
   type SurfaceAction,
   type SurfaceCommand,
 } from '@texra/shared/session/surface';
+import {
+  PageFileUnreadable,
+  type PageLook,
+  type PageReport,
+} from '@texra/shared/session/livePage';
 import { requestErrorText } from '@ui/copy/requestErrors';
+import { drawPage } from '@ui/liveView/LiveView';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
@@ -51,7 +57,13 @@ import type { IconName } from '@ui/wa/iconNames';
 import { agentAncestors } from './desktopActivity';
 import { readFileAsBase64 } from './clipboardImages';
 import { editedProposal, proposalApproval } from './proposalEdit';
-import type { PastedImage, ProjectImage, ProjectImageSource } from './uiEvents';
+import type {
+  PageSession,
+  PastedImage,
+  ProjectImage,
+  ProjectImageSource,
+  ShownPage,
+} from './uiEvents';
 import {
   connectSession,
   type SessionConnection,
@@ -143,6 +155,29 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
+/** The longest state of a page that a message carries. */
+const MAX_PAGE_STATE = 4000;
+
+/**
+ * What a message says of the pages used since the last one: their names, and
+ * the state each keeps with `tell`. It is part of the message, so the person
+ * sees what was sent. The page wrote its title and its state, which could say
+ * anything, so each stays on one line in a code span that it cannot close.
+ */
+function pagesUsed(pages: Iterable<{ readonly page: ShownPage }>): string {
+  const code = (text: string) =>
+    `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
+  const uses = Array.from(pages, ({ page }) => {
+    const name = code(page.name);
+    const { state } = page;
+    if (state === undefined) return name;
+    if (state.length > MAX_PAGE_STATE)
+      return `${name} (its state is too long to send: ${state.length} characters)`;
+    return `${name} ${code(state)}`;
+  });
+  return uses.length === 0 ? '' : `\n\n[Pages used: ${uses.join(', ')}]`;
+}
+
 export function createSessionSurfaces(
   options: SessionSource & {
     readonly storage: KeyValueStore;
@@ -155,6 +190,12 @@ export function createSessionSurfaces(
     ManagedRuntime.make(viewDiagnosticsLayer),
   );
   interface Held extends SessionSurface, SessionConnection {
+    /** The live pages on the person's screen. */
+    readonly pages: Set<ShownPage>;
+    /** Those the person used since their last message to each run, by the
+     *  page itself: a conversation shown again draws its pages anew. Each use
+     *  is a new record, so one made while a message is sent outlives it. */
+    readonly pagesUsed: Map<RunId, Map<string, { readonly page: ShownPage }>>;
     followSelection(): void;
     close(): void;
   }
@@ -255,6 +296,8 @@ export function createSessionSurfaces(
       ...session,
       key,
       surface$,
+      pages: new Set(),
+      pagesUsed: new Map(),
       readImage(source) {
         const { cursor } = session.view$.get();
         const key =
@@ -602,7 +645,10 @@ export function createSessionSurfaces(
     // no restoration, and a later edit remains independent of this send.
     const submitted =
       request.kind === 'followUp.send'
-        ? entry.surface$.get().drafts.get(request.runId)
+        ? {
+            draft: entry.surface$.get().drafts.get(request.runId),
+            pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
+          }
         : undefined;
     // Read before the answer: the view may retire the request, and the
     // form's hold on it, before the response arrives.
@@ -637,7 +683,12 @@ export function createSessionSurfaces(
     entry: Held,
     request: SurfaceCommand,
     result: Answer<Outcome>,
-    submitted: FollowUpDraft | undefined,
+    submitted:
+      | {
+          readonly draft: FollowUpDraft | undefined;
+          readonly pages: readonly (readonly [string, object])[];
+        }
+      | undefined,
     fromForm: boolean,
   ): void {
     const runId = 'runId' in request ? request.runId : null;
@@ -684,10 +735,13 @@ export function createSessionSurfaces(
         patch: appendDraft(runDraft(entry.surface$.get(), runId), draft),
       });
     }
+    if (request.kind !== 'followUp.send' || submitted === undefined) return;
+    const used = entry.pagesUsed.get(request.runId);
+    for (const [key, use] of submitted.pages)
+      if (used?.get(key) === use) used.delete(key);
     if (
-      request.kind === 'followUp.send' &&
-      submitted !== undefined &&
-      entry.surface$.get().drafts.get(request.runId) === submitted
+      submitted.draft !== undefined &&
+      entry.surface$.get().drafts.get(request.runId) === submitted.draft
     ) {
       act(entry, {
         kind: 'draft',
@@ -718,7 +772,9 @@ export function createSessionSurfaces(
         kind: 'followUp.send',
         runId,
         target: { historyId, createdAt: run.createdAt },
-        text: text === '' ? '(image)' : text,
+        text:
+          (text === '' ? '(image)' : text) +
+          pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
         ...(media.length > 0 && { media }),
       });
       return;
@@ -786,6 +842,15 @@ export function createSessionSurfaces(
   function receiveAction(entry: Held, action: WireSurfaceAction): void {
     if (held.get(entry.key) !== entry) return;
     if (action.kind === 'submit') submit(entry);
+    else if (action.kind === 'drawPage')
+      entry.run(
+        look(entry, action.look).pipe(
+          Effect.flatMap((report) =>
+            entry.hostRequest({ kind: 'pageDrawn', id: action.id, report }),
+          ),
+          Effect.ignore({ log: 'Warn', message: 'A drawn page was not taken' }),
+        ),
+      );
     else if (action.kind !== 'showSessions') dispatch(entry, action);
     // Show Sessions opens the newest session only from the New-task state,
     // and not over a run the window just started that is still on its way.
@@ -796,6 +861,64 @@ export function createSessionSurfaces(
       dispatch(entry, { kind: 'select', runId: action.runId });
     }
   }
+
+  /** A page as the model asked to see it: its own drawing of a file, or the
+   *  person's copy, which the script then runs in. */
+  function look(entry: Held, asked: PageLook): Effect.Effect<PageReport> {
+    if (asked.open === undefined) return drawPage(asked, pageSession(entry));
+    const pages = [...entry.pages];
+    const page = pages.findLast(
+      ({ name }) => name === asked.path || name === asked.open,
+    );
+    if (page) return page.look(asked.script);
+    return Effect.succeed({
+      errors: [],
+      said: [],
+      onScreen: pages.map(({ name }) => name),
+    });
+  }
+
+  /** The conversation `entry` shows, as a live view in it reaches it. */
+  const pageSession = (entry: Held): PageSession => ({
+    pages: entry.pages,
+    used(page) {
+      const runId = shownRun(entry.surface$.get());
+      if (runId === null) return;
+      const used = entry.pagesUsed.get(runId) ?? new Map();
+      // The page used last is named last.
+      used.delete(page.key);
+      entry.pagesUsed.set(runId, used.set(page.key, { page }));
+    },
+    run: (program) => entry.run(program),
+    readFile: (path) =>
+      entry
+        .hostRequest({
+          kind: 'workspaceFile',
+          action: { kind: 'readData', path },
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new PageFileUnreadable({
+                message: `${path}: ${requestErrorText(error)}`,
+              }),
+          ),
+          Effect.flatMap((answer) =>
+            answer.kind === 'data'
+              ? Effect.succeed(answer.url)
+              : Effect.fail(
+                  new PageFileUnreadable({
+                    message: `${path}: the host returned no file.`,
+                  }),
+                ),
+          ),
+        ),
+    reply(text) {
+      const origin = shownRun(entry.surface$.get());
+      const current = draftText(entry, origin).trimEnd();
+      setDraftText(entry, origin, current ? `${current}\n${text}` : text);
+    },
+  });
 
   function seen(key: string | undefined): void {
     const entry = key === undefined ? undefined : held.get(key);
@@ -860,6 +983,10 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) submit(entry);
       };
+      const onPage = (event: HTMLElementEventMap['live-view-session']) => {
+        const entry = entryOf(event);
+        if (entry) event.detail(pageSession(entry));
+      };
       const onImage = (event: HTMLElementEventMap['project-image']) => {
         const entry = entryOf(event);
         if (entry) event.detail.show(entry.readImage(event.detail.source));
@@ -868,6 +995,7 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) storePastedImage(entry, event.detail);
       };
+      root.addEventListener('live-view-session', onPage);
       root.addEventListener('project-image', onImage);
       root.addEventListener('pasted-image', onPaste);
       root.addEventListener('runtime-request', onRuntime);
@@ -875,6 +1003,7 @@ export function createSessionSurfaces(
       root.addEventListener('surface-action', onSurface);
       root.addEventListener('composer-submit', onSubmit);
       return () => {
+        root.removeEventListener('live-view-session', onPage);
         root.removeEventListener('project-image', onImage);
         root.removeEventListener('pasted-image', onPaste);
         root.removeEventListener('runtime-request', onRuntime);

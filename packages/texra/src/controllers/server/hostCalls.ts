@@ -1,11 +1,12 @@
 /**
  * What the service asks of a window: the host capabilities a run uses while
  * it runs in the service (a file's diagnostics, an inline criticism, comment
- * threads, a PDF to open, a notice to show). The window serves them
- * (`WindowRpcs`) and the service calls them, over the service's own protocol
- * turned around: a window offers the capabilities it has when it attaches
- * (`host.attach`), the service's `rpc` messages reach it as frames of that
- * stream, and the window's replies go back with `host.answer`. A call's result enters the
+ * threads, a PDF to open, a page to draw, a notice to show). The window
+ * serves them (`WindowRpcs`) and the service calls them, over the service's
+ * own protocol turned around: a window offers the capabilities it has when it
+ * attaches (`host.attach`), the service's `rpc` messages reach it as frames
+ * of that stream, and the window's replies go back with `host.answer`. A
+ * call's result enters the
  * run's history only through the tool result that used it.
  */
 import { Duration, Schema } from 'effect';
@@ -16,6 +17,10 @@ import {
   RequestShowErrorPayloadSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
+import {
+  PageLookSchema,
+  PageReportSchema,
+} from '@texra/shared/session/livePage';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,
@@ -80,6 +85,11 @@ export const WindowRpcs = RpcGroup.make(
     payload: { path: Schema.String, preserveFocus: Schema.Boolean },
     error: HostCallFailed,
   }),
+  Rpc.make('drawPage', {
+    payload: PageLookSchema,
+    success: PageReportSchema,
+    error: HostCallFailed,
+  }),
   // The runtime's notices and its approval-policy denials, which a window
   // with `emit` presents.
   Rpc.make('notices', { payload: { notice: NoticeSchema } }),
@@ -100,6 +110,7 @@ export const HostCapabilitySchema = Schema.Literals([
   'coordinate',
   'slack',
   'openPdf',
+  'drawPage',
   'notices',
   'filesWritten',
 ] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag'] | 'slack'>);
@@ -112,6 +123,7 @@ export const ASKED_WITHIN = Object.freeze({
   inlineComments: Duration.seconds(10),
   coordinate: Duration.minutes(10),
   openPdf: Duration.seconds(30),
+  drawPage: Duration.seconds(30),
 } satisfies Partial<Record<HostCapability, Duration.Duration>>);
 
 /** A frame of `host.attach`: the attachment's id first, then the service's

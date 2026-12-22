@@ -133,7 +133,8 @@ export interface RunEnding {
   /** How a process run's command exited; absent for any other run, and
    *  for a stopped one (the interruption is the fact). */
   readonly exit?: ProcessExit;
-  /** The agent's guess at the person's next message (`RunEnd`). */
+  /** The agent's guess at the person's next message, its run's
+   *  `followup.suggested`. */
   readonly suggestedFollowUp?: string;
   /** The run's report: its delivery, kept rendered as the run's
    *  `run.report` (the envelope a recipient's model reads) and queued typed
@@ -156,8 +157,7 @@ type EndedRun = {
 export interface AwayRecipient {
   readonly id: RunId;
   readonly project: string;
-  /** Its identity there: a later run can reuse a deleted one's id. */
-  readonly uid: string;
+  readonly uid: string | undefined;
 }
 
 /** What a run's end fails with: its rows' read or commit. */
@@ -218,9 +218,9 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   const away: AwayRecipient[] = [];
   const rows = yield* Effect.forEach(
     recipients,
-    ({ id, current, away: peer }) => {
-      if (peer) {
-        away.push({ id, ...peer });
+    ({ id, current, project, uid }) => {
+      if (project !== undefined) {
+        away.push({ id, project, uid });
         return Effect.succeed([]);
       }
       if (!current) return undelivered(`run ${id} was removed`);
@@ -264,7 +264,6 @@ const endIn = Effect.fn('endIn')(function* (
     ...(error && { error }),
     ...(exit && { exit }),
     output: input.output ?? emptyRunEndOutput(),
-    ...(suggestedFollowUp && { suggestedFollowUp }),
   };
   const replies =
     input.report == null
@@ -284,6 +283,15 @@ const endIn = Effect.fn('endIn')(function* (
   const committed = yield* append([
     ...ahead,
     { type: 'run.end', aggregateId: runId, ...end },
+    ...(suggestedFollowUp
+      ? [
+          {
+            type: 'followup.suggested' as const,
+            aggregateId: runId,
+            messages: [suggestedFollowUp],
+          },
+        ]
+      : []),
     ...report,
   ]);
   return {

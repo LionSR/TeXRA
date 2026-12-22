@@ -125,23 +125,20 @@ const reportAway = Effect.fn('reportAway')(function* (
   yield* Effect.forEach(recipients, ({ id, project, uid }) =>
     Effect.gen(function* () {
       const peer = yield* openProject(project);
-      const start = (yield* Context.get(peer, SessionLog).facts(id))?.start;
-      if (start?.uid !== uid)
-        return yield* new ToolError(`Run ${id} was removed.`);
-      const { historyId } = Context.get(peer, SessionViewAccess).reader;
+      const views = Context.get(peer, SessionViewAccess);
+      yield* views.latest;
+      const asker = views.record(id)?.start;
+      if (asker?.uid !== uid)
+        return yield* new ToolError('The run that asked was removed.');
       const result = yield* Context.get(peer, Inbox)
-        .submit(
-          id,
-          {
-            delivery,
-            from: {
-              kind: 'run',
-              runId,
-              elsewhere: { project: workspace, label },
-            },
+        .submit(id, {
+          delivery,
+          from: {
+            kind: 'run',
+            runId,
+            elsewhere: { project: workspace, label },
           },
-          { target: { historyId, createdAt: start.commit } },
-        )
+        })
         .pipe(Effect.provide(peer));
       if (result.status === 'failed')
         return yield* new ToolError(result.message);

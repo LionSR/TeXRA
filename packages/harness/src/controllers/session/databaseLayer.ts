@@ -730,24 +730,22 @@ export const databaseLayer = (
               // A new run can reuse a deleted sender's id. It earns a report
               // only if work from that run was consumed in this activation.
               const senders = yield* exec(
-                `SELECT f.sender ->> 0 AS name, f.sender ->> 2 AS project,
-                   CASE WHEN f.sender ->> 2 IS NOT NULL THEN f.sender ->> 1 END AS awayUid,
-                   MAX(f.sender ->> 1 = s.uid) AS current
+                `SELECT f.sender ->> 0 AS name, f.sender ->> 2 AS project, IIF(f.sender ->> 2 IS NULL, NULL, f.sender ->> 1) AS asker, MAX(f.sender ->> 1 = s.uid) AS current
                  FROM follow_up f LEFT JOIN event_sequence s
                    ON s.logical_id = f.sender ->> 0
                      AND s.closed_by IS NULL
                  WHERE f.aggregate = ${AGGREGATE} AND f.sender IS NOT NULL AND f.consumed > ?
-                 GROUP BY name, project, awayUid ORDER BY MIN(f.consumed)`,
+                 GROUP BY name, project, asker ORDER BY MIN(f.consumed)`,
                 [...aggregate, last?.commit ?? 0],
               );
               return {
-                since: senders.map(({ name, project, awayUid, current }) => ({
+                since: senders.map(({ name, project, asker, current }) => ({
                   id: runIdOf(name),
                   current: current === 1,
-                  away:
-                    project === null
-                      ? undefined
-                      : { project: String(project), uid: readUid(awayUid) },
+                  ...(project !== null && {
+                    project: String(project),
+                    uid: String(asker),
+                  }),
                 })),
                 firstEnd: last === undefined,
               };
