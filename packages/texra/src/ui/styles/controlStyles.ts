@@ -15,7 +15,7 @@
  * from this one definition.
  *
  * `renderLabeledActionButton` and `renderIconActionButton` (`@ui/wa/actionButtons`)
- * emit these classes: a caller names a `kind` and a `size`, never a class.
+ * emit these classes: a caller names a `kind`, never a skin class.
  */
 
 import { css, unsafeCSS, type CSSResult } from 'lit';
@@ -726,10 +726,6 @@ export const settingsRowStyles: CSSResult = css`
     border-block-start: var(--border-thin) solid var(--color-border);
   }
 
-  .settings-row.is-compact {
-    padding-block: var(--wa-space-2xs);
-  }
-
   .settings-row-text {
     flex: 1 1 auto;
     display: flex;
@@ -847,10 +843,8 @@ export const settingsRowStyles: CSSResult = css`
     }
   }
 
-  /* Skins for the hooks renderSettingsNumberRow hardcodes. They live here
-     rather than per-tab because every tab is its own shadow root and the
-     helper emits the classes for any caller. A tab that needs a different
-     width still overrides locally (latex-tab does). */
+  /* Skins for the hooks renderSettingsNumberRow emits, here because every
+     tab is its own shadow root and any of them may call it. */
   .setting-number-input {
     width: 80px;
   }

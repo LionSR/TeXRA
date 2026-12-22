@@ -17,7 +17,6 @@ it.effect('fails naming the origin when VS Code declines to open a link', () =>
     // cast: the link binding reads none of the window's options.
     const host = createExtensionHostRequests({
       roots: {},
-      snapshot: {},
     } as unknown as Parameters<typeof createExtensionHostRequests>[0]);
 
     // cast: opening a link needs none of the services a host verb may use.

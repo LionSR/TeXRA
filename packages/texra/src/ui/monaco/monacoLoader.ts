@@ -1,11 +1,8 @@
 // Shared Monaco loader for every webview/renderer host.
 //
-// Extracted from progressView's TexraDiffView, which owned the only copy. The
-// desktop editor pane needs the identical setup, and Monaco's worker
-// configuration is a module-global (`self.MonacoEnvironment`) — two independent
-// copies would race to install it and whichever lost would silently hand the
-// wrong worker to a language service. One loader, one `MonacoEnvironment`
-// assignment, shared promise cache.
+// Monaco's worker configuration is a module global
+// (`self.MonacoEnvironment`), so it is assigned here and nowhere else: a
+// second assignment could hand the wrong worker to a language service.
 //
 // Everything in here reaches `monaco-editor`. The path -> language-id table
 // lives in `@ui/highlighting/languageForPath` precisely so callers that only

@@ -93,7 +93,8 @@ interface LogsPaneController {
    */
   readonly element: HTMLElement;
   applySnapshot(message: DesktopSetLogMessage): void;
-  /** Starts or stops polling as the singleton Logs tab gains or loses focus. */
+  /** Whether the Logs tab is shown: the main process follows the log file
+   *  only while it is. */
   setActive(active: boolean): void;
 }
 
