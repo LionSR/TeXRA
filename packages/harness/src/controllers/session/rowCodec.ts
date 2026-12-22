@@ -7,8 +7,8 @@
  *
  * - **Versions.** A row is written and read at its kind's version
  *   (`ROW_KINDS`). A row this build cannot read (a kind it lacks, another
- *   version, a shape that does not decode) is skipped, and says why: no row
- *   refuses its run or the store.
+ *   version, a shape that does not decode) is skipped, and says why. What
+ *   that costs its run is stated beside `ROW_KINDS`.
  * - **Blobs.** A payload string of 4096+ characters is stored once per store,
  *   zstd of its JSON encoding (lone surrogates survive) under that text's
  *   sha256; the row keeps `{"$b": digest}` (a payload's own `$b` key is

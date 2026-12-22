@@ -695,6 +695,37 @@ describe('the session event table and its one publisher', () => {
     },
   );
 
+  it.effect(
+    'asks for everything when it cannot read the grants a person set last',
+    () => {
+      const storage = workspace();
+      const grants = (value: 'on' | 'off'): SessionRowDraft => ({
+        type: 'approval.policy',
+        aggregateId: RUN,
+        snapshot: { own: { bash: value, toolEdit: value, all: value } },
+      });
+      return Effect.gen(function* () {
+        yield* Effect.flatMap(Database, (db) =>
+          db.appendAll([runStartRow, grants('on'), grants('off')]),
+        ).pipe(Effect.provide(substrate(storage)));
+        // The later row is of a version this build does not read, and the
+        // listing is rebuilt without it, as after an upgrade.
+        execOn(
+          storage,
+          `UPDATE event SET version = 1 WHERE "commit" = 3;
+           DELETE FROM projection_state;`,
+        );
+        const facts = yield* Effect.flatMap(Database, (db) =>
+          db.reads.facts(RUN),
+        ).pipe(Effect.provide(substrate(storage)));
+        expect(facts?.grants).toEqual({
+          own: { bash: 'off', toolEdit: 'off', all: 'off' },
+          limit: 'ask',
+        });
+      });
+    },
+  );
+
   it.effect('refuses a store of a newer schema and changes nothing', () => {
     const storage = workspace();
     const format = 9999;

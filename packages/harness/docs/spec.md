@@ -302,13 +302,18 @@ A fork and a script's `self()` use the same rule at the selected sequence
 the fork copies the newest structurally valid row through that sequence
 only if the plugin reads it. Later rows have no effect on that choice.
 
-A stored row this build cannot read is skipped, never refused
+A stored row this build cannot read is skipped
 (`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
 version (lower or higher), or a payload or blob that does not decode. The reader logs one warning per kind
 and reason and returns the rest. A skipped `run.start` reads as a
 bare one of `unknown` identity, so its run still lists
-(`controllers/session/rowReader.ts#bareStart`). A run therefore lists, reads
-and resumes from the rows this build can read.
+(`controllers/session/rowReader.ts#bareStart`). A skipped `approval.policy`
+reads as one that grants nothing and limits the run to `ask`
+(`controllers/session/rowReader.ts#strictestPolicy`): the grants it replaced
+MUST NOT stand again. Without a row its state is rebuilt from, a run still lists, but
+its conversation may no longer load. From the first release on, a change to
+such a kind MUST only add optional fields
+(`shared/schemas/rowVersions.ts#ROW_KINDS`).
 
 If no loaded plugin registers a fact kind, the reader keeps the value as
 written and marks it `unavailable`. Resume fails with `pluginUnavailable`,

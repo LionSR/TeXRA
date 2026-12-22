@@ -75,6 +75,13 @@ export const NO_APPROVAL_GRANTS: ApprovalGrants = Object.freeze({
   own: Object.freeze({}),
 });
 
+/** The grants of a run whose own cannot be read: every kind off, whatever
+ *  its ancestry grants, under Ask. */
+export const STRICTEST_GRANTS: ApprovalGrants = Object.freeze({
+  own: Object.freeze({ bash: 'off', toolEdit: 'off', all: 'off' }),
+  limit: 'ask',
+});
+
 /** A run and the parent edge along which it inherits approval grants. */
 export interface ApprovalGrantSource {
   readonly runs: HashMap.HashMap<

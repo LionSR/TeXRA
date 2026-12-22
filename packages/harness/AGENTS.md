@@ -150,9 +150,11 @@ store's (`GLOBAL_SCHEMA`).
   fails the open unchanged; there is no migration.
 - Row kinds carry their own versions
   (`packages/harness/src/shared/schemas/rowVersions.ts`), read only by the row
-  codec. A row this build cannot read is skipped with a warning, and its run
-  reads and resumes from the rest. Bump a kind's version when an older build's
-  row would read wrong; delete a kind outright.
+  codec. A row this build cannot read is skipped with a warning. Raise a kind's
+  version when an older build's row would read wrong; delete a kind outright.
+- From the first release on, a kind a run is rebuilt from (that file names them)
+  only gains optional fields: raising its version makes every earlier
+  conversation that holds such a row unreadable.
 - A file SQLite reports damaged is renamed aside and a fresh store opened.
 
 ## Tool input schemas
