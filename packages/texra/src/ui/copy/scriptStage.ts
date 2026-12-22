@@ -66,7 +66,7 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
   if (detail.kind !== 'request')
     return detail.kind === 'notRun'
       ? 'The task ended before this call started.'
-      : 'Stopped with the task. Resume to continue.';
+      : 'Stopped with the task.';
   // The ask its card leads with, in the card's words.
   const { payload } = detail;
   switch (payload.kind) {

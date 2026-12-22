@@ -8,8 +8,8 @@ import {
   taskIdArgument,
 } from './_helpers/cliCommand';
 
-// A conversation reopens the interactive chat, while a program run prints
-// its progress and result like `texra run`.
+// A conversation reopens the interactive chat; a program's run cannot be
+// continued.
 export const resumeCommand = cliCommand('resume', {
   description: 'Continue a stored task where it stopped',
   config: {

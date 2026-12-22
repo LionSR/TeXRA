@@ -948,3 +948,26 @@ relative to 0.40.10.
 - **The Codex card recognizes an API key**, and the setup guide names
   `CODEX_API_KEY`, the variable Codex reads. Checking the Antigravity account no
   longer lets `agy` update itself.
+- **A program's run no longer offers a resume** that always failed. A program
+  cannot repeat work it had begun, so run it again. A conversation resumes as
+  before.
+- **Leaving a question unanswered.** Ctrl-C ends the command with exit code 130,
+  or leaves the update prompt without opening the chat. Ctrl-D is no longer
+  reported as a bug in TeXRA.
+- **Leaving the terminal chat and coming back.** Ctrl-Z and `fg` keep what you
+  typed and redraw after a resize, and the chat takes keys again after
+  `kill -STOP`.
+- **Keys typed early.** `/login` holds them until your accounts are read, and a
+  bot review ignores what was typed before it could be read.
+- **An attached task in `/tasks` scrolls** with PgUp and PgDn and follows its
+  output.
+- **`/plugins` asks for trust with the same card as the settings page**, and an
+  enabled plugin can always be switched off.
+- **Skipping a question can carry a note** (Tab) in the terminal.
+- **One order of models** in `/config` and the settings page: by provider,
+  newest first. `/resume` says when a task's model is not available and how to
+  sign in or add a key.
+- **Terminal fixes.** The caret in a long scrolled prompt is drawn in its place,
+  zsh completion offers a repeatable flag again, a failed write of the input
+  history is a notice in the chat, and one desktop notification is sent
+  instead of two.

@@ -11,22 +11,11 @@ import {
 
 import {
   RUN_OUTCOME,
-  type RunId,
-  type AgentConfig,
   type AgentConfigPayload,
   generateRunId,
   ensureError,
-  isHeld,
-  programOf,
-  runViewOf,
 } from '@texra-ai/worldline/schemas';
-import {
-  LaunchRefused,
-  RunFailure,
-  ToolsRefused,
-  type RunHandle,
-  type Session,
-} from '@texra-ai/worldline';
+import { LaunchRefused, RunFailure, ToolsRefused } from '@texra-ai/worldline';
 import {
   presentRunFailure,
   type ProcessServices,
@@ -43,7 +32,6 @@ import { taskCommand } from '../resumeCommand';
 import { writeTextStderr, writeTextStderrAndWait } from '../platform/logSinks';
 import { readCliPluginPins, runOutcomeExitCode } from './terminalStatus';
 import {
-  CliUsageError,
   isQuiet,
   type CliContext,
   type CliInvocation,
@@ -52,22 +40,18 @@ import type { LocalSession, SessionOpenError } from '@texra-ai/worldline';
 
 export interface CliExecuteOptions {
   /** The `CliPlatform` services the run uses, from the command that
-   *  holds them: `session`, where the run starts, resumes and asks its
-   *  host, and whose records and rows its output reads, this process's own
-   *  or, for a resume, the service's; and
+   *  holds them: `session`, where the run starts and asks its
+   *  host, and whose records and rows its output reads; and
    *  `shutdownScope`, of which the run's shutdown-status step is a child
    *  scope's finalizer, so it runs before the sessions close. */
   readonly services: {
-    readonly session: Effect.Effect<Session | LocalSession, SessionOpenError>;
+    readonly session: Effect.Effect<LocalSession, SessionOpenError>;
     readonly shutdownScope: Scope.Scope;
   };
   /** False when invocation-owned temporary inputs will not survive exit:
    *  a shutdown that leaves the run resumable then prints no resume
    *  command, as nothing could resume it. */
   readonly recoveryInputIsDurable: boolean;
-  /** The persisted run `texra resume` continues through the session's
-   *  resume; unset, the run starts fresh under a minted id. */
-  readonly runId?: RunId;
   /** The agent CLI that answers the task in place of TeXRA's own agent
    *  (`--agent`). */
   readonly externalAgent?: string;
@@ -79,33 +63,6 @@ interface CliConfigExecuteResult {
   readonly result?: CliRunResult;
   /** The exit code the run's outcome maps to. */
   readonly exitCode: CliExitCode;
-}
-
-/** How a headless run enters its session: `texra resume`'s resume of the
- *  persisted run, under the approval it was launched with (a rejection is
- *  the caller's usage exit), or a fresh start under Auto-approve, whatever
- *  the project's policy: nobody is there to answer a prompt. Either is one
- *  cycle long: neither is `interactive`. */
-function launchOn(
-  session: Session,
-  launchConfig: AgentConfig,
-  runId: RunId,
-  options: CliExecuteOptions,
-): Effect.Effect<RunHandle, Error> {
-  if (options.runId !== undefined)
-    return session
-      .resume(options.runId)
-      .pipe(
-        Effect.catchTag('ResumeRefused', ({ message }) =>
-          Effect.fail(new CliUsageError({ message })),
-        ),
-      );
-  return session.start({
-    config: launchConfig,
-    runId,
-    approval: 'autoApprove',
-    externalAgent: options.externalAgent,
-  });
 }
 
 /**
@@ -145,10 +102,8 @@ export const executeCliConfig: (
     // The run id is decided before launch, so a shutdown that cuts the
     // launch can still name the run it leaves behind.
     const launchConfig = parsed.success;
-    const runId = options.runId ?? generateRunId();
+    const runId = generateRunId();
     const session = yield* options.services.session;
-    // Absent when the service holds the session, and the run with it.
-    const local = 'drained' in session ? session : undefined;
     const plugins = yield* readCliPluginPins(session.roots);
     // Everything the run attaches to the session for its output: closed once,
     // after the last result read, so the last line is on the wire before the
@@ -175,7 +130,7 @@ export const executeCliConfig: (
       })
       .pipe(Scope.provide(presentationScope));
     if (runContext.outputFormat === 'ndjson') {
-      yield* attachCliSessionProgressProjection(session, runId).pipe(
+      yield* attachCliSessionProgressProjection(session).pipe(
         Scope.provide(presentationScope),
       );
     }
@@ -196,19 +151,26 @@ export const executeCliConfig: (
      *  A shutdown abandons the wait: the process is going, and the run is
      *  left as its rows stand. */
     const launched = yield* Effect.forkChild(
-      Effect.suspend(() =>
-        launchOn(session, launchConfig, runId, options),
-      ).pipe(
-        Effect.flatMap((run) =>
-          // The run's whole result, built once: what the command emits.
-          Effect.map(run.result, (end) => ({
-            ...end,
-            runId: run.runId,
-            plugins,
-            workingDirectory: runContext.cwd,
-          })),
+      // Under Auto-approve, whatever the project's policy: nobody is there
+      // to answer a prompt.
+      session
+        .start({
+          config: launchConfig,
+          runId,
+          approval: 'autoApprove',
+          externalAgent: options.externalAgent,
+        })
+        .pipe(
+          Effect.flatMap((run) =>
+            // The run's whole result, built once: what the command emits.
+            Effect.map(run.result, (end) => ({
+              ...end,
+              runId: run.runId,
+              plugins,
+              workingDirectory: runContext.cwd,
+            })),
+          ),
         ),
-      ),
     );
     const shutdownStatus = Effect.gen(function* () {
       // The run's finalization is done: nothing is left to wait for.
@@ -218,19 +180,6 @@ export const executeCliConfig: (
       // this step, interrupts it, and it reads as interrupted, resumable,
       // at the next open. Only the wait for its end is given up here.
       yield* Fiber.interrupt(launched);
-      // A run in the service would go on, and spend, without this process,
-      // so it is stopped there, which ends it.
-      if (!local) {
-        const { listing, historyId } = session.view.current();
-        const run = runViewOf(listing, runId);
-        if (historyId && run && isHeld(run))
-          yield* session.request({
-            kind: 'run.stop',
-            runId,
-            target: { historyId, createdAt: run.createdAt },
-            reason: 'user',
-          });
-      }
       // The recovery notice and the command's own finalization, within the
       // deadline below.
       yield* Deferred.await(finalized);
@@ -268,7 +217,6 @@ export const executeCliConfig: (
 
     let runResult: CliRunResult | undefined;
     let primaryRunFailure: { readonly error: unknown } | undefined;
-    let rejection: CliUsageError | undefined;
     const exit = yield* Fiber.await(launched);
     // An interrupts-only exit after a shutdown is the process's own
     // interruption of the wait (exit 130): the run has no end.
@@ -283,16 +231,15 @@ export const executeCliConfig: (
       // `LaunchRefused`.
       const err =
         failure instanceof RunFailure ? (failure.cause ?? failure) : failure;
-      // Only a refused resume or a refused launch resolves to a non-zero
+      // Only a refused launch resolves to a non-zero
       // exit code here; anything else is unexpected and keeps propagating
       // to the crash handler.
-      // A refused resume is the caller's usage exit. A launch refused
+      // A launch refused
       // before its run opened is the caller's to present (the session
       // presents none), as every host presents one (`presentRunFailure`).
       // A run that opened never fails its launch: its end is its `run.end`
       // row's.
-      if (err instanceof CliUsageError) rejection = err;
-      else if (err instanceof LaunchRefused || err instanceof ToolsRefused)
+      if (err instanceof LaunchRefused || err instanceof ToolsRefused)
         yield* presentRunFailure(
           {
             emit: (event, payload) =>
@@ -311,21 +258,16 @@ export const executeCliConfig: (
         // resumed, and the resume command is said on stderr.
         if (
           interrupted &&
-          local &&
           options.recoveryInputIsDurable &&
           (yield* session.records.readSetup(runId))?.continues
         )
           yield* writeTextStderrAndWait(
-            formatInterruptedResumeHint(
-              runContext,
-              runId,
-              programOf(launchConfig) === null ? 'session' : 'program',
-            ),
+            formatInterruptedResumeHint(runContext, runId),
           );
         // A failed run's end reaches the host through the session's
         // presenter, which `drained` waits for: the presentation host stays
         // attached until it has.
-        if (local) yield* local.drained;
+        yield* session.drained;
       }),
     );
     // Done only now: a signal during the finalization waits for it, and the
@@ -344,7 +286,6 @@ export const executeCliConfig: (
       );
     }
     if (primaryRunFailure) return yield* Effect.die(primaryRunFailure.error);
-    if (rejection) return yield* rejection;
     if (runResult === undefined) {
       return {
         exitCode: interrupted

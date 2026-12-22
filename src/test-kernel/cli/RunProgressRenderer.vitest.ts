@@ -188,7 +188,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 // the child's own row, derived beside the line that applied
                 // them. Both runs land in one batch, so the projection's
                 // first sight of the parent already holds its child.
-                yield* attachCliSessionProgressProjection(session, parentId);
+                yield* attachCliSessionProgressProjection(session);
                 yield* publishTestRows(handle, [
                   runStart(parentId, { takesFollowUps: true }),
                   runStart(childRunId, {
@@ -257,7 +257,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             // finalizer, so a hang there is the case's own timeout.
             yield* Effect.gen(function* () {
               const runId = decodeRunId('e5e5e5');
-              yield* attachCliSessionProgressProjection(failing, runId);
+              yield* attachCliSessionProgressProjection(failing);
               yield* publishTestRows(handle, [runStart(runId)]);
             }).pipe(Effect.scoped, Effect.provide(Logger.layer([captured])));
             expect(warnings.join('\n')).toMatch(/disk I\/O error/);

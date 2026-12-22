@@ -1,18 +1,10 @@
-import * as path from 'node:path';
+import { Effect, Result } from 'effect';
 
-import { Effect, FileSystem, PlatformError, Result } from 'effect';
-
-import { pathExists } from '@texra-ai/worldline/node';
-import {
-  programOf,
-  toErrorMessage,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { toErrorMessage, type RunId } from '@texra-ai/worldline/schemas';
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import { requestErrorText } from '@ui/copy/requestErrors';
 
-import { executeCliRun } from './run';
 import {
   formatResumeCommand,
   oneShotResumeNotice,
@@ -43,40 +35,12 @@ function resumeFailureExit(id: RunId, error: unknown): number {
   return CliExitCode.AgentError;
 }
 
-/** Every recorded input and context file is still there: an absent path
- *  (ENOENT or ENOTDIR) means "not durable"; any other failure fails the
- *  resume instead of reading as absent. */
-const recoveryInputsAreDurable = Effect.fn('recoveryInputsAreDurable')(
-  function* (
-    config: Parameters<typeof executeCliRun>[0],
-    fallbackCwd: string,
-  ): Effect.fn.Return<
-    boolean,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const cwd = config.workingDirectory || fallbackCwd;
-    const paths = [
-      ...(config.inputFiles ?? []),
-      ...(config.contextFiles ?? []),
-    ];
-    const present = yield* Effect.forEach(
-      paths,
-      (inputPath) => pathExists(fs, path.resolve(cwd, inputPath)),
-      { concurrency: 8 },
-    );
-    return present.every(Boolean);
-  },
-);
-
 /**
- * Continue a stored session through the session's resume: a tool-use
- * session reopens the interactive chat TUI (so a usable terminal is
- * required), whose `/resume` calls it; a program run resumes headless under
- * its persisted run id, in the same run skeleton as `texra run`. The chat case names the session with its persisted
- * record rather than mounting the TUI itself: `cliCommand`'s launch mounts it
- * once this program has finished. This entry never suppresses the platform's
+ * Continue a stored conversation in the interactive chat (so a usable
+ * terminal is required), whose `/resume` calls the session's resume. This
+ * names the session with its persisted record rather than mounting the TUI
+ * itself: `cliCommand`'s launch mounts it once this program has finished.
+ * This entry never suppresses the platform's
  * own signal handlers: the window below (the ownership gate, the resume)
  * still needs a graceful handler, and `runChat` hands ownership over once Ink
  * mounts.
@@ -87,8 +51,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   fork = false,
 ) {
   // A conversation continues in the service, which every chat is a client
-  // of: the platform starts it when none runs. A program run resumes there
-  // too, printed here as `texra run` prints it.
+  // of: the platform starts it when none runs.
   const stores = yield* cliPlatform;
   const runSession = yield* stores.runSession;
   const id = yield* resolveTaskId(runSession, given);
@@ -97,8 +60,6 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   );
   if (Result.isFailure(setupResult))
     return resumeFailureExit(id, setupResult.failure);
-  const { config } = setupResult.success;
-  const program = programOf(config) !== null;
   // A fork reads the source's committed rows, whoever holds it, and the
   // chat continues the new task.
   if (fork) {
@@ -124,60 +85,31 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       chat: { initialResume: forkSetup.success },
     };
   }
-  // An ended one-shot run continues as a fork (`oneShotResumeNotice`).
-  if (!program) {
-    const oneShot = oneShotResumeNotice(
-      context,
-      id,
-      setupResult.success,
-      context.approvalPolicy,
-    );
-    if (oneShot !== undefined) {
-      return yield* failUsage(oneShot);
-    }
-  }
+  const oneShot = oneShotResumeNotice(
+    context,
+    id,
+    setupResult.success,
+    context.approvalPolicy,
+  );
+  if (oneShot !== undefined) return yield* failUsage(oneShot);
   // A resumed task continues under the approval it was launched with: a
   // requested policy is said not to apply, never dropped silently. A
   // chat's new rounds take it.
   if (context.requestedApprovalPolicy !== undefined)
     writeTextStderr(
-      `Note: task ${id} resumes with its original approval policy (not ${approvalPolicyLabel(context.requestedApprovalPolicy)})${program ? '' : '; new messages use the requested policy'}.`,
+      `Note: task ${id} resumes with its original approval policy (not ${approvalPolicyLabel(context.requestedApprovalPolicy)}); new messages use the requested policy.`,
     );
 
-  // A chat resume reopens the interactive TUI, so headless callers are
-  // rejected before resume-state loading. A program run resumes headless
-  // and skips this gate entirely.
-  if (!program) {
-    const runCommand = `${context.commandName} run`;
-    const terminalRejection = interactiveTerminalRejection(context, 'resume', {
-      headlessMessage: `Resuming opens an interactive chat; run \`${formatResumeCommand(
-        context,
-        id,
-        { approvalPolicy: context.approvalPolicy },
-      )}\` in a terminal. For scripting, use \`${runCommand}\`.`,
-      nonInteractiveFallback: `\`${runCommand}\``,
-    });
-    if (terminalRejection) return yield* failUsage(terminalRejection);
-    return {
-      chat: { initialResume: setupResult.success },
-    };
-  }
-
-  const resumed = yield* Effect.result(
-    Effect.gen(function* () {
-      const recoveryInputIsDurable = yield* recoveryInputsAreDurable(
-        config,
-        context.cwd,
-      );
-      // The run continues through the session's resume, inside the
-      // headless run skeleton the fresh launch uses.
-      return yield* executeCliRun(config, context, {
-        services: { ...stores, session: stores.runSession },
-        runId: id,
-        recoveryInputIsDurable,
-      });
-    }),
-  );
-  if (Result.isSuccess(resumed)) return resumed.success;
-  return resumeFailureExit(id, resumed.failure);
+  // Headless callers are rejected before the chat loads anything.
+  const runCommand = `${context.commandName} run`;
+  const terminalRejection = interactiveTerminalRejection(context, 'resume', {
+    headlessMessage: `Resuming opens an interactive chat; run \`${formatResumeCommand(
+      context,
+      id,
+      { approvalPolicy: context.approvalPolicy },
+    )}\` in a terminal. For scripting, use \`${runCommand}\`.`,
+    nonInteractiveFallback: `\`${runCommand}\``,
+  });
+  if (terminalRejection) return yield* failUsage(terminalRejection);
+  return { chat: { initialResume: setupResult.success } };
 });

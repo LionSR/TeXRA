@@ -32,7 +32,6 @@ import {
   type AgentConfig,
   type AgentConfigPayload,
   generateRunId,
-  programOf,
   RUN_OUTCOME,
   type RunId,
   acceptsFollowUp,
@@ -142,9 +141,8 @@ export interface ChatSessionController {
    */
   resume(id: RunId): Effect.Effect<void, Error, ProcessServices>;
 
-  /** Resume a task beside the chat (a program run, `/resume all`'s
-   *  interrupted ones): it joins the agent list, and the chat keeps its own
-   *  conversation. A failed launch is shown here; a rejection is the
+  /** Resume a task beside the chat (`/resume all`'s interrupted ones): it
+   *  joins the agent list, and the chat keeps its own conversation. A failed launch is shown here; a rejection is the
    *  caller's to word. */
   resumeTask(id: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
 
@@ -472,25 +470,6 @@ export function createChatSessionController(
           yield* endWithout(CliExitCode.Usage);
           return;
         }
-        // A program run takes no chat: it resumes beside this one, as
-        // `/resume all` resumes it, and joins the agent list.
-        if (programOf(setup.config) !== null) {
-          appendLocalNotice(`Resuming program run ${id}. Tab lists it.`);
-          yield* endWithout(CliExitCode.Success);
-          // Owned by the process's shutdown scope, as the chat's own
-          // resume is: an exit interrupts a resume still on its way.
-          yield* Effect.forkIn(
-            runActions
-              .resume(id)
-              .pipe(
-                Effect.catch((rejection) =>
-                  Effect.sync(() => appendLocalRequestRejection(rejection, id)),
-                ),
-              ),
-            untilShutdown.scope,
-          );
-          return;
-        }
         const oneShot = oneShotResumeNotice(
           init.invocation,
           id,
@@ -719,7 +698,7 @@ export function createChatSessionController(
         const { followUpId } = outcome.value;
         if (followUpId !== undefined) keepSentDraft(followUpId, message);
         // Only this chat's message can continue its root. The session
-        // also resumes other tasks beside it, including programs.
+        // also resumes other tasks beside it.
         if (
           continuing &&
           (!wasHeld || outcome.value.status === 'queued') &&

@@ -194,7 +194,7 @@ export function runCliEntry(
 
 /** A prompt on the terminal got no answer: the input ended or readline
  *  failed. */
-class CliPromptFailed extends Schema.TaggedError<CliPromptFailed>()(
+export class CliPromptFailed extends Schema.TaggedError<CliPromptFailed>()(
   'CliPromptFailed',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
