@@ -3076,7 +3076,7 @@
     },
     {
       "id": "HOST-vscode-capability-ports-collapsed",
-      "candidate": "collapsing SetupPlatform, EditorIntegration and InlineComments into one VS Code port, or stubbing them on the other hosts",
+      "candidate": "collapsing SetupPlatform and EditorIntegration into one VS Code port, or stubbing them on the other hosts",
       "why": "Each is a VS Code capability gating its own tools by hostCapability; the other hosts leave them out, and their absence is the capability missing.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
       "symbols": [
@@ -3285,7 +3285,7 @@
     },
     {
       "id": "EFF-service-option-as-reference",
-      "candidate": "the services read with Effect.serviceOption (AppNamespace, ModelFetch, CliBinaries, InlineComments, LeanLanguageServices) as Context.References",
+      "candidate": "the services read with Effect.serviceOption (AppNamespace, ModelFetch, CliBinaries, LeanLanguageServices) as Context.References",
       "why": "None has a default value: absent means the service is not there, and the other readers require it; ModelFetch's fallback is built from the run's project, so it cannot be a constant.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-13-natives-left-open.md",
       "symbols": [
@@ -11793,6 +11793,90 @@
           "file": "packages/llm/src/api/configuration.ts",
           "symbol": "thinkingLevel",
           "signature": "thinkingLevel: Schema.is(ThinkingLevelSchema)(effort) ? effort : 'high',"
+        }
+      ]
+    },
+    {
+      "id": "CLI-headless-attach-over-watch-task",
+      "candidate": "`texra tasks attach` built on `watchTask`",
+      "why": "A Session rides out reconnects and reports no end of its watch, so a headless attach would hang when the service goes away.",
+      "reopenWhen": "A Session can report that its watch ended.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/serviceSession.ts",
+          "symbol": "watchTask",
+          "signature": "watchTask"
+        }
+      ]
+    },
+    {
+      "id": "APPROVAL-policy-change-clears-grant-in-harness",
+      "candidate": "`setApprovalPolicy` owning whether a policy change clears the chat's grant",
+      "why": "Only the chat knows whether leaving the policy ends the grant it gave; the harness would need the source of each grant.",
+      "reopenWhen": "A second host has a per-chat policy, or grants record their source.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/runChatTui.tsx",
+          "symbol": "setApprovalPolicy",
+          "signature": "setApprovalPolicy"
+        }
+      ]
+    },
+    {
+      "id": "REQUEST-kinds-as-explicit-calls",
+      "candidate": "each request kind stated by its tool call in place of the shared request schema",
+      "why": "It changes what a person reviews by default.",
+      "reopenWhen": "The review defaults are redesigned.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/request.ts",
+          "symbol": "RequestKind",
+          "signature": "request kinds"
+        }
+      ]
+    },
+    {
+      "id": "AGENT-small-tool-core-found-by-search",
+      "candidate": "offer the entry agent a few tools and let it find the rest by search",
+      "why": "No measurement shows the agent does better or costs less with it.",
+      "reopenWhen": "A chat journey with a real model shows a gain.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/agent/entryAgent.ts",
+          "symbol": "ENTRY_TOOLS",
+          "signature": "ENTRY_TOOLS"
+        }
+      ]
+    },
+    {
+      "id": "TOOLS-as-bundled-command-lines",
+      "candidate": "ship tools as command-line programs the agent runs in its shell",
+      "why": "It loses their structured results, per-call approval and history rows.",
+      "reopenWhen": "A tool needs none of the three.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/registry.ts",
+          "symbol": "texraPlugins",
+          "signature": "texraPlugins"
+        }
+      ]
+    },
+    {
+      "id": "CLAUDE-account-from-auth-status",
+      "candidate": "read the Claude Code account from `claude auth status` in place of its files",
+      "why": "Its documentation gives one `authMethod` and does not say what it reports when a login and an API key are both present; a wrong reading would bill the key.",
+      "reopenWhen": "The documentation says a login is reported beside a key.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/texra/src/tools/agentCli/claudeAgentConfig.ts",
+          "symbol": "readClaudeAccount",
+          "signature": "readClaudeAccount"
         }
       ]
     }

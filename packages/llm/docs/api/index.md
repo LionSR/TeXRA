@@ -443,11 +443,11 @@ function hostedDeadline(
 
 ## IMAGE_LIMITS
 
-The image size limits each wire protocol states, by protocol. Every
+The image size limits each wire protocol is held to. Every
 protocol has a row, so a new one does not compile without its limits.
 
 ```ts
-const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; }>
+const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: number; }>; }>
 ```
 
 ## InputPart

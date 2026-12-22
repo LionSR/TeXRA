@@ -997,7 +997,7 @@ function inRunTree(
 
 ## InstalledPluginSchema
 
-One installed plugin, persisted as a row of the `plugins.installed`
+One installed plugin, persisted as a row of the `plugins.records`
 state: the one install record every host reads and writes (a CLI's
 plugin command, a settings page). The plugin keeps its own manifest
 (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`); this row is
@@ -1008,12 +1008,12 @@ description). What the plugin holds is read from its folder each time,
 never stored here.
 
 `name` takes the skill-name grammar, which also makes it a safe single path
-segment for the managed `plugins/<name>` directory. `commit` is set exactly
-when the harness fetched the plugin with git and owns its directory; a local
-plugin is referenced in place and has none.
+segment for the managed `plugins/<name>` directory. The harness owns
+the directory of a plugin it fetched with git; a local plugin is referenced
+in place.
 
 ```ts
-const InstalledPluginSchema: Struct<{ readonly commit: optional<String>; readonly description: optional<String>; readonly enabled: Boolean; readonly name: decodeTo<String, String, never, never>; readonly path: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly skills: optional<$Array<String>>; readonly source: NonEmptyString; readonly trust: optional<Struct<{ readonly digest: String; readonly version: NullOr<String>; }>>; readonly version: optional<String>; }>
+const InstalledPluginSchema: Struct<{ readonly description: optional<String>; readonly enabled: Boolean; readonly name: decodeTo<String, String, never, never>; readonly origin: Union<readonly [Struct<{ readonly kind: Literal<"local">; }>, Struct<{ readonly commit: String; readonly kind: Literal<"git">; readonly ref: optional<NonEmptyString>; readonly url: NonEmptyString; }>]>; readonly path: NonEmptyString; readonly skills: optional<$Array<String>>; readonly trust: optional<Struct<{ readonly digest: String; readonly version: NullOr<String>; }>>; readonly version: optional<String>; }>
 ```
 
 ## isChildRun
@@ -1459,11 +1459,11 @@ const PlanQuotaFailureSchema: Literals<readonly ["missing_credentials", "invalid
 
 ## pluginSourceText
 
-Where an installed plugin came from, as people read it: its source and
-the commit a managed checkout is pinned to, or `(local)` for a folder.
+Where an installed plugin came from, as people read it: its git URL and
+the commit its checkout is pinned to, or `(local)` for a folder.
 
 ```ts
-const pluginSourceText: (record: Pick<InstalledPlugin, "commit" | "source">) => string
+const pluginSourceText: ({ origin, path, }: Pick<InstalledPlugin, "origin" | "path">) => string
 ```
 
 ## PluginTrustRequest
