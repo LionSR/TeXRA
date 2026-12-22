@@ -34,7 +34,6 @@ import type { Secrets } from '@platform/secrets';
 import type { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import {
   type RunId,
-  type SubagentProgressNotify,
   type AgentConfig,
   SCRIPT_TOOL_NAME,
 } from '@shared/schemas';
@@ -157,6 +156,13 @@ export interface AgentRunShape extends RunLaunch {
    */
   readonly awaitedCalls: Semaphore.Semaphore;
 }
+
+/**
+ * Fires on meaningful progress of a child run, as the phrase its awaiting
+ * call shows after the child's name: the model's first call (`started`)
+ * and each completed turn's tally.
+ */
+export type SubagentProgressNotify = (phrase: string) => void;
 
 export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
   '@texra-ai/worldline/agent/AgentRun',
