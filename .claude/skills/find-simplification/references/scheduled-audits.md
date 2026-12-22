@@ -27,7 +27,7 @@ file says what to do with it.
   bodies list and the audit notes earlier runs left on unmerged `claude/*`
   branches.
 - Skip what is already done or refused: open PRs, PRs merged in the last two
-  weeks, and `.agents/docs/refuted-candidates.json`. Several audits run the
+  weeks, and `.agents/docs/refuted-candidates.md`. Several audits run the
   same morning, so list open PRs again before pushing.
 - One commit per finding on the session's branch, in one PR against `main`
   titled for the theme. This is the one exception to one PR per change.

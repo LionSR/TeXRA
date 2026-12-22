@@ -9,7 +9,7 @@ What to aim for is in `AGENTS.md` ("Design guardrails", "Compatibility and forma
 
 ## Before proposing
 
-- `.agents/docs/refuted-candidates.json` lists refactors already refused, and the rulings ledger in `.agents/docs/implemented/` lists closed questions. Beat the recorded reason or drop the idea. Notes under `proposed/` are not decisions.
+- Search `.agents/docs/refuted-candidates.md` for the symbols you would change: it lists refactors already refused, and the rulings ledger in `.agents/docs/implemented/` lists closed questions. Beat the recorded reason or drop the idea. Notes under `proposed/` are not decisions.
 - Open PRs may already make the change.
 - Leave these boundaries alone unless the evidence beats their reason: the harness SDK surface, the one run loop over the run history, the three hosts and their composition roots, and the two browser-safe entries.
 

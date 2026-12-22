@@ -93,9 +93,9 @@ Two wiring points fail silently: a VS Code command is registered through
 catalog by its owner and shown in the settings view.
 `packages/extension/package.json` must not contribute `configuration`.
 
-Before a refactor, check `.agents/docs/refuted-candidates.json` and the rulings
-ledger that `.agents/docs/INDEX.md` names. Landing a refused one on new evidence
-rewrites its entry in the same PR.
+Before a refactor, search `.agents/docs/refuted-candidates.md` for its symbols
+and check the rulings ledger that `.agents/docs/INDEX.md` names. Landing a
+refused one on new evidence rewrites its entry in the same PR.
 
 ## Separation of concerns: VS Code coupling
 
