@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "An open-source AI theorist for LaTeX, derivations, and Lean 4.",
+  "description": "Open a new research direction with many models. Agents that work as a team on derivations, Lean 4 proofs and LaTeX.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {

@@ -1,201 +1,121 @@
 <script setup>
-import { ref } from 'vue';
 import { withBase } from 'vitepress';
 import { DESKTOP_RELEASE } from '../downloads.js';
-import MockupFrame from './MockupFrame.vue';
-import MockupSidebar from './MockupSidebar.vue';
-import MockupResult from './MockupResult.vue';
-
-// Which file the editor pane shows; shared with both mockup children so the
-// sidebar's tool-use rows and the editor tabs stay in sync.
-const view = ref('diff');
-const installOpen = ref(false);
-const copied = ref(false);
-
-const CLI = 'npm install -g @texra-ai/cli';
-
-// Editors all resolve to their respective marketplaces; Cursor, Windsurf and
-// other VS Code forks install TeXRA from Open VSX.
-const editors = [
-  {
-    name: 'VS Code',
-    note: 'Marketplace',
-    href: 'https://marketplace.visualstudio.com/items?itemName=texra-ai.texra',
-  },
-  {
-    name: 'Cursor',
-    note: 'Open VSX',
-    href: 'https://open-vsx.org/extension/texra-ai/texra',
-  },
-  {
-    name: 'Windsurf',
-    note: 'Open VSX',
-    href: 'https://open-vsx.org/extension/texra-ai/texra',
-  },
-  {
-    name: 'Other editors',
-    note: 'Open VSX',
-    href: 'https://open-vsx.org/extension/texra-ai/texra',
-  },
-];
-
-async function copyCli() {
-  try {
-    await navigator.clipboard.writeText(CLI);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 1600);
-  } catch {
-    /* clipboard unavailable or write denied — leave label unchanged */
-  }
-}
+import SocietyField from './SocietyField.vue';
+import AppShot from './AppShot.vue';
 </script>
 
 <template>
   <div class="lh">
-    <p class="lh-eyebrow">Open-source multi-agent AI for theorists</p>
-    <h1 class="lh-headline">
-      Derive, verify,<br />
-      and write in one workspace.
-    </h1>
-    <p class="lh-tagline">
-      Describe a task to the assistant: it searches academic databases, runs
-      Wolfram computations, verifies proofs in Lean&nbsp;4, delegates large jobs
-      to helper agents and programs, and returns every edit as a diff for your
-      approval. Open source under Apache&nbsp;2.0 as a desktop app, for
-      VS&nbsp;Code and compatible editors, and in the terminal.
-    </p>
+    <SocietyField />
+    <div class="lh-text">
+      <h1 class="lh-headline">
+        Open a new research direction with many models.
+      </h1>
+      <p class="lh-tagline">
+        TeXRA is a research app where AI models work as a team, on problems too
+        hard for any one of them.
+      </p>
 
-    <div class="lh-actions" @keydown.esc="installOpen = false">
-      <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-        <span>{{ DESKTOP_RELEASE.macDmg.label }}</span>
-        <span class="lh-btn-ext">.dmg</span>
-      </a>
-      <div class="lh-install">
-        <button
-          type="button"
-          class="lh-btn lh-btn-alt lh-install-trigger"
-          :aria-expanded="installOpen"
-          @click="installOpen = !installOpen"
-        >
-          Add to your editor
-          <span class="lh-caret" :class="{ open: installOpen }">▾</span>
-        </button>
-        <div v-show="installOpen" class="lh-menu" role="menu">
-          <a
-            v-for="e in editors"
-            :key="e.name"
-            class="lh-menu-item"
-            role="menuitem"
-            :href="e.href"
-            target="_blank"
-            rel="noopener"
-            @click="installOpen = false"
+      <div class="lh-actions">
+        <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <span class="lh-menu-name">{{ e.name }}</span>
-            <span class="lh-menu-note">{{ e.note }}</span>
-          </a>
-        </div>
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>{{ DESKTOP_RELEASE.macDmg.label }}</span>
+          <span class="lh-btn-ext">.dmg</span>
+        </a>
       </div>
-      <a class="lh-btn lh-btn-alt" :href="withBase('/guide/quick-start')"
-        >Quick start</a
-      >
+      <p class="lh-more">
+        Free and open source. Also for
+        <a :href="withBase('/guide/vscode')">VS Code</a>, the
+        <a :href="withBase('/guide/texra-cli')">terminal</a> and
+        <a :href="withBase('/guide/desktop')">Linux</a>
+      </p>
     </div>
-
-    <div class="lh-download-meta">
-      <span class="lh-download-spec">
-        v{{ DESKTOP_RELEASE.version }} · {{ DESKTOP_RELEASE.macDmg.note }} ({{
-          DESKTOP_RELEASE.macDmg.size
-        }})
-      </span>
-      <span class="lh-download-links">
-        <a :href="DESKTOP_RELEASE.linuxAppImage.href">{{
-          DESKTOP_RELEASE.linuxAppImage.label
-        }}</a>
-        <span aria-hidden="true">·</span>
-        <a :href="DESKTOP_RELEASE.linuxDeb.href">{{
-          DESKTOP_RELEASE.linuxDeb.label
-        }}</a>
-        <span aria-hidden="true">·</span>
-        <a :href="DESKTOP_RELEASE.macZip.href">{{
-          DESKTOP_RELEASE.macZip.label
-        }}</a>
-        <span aria-hidden="true">·</span>
-        <a :href="withBase('/guide/desktop')">All downloads</a>
-      </span>
-    </div>
-
-    <!-- CLI install, kept prominent -->
-    <div class="lh-cli">
-      <span class="lh-cli-label"
-        >or install the CLI to run from a terminal</span
-      >
-      <div class="lh-cli-pill">
-        <code><span class="lh-cli-dollar">$</span> {{ CLI }}</code>
-        <button type="button" class="lh-copy" @click="copyCli">
-          {{ copied ? 'copied' : 'copy' }}
-        </button>
-      </div>
-    </div>
-
-    <div
-      v-show="installOpen"
-      class="lh-backdrop"
-      @click="installOpen = false"
-    ></div>
-
-    <!-- Product slice: a real TeXRA run, not a marketing illustration -->
-    <MockupFrame
-      title="spectral-gap — texra-paper"
-      aria-label="TeXRA running a delegated research task in VS Code"
-    >
-      <!-- Left: TeXRA sidebar (Progress tab). Right: the resulting files. -->
-      <MockupSidebar v-model:view="view" />
-      <MockupResult v-model:view="view" />
-    </MockupFrame>
+  </div>
+  <div class="lh-app">
+    <AppShot
+      name="society"
+      :beats="5"
+      :width="1240"
+      :height="690"
+      alt="The TeXRA desktop app: one task on the Yang–Mills mass gap, with groups of agents that started agents of their own. One group proved the easy case, one found the main argument wrong, and a new group starts on a new idea."
+    />
+    <p>
+      OpenAI reports
+      <a
+        href="https://www.cnbc.com/2026/09/09/openai-navier-stokes-math-problem-solved.html"
+        >10,000 agents on Navier–Stokes</a
+      >. Above, an illustration of that many on the Yang–Mills mass gap, and the
+      app on an example task.
+    </p>
   </div>
 </template>
 
 <style scoped>
 .lh {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 3.5rem 1.5rem 0;
-  text-align: center;
   position: relative;
+  width: 100vw;
+  height: min(66rem, 125vh);
+  margin-left: calc(50% - 50vw);
+  min-height: 52rem;
+  overflow: hidden;
+  padding: 4rem 1.5rem 0;
+  text-align: center;
+  background: var(--sky);
+
+  --sky: var(--vp-c-bg);
+  --new: #b0186a;
 }
-.lh-eyebrow {
+.dark .lh {
+  --new: #ffc4e0;
+}
+.lh-text {
+  position: relative;
+  pointer-events: none;
+}
+.lh-text a {
+  pointer-events: auto;
+}
+.lh-app {
+  position: relative;
+  max-width: 1128px;
+  margin: -8rem auto 0;
+  padding: 0 1.5rem;
+}
+.lh-app p {
+  margin: 1rem 0 0;
   font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--vp-c-brand-1);
-  margin: 0 0 1rem;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--vp-c-text-3);
 }
 .lh-headline {
   font-size: clamp(2.1rem, 5.4vw, 3.6rem);
   line-height: 1.07;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 550;
+  text-wrap: balance;
+  letter-spacing: -0.032em;
   color: var(--vp-c-text-1);
+  max-width: 13em;
   margin: 0 auto 1.25rem;
   border: none;
 }
 .lh-tagline {
+  text-wrap: balance;
   max-width: 640px;
   margin: 0 auto 1.75rem;
   font-size: 1.05rem;
@@ -203,7 +123,7 @@ async function copyCli() {
   color: var(--vp-c-text-2);
 }
 
-/* ---- Actions: Get started + editor dropdown ---- */
+/* ---- Actions: download ---- */
 .lh-actions {
   display: flex;
   gap: 0.75rem;
@@ -218,7 +138,7 @@ async function copyCli() {
   align-items: center;
   gap: 0.45rem;
   padding: 0.7rem 1.5rem;
-  border-radius: 9px;
+  border-radius: 999px;
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none !important;
@@ -235,15 +155,13 @@ async function copyCli() {
   scale: var(--tx-press-scale);
 }
 .lh-btn-primary {
-  background: var(--vp-c-brand-1);
-  color: var(--tx-on-brand) !important;
-  border: 1px solid var(--vp-c-brand-1);
+  background: var(--vp-c-text-1);
+  color: var(--vp-c-bg) !important;
 }
 .lh-btn-primary:hover {
-  background: var(--vp-c-brand-2);
+  background: color-mix(in srgb, var(--vp-c-text-1) 85%, var(--vp-c-bg));
 }
-.lh-btn:focus-visible,
-.lh-copy:focus-visible {
+.lh-btn:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
   outline-offset: 2px;
 }
@@ -253,158 +171,18 @@ async function copyCli() {
   font-weight: 600;
   opacity: 0.85;
 }
-.lh-download-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  margin-bottom: 1.25rem;
-  font-size: 0.82rem;
-  color: var(--vp-c-text-3);
-}
-.lh-download-spec {
-  color: var(--vp-c-text-2);
-}
-.lh-download-links {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-.lh-download-links a {
-  color: var(--vp-c-text-2);
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-  transition:
-    color var(--tx-dur-fast) var(--tx-ease),
-    border-color var(--tx-dur-fast) var(--tx-ease);
-}
-.lh-download-links a:hover {
-  color: var(--vp-c-brand-1);
-  border-bottom-color: var(--vp-c-brand-1);
-}
-.lh-btn-alt {
-  background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1) !important;
-  border: 1px solid var(--vp-c-divider);
-}
-.lh-btn-alt:hover {
-  border-color: var(--vp-c-brand-1);
-}
-.lh-install {
-  position: relative;
-}
-.lh-caret {
-  font-size: 0.7rem;
-  transition-property: transform;
-  transition-duration: var(--tx-dur);
-  transition-timing-function: var(--tx-ease);
-}
-.lh-caret.open {
-  transform: rotate(180deg);
-}
-.lh-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 230px;
-  background: var(--vp-c-bg);
-  border: 1px solid var(--vp-c-divider);
-  /* Concentric: 6px items + 6px padding = 12px. */
-  border-radius: 12px;
-  box-shadow: var(--vp-shadow-3);
-  padding: 6px;
-  z-index: 40;
-}
-.lh-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.55rem 0.7rem;
-  border-radius: 6px;
-  text-decoration: none !important;
-  color: var(--vp-c-text-1) !important;
-  transition-property: background-color;
-  transition-duration: var(--tx-dur-fast);
-  transition-timing-function: var(--tx-ease);
-}
-.lh-menu-item:hover {
-  background: var(--vp-c-brand-soft);
-}
-.lh-menu-name {
-  font-weight: 600;
+.lh-more {
+  margin: 0 0 3rem;
   font-size: 0.9rem;
-}
-.lh-menu-note {
-  font-size: 0.74rem;
-  color: var(--vp-c-text-3);
-  font-family: var(--vp-font-family-mono);
-}
-.lh-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-}
-
-/* ---- CLI pill ---- */
-.lh-cli {
-  margin-bottom: 3rem;
-}
-.lh-cli-label {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--vp-c-text-3);
-  margin-bottom: 0.5rem;
-}
-.lh-cli-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  background: var(--vp-c-bg-alt);
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 9px;
-  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
-  max-width: 100%;
-}
-.lh-cli-pill code {
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.9rem;
-  color: var(--vp-c-text-1);
-  white-space: nowrap;
-  overflow-x: auto;
-  background: none;
-  padding: 0;
-}
-.lh-cli-dollar {
-  color: var(--vp-c-brand-1);
-  margin-right: 0.35rem;
-  user-select: none;
-}
-.lh-copy {
-  flex-shrink: 0;
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
   color: var(--vp-c-text-2);
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--vp-c-divider);
-  /* Concentric inside the 9px pill with 0.5rem (8px) padding: 9 - 8 -> 1px
-     would vanish, so keep a readable 4px and let the pill own the curve. */
-  border-radius: 4px;
-  padding: 0.3rem 0.7rem;
-  cursor: pointer;
-  transition-property: color, border-color, scale;
-  transition-duration: var(--tx-dur-fast), var(--tx-dur-fast), var(--tx-dur);
-  transition-timing-function: var(--tx-ease);
 }
-.lh-copy:active {
-  scale: var(--tx-press-scale);
+.lh-more a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.lh-copy:hover {
+.lh-more a:hover {
   color: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-1);
 }
 
 @media (max-width: 760px) {

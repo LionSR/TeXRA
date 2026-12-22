@@ -2,7 +2,7 @@
  * Browser-safe entry of `@texra-ai/llm`: the turn contract, model and provider
  * catalogs, route decisions, reasoning selection, turn cost, and `ModelError`.
  *
- * > **Guide:** Read [Model Layer (`@texra-ai/llm`)](/api/model-layer) for how
+ * > **Guide:** Read [Models](/api/model-layer) for how
  * > catalog selection, route resolution, `prepareTurn` / `streamTurn`, and
  * > `ModelError` work together.
  *

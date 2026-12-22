@@ -7,6 +7,7 @@ on:
       - 'docs/**'
       - 'TERMS_OF_SERVICE.md'
       - 'CHANGELOG.md'
+      - 'CHANGELOG-0.x.md'
       - 'packages/harness/docs/api/**'
       - 'packages/llm/docs/api/**'
       - '.github/workflows/docs-deploy.yml'

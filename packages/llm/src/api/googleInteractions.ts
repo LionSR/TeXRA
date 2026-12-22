@@ -55,6 +55,7 @@ import {
   parseOutboundToolArguments,
   pullStream,
   readerAbortSignal,
+  rejectionUsage,
   wireFail as fail,
 } from './transport.js';
 import type { InputPart, Part, PartEvent } from './parts.js';
@@ -354,7 +355,6 @@ const interactionFailure = ({
     usage: usage === undefined ? undefined : googleUsage(usage),
   });
 
-const isInteraction = Schema.is(WireInteractionSchema);
 const InteractionReceiptSchema = WireInteractionSchema.mapFields(
   Struct.pick(['id', 'status']),
 );
@@ -747,8 +747,14 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       if (IN_FLIGHT_STATUSES.includes(status))
         return { kind: 'accepted' as const, operation };
       yield* Ref.set(learned, { operation });
-      if (status === 'failed' && isInteraction(raw))
-        return yield* interactionFailure(raw);
+      if (status === 'failed')
+        return yield* interactionFailure({
+          status,
+          usage: yield* rejectionUsage(
+            WireInteractionSchema.fields.usage,
+            raw.usage,
+          ),
+        });
       return { kind: 'completed' as const, result: completedSnapshot(raw) };
     }),
     observe: {

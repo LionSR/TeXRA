@@ -39,7 +39,7 @@ import type { CliProcessRuntime } from './cliProcessRuntime';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import {
   flush,
-  getStdoutColumns,
+  getStderrColumns,
   writeTextStderr,
   writeTextStderrAndWait,
 } from './logSinks';
@@ -223,7 +223,7 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // flag. A quiet run neither prints it nor marks it shown.
   if (!isQuiet(context)) {
     const notice = yield* telemetryNoticeIfDue(roots.config);
-    const columns = getStdoutColumns();
+    const columns = getStderrColumns();
     // The terminal would break a long line in the middle of a word.
     if (notice)
       writeTextStderr(columns ? wrapAnsiToWidth(notice, columns) : notice);

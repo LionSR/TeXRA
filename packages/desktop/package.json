@@ -1,7 +1,7 @@
 {
   "name": "@texra/desktop",
   "version": "1.0.0-preview.12",
-  "description": "TeXRA standalone desktop application",
+  "description": "The TeXRA desktop app: open a new research direction with many models.",
   "author": "TeXRA.ai <contact@texra.ai>",
   "homepage": "https://texra.ai",
   "repository": {

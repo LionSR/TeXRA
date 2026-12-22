@@ -1,0 +1,44 @@
+/* Line figures: agents as lines over time. A narrow screen scrolls them. */
+.fig {
+  --fig-c: #2f6fd0;
+  --fig-line: #b9b9c0;
+  --fig-fail: #c8372d;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+}
+.dark .fig {
+  --fig-c: #7eabf5;
+  --fig-line: #5c5c66;
+  --fig-fail: #f0766c;
+}
+.fig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.fig .lane {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.fig text {
+  font-family: var(--vp-font-family-base);
+  font-size: 14px;
+  fill: var(--vp-c-text-2);
+}
+.fig text.name {
+  font-weight: 600;
+  fill: var(--vp-c-text-1);
+}
+.fig .lane.main {
+  stroke: var(--vp-c-brand-1);
+}
+.fig .lane.c {
+  stroke: var(--fig-c);
+}
+.fig text.main {
+  fill: var(--vp-c-brand-1);
+}
+.fig text.c {
+  fill: var(--fig-c);
+}
