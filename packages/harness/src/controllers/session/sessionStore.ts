@@ -24,7 +24,7 @@ import {
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
 import { inRunTree, runViewOf } from '@shared/session/sessionView';
-import { commitWaiter } from '@shared/session/sessionViews';
+import { commitMark } from '@shared/session/sessionViews';
 import type { RunRows } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
@@ -39,8 +39,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     const database = yield* Database;
     const view = yield* SessionViewAccess;
     const opened = events.head();
-    let presented = opened;
-    const presenter = commitWaiter('presenter', () => presented);
+    const presenter = yield* commitMark('presenter', opened);
     /** One transaction on the publisher, returned once the view applied its
      *  own last commit, never another job's: one that appended nothing
      *  returns at once. */
@@ -57,18 +56,17 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       Effect.andThen(view.reader.applied(commit), () =>
         presenter.through(Math.min(commit, events.noticeHead())),
       );
-    const advance = (through: CommitOrdinal) => {
-      if (through <= presented) return;
-      presented = through;
-      presenter.advance();
-    };
+    const advance = (through: CommitOrdinal) =>
+      Effect.flatMap(presenter.cursor, (presented) =>
+        through > presented ? presenter.move(through) : Effect.void,
+      );
     const deletions = yield* deletionCollector(storage);
     /** Wait until the host heard of this tree's edits and failures: the
      *  presenter still needs the old working directory and launch edge,
      *  which the deletion takes. Answers the last batch it checked, those of
      *  other trees included. */
     const presentedUnder = Effect.fnUntraced(function* (id: RunId) {
-      const from = presented;
+      const from = yield* presenter.cursor;
       const through = events.noticeHead();
       if (from >= through) return through;
       const { listing } = yield* view.reader.applied(through);
@@ -213,14 +211,14 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
             Effect.fnUntraced(function* ({ rows, through }) {
               for (const notice of rows) {
                 // A slow host must not hold up the result of an earlier run.
-                advance(notice.commit - 1);
+                yield* advance(notice.commit - 1);
                 yield* view.reader.applied(notice.commit);
                 yield* show(notice);
               }
-              advance(through);
+              yield* advance(through);
             }),
           ),
-          Effect.ensuring(Effect.sync(() => presenter.stop(Exit.void))),
+          Effect.ensuring(presenter.end(Exit.void)),
         ),
     };
   },

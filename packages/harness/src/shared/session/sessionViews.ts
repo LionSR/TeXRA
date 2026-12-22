@@ -1,16 +1,16 @@
 // Third-party imports
 import {
   Cause,
-  Deferred,
   Effect,
   Exit,
   HashMap,
   Iterable,
-  Latch,
   Option,
   Queue,
   type Scope,
   Stream,
+  SubscriptionRef,
+  TxRef,
 } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
@@ -44,42 +44,30 @@ import {
  * consumes the latest value, even if a hundred writes came while it was
  * busy. Returning undefined ends the stream after that last value.
  */
-export function watchLatest<A>(
+export const watchLatest = <A>(
   changes: Reactivity.Reactivity,
   keys: readonly string[],
   read: () => A | undefined,
-) {
-  return Stream.unwrap(
+) =>
+  Stream.unwrap(
     Effect.gen(function* () {
-      const ready = Latch.makeUnsafe();
-      let next: A | undefined;
-      let done = false;
+      const latest = yield* Queue.sliding<A, Cause.Done>(1);
       const publish = () => {
-        if (done) return;
         const value = read();
-        if (value === undefined) done = true;
-        else next = value;
-        Latch.openUnsafe(ready);
+        if (value === undefined) Queue.endUnsafe(latest);
+        else Queue.offerUnsafe(latest, value);
       };
       yield* Effect.acquireRelease(
+        // Registered in the step that reads, so no change falls between.
         Effect.sync(() => {
           publish();
           return changes.registerUnsafe(keys, publish);
         }),
         (remove) => Effect.sync(remove),
       );
-      return Stream.fromEffectRepeat(
-        Effect.andThen(ready.await, () => {
-          if (next === undefined) return Effect.fail(Cause.Done());
-          const value = next;
-          next = undefined;
-          if (!done) Latch.closeUnsafe(ready);
-          return Effect.succeed(value);
-        }),
-      );
+      return Stream.fromQueue(latest);
     }),
   );
-}
 
 /** An initial replay followed by complete batches in commit order. */
 export type WatchSession = (
@@ -261,48 +249,47 @@ export const openSessionView = (watch: WatchSession) =>
   );
 
 /**
- * Writers and the presenter often await the same commit. All waiters share
- * a signal until the cursor advances. A waiting fiber takes its reference
- * to the signal in the same step as the cursor check, so a change between
- * the check and the wait cannot be missed.
+ * How far one reader has come in the log, for the writers that wait on it:
+ * `cursor`, below every commit until the reader has read something, and how
+ * the reader ended. A wait is a transaction that runs again when either
+ * changes, so no change falls between its check and its wait.
  */
-export function commitWaiter(
+export const commitMark = Effect.fnUntraced(function* (
   name: string,
-  cursor: (historyId?: string) => CommitOrdinal | undefined,
+  start: CommitOrdinal = -1,
 ) {
-  let pending: Deferred.Deferred<void> | undefined;
-  const through = (
-    commit: CommitOrdinal,
-    historyId?: string,
-  ): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      const current = cursor(historyId);
-      if (current !== undefined && current >= commit) return Effect.void;
-      pending ??= Deferred.makeUnsafe();
-      return Effect.andThen(Deferred.await(pending), () =>
-        through(commit, historyId),
-      );
-    });
+  const mark = yield* TxRef.make<{
+    readonly cursor: CommitOrdinal;
+    readonly historyId?: string;
+    readonly ended?: Exit.Exit<void>;
+  }>({ cursor: start });
   return {
-    through,
-    advance: () => {
-      if (!pending) return;
-      const signal = pending;
-      pending = undefined;
-      Deferred.doneUnsafe(signal, Effect.void);
-    },
-    stop: (end: Exit.Exit<void>) => {
-      pending ??= Deferred.makeUnsafe();
-      const stopped = new Error(
-        `Session ${name} stopped before applying a commit`,
-      );
-      Deferred.doneUnsafe(
-        pending,
-        Exit.isFailure(end) ? end : Effect.die(stopped),
-      );
-    },
+    cursor: Effect.map(TxRef.get(mark), ({ cursor }) => cursor),
+    ended: () => mark.value.ended,
+    move: (cursor: CommitOrdinal, historyId?: string) =>
+      TxRef.update(mark, (at) => ({ ...at, cursor, historyId })),
+    /** The reader ended: a commit it had not reached never will be. */
+    end: (ended: Exit.Exit<void>) =>
+      TxRef.update(mark, (at) => ({ ...at, ended })),
+    /** Wait until the reader reached `commit`, of `historyId` if given. */
+    through: (commit: CommitOrdinal, historyId?: string) =>
+      Effect.tx(
+        Effect.flatMap(TxRef.get(mark), (at) => {
+          if (
+            at.cursor >= commit &&
+            (historyId === undefined || at.historyId === historyId)
+          )
+            return Effect.void;
+          if (at.ended === undefined) return Effect.txRetry;
+          return Exit.isFailure(at.ended)
+            ? at.ended
+            : Effect.die(
+                new Error(`Session ${name} stopped before applying a commit`),
+              );
+        }),
+      ),
   };
-}
+});
 
 /** Local writers also need to know when their commit is visible. The
  * publisher closes before the last readers leave, so a change of selection
@@ -311,32 +298,23 @@ export const observeSession = Effect.fn('observeSession')(function* (
   watch: WatchSession,
   closed: () => boolean,
 ) {
-  // The queue carries only a wake-up. A single read can pick up all the
-  // selections made together, for example when a list of runs opens.
-  const selections = new Set<{ ids: readonly RunId[] }>();
-  const changed = yield* Queue.sliding<void>(1);
-  const notify = () => {
-    if (!closed()) Queue.offerUnsafe(changed, undefined);
-  };
-  yield* Queue.offer(changed, undefined);
+  /** Each subscriber's transcripts, under a key of its own. */
+  const selections = yield* SubscriptionRef.make(
+    HashMap.empty<symbol, readonly RunId[]>(),
+  );
   const { current, apply, subscription, ...queries } = makeSessionViewUpdater();
   const initial = current();
   const views = yield* Reactivity.make;
-  const commits = commitWaiter('view', (historyId) => {
-    const view = current();
-    if (historyId !== undefined && view.historyId !== historyId)
-      return undefined;
-    return view === initial ? undefined : view.cursor;
-  });
-  let stopped: Exit.Exit<void> | undefined;
+  const commits = yield* commitMark('view');
   let turns: TurnBatch | undefined;
   const summary = (id: RunId) => 'run/' + id;
   const transcript = (id: RunId) => 'text/' + id;
   // Apply each complete batch inside its watch. A batch queued across
   // switchMap could remove a transcript after the next watch had already
-  // used its sequence to skip the rows needed to rebuild it.
+  // used its sequence to skip the rows needed to rebuild it. A batch once
+  // applied is announced, whatever ends its watch.
   const consume = (batch: readonly SessionViewInput[]) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       const previous = current();
       const {
         view: value,
@@ -346,7 +324,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
         turns: ids,
         activity,
       } = apply(batch);
-      if (value === previous) return;
+      if (value === previous) return Effect.void;
       if (ids) turns = { ids, prior: turns?.ids };
       const before = previous.listing;
       const { listing } = value;
@@ -370,12 +348,19 @@ export const observeSession = Effect.fn('observeSession')(function* (
           for (const id of transcripts) keys.push(transcript(id));
         views.invalidateUnsafe(keys);
       }
-      if (previous === initial || reset || previous.cursor !== value.cursor)
-        commits.advance();
-    });
-  const updating = yield* Effect.forkScoped(
-    Stream.fromQueue(changed).pipe(
-      Stream.map(() => new Set(Iterable.flatMap(selections, (s) => s.ids))),
+      return previous === initial || reset || previous.cursor !== value.cursor
+        ? commits.move(value.cursor, value.historyId)
+        : Effect.void;
+    }).pipe(Effect.uninterruptible);
+  yield* Effect.forkScoped(
+    SubscriptionRef.changes(selections).pipe(
+      // One read picks up all the selections made together, for example
+      // when a list of runs opens.
+      Stream.buffer({ capacity: 1, strategy: 'sliding' }),
+      Stream.filter(() => !closed()),
+      Stream.map(
+        (all) => new Set(Iterable.flatMap(HashMap.values(all), (ids) => ids)),
+      ),
       Stream.changes,
       Stream.switchMap((ids) =>
         Stream.suspend(() =>
@@ -390,18 +375,22 @@ export const observeSession = Effect.fn('observeSession')(function* (
           Effect.annotateLogs({ data: defect }),
         ),
       ),
+      // A defect reaches every reader. Closing the scope ends streams
+      // normally but cannot satisfy an outstanding commit.
+      Effect.onExit((exit) =>
+        Effect.andThen(
+          commits.end(
+            Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+              ? exit
+              : Exit.void,
+          ),
+          views.invalidate(['stopped']),
+        ),
+      ),
     ),
+    // Started here, so its exit is always announced.
+    { startImmediately: true },
   );
-  // A defect reaches every reader. Closing the scope ends streams normally
-  // but cannot satisfy an outstanding commit.
-  updating.addObserver((exit) => {
-    stopped =
-      Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
-        ? exit
-        : Exit.void;
-    commits.stop(stopped);
-    views.invalidateUnsafe(['stopped']);
-  });
 
   // A slow reader needs just the latest complete snapshot. Test the end of
   // an activation here, before replacing the pending snapshot, so a resume
@@ -411,12 +400,12 @@ export const observeSession = Effect.fn('observeSession')(function* (
     select: (view: SessionView) => A | undefined,
   ) =>
     watchLatest(views, [...keys, 'initial', 'stopped'], () => {
-      if (stopped) return undefined;
+      if (commits.ended()) return undefined;
       const view = current();
       return view === initial ? null : select(view);
     }).pipe(
       Stream.filter((value): value is A => value !== null),
-      Stream.onEnd(Effect.suspend(() => stopped ?? Effect.void)),
+      Stream.onEnd(Effect.suspend(() => commits.ended() ?? Effect.void)),
     );
   const whileCurrent: SessionViewAccessShape['whileCurrent'] = (id, belongs) =>
     snapshots([summary(id), transcript(id)], (view) =>
@@ -450,25 +439,17 @@ export const observeSession = Effect.fn('observeSession')(function* (
         Effect.map(Option.getOrUndefined),
       ),
     subscribe: Effect.fnUntraced(function* (ids) {
-      const selection = { ids };
+      const key: symbol = Symbol('transcripts');
       yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          selections.add(selection);
-          notify();
-        }),
-        () =>
-          Effect.sync(() => {
-            selections.delete(selection);
-            notify();
-          }),
+        SubscriptionRef.update(selections, HashMap.set(key, ids)),
+        () => SubscriptionRef.update(selections, HashMap.remove(key)),
       );
       return {
         set: (next) =>
-          Effect.sync(() => {
-            if (!selections.has(selection)) return;
-            selection.ids = next;
-            notify();
-          }),
+          SubscriptionRef.update(
+            selections,
+            HashMap.modify(key, () => next),
+          ),
       };
     }),
   };
