@@ -1,5 +1,5 @@
 // Third-party imports
-import { normalizeFilePath } from '@texra-ai/worldline/schemas';
+import { getBasename, normalizeFilePath } from '@texra-ai/worldline/schemas';
 
 // Local imports - shared types
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
@@ -10,26 +10,25 @@ export type EditorFileEntry = Extract<
   { kind: 'entries' }
 >['entries'][number];
 
-interface EditorTreeFile {
-  readonly kind: 'file';
+/** One row of a tree; a folder of the Files tree lists its own rows when it
+ *  is opened. */
+export interface EditorTreeEntry {
+  readonly kind: 'directory' | 'file';
   readonly name: string;
   readonly path: string;
 }
 
-interface EditorTreeDirectory {
-  readonly kind: 'directory';
-  readonly name: string;
-  readonly path: string;
-  readonly children: readonly EditorTreeNode[];
-}
-
-export type EditorTreeNode = EditorTreeDirectory | EditorTreeFile;
+export type EditorTreeNode =
+  | (EditorTreeEntry & { readonly kind: 'file' })
+  | (EditorTreeEntry & {
+      readonly kind: 'directory';
+      readonly children: readonly EditorTreeNode[];
+    });
 
 /**
  * Split a workspace-relative path into its directory/file segments, normalizing
  * separators and dropping empty and `.` segments, so `./a/b`, `a//b`, `a/b/`,
- * and `a\b` all parse to `['a', 'b']`. The single path-normalization rule both
- * tree builders use.
+ * and `a\b` all parse to `['a', 'b']`.
  */
 function workspacePathSegments(path: string): string[] {
   return normalizeFilePath(path)
@@ -43,17 +42,9 @@ const byName = new Intl.Collator(undefined, {
   sensitivity: 'base',
 });
 
-/** One row of a folder's listing; a directory's own rows are listed when
- *  it is opened. */
-export interface EditorDirectoryEntry {
-  readonly kind: 'directory' | 'file';
-  readonly name: string;
-  readonly path: string;
-}
-
 function compareTreeNodes(
-  left: EditorDirectoryEntry,
-  right: EditorDirectoryEntry,
+  left: EditorTreeEntry,
+  right: EditorTreeEntry,
 ): number {
   if (left.kind !== right.kind) {
     return left.kind === 'directory' ? -1 : 1;
@@ -111,23 +102,12 @@ export function buildEditorTree(
  */
 export function buildEditorDirectoryEntries(
   entries: readonly EditorFileEntry[],
-): readonly EditorDirectoryEntry[] {
-  const nodes: EditorDirectoryEntry[] = [];
-
-  for (const entry of entries) {
-    // The stored path is the normalized segments re-joined, so a node keys
-    // identically however its entry arrived ('./dir/name', 'dir//name',
-    // 'dir\name'). buildEditorTree's file nodes store the raw path instead,
-    // because reviewPane keys them by the un-normalized displayPath.
-    const segments = workspacePathSegments(entry.path);
-    const name = segments.at(-1);
-    if (!name) continue;
-    nodes.push({
-      kind: entry.isDirectory ? 'directory' : 'file',
-      name,
-      path: segments.join('/'),
-    });
-  }
-
-  return nodes.toSorted(compareTreeNodes);
+): readonly EditorTreeEntry[] {
+  return entries
+    .map(({ path, isDirectory }): EditorTreeEntry => ({
+      kind: isDirectory ? 'directory' : 'file',
+      name: getBasename(path),
+      path,
+    }))
+    .sort(compareTreeNodes);
 }
