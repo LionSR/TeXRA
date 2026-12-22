@@ -110,7 +110,7 @@ function host(): HostSnapshot {
         label: 'Opus 5.6',
         availability: 'missing-key',
         unavailableReason:
-          'Missing API key for Anthropic. Set a provider API key in settings.',
+          'Missing API key for Anthropic. Add one in the settings or set ANTHROPIC_API_KEY.',
       },
     ],
     workspaceRoots: [{ value: '/paper', label: 'ldt-lean' }],

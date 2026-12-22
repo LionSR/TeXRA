@@ -18,7 +18,7 @@ import {
   RunStopped,
 } from '@agent/runtime/runRegistry';
 import type { ITool } from '@tools/core/ToolTypes';
-import { LaunchRefused } from '@common/errors/agentErrors';
+import { LaunchRefused, RouteUnavailable } from '@common/errors/agentErrors';
 import { asksApproval } from '@agent/runtime/agentToolResolution';
 
 // The composition root supplies its existing scoped services privately;
@@ -44,10 +44,10 @@ import { runView, runResult } from './runHandle.js';
 import { deleteRuns, sessionReads } from './sessionReads.js';
 import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
-/** A failure of the launch path: a refused launch as itself, and the
+/** A failure of the launch path: a refused launch as itself, and as one the
  *  registry's rejections (a stop that cut it before it started, its id
- *  already running, a session closing) as one; anything else as the run's
- *  own. */
+ *  already running, a session closing) and a model that no route can carry
+ *  (a missing key, a lapsed sign-in); anything else as the run's own. */
 const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
   if (cause instanceof LaunchRefused) return cause;
   if (
@@ -56,6 +56,8 @@ const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
     cause instanceof RunAdmissionClosed
   )
     return new LaunchRefused({ message: cause.message });
+  if (cause instanceof RouteUnavailable)
+    return new LaunchRefused({ message: cause.message, cause });
   return new RunFailure({ cause, message: toErrorMessage(cause) });
 };
 

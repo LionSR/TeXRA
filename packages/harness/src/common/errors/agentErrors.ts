@@ -11,9 +11,11 @@ import {
 /**
  * A launch or resume refused before its run opens, for what its caller
  * asked: an unknown model (with the `notice` a host shows in place of the
- * message), a tool this build does not have, a configuration its schema
- * rejects, a conversation with no task, a run id already in use, a parent
- * that is gone or was stopped, or a resume with nothing to continue from.
+ * message), a model with no key or sign-in to run on (its `cause` a
+ * {@link RouteUnavailable}), a tool this build does not have, a
+ * configuration its schema rejects, a conversation with no task, a run id
+ * already in use, a parent that is gone or was stopped, or a resume with
+ * nothing to continue from.
  * Every host presents it as the caller's error, never as a crash.
  */
 export class LaunchRefused extends Schema.TaggedError<LaunchRefused>()(
@@ -21,6 +23,7 @@ export class LaunchRefused extends Schema.TaggedError<LaunchRefused>()(
   {
     message: Schema.String,
     notice: Schema.optional(LaunchNoticeSchema),
+    cause: Schema.optional(Schema.Defect()),
   },
 ) {}
 

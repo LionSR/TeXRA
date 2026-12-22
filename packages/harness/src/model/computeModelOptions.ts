@@ -10,8 +10,10 @@ import {
 
 import {
   type ApiKeyProviderId,
+  apiKeyEnvName,
   decideModelRoute,
   hasUsableApiKey,
+  isApiProvider,
   modelConfig,
   type ModelConfig,
   type ModelRoute,
@@ -90,7 +92,9 @@ export const unknownModelSentence = (model: string): string =>
 /** What a model whose route bills a `provider` key that is not set reads
  *  as, on its picker row and where its bind turns it down. */
 export const missingKeySentence = (provider: string): string =>
-  `Missing API key for ${providerDisplayName(provider)}. Set a provider API key in settings.`;
+  `Missing API key for ${providerDisplayName(provider)}. Add one in the settings${
+    isApiProvider(provider) ? ` or set ${apiKeyEnvName(provider)}` : ''
+  }.`;
 
 /** What a model whose `provider` key could not be read reads as, on its
  *  picker row and where its bind turns it down (with the store's `cause`). */
