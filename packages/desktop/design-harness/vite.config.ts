@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
-import { aliases, dedupe } from '../../../scripts/aliases.mjs';
+import { viteResolve } from '../../../scripts/aliases.mjs';
 
 export default defineConfig({
   root: import.meta.dirname,
@@ -9,8 +9,5 @@ export default defineConfig({
     strictPort: true,
     fs: { allow: [resolve(import.meta.dirname, '../../..')] },
   },
-  resolve: {
-    alias: aliases,
-    dedupe: [...dedupe],
-  },
+  resolve: viteResolve,
 });

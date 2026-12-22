@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 
-// Shared aliases keep desktop renderer imports aligned with extension webviews.
-import { aliases, dedupe } from '../../scripts/aliases.mjs';
+// Shared with the extension's webviews, whose modules this renderer mounts.
+import { viteResolve } from '../../scripts/aliases.mjs';
 
 export default defineConfig({
   base: './',
@@ -29,8 +29,5 @@ export default defineConfig({
       input: resolve(import.meta.dirname, 'src/renderer/index.html'),
     },
   },
-  resolve: {
-    alias: aliases,
-    dedupe: [...dedupe],
-  },
+  resolve: viteResolve,
 });

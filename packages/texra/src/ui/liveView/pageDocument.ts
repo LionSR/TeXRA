@@ -10,10 +10,18 @@ import { Array as Arr, Effect } from 'effect';
 // Local imports
 import { escapeAttr } from '@texra-ai/worldline/schemas';
 import type { PageSession } from '@ui/progress/uiEvents';
-import D3 from '../../../node_modules/d3/dist/d3.min.js?raw';
-import PLOT from '../../../node_modules/@observablehq/plot/dist/plot.umd.min.js?raw';
 import FRAME_STYLES from './frame.css?inline';
 import FRAME_SCRIPT from './frame.js?raw';
+
+/** The libraries every page is given, in the order their scripts run: Plot
+ *  draws with D3. Read with the first page drawn, since the app itself uses
+ *  neither. */
+const libraries = Effect.promise(() =>
+  Promise.all([
+    import('../../../node_modules/d3/dist/d3.min.js?raw'),
+    import('../../../node_modules/@observablehq/plot/dist/plot.umd.min.js?raw'),
+  ]),
+);
 
 /** The variables a page is given, and the app's token behind each. */
 const THEME = {
@@ -157,9 +165,9 @@ export const pageDocument = Effect.fnUntraced(function* (page: {
     '<base href="about:srcdoc">',
     `<style>${FRAME_STYLES}</style>`,
     `<style id="live-view-theme">${theme}</style>`,
-    // Plot draws with D3.
-    `<script>${D3}</script>`,
-    `<script>${PLOT}</script>`,
+    ...(yield* libraries).map(
+      (library) => `<script>${library.default}</script>`,
+    ),
   ].join('\n');
   // The script counts the lines before the page, its own among them.
   const linesBefore = (before + FRAME_SCRIPT).split('\n').length;
