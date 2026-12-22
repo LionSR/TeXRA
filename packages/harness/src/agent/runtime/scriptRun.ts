@@ -58,15 +58,13 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   const view = yield* (yield* SessionViewAccess).latest;
   const now = yield* Clock.currentTimeMillis;
   // A call with no result is counted cancelled.
-  const tally = { ok: 0, failed: 0, cancelled: 0, skipped: 0 };
+  const tally = { completed: 0, failed: 0, cancelled: 0, skipped: 0 };
   for (const call of calls) {
     switch (call.status) {
-      case 'completed':
-        tally.ok += 1;
-        break;
       case 'unfinished':
         tally.cancelled += 1;
         break;
+      case 'completed':
       case 'failed':
       case 'skipped':
         tally[call.status] += 1;
@@ -102,7 +100,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     return {
       ...delivery,
       summary: stopped,
-      message: `The script '${title}' was stopped after ${stopped.tally.ok} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
+      message: `The script '${title}' was stopped after ${stopped.tally.completed} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
     };
   }
   if (outcome === RUN_OUTCOME.COMPLETED && script?.status === 'executed')

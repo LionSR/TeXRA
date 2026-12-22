@@ -57,7 +57,7 @@ function truncatedResultResponsePreview(response: string): string {
  *  with a failed, stopped, or unreached call says so in its marker too. */
 function formatScriptDeliverySummary(summary: ScriptDeliverySummary): string {
   const { tally } = summary;
-  const clean = tally.ok === tallyTotal(tally);
+  const clean = tally.completed === tallyTotal(tally);
   let marker = '✗';
   if (summary.outcome === 'completed') marker = clean ? '✓' : '!';
   const facts = [

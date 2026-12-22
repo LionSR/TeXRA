@@ -83,8 +83,8 @@ function CallRow({
       <RowSegment flexShrink={1}>
         {joinFacts([
           safeTerminalText(call.label),
-          // The mark already says a call finished; the rest are worth words.
-          call.status !== 'finished' && SCRIPT_CALL_STATUS_LABEL[call.status],
+          // The mark already says a call completed; the rest are worth words.
+          call.status !== 'completed' && SCRIPT_CALL_STATUS_LABEL[call.status],
         ])}
       </RowSegment>
       {last ? (

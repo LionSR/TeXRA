@@ -3,7 +3,6 @@
  * chunks, repainting open cards, and finishing open compactions.
  */
 import type { TextChunk } from '@shared/schemas';
-import { toolCallTexts } from '@shared/toolUse';
 import { isFinalRow, rowHeadline } from '@shared/transcript/transcriptRow';
 import { shownText } from '@shared/transcript/projectTranscriptRow';
 import {
@@ -59,8 +58,7 @@ function latestLine(
     const row = rows[i];
     if (row.kind === 'tool') {
       const line =
-        nonEmpty(toolCallTexts(row.log).headerSummary) ??
-        nonEmpty(row.model.headerLabel);
+        nonEmpty(row.model.headerPreview) ?? nonEmpty(row.model.headerLabel);
       if (line) return line;
     } else if (row.kind === 'error' || row.kind === 'log') {
       const line = nonEmpty(rowHeadline(row));
