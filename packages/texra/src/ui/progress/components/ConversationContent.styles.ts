@@ -114,6 +114,10 @@ export const conversationContentStyles: CSSResult = css`
     max-height: min(42%, 25rem);
   }
 
+  .conversation-next {
+    flex: 0 0 auto;
+  }
+
   .conversation-log {
     display: flex;
     flex: 1 1 12rem;

@@ -39,6 +39,8 @@ import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import {
   type CommitOrdinal,
+  type LocalSnapshot,
+  type ModelRetry,
   type RunId,
   type RunStopReason,
   runNoun,
@@ -112,9 +114,13 @@ interface RunRegistryInit extends RunSchedule {
   readonly log: SessionLog['Service'];
   /** Remove one tree, provided the same run still owns its root. */
   readonly removeRun: SessionEventsShape['removeRun'];
-  /** Tell the session's view which runs are driven here (`runsHere`),
-   *  called with the whole set as a fiber is forked or exits. */
-  readonly runsHere: (runIds: readonly RunId[]) => void;
+  /** Tell the session's view what only this process knows of its runs:
+   *  those driven here (`runsHere`), the whole set as a fiber is forked or
+   *  exits, and the failed model calls they wait to send again
+   *  (`retrying`). */
+  readonly setLocal: (
+    part: Partial<Pick<LocalSnapshot, 'runsHere' | 'retrying'>>,
+  ) => void;
   /** Fork on the session's context and for its lifetime. */
   readonly fork: <A, E>(
     effect: Effect.Effect<A, E, Exclude<AgentRunServices, RunRegistry>>,
@@ -243,6 +249,9 @@ export class SessionRunRegistry {
   /** The immutable list last given to the session. A launch or exit
    *  replaces it, even when a run starts again under the same id. */
   private held: readonly RunId[] = Object.freeze([]);
+
+  /** The failed model calls waiting to be sent again ({@link retrying}). */
+  private readonly retries = new Map<RunId, ModelRetry>();
 
   private readonly requests = new Map<
     RunId,
@@ -499,7 +508,23 @@ export class SessionRunRegistry {
    *  apply) and as it leaves. */
   private publishHeld(held: RunId[]): void {
     this.held = Object.freeze(held);
-    this.init.runsHere(this.held);
+    this.init.setLocal({ runsHere: this.held });
+  }
+
+  /** Wait out `pause` before a run's failed model call is sent again, the
+   *  view showing `retry` meanwhile. */
+  retrying(retry: ModelRetry, pause: Effect.Effect<void>): Effect.Effect<void> {
+    const show = (shown: ModelRetry | null) =>
+      Effect.sync(() => {
+        if (shown === null) this.retries.delete(retry.runId);
+        else this.retries.set(retry.runId, shown);
+        this.init.setLocal({ retrying: [...this.retries.values()] });
+      });
+    return Effect.acquireUseRelease(
+      show(retry),
+      () => pause,
+      () => show(null),
+    );
   }
 
   /** `entry`, a state `runId` passes through, gives way to `next` (none:

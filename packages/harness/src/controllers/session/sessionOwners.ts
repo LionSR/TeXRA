@@ -181,8 +181,8 @@ export const sessionOwnersLayer = (
         open.answeredFromView !== true,
       );
       // What this process knows that the rows cannot say, which the view
-      // reads: the requests waiting here (the approvals') and the runs held
-      // here (the registry's).
+      // reads: the requests waiting here (the approvals'), and the runs held
+      // here with their pending retries (the registry's).
       const approvals = yield* sessionApprovals((requests) =>
         events.setLocal({ requests }),
       ).pipe(Effect.provide(project));
@@ -226,7 +226,7 @@ export const sessionOwnersLayer = (
             events.removeRun(id, createdAt, noticesThrough),
             (marker) => (marker ? deletions.collect(marker) : Effect.void),
           ).pipe(Effect.uninterruptible),
-        runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
+        setLocal: events.setLocal,
         fork,
         ...schedule,
       });

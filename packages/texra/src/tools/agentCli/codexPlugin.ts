@@ -23,7 +23,7 @@ import { texraPlugin } from '@texra/tools/texraPlugin';
  *  `%LOCALAPPDATA%\\Programs\\OpenAI\\Codex\\bin`, a directory `commandDirs`
  *  searches, so the lookup finds it in the window that ran the install. */
 const CODEX_INSTALL: InstallCommands = {
-  brew: 'brew install codex',
+  brew: 'brew install --cask codex',
   win32:
     'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
   default: 'npm install -g @openai/codex',

@@ -22,6 +22,7 @@ import {
   readHomeDirectory,
 } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
+import { continuesAt } from '@texra-ai/worldline/schemas';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import { attachWindowHost } from '@texra/controllers/server/windowHost';
@@ -169,7 +170,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   if (local !== null)
     yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
   const session = yield* openLocalSession(yield* Sessions, roots);
-  yield* continueWakeHolders(session);
+  yield* continueWaiting(session);
   const hosts = yield* HostWindows;
   return {
     where: { local },
@@ -181,27 +182,30 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
 });
 
 /**
- * Continue each conversation of `session` that waits for a note it wrote
- * itself for a later time (`wake`) and that no process drives, so its own
- * reader here delivers the note when due: without this a wake arranged
- * before a restart would wait until a person continued the conversation.
- * Only a conversation between turns whose every queued input is such a
- * note still in the future is continued, so opening a project starts no
- * turn: a note already due, a message or an interrupted turn waits for a
- * person, as before. One that cannot continue keeps its note queued.
+ * Continue each conversation of `session` that is due to go on by itself
+ * later (`continuesAt`: a note it wrote for a later time, or a turn to send
+ * again when its plan's limit resets) and that no process drives, so its own
+ * loop here waits for that time: without this one arranged before a restart
+ * would wait until a person continued the conversation. Only a conversation
+ * between turns with nothing readable yet and its time still in the future
+ * is continued, so opening a project starts no turn: a time already past, a
+ * message or an interrupted turn waits for a person. One that cannot
+ * continue keeps its note or its failed turn.
  */
-export const continueWakeHolders = Effect.fn('continueWakeHolders')(
+export const continueWaiting = Effect.fn('continueWaiting')(
   function* (session: LocalSession) {
     // The initial listing can still be empty while the store is read.
     // Test the due times only after that first complete view arrives.
     const { listing } = yield* session.view.applied(session.view.head());
     const now = yield* Clock.currentTimeMillis;
     for (const [runId, run] of listing.runs) {
+      const next = continuesAt(run);
       if (
         run.standing.kind === 'waiting' &&
         !run.standing.held &&
-        run.queuedFollowUps.length > 0 &&
-        run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
+        next !== undefined &&
+        next > now &&
+        run.queuedFollowUps.every(({ due }) => due !== undefined)
       ) {
         // One model's setup must not delay another conversation's reader.
         yield* session
@@ -210,7 +214,7 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
             Effect.catch(
               logFailure(
                 CHANNEL,
-                `The task ${runId} was not continued to wait for its wake. Its note stays queued until a person continues it.`,
+                `The task ${runId} was not continued to wait until it is due. A person can still continue it.`,
               ),
             ),
             Effect.forkScoped,

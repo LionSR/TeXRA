@@ -33,7 +33,7 @@ import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAu
 import {
   KnownPlanUsageSchema,
   PlanUsageSchema,
-} from '@texra/shared/model/subscriptionUsage';
+} from '@texra-ai/worldline/schemas';
 import {
   RpcClientMessageSchema,
   RpcServerMessageSchema,

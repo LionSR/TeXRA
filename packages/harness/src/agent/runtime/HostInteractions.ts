@@ -9,7 +9,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { LaunchRefused } from '@common/errors/agentErrors';
-import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   HARNESS_INSTRUCTION_KEY,

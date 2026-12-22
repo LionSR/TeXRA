@@ -10,13 +10,14 @@
 import { Context, Effect, Exit, Fiber, Option } from 'effect';
 
 import { helperCall } from '@agent/runtime/helperModel';
-import { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
   RUN_OUTCOME,
+  runEndErrorMessage,
   type RunId,
   type RunOutcome,
   type AgentConfig,
@@ -201,6 +202,6 @@ export const withSessionDescription =
 
 function warnFailure(cause: unknown): Effect.Effect<void> {
   return Effect.logWarning(
-    `Failed to generate session description: ${normalizeProviderError(cause).message}`,
+    `Failed to generate session description: ${runEndErrorMessage(classifyAgentError(cause))}`,
   ).pipe(withLogChannel(CHANNEL));
 }

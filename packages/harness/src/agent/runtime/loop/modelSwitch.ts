@@ -1,19 +1,26 @@
 /**
- * A model switch a person asked of a running loop, applied or refused by the
- * tool-use loop at its next model boundary: the row that records it is
- * appended by the one fiber that holds the run's state.
+ * The two ways a running loop binds its model anew: a switch a person asked
+ * of it, applied or refused at its next model boundary, whose row is appended
+ * by the one fiber that holds the run's state; and the same model again, when
+ * a person sends a failed turn once more.
  */
 import { Effect, Exit, ScopedRef } from 'effect';
 
 import type { FollowUpReader } from '@agent/followUp/FollowUpReader';
+import { logRunError } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
-import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
+import {
+  type BoundModel,
+  ModelAccess,
+} from '@agent/runtime/modelAccess/ModelAccess';
+import type { CallFailure } from '@common/errors/agentErrors';
+import { modelFailureOf } from '@common/errors/failureVerdict';
+import type { ModelFailure } from '@shared/schemas';
 import { configRow } from '@shared/session/runFacts';
 import type { RunState } from '@shared/session/runState';
 
 import type { CellError, RunCell } from '@shared/session/runHistory';
-import type { CallFailure } from '../modelAccess/failureInfo';
-import { AgentRun } from '../run/AgentRun';
+import { AgentRun, type AgentRunShape } from '../run/AgentRun';
 
 /** Apply the model switch asked of the loop (the reader's, the latest asked):
  *  the `run.config` naming the new model, committed inside the rebind, so
@@ -55,20 +62,13 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
       return state;
     }
     let switched = state;
-    // The ref masks its acquisition; a stop must still cut a bind in
-    // progress. The rows commit inside it, so the new binding goes into
-    // force only once they have.
-    yield* ScopedRef.set(
-      run.model,
-      Effect.gen(function* () {
-        const next = yield* access.bind({
-          modelId: model,
-          backend: current.backend,
-          textOnly: current.textOnly,
-        });
-        switched = yield* cell.append([configRow(run.runId, run.config, next)]);
-        return next;
-      }).pipe(Effect.interruptible),
+    yield* bindAgain(run, model, (next) =>
+      Effect.map(
+        cell.append([configRow(run.runId, run.config, next)]),
+        (committed) => {
+          switched = committed;
+        },
+      ),
     );
     return switched;
   },
@@ -81,3 +81,42 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     );
   },
 );
+
+/** Replace the run's binding with a new one of `model`, on the provider and
+ *  for the use the run has. The ref masks its acquisition; a stop must still
+ *  cut a bind in progress. `record` commits inside it, so the new binding
+ *  goes into force only once its rows have. */
+const bindAgain = <E>(
+  run: AgentRunShape,
+  model: string,
+  record: (next: BoundModel) => Effect.Effect<void, E>,
+) =>
+  Effect.gen(function* () {
+    const access = yield* ModelAccess;
+    const { backend, textOnly } = yield* ScopedRef.get(run.model);
+    yield* ScopedRef.set(
+      run.model,
+      access
+        .bind({ modelId: model, backend, textOnly })
+        .pipe(Effect.tap(record), Effect.interruptible),
+    );
+  });
+
+/** Bind the run's own model again, with the credentials and settings as they
+ *  stand now, for a turn a person sends after a failed one. A model that
+ *  cannot be bound is that turn's failure, answered and shown as the
+ *  invoker's are. */
+export const rebindModel = Effect.fn('toolUse.rebindModel')(function* (
+  run: AgentRunShape,
+): Effect.fn.Return<ModelFailure | null, never, ModelAccess> {
+  const { modelId, backend } = yield* ScopedRef.get(run.model);
+  return yield* bindAgain(run, modelId, () => Effect.void).pipe(
+    Effect.as(null),
+    Effect.catch((error) => {
+      const failure = modelFailureOf(error, backend);
+      return logRunError(run.logger, { kind: 'model', failure }, error).pipe(
+        Effect.as(failure),
+      );
+    }),
+  );
+});

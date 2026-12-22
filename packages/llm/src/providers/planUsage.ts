@@ -329,7 +329,9 @@ function chatgptReplyUsage(
       name,
       { used: numberField(fields, 'used') },
       timestampField(fields, 'resetAt') ??
-        (after === undefined ? undefined : receivedAt + after * 1000),
+        (after === undefined
+          ? undefined
+          : receivedAt + Math.round(after * 1000)),
       numberField(fields, 'minutes'),
     );
     return window === undefined ? [] : [window];

@@ -98,7 +98,8 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
     const completed = (run: RunView) => {
       if (run.identity.kind !== 'agent') return false;
       return (
-        run.standing.kind === 'waiting' ||
+        (run.standing.kind === 'waiting' &&
+          run.standing.failed === undefined) ||
         outcomeOf(run) === RUN_OUTCOME.COMPLETED
       );
     };

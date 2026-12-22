@@ -11,7 +11,7 @@
 import { Effect, type Scope } from 'effect';
 
 import { servableHelperModel } from '@agent/runtime/helperModelName';
-import type { CallFailure } from '@agent/runtime/modelAccess/failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import {
   modelAccessLayer,
   ModelAccess,

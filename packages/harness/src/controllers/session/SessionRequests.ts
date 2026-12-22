@@ -26,6 +26,7 @@ import {
 } from '@shared/approvalBypassKind';
 import {
   answerMismatch,
+  describeRejection,
   externalAgentOf,
   isLoopDriven,
   type RunAction,
@@ -54,6 +55,8 @@ import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
 import { registeredAgent, ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+
+import { resumeRun } from './resumeRun';
 
 const done: Outcome = Object.freeze({ kind: 'done' } as const);
 /** What the request names the run by (`runNoun`), from the session's view. */
@@ -105,6 +108,7 @@ const setPolicy = (
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
   'run.compact': 'compact',
+  'run.retry': 'retry',
   'run.rename': 'rename',
   'policy.set': 'grant',
 };
@@ -124,6 +128,29 @@ const noLongerOpen = (runId: RunId) =>
   Effect.flatMap(nounOf(runId), (noun) =>
     Effect.fail(new Unavailable({ reason: `The ${noun} is no longer open.` })),
   );
+
+/** Send a run's failed turn again. A loop waiting here takes it at once; a
+ *  run nobody runs here is resumed first, to wait where its rows left it. */
+const retry = Effect.fn('SessionRequests.retry')(function* (
+  runId: RunId,
+  runs: RunRegistry['Service'],
+): Effect.fn.Return<Outcome, RequestError, RunRegistry | SessionViewAccess> {
+  if (runs.get(runId)?.controls === undefined) {
+    const resumed = yield* resumeRun(runId, {}).pipe(
+      Effect.mapError(
+        writeRejection('The task could not be continued to try again'),
+      ),
+    );
+    if ('failed' in resumed)
+      return yield* new Unavailable({
+        reason: describeRejection(resumed.failed),
+      });
+  }
+  const controls = runs.get(runId)?.controls;
+  if (controls === undefined) return yield* noLongerOpen(runId);
+  controls.retry();
+  return done;
+});
 
 /** The user's title: the run's `run.description` row. */
 const rename = (
@@ -421,6 +448,8 @@ const request = Effect.fn('SessionRequests.request')(function* (
     case 'run.compact':
     case 'run.model':
       return yield* control(req, run, runs);
+    case 'run.retry':
+      return yield* retry(runId, runs);
     case 'run.rename':
       return yield* rename(req);
     case 'run.fork':

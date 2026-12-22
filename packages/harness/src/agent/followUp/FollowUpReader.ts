@@ -4,19 +4,23 @@
  * They remain there until the step commits the corresponding
  * `followup.consumed` rows with the message it constructed.
  *
- * A model switch or a `/compact` request belongs only to the running loop.
- * The reader keeps these requests in memory. When there is nothing to read,
- * it waits for a new message, a scheduled note or a request. Stopping the
- * run interrupts the wait.
+ * A model switch, a `/compact` or a request to send a failed turn again
+ * belongs only to the running loop. The reader keeps these requests in
+ * memory. When there is nothing to read, it waits for a new message, a
+ * scheduled note or a request. Stopping the run interrupts the wait.
  */
 import { Clock, Effect, Latch, Option, Stream } from 'effect';
 
-import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { takesMessages, type InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { wakeNoteOf } from './followUpMessages';
+
+/** The message a `/compact` on an idle run wakes it with; the compaction at
+ *  that turn's request boundary takes the request. */
+const COMPACTION_REQUEST =
+  'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
 /** Messages due by `now`, in commit order, and the next time a waiting
  *  reader must check again even if nothing else is sent. */
@@ -124,7 +128,7 @@ const inputOf = (
 
 /** Sleep until the clock reads `due`, in epoch milliseconds. The clock is
  *  read again after each sleep: one set back leaves time to wait. */
-const sleepUntil = (due: number): Effect.Effect<void> =>
+export const sleepUntil = (due: number): Effect.Effect<void> =>
   Effect.gen(function* () {
     for (;;) {
       const wait = due - (yield* Clock.currentTimeMillis);
@@ -148,6 +152,8 @@ export class FollowUpReader {
   private model: string | undefined;
   /** A `/compact` waits for the loop's next request. */
   private compacting = false;
+  /** A person asked for the failed turn again. */
+  private retrying = false;
   /** Opened by a request, so a wait for input ends for it. */
   private readonly asked = Latch.makeUnsafe(false);
 
@@ -170,6 +176,12 @@ export class FollowUpReader {
     Latch.openUnsafe(this.asked);
   }
 
+  /** Ask the loop, waiting after a failed turn, to send it again. */
+  retry(): void {
+    this.retrying = true;
+    Latch.openUnsafe(this.asked);
+  }
+
   /** The model switch asked and not decided yet. The run's end commits one
    *  still here once the loop has gone. */
   get askedModel(): string | undefined {
@@ -189,6 +201,13 @@ export class FollowUpReader {
     return compacting;
   }
 
+  /** Whether the failed turn was asked again since the last take, taken. */
+  takeRetry(): boolean {
+    const { retrying } = this;
+    this.retrying = false;
+    return retrying;
+  }
+
   /** The run's input now, in one read of its committed rows. */
   readonly read: Effect.Effect<InputReading> = Effect.suspend(() => {
     const from = this.log.now();
@@ -204,14 +223,21 @@ export class FollowUpReader {
   });
 
   /** Wait between turns for the next batch, starting from what `seen`
-   *  found, or for a model switch asked meanwhile (`model`, which the loop
-   *  takes and goes on waiting). The session log closing ends the wait. */
+   *  found, or for a request that is no message: a model switch (`model`,
+   *  which the loop takes and goes on waiting), or the failed turn again
+   *  (`retry`). The session log closing ends the wait. */
   readonly next = (
     seen: InputReading,
-  ): Effect.Effect<FollowUpBatch | { readonly kind: 'model' } | null> =>
+  ): Effect.Effect<
+    | FollowUpBatch
+    | { readonly kind: 'model' }
+    | { readonly kind: 'retry' }
+    | null
+  > =>
     Effect.gen({ self: this }, function* () {
       for (let input = seen; ; input = yield* this.read) {
         if (this.model !== undefined) return { kind: 'model' } as const;
+        if (this.takeRetry()) return { kind: 'retry' } as const;
         if (this.compacting)
           return { kind: 'synthetic', text: COMPACTION_REQUEST } as const;
         const readable = input.batch('turn');

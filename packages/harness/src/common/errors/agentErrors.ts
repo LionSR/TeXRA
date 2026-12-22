@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { ModelError } from '@texra-ai/llm';
 import type { SubscriptionFailure } from '@texra-ai/llm/node';
 
 import {
@@ -66,3 +67,7 @@ export class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
     });
   }
 }
+
+/** Why a model call failed: the vendor's verdict, or no route to send it on.
+ *  A run records either as its own verdict (`modelFailureOf`). */
+export type CallFailure = ModelError | RouteUnavailable;

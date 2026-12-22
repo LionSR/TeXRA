@@ -29,7 +29,7 @@ import type { Secrets } from '@platform/secrets';
 
 import { routeCredential } from './credentials';
 import { PlanQuotas } from './planQuotas';
-import type { CallFailure } from './failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import { decideRoute, type RouteDecision } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';
@@ -119,6 +119,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   const { route } = decision;
   const turnLimitMs = agentTurnLimit(ask, route);
   const credential = yield* routeCredential(route);
+  const account = 'account' in credential ? credential.account : undefined;
   const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
     model: requested,
@@ -144,7 +145,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
       // account that sent it.
       fetch: (yield* PlanQuotas).observing(
         route.plan,
-        'account' in credential ? credential.account : undefined,
+        account,
         yield* runModelFetch,
       ),
     },
@@ -153,6 +154,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     ...commonOf(plan),
     ...bound,
     route,
+    ...(account !== undefined && { account }),
     ...('plan' in credential && credential.plan
       ? { plan: credential.plan }
       : {}),

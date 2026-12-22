@@ -11,13 +11,14 @@ import {
 } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 
-import { normalizeProviderError } from '@texra-ai/worldline/host';
+import { classifyAgentError } from '@texra-ai/worldline/host';
 import { withLogChannel, Settings } from '@texra-ai/worldline/plugins';
 import {
   inheritedEnv,
   statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
+import { runEndErrorMessage } from '@texra-ai/worldline/schemas';
 import { SOX_PATH_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   findCommand,
@@ -61,7 +62,7 @@ class AudioRecorderError extends Schema.TaggedError<AudioRecorderError>()(
  *  by its errno text: the message drops a filesystem wrapper. */
 const recorderError = (cause: unknown): AudioRecorderError =>
   new AudioRecorderError({
-    message: normalizeProviderError(cause).message,
+    message: runEndErrorMessage(classifyAgentError(cause)),
     cause,
   });
 

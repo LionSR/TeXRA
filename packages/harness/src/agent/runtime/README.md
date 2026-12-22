@@ -40,8 +40,7 @@ file, so `npm run gate:docs` fails when one moves.
   ([`ModelAccess`](modelAccess/ModelAccess.ts),
   [`binding`](modelAccess/binding.ts),
   [`credentials`](modelAccess/credentials.ts),
-  [`routeDecision`](modelAccess/routeDecision.ts),
-  [`failureInfo`](modelAccess/failureInfo.ts)).
+  [`routeDecision`](modelAccess/routeDecision.ts)).
 - `delegation/`: the child launches: [`AgentTool`](delegation/AgentTool.ts)
   (the `subagent` tool), [`childLaunch`](delegation/childLaunch.ts) (how a
   call launches and awaits a native child),
@@ -95,7 +94,7 @@ file, so `npm run gate:docs` fails when one moves.
 - **Per-run and per-call services**: [`FollowUps`](FollowUps.ts) (pending
   follow-up input, consumed one batch at a time);
   [`ModelInvoker`](ModelInvoker.ts) (the one caller of the llm `Model`);
-  [`resend`](resend.ts) (the pause before a call's automatic resend);
+  [`resend`](resend.ts) (a model call's automatic resends);
   [`RunCall`](RunCall.ts) and
   [`ToolServices`](ToolServices.ts) (one tool invocation's capabilities).
 - **Child runs**: [`processRun`](processRun.ts) (a process child: the one
