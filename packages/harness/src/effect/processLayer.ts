@@ -174,8 +174,9 @@ export function withProcessServices<A, E, R = ProcessServices | Sessions>(
 export class Sessions extends Context.Service<
   Sessions,
   {
-    /** The session of `roots`, built now or the one already open; `options`
-     *  decide its store. */
+    /** The session of `roots`, built now or the one already open, its view
+     *  holding the stored runs. Its history is kept in memory only, and lost
+     *  with the process, unless `options` say `persistent: true`. */
     readonly open: (
       roots: WorkspaceRoots,
       options?: OpenOptions,

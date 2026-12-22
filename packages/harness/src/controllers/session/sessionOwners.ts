@@ -269,10 +269,10 @@ export const sessionOwnersLayer = (
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(collectPending);
       yield* (yield* ToolAvailability).hold(roots.workspace);
-      return Context.add(
-        session,
-        SessionRequests,
-        yield* SessionRequests.make(session),
-      );
+      const requests = yield* SessionRequests.make(session);
+      // The view reads the store on a fiber of its own: who opens the
+      // session finds the stored runs in it.
+      yield* view.reader.applied(events.head());
+      return Context.add(session, SessionRequests, requests);
     }),
   );

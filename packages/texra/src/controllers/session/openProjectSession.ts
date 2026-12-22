@@ -194,9 +194,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
  */
 export const continueWaiting = Effect.fn('continueWaiting')(
   function* (session: LocalSession) {
-    // The initial listing can still be empty while the store is read.
-    // Test the due times only after that first complete view arrives.
-    const { listing } = yield* session.view.applied(session.view.head());
+    const { listing } = session.view.current();
     const now = yield* Clock.currentTimeMillis;
     for (const [runId, run] of listing.runs) {
       const next = continuesAt(run);

@@ -256,8 +256,6 @@ export const serviceHandlers = (
       ) =>
         Effect.gen(function* () {
           const { view } = project.session;
-          // The first command after reopening can be for a child.
-          if (!view.current().historyId) yield* view.applied(view.head());
           const { listing } = view.current();
           const root = rootOf(listing, id);
           const targets = [{ target: id, root }];
