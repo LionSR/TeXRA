@@ -18,7 +18,6 @@ import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { bindSessionView } from '@cli/chat/tui/state/sessionView';
 import { startChat, rootRunId } from '@cli/chat/tui/state/cliState';
-import { untilSignal } from '@test/cli/fixtures/untilSignal';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import {
   holdTestRun,
