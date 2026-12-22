@@ -354,6 +354,8 @@ a connection. Current values and input history only: no event rows.
 class GlobalDatabase extends Context.Service<
   GlobalDatabase,
   {
+    /** Set when this open moved a damaged store aside. */
+    readonly movedAside: SessionStoreMovedAside | null;
     /** The bounded CLI input rows, oldest first, and a new last one. */
     readonly inputHistory: {
       readonly read: Effect.Effect<

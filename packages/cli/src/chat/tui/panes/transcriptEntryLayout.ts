@@ -94,7 +94,6 @@ const ROW_GEOMETRY = {
   thinking: DETAIL_GEOMETRY,
   webSearch: DETAIL_GEOMETRY,
   contextManagement: DETAIL_GEOMETRY,
-  progressStatus: DETAIL_GEOMETRY,
   error: {
     firstPrefix: ERROR_ENTRY_PREFIX,
     continuationPrefix: hangingIndent(ERROR_ENTRY_PREFIX),

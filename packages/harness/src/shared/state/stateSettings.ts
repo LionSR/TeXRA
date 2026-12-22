@@ -316,8 +316,8 @@ export const GIT_MARK_COMMITS_SETTING = {
  * The identity agent-authored commits carry while commit marking is on. The
  * harness names none: an app's catalog supplies its own (`settingsCatalog`'s
  * `defaults`), and while neither the person nor the app names one, commits
- * keep git's own identity. `.min(1)` so a blank value is rejected at the
- * write boundary.
+ * keep git's own identity. A blank value is rejected at the write
+ * boundary.
  */
 export const GIT_AUTHOR_NAME_SETTING = {
   key: 'git.authorName',
