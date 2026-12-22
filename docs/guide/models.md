@@ -1,6 +1,6 @@
 # Models
 
-Use the best model for each part of the work. Connect a provider once, and every agent can use its models.
+Connect every plan and key you have. One task can then use all of them, each for the part it does best.
 
 <AppShot name="subscriptions" :beats="1" :width="900" :height="470" alt="The Models page in Settings, with a ChatGPT subscription in use and how much of it is left." />
 
@@ -38,8 +38,10 @@ texra chat --model openai/gpt-6.2-sol
 No model is best at everything. As of December 2026, we use GPT for mathematics and Gemini for writing. You can say so in the task:
 
 ```text
-Use GPT for the proofs and Gemini to write them up. Have Claude look for gaps.
+Use GPT for the proofs and Grok to look for counterexamples. Have Claude Code run the numerics, and Gemini write it up.
 ```
+
+Each agent is paid for by its own plan or key.
 
 Add `@` and a level to set how much a model reasons, for example `deepseek/deepseek-flash@high`. The levels depend on the model, and `@none` turns reasoning off where that is possible.
 

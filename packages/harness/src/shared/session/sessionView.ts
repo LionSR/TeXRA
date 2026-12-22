@@ -12,19 +12,23 @@ import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   ListedMessageSourceSchema,
+  ActivatedSkillsSchema,
   isPlainAgentIdentity,
   CardStageIdSchema,
   RunIdSchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
+  MessageSenderSchema,
   PendingRequestSchema,
   RunActionSchema,
   RunIdentitySchema,
   RunOutcomeSchema,
   RunPositionSchema,
   StageSchema,
+  StoredMediaSchema,
   TokenUsageStatsSchema,
   type RunId,
+  RUN_OUTCOME,
   type RunOutcome,
   FactNameSchema,
   NonNegativeIntSchema,
@@ -85,22 +89,29 @@ const TranscriptViewSchema = Schema.Struct({
 /** A stream's transcript slice: what hosts paint. */
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
 
-/** A run's queued follow-ups as a composer lists them (`followUpDisplay`):
- *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
- *  note the run wrote itself for a later time (the `wake` tool): the time,
- *  in epoch milliseconds, from which the run reads it. Every other entry
- *  is read at the run's next step. `removable` is on one a person can take
- *  back while it waits (`followUp.remove`). */
-const QueuedFollowUpsSchema = Schema.Array(
-  Schema.Struct({
-    followUpId: Schema.String,
-    text: Schema.String,
-    /** Still in the queue when the run was stopped or failed. */
-    interrupted: Schema.optionalKey(Schema.Literal(true)),
-    due: Schema.optionalKey(Schema.Int),
-    removable: Schema.optionalKey(Schema.Literal(true)),
-  }),
-);
+/** One message waiting for its run, as every host lists it. The run reads it
+ *  at its next step, except as `due`, `holdUntil` and `interrupted` say. */
+const QueuedMessageSchema = Schema.Struct({
+  followUpId: Schema.String,
+  /** The message as its transcript row will show it (`followUpDisplay`). */
+  text: Schema.String,
+  /** Who sent it; absent on a person's own message, as on that row. */
+  sender: Schema.optionalKey(MessageSenderSchema),
+  /** What a person attached to it, and the skills they activated with it. */
+  media: Schema.optionalKey(Schema.Array(StoredMediaSchema)),
+  skills: Schema.optionalKey(ActivatedSkillsSchema),
+  /** The time, in epoch milliseconds, from which the run reads a note it
+   *  wrote itself (the `wake` tool). */
+  due: Schema.optionalKey(Schema.Int),
+  /** Read when the run's current turn ends, not at its next step. */
+  holdUntil: Schema.optionalKey(Schema.Literal('turn')),
+  /** Still in the queue when the run was stopped or failed. */
+  interrupted: Schema.optionalKey(Schema.Literal(true)),
+  /** A person can take it back while it waits (`followUp.remove`). */
+  removable: Schema.optionalKey(Schema.Literal(true)),
+});
+/** One message waiting for its run. */
+export type QueuedMessage = ReadonlyDeep<typeof QueuedMessageSchema.Type>;
 
 /** When a run continues with nobody asking: the earliest time among the
  *  notes it wrote itself for later (`wake`), in epoch milliseconds;
@@ -125,10 +136,12 @@ const RunViewSchema = Schema.Struct({
   description: Schema.NullOr(Schema.String),
   /** The title shown on every surface, from a description, assignment or label. */
   title: Schema.String,
+  /** What the run's next model call uses. A script's or a program's run
+   *  calls none itself: the agents it starts begin on this. */
   model: Schema.NullOr(Schema.String),
-  /** `model` as a person reads it (`modelSelectionLabel`): the selection the
-   *  run was given, effort and mode included, not what its route snapped
-   *  the effort to. */
+  /** The model to show for the run (`modelSelectionLabel`): the selection it
+   *  was given, effort and mode included, not what its route snapped the
+   *  effort to. Null for a run that calls no model itself, which shows none. */
   modelLabel: Schema.NullOr(Schema.String),
   /** The service and delivery that opened this conversation. */
   messageSource: Schema.optional(ListedMessageSourceSchema),
@@ -168,8 +181,9 @@ const RunViewSchema = Schema.Struct({
   turn: Schema.NullOr(NonNegativeIntSchema),
   /** `run.start.takesFollowUps`. */
   takesFollowUps: Schema.Boolean,
-  /** Its untaken messages; empty when none. */
-  queuedFollowUps: QueuedFollowUpsSchema,
+  /** The messages it has yet to read, in the order they were sent, each
+   *  under its own `followUpId`. */
+  queuedFollowUps: Schema.Array(QueuedMessageSchema),
   /** Its own approval grants (`RunRows.grants`): what it decided, never
    *  what it inherits (`resolveBypass` reads the ancestry). */
   grants: ApprovalGrantsSchema,
@@ -203,18 +217,29 @@ const RunViewSchema = Schema.Struct({
   forkPoint: Schema.NullOr(PositiveIntSchema),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
-  /** Descendants: `kinds` counts them by the kind of each one's run, the
-   *  kind `runNoun` names it by, so a count can say "2 agents, 1 command";
-   *  `open` counts those without an outcome, including idle conversations.
-   *  `running` counts live runs and `waiting` those needing the user. */
+  /** Descendants: `open` counts those without an outcome, including idle
+   *  conversations, `waiting` those needing the user and `agents` the
+   *  agents. `dispatched` leaves out the runs a script's calls started,
+   *  which the script's own stage lists, and what is under them: `running`
+   *  counts live runs, `kinds` every run by the kind `runNoun` names it by,
+   *  so a count can say "2 agents, 1 command", and `outcomes` the ended
+   *  ones. Every surface that says what a run started reads it. */
   rollup: Schema.Struct({
-    running: NonNegativeIntSchema,
     open: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
-    kinds: Schema.Struct({
-      agent: NonNegativeIntSchema,
-      process: NonNegativeIntSchema,
-      script: NonNegativeIntSchema,
+    agents: NonNegativeIntSchema,
+    dispatched: Schema.Struct({
+      running: NonNegativeIntSchema,
+      kinds: Schema.Struct({
+        agent: NonNegativeIntSchema,
+        process: NonNegativeIntSchema,
+        script: NonNegativeIntSchema,
+      }),
+      outcomes: Schema.Struct({
+        completed: NonNegativeIntSchema,
+        failed: NonNegativeIntSchema,
+        cancelled: NonNegativeIntSchema,
+      }),
     }),
   }),
   approval: Schema.Literals(['none', 'own', 'descendant']),
@@ -393,7 +418,7 @@ export const AgentRunListingEntrySchema = Schema.Struct({
   /** Whether the run continues in this process (`continuationOf`),
    *  whatever its outcome: `continues` for a finished conversation, which
    *  takes another message, as for an interrupted run; `finished` for a
-   *  program whose result is in; `blocked` with why its rows cannot be
+   *  program, which runs once; `blocked` with why its rows cannot be
    *  continued in this build (they could not be read, or they hold a fact of a plugin this process does not
    *  load). Ownership and loadability are decided when the run is opened. */
   continuation: Schema.Union([
@@ -428,48 +453,45 @@ export function* takeAgentRuns<
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({
-  running: 0,
   open: 0,
   waiting: 0,
-  kinds: { agent: 0, process: 0, script: 0 },
+  agents: 0,
+  dispatched: {
+    running: 0,
+    kinds: { agent: 0, process: 0, script: 0 },
+    outcomes: { completed: 0, failed: 0, cancelled: 0 },
+  },
 });
 
-/**
- * What `children` and their descendants count toward a parent's `rollup`:
- * the view's count over the run tree (each child's own `rollup` below it),
- * and the dispatch card's over the tree it lists (`below` recurses through
- * the children it lists instead). A child waiting between turns, held or
- * not, nothing asked of the user, has delivered its turn: it does not count
- * as running.
- */
-export function rollupOf(
-  children: readonly RunView[],
-  below = (child: RunView) => child.rollup,
-): RunView['rollup'] {
-  const rollup = emptyRollup();
-  for (const child of children) countChild(rollup, child, 1, below(child));
-  return rollup;
-}
-
 /** Add a child's contribution, or subtract its previous contribution as
- *  one changed run updates its parent. */
+ *  one changed run updates its parent. A child waiting between turns, held
+ *  or not, nothing asked of the user, has delivered its turn: it does not
+ *  count as running. */
 export function countChild(
   rollup: ReturnType<typeof emptyRollup>,
   child: RunView,
   delta: 1 | -1,
-  under = child.rollup,
 ): void {
-  rollup.kinds[child.identity.kind] += delta;
-  rollup.kinds.agent += delta * under.kinds.agent;
-  rollup.kinds.process += delta * under.kinds.process;
-  rollup.kinds.script += delta * under.kinds.script;
-  rollup.running += delta * ((isLive(child) ? 1 : 0) + under.running);
+  const under = child.rollup;
+  rollup.agents +=
+    delta * ((child.identity.kind === 'agent' ? 1 : 0) + under.agents);
   rollup.open +=
     delta * ((child.standing.kind === 'ended' ? 0 : 1) + under.open);
   rollup.waiting +=
     delta *
     ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
       under.waiting);
+  if (child.launch?.stageId !== undefined) return;
+  const { dispatched } = rollup;
+  dispatched.running +=
+    delta * ((isLive(child) ? 1 : 0) + under.dispatched.running);
+  dispatched.kinds[child.identity.kind] += delta;
+  for (const kind of Struct.keys(dispatched.kinds))
+    dispatched.kinds[kind] += delta * under.dispatched.kinds[kind];
+  const outcome = outcomeOf(child);
+  if (outcome) dispatched.outcomes[outcome] += delta;
+  for (const key of Struct.keys(dispatched.outcomes))
+    dispatched.outcomes[key] += delta * under.dispatched.outcomes[key];
 }
 
 /** Whether a launch in this process owns the run: before its first
@@ -496,8 +518,8 @@ export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
 
 /**
- * The one reading of a run's status: an interrupted run outranks one
- * waiting on the user, which outranks its standing.
+ * The one reading of a run's status: a request waiting on the user, its own
+ * or one of a run under it, outranks its standing.
  */
 export function runStatusKey(
   run: Pick<
@@ -506,9 +528,10 @@ export function runStatusKey(
   >,
 ): RunStatusKey {
   const { standing } = run;
-  if (standing.kind === 'interrupted') return 'interrupted';
-  if (run.approval === 'own') return 'waitingOnUser';
+  if (run.approval !== 'none') return 'waitingOnUser';
   switch (standing.kind) {
+    case 'interrupted':
+      return 'interrupted';
     case 'ended':
       return standing.outcome;
     case 'created':
@@ -530,6 +553,15 @@ export const isWorking = (run: Pick<RunView, 'standing'>): boolean =>
 /** The run's outcome once it ended; null while it lasts. */
 export const outcomeOf = (run: Pick<RunView, 'standing'>): RunOutcome | null =>
   run.standing.kind === 'ended' ? run.standing.outcome : null;
+
+/** Whether the run's last turn left something to read: it answered and waits,
+ *  or it ended by itself. A run the user cancelled is not news to them. */
+export const hasNews = (run: Pick<RunView, 'standing'>): boolean => {
+  const outcome = outcomeOf(run);
+  return outcome === null
+    ? run.standing.kind === 'waiting'
+    : outcome !== RUN_OUTCOME.CANCELLED;
+};
 
 /** The clock a host shows: the turn's start while the run is busy on it;
  *  null while it waits on a person, is interrupted or between turns. */
@@ -637,6 +669,20 @@ export function runViewOf<Run extends RunView = RunView>(
   return !view || id == null
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.runs, id));
+}
+
+/** The run a listing's reader selected, while `view` still lists it. A run
+ *  id can be used again after its run is deleted, and a project's history
+ *  can be replaced, so the id alone could name another conversation. */
+export function selectedRunOf(
+  { listing, historyId }: Pick<SessionView, 'listing' | 'historyId'>,
+  selected: Pick<ProjectRun, 'runId' | 'historyId' | 'createdAt'>,
+): RunView | undefined {
+  const run = runViewOf(listing, selected.runId);
+  return historyId === selected.historyId &&
+    run?.createdAt === selected.createdAt
+    ? run
+    : undefined;
 }
 
 /** The runs above a task, nearest first, in this listing. */

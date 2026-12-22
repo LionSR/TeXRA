@@ -18,12 +18,12 @@ import * as Reactivity from 'effect/reactivity/Reactivity';
 import {
   type CommitOrdinal,
   type RunId,
-  RUN_OUTCOME,
   type SessionSubscription,
   type SessionViewInput,
 } from '@shared/schemas';
 import type { SessionEventsShape } from './sessionEvents';
 import {
+  hasNews,
   outcomeOf,
   runViewOf,
   type Attention,
@@ -141,10 +141,8 @@ function attention([prior, next]: readonly [
       continue;
     const outcome = outcomeOf(run);
     if (
-      run.standing.kind === 'waiting' ||
-      (outcome !== null &&
-        (!sameActivation || outcome !== outcomeOf(before)) &&
-        outcome !== RUN_OUTCOME.CANCELLED)
+      hasNews(run) &&
+      (outcome === null || !sameActivation || outcome !== outcomeOf(before))
     )
       finished.push(run);
   }

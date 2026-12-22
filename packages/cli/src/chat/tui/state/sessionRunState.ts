@@ -42,8 +42,7 @@ export type RootLaunch =
       /** Ended without a run, or its root's result could not be read: the
        *  code the chat exits with unless a later root replaces it (a
        *  refused resume is a usage error, a failed launch an agent error,
-       *  a resume with nothing to resume a usage error, a program run's
-       *  resume a success). */
+       *  a resume with nothing to resume a usage error). */
       readonly exitCode: CliExitCode;
     };
 

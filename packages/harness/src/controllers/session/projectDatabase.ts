@@ -118,10 +118,10 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
   function* (storageRoot: string) {
     const fs = yield* FileSystem.FileSystem;
     const namespace = yield* AppNamespace;
-    const records = new Map(
+    const roots = new Map(
       (yield* projectStores(storageRoot)).map(
         ({ workspace, storage }) =>
-          [path.basename(storage), { root: workspace }] as const,
+          [path.basename(storage), workspace] as const,
       ),
     );
     const none = resolveWorkspaceStoragePath(storageRoot, undefined);
@@ -139,15 +139,15 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
       yield* Effect.gen(function* () {
         if ((yield* fs.stat(directory)).type !== 'Directory') return;
         const id = path.basename(directory);
-        const record =
+        const root =
           directory === global || id === path.basename(none)
             ? undefined
-            : records.get(id);
+            : roots.get(id);
         const database = path.join(
           directory,
           storeFileName(namespace, directory === global ? 'global' : 'project'),
         );
-        if (record === undefined || (yield* pathExists(fs, record.root))) {
+        if (root === undefined || (yield* pathExists(fs, root))) {
           asides.push(...(yield* asideCopies(database)));
           return;
         }
@@ -162,7 +162,7 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
         const bytes = Num.sumAll(sizes);
         // A store whose database is not SQLite is still an orphan.
         const unreadable = (yield* probeStore(fs, database)) === 'unreadable';
-        const why = `${record.root} no longer exists`;
+        const why = `${root} no longer exists`;
         orphans.push({
           directory,
           bytes,

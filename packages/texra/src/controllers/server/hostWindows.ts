@@ -41,8 +41,6 @@ import {
 } from 'effect/rpc';
 
 import {
-  DiagnosticsReadFailed,
-  PdfOpenFailed,
   editorRegistry,
   type EditorCapabilities,
 } from '@texra/tools/editorHost';
@@ -224,7 +222,7 @@ export const makeWindowTable = () => {
             )
           )
             yield* Effect.logWarning(
-              `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism or PDF opening until one attaches.`,
+              `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism, comment threads or PDF opening until one attaches.`,
             ).pipe(withLogChannel(CHANNEL));
         }),
     );
@@ -253,21 +251,12 @@ export const makeWindowTable = () => {
         (calls) => calls.coordinate(request),
         request.runId,
       );
-    const slack: NonNullable<EditorCapabilities['slack']> = (request) =>
-      ask(key, request.input, (calls) => calls.slack(request), request.runId);
     return {
       get readDiagnostics(): EditorCapabilities['readDiagnostics'] {
         if (!offers(key, 'readDiagnostics')) return undefined;
         return (request) =>
           ask(key, 'readDiagnostics', (calls) =>
             calls.readDiagnostics(request),
-          ).pipe(
-            Effect.mapError(
-              (failure) =>
-                new DiagnosticsReadFailed({
-                  message: failure.message,
-                }),
-            ),
           );
       },
       get addCriticism(): EditorCapabilities['addCriticism'] {
@@ -275,23 +264,23 @@ export const makeWindowTable = () => {
         return (entry) =>
           ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry }));
       },
+      get inlineComments(): EditorCapabilities['inlineComments'] {
+        if (!offers(key, 'inlineComments')) return undefined;
+        return (request) =>
+          ask(key, 'inlineComments', (calls) =>
+            calls.inlineComments({ request }),
+          );
+      },
       get coordinate(): EditorCapabilities['coordinate'] {
         return offers(key, 'coordinate') ? coordinate : undefined;
       },
       get slack(): EditorCapabilities['slack'] {
-        return offers(key, 'slack') ? slack : undefined;
+        return offers(key, 'slack') || undefined;
       },
       get openPdf(): EditorCapabilities['openPdf'] {
         if (!offers(key, 'openPdf')) return undefined;
         return (request) =>
-          ask(key, 'openPdf', (calls) => calls.openPdf(request)).pipe(
-            Effect.mapError(
-              (failure) =>
-                new PdfOpenFailed({
-                  message: failure.message,
-                }),
-            ),
-          );
+          ask(key, 'openPdf', (calls) => calls.openPdf(request));
       },
     };
   };

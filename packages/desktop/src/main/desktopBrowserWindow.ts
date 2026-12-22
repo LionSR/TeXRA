@@ -36,18 +36,8 @@ function titleBarOverlayOptions(dark: boolean) {
   };
 }
 
-// Only the background follows a theme switch. On Windows and Linux,
-// Electron enables the title bar overlay only for `titleBarStyle: 'hidden'`;
-// this window uses `hiddenInset`, so it has no overlay there and
-// `setTitleBarOverlay` throws. Thrown from the `nativeTheme` listener, that
-// froze the main process.
-function applyWindowChrome(window: BrowserWindow, dark: boolean): void {
-  if (window.isDestroyed()) return;
-  window.setBackgroundColor(chromePalette(dark).background);
-}
-
 /** Keep Electron's native window frame, menus and dialogs aligned with the
- *  renderer's active theme. */
+ *  renderer's active theme, which the renderer reports on each change. */
 export function syncDesktopWindowTheme(
   window: BrowserWindow,
   preference: DesktopThemePreference,
@@ -56,7 +46,10 @@ export function syncDesktopWindowTheme(
   if (nativeTheme.themeSource !== preference) {
     nativeTheme.themeSource = preference;
   }
-  applyWindowChrome(window, dark);
+  if (window.isDestroyed()) return;
+  window.setBackgroundColor(chromePalette(dark).background);
+  if (process.platform !== 'darwin')
+    window.setTitleBarOverlay(titleBarOverlayOptions(dark));
 }
 
 /** The window, owned by the scope it opens in. It is already destroyed once
@@ -89,17 +82,20 @@ export const openDesktopBrowserWindow = (options: {
         // app's own color scheme that no amount of theming could reach, and
         // it visually cut the window off from the shell below it.
         //
-        // `hiddenInset` (macOS) keeps the traffic-light buttons but removes
-        // the bar, so the desktop shell header becomes the drag region. On
-        // Windows/Linux, Electron draws a `titleBarOverlay` only for
-        // `titleBarStyle: 'hidden'`, so under `hiddenInset` the option below
-        // has no effect there.
-        titleBarStyle: 'hiddenInset',
-        // Inset the traffic lights so they sit centred in the 48px header
-        // rather than crowding its top-left corner.
+        // The desktop shell header is the drag region instead. macOS keeps
+        // its traffic lights over it, inset so they sit centred rather than
+        // crowding the corner. On Windows and Linux a hidden title bar takes
+        // the window's buttons with it, and `titleBarOverlay` draws them
+        // over the header.
         ...(process.platform === 'darwin'
-          ? { trafficLightPosition: { x: 18, y: 18 } }
-          : { titleBarOverlay: titleBarOverlayOptions(dark) }),
+          ? {
+              titleBarStyle: 'hiddenInset',
+              trafficLightPosition: { x: 18, y: 18 },
+            }
+          : {
+              titleBarStyle: 'hidden',
+              titleBarOverlay: titleBarOverlayOptions(dark),
+            }),
         // Match the operating-system theme before the renderer paints to
         // avoid a contrasting flash behind the frameless window.
         backgroundColor: chromePalette(dark).background,
@@ -117,22 +113,13 @@ export const openDesktopBrowserWindow = (options: {
       // Native content/resize operations can mark an offscreen window visible
       // independently of our first-paint presentation callback.
       if (DESKTOP_HEADLESS) window.on('show', () => window.hide());
-      const followSystemTheme = (): void => {
-        if (nativeTheme.themeSource !== 'system') return;
-        applyWindowChrome(window, nativeTheme.shouldUseDarkColors);
-      };
-      nativeTheme.on('updated', followSystemTheme);
-      window.once('closed', () => {
-        nativeTheme.off('updated', followSystemTheme);
-      });
-      return { window, followSystemTheme };
+      return window;
     }),
-    ({ window: opened, followSystemTheme }) =>
+    (opened) =>
       Effect.sync(() => {
-        nativeTheme.off('updated', followSystemTheme);
         if (!opened.isDestroyed()) opened.destroy();
       }),
-  ).pipe(Effect.map(({ window }) => window));
+  );
 
 /** Show the window on its first paint and start loading the renderer. */
 export function loadDesktopWindow(

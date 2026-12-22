@@ -48,7 +48,7 @@ try {
     import('semver'),
   ]);
 
-  const { engines, version, bugs } = manifest;
+  const { engines, version } = manifest;
   const base = harnessBundleOptions();
   await build({
     ...base,
@@ -62,7 +62,7 @@ try {
       // the bundle, so nothing is looked up at run time.
       'process.env.TEXRA_CLI_RESOURCES': JSON.stringify('../resources'),
       'process.env.TEXRA_CLI_MANIFEST': JSON.stringify(
-        JSON.stringify({ version, bugs, engines }),
+        JSON.stringify({ version, engines }),
       ),
     },
     entryPoints: [entryPoint],

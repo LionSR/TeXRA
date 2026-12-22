@@ -2,8 +2,8 @@
  * How the conversation groups a run's transcript for reading: a finished
  * turn's intermediate work stands behind one "Worked for …" line, leaving
  * the message, the edits it made and its answer, consecutive tool calls
- * read as one sentence, and a turn of several edits names the files it
- * changed. All are computed from the rows; which groups are open is the
+ * read as one sentence, and a turn of several file changes names the files
+ * it changed. All are computed from the rows; which groups are open is the
  * surface's.
  */
 import {
@@ -17,6 +17,7 @@ import {
 } from '@texra-ai/worldline/transcript';
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
+import { fileChanges } from './fileChanges';
 
 export type DisplayRow = TranscriptRow & {
   readonly priorThoughts?: {
@@ -58,8 +59,9 @@ interface ChangedFile {
   readonly edits?: readonly NonNullable<ToolFileSection['hunks']>[];
 }
 
-/** The files a finished turn changed in two or more edits: what the edits'
- *  own rows show one at a time, by file. */
+/** The files a finished turn changed in two or more changes: its edits' rows
+ *  show them one at a time, and its writes and patches stand behind the
+ *  turn's work. */
 export interface ChangesItem {
   readonly kind: 'changes';
   /** The disclosure's key: the id of the message that opened the turn. */
@@ -82,23 +84,24 @@ function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
 const isEdit = (row: TranscriptRow): boolean =>
   row.kind === 'tool' && row.model.isEdit;
 
-/** The files `edits` changed, in first-edit order. A call that failed or
- *  was refused changed nothing. */
-function changedFiles(edits: readonly Entry[]): ChangedFile[] {
+/** The files `changes` left in place, in first-change order. */
+function changedFiles(
+  changes: Iterable<ReturnType<typeof fileChanges>[number]>,
+): ChangedFile[] {
   const files = new Map<string, ChangedFile['edits']>();
-  for (const entry of edits) {
-    if (entry.kind !== 'row' || entry.row.kind !== 'tool') continue;
-    const { status, sections } = entry.row.model;
-    const file = sections.find((section) => section.kind === 'file');
-    if (status !== 'completed' || !file) continue;
-    const earlier = files.has(file.path) ? files.get(file.path) : [];
-    files.set(file.path, earlier && file.hunks && [...earlier, file.hunks]);
+  for (const { path, deleted, hunks } of changes) {
+    if (deleted) {
+      files.delete(path);
+      continue;
+    }
+    const earlier = files.has(path) ? files.get(path) : [];
+    files.set(path, earlier && hunks && [...earlier, hunks]);
   }
   return Array.from(files, ([path, edits]) => ({ path, edits }));
 }
 
-/** A call still open keeps its own line, with its timer and live output,
- *  and an edit keeps its diff in view. */
+/** A call still open keeps its own line, with its timer and live output, an
+ *  edit keeps its diff in view, and a message to another agent its words. */
 const joinsRun = (entry: Entry): entry is { kind: 'row'; row: RunRow } =>
   entry.kind === 'row' &&
   !isEdit(entry.row) &&
@@ -106,6 +109,7 @@ const joinsRun = (entry: Entry): entry is { kind: 'row'; row: RunRow } =>
     (entry.row.kind === 'thinking' && !entry.row.streaming) ||
     (entry.row.kind === 'tool' &&
       entry.row.model.status !== 'in_progress' &&
+      entry.row.model.sent === undefined &&
       entry.row.model.userInstruction === undefined));
 
 /** Collapse each stretch of two or more calls into one run. */
@@ -363,9 +367,14 @@ export function updateTurnLayout(
         });
       }
       for (const edit of edits) layout.push(edit);
-      // One edit is already its own diff; several are also read by file.
-      if (edits.length > 1) {
-        const files = changedFiles(edits);
+      // One change is already its own row; several are also read by file.
+      const changes = timeline
+        .slice(start, end)
+        .flatMap((entry) =>
+          entry.kind === 'row' ? fileChanges(entry.row) : [],
+        );
+      if (changes.length > 1) {
+        const files = changedFiles(changes);
         if (files.length > 0)
           layout.push({ kind: 'changes', id: message.row.id, files });
       }

@@ -14,6 +14,7 @@
 import { Effect, Result, Schema, ScopedRef } from 'effect';
 
 // Local imports
+import { nameChild } from '@agent/runtime/agentNames';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
@@ -64,6 +65,7 @@ import {
 } from './childLaunch';
 import {
   CALL_FIELDS,
+  CHILD_REJECTIONS,
   CHILD_TIMING,
   fileList,
   rejectUnusableWorkingDirectory,
@@ -406,7 +408,12 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     if (reused !== null) return reused;
   }
 
-  const notify = printSubagentProgress(agent.name, call.emit);
+  // A plugin's agent and a program are named for what they are unless the
+  // call says otherwise; a custom agent has only the name its call gives.
+  const wanted =
+    program === null && launch.agentName == null ? undefined : agent.name;
+  const name = yield* nameChild(parentId, launch.label?.trim() || wanted);
+  const notify = printSubagentProgress(name, call.emit);
 
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
@@ -415,7 +422,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
     AgentProposalRequestSchema,
   )({
-    label: agent.name,
+    label: name,
     system: agent.system,
     tools: agent.tools,
     model,
@@ -438,7 +445,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   );
   if ('status' in decided) return decided;
   if (script !== undefined) {
-    const limited = yield* countLaunch(script, agent.name);
+    const limited = yield* countLaunch(script, name);
     if (limited !== null) return limited;
   }
 
@@ -460,13 +467,15 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const grants = delegatedChildGrants(decided.childApproval);
   const config = Schema.decodeUnknownSync(AgentConfigSchema)({
     ...approved,
+    // The agent it runs, which hooks match on; its name is its identity's.
+    label: agent.name,
     ...(outputSchema !== undefined && { outputSchema }),
     // What an installed plugin's agent's tool list means, read with it.
     ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
     ...programConfig,
   });
   const runId = generateRunId();
-  const registration = { grants, maxCostUsd: launch.maxCostUsd };
+  const registration = { name, grants, maxCostUsd: launch.maxCostUsd };
   if (!awaited) {
     // Its report arrives later as a follow-up, and a follow-up to it is a
     // resume with a message. It registers with its opening, which commits
@@ -477,7 +486,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       parent: childOf(call, false),
     });
     yield* (yield* RunRegistry).start(runId, opening, call.run.runId);
-    const { label } = config;
     // The model the delegation proposed, which an approval may have changed.
     const shownModel =
       config.model === model
@@ -486,13 +494,13 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     return {
       ...executed(
         [
-          `Subagent '${label}' launched. Result will be delivered automatically as a follow-up message when complete.`,
+          `Subagent '${name}' launched. Result will be delivered automatically as a follow-up message when complete.`,
           `Run ID: ${runId}`,
           `Model: ${shownModel}.`,
           `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
           `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
         ].join('\n'),
-        `Launched '${label}' (async)`,
+        `Launched '${name}' (async)`,
       ),
       // What a script's `await` gets for a child sent to the background.
       value: { runId },
@@ -505,8 +513,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     ),
   );
   return Result.isFailure(launched)
-    ? failedResult(approved.label, launched.failure)
-    : yield* childResult(call, approved.label, launched.success, key);
+    ? failedResult(name, launched.failure)
+    : yield* childResult(call, name, launched.success, key);
 });
 
 export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
@@ -522,7 +530,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
 
 In a script, \`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
-Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),

@@ -246,13 +246,12 @@ export function textInputDisplayWindow(
     cursorRow === undefined
       ? 0
       : clampCursor(sourceCursor - cursorRow.start, cursorRowTextLength);
-  let ellipsisCursorColumn = cursorColumn;
-  if (startRow > 0 && displayCursorRow === 0) {
-    ellipsisCursorColumn =
-      firstRowEllipsisRemovedPrefixCodeUnits > 0
-        ? Math.max(1, cursorColumn - firstRowEllipsisRemovedPrefixCodeUnits + 1)
-        : cursorColumn + 1;
-  }
+  // The ellipsis stands where the prefix it replaced was, so a caret on that
+  // prefix sits on the ellipsis.
+  const ellipsisCursorColumn =
+    startRow > 0 && displayCursorRow === 0
+      ? Math.max(0, cursorColumn - firstRowEllipsisRemovedPrefixCodeUnits + 1)
+      : cursorColumn;
   const cursorPrefixLength = rowTexts
     .slice(0, displayCursorRow)
     .reduce((sum, row) => sum + row.length + 1, 0);

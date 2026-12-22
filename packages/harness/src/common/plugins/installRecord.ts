@@ -1,4 +1,4 @@
-// The install record (`plugins.installed`) in the global state every
+// The install record (`plugins.records`) in the global state every
 // host shares, the trust given to each plugin included: read and validated
 // whole, and changed only as one read-modify-write at the store's authority,
 // so two hosts changing it at once lose nothing and no lock is taken.
@@ -23,9 +23,10 @@ export type PluginEnv = Pick<SettingsStores, 'globalState'> & {
   readonly globalStorage: string;
 };
 
-/** The install record's key; its value is every installed plugin. */
+/** The install record's key; its value is every installed plugin.
+ *  `plugins.installed` holds an earlier build's record and is left alone. */
 const INSTALLED_PLUGINS_KEY = Object.freeze({
-  key: 'plugins.installed',
+  key: 'plugins.records',
   schema: Schema.Array(InstalledPluginSchema),
 } as const satisfies StateKey<readonly InstalledPlugin[]>);
 

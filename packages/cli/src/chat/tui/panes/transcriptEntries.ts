@@ -27,9 +27,6 @@ export function transcriptRowHeadline(row: TranscriptRow): string {
     case 'error':
       headline = safeTerminalText(errorRowText(row).summary);
       break;
-    case 'progressStatus':
-      headline = safeTerminalText(row.summary.full);
-      break;
     case 'user': {
       const text = rowHeadline(row);
       // A received message can already name its sender.
@@ -63,7 +60,6 @@ const ROW_KIND_IS_WIDGET = {
   log: false,
   user: false,
   contextManagement: true,
-  progressStatus: true,
   thinking: true,
   tool: true,
   webSearch: true,

@@ -130,20 +130,17 @@ function hasClaudeTokenSignIn(account: AccountInfo | undefined) {
 /**
  * Build the env block passed to the Claude Code subprocess.
  *
- * Auth precedence is OAuth > env API key > managed secret:
- *
  *   1. A `CLAUDE_CODE_OAUTH_TOKEN` or `claude login` session always wins
  *      (`readClaudeAccount` over the environment and `executable`). We
  *      strip `ANTHROPIC_API_KEY` from the subprocess env so the CLI uses the
- *      OAuth credential and never inject the managed key — an API key must
- *      never out-prioritize or shadow OAuth (the cause of spurious "Invalid
- *      API key" failures).
- *   2. Otherwise an explicit `ANTHROPIC_API_KEY` inherited from the
- *      environment passes through untouched.
- *   3. Otherwise the Anthropic key TeXRA stores is injected as
- *      `ANTHROPIC_API_KEY`, on the CLI's word that it has no sign-in. When
- *      the CLI could not be asked, nothing is added: a key put over a login
- *      nobody could see would bill the key instead of the subscription.
+ *      OAuth credential: an API key must never out-prioritize or shadow
+ *      OAuth (the cause of spurious "Invalid API key" failures).
+ *   2. Otherwise, on the CLI's word that it has no sign-in, it gets the
+ *      Anthropic key every other request takes (`apiKey`: the stored one,
+ *      then the environment's). When the CLI could not be asked, the
+ *      environment passes through untouched and no stored key is added: a
+ *      key put over a login nobody could see would bill the key instead of
+ *      the subscription.
  *
  * The SDK identifies itself in the User-Agent via CLAUDE_AGENT_SDK_CLIENT_APP.
  */
@@ -166,7 +163,7 @@ export const buildClaudeAgentEnv = Effect.fn('buildClaudeAgentEnv')(function* (
   }
 
   // 1. OAuth wins: drop any inherited API key so it can't out-prioritize the
-  //    OAuth credential, and skip injecting the managed secret entirely.
+  //    OAuth credential, and add no stored one.
   const account = oauthToken
     ? undefined
     : yield* readClaudeAccount(env, executable);
@@ -175,18 +172,12 @@ export const buildClaudeAgentEnv = Effect.fn('buildClaudeAgentEnv')(function* (
     return env;
   }
 
-  // 2. Preserve an explicit env key rather than overriding it with the
-  //    secret. An unanswered question about the sign-in stops here too.
-  if (env[apiKeyVar] || account === undefined) return env;
+  if (account === undefined) return env;
 
-  // 3. Fall back to the Settings-managed secret. An unreadable secret store
-  //    fails as itself: launching with no credential would surface it as an
-  //    opaque "Invalid API key" from Claude Code.
-  const secrets = yield* Secrets;
-  const { value: managed } = yield* apiKey(secrets, 'anthropic');
-  if (managed) {
-    env[apiKeyVar] = exposeApiKey(managed);
-  }
-
+  // 2. An unreadable secret store fails as itself: launching with no
+  //    credential would surface it as an opaque "Invalid API key" from
+  //    Claude Code.
+  const { value } = yield* apiKey(yield* Secrets, 'anthropic');
+  if (value) env[apiKeyVar] = exposeApiKey(value);
   return env;
 });

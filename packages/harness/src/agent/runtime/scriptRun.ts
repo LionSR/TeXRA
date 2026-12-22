@@ -8,7 +8,7 @@
  * children spent), as its result, its failure, or the notice a person's stop
  * leaves.
  */
-import { Clock, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -44,8 +44,8 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   failure: string | null,
   /** Why a stopped run stopped. */
   stopReason: RunStopReason | undefined,
-  /** When this launch or resume of the run started. */
-  startedAt: number,
+  /** How long this launch or resume of the run has run. */
+  wallTimeMs: number,
 ): Effect.fn.Return<
   ChildRunDelivery | null,
   DatabaseReadFailed,
@@ -56,7 +56,6 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     runId,
   );
   const view = yield* (yield* SessionViewAccess).latest;
-  const now = yield* Clock.currentTimeMillis;
   // A call with no result is counted cancelled.
   const tally = { completed: 0, failed: 0, cancelled: 0, skipped: 0 };
   for (const call of calls) {
@@ -86,7 +85,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     sectionCount: new Set(calls.flatMap(({ section }) => section ?? [])).size,
     tally,
     costUsd: runViewOf(view, runId)?.treeUsage.cost ?? 0,
-    durationMs: Math.max(0, Math.round(now - startedAt)),
+    durationMs: Math.max(0, Math.round(wallTimeMs)),
     files,
     errorCause,
   });

@@ -1,5 +1,5 @@
 // Per-project document metadata. Dockview owns group positions, sizes and tabs.
-import { Number as Num, Schema } from 'effect';
+import { Schema } from 'effect';
 import {
   decodingDefaultType,
   getBasename,
@@ -140,17 +140,6 @@ export function openWorkbenchTab(
   };
 }
 
-export function closeWorkbenchTab(
-  state: DesktopShellState,
-  id: string,
-): DesktopShellState {
-  return {
-    ...state,
-    workbenchTabs: state.workbenchTabs.filter((tab) => tab.id !== id),
-    activeTabId: state.activeTabId === id ? undefined : state.activeTabId,
-  };
-}
-
 export function toggleSidebar(state: DesktopShellState): DesktopShellState {
   return { ...state, sidebarCollapsed: !state.sidebarCollapsed };
 }
@@ -158,6 +147,6 @@ export function setSidebarWidth(
   state: DesktopShellState,
   width: number,
 ): DesktopShellState {
-  const next = Num.clamp(Math.round(width), { minimum: 220, maximum: 480 });
+  const next = Math.round(width);
   return next === state.sidebarWidth ? state : { ...state, sidebarWidth: next };
 }

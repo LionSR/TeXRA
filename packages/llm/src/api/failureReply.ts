@@ -66,7 +66,8 @@ const decodeJsonText = Schema.decodeUnknownOption(
 const parsedJson = (text: string): unknown =>
   Option.getOrUndefined(decodeJsonText(text));
 
-/** The status a provider's error type or code stands for, when the reply lost its status. */
+/** The status a provider's error type or code stands for, when the reply lost
+ *  its status: the one table that says which codes a repeat can clear. */
 const STATUS_BY_ERROR_TYPE: ReadonlyMap<string, number> = new Map([
   ['invalid_request_error', 400],
   ['authentication_error', 401],
@@ -81,17 +82,20 @@ const STATUS_BY_ERROR_TYPE: ReadonlyMap<string, number> = new Map([
   ['api_error', 500],
   ['server_error', 500],
   ['timeout_error', 408],
+  ['vector_store_timeout', 504],
   ['overloaded_error', 529],
 ]);
 
-const errorStatus = (field: unknown): number | undefined =>
+export const statusOfErrorCode = (field: unknown): number | undefined =>
   typeof field === 'string' ? STATUS_BY_ERROR_TYPE.get(field) : undefined;
 
 /** Anthropic's envelope types itself `error`, so the nested type is read first. */
 const statusFromBody = (body: unknown): number | undefined =>
   Option.getOrUndefined(
     Arr.findLast(envelopes(body), ({ type, code }) =>
-      Option.fromUndefinedOr(errorStatus(type) ?? errorStatus(code)),
+      Option.fromUndefinedOr(
+        statusOfErrorCode(type) ?? statusOfErrorCode(code),
+      ),
     ),
   );
 

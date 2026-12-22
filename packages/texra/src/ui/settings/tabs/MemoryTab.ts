@@ -3,9 +3,8 @@
 import { html, css, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type { MemoryFolderScope } from '@texra/shared/settingsView/settingsViewMessages';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import { TexraSignalElement } from '@ui/litBase';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -19,11 +18,7 @@ const openFolderButton = (folder: MemoryFolderScope, text: string) =>
     icon: ACTION_ICON.openExternal,
     text,
     kind: 'secondary',
-    onClick: () =>
-      postToHost({
-        command: SETTINGS_VIEW_COMMANDS.OPEN_MEMORY_FOLDER,
-        folder,
-      }),
+    onClick: () => askHost((host) => host.openMemoryFolder({ folder })),
   });
 
 @customElement('memory-tab')

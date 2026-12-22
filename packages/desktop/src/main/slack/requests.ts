@@ -35,6 +35,8 @@ import {
   pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
+  proposalLines,
+  proposalText,
   REQUEST_ASK,
   requestDeclineLabel,
   requestPrimaryLabel,
@@ -115,13 +117,17 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       break;
     case 'proposal': {
       const data = payload.data;
-      lines.push(proposalAsk(data));
-      if (data.workingDirectory) lines.push(data.workingDirectory);
-      lines.push(data.instruction);
-      if (data.script) lines.push(data.script.source);
-      if (data.options) lines.push(JSON.stringify(data.options));
-      for (const group of getProposalFileGroups(data))
-        lines.push(group.label, ...group.files);
+      lines.push(
+        proposalAsk(data),
+        ...proposalLines(data).map(({ label, text }) =>
+          label === undefined ? text : `${label}: ${text}`,
+        ),
+        ...getProposalFileGroups(data).flatMap(({ label, files }) => [
+          `${label}:`,
+          ...files,
+        ]),
+        proposalText(data),
+      );
       break;
     }
     case 'userQuestion': {

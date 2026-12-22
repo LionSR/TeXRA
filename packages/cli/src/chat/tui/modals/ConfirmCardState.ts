@@ -44,13 +44,15 @@ interface ConfirmCardKeyRow extends ConfirmCardHint {
 
 export interface ConfirmCardHintOptions {
   /** The request kind answered: what `y`, `n` and Esc send is its row of
-   *  `REQUEST_ACTIONS`. A kind that declines with a note opens the note on
-   *  `n`; one that stops the task stops it at once. Its words are the
-   *  kind's on every host (`@ui/copy/requestCards`). */
+   *  `REQUEST_ACTIONS`, `n` with the note the agent reads. Its words are
+   *  the kind's on every host (`@ui/copy/requestCards`). */
   readonly kind: ConfirmCardKind;
   /** The run grant the `a` row turns on (`offeredGrant`); none where the
    *  request offers none. */
   readonly grant?: ApprovalBypassKind | null;
+  /** No agent asked (`/plugins`), so `n` declines at once: nobody would
+   *  read a note. */
+  readonly noNote?: boolean;
 }
 
 interface ConfirmCardHintWidthOptions extends ConfirmCardHintOptions {
@@ -85,8 +87,8 @@ export function confirmCardPulsedTitle(nowMs: number, title: string): string {
 export function confirmCardKeyRows({
   kind,
   grant,
+  noNote,
 }: ConfirmCardHintOptions): ConfirmCardKeyRow[] {
-  const feedback = takesNote(kind);
   const decline = declineAction(kind);
   return [
     {
@@ -96,9 +98,9 @@ export function confirmCardKeyRows({
     },
     {
       key: 'n',
-      action: feedback ? `${decline} & note` : decline,
+      action: noNote ? decline : `${decline} & note`,
       compact: decline,
-      decision: feedback ? 'feedback' : declineDecision(kind),
+      decision: noNote ? declineDecision(kind) : 'feedback',
     },
     ...(grant == null
       ? []
@@ -113,11 +115,6 @@ export function confirmCardKeyRows({
           } as const,
         ]),
   ];
-}
-
-/** Whether `kind` declines with a note the agent reads. */
-function takesNote(kind: ConfirmCardKind): boolean {
-  return REQUEST_ACTIONS[kind].n === 'reject';
 }
 
 /** The decline's word as a key hint reads it. */

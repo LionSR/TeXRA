@@ -154,8 +154,8 @@ export function findCodexBinaryPath() {
  * A Codex client over the native binary. The CLI gets
  * an explicit environment: the SDK would otherwise hand it all of
  * `process.env`, other providers' keys included, and what its commands print
- * comes back as a tool result. OPENAI_API_KEY stays: it is one of the CLI's
- * own sign-in routes.
+ * comes back as a tool result. OPENAI_API_KEY stays for a model provider the
+ * user's Codex config reads it for; the CLI's own sign-in is CODEX_API_KEY.
  *
  * An SDK that will not import, a binary lookup that fails, or a client the
  * SDK refuses to build (with no binary found it looks for its own, and

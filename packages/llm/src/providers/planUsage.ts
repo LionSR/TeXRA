@@ -571,85 +571,11 @@ function classifyGlmLimits(values: readonly unknown[]): {
   return { fiveHour, weekly };
 }
 
-/** A window's key in a reply's windows: one per model and name, so a
- *  model's window never replaces the plan's of the same name. */
-const windowKey = ({ name, model }: PlanUsageWindow): string =>
-  model === undefined ? name : `${model}:${name}`;
-
-function addRemainingWindows(
-  windows: Map<string, PlanUsageWindow>,
-  value: unknown,
-  model?: string,
-): void {
-  const object = asObject(value);
-  if (!object) return;
-  const add = (window: PlanUsageWindow | undefined) => {
-    if (window === undefined) return;
-    const scoped = model === undefined ? window : { ...window, model };
-    windows.set(windowKey(scoped), scoped);
-  };
-  add(
-    usageWindow(
-      'five_hour',
-      {
-        remaining: numberField(
-          object,
-          'current_interval_remaining_percent',
-          'currentIntervalRemainingPercent',
-        ),
-      },
-      timestampField(
-        object,
-        'current_interval_end_time',
-        'currentIntervalEndTime',
-        'interval_end_time',
-      ),
-    ),
-  );
-  add(
-    usageWindow(
-      'weekly',
-      {
-        remaining: numberField(
-          object,
-          'current_weekly_remaining_percent',
-          'currentWeeklyRemainingPercent',
-        ),
-      },
-      timestampField(
-        object,
-        'weekly_end_time',
-        'weeklyEndTime',
-        'current_weekly_end_time',
-      ),
-    ),
-  );
-
-  const modelRemains = object.model_remains ?? object.modelRemains;
-  if (Array.isArray(modelRemains)) {
-    for (const modelRemain of modelRemains) {
-      // An entry that names no model still limits one model, not the plan.
-      const modelName = stringField(
-        asObject(modelRemain),
-        'model_name',
-        'modelName',
-      );
-      addRemainingWindows(windows, modelRemain, modelName ?? 'model');
-    }
-  } else {
-    for (const [modelName, remains] of Object.entries(
-      asObject(modelRemains) ?? {},
-    )) {
-      addRemainingWindows(windows, remains, modelName);
-    }
-  }
-}
-
 function parseGlmCodingPlanUsage(body: unknown): PlanUsage {
   const root = asObject(body);
   if (root?.success === false) return { windows: [] };
   const data = asObject(root?.data) ?? root;
-  const windows = new Map<string, PlanUsageWindow>();
+  const windows: PlanUsageWindow[] = [];
   const classified = classifyGlmLimits(
     Array.isArray(data?.limits) ? data.limits : [],
   );
@@ -667,13 +593,11 @@ function parseGlmCodingPlanUsage(body: unknown): PlanUsage {
       },
       entry.resetAt,
     );
-    if (window) windows.set(name, window);
+    if (window) windows.push(window);
   }
-
-  addRemainingWindows(windows, data);
 
   return {
     planName: stringField(data, 'level', 'plan', 'plan_name'),
-    windows: [...windows.values()],
+    windows,
   };
 }

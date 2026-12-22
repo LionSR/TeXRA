@@ -17,10 +17,10 @@ import { TexraSignalElement } from '@ui/litBase';
 
 // Local imports - catalog-driven settings rows
 import {
-  postStateSetting,
+  postSettingText,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
-import { settingSignal, settingsSnapshotRevisions } from '../settingsState';
+import { hostState, settingValue } from '../settingsState';
 
 /** The identity agent commits use while a field is blank: the default
  *  TeXRA's catalog gives the row (the harness names none). */
@@ -49,15 +49,10 @@ export class GitTab extends TexraSignalElement {
     `,
   ];
 
-  private handleIdentityInputChange(
-    event: Event,
-    row: SettingRow<string | undefined>,
-  ): void {
-    // An emptied field resets to the default identity its placeholder shows;
-    // `null` clears the key (the catalog rejects a blank name or email).
-    const value =
-      event.target instanceof WaInput ? event.target.value?.trim() : undefined;
-    postStateSetting(row.key, value || null);
+  /** An emptied field resets to the default identity its placeholder shows. */
+  private handleIdentityInputChange(event: Event, row: SettingRow): void {
+    if (event.target instanceof WaInput)
+      postSettingText(row, event.target.value ?? '');
   }
 
   override render(): TemplateResult {
@@ -65,11 +60,10 @@ export class GitTab extends TexraSignalElement {
       <div class="git-container tab-content-container">
         <div class="settings-section">
           ${renderStateSettingToggleRow(GIT_MARK_COMMITS_SETTING, {
-            disabled:
-              settingsSnapshotRevisions.get()['git-author'] === undefined,
+            disabled: hostState.get().settings === undefined,
           })}
           ${
-            settingSignal(GIT_MARK_COMMITS_SETTING).get()
+            settingValue(GIT_MARK_COMMITS_SETTING)
               ? html`
                   ${renderSettingsRow({
                     label: 'Name',
@@ -80,7 +74,7 @@ export class GitTab extends TexraSignalElement {
                       name="git-author-name"
                       autocomplete="name"
                       spellcheck="false"
-                      .value=${settingSignal(GIT_AUTHOR_NAME_SETTING).get() ?? ''}
+                      .value=${settingValue(GIT_AUTHOR_NAME_SETTING) ?? ''}
                       placeholder=${DEFAULT_GIT_AUTHOR_NAME}
                       @change=${(event: Event) =>
                         this.handleIdentityInputChange(
@@ -102,7 +96,7 @@ export class GitTab extends TexraSignalElement {
                       autocapitalize="off"
                       spellcheck="false"
                       dir="ltr"
-                      .value=${settingSignal(GIT_AUTHOR_EMAIL_SETTING).get() ?? ''}
+                      .value=${settingValue(GIT_AUTHOR_EMAIL_SETTING) ?? ''}
                       placeholder=${DEFAULT_GIT_AUTHOR_EMAIL}
                       @change=${(event: Event) =>
                         this.handleIdentityInputChange(

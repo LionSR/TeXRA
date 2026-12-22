@@ -197,11 +197,11 @@ class RunProgressRenderer {
     readonly line: string;
     readonly state: string;
   } {
-    // The session view's turn; a run whose loop has not moved yet carries none.
     // The agent as the cards name it (`runIdentityName`): a program
     // launch's `source:name` key reads as its name.
     const agentName = root.identity.kind === 'agent' ? root.label : undefined;
     const parts: string[] = [];
+    // A run whose loop has not started a turn yet carries none.
     const turnLabel = formatLoopPositionLabel(root.turn);
     if (turnLabel !== undefined) parts.push(`[${turnLabel}]`);
     const subject = [agentName, formatInputLabel(root.inputFiles)]

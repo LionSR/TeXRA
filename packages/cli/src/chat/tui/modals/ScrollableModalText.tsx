@@ -5,13 +5,12 @@
 // given.
 
 import { Chunk } from 'effect';
-import { useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { Box, Text } from 'ink';
 
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { LinkedText } from '@cli/tui/ui/LinkedText';
-import { ConfirmCardFeedback } from './ConfirmCard';
 import {
   boundedScrollableLines,
   compactAwareMaxScrollOffset,
@@ -25,6 +24,10 @@ import { useScrollableOffset } from '../state/useScrollableOffset';
  *  footer has its own below. */
 const SPACIOUS_MARGIN_ROWS = 1;
 
+/** True while something else on screen owns the scroll keys (a card's open
+ *  rejection note, a draft of several lines), so the text releases them. */
+export const ScrollKeysTaken = createContext(false);
+
 interface ScrollableModalTextProps {
   readonly continuationPrefix?: string;
   readonly firstLinePrefix?: string;
@@ -37,7 +40,7 @@ interface ScrollableModalTextProps {
   readonly rows: number;
   /** Suppress the spacious blank row (e.g. a metadata row sits above). */
   readonly marginWhenSpacious?: boolean;
-  /** What counts as "new content" for the purpose of restoring the initial
+  /** What counts as "new content" for the purpose of restoring the opening
    *  scroll position. Defaults to the text itself, which is right for a modal
    *  whose body is replaced wholesale. A view over a growing transcript passes
    *  something stabler (the stream id), so appended rows do not yank the
@@ -48,7 +51,7 @@ interface ScrollableModalTextProps {
   /** ↑/↓ hint verb, e.g. `scroll command`. */
   readonly scrollHint: string;
   /** A modal supplies prose to wrap. A growing transcript supplies
-   * its display lines directly and opens at the bottom. */
+   * its display lines directly, opens at the bottom and follows it. */
   readonly text: string | Chunk.Chunk<string>;
   /** Content width in columns (already inside the card decoration). */
   readonly width: number;
@@ -95,11 +98,10 @@ export function ScrollableModalText(
     maxDisplayLines: maxRows,
     totalLines: lines.length,
   });
-  // Release ↑/↓ while the enclosing card's feedback input owns them.
-  const scrollActive = !useContext(ConfirmCardFeedback);
+  const scrollActive = !useContext(ScrollKeysTaken);
   const { scrollOffset, scrollable } = useScrollableOffset({
     active: scrollActive,
-    initialOffset: typeof text === 'string' ? 0 : maxScrollOffset,
+    initialOffset: typeof text === 'string' ? 0 : Infinity,
     maxScrollOffset,
     resetKey: resetKey ?? text,
     pageRows: scrollPageRows({

@@ -6,9 +6,10 @@ import { Equal, Schema } from 'effect';
 import {
   decodingDefault,
   formatResultCount,
+  joinFacts,
   needsUser,
   topRuns,
-  runViewOf,
+  selectedRunOf,
   type RunId,
   type SelectedRunSchema,
   toErrorMessage,
@@ -18,6 +19,7 @@ import '@fontsource-variable/jetbrains-mono';
 
 import './styles.css';
 import '@ui/styles/documentStyles';
+import './monacoStyles';
 
 import '@ui/wa';
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -30,7 +32,9 @@ import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
-import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
+import { ageOf, formatRelativeTime } from '@ui/copy/format';
+import { RUN_SECTIONS, statusGlyph } from '@ui/copy/runStatus';
+import { compareTasks, taskHeading, taskSection } from '@ui/copy/taskHistory';
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
 import {
@@ -44,10 +48,12 @@ import {
 } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { waSpinner } from '@ui/wa/spinner';
+import { themeIsDark } from '@ui/wa/waColorScheme';
+import { FATAL_ERROR_HEADLINE } from '@ui/copy/fatalError';
 import { TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { applyHostBodyTheme } from './hostTheme';
 import { formatDesktopAccelerator } from '../shared/accelerators';
-import type { OsPlatform } from '@texra/shared/osPlatform';
+import { osPlatformOf } from '@texra/shared/osPlatform';
 import { type Shell } from './shell';
 
 import {
@@ -156,7 +162,11 @@ const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 const forcedColors = window.matchMedia('(forced-colors: active)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function currentTheme() {
-  if (forcedColors.matches) return DESKTOP_THEME_KIND.HIGH_CONTRAST;
+  // Forced colors follow the system's polarity, whatever the preference.
+  if (forcedColors.matches)
+    return darkScheme.matches
+      ? DESKTOP_THEME_KIND.HIGH_CONTRAST
+      : DESKTOP_THEME_KIND.HIGH_CONTRAST_LIGHT;
   const dark =
     themePreference === 'dark' ||
     (themePreference === 'system' && darkScheme.matches);
@@ -164,18 +174,16 @@ function currentTheme() {
 }
 function applyTheme(): void {
   const theme = currentTheme();
-  const forced = forcedColors.matches;
-  const dark = forced ? darkScheme.matches : theme !== DESKTOP_THEME_KIND.LIGHT;
+  const dark = themeIsDark(theme);
   // light-dark() tokens and native form controls must follow the chosen
   // appearance even when it differs from the operating system. Under forced
-  // colors, follow the OS polarity and hand nativeTheme back to `system` so
-  // light high-contrast themes never inherit dark window chrome.
+  // colors, hand nativeTheme back to `system`.
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   applyHostBodyTheme(theme);
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
   postToMain({
     command: DESKTOP_SHELL_COMMANDS.SET_THEME,
-    preference: forced ? 'system' : themePreference,
+    preference: forcedColors.matches ? 'system' : themePreference,
     dark,
   });
 }
@@ -231,6 +239,7 @@ function setShell(next: Shell): void {
 // webview runtime; the rail, the conversation shell, the palette, and the
 // chrome read those three records and nothing else.
 const sessionWire = resolveSessionWire();
+const desktopPushes = resolveDesktopPushes();
 const projectSessions = createSessionSurfaces({
   storage: rendererState,
   post: sessionWire.post,
@@ -255,35 +264,25 @@ const railProjects = (): RailProject[] =>
     const display = session?.host$.get()?.project;
     if (!session || !display) return [];
     const surface = session.surface$.get();
-    const { listing: view, historyId } = session.view$.get();
+    const { listing: view } = session.view$.get();
     const origins = display.bot
       ? new Map<RunId, ConversationOrigin>()
       : undefined;
     if (origins)
       for (const { run, origin } of slackThreads)
-        if (
-          historyId === run.historyId &&
-          runViewOf(view, run.runId)?.createdAt === run.createdAt
-        )
+        if (selectedRunOf(session.view$.get(), run))
           origins.set(run.runId, origin);
     return [{ display, view, surface, origins }];
   });
 
-// The renderer has no Node types by design, so the platform is read from the
-// navigator, and an inconclusive one takes the non-mac branch.
-const rendererPlatform = ((): OsPlatform => {
-  const platform = window.navigator.platform.toLowerCase();
-  if (platform.includes('mac')) return 'darwin';
-  if (platform.includes('win')) return 'win32';
-  return 'linux';
-})();
-document.body.dataset.desktopPlatform = rendererPlatform;
+const platform = osPlatformOf(desktopPushes.platform);
+document.body.dataset.desktopPlatform = platform;
 // The palette button's tooltip quotes the command catalog's name verbatim
 // (the same source the palette reads), with its shortcut.
-const paletteShortcut = desktopCommandPaletteShortcut(rendererPlatform);
+const paletteShortcut = desktopCommandPaletteShortcut(platform);
 const paletteAccelerator = formatDesktopAccelerator(
   paletteShortcut.accelerator,
-  rendererPlatform,
+  platform,
 );
 const commandsTitle = paletteAccelerator
   ? `${paletteShortcut.label} - ${paletteAccelerator}`
@@ -415,6 +414,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 }
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
+  sessionKey: () => shell.active,
   session: () => projectSessions.get(shell.active),
   getTheme: () => themePreference,
   setTheme: (theme) => {
@@ -433,10 +433,7 @@ const promptOverlay = createDesktopPromptOverlay(
   appRoot,
   projectSessions.runtime,
   (key) => {
-    if (
-      !shell.open.includes(key) ||
-      projectSessions.get(key)?.host$.get()?.project.key !== key
-    )
+    if (!shell.open.includes(key) || !projectSessions.get(key)?.host$.get())
       return null;
     return projectWorkbenches.get(key)?.hasUnsavedChanges() ?? null;
   },
@@ -448,7 +445,7 @@ function shellWorkspaceToolbarTemplate(
   projects: readonly RailProject[],
 ): TemplateResult {
   const activeProject = projects.find(
-    (project) => project.display.key === shell.active,
+    (project) => project.surface.session === shell.active,
   );
   // The sidebar is the only home for the rail's per-run pending-approval
   // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
@@ -495,7 +492,7 @@ function shellWorkspaceToolbarTemplate(
           kind: 'ghost',
           className: 'is-compact',
           disabled: !hasWorkspace(),
-          onClick: () => currentWorkbench().workbench.showKind('files'),
+          onClick: showFilesView,
         })}
         ${renderLabeledActionButton({
           id: 'shellToggleTerminalPanel',
@@ -593,7 +590,11 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                         command: DESKTOP_PROJECT_COMMANDS.OPEN_RECENT,
                         root,
                       }),
-                    onSelectProject: selectProject,
+                    // The name of the project on screen leads to its page.
+                    onSelectProject: (key) =>
+                      key === shell.active
+                        ? projectSessions.act(key, { kind: 'selectNew' })
+                        : selectProject(key),
                     onToggleProject: (key) =>
                       setShell({
                         ...shell,
@@ -641,7 +642,7 @@ function rerenderShell(): void {
   const conversation = project?.conversationView;
   if (conversation) {
     conversation.origins = projects.find(
-      ({ display }) => display.key === visible,
+      ({ surface }) => surface.session === visible,
     )?.origins;
     conversation.showSession(
       visible === undefined ? undefined : projectSessions.get(visible),
@@ -649,8 +650,8 @@ function rerenderShell(): void {
     if (conversation.surface?.shown._tag === 'New') {
       const byName = Map.groupBy(projects, ({ display }) => display.name);
       conversation.otherProjects = projects
-        .filter(({ display }) => display.key !== shell.active)
-        .map(({ display: { key, name, root } }) => ({
+        .filter(({ surface }) => surface.session !== shell.active)
+        .map(({ display: { name, root }, surface: { session: key } }) => ({
           label: byName.get(name)?.length === 1 ? name : (root ?? name),
           activate: () => {
             // Preserve a form already open (including a proposal edit).
@@ -691,7 +692,7 @@ function rerenderShell(): void {
 function reportRuntimeFailure(error: unknown): void {
   console.error('TeXRA desktop renderer failure', error);
   const shouldReload = window.confirm(
-    `TeXRA encountered an unexpected error.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
+    `${FATAL_ERROR_HEADLINE}.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
   );
   if (shouldReload) window.location.reload();
 }
@@ -715,7 +716,7 @@ try {
 }
 
 // =============================================================================
-// Onboarding + command palette
+// Command palette and shortcuts
 // =============================================================================
 
 const desktopRendererCommandActions: DesktopCommandActions = {
@@ -732,9 +733,7 @@ const desktopRendererCommandActions: DesktopCommandActions = {
   showFiles: showFilesView,
   switchProject: () =>
     palette.showProjects(
-      railProjects().flatMap(({ display }) =>
-        display.key === shell.active ? [] : [display],
-      ),
+      railProjects().filter(({ surface }) => surface.session !== shell.active),
       selectProject,
     ),
 };
@@ -742,51 +741,50 @@ const shortcuts = createDesktopShortcutRegistry({
   document,
   actions: desktopRendererCommandActions,
   openCommands: () => palette.open(),
-  platform: rendererPlatform,
+  platform,
 });
 const palette = createDesktopCommandPalette({
   document,
   actions: desktopRendererCommandActions,
-  botHistory: () => {
-    const bot = railProjects().find(({ display }) => display.bot);
-    if (!bot) return [];
-    const {
-      display: { key },
-      view,
-      origins,
-    } = bot;
-    const historyId = projectSessions.get(key)?.view$.get().historyId;
-    return topRuns(view)
-      .toSorted(
-        (a, b) =>
-          Number(needsUser(b)) - Number(needsUser(a)) ||
-          b.lastTimestamp - a.lastTimestamp,
-      )
-      .map((run) => {
-        const origin = origins?.get(run.id);
-        return {
-          id: run.id,
-          label: run.title,
-          category: needsUser(run) ? 'Waiting for input' : 'Bot history',
-          icon: origin?.icon ?? BOT_ICON,
-          detail: [
-            origin?.label ?? run.messageSource?.service ?? run.modelLabel,
-            formatShortDateTime(run.lastTimestamp),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          run: () =>
-            projectSessions.act(key, {
-              kind: 'select',
-              runId: run.id,
-              target: historyId
-                ? { historyId, createdAt: run.createdAt }
-                : undefined,
-            }),
-        };
-      });
+  tasks: (only) => {
+    const now = Date.now();
+    return railProjects()
+      .filter(({ display }) => only !== 'bot' || display.bot)
+      .flatMap(({ display, surface: { session }, view, origins }) => {
+        const historyId = projectSessions.get(session)?.view$.get().historyId;
+        return topRuns(view).map((run) => ({
+          run,
+          display,
+          session,
+          origin: origins?.get(run.id),
+          target: historyId
+            ? { historyId, createdAt: run.createdAt }
+            : undefined,
+        }));
+      })
+      .toSorted((a, b) => compareTasks(a.run, b.run))
+      .map(({ run, display, session, origin, target }) => ({
+        id: run.id,
+        label: run.title,
+        category: taskHeading(run, now),
+        icon: needsUser(run)
+          ? statusGlyph(RUN_SECTIONS[taskSection(run)])
+          : (origin?.icon ?? (display.bot ? BOT_ICON : 'comment')),
+        detail: joinFacts([
+          origin?.label ??
+            run.messageSource?.service ??
+            (only === 'bot' ? run.modelLabel : display.name),
+          formatRelativeTime(ageOf(run.lastTimestamp, now), 'compact'),
+        ]),
+        run: () =>
+          projectSessions.act(session, {
+            kind: 'select',
+            runId: run.id,
+            target,
+          }),
+      }));
   },
-  platform: rendererPlatform,
+  platform,
 });
 document.body.append(palette.element);
 
@@ -797,7 +795,7 @@ function returnToLauncher(): void {
 }
 
 const routeMessage = createMessageRoutes({
-  settings: settingsDialog.receive,
+  'desktop:settings': settingsDialog.receive,
   'desktop:slack:state': (page) => {
     settingsDialog.showSlack(page);
     const { connection } = page;
@@ -948,7 +946,7 @@ const routeMessage = createMessageRoutes({
     if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
-resolveDesktopPushes().onMessage(routeMessage);
+desktopPushes.onMessage(routeMessage);
 
 // =============================================================================
 // Shell events: the identity translation of host-bridge messages
@@ -971,14 +969,13 @@ function sessionOf(event: Event): string | undefined {
 
 projectSessions.listen(appRoot, sessionOf);
 
-// A web link in a message opens in the user's browser. Left to the window
-// it would be a navigation, which the window refuses for every host but its
-// own allowed few, so the click would do nothing.
-appRoot.addEventListener('click', (event) => {
+// A clicked web link opens in the user's browser. Left to the window it
+// would be a navigation, which the window refuses, so the click would do
+// nothing. (A middle click asks for a window instead, which main answers.)
+document.addEventListener('click', (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   const link = getComposedPathElement(event, 'a', HTMLAnchorElement);
-  if (!link || !getComposedPathElement(event, '.markdown-content', HTMLElement))
-    return;
+  if (!link) return;
   const url = URL.parse(link.href);
   if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return;
   event.preventDefault();

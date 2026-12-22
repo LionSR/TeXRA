@@ -28,8 +28,7 @@ export class ModelsTab extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) section: SettingsSectionName<'models'> =
-    'subscriptions';
+  @property({ attribute: false }) section!: SettingsSectionName<'models'>;
 
   private renderSection(): TemplateResult {
     switch (this.section) {
@@ -44,9 +43,7 @@ export class ModelsTab extends TexraElement {
 
   override render(): TemplateResult {
     return html`
-      <div class="models-container tab-content-container">
-        ${this.renderSection()}
-      </div>
+      <div class="tab-content-container">${this.renderSection()}</div>
     `;
   }
 }

@@ -10,6 +10,8 @@ on:
       - 'CHANGELOG-0.x.md'
       - 'packages/harness/docs/api/**'
       - 'packages/llm/docs/api/**'
+      - 'packages/texra/src/ui/wa/makerMarks.ts'
+      - 'scripts/walkFiles.mjs'
       - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
 
@@ -37,10 +39,7 @@ jobs:
 
       - name: Install docs dependencies
         working-directory: docs
-        # vitepress-plugin-mermaid still declares a peer on vitepress@^1, but
-        # we use the alpha of v2 intentionally. The lockfile is built with
-        # --legacy-peer-deps, so npm ci must match.
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Build site
         working-directory: docs

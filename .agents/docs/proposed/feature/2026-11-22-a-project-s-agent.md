@@ -46,7 +46,8 @@ One researcher on their own machine, in the desktop app, the extension or the
 
 - A persona, a prompt or a tool list for it. It is whatever the entry is.
 - An agent over several projects. That is the
-  [orchestrator PRD](./2026-09-26-orchestrator-over-projects.md), which
+  orchestrator PRD
+  (`e7d8900a:.agents/docs/proposed/feature/2026-09-26-orchestrator-over-projects.md`), which
   waits; see "Other notes".
 - Starting at login, a tray icon, recurring schedules, a schedule editor.
 - A memory format. Its notes are the project's memory files, as today.
@@ -150,7 +151,7 @@ changed.
 
 ## Other notes
 
-- **[Programs, not agents](../architecture/2026-11-06-programs-not-agents.md),
+- **Programs, not agents (landed),
   phase 5.** Independent, in either order. Phase 5 leaves one entry agent,
   an app constant, and turns the other bundled agents into programs; the
   project's agent is then that entry's run with nothing chosen. Built before

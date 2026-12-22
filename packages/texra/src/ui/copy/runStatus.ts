@@ -64,7 +64,7 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
 /** How each section reads, in the order the sections are painted: its
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
-const RUN_SECTIONS = Object.freeze({
+export const RUN_SECTIONS = Object.freeze({
   waiting: RUN_STATUS.waitingOnUser,
   running: RUN_STATUS.running,
   interrupted: RUN_STATUS.interrupted,
@@ -75,9 +75,9 @@ type RunSection = keyof typeof RUN_SECTIONS;
 
 /** The section a run list puts `run` in. */
 export function runSection(run: RunView): RunSection {
-  if (isInterrupted(run)) return 'interrupted';
-  // A request below the task waits on the person as its own does.
-  if (run.approval !== 'none') return 'waiting';
+  const status = runStatusKey(run);
+  if (status === 'waitingOnUser') return 'waiting';
+  if (status === 'interrupted') return 'interrupted';
   return isHeld(run) && run.standing.kind !== 'created' ? 'running' : 'recent';
 }
 
@@ -179,11 +179,9 @@ export function runStatusLabel(key: RunStatusKey): string {
   return RUN_STATUS[key].word;
 }
 
-/** How a status key is painted, for a row that reads as that status
- *  without being a run in it (a call or a parent a request waits under). */
-export function runStatusLook(key: RunStatusKey): StatusWord {
-  return RUN_STATUS[key];
-}
+/** How waiting on the user is painted, for a row that reads so without
+ *  being the waiting run (a call or a parent a request waits under). */
+export const WAITING_ON_USER = RUN_STATUS.waitingOnUser;
 
 /** A run's news as a notification says it, in the status's word:
  *  `Draft review: Waiting for input.` Every host that announces a run reads
@@ -213,9 +211,11 @@ export function stageStatus(
  * outranks a result its end lost.
  */
 export function runNoticeText(
-  run: Pick<RunView, 'statusNotice' | 'standing'>,
+  run: Pick<RunView, 'statusNotice' | 'standing' | 'actions'>,
 ): string | null {
   if (isInterrupted(run))
-    return 'The process running this task stopped before it finished. Resume it to continue.';
+    return run.actions.includes('resume')
+      ? 'The process running this task stopped before it finished. Resume it to continue.'
+      : 'The process running this task stopped before it finished.';
   return run.statusNotice;
 }

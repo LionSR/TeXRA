@@ -98,8 +98,4 @@ export const proposalRequestPanelStyles: CSSResult = css`
   .workflow-proposal__input-files .workflow-proposal__file-label {
     color: var(--wa-color-text-normal);
   }
-
-  .workflow-proposal__output-files .workflow-proposal__file-label {
-    color: var(--color-text-link);
-  }
 `;

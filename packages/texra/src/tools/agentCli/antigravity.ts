@@ -25,7 +25,9 @@ import {
   Effect,
   Layer,
   Option,
+  Result,
   Schema,
+  SemVer,
   Struct,
 } from 'effect';
 import { EFFORT_SCALE, type ReasoningEffort } from '@texra-ai/llm';
@@ -36,7 +38,6 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 // Local imports
 import {
   CommandDirs,
-  executeOutsideProject,
   inheritedEnv,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
@@ -50,7 +51,6 @@ import {
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   previewLabel,
   type ToolCallStatus,
@@ -62,7 +62,6 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
-  agentCliCallCard,
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
@@ -70,6 +69,7 @@ import {
   type AgentCliAccess,
   type AgentCliTurn,
 } from './agentCliShared';
+import { runAgy } from './cliAccounts';
 import type { AgentMcp } from './agentMcp';
 
 // ============================================================================
@@ -311,32 +311,28 @@ function runTurn(
     const onRequest = (method: string, params: unknown) =>
       Effect.sync((): Option.Option<unknown> => {
         if (method !== 'session/request_permission') return Option.none();
-        {
-          const request = Option.getOrUndefined(
-            decodePermissionRequest(params),
+        const request = Option.getOrUndefined(decodePermissionRequest(params));
+        const call = request?.toolCall;
+        const delegated =
+          launch.mcp &&
+          isMcpCall(call) &&
+          call.rawInput.ServerName === launch.mcp.name &&
+          launch.mcp.tools.includes(call.rawInput.ToolName);
+        const allowed = launch.autoApproved || delegated;
+        const wanted = allowed ? 'allow_once' : 'reject_once';
+        const option = request?.options.find(({ kind }) => kind === wanted);
+        if (!allowed) {
+          const title = request?.toolCall.title ?? 'a tool';
+          refused.push(title);
+          logger.warn(
+            `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
           );
-          const call = request?.toolCall;
-          const delegated =
-            launch.mcp &&
-            isMcpCall(call) &&
-            call.rawInput.ServerName === launch.mcp.name &&
-            launch.mcp.tools.includes(call.rawInput.ToolName);
-          const allowed = launch.autoApproved || delegated;
-          const wanted = allowed ? 'allow_once' : 'reject_once';
-          const option = request?.options.find(({ kind }) => kind === wanted);
-          if (!allowed) {
-            const title = request?.toolCall.title ?? 'a tool';
-            refused.push(title);
-            logger.warn(
-              `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
-            );
-          }
-          return Option.some({
-            outcome: option
-              ? { outcome: 'selected', optionId: option.optionId }
-              : { outcome: 'cancelled' },
-          });
         }
+        return Option.some({
+          outcome: option
+            ? { outcome: 'selected', optionId: option.optionId }
+            : { outcome: 'cancelled' },
+        });
       });
     const onNotification = (method: string, params: unknown) =>
       Effect.sync(() => {
@@ -507,15 +503,13 @@ function runTurn(
 
     // The CLI counts cache reads beside the input; the usage record counts
     // them inside it.
-    const cached = usage?.cachedReadTokens ?? null;
-    const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
     return turn.finish({
       usage: usage
         ? {
-            inputTokens: input,
+            inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0),
             outputTokens: usage.outputTokens,
             cost: 0,
-            ...cacheReadSplit(input, cached),
+            cachedInputTokens: usage.cachedReadTokens,
           }
         : null,
       thread: sessionId,
@@ -552,11 +546,7 @@ export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
       return yield* new ToolError(
         'Install the Antigravity CLI to list models.',
       );
-    const result = yield* executeOutsideProject([binary, 'models'], {
-      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-      quiet: true,
-      timeout: 10000,
-    });
+    const result = yield* runAgy(binary, ['models'], 10_000);
     if (!result.success)
       return yield* new ToolError(
         `Could not list Antigravity models. ${result.stderr.trim() || result.end._tag}`,
@@ -661,7 +651,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
  *  sign-in it already has and does nothing else. An earlier one has no such
  *  command, and may take the word for a prompt or open a browser to sign
  *  in, so it is never asked. */
-const USAGE_MIN_VERSION = [1, 5, 22] as const;
+const USAGE_MIN_VERSION = SemVer.parseUnsafe('1.5.22');
 
 /** `agy usage --output-format json`: one line, each group a family of
  *  models and each bucket one of its windows. */
@@ -705,27 +695,19 @@ const USAGE_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
 const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
   binary: string,
 ): Effect.fn.Return<AgentQuota, never, ChildProcessSpawner> {
-  const run = (args: readonly string[], timeout: number) =>
-    executeOutsideProject([binary, ...args], {
-      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-      quiet: true,
-      timeout,
-    });
-  const stated = yield* run(['--version'], 5000);
-  const version = /(\d+)\.(\d+)\.(\d+)/
-    .exec(stated.stdout)
-    ?.slice(1)
-    .map((part) => Number.parseInt(part, 10));
-  if (!stated.success || version === undefined)
+  const stated = yield* runAgy(binary, ['--version'], 5000);
+  const version = SemVer.parse(/\d+\.\d+\.\d+/.exec(stated.stdout)?.[0] ?? '');
+  if (!stated.success || Result.isFailure(version))
     return { unknown: 'The Antigravity CLI did not state its version.' };
-  const behind = USAGE_MIN_VERSION.findIndex(
-    (part, index) => version[index] !== part,
-  );
-  if (behind !== -1 && version[behind] < USAGE_MIN_VERSION[behind])
+  if (SemVer.isLessThan(version.success, USAGE_MIN_VERSION))
     return {
-      unknown: `Antigravity CLI ${version.join('.')} cannot report its quota; ${USAGE_MIN_VERSION.join('.')} or later can.`,
+      unknown: `Antigravity CLI ${SemVer.format(version.success)} cannot report its quota; ${SemVer.format(USAGE_MIN_VERSION)} or later can.`,
     };
-  const result = yield* run(['usage', '--output-format', 'json'], 30_000);
+  const result = yield* runAgy(
+    binary,
+    ['usage', '--output-format', 'json'],
+    30_000,
+  );
   const at = yield* Clock.currentTimeMillis;
   // The CLI may print log lines around its answer.
   const lines = result.stdout.split(/\r?\n/).map((line) => line.trim());
@@ -797,12 +779,6 @@ export const antigravityCli = agentCliTool(
       'Each call runs one turn.',
     schema: AntigravityInputSchema,
     cwd: 'unknown',
-    card: (input) =>
-      agentCliCallCard(
-        ANTIGRAVITY_AGENT_NAME,
-        input.prompt,
-        namedThread(input.session_id) !== undefined,
-      ),
     label: 'Antigravity',
     threadLabel: 'Antigravity session',
     idField: 'session_id',

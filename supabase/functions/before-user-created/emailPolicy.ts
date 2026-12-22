@@ -133,20 +133,12 @@ export function checkEmailDomain(email: string): EmailPolicyDecision {
   return { allowed: true };
 }
 
+/** Whether a GitHub account created then is old enough. A date that GitHub
+ *  did not give is the caller's case: it allows the sign-up. */
 export function checkGitHubAccountAge(
-  githubCreatedAt: string | null | undefined,
+  githubCreatedAt: string,
   now: Date = new Date(),
 ): EmailPolicyDecision {
-  if (!githubCreatedAt) {
-    return {
-      allowed: false,
-      reason: 'missing-github-created-at',
-      userMessage:
-        'Could not determine your GitHub account creation date. Please retry, ' +
-        'or contact contact@texra.ai if the problem persists.',
-    };
-  }
-
   const created = new Date(githubCreatedAt);
   if (Number.isNaN(created.getTime())) {
     return {

@@ -32,8 +32,8 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
  * renamed, and a conversation whose first turn has ended forked (at its latest
  * finished point, before any turn it is in now). After, a run can be deleted; a
  * plain agent's conversation run again from the launch form. Resume is offered
- * where it is the way to continue: on any loop-driven run that was
- * interrupted. A finished conversation continues through its composer.
+ * where it is the way to continue: on an interrupted conversation. A
+ * finished one continues through its composer.
  * Whether a resume can proceed is `continuationOf`'s.
  */
 export function runActions(
@@ -63,11 +63,10 @@ export function runActions(
     ];
   }
   const actions: RunAction[] = ['delete', 'rename'];
-  const ended = run.standing.kind === 'ended';
   // An external agent's conversation continues by a message, not a resume.
   if (
     isLoopDriven(run.identity) &&
-    continuesFromRows({ ...run, ended }) &&
+    continuesFromRows(run) &&
     isInterrupted(run)
   )
     actions.push('resume');
@@ -81,22 +80,19 @@ export function runActions(
 }
 
 /**
- * Whether a run continues from its own rows: a loop-driven run (born with
- * its opening) does, whatever its outcome, unless a background script
- * or program has ended (its result is final); any other run does
- * when it takes messages (an external agent's conversation, which its next
- * message resumes), and a process child, which takes none, does not. The
- * one standing
- * `continuationOf` reads from a run's records and `runActions` from its
- * view, so the two never decide apart.
+ * Whether a run continues from its own rows: a conversation does, whatever
+ * its outcome. A background script or a program never does: the one call it
+ * makes may have changed something, so it is not made again. Any other run
+ * does when it takes messages (an external agent's conversation, which its
+ * next message resumes), and a process child, which takes none, does not.
+ * The one standing `continuationOf` reads from a run's records and
+ * `runActions` from its view, so the two never decide apart.
  */
 export const continuesFromRows = (
-  run: Pick<RunView, 'identity' | 'program' | 'takesFollowUps'> & {
-    readonly ended: boolean;
-  },
+  run: Pick<RunView, 'identity' | 'program' | 'takesFollowUps'>,
 ): boolean =>
   isLoopDriven(run.identity)
-    ? !(run.ended && (run.identity.kind === 'script' || run.program))
+    ? run.identity.kind !== 'script' && !run.program
     : run.takesFollowUps;
 
 /** A conversation with a finished point to cut at: a plain agent's run, not

@@ -2,8 +2,8 @@
  * Catalog-driven settings controls.
  *
  * Every state-backed control in this view writes through the one
- * `UPDATE_STATE_SETTING` command keyed by a catalog row's key, and reads its
- * value from that row's setting signal and its copy, bounds and allowed
+ * `updateStateSetting` procedure keyed by a catalog row's key, and reads its
+ * value from the host state by that row and its copy, bounds and allowed
  * values from that same row. These helpers own both halves so no tab
  * passes a value down, re-derives "read the control, post the write" or
  * re-derives the enum option list from the catalog.
@@ -12,16 +12,13 @@
 // Local imports - shared webview
 import type { TemplateResult } from 'lit';
 
-import {
-  settingSignal,
-  settingsSnapshotRevisions,
-} from '@ui/settings/settingsState';
+import { hostState, settingValue } from '@ui/settings/settingsState';
 import {
   settingEnumChoices,
   settingNumberBounds,
+  settingTextValue,
 } from '@texra/shared/settingsView/settingRows';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
 import type { SettingRow } from '@texra-ai/worldline/schemas';
@@ -39,17 +36,17 @@ import {
  * schema performs the narrower per-row validation backend-side).
  */
 export function postStateSetting(key: string, value: StateSettingValue): void {
-  postToHost({
-    command: SETTINGS_VIEW_COMMANDS.UPDATE_STATE_SETTING,
-    key,
-    value,
-  });
+  askHost((host) => host.updateStateSetting({ key, value }));
 }
+
+/** Write the text typed into a row's field, as every host reads it. */
+export const postSettingText = (row: SettingRow, text: string): void =>
+  postStateSetting(row.key, settingTextValue(row, text));
 
 /**
  * The shared switch row, bound to a catalog row: the label and description
  * are the row's own (the same copy every other host shows for it), the value
- * is the row's setting signal, and flipping it posts the write itself, so a
+ * is the row's in the host state, and flipping it posts the write itself, so a
  * tab supplies only the row. The calling component must be a `SignalWatcher`
  * so a new value repaints it.
  */
@@ -60,8 +57,7 @@ export function renderStateSettingToggleRow(
   return renderSettingsToggleRow({
     label: row.title,
     description: row.description,
-    // The signal refuses a row with no settings-view placement.
-    checked: settingSignal(row).get(),
+    checked: settingValue(row),
     disabled: options.disabled,
     onChange: (checked) => postStateSetting(row.key, checked),
   });
@@ -83,12 +79,12 @@ type StateSettingNumberRowOptions = Omit<
 
 /**
  * The number counterpart of {@link renderStateSettingToggleRow}. A committed
- * value posts the write, and the row repaints on every rebroadcast of its
- * catalog snapshot, so a rejected edit gives way to the saved value. The
+ * value posts the write, and the row repaints on every send of the
+ * settings page, so a rejected edit gives way to the saved value. The
  * bounds are the row schema's; step and unit stay the caller's.
  */
 export function renderStateSettingNumberRow(
-  row: SettingRow<number | null>,
+  row: SettingRow<number>,
   options: StateSettingNumberRowOptions = {},
 ): TemplateResult {
   const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
@@ -97,10 +93,9 @@ export function renderStateSettingNumberRow(
     description: entry.description,
     ...settingNumberBounds(row),
     ...options,
-    value: settingSignal(row).get(),
-    ackGeneration:
-      settingsSnapshotRevisions.get()[entry.surfaces.settingsView] ?? 0,
-    onChange: (value) => postStateSetting(row.key, value),
+    value: settingValue(row),
+    ackGeneration: hostState.get().settings?.revision ?? 0,
+    onChange: (text) => postSettingText(row, text),
   });
 }
 
@@ -116,7 +111,7 @@ export function renderStateSettingChoiceRow(
   return renderSettingsChoiceRow({
     label: entry.title,
     description: entry.description,
-    value: settingSignal(row).get(),
+    value: settingValue(row),
     choices: settingEnumChoices(entry) ?? [],
     onChange: (selected) => postStateSetting(row.key, selected),
   });

@@ -258,7 +258,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       if (!message.line) return;
       // The chat's work, not the bar's: the entry is added even when a
       // foreground surface replaces the bar right after the submit. Storing
-      // it never holds the submit; a failed store is reported on stderr.
+      // it never holds the submit; a failed store is reported as a notice.
       if (historyText && !commands.shouldRedact(historyText)) {
         chat.fork(history.push(historyText));
       }

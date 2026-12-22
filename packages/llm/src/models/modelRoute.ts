@@ -22,8 +22,8 @@
  * to a user endpoint, which the plan's key is not issued for.
  *
  * The Moonshot models llm-zoo flags `kimiSubscription` take the Kimi Code
- * endpoint with "Kimi Code subscription" on and a Kimi Code key stored; their
- * wire ID differs there (`kimi-k3.1-pro` becomes `k3.1-pro`).
+ * endpoint while that plan is on; their wire ID differs there
+ * (`kimi-k3.1-pro` becomes `k3.1-pro`).
  */
 import { Array as Arr, Option, absurd } from 'effect';
 import { ModelProvider, type ModelConfig, type ReasoningMode } from 'llm-zoo';
@@ -46,13 +46,17 @@ export type KeyPlanRoute = {
     : never;
 }[PlanRoute];
 
+/** A plan a signed-in subscription session pays through (its credential is
+ *  a `session`). */
+export type SessionPlanRoute = Exclude<PlanRoute, KeyPlanRoute>;
+
 /** The facts a route reads, and nothing else. */
 export interface RouteFacts {
   /** The reasoning mode the request asks for, if any. */
   readonly mode?: ReasoningMode;
   /**
-   * The plans enabled for this request after any declines. A session
-   * preference still applies if the account needs to sign in again.
+   * The plans enabled for this request after any declines. A plan still
+   * applies if its account needs to sign in again or its key is missing.
    */
   readonly plans: readonly PlanRoute[];
   /**
@@ -91,7 +95,7 @@ export type ModelRoute =
     }
   | {
       readonly kind: 'session';
-      readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>;
+      readonly plan: Exclude<SessionPlanRoute, 'chatgpt-subscription'>;
       readonly endpoint: string;
     }
   | {
@@ -156,7 +160,7 @@ function zeroCostAccessOverrides(contextWindow: number): {
  */
 function pluginEndpoint(
   provider: string,
-  facts: RouteFacts,
+  facts: Pick<RouteFacts, 'chinaPlatforms'>,
 ): string | undefined {
   const plugin = findModelProviderPlugin(provider);
   if (plugin?.kind !== 'backend') return undefined;
@@ -167,10 +171,18 @@ function pluginEndpoint(
     : baseUrl.international;
 }
 
-/** The endpoint a provider key takes for `config`: the user's endpoint for
- *  its provider, else the plugin's default. */
-const keyEndpoint = (config: ModelConfig, facts: RouteFacts) =>
-  facts.endpoints[config.provider] ?? pluginEndpoint(config.provider, facts);
+/** The route `provider`'s own key takes, paid per token: the user's
+ *  endpoint for it, else the plugin's default. */
+export function ownKeyRoute(
+  provider: string,
+  facts: Pick<RouteFacts, 'endpoints' | 'chinaPlatforms'>,
+): Extract<ModelRoute, { kind: 'api-key' | 'no-api-key' }> {
+  const endpoint = facts.endpoints[provider] ?? pluginEndpoint(provider, facts);
+  // A provider with no HTTP route of its own has no key route either.
+  return isApiProvider(provider) && endpoint !== undefined
+    ? { kind: 'api-key', endpoint, provider, plan: null }
+    : { kind: 'no-api-key' };
+}
 
 /**
  * The route each plan gives `config` under `facts`, or `undefined` when the
@@ -245,17 +257,7 @@ export function decideModelRoute(
   const route = Arr.findFirst(Object.values(PLAN_DECISIONS), (decide) =>
     Option.fromNullishOr(decide(config, facts)),
   );
-  if (Option.isSome(route)) return route.value;
-  // A provider with no HTTP route of its own has no key route either.
-  const endpoint = keyEndpoint(config, facts);
-  if (!isApiProvider(config.provider) || endpoint === undefined)
-    return { kind: 'no-api-key' };
-  return {
-    kind: 'api-key',
-    endpoint,
-    provider: config.provider,
-    plan: null,
-  };
+  return Option.getOrElse(route, () => ownKeyRoute(config.provider, facts));
 }
 
 /** Open-platform `id` to coding-endpoint wire ID. */

@@ -231,7 +231,7 @@ export class RunHistory extends Context.Service<
      * Rebuild a run's state from its rows. `null` only when no run history
      * row was applied; a run's input changes no state. Run history rows
      * without an opening `run.position` are corrupt history and fail
-     * `inconsistent`, because applying an `attempt` or a `response` to a
+     * `inconsistent`, because applying a `response` to a
      * fresh run is how a paid invocation gets issued twice. Reads the run
      * aggregate in full: the state comes from every row.
      */

@@ -5,20 +5,26 @@ Changes in TeXRA 1.0 and later. Earlier versions are in the
 
 ## Unreleased
 
-TeXRA 1.0 is about many models working on one problem.
+TeXRA 1.0 puts the AI subscriptions you already have on one hard problem.
 
-- **Agents start agents.** The assistant writes a script that starts others, on
-  any model you have.
+- **Your subscriptions work together.** One task can use your ChatGPT plan, your
+  Grok plan and your API keys, with a different one for each agent.
 - **Tasks keep running** after you close the window, and continue after a crash.
 - **Codex, Claude Code and Antigravity** can take a task, with their own
   sign-in.
-- **There is no TeXRA account.** Use an API key or a subscription.
+- **There is no TeXRA account.**
 
 Before you upgrade: 1.0 starts with an empty task list, and you enter your keys
 again. Your files and your 0.40 data are not changed. Everything below is
 relative to 0.40.10.
 
 ### Breaking Changes
+
+- **A subscription switch is your setting, not the project's.** A project's
+  `config.json` can no longer turn "ChatGPT subscription" or "Grok
+  subscription" on or off.
+- **A self-hosted Overleaf address on `http` is refused** unless the server is
+  on this machine, so your Git token is never sent unencrypted.
 
 - **TeX is no longer looked for in retired install folders.** `MiKTeX 2.9`
   folders and macOS's `/usr/texbin` are not searched; add such a folder to
@@ -50,9 +56,7 @@ relative to 0.40.10.
   `texra-sample` draft, the welcome view's **Start from a sample** row and
   the **Create sample project** button of an empty project are removed.
   Open the folder of a paper you have, or bring one in with **Import
-  Overleaf** or **Import arXiv**; the
-  [first-run guide](https://texra.ai/guide/first-run) has a six-line test
-  file.
+  Overleaf** or **Import arXiv**.
 
 - **LaTeX formatting is gone.** **Format Current LaTeX File**, the
   formatting step after **Download arXiv Source**, the **Formatting**
@@ -415,6 +419,11 @@ relative to 0.40.10.
   `framing` option is gone from `JsonRpcConnectionOptions` and
   `JsonRpcProcessOptions` (`@texra-ai/worldline/plugins`); a JSON-RPC
   connection speaks only LSP `Content-Length` framing.
+- **Install your plugins again once.** An installed plugin's record now says
+  whether it came from a folder or a Git repository. Records and copies from
+  earlier builds stay on disk, untouched.
+- **`texra run` NDJSON contract 5**: each plugin entry has `name`, `origin` and
+  `path`.
 
 ### Features
 
@@ -468,11 +477,24 @@ relative to 0.40.10.
   tried and failed) and to correct a note it finds to be wrong, where it
   used to be told only that the notes exist.
 
-- **You can take back a queued message.** Every message you queued has an ✕ in
-  the desktop app and VS Code, and so does a wake-up the assistant arranged. In
-  the terminal, `↑` in an empty input brings the newest one back to edit, and
-  `Ctrl-C` returns all of them when it stops the response. A wake-up is listed
-  there without a control: ask the assistant to cancel it.
+- **Agents have names, and you can follow what they tell each other.** An
+  agent the assistant starts goes by the label it was given, numbered when two
+  would share one ("reviewer 2"), or by a star's name such as Vega when it was
+  given none. Activity, the agent list, a script's card and the conversation's
+  header show the name beside what the agent was asked. A queued message says
+  who sent it, and a message between two agents appears in both conversations
+  as "Vega → reviewer", with a link to the other one. The assistant can also
+  look up which messages were sent and whether they were read.
+
+- **You can edit or cancel a queued message.** In the desktop app and VS Code,
+  every message you queued has Edit, which returns it to the input with its
+  images, and Cancel; a wake-up the assistant arranged can be cancelled there
+  too. In the terminal, `↑` in an empty input brings the newest one back to
+  edit, and `Ctrl-C` returns all of them when it stops the response. A wake-up
+  is listed there without a control: ask the assistant to cancel it. The queue
+  reads as the conversation will, opens a long message in place, and says when
+  one is not read at the next step: when the turn ends, when a wake-up is due,
+  or once you continue a stopped task.
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
   turn later. Listing the pending ones and cancelling one that is no
@@ -671,6 +693,19 @@ relative to 0.40.10.
   tasks listed under it; a task that needs you in another project raises a
   notification; **Switch Project** is in the command palette, and File ›
   Open Recent reopens closed projects.
+- **Each project has a page that says what has been happening.** New Task in
+  the desktop app, or the name of the project you are in, shows under the
+  input which tasks wait for you and what they ask, which are running and with
+  which agents, and how the latest ones ended, by day. Choose a row to open
+  the task.
+- **Past tasks are easier to find.** Search in the desktop app finds the
+  tasks of every open project beside the commands, grouped by day, and offers
+  the latest before you type; Bot's history is grouped the same way. The
+  sidebar shows a project's 8 latest finished tasks until you choose **Show
+  more**, puts an agent's name before what it is doing, and gives how long ago
+  each task ran as "4h" or "3d".
+- **Formulas are set properly** in a message you sent and in the text of a
+  proposed task, where a fraction used to come out as its parts in a row.
 - **Messages land sooner.** A message typed while a run works is read at its
   next model request; in the terminal chat, Shift-Tab holds one for the end
   of the turn. A message sent after stopping a tool is answered first, and a
@@ -857,7 +892,9 @@ relative to 0.40.10.
 - **LaTeX.** A reply that contains a code listing is no longer cut short, a
   Beamer deck whose last document was left unclosed keeps its frames, and a
   `%` inside `\url` or `\href` no longer hides the rest of the line when
-  TeXRA reads citations and included files.
+  TeXRA reads citations and included files. **Settings › LaTeX** lists every
+  tool found for each dependency with its path, ImageMagick beside
+  GraphicsMagick when both are there.
 - **Windows.** Git installed while TeXRA runs is found without a restart,
   Codex installs where TeXRA looks for it, Memory previews show, and the
   resume command the CLI prints pastes into PowerShell.
@@ -872,8 +909,115 @@ relative to 0.40.10.
   `/exitt` is asked about instead of run as the closest one. A failed model
   request shows its reason under the headline. A machine without Lean no
   longer gets a list of missing Lean tools before the first reply.
+- **A task reads the same in the terminal and the windows.** The cost in the
+  terminal's status bar and `/status` is that of the task or agent on screen,
+  with the agents under it. A row says "Waiting for input" in every list when
+  an agent below it asks you something. The counts of what a task started
+  leave out the agents its scripts call, which the script's own card lists.
+  An exported trace's page is named as its task is.
+- **A chat that answered while you were elsewhere is marked in the task list**,
+  as one that finished is. A task you cancelled no longer is.
+- **A Claude Code call shows its prompt**, and that it continues a session, as
+  Codex and Antigravity calls do. The desktop terminal takes the editor's font
+  size.
+- **A cleared settings field goes back to its default** in the windows and in
+  `/config`, and spaces around what you type are dropped. A cleared Compaction
+  threshold or Automatic retries used to become 0; type 0 for that. A number
+  outside the allowed range is refused with the reason and no longer changed to
+  the nearest one.
+- **A failed edit shows its error alone**, in the windows as in the terminal.
+- **A plan has one name everywhere**: "Kimi Code subscription", "GLM Coding Plan
+  subscription", "ChatGPT subscription". `texra models list` writes these and
+  the other statuses as the windows do ("API key set").
 - **Terminal chat.** Slash-command results no longer read as the model
   speaking, `/` forms span the terminal width, the edit approval card opens
   on the edit, and an Esc number chord no longer types its number.
+- **A summary that fails is not paid for again on every step.** TeXRA waits
+  until the conversation has grown, and says when a failed one cost something.
+- **Damaged saved settings are reported at startup**, with where the old file
+  was moved, and a command that only reads never moves it.
+- **A Lean proof with `sorry` is caught** in current Lean versions, which quote
+  the word differently.
+- **Kimi Code never bills your Moonshot key by surprise.** If you turned the
+  plan on and its key is missing, the model says so.
+- **Claude Code tasks on a Claude subscription cost nothing in TeXRA's totals**
+  and are named as such. They use the Anthropic key stored in TeXRA before the
+  one in the environment, as other requests do.
+- **Signing in and out.** `/login`, `/login status` and the settings page word a
+  subscription the same way, the terminal copies the device code and no longer
+  the link, a code that cannot be shown ends the sign-in with the reason, and
+  signing out of Grok retries before giving up. On the desktop, the welcome
+  page waits for the settings to load.
+- **The desktop app's update notice works again**: it looks where the desktop
+  installers are published.
+- **Settings pages say that they are loading** until their data arrives. Skills
+  and Models looked empty, and a subscription looked signed out.
 - **Closing TeXRA no longer leaves tool checks running in the background**,
   and a re-check right after installing a tool finds it.
+- **Programs that start without asking no longer read the project's `.env`**:
+  search, version checks, LaTeX and Lean checks, recording and MCP servers.
+  Give an MCP server its variables in the `env` of its `mcp.json` entry.
+- **Editing a file that is not UTF-8 is refused** with a clear message. It
+  damaged the bytes that could not be read.
+- **Search keeps what it found** when part of a folder cannot be read, and says
+  what it missed.
+- **Web fetch refuses `localhost` names**, as it refuses private addresses.
+- **Git commands ignore inherited variables** that point at another repository.
+- **Model requests.** A reply that was billed but could not be used counts
+  toward usage, an OpenAI overload is retried, and an attached file is uploaded
+  again once the provider's copy has expired.
+- **Programs and scripts no longer show a model** they do not use, and an agent
+  that can start programs without the script tool sees all of them.
+- **`texra setup`** picks the setup model and sends the first message itself.
+- **`texra run --input <folder>`** takes the files the launch form takes. It
+  skips `figures/` and `draft/` and does not follow links.
+- **Images sent to OpenAI models** are resized to at most 5536 pixels a side.
+- **Comment threads in VS Code** (`inline_comment`) work for tasks that run in
+  the background service.
+- **A Lean server that crashed** is replaced at the next Lean call.
+- **A failed transcript export says why it failed.**
+- **The Codex card recognizes an API key**, and the setup guide names
+  `CODEX_API_KEY`, the variable Codex reads. Checking the Antigravity account no
+  longer lets `agy` update itself.
+- **A program's run no longer offers a resume** that always failed. A program
+  cannot repeat work it had begun, so run it again. A conversation resumes as
+  before.
+- **Leaving a question unanswered.** Ctrl-C ends the command with exit code 130,
+  or leaves the update prompt without opening the chat. Ctrl-D is no longer
+  reported as a bug in TeXRA.
+- **Leaving the terminal chat and coming back.** Ctrl-Z and `fg` keep what you
+  typed and redraw after a resize, and the chat takes keys again after
+  `kill -STOP`.
+- **Keys typed early.** `/login` holds them until your accounts are read, and a
+  bot review ignores what was typed before it could be read.
+- **An attached task in `/tasks` scrolls** with PgUp and PgDn and follows its
+  output.
+- **`/plugins` asks for trust with the same card as the settings page**, and an
+  enabled plugin can always be switched off.
+- **Skipping a question can carry a note** (Tab) in the terminal.
+- **One order of models** in `/config` and the settings page: by provider,
+  newest first. `/resume` says when a task's model is not available and how to
+  sign in or add a key.
+- **Terminal fixes.** The caret in a long scrolled prompt is drawn in its place,
+  zsh completion offers a repeatable flag again, a failed write of the input
+  history is a notice in the chat, and one desktop notification is sent
+  instead of two.
+- **New shortcuts on Windows and Linux keyboards with AltGr.** Run Task is
+  `Ctrl+F6` (`Cmd+F6`) and New Task is `Ctrl+Shift+F6` (`Cmd+Shift+F6`), which
+  type no character on any layout. Other shortcuts work on layouts with dead
+  keys.
+- **Unsent work stays with its message.** A started task takes its files with
+  it, closing a proposal's form gives back the task you were writing, a pasted
+  image stays in the message it was pasted into, and a reply moved to the parent
+  task joins what you had written there.
+- **The New Task form shows pasted images** and waits until they are stored.
+- **Desktop on Windows and Linux** has minimize, maximize and close buttons.
+- **Desktop fixes.** The Files tree keeps its folders open when files change, a
+  web link also opens in the browser on a middle click, and closing the window
+  no longer waits for the update notice.
+- **VS Code fixes.** "Open folder" opens the folder itself, a multi-line
+  `\criticize` is underlined in full, and the old side of a Git diff is no longer
+  taken for the file on disk.
+- **Light high-contrast themes** are shown as light, and `%` inside a URL is not
+  coloured as a comment.
+- **A fatal error** shows the same message and issue link in every app.

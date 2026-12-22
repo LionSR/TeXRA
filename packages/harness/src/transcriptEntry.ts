@@ -22,9 +22,8 @@
  *   [`StreamingTextRow`](#streamingtextrow), [`ToolRow`](#toolrow),
  *   [`CompactionActivityRow`](#compactionactivityrow),
  *   [`ContextManagementRow`](#contextmanagementrow),
- *   [`WebSearchRow`](#websearchrow), [`ErrorRow`](#errorrow),
- *   [`LogRow`](#logrow), and
- *   [`ProgressStatusRow`](#progressstatusrow).
+ *   [`WebSearchRow`](#websearchrow), [`ErrorRow`](#errorrow), and
+ *   [`LogRow`](#logrow).
  * - **Structured tool cards**: [`ToolRowModel`](#toolrowmodel) and
  *   [`ToolSection`](#toolsection) (`ToolStatusSection`, `ToolBadgesSection`,
  *   `ToolDiffSection`, `ToolCodeSection`, `ToolTextSection`, `ToolFileSection`,
@@ -86,7 +85,6 @@ export type {
   ErrorRow,
   ErrorRowDetail,
   LogRow,
-  ProgressStatusRow,
   StatItem,
   StreamingTextRow,
   ToolRow,
@@ -125,6 +123,7 @@ export type {
   ToolStatusSection,
   ToolTextSection,
 } from '@shared/transcript/toolRowModel';
+export type { SentMessage } from '@shared/tools/executionsDisplay';
 export type { ToolDisplayKind } from '@shared/tools/toolKind';
 export {
   buildMcpToolName,

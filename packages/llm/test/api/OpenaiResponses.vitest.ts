@@ -227,6 +227,23 @@ describe('native OpenAI Responses protocol', () => {
       }).pipe(Effect.scoped),
   );
 
+  // Failure mode: a finished, billed reply that cannot be used records no usage.
+  it.effect(
+    'keeps the usage of a reply whose tool arguments are not JSON',
+    () =>
+      Effect.gen(function* () {
+        const output = [{ ...CALLS[0], arguments: '{"path":' }];
+        const usage = { input_tokens: 7, output_tokens: 3, total_tokens: 10 };
+        const model = yield* modelWith(async () =>
+          response(events(output, snapshot(output, { usage }))),
+        );
+        const turn = yield* model.prepareTurn(REQUEST);
+        assert(turn.mode === 'foreground');
+        const error = yield* Effect.flip(completedTurn(model.streamTurn(turn)));
+        expect(error.usage).toMatchObject({ inputTokens: 7, outputTokens: 3 });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     'rejects ambient header overrides and disables SDK diagnostic logging',
     () =>
@@ -586,7 +603,7 @@ describe('native OpenAI Responses protocol', () => {
         // gpt-6.1-sol: $2 input, $0.10 cached, $2.50 and $5 writes, $10 output.
         expect(
           turnCost(MODEL_CONFIGS['openai/gpt-6.1-sol'], result.usage, {
-            plan: false,
+            route: 'api-key',
           }),
         ).toBeCloseTo(
           (1000 * 2 + 4000 * 0.1 + 3000 * 2.5 + 4000 * 5 + 1000 * 10) / 1e6,

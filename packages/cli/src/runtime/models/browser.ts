@@ -3,7 +3,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { runsInWsl } from '@texra-ai/worldline/node';
+import { isWsl } from '@texra-ai/worldline/node';
 import { externalOpenFailed, type HostFailed } from '@texra/hosts/uiHosts';
 
 /**
@@ -76,7 +76,7 @@ function resolveBrowserLaunch(url: string, wsl: boolean): BrowserLaunchCommand {
 export const launchBrowser = Effect.fn('launchBrowser')(function* (
   url: string,
 ): Effect.fn.Return<void, HostFailed, ChildProcessSpawner> {
-  const launch = resolveBrowserLaunch(url, runsInWsl());
+  const launch = resolveBrowserLaunch(url, isWsl);
   const spawner = yield* ChildProcessSpawner;
   // Never the `PlatformError` itself: its message embeds the argv, and the
   // argv is the URL.

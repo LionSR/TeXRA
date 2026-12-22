@@ -1,5 +1,5 @@
 // Local imports - platform
-import { cliEnvValue } from '@cli/runtime/platform/cliContext';
+import { cliEnvValue, envOn } from '@cli/runtime/platform/cliContext';
 
 /** `TERM_PROGRAM` values of emulators known to render OSC 8 hyperlinks. */
 const HYPERLINK_TERM_PROGRAMS = new Set([
@@ -21,12 +21,8 @@ const HYPERLINK_TERMS = new Set(['xterm-kitty', 'xterm-ghostty', 'wezterm']);
  * empty value turn it off, anything else turns it on).
  */
 export function supportsTerminalHyperlinks(): boolean {
-  const force = cliEnvValue('FORCE_HYPERLINK');
-  if (force !== undefined) {
-    return !['', '0', 'false', 'no', 'off'].includes(
-      force.trim().toLowerCase(),
-    );
-  }
+  if (cliEnvValue('FORCE_HYPERLINK') !== undefined)
+    return envOn('FORCE_HYPERLINK');
   if (cliEnvValue('CI') !== undefined || cliEnvValue('NETLIFY') !== undefined)
     return false;
   const term = cliEnvValue('TERM');

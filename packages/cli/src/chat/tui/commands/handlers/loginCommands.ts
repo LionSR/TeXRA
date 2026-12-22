@@ -152,7 +152,7 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
 export const useAccountFromChat = Effect.fn('useAccountFromChat')(function* (
   providerId: SubscriptionProviderId,
   account: string,
-  output: SlashCommandOutput = transcriptSlashCommandOutput,
+  output: SlashCommandOutput,
 ) {
   const used = yield* subscriptionProvider(providerId).switchTo(account);
   output.appendOutcome(switchReport(providerId, used));
@@ -161,7 +161,7 @@ export const useAccountFromChat = Effect.fn('useAccountFromChat')(function* (
 export const logoutFromChat = Effect.fn('logoutFromChat')(function* (
   target: CliLogoutTarget,
   stores: SettingsStores,
-  output: SlashCommandOutput = transcriptSlashCommandOutput,
+  output: SlashCommandOutput,
 ) {
   const lines = yield* logoutLines(target, stores);
   output.appendOutcome(lines.join('\n'));

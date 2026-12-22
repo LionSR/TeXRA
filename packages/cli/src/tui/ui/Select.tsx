@@ -74,18 +74,13 @@ interface SelectProps<T> {
   readonly onCancel: () => void;
   readonly maxVisibleItems?: number;
   readonly showOverflow?: boolean;
-  /** Whether this list currently owns terminal input. */
-  readonly isActive?: boolean;
   /** Controlled highlighted value. `null` keeps the internal keyboard cursor
    *  ready without presenting a row as selected. */
   readonly highlightedValue?: T | null;
   readonly onHighlightChange?: (value: T) => void;
-  /** Disable direct 1-9/a-z activation for arrow-only lists. */
-  readonly hotkeys?: boolean;
-  /** Set false when this Select is a standalone focus target rather than a
-   *  cyclic menu: a move past either edge clamps instead of wrapping.
-   *  Defaults to true (existing wrap-around behavior). */
-  readonly wrap?: boolean;
+  /** A standalone focus target rather than a menu: no 1-9/a-z activation,
+   *  and a move past either edge stops instead of wrapping. */
+  readonly arrowsOnly?: boolean;
   /** Absent, a single-select list: hotkeys (1-9, then a-z) select-and-close
    *  via `onSelect`; Enter does the same on the highlighted row; Space is
    *  unhandled. Present, a multi-select one: Space and hotkeys instead toggle
@@ -101,7 +96,6 @@ interface SelectProps<T> {
     item: SelectItem<T>,
     state: {
       readonly active: boolean;
-      readonly focused: boolean;
       /** On the focused row, what the list hides (`+1 earlier, +2 more`). */
       readonly overflowText: string | undefined;
     },
@@ -134,12 +128,12 @@ function nextSelectHighlightIndex<T>({
   direction,
   highlight,
   items,
-  wrap = true,
+  wrap,
 }: {
   readonly direction: -1 | 1;
   readonly highlight: number;
   readonly items: SelectItems<T>;
-  readonly wrap?: boolean;
+  readonly wrap: boolean;
 }): number {
   const count = selectItemCount(items);
   if (count === 0) return 0;
@@ -304,9 +298,9 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
       direction,
       highlight: current,
       items,
-      wrap: props.wrap,
+      wrap: !props.arrowsOnly,
     });
-    if (props.wrap === false && next === current) {
+    if (props.arrowsOnly && next === current) {
       return;
     }
     highlightRef.current = next;
@@ -350,7 +344,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
       // mode, direct toggle). Ignore Ctrl chords: Ctrl+C exits the app through
       // App's unified handler, and other Ctrl+<letter> chords were never
       // meant as row hotkeys.
-      if (!key.ctrl && props.hotkeys !== false) {
+      if (!key.ctrl && !props.arrowsOnly) {
         const idx = selectIndexForHotkeyInput(input);
         if (idx != null) {
           const choice = choiceAt(idx);
@@ -370,7 +364,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         }
       }
     },
-    { isActive: (props.isActive ?? true) && !typingAhead },
+    { isActive: !typingAhead },
   );
 
   return (
@@ -418,7 +412,6 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
                 </Box>
                 {props.renderItem(item, {
                   active,
-                  focused,
                   overflowText: showInlineOverflow || undefined,
                 })}
               </>

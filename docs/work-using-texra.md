@@ -13,6 +13,8 @@ Papers, proofs and code that researchers made with TeXRA. Yours can be next: fin
 - [**TNLean**](https://github.com/LionSR/TNLean): Lean 4 formalization of
   tensor-network theory, including matrix-product states and their canonical
   forms.
+- [**QICLean**](https://github.com/LionSR/QICLean): quantum information in
+  Lean 4.
 - [**gaussianx**](https://github.com/LionSR/gaussianx): JAX library for quantum
   many-body physics with Gaussian and non-Gaussian variational states.
 - [**MIPStarRE**](https://github.com/LionSR/MIPStarRE): Lean formalization of
@@ -22,7 +24,8 @@ Papers, proofs and code that researchers made with TeXRA. Yours can be next: fin
 
 - [**Can Theoretical Physics Research Benefit from Language Agents?**](https://arxiv.org/abs/2506.06214),
   Sirui Lu, Zhijing Jin, Terry Jingchen Zhang, Pavel Kos, J. Ignacio Cirac, and
-  Bernhard Schölkopf (ICML 2026). The position paper behind TeXRA.
+  Bernhard Schölkopf. The position paper behind TeXRA, published at ICML 2026 as
+  [Position: LLM for Physics Research Requires Domain-Specialized Training and Tooling](https://proceedings.mlr.press/v306/lu26av.html).
 - [**Co-Designing Quantum Codes with Transversal Diagonal Gates via Multi-Agent Systems**](https://arxiv.org/abs/2510.20728),
   Xi He, Sirui Lu, and Bei Zeng (2025).
 - [**Multi-agent Autoformalization of Tensor Network Theory**](https://arxiv.org/abs/2607.07857),

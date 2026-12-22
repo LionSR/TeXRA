@@ -46,7 +46,6 @@ import {
   truncateWithEllipsis,
   type RunId,
   type TokenUsageStats,
-  type ToolCard,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
@@ -136,28 +135,6 @@ export class AgentCliTurnRecord {
   }
 }
 
-/**
- * The card of an agent-CLI call: its prompt, and a badge when it continues
- * an existing thread.
- */
-export function agentCliCallCard(
-  title: string,
-  prompt: string,
-  followUp: boolean,
-): ToolCard {
-  return {
-    title,
-    sections: [
-      ...(prompt
-        ? [{ kind: 'text' as const, label: 'Prompt:', text: prompt }]
-        : []),
-      ...(followUp
-        ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
-        : []),
-    ],
-  };
-}
-
 interface AgentWorkspaceOptions {
   workingDirectory?: string;
   additionalDirectories?: string[];
@@ -238,8 +215,6 @@ interface AgentCliProvider<I, S, R> {
   /** Where the approved command runs, when the call's own directory is not
    *  it (`ToolCommand.cwd`). */
   readonly cwd?: 'unknown';
-  /** The card a call states from its input. */
-  readonly card?: (input: I) => ToolCard;
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -398,7 +373,18 @@ export function agentCliTool<
     name: provider.name,
     description: `${provider.description} Requires follow-up support. The launch returns a run ID. ${followUpInstructions(provider)}`,
     schema: provider.schema,
-    card: provider.card,
+    // Its prompt, and a badge when it continues an existing thread.
+    card: (input) => ({
+      title: provider.name,
+      sections: [
+        ...(input.prompt
+          ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
+          : []),
+        ...(provider.resumeId(input) !== undefined
+          ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
+          : []),
+      ],
+    }),
     command: {
       text: (input) => `[${provider.name}] ${input.prompt}`,
       ...(provider.cwd !== undefined && { cwd: provider.cwd }),

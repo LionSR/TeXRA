@@ -20,13 +20,22 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import { Context, Effect, Exit, Option, Schema, SubscriptionRef } from 'effect';
+import {
+  Clock,
+  Context,
+  Effect,
+  Exit,
+  Option,
+  Schema,
+  SubscriptionRef,
+} from 'effect';
 import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { Inbox } from '@agent/followUp/Inbox';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
+import { nameChild } from '@agent/runtime/agentNames';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
   RunRegistry,
@@ -48,7 +57,7 @@ import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { convertToolSchema } from '@tools/core/toolSchema';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
-import { logFollowUps, logUserMessage } from '@agent/trace/traceLogs';
+import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
@@ -75,6 +84,7 @@ import {
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import type { LogWriteError } from '@shared/session/sessionLog';
+import { withMessageSource } from '@shared/transcript/conversationFormat';
 import {
   Approvals,
   type CellError,
@@ -82,8 +92,9 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import { parseWorkingDirectory } from './AgentLaunchContext';
-import { formatDelivery } from './deliveryEnvelope';
+import { launchEnv } from './AgentLaunchContext';
+import { followUpText, openingRequest } from './messageText';
+import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
 import { callRequests, workAutoApproved } from './requests';
@@ -311,8 +322,15 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
       const runId = generateRunId();
       const open = Effect.gen(function* () {
         const log = yield* SessionLog;
+        const { identity } = launch;
         yield* registerRun(runId, launch.config, {
-          identity: launch.identity,
+          identity:
+            identity.kind === 'agent'
+              ? {
+                  ...identity,
+                  agent: yield* nameChild(parent.id, identity.agent),
+                }
+              : identity,
           takesFollowUps: false,
           parent,
           description: launch.description,
@@ -369,7 +387,6 @@ export const externalAgentRun = (
   Effect.gen(function* () {
     const { agent, config } = entry;
     const log = yield* SessionLog;
-    const roots = yield* SessionRoots;
     const target =
       entry.kind === 'resume'
         ? externalAgentOf(agent)
@@ -387,15 +404,8 @@ export const externalAgentRun = (
     // share additional tools. Opening this turn loads no project MCP
     // configuration, installed plugin or script.
     const services = yield* (yield* ProjectTools).services(registered.owner);
-    const workingDirectory = yield* Effect.fromResult(
-      parseWorkingDirectory(config.workingDirectory),
-    );
+    const env = yield* launchEnv(config);
     const logger = new TraceEmitter((event) => log.publish(runId, event));
-    const env = {
-      roots,
-      workingDirectory,
-      cwd: workingDirectory ?? roots.workspace,
-    };
     const tools = yield* externalTools(
       config.tools,
       runId,
@@ -407,6 +417,9 @@ export const externalAgentRun = (
     let prompt: string;
     let asked: string;
     if (entry.kind === 'fresh') {
+      // Read before the run is registered: a skill that is not enabled
+      // refuses the launch and leaves no run behind.
+      const request = yield* openingRequest(config, env.roots);
       activation = yield* registerRun(runId, config, {
         ...entry.registration,
         identity: {
@@ -417,16 +430,19 @@ export const externalAgentRun = (
         takesFollowUps: true,
       });
       // An agent CLI is sent no media: it reads the attached files by path.
-      prompt =
-        config.mediaFiles.length === 0
-          ? config.instruction
+      prompt = [
+        withMessageSource(request, config.messageSource),
+        ...(config.mediaFiles.length === 0
+          ? []
           : [
-              config.instruction,
               'Attached files, to read from disk:',
               ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
-            ].join('\n');
-      asked = config.displayInstruction ?? config.instruction;
-      logUserMessage(logger, asked);
+            ]),
+      ].join('\n');
+      asked = getDisplayedInstruction(config);
+      logUserMessage(logger, asked, {
+        from: { kind: 'user', source: config.messageSource },
+      });
     } else {
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
@@ -445,18 +461,20 @@ export const externalAgentRun = (
           return messages;
         }),
       );
-      logFollowUps(logger, queued);
+      for (const row of queued) logFollowUp(logger, row);
       asked = queued
         .map(({ content }) => followUpDisplay(content))
         .join('\n\n');
+      const now = yield* Clock.currentTimeMillis;
       prompt = queued
-        .map(({ content }) =>
-          'delivery' in content
-            ? formatDelivery(content.delivery)
-            : (content.media ?? []).length > 0
-              ? `${content.text}\n\n(This message had attachments, which are not passed to this agent.)`
-              : content.text,
-        )
+        .flatMap((row) => [
+          followUpText(row, now),
+          ...('media' in row.content && row.content.media?.length
+            ? [
+                '(This message had attachments, which are not passed to this agent.)',
+              ]
+            : []),
+        ])
         .join('\n\n');
     }
     const turn = registered.agent.turn({

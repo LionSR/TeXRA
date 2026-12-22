@@ -204,10 +204,9 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     transientNotice:
       transientNotice ??
       (outage !== null
-        ? { kind: 'message', text: 'Offline' }
+        ? { text: 'Offline' }
         : connecting
           ? {
-              kind: 'message',
               text: joinFacts(['No model connected', '/login']),
             }
           : undefined),
@@ -265,7 +264,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
               <Text
                 key={`${segment.text}-${index}`}
                 color={segment.color}
-                dimColor={segment.dim === true}
+                dimColor={segment.color === undefined}
               >
                 {segment.text}
               </Text>

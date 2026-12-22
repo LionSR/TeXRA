@@ -1,3 +1,6 @@
+// Node imports
+import { parse } from 'node:path';
+
 // Third-party imports
 import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -12,7 +15,9 @@ import { resolveToolPath, type ToolPathCall } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
 import { executeCommand } from '@utils/system/execUtils';
+import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import { withLogChannel } from '@logger/effectLog';
+import { headExcerpt } from '@utils/text/appendTail';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -82,12 +87,16 @@ type GrepInput = typeof GrepInputSchema.Type;
 
 const CHANNEL = 'GrepTool';
 
+/** Characters of ripgrep's own error text shown in a result. */
+const WARNING_MAX_CHARS = 2_000;
+
 function buildArguments(input: GrepInput): string[] {
   const outputMode: OutputMode = input.output_mode;
   // With one file to search ripgrep prints no path, so a line would begin
   // with the file's own text: its indentation is then lost where the output
   // is trimmed, and a blank context line where empty lines are dropped.
-  const args: string[] = ['--color=never', '--with-filename'];
+  // A config file could name a program to run on each searched file.
+  const args: string[] = ['--no-config', '--color=never', '--with-filename'];
 
   switch (outputMode) {
     case 'files_with_matches':
@@ -197,12 +206,13 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     pending += chunk.slice(start);
     if (lines.length > 0) parts.push(lines.join('\n'));
   };
-  // Drain even after the page fills. A later error or limit still fails
-  // the search, and interruption still closes the command's scope.
+  // Drain even after the page fills. A later limit still fails the search,
+  // and interruption still closes the command's scope. With no folder open an
+  // absolute path is searched from its own root.
   const result = yield* executeCommand(command, {
-    cwd: gitignore.root ?? call.cwd,
+    cwd: gitignore.root ?? call.cwd ?? parse(path.absolute).root,
     output: { stdout: read },
-  });
+  }).pipe(onMachineEnvironment);
 
   if (result.end._tag === 'LimitExceeded') {
     return yield* new ToolError(
@@ -221,18 +231,24 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   if (result.end._tag !== 'Exited') {
     return yield* new ToolError(`ripgrep did not finish: ${result.stderr}`);
   }
-  // ripgrep exit codes: 0 = matches found, 1 = no matches, 2 = error.
-  const exitCode = result.end.code;
-  if (exitCode >= 2) {
+  read('\n'); // Finish a last line without a newline.
+  // ripgrep exit codes: 0 = matches found, 1 = no matches, 2 = an error, such
+  // as one unreadable file, whether or not other files matched.
+  const { code } = result.end;
+  const failure =
+    code < 2
+      ? undefined
+      : headExcerpt(result.stderr || `exit code ${code}`, WARNING_MAX_CHARS);
+  if (failure !== undefined && totalCount === 0) {
     return yield* new ToolError(
-      `Regex error: ${result.stderr || `exit code ${exitCode}`}.\n` +
-        `To fix, either:\n` +
-        `- Escape special regex characters in the pattern (e.g. \\., \\(, \\{)\n` +
-        `- Set literal: true for exact string matching: { "literal": true }`,
+      failure.includes('regex parse error')
+        ? `${failure}\n` +
+            `To fix, either:\n` +
+            `- Escape special regex characters in the pattern (e.g. \\., \\(, \\{)\n` +
+            `- Set literal: true for exact string matching: { "literal": true }`
+        : `ripgrep failed: ${failure}`,
     );
   }
-
-  read('\n'); // Finish a last line without a newline.
   if (totalCount === 0) {
     return executed(
       `No matches found for "${input.pattern}" in ${display}. ` +
@@ -246,11 +262,16 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const unit = countedUnit(input);
   const summary = `Found ${returnedCount} of ${formatResultCount(totalCount, unit)} for "${input.pattern}" in ${display}`;
   const hasMore = offset + returnedCount < totalCount;
-  const output = hasMore
+  const shown = hasMore
     ? `${page}\n\n[Showing ${returnedCount} of ${formatResultCount(totalCount, unit)}. Use offset=${offset + returnedCount} to see more.]`
     : page.trimEnd();
 
-  return executed(output, summary);
+  return executed(
+    failure === undefined
+      ? shown
+      : `${shown}\n\n[ripgrep could not search everything: ${failure}]`,
+    summary,
+  );
 });
 
 export const GrepTool = defineTool({

@@ -15,13 +15,12 @@ import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
-import { executeVscodeCommand } from '@frontend/system/commandUtils';
-import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
+import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { openFilesDialog, quickPick } from '@frontend/ui/dialogs';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
-import type { HostFailed, NoticeLevel } from '@texra/hosts/uiHosts';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
@@ -31,7 +30,7 @@ import {
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
-import { openFile } from './openFile';
+import { openDirectory, openFile } from './openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
@@ -82,17 +81,6 @@ function runHandler<A, E, R>(
   return Effect.mapError(handler, (cause) => hostFailure(command, cause));
 }
 
-/** Reveal `fsPath` in the OS file manager, with the command's own result
- *  discarded. */
-function revealFileInOS(fsPath: string) {
-  return Effect.asVoid(
-    runHandler(
-      'revealFileInOS',
-      executeVscodeCommand('revealFileInOS', vscode.Uri.file(fsPath)),
-    ),
-  );
-}
-
 /** This window's half of its `openGuiWindow`, for the view's scope: every
  *  verb mapped onto a VS Code command or an editor API. The verbs that act
  *  on the view itself (its placement and its reveal) are bound where the
@@ -115,10 +103,8 @@ export function createExtensionHostRequests(
   };
 
   return {
-    // The host's members read `this`, so they cross the boundary bound.
-    notify: (level: NoticeLevel, message: string) =>
-      vscodeUi.notify(level, message),
-    ask: askNotice,
+    notify: vscodeUi.notify,
+    ask: vscodeUi.ask,
     openPath: (file, line) => runHandler('openFile', openFile(file, line)),
     openFiles: openFilesDialog,
     openSettings: (target) =>
@@ -145,7 +131,7 @@ export function createExtensionHostRequests(
     gettingStarted: (action) =>
       Effect.asVoid(runHandler(action, gettingStarted(action))),
     // Each command is named, so a failure carries a tag, never a rejection.
-    openDirectory: revealFileInOS,
+    openDirectory,
     pickExportFormat: quickPick(TRANSCRIPT_EXPORT_COPY.formats, {
       title: TRANSCRIPT_EXPORT_COPY.pick.title,
       placeHolder: TRANSCRIPT_EXPORT_COPY.pick.prompt,

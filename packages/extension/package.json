@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "Open a new research direction with many models. Agents that work as a team on derivations, Lean 4 proofs and LaTeX.",
+  "description": "Open a new research direction. Put ChatGPT, Grok, Claude Code and your other AI subscriptions on one hard problem, with Lean 4 and LaTeX.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {
@@ -262,14 +262,14 @@
     "keybindings": [
       {
         "command": "texra.execute",
-        "key": "ctrl+alt+e",
-        "mac": "cmd+option+e",
+        "key": "ctrl+f6",
+        "mac": "cmd+f6",
         "when": "texra.activated"
       },
       {
         "command": "texra.showMainView",
-        "key": "ctrl+alt+m",
-        "mac": "cmd+option+m",
+        "key": "ctrl+shift+f6",
+        "mac": "cmd+shift+f6",
         "when": "texra.activated"
       },
       {
@@ -290,9 +290,11 @@
   "keywords": [
     "latex",
     "tex",
-    "academic",
-    "writing",
     "research",
+    "mathematics",
+    "physics",
+    "theorem proving",
+    "Lean 4",
     "agent",
     "llm",
     "AI",

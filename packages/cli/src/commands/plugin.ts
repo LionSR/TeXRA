@@ -1,11 +1,10 @@
-import { Effect, type FileSystem, Option } from 'effect';
+import { Effect, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { ToolCatalog, ToolRegistry } from '@texra-ai/worldline/plugins';
 import {
   InstalledPlugins,
   PluginRequestError,
-  type PluginEnv,
   type PluginListing,
   type PluginUpdate,
 } from '@texra-ai/worldline/host';
@@ -28,11 +27,7 @@ import {
 } from '@ui/copy/plugins';
 import { formatPluginTrustSummary } from '../runtime/approval/approvalSummaries';
 
-import {
-  type CliContext,
-  CliInvocation,
-  CliUsageError,
-} from '../runtime/platform/cliContext';
+import { type CliContext, CliUsageError } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import {
   safeTerminalText,
@@ -51,7 +46,6 @@ import {
   commandResult,
   emitCliResult,
 } from '../runtime/platform/output';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**
  * A mistake in what the user asked (an unknown name, a taken name) exits 2;
@@ -64,23 +58,6 @@ function pluginExitCode(error: unknown): number {
     ? CliExitCode.Usage
     : CliExitCode.AgentError;
 }
-
-/**
- * Open the platform for its roots (the global state the record lives in and
- * the global storage the managed plugins live under), then run one plugin
- * operation, whose spawner git runs on.
- */
-const withPluginEnv = Effect.fn('withPluginEnv')(function* <A, E>(
-  operation: (
-    env: PluginEnv & { readonly workspace: string | undefined },
-  ) => Effect.Effect<
-    A,
-    E,
-    ChildProcessSpawner | FileSystem.FileSystem | CliInvocation
-  >,
-) {
-  return yield* operation((yield* cliPlatform).roots);
-});
 
 function formatPluginList(plugins: readonly PluginListing[]): string {
   if (plugins.length === 0) {
@@ -148,7 +125,6 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  that takes no input (`--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
-  // The review reads as `texra run`'s prompt for the same request.
   writeTextStderr(visibleControlText(formatPluginTrustSummary(review)));
   if (context.mode !== 'interactive') {
     writeTextStderr(
@@ -199,7 +175,7 @@ const pluginInstallCommand = cliCommand('install', {
   catchExitCode: pluginExitCode,
   run: (_, input) =>
     // A relative folder resolves in this directory, the CLI's project.
-    withPluginEnv((env) =>
+    Effect.flatMap(cliPlatform, ({ roots: env }) =>
       installPluginsFrom(
         {
           source: input.source,
@@ -362,7 +338,7 @@ const pluginRemoveCommand = cliCommand('remove', {
   config: { name: NAME_ARG },
   catchExitCode: pluginExitCode,
   run: (_, input) =>
-    withPluginEnv((env) =>
+    Effect.flatMap(cliPlatform, ({ roots: env }) =>
       InstalledPlugins.remove(input.name, env).pipe(
         Effect.flatMap((removed) => {
           const result = { removed: removed.name, path: removed.path };
@@ -433,7 +409,7 @@ const pluginUpdateCommand = cliCommand('update', {
   },
   catchExitCode: pluginExitCode,
   run: (_, input) =>
-    withPluginEnv((env) =>
+    Effect.flatMap(cliPlatform, ({ roots: env }) =>
       InstalledPlugins.update(Option.toArray(input.name), env).pipe(
         Effect.flatMap((updates) =>
           emitCliResult({

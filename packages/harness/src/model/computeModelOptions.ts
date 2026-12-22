@@ -40,7 +40,6 @@ import { readModelSettings } from './modelSettings';
 import {
   REASONING_LEVELS_KEY,
   routeReasoningOf,
-  servingBackend,
   type RouteReasoning,
 } from './reasoningLevel';
 
@@ -100,12 +99,6 @@ export const keyUnreadableSentence = (
   cause?: string,
 ): string =>
   `Could not read the ${providerDisplayName(provider)} API key${cause === undefined ? '.' : `: ${cause}`}`;
-
-/** What a model no API-key route serves reads as, where a bind for its key
- *  turns it down. */
-export const noApiKeyProviderSentence = (
-  config: Pick<ModelConfig, 'label'>,
-): string => `Model "${config.label}" has no direct API-key provider.`;
 
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
@@ -324,8 +317,8 @@ export type ModelVerdict =
       readonly savedEffort: ReasoningEffort | undefined;
       /**
        * What a run on the route sends for reasoning; absent when the model
-       * does not reason there, or no backend serves the route (a model
-       * with no route, whose row is unavailable).
+       * does not reason there, or has no route (`no-api-key`: its row is
+       * unavailable).
        */
       readonly reasoning: RouteReasoning | undefined;
     };
@@ -348,20 +341,17 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
   const accounts = yield* SubscriptionAccounts;
   const keyStatus = yield* Cache.make({
     capacity: Infinity,
-    // The settings read already checked Kimi Code to decide its route.
     lookup: (provider: ApiKeyProviderId) =>
-      provider === 'kimiCode'
-        ? Effect.succeed(settings.kimiCodeKey)
-        : hasUsableApiKey(secrets, provider).pipe(
-            Effect.catchTag('SecretsFailed', (failure) =>
-              Effect.logWarning(
-                `Failed to read ${providerDisplayName(provider)} API key status.`,
-              ).pipe(
-                Effect.annotateLogs({ data: failure.cause }),
-                Effect.as<KeyStatus>('unreadable'),
-              ),
-            ),
+      hasUsableApiKey(secrets, provider).pipe(
+        Effect.catchTag('SecretsFailed', (failure) =>
+          Effect.logWarning(
+            `Failed to read ${providerDisplayName(provider)} API key status.`,
+          ).pipe(
+            Effect.annotateLogs({ data: failure.cause }),
+            Effect.as<KeyStatus>('unreadable'),
           ),
+        ),
+      ),
   });
   const catalog = yield* Effect.cached(
     accounts.chatgptModels.pipe(
@@ -485,9 +475,9 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
         savedEffort,
         // The bind's own decision over the bind's inputs (`binding.ts`
         // `reasoningOf`): the routed config, the model string's request, the
-        // saved level and the route. A model no backend serves has none to show.
+        // saved level and the route. A model with no route has none to show.
         reasoning:
-          servingBackend(config) === undefined
+          route.kind === 'no-api-key'
             ? undefined
             : routeReasoningOf({
                 config,

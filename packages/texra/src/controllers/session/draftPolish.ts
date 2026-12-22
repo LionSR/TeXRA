@@ -1,7 +1,8 @@
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 import { helperCall, normalizeProviderError } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { Rejected } from '@texra-ai/worldline/schemas';
 
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 
@@ -43,12 +44,6 @@ const POLISH_PROMPT_PREFIX =
     'Text to correct:',
   ].join('\n') + '\n';
 
-/** A draft the helper model could not polish; the message says why. */
-class PolishFailed extends Schema.TaggedError<PolishFailed>()('PolishFailed', {
-  message: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-}) {}
-
 /**
  * Polish `text` with the configured helper model. Fails with the reason the
  * helper could not answer, formatted for the user.
@@ -65,7 +60,7 @@ export const polishTextWithAI = Effect.fn('polishTextWithAI')(
       { agentName: 'polish', runId: null },
     );
     if (responseText.trim() === '') {
-      return yield* new PolishFailed({ message: 'Model returned no text.' });
+      return yield* new Rejected({ reason: 'Model returned no text.' });
     }
     const corrected = extractTextFromTag(responseText, 'corrected_text');
     if (!corrected) {
@@ -79,7 +74,7 @@ export const polishTextWithAI = Effect.fn('polishTextWithAI')(
     const { message } = normalizeProviderError(error);
     return Effect.logError(`Error polishing text: ${message}`).pipe(
       withLogChannel(CHANNEL),
-      Effect.andThen(Effect.fail(new PolishFailed({ message, cause: error }))),
+      Effect.andThen(Effect.fail(new Rejected({ reason: message }))),
     );
   }),
 );

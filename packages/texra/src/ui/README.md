@@ -5,7 +5,7 @@ holds its rules; the values live in code.
 
 ## What the UI has to say
 
-TeXRA is a workspace for opening new research directions with many models, and they are trusted to
+TeXRA is a workspace for opening new research directions, and they are trusted to
 do the work. The interface is for the person: to follow what is happening and to step in, not to
 supervise each step. Every surface serves one of these:
 
@@ -88,7 +88,7 @@ supervise each step. Every surface serves one of these:
 - **One icon per action.** The same action shows the same icon on every
   host, and a button reads it from `ACTION_ICON` (`copy/actionIcons.ts`):
   add, agent activity, an API key, copy, delete what is stored, dismiss or remove from a
-  list, export, fork, a guide, install an editor extension, more, open a folder as a project, open
+  list, edit, export, fork, a guide, install an editor extension, more, open a folder as a project, open
   outside TeXRA (a web page, a folder in the file manager), refresh, rename, reset to a default, retry
   or restart, run in a terminal, search, settings, sign in, stop. Going to
   something inside TeXRA never draws the open-outside icon.
@@ -117,6 +117,13 @@ supervise each step. Every surface serves one of these:
   are strings and by `factDot()` (`wa/factDot.ts`) when they are elements.
 - **Disclosure toggles.** A button that opens a section passes `expanded`
   and names no icon: the helper draws the chevron, which turns while open.
+- **Disclosures** (`wa-details`). One with no box takes `appearance="plain"`,
+  and `.collapsible-quiet` for its header when it stands inside a page or a
+  card; one with a box is `.panel-collapsible`. Web Awesome animates the
+  body, so no rule here does.
+- **Notices.** A failure, a warning or a hint with its answers is
+  `renderNotice` (`wa/notice.ts`): the tone's icon, the words, and the
+  actions beside them, or under them in a narrow view.
 - **Icons and menus.** `waIcon()` uses a square canvas. Dropdown items reserve
   one icon width and share their padding and type in `controlStyles.ts`.
   Style the `wa-dropdown-item` host: it does not expose a `base` part.
@@ -277,6 +284,9 @@ host's theme. A filled control has an outline only in high contrast.
   into `.is-compact` at 24px. Corners are 6px, 8px and 12px. Keep panel seams square; soften bounded controls and content.
 - The toolbar opens Agent, Files and Terminal. Each is a dockable tab, alongside
   editors, previews, review and logs. The left rail owns project and task history.
+  A project's New-task page says what has been happening there, and Search finds a
+  past task in any open project; both order and group tasks by
+  `ui/copy/taskHistory.ts`.
   Files opens a document in an adjacent group, preserving the explorer under the
   pointer. Terminal and logs default below documents. These are starting positions,
   not fixed regions: every group can split horizontally or vertically.
@@ -290,6 +300,9 @@ host's theme. A filled control has an outline only in high contrast.
   inner native control is named, independently of the custom-element host.
 - Hover changes the surface color without moving the control. Selection
   uses the neutral `--surface-selected` fill and a weight, underline, or state indicator.
+- A dialog is `createOverlayDialog`
+  (`packages/desktop/src/renderer/overlayDialog.ts`): Web Awesome draws its
+  title and close button, and its buttons are slotted as `footer`.
 - Settings use a vertical category rail on desktop, with Up/Down and
   Home/End navigation. The extension keeps its horizontal tabs.
 

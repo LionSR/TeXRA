@@ -1,10 +1,19 @@
 import { Schema, Struct } from 'effect';
-import { type BillingRoute, BillingRouteSchema } from '@texra-ai/llm';
+import { BillingRouteSchema } from '@texra-ai/llm';
 
 import {
   NonNegativeFiniteSchema,
   NonNegativeIntSchema,
 } from './nonNegativeInt';
+
+/** Who paid for a usage record: a model call's billing route, or the Claude
+ *  subscription a delegated Claude Code run is signed in with. */
+const UsageRouteSchema = Schema.Union([
+  BillingRouteSchema,
+  Schema.Literal('claude-subscription'),
+]);
+/** {@link UsageRouteSchema}'s value. */
+export type UsageRoute = typeof UsageRouteSchema.Type;
 
 /**
  * Priced token counts under the names of the package's `TurnUsage`, from
@@ -15,17 +24,13 @@ export const TokenUsageStatsSchema = Schema.Struct({
   inputTokens: NonNegativeIntSchema,
   outputTokens: NonNegativeIntSchema,
   cost: NonNegativeFiniteSchema,
-  /** Prompt tokens read from the provider's cache. */
+  /** The part of `inputTokens` read from the provider's cache. The rest is
+   *  what the cache did not serve, cache writes included. */
   cachedInputTokens: Schema.optional(NonNegativeIntSchema),
-  /** Prompt tokens the cache did not serve: input minus cache reads, so
-   *  cache writes included. */
-  cacheMissInputTokens: Schema.optional(NonNegativeIntSchema),
   /** Prompt tokens written to the provider's cache (Anthropic). */
   cacheWriteTokens: Schema.optional(NonNegativeIntSchema),
   reasoningTokens: Schema.optional(NonNegativeIntSchema),
-  /** Prompt tokens a provider-run tool added (Google). */
-  toolUsePromptTokens: Schema.optional(NonNegativeIntSchema),
-  usageRoute: Schema.optional(BillingRouteSchema),
+  usageRoute: Schema.optional(UsageRouteSchema),
   /** The subscription plan that covered this usage, when the route names one
    *  (today only `chatgpt-subscription`). Recorded per usage row so a resumed
    *  run still reports the plan it actually ran on, not today's. */
@@ -35,33 +40,14 @@ export const TokenUsageStatsSchema = Schema.Struct({
 /** A model call's token counts and cost, or a run's sum of them. */
 export type TokenUsageStats = typeof TokenUsageStatsSchema.Type;
 
-/**
- * The cache counts of one call whose provider reports its cache reads:
- * the reads, and the input they did not cover. Every protocol counts cache
- * reads and writes inside the input, so a write is a miss. `null` reads are
- * a provider that reported none, and the record carries neither count.
- */
-export function cacheReadSplit(
-  inputTokens: number,
-  cachedInputTokens: number | null,
-): Pick<TokenUsageStats, 'cachedInputTokens' | 'cacheMissInputTokens'> {
-  if (cachedInputTokens === null) return {};
-  return {
-    cachedInputTokens,
-    cacheMissInputTokens: Math.max(0, inputTokens - cachedInputTokens),
-  };
-}
-
 /** The sum with no charges has all counters and no route or plan. */
 export const EMPTY_USAGE = Object.freeze({
   inputTokens: 0,
   outputTokens: 0,
   cost: 0,
   cachedInputTokens: 0,
-  cacheMissInputTokens: 0,
   cacheWriteTokens: 0,
   reasoningTokens: 0,
-  toolUsePromptTokens: 0,
 } satisfies Required<Omit<TokenUsageStats, 'usageRoute' | 'usagePlan'>>);
 const USAGE_COUNTER_KEYS = Struct.keys(EMPTY_USAGE);
 
@@ -80,7 +66,7 @@ export function sumUsageStats(
 ): TokenUsageStats {
   const total = { ...EMPTY_USAGE };
   let first = true;
-  let route: BillingRoute | undefined;
+  let route: UsageRoute | undefined;
   let plan: string | undefined;
   for (const usage of items) {
     if (isEmptyUsage(usage)) continue;

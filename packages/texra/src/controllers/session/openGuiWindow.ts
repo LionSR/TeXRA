@@ -54,6 +54,7 @@ import type {
   HostCommand,
 } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import { messageDraft } from '@texra/shared/session/surface';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
@@ -105,7 +106,11 @@ import {
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { Bot } from '@texra/tools/CoordinateTool';
-import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import {
+  entryAgent,
+  SETUP_AGENT_NAME,
+  SETUP_INSTRUCTION,
+} from '@texra/agent/entryAgent';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import {
   hostFailed,
@@ -419,8 +424,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       contextFiles: [],
       mediaFiles: [],
       skills: [],
-      instruction:
-        'Help me set up TeXRA. Probe the environment and check model access. Ask before installing missing dependencies or changing settings. Verify each change, then help me start a first task in my chosen project.',
+      instruction: SETUP_INSTRUCTION,
     }).pipe(
       // runValidated has already presented a rejected launch.
       Effect.catch(() => Effect.undefined),
@@ -485,6 +489,19 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           text: end.output.response,
         } satisfies HostOutcome;
       });
+    if (request.kind === 'readLatestReply')
+      return session.records.readLatestReply(request.run).pipe(
+        Effect.map((reply) => ({
+          kind: 'text' as const,
+          // Its first paragraph of prose says what it came to. A heading, a
+          // table, a code block or a displayed formula does not.
+          text:
+            reply
+              ?.split(/\n\s*\n/)
+              .find((part) => !/^(?:#|```|\||\$\$|\\\[|!\[)/.test(part)) ?? '',
+        })),
+        Effect.mapError((cause) => hostFailure('readLatestReply', cause)),
+      );
     // An absolute path is used as is; a relative one names a file of this
     // session's workspace.
     const absolutePathOf = Effect.fnUntraced(function* (file: string) {
@@ -662,22 +679,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             from?.at,
           );
           const select = { kind: 'selectOnArrival', runId, cursor } as const;
-          if (from !== undefined) {
-            // A literal such as [Image #1] can precede the real attachment.
-            // Only the attachment identifies its reference in the message.
-            const images = from.media.map((media) => ({
-              ...media,
-              reference: media.reference ?? `[${media.name}]`,
-            }));
-            const missing = images
-              .map(({ reference }) => reference)
-              .filter((reference) => !from.draft.includes(reference));
-            const text = [from.draft, ...missing].filter(Boolean).join(' ');
-            bridge.surfaceAction({
-              ...select,
-              draft: { text, images },
-            });
-          } else bridge.surfaceAction(select);
+          bridge.surfaceAction(
+            from === undefined
+              ? select
+              : { ...select, draft: messageDraft(from.draft, from.media) },
+          );
           return done;
         }
         case 'record':
@@ -769,7 +775,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               });
               return done;
           }
-          return done;
       }
     });
     return Effect.provide(answer, requestLayer);

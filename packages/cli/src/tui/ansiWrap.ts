@@ -155,10 +155,10 @@ export function fitsTerminalLine(line: string, columns: number): boolean {
 
 export function wrapAnsiToWidth(
   text: string,
-  width?: number,
+  width: number,
   preserveMarkdownPrefix = false,
 ): string {
-  if (width == null || !Number.isFinite(width)) return text;
+  if (!Number.isFinite(width)) return text;
   const columns = Math.max(MIN_WRAP_WIDTH, Math.floor(width));
 
   const wrap = (line: string) => {

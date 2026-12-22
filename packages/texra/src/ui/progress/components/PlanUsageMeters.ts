@@ -19,6 +19,7 @@ import { PLAN_ROUTES } from '@texra-ai/llm';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
+import { planCompactName } from '@ui/copy/modelAccess';
 import {
   PLAN_USAGE,
   currentUsageWindows,
@@ -136,13 +137,7 @@ export class PlanUsageMeters extends TexraElement {
     const window =
       'unknown' in usage ? undefined : limitingUsageWindow(usage.windows);
     const mark = makerIcon(PLAN_ROUTES[usage.plan].provider);
-    const label =
-      usage.plan === 'chatgpt-subscription'
-        ? 'ChatGPT'
-        : usage.plan === 'kimi-code-subscription'
-          ? 'Kimi Code'
-          : planUsageName(usage);
-    const name = html`${mark ? waIcon(mark) : nothing}${label}`;
+    const name = html`${mark ? waIcon(mark) : nothing}${planCompactName(usage.plan)}`;
     if (window === undefined) return html`<span class="chip">${name}</span>`;
     const tone = subscriptionQuotaTone(window);
     const toneClass = tone === undefined ? '' : `tone-${tone}`;

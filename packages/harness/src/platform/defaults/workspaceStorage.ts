@@ -48,11 +48,7 @@ function storageIdentity(workspaceRoot: string): string {
 function workspaceStorageId(workspaceRoot: string | undefined): string {
   const trimmed = workspaceRoot?.trim();
   const source = trimmed ? storageIdentity(trimmed) : 'no-workspace';
-  const stem =
-    source === 'no-workspace'
-      ? 'no-workspace'
-      : sanitizeWorkspaceBasename(source);
-  return `${stem}-${truncatedHexId(source, 8)}`;
+  return `${sanitizeWorkspaceBasename(source)}-${truncatedHexId(source, 8)}`;
 }
 
 /*

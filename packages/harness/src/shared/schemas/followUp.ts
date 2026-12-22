@@ -40,8 +40,7 @@ export const FollowUpSenderSchema = Schema.Union([
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read
-   *  before `due`, in epoch milliseconds (`readableMessages`). It reminds
-   *  the run of its own intent and never becomes its instruction. */
+   *  before `due`, in epoch milliseconds (`readableMessages`). */
   Schema.Struct({ kind: Schema.Literal('self'), due: Schema.Int }),
 ]);
 /** Who sent a run a follow-up message. */
@@ -110,16 +109,12 @@ const FollowUpMessageSchema = Schema.Struct({
   skills: Schema.optional(ActivatedSkillsSchema),
   from: FollowUpSenderSchema,
 });
-/** A follow-up that is a message, not a child's delivery. */
-export type FollowUpMessage = typeof FollowUpMessageSchema.Type;
-
 /**
  * One follow-up as it is queued, taken, and shown: a message, or a child's
  * delivery to its parent, whose facts are rendered once, as the envelope its
- * parent's model reads, where the row becomes the run's message. `from` is
- * the provenance a consumer reads: a user's or parent's text becomes the
- * run's instruction, and a run's own note (`self`) is framed as one where it
- * becomes the message (`wakeNoteText`). A loop's own maintenance wake and a
+ * parent's model reads, where the row becomes the run's message. A run's own
+ * note (`from.kind: 'self'`) is framed as one there (`wakeNoteText`). A
+ * loop's own maintenance wake and a
  * person's `/compact` or model switch are never follow-up rows: the run's
  * loop holds those in memory (`FollowUpReader`).
  */
@@ -132,6 +127,23 @@ const FollowUpContentSchema = Schema.Union([
 ]);
 /** One follow-up: a message, or a child run's delivery. */
 export type FollowUpContent = typeof FollowUpContentSchema.Type;
+
+/** What a follow-up is to the run that reads it: what a person typed, another
+ *  run's message, the report of a run it started or asked, or its own note
+ *  for a later time. */
+export type FollowUpKind = 'user' | 'message' | 'report' | 'note';
+
+const KIND_OF_SENDER = {
+  user: 'user',
+  run: 'message',
+  self: 'note',
+} as const satisfies Record<FollowUpSender['kind'], FollowUpKind>;
+
+export const followUpKind = (followUp: {
+  readonly from: FollowUpSender;
+  readonly delivery?: unknown;
+}): FollowUpKind =>
+  'delivery' in followUp ? 'report' : KIND_OF_SENDER[followUp.from.kind];
 
 /** What a follow-up asks of its run, as its `followup.queued` row stores
  *  it. */
@@ -193,7 +205,7 @@ export function describeRejection(reason: ResumeRejection): string {
         ? 'This task is no longer in this project.'
         : 'This task has no saved configuration.';
     case 'finished':
-      return 'This run has finished. Start a new agent task to continue.';
+      return 'This run cannot be continued. Start it again, or start a new agent task.';
     case 'unusableCheckpoint':
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':

@@ -21,24 +21,22 @@ import {
 import { CREDENTIAL_LOST_NOTICE } from '@ui/copy/onboarding';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { bannerStyles } from '@ui/styles';
 import { TexraElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import { renderWarningBanner } from '@ui/wa/bannerFrame';
+import { renderNotice } from '@ui/wa/notice';
 import './DependencyBanner';
 
 @customElement('session-banners')
 export class SessionBanners extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    bannerStyles,
     css`
       :host {
         display: block;
         min-width: 0;
       }
       .slot {
-        padding-bottom: var(--wa-space-2xs);
+        padding-bottom: calc(var(--message-gap) + var(--wa-space-2xs));
       }
     `,
   ];
@@ -53,33 +51,26 @@ export class SessionBanners extends TexraElement {
    *  it after a first task has finished). Until then the welcome page is
    *  the one prompt, so the banner never repeats it on a first install. */
   private apiKeyBanner(): TemplateResult {
-    return renderWarningBanner({
+    return renderNotice({
       id: 'apiKeyBanner',
+      tone: 'warning',
       role: 'alert',
-      body: html`
-        <span>${CREDENTIAL_LOST_NOTICE}</span>
-        <div class="actions">
-          ${renderLabeledActionButton({
-            id: 'apiKeyBannerSubscriptions',
-            icon: ACTION_ICON.signIn,
-            text: 'Subscriptions',
-            onClick: () =>
-              this.send({
-                kind: 'openSettings',
-                target: 'models/subscriptions',
-              }),
-          })}
-          ${renderLabeledActionButton({
-            id: 'apiKeyBannerButton',
-            icon: ACTION_ICON.apiKey,
-            text: INSTRUCTION_ACTION_BUTTON_LABELS[
-              INSTRUCTION_ACTION.SET_API_KEY
-            ],
-            onClick: () =>
-              this.send({ kind: 'onboarding', action: 'setApiKey' }),
-          })}
-        </div>
-      `,
+      body: CREDENTIAL_LOST_NOTICE,
+      actions: html`${renderLabeledActionButton({
+        id: 'apiKeyBannerSubscriptions',
+        icon: ACTION_ICON.signIn,
+        text: 'Subscriptions',
+        onClick: () =>
+          this.send({
+            kind: 'openSettings',
+            target: 'models/subscriptions',
+          }),
+      })}${renderLabeledActionButton({
+        id: 'apiKeyBannerButton',
+        icon: ACTION_ICON.apiKey,
+        text: INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
+        onClick: () => this.send({ kind: 'onboarding', action: 'setApiKey' }),
+      })}`,
     });
   }
 
@@ -87,10 +78,11 @@ export class SessionBanners extends TexraElement {
     const { apiKey, dependency, service } = this.banners;
     let warning: TemplateResult;
     if (service?.kind === 'offline') {
-      warning = renderWarningBanner({
+      warning = renderNotice({
         id: 'serviceOfflineBanner',
+        tone: 'warning',
         role: 'status',
-        body: html`<span>${service.reason}</span>`,
+        body: service.reason,
       });
     } else if (apiKey) {
       warning = this.apiKeyBanner();
@@ -99,10 +91,11 @@ export class SessionBanners extends TexraElement {
         .missingTools=${dependency}
       ></dependency-banner>`;
     } else if (service?.kind === 'local') {
-      warning = renderWarningBanner({
+      warning = renderNotice({
         id: 'serviceLocalBanner',
+        tone: 'warning',
         role: 'status',
-        body: html`<span>${service.reason}</span>`,
+        body: service.reason,
       });
     } else {
       return nothing;

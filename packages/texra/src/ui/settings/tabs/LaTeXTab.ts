@@ -1,16 +1,15 @@
 /** LaTeX settings page, one section at a time: dependencies, compile and
  *  diff, and the editor's settings (recommended VS Code settings, review). */
 
-import { Predicate, Struct } from 'effect';
+import { Struct } from 'effect';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared webview
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import {
   type LatexSettingsStatus,
   DEFAULT_LATEX_SETTINGS_STATUS,
@@ -29,19 +28,17 @@ import {
   PLATFORM_PACKAGE_MANAGER,
   type LatexDependency,
   type LatexRecommendedSettingField,
-  type ProbedLatexTool,
   SCOOP_INSTALL_COMMAND,
   type InstallAdvice,
 } from '@texra/shared/constants/latexToolchain';
 
 // Local imports - shared webview toolkit
-import { settingsBannerStyles } from '@ui/styles';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
-import { renderSettingsBanner } from '@ui/wa/settingsBanner';
+import { renderNotice } from '@ui/wa/notice';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { renderSetStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -71,16 +68,12 @@ const COPY_INSTALL_COMMAND = 'Copy install command';
 interface DependencyInfo {
   readonly key: LatexDependency | 'latexWorkshop';
   readonly missingDesc: string;
-  /** The paths shown when installed, one line each: of the tools a line
-   *  names, the first one found. */
-  readonly pathLines?: readonly (readonly ProbedLatexTool[])[];
 }
 
 const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'compiler',
     missingDesc: 'TeX Live, MacTeX or MiKTeX. Needed to compile.',
-    pathLines: [['pdflatex'], ['latexmk']],
   },
   {
     key: 'latexWorkshop',
@@ -89,13 +82,11 @@ const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'latexdiff',
     missingDesc: 'Comes with most TeX distributions. Needed for diffs.',
-    pathLines: [['latexdiff']],
   },
   {
     key: 'image',
     missingDesc:
       'Ghostscript with GraphicsMagick or ImageMagick. Needed for page previews.',
-    pathLines: [['gs'], ['gm', 'magick']],
   },
 ];
 
@@ -103,13 +94,11 @@ const DEPENDENCIES: DependencyInfo[] = [
 export class LaTeXTab extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
-    settingsBannerStyles,
     statusMarkStyles,
     latexTabStyles,
   ];
 
-  @property({ attribute: false }) section: SettingsSectionName<'latex'> =
-    'dependencies';
+  @property({ attribute: false }) section!: SettingsSectionName<'latex'>;
 
   /** The host's LaTeX status, or the defaults until it arrives. */
   private get settings(): LatexSettingsStatus {
@@ -124,11 +113,7 @@ export class LaTeXTab extends TexraSignalElement {
     field?: LatexRecommendedSettingField,
     reset = false,
   ): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.APPLY_LATEX_SETTINGS,
-      field,
-      reset,
-    });
+    askHost((host) => host.applyLatexSettings({ field, reset }));
   }
 
   /** How to install `key` on this machine's platform. */
@@ -138,32 +123,21 @@ export class LaTeXTab extends TexraSignalElement {
   }
 
   private handleRunInTerminal(command: string): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.RUN_INSTALL_COMMAND,
-      installCommand: command,
-    });
-  }
-
-  /** Collect detected tool paths for a dependency. */
-  private getDetectedPaths(dep: DependencyInfo): string[] {
-    const { paths } = this.settings;
-    return (dep.pathLines ?? [])
-      .map((tools) =>
-        tools.map((tool) => paths[tool]).find(Predicate.isNotNull),
-      )
-      .filter(Predicate.isNotUndefined);
+    askHost((host) => host.runInstallCommand({ installCommand: command }));
   }
 
   private renderDependencyCard(dep: DependencyInfo): TemplateResult {
     const { key } = dep;
     const workshop = key === 'latexWorkshop';
-    const installed = workshop
-      ? (this.settings.editor?.latexWorkshopInstalled ?? false)
-      : this.settings.installed[key];
+    const { installed, paths } = workshop
+      ? {
+          installed: this.settings.editor?.latexWorkshopInstalled ?? false,
+          paths: [],
+        }
+      : this.settings.dependencies[key];
     const name = workshop ? 'LaTeX Workshop' : LATEX_DEPENDENCIES[key].label;
     const advice = workshop || installed ? null : this.adviceFor(key);
     const guideText = advice?.guide;
-    const detectedPaths = installed ? this.getDetectedPaths(dep) : [];
     const look: StatusLook = { tone: installed ? 'success' : 'danger' };
     const installCmd = offeredInstallCommand(
       advice,
@@ -179,10 +153,9 @@ export class LaTeXTab extends TexraSignalElement {
             text: PLUGINS_PAGE.installExtension,
             kind: 'secondary',
             onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
-                extensionId: LATEX_WORKSHOP_EXT_ID,
-              }),
+              askHost((host) =>
+                host.installExtension({ extensionId: LATEX_WORKSHOP_EXT_ID }),
+              ),
           })
         : nothing;
 
@@ -201,7 +174,7 @@ export class LaTeXTab extends TexraSignalElement {
                     ${dep.missingDesc}
                   </div>`
             }
-            ${detectedPaths.map(
+            ${paths.map(
               (p) =>
                 html`<div class="dependency-path">
                   <bdi dir="auto">${p}</bdi>
@@ -220,6 +193,7 @@ export class LaTeXTab extends TexraSignalElement {
               guideText
                 ? html`
                     <wa-details
+                      appearance="plain"
                       class="collapsible-quiet dependency-guide-details"
                       summary=${PLUGINS_PAGE.setUp(name)}
                     >
@@ -245,22 +219,12 @@ export class LaTeXTab extends TexraSignalElement {
 
     // macOS without Homebrew — installing it unlocks every brew command
     if (wanted === 'brew') {
-      return this.renderPmHint(
-        'Homebrew not detected',
-        'Install it first for one-click installs below.',
-        HOMEBREW_INSTALL_COMMAND,
-        'Homebrew',
-      );
+      return this.renderPmHint('Homebrew', HOMEBREW_INSTALL_COMMAND);
     }
 
     // Windows without Scoop — installing it unlocks scoop commands
     if (wanted === 'scoop') {
-      return this.renderPmHint(
-        'Scoop not detected',
-        'Install it first for one-click installs below.',
-        SCOOP_INSTALL_COMMAND,
-        'Scoop',
-      );
+      return this.renderPmHint('Scoop', SCOOP_INSTALL_COMMAND);
     }
 
     return nothing;
@@ -285,26 +249,22 @@ export class LaTeXTab extends TexraSignalElement {
     `;
   }
 
-  /** Render a package-manager prerequisite hint banner. */
-  private renderPmHint(
-    title: string,
-    description: string,
-    installCommand: string,
-    pmName: string,
-  ): TemplateResult {
-    return renderSettingsBanner({
-      id: `latex-${pmName.toLowerCase()}-prerequisite-banner`,
-      className: 'prerequisite-hint',
-      variant: 'brand',
-      title,
-      description,
-      actions: html`
+  /** The notice of a package manager to install first. */
+  private renderPmHint(pmName: string, installCommand: string): TemplateResult {
+    return renderNotice({
+      tone: 'neutral',
+      glyph: 'circle-info',
+      body: html`
+        <div class="dependency-name">${pmName} not detected</div>
+        <div class="dependency-description">
+          Install it first for one-click installs below.
+        </div>
         <code class="install-command-text" dir="ltr">${installCommand}</code>
-        ${this.renderInstallActions(
-          installCommand,
-          `latex-install-${pmName.toLowerCase()}`,
-        )}
       `,
+      actions: this.renderInstallActions(
+        installCommand,
+        `latex-install-${pmName.toLowerCase()}`,
+      ),
     });
   }
 

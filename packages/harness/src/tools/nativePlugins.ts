@@ -86,11 +86,10 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { installedPluginId } from '@common/plugins/pluginTrust';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import type { ToolResult } from '@shared/schemas';
 import { findStorageWriteError } from '@shared/session/runHistory';
 import { toolEntry } from '@tools/catalogEntries';
 import { declarationOf } from '@tools/codemode/declarations';
-import { failedCall, logCrash } from '@tools/core/result';
+import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
 import * as plugins from '@tools/pluginSurface';
@@ -263,9 +262,8 @@ const contributions = (plugin: Plugin): readonly string[] => [
  * gate and deadline an MCP server's tool gets (`@tools/thirdPartyTool`).
  * Each call is a command the loop's one guard puts to the session's
  * approval policy, every call is a barrier, and it is not a script
- * function. Kept from the definition: its contract, whether a repeat is
- * safe, the host capability it needs and the paths it writes, which only
- * narrow what it may do. However its call ends but by interruption or a
+ * function. Kept from the tool: its definition and the host capability it
+ * needs. However its call ends but by interruption or a
  * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names
  * the plugin.
@@ -276,10 +274,7 @@ const hostRun = (
 ): ITool<Error, PluginToolServices> => {
   const { definition, hostCapability } = tool;
   const what = `${definition.name} of plugin ${name}`;
-  const failed = (message: string): ToolResult => ({
-    status: 'error',
-    error: `${what} failed: ${message}`,
-  });
+  const failed = (message: string) => errorResult(`${what} failed: ${message}`);
   return thirdPartyTool(
     what,
     (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
@@ -317,8 +312,6 @@ const hostRun = (
   );
 };
 
-/** `value` as the plugin `source`'s native entry may return it, or why
- *  not. */
 /**
  * Why a native tool's definition cannot be offered, or `undefined`. A step
  * converts its input schema and renders its return type, and either

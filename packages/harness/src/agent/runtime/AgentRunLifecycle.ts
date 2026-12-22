@@ -26,6 +26,7 @@ import {
 import { runViewOf } from '@shared/session/sessionView';
 import {
   runEndErrorMessage,
+  runIdentityName,
   type RunEnd,
   type RunEndError,
   type RunId,
@@ -37,9 +38,8 @@ import {
 } from '@shared/schemas';
 import { ensureError } from '@utils/errors/errorMessage';
 import { outcomeFromCause } from './causeReading';
-import { childEndReport } from './childDelivery';
+import { childEndReport, type RunReport } from './childDelivery';
 import { openProject } from './peerSessions';
-import type { RunReport } from './runReport';
 import { RunRegistry, type AgentRunServices } from './runRegistry';
 import type { RunLaunch } from './run/AgentRun';
 
@@ -105,11 +105,6 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
     lost,
   };
 });
-
-/** The report of a run that ended before its loop produced an output. */
-function emptyReport(outcome: RunOutcome): RunReport {
-  return { outcome, output: emptyRunEndOutput() };
-}
 
 /**
  * Send a committed end's report to the runs of other open projects that
@@ -201,12 +196,12 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   exit: Exit.Exit<RunReport, E>,
 ): Effect.fn.Return<void, EndError, AgentRunServices> {
   const { runId } = ctx;
-  const agentIdentifier = ctx.config.label;
+  const agentIdentifier = runIdentityName(ctx.entry.start.identity);
   const carried = Exit.isSuccess(exit) ? exit.value : undefined;
   const verdict = yield* endVerdict(
     runId,
     Exit.map(exit, (result) =>
-      result.failure ? RUN_OUTCOME.FAILED : result.outcome,
+      result.error ? RUN_OUTCOME.FAILED : result.outcome,
     ),
   );
   if (verdict === null) return;
@@ -214,7 +209,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   // cause it died with, classified, an unexpected one named by the agent
   // it stopped. Only a death is logged here: a model failure the loop
   // reports was logged where its call failed (`ModelInvoker`).
-  let error: RunEndError | undefined = carried?.failure;
+  let error: RunEndError | undefined = carried?.error;
   const { thrown } = verdict;
   if (thrown !== undefined) {
     const classified = classifyAgentError(thrown);
@@ -249,16 +244,13 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   // The run's failure rides its report, the error its delivery reports: a
   // run that died before returning one reports that, root or child; one
   // with no failure of its own reports the rows the store refused.
-  const failure = error ?? verdict.lost;
   const report: RunReport = {
-    ...(carried ?? emptyReport(verdict.outcome)),
     outcome: verdict.outcome,
-    ...(failure !== undefined && { failure }),
+    output: carried?.output ?? emptyRunEndOutput(),
+    error: error ?? verdict.lost,
   };
   yield* commitEnd(runId, {
-    outcome: verdict.outcome,
-    error: failure,
-    output: carried?.output,
+    ...report,
     // What the run tells the runs it worked for.
     report: yield* childEndReport(
       ctx,

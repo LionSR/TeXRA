@@ -183,12 +183,6 @@ export interface ContextManagementRow extends TranscriptRowBase {
   readonly items: readonly StatItem[];
 }
 
-/** A status note: its message, and no untyped payload beside it. */
-export interface ProgressStatusRow extends TranscriptRowBase {
-  readonly kind: 'progressStatus';
-  readonly summary: TranscriptText;
-}
-
 /** Where a compaction stands: running, its outcome, or interrupted when
  *  its run stopped before one. */
 export type CompactionActivityStatus =
@@ -257,7 +251,6 @@ export type TranscriptRow =
   | ToolRow
   | WebSearchRow
   | ContextManagementRow
-  | ProgressStatusRow
   | CompactionActivityRow
   | LogRow;
 
@@ -294,7 +287,6 @@ export function isFinalRow(row: TranscriptRow, identity: RunIdentity): boolean {
     case 'user':
     case 'error':
     case 'contextManagement':
-    case 'progressStatus':
     case 'log':
       return true;
     default:
@@ -311,7 +303,6 @@ export function rowHeadline(row: ReadonlyDeep<TranscriptRow>): string {
     case 'user':
       return row.text.full;
     case 'error':
-    case 'progressStatus':
       return row.summary.full;
     case 'thinking':
       return 'Thinking';

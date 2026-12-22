@@ -10,6 +10,7 @@ import {
   type TranscriptView,
 } from '@texra-ai/worldline/schemas';
 import { normalizeToolName } from '@texra-ai/worldline/transcript';
+import { fileChanges } from './fileChanges';
 
 /** Attachments live in the transcript store, not at a project file path. */
 export interface ActivityResource {
@@ -39,10 +40,12 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
     )
       continue;
     const { model, log } = row;
-    // A tool can report edits to more than the file named in its input.
-    const edits =
-      log.result?.status === 'executed' ? log.result.edits : undefined;
-    for (const edit of edits ?? []) outputs.add(normalizeFilePath(edit.path));
+    for (const { path, deleted } of fileChanges(row)) {
+      if (deleted) {
+        outputs.delete(path);
+        inputs.delete(path);
+      } else outputs.add(path);
+    }
     const tool = normalizeToolName(log.toolName);
     if (
       (tool === 'web_search' || tool === 'web_fetch') &&
@@ -55,27 +58,10 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
         sources.set(kind + ':' + name, { kind, name });
       }
     }
-    for (const section of model.sections) {
-      // A patch card records each change on its file, not in result.edits.
-      if (section.kind === 'fileList') {
-        for (const file of section.files) {
-          const path = normalizeFilePath(file.path);
-          if (file.note === 'delete') {
-            outputs.delete(path);
-            inputs.delete(path);
-          } else if (file.note === 'add' || file.note === 'update') {
-            outputs.add(path);
-          }
-        }
-        continue;
-      }
-      if (section.kind !== 'file' || section.namespace !== 'workspace')
-        continue;
-      const path = normalizeFilePath(section.path);
-      if (model.kind === 'read') inputs.add(path);
-      else if ((model.kind === 'write' || model.isEdit) && !edits?.length)
-        outputs.add(path);
-    }
+    if (model.kind !== 'read') continue;
+    for (const section of model.sections)
+      if (section.kind === 'file' && section.namespace === 'workspace')
+        inputs.add(normalizeFilePath(section.path));
   }
   const file = (name: string): ActivityResource => ({ kind: 'file', name });
   return {
@@ -86,7 +72,7 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
 
 /** Finished scripts alone leave no rows in Activity. */
 export const hasDesktopChildren = (run: RunView): boolean =>
-  run.rollup.kinds.agent > 0 || run.rollup.open > 0;
+  run.rollup.agents > 0 || run.rollup.open > 0;
 
 /** A desktop conversation owns work started through scripts as well as
  * its direct children. Only an agent starts another level in the tree. */

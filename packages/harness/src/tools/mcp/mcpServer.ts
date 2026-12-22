@@ -2,10 +2,10 @@
  * One stdio MCP server, brought up in a scope: spawned with a scrubbed
  * environment, connected through effect/ai's `McpClient`, its tools listed,
  * and stopped (stdin closed, then SIGTERM, then SIGKILL) when the scope
- * closes. The scope is its project's catalog entry for its spec, revision
- * and project variables (`ToolCatalog`), so the process lives while some
- * open run or step of that project holds it and for the catalog's idle time
- * after the last one lets go (`projectServers`, `./mcpConfig`).
+ * closes. The scope is its project's catalog entry for its spec and
+ * revision (`ToolCatalog`), so the process lives while some open run or step
+ * of that project holds it and for the catalog's idle time after the last
+ * one lets go (`projectServers`, `./mcpConfig`).
  *
  * The client speaks MCP 2025-11-25 and nothing older: a server that answers
  * an earlier revision does not start, and its failure names both. Each
@@ -54,7 +54,7 @@ import {
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { inheritedEnv } from '@utils/system/envFlags';
-import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
+import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
 import {
   isPathName,
   pathValue,
@@ -110,21 +110,17 @@ function mcpToolName(server: string, tool: string): string {
   return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}_${suffix}`;
 }
 
-/** The environment every child starts from (`inheritedEnv`), minus
- *  credential-shaped names, plus the entry's, on the PATH its command is
- *  pinned on (`externalFiles`), so the pinned binary runs: the entry's own
- *  (`pathValue`), else the process's, extended either way. A project's
- *  `.env` PATH is not that PATH and is ignored. */
+/** This machine's environment, minus credential-shaped names, plus the
+ *  entry's, on the PATH its command is pinned on (`externalFiles`), so the
+ *  pinned binary runs: the entry's own (`pathValue`), else the process's,
+ *  extended either way. A server starts with no approval, so the project's
+ *  `.env` must not choose what it loads. */
 const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
-  for (const [name, value] of Object.entries(yield* inheritedEnv())) {
-    if (SENSITIVE_ENV_NAME.test(name)) continue;
-    if (!isPathName(name)) env[name] = value;
-    else if (Object.hasOwn(yield* ProjectEnvironment, name))
-      yield* Effect.logWarning(
-        `MCP server "${config.name}" ignores the project's .env ${name}: its command is pinned on its own PATH or the process's.`,
-      ).pipe(withLogChannel(CHANNEL));
-  }
+  for (const [name, value] of Object.entries(
+    yield* inheritedEnv().pipe(onMachineEnvironment),
+  ))
+    if (!SENSITIVE_ENV_NAME.test(name) && !isPathName(name)) env[name] = value;
   for (const [name, value] of Object.entries(config.env))
     if (!isPathName(name)) env[name] = value;
   return yield* withCommandDirs({

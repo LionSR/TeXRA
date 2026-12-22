@@ -62,7 +62,6 @@ jobs:
             runner: macos-latest
             timeout: 90
             signing: mac
-            app: packages/desktop/dist-packaged/mac-universal/TeXRA.app/Contents/MacOS/TeXRA
             installers: |
               packages/desktop/dist-packaged/*.dmg
               packages/desktop/dist-packaged/*.zip
@@ -71,7 +70,6 @@ jobs:
             timeout: 45
             # Linux runners have no display.
             smoke-wrapper: xvfb-run --auto-servernum
-            app: packages/desktop/dist-packaged/linux-unpacked/texra
             installers: |
               packages/desktop/dist-packaged/*.AppImage
               packages/desktop/dist-packaged/*.deb
@@ -79,7 +77,6 @@ jobs:
             runner: windows-latest
             timeout: 30
             signing: win
-            app: packages/desktop/dist-packaged/win-unpacked/TeXRA.exe
             installers: |
               packages/desktop/dist-packaged/*.exe
     # Each platform's signing credentials reach only that platform's row.
@@ -161,7 +158,7 @@ jobs:
           done
 
       - name: Smoke-test the packaged desktop app
-        run: ${{ matrix.smoke-wrapper }} node scripts/verify-desktop.mjs smoke-package --app ${{ matrix.app }}
+        run: ${{ matrix.smoke-wrapper }} node scripts/verify-desktop.mjs smoke-package
 
       - name: Check packaged desktop app contents
         run: node scripts/verify-desktop.mjs package

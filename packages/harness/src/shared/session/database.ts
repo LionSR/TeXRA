@@ -1,7 +1,6 @@
 /**
  * The root-scoped event store contract; SQLite and its lifetime belong to
- * the controller layer. Each storage error has one outcome (README
- * "Storage failures"):
+ * the controller layer. Each storage error has one outcome:
  * - `DatabaseOpenFailed`: the session does not open.
  * - `DatabaseReadFailed`: the call that read fails. A row this build cannot
  *   read is no failure: the reader skips it, and its run reads from the rest.
@@ -226,9 +225,10 @@ export interface RunReads {
     readonly calls: readonly ScriptCallCard[];
     readonly files: readonly string[];
   }>;
-  /** Rows that issue or update model and tool calls across all runs,
-   *  in commit order, after `from` and through `through`. */
-  readonly calls: (
+  /** What the history query lists: rows that issue or update model and tool
+   *  calls and rows that queue or take messages, across all runs, in commit
+   *  order, after `from` and through `through`. */
+  readonly queryRows: (
     from: CommitOrdinal,
     through: CommitOrdinal,
   ) => Stream.Stream<SessionRow, DatabaseReadFailed>;
@@ -434,6 +434,8 @@ export class Database extends Context.Service<
 export class GlobalDatabase extends Context.Service<
   GlobalDatabase,
   {
+    /** Set when this open moved a damaged store aside. */
+    readonly movedAside: SessionStoreMovedAside | null;
     /** The bounded CLI input rows, oldest first, and a new last one. */
     readonly inputHistory: {
       readonly read: Effect.Effect<

@@ -134,25 +134,41 @@ export function workTreeStatus(
 }
 
 /**
- * Environment keys that let git invoke arbitrary helper programs (editors,
- * pagers, askpass, external-diff, config overrides). Stripped before handing
- * the environment to a non-interactive git subprocess so an inherited value
- * can't run a helper or redirect config during automated operations.
+ * Environment keys stripped before handing the environment to a
+ * non-interactive git subprocess: those that let git invoke arbitrary helper
+ * programs or override its config (editors, pagers, askpass, external-diff),
+ * and those that locate a repository (`git rev-parse --local-env-vars`),
+ * which git sets for its hooks and which would win over the folder a command
+ * names. `GIT_SSH_COMMAND` stays: it is the user's own, never a project's
+ * `.env`, and may name the key a private plugin repository needs.
  */
 const GIT_UNSAFE_ENV_KEYS = new Set([
   'editor',
+  'git_alternate_object_directories',
   'git_askpass',
+  'git_common_dir',
   'git_config_global',
   'git_config_system',
   'git_config_count',
+  'git_config_parameters',
   'git_config',
+  'git_dir',
   'git_editor',
   'git_exec_path',
   'git_external_diff',
+  'git_graft_file',
+  'git_implicit_work_tree',
+  'git_index_file',
+  'git_no_replace_objects',
+  'git_object_directory',
   'git_pager',
+  'git_prefix',
   'git_proxy_command',
+  'git_replace_ref_base',
   'git_sequence_editor',
+  'git_shallow_file',
   'git_template_dir',
+  'git_work_tree',
   'pager',
   'prefix',
   'ssh_askpass',
@@ -160,7 +176,7 @@ const GIT_UNSAFE_ENV_KEYS = new Set([
 
 /**
  * The environment of a non-interactive git subprocess: the current
- * environment without the helper-invoking keys, `GIT_TERMINAL_PROMPT=0` so git
+ * environment without {@link GIT_UNSAFE_ENV_KEYS}, `GIT_TERMINAL_PROMPT=0` so git
  * never blocks on a tty prompt, the caller's `env` over them, and `PATH`
  * extended via {@link withCommandDirs} so a GUI-launched host (whose minimal
  * PATH may omit Homebrew, `/usr/local/bin`, or Windows' `Git\cmd`) still
@@ -206,12 +222,12 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
 ) {
   const { end, stdout, stderr } = yield* runProcess(
     argvCommand('git', args, {
-      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      cwd: options.cwd,
       env: yield* machineGitEnv(options.env),
       // A merge with `process.env` would bring back the stripped keys.
       extendEnv: false,
     }),
-    options.input === undefined ? {} : { input: options.input },
+    { input: options.input },
   );
   switch (end._tag) {
     case 'Exited':

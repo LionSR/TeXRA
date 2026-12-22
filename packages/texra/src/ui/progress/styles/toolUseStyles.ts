@@ -152,8 +152,8 @@ export const toolUseStyles = css`
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  /* A received message that fits its line: the same line, nothing to open. */
-  .received-line > .details-summary {
+  /* A message between agents that fits its line: the same line, nothing to open. */
+  .run-message > .details-summary {
     min-height: var(--height-control-compact);
   }
 

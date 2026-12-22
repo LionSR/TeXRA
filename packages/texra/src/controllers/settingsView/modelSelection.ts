@@ -24,17 +24,22 @@ import { SettingsRequestFailed } from './settingsHostBindings';
 
 /**
  * Every model a person can switch on, with the selection read once: which
- * are enabled, and the one that cannot be switched off. The catalog the
- * Models tab and the terminal's `/config` both
- * list; it reads no credential.
+ * are enabled, and the one that cannot be switched off. The list the Models
+ * tab and the terminal's `/config` both show, in its order: by provider,
+ * each provider's newest release first, undated models last. It reads no
+ * credential.
  */
 export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
   stores: Pick<SettingsStores, 'config' | 'globalState'>,
 ) {
-  /** The enabled models, in stored order. */
-  const enabled = yield* getEnabledModels(stores);
-  const enabledSet = new Set(enabled);
-  const rows = Object.values(MODEL_CONFIGS).map((config) => {
+  const enabledSet = new Set(yield* getEnabledModels(stores));
+  const providers: readonly string[] = API_KEY_PROVIDER_IDS;
+  const ordered = Object.values(MODEL_CONFIGS).toSorted(
+    (a, b) =>
+      providers.indexOf(a.provider) - providers.indexOf(b.provider) ||
+      modelReleaseDate(b).localeCompare(modelReleaseDate(a)),
+  );
+  return ordered.map((config) => {
     const isEnabled = enabledSet.has(config.ref);
     const provider = config.provider;
     return {
@@ -50,16 +55,15 @@ export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
       locked: isEnabled && enabledSet.size === 1,
     };
   });
-  return { enabled, rows };
 });
 
 /** One row of {@link enableableModelRows}. */
 export type EnableableModelRow = Effect.Success<
   ReturnType<typeof enableableModelRows>
->['rows'][number];
+>[number];
 
 /**
- * The Models tab's full selection payload as its outbound message. `stores`
+ * The Models page's full selection payload. `stores`
  * are the three setting slots this tab answers for: `globalState` holds the
  * persisted picker state (enabled models, helper model, reasoning levels),
  * and all three are what the availability read resolves the routing
@@ -73,40 +77,28 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     // (`modelOptionsFor`). Each one's source is an API-key provider, so it
     // lands in a provider group below; the catalogue test in
     // `ComputeModelOptions.vitest.ts` fails an llm-zoo bump that breaks this.
-    const { rows: catalog } = yield* enableableModelRows(stores);
+    const catalog = yield* enableableModelRows(stores);
     const read = yield* modelOptionsFor(stores);
     const options = yield* read.named(catalog.map((row) => row.ref));
     const rows = modelOptionsFrom(options);
 
-    const unsorted: {
-      readonly provider: string;
-      readonly item: ModelSelectionItem;
-      readonly released: string;
-    }[] = [];
+    const groups = new Map<string, ModelSelectionItem[]>();
     for (const [index, decided] of options.entries()) {
       const option = rows[index];
       const row = catalog[index];
       if (!option || !row || !('config' in decided)) continue;
-      const config = decided.published;
 
       const item: ModelSelectionItem = {
         ...option,
         enabled: row.enabled,
         locked: row.locked,
-        isExpensive: isExpensiveModel(config.outputPrice),
+        isExpensive: isExpensiveModel(decided.published.outputPrice),
       };
-
-      unsorted.push({
-        provider: row.provider,
-        item,
-        released: modelReleaseDate(config),
-      });
+      const group = groups.get(row.provider);
+      if (group) group.push(item);
+      else groups.set(row.provider, [item]);
     }
 
-    // Preserve catalog order for simultaneous releases. Undated models follow.
-    const placed = unsorted.toSorted((a, b) =>
-      b.released.localeCompare(a.released),
-    );
     const helperModel = yield* getHelperModelName(stores);
     // TeXRA's catalog names a default, so none is a broken catalog, said
     // instead of shown as an empty select.
@@ -114,21 +106,7 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
       return yield* new SettingsRequestFailed({
         message: 'The settings catalog names no default helper model.',
       });
-    const byProvider = Map.groupBy(placed, (row) => row.provider);
-    const groups = API_KEY_PROVIDER_IDS.flatMap(
-      (provider): ModelSelectionGroup[] => {
-        const inSource = byProvider.get(provider);
-        if (!inSource) return [];
-        return [
-          {
-            provider,
-            label: providerDisplayName(provider),
-            models: inSource.map((row) => row.item),
-          },
-        ];
-      },
-    );
-    const items = placed.map((row) => row.item);
+    const items = [...groups.values()].flat();
     const enabled = items.filter((item) => item.enabled);
     // The helper model runs whether or not it is enabled; keep it a choice
     // so the select is never blank.
@@ -141,6 +119,14 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     const helperChoices = [...(helper ? [helper] : []), ...enabled].map(
       ({ value, label }) => ({ value, label }),
     );
-    return { groups, helperChoices, helperModel };
+    return {
+      groups: Array.from(groups, ([provider, models]): ModelSelectionGroup => ({
+        provider,
+        label: providerDisplayName(provider),
+        models,
+      })),
+      helperChoices,
+      helperModel,
+    };
   },
 );

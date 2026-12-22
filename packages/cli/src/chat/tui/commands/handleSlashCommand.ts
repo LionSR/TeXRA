@@ -64,15 +64,9 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
       setTransientNotice(
         `For safety, /${redactedIntent.name} accepts credentials only through its masked form.`,
       );
-      if (
-        !openRegisteredCliSlashForm(redactedIntent, () =>
-          appendSlashCommandEcho(commands, line),
-        )
-      ) {
-        setTransientNotice(
-          `/${redactedIntent.name} is not available in this CLI view yet.`,
-        );
-      }
+      openRegisteredCliSlashForm(redactedIntent, () =>
+        appendSlashCommandEcho(commands, line),
+      );
       return true;
     }
 

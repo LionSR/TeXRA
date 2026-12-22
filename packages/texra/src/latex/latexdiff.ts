@@ -261,14 +261,13 @@ const DOCUMENT_END_FIXES: [RegExp, string][] = [
 
 /**
  * A lone subscript or superscript latexdiff cut out of a formula, as it
- * stands inside `\\DIFdel{...}` or `\\DIFadd{...}`, and the same fragment in
- * math mode: `\\DIFdel{_1|}` becomes `\\DIFdel{$_1$}`. A fragment followed by
- * more content is left alone. The added set is the conservative subset.
+ * stands inside `\\DIFdel{...}`, and the same fragment in math mode:
+ * `\\DIFdel{_1|}` becomes `\\DIFdel{$_1$}`. A fragment followed by more
+ * content is left alone. Only deleted text carries the `CMD` marker.
  */
 const DIF_MATH_FRAGMENTS: readonly {
   readonly match: string;
   readonly replacement: string;
-  readonly deletedOnly?: true;
 }[] = [
   // Numeric subscripts: `_1|`, `_0)`.
   { match: '_(\\d+)[\\)\\|]?', replacement: '$_$1$' },
@@ -281,24 +280,16 @@ const DIF_MATH_FRAGMENTS: readonly {
   // Numeric superscripts: `^2`.
   { match: '\\^(\\d+)[\\)\\|]?', replacement: '$^$1$' },
   // Braced superscripts with arithmetic: `^{t-1}`.
-  {
-    match: '\\^\\{([a-zA-Z][+-]?\\d*)\\}[\\)\\|]?',
-    replacement: '$^{$1}$',
-    deletedOnly: true,
-  },
+  { match: '\\^\\{([a-zA-Z][+-]?\\d*)\\}[\\)\\|]?', replacement: '$^{$1}$' },
   // Simple superscripts with arithmetic: `^t|`.
-  {
-    match: '\\^([a-zA-Z](?:[+-]\\d+)?)[\\)\\|]?',
-    replacement: '$^$1$',
-    deletedOnly: true,
-  },
+  { match: '\\^([a-zA-Z](?:[+-]\\d+)?)[\\)\\|]?', replacement: '$^$1$' },
   // A command as the subscript: `_\tf`, `_{\tauf-1}`.
   {
     match: '_\\{?(\\\\(?:tf|tauf)(?:[+-]\\d+)?)[\\}\\)\\|]?',
     replacement: '$_$1$',
   },
   // A single letter before a parenthesis: `_I()`.
-  { match: '_([a-zA-Z])[\\(\\)\\|]?', replacement: '$_$1$', deletedOnly: true },
+  { match: '_([a-zA-Z])[\\(\\)\\|]?', replacement: '$_$1$' },
 ];
 
 /** Repairs to the markup latexdiff writes, applied in order: the blank
@@ -309,19 +300,11 @@ const DIF_MARKUP_FIXES: readonly [RegExp, string][] = [
     /\r?\n(?:[ \t]*\r?\n)+[ \t]*\}\\end\{(align|aligned)(\*?)\}%DIFAUXCMD/g,
     '\n}\\end{$1$2}%DIFAUXCMD',
   ],
-  ...(['del', 'add'] as const).flatMap((kind) => {
-    const marker = `%DIF${kind.toUpperCase()}CMD`;
-    return DIF_MATH_FRAGMENTS.filter(
-      ({ deletedOnly }) => kind === 'del' || !deletedOnly,
-    ).map(({ match, replacement }): [RegExp, string] => [
-      new RegExp(`\\\\DIF${kind}\\{${match}\\}${marker}`, 'gs'),
-      `\\DIF${kind}{${replacement}}${marker}`,
-    ]);
-  }),
-  ...(['del', 'add'] as const).map((kind): [RegExp, string] => [
-    new RegExp(`\\\\DIF${kind}\\{\\\\~\\}%DIF${kind.toUpperCase()}CMD`, 'gs'),
-    `\\DIF${kind}{~}%DIF${kind.toUpperCase()}CMD`,
+  ...DIF_MATH_FRAGMENTS.map(({ match, replacement }): [RegExp, string] => [
+    new RegExp(`\\\\DIFdel\\{${match}\\}%DIFDELCMD`, 'gs'),
+    `\\DIFdel{${replacement}}%DIFDELCMD`,
   ]),
+  [/\\DIFdel\{\\~\}%DIFDELCMD/g, '\\DIFdel{~}%DIFDELCMD'],
 ];
 
 /** Flattened .bbl blocks can contain macro definitions that latexdiff corrupts. */

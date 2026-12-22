@@ -112,7 +112,7 @@ export function builtinSlashCommands(options: {
                 return value satisfies never;
             }
           },
-          { completion: 'beforeAction' },
+          'beforeAction',
         )}
         onCancel={() => props.onDone()}
       />
@@ -150,9 +150,7 @@ export function builtinSlashCommands(options: {
         <Form
           context={context}
           availableRows={props.availableRows}
-          onSelect={bindSelection(context, props, action, {
-            completion: 'beforeAction',
-          })}
+          onSelect={bindSelection(context, props, action, 'beforeAction')}
           onClose={() => props.onDone()}
         />
       );

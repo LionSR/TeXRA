@@ -213,12 +213,9 @@ const icons = {
   wrench: faWrench,
   xmark: faXmark,
 } as const satisfies Record<
-  Exclude<IconName, MakerMarkName>,
+  Exclude<IconName, keyof typeof MAKER_MARKS>,
   FontAwesomeIconDefinition
 >;
-
-/** The icon names whose artwork is a maker's mark, not Font Awesome's. */
-type MakerMarkName = Extract<IconName, `brand-${string}`>;
 
 /** Both Web Awesome and standalone glyphs draw the same bundled artwork. */
 const ICON_BY_NAME = new Map<
@@ -237,13 +234,14 @@ for (const [name, definition] of Object.entries(icons)) {
     fillRule: 'nonzero',
   });
 }
-for (const [name, path] of Object.entries(
-  MAKER_MARKS satisfies Record<MakerMarkName, string>,
-)) {
+for (const [name, path] of Object.entries(MAKER_MARKS)) {
   ICON_BY_NAME.set(name, { viewBox: '0 0 24 24', path, fillRule: 'evenodd' });
 }
 
-let isRegistered = false;
+/** Whether the toolkit draws `name`: a plugin names its tools' icons as plain
+ *  strings, since the app's modules do not import the toolkit. */
+export const isIconName = (name: string): name is IconName =>
+  ICON_BY_NAME.has(name);
 
 function texraIconResolver(name: string): string {
   const icon = ICON_BY_NAME.get(name);
@@ -259,8 +257,6 @@ function texraIconResolver(name: string): string {
 }
 
 export function registerTeXRAWebAwesomeIcons(): void {
-  if (isRegistered) return;
-
   registerIconLibrary(TEXRA_ICON_LIBRARY, { resolver: texraIconResolver });
   // WA's own internal components resolve icons through the 'default' library,
   // which WA hardcodes to a live CDN (ka-f.fontawesome.com) — confirmed via
@@ -268,7 +264,6 @@ export function registerTeXRAWebAwesomeIcons(): void {
   // host (extension, desktop, webview, trace-viewer) depends on that CDN for
   // any icon, anywhere.
   registerIconLibrary('default', { resolver: texraIconResolver });
-  isRegistered = true;
 }
 
 /** The icons that point along the line of text. Each one carries

@@ -24,15 +24,13 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 
-// Register languages with common aliases
+// A grammar registers its own aliases (sh, js, ts, tex, text, ps1).
 hljs.registerLanguage('bash', bash);
-hljs.registerLanguage('sh', bash);
 hljs.registerLanguage('shell', bash);
 hljs.registerLanguage('bibtex', latex);
 hljs.registerLanguage('dockerfile', dockerfile);
 hljs.registerLanguage('fortran', fortran);
 hljs.registerLanguage('javascript', javascript);
-hljs.registerLanguage('js', javascript);
 hljs.registerLanguage('json', json);
 hljs.registerLanguage('julia', julia);
 hljs.registerLanguage('lean', lean);
@@ -43,14 +41,9 @@ hljs.registerLanguage('mathematica', mathematica);
 hljs.registerLanguage('matlab', matlab);
 hljs.registerLanguage('plaintext', plaintext);
 hljs.registerLanguage('powershell', powershell);
-hljs.registerLanguage('ps', powershell);
-hljs.registerLanguage('ps1', powershell);
 hljs.registerLanguage('python', python);
 hljs.registerLanguage('r', r);
-hljs.registerLanguage('tex', latex);
-hljs.registerLanguage('text', plaintext);
 hljs.registerLanguage('typescript', typescript);
-hljs.registerLanguage('ts', typescript);
 hljs.registerLanguage('xml', xml);
 hljs.registerLanguage('yaml', yaml);
 

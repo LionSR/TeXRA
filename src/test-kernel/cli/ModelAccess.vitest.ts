@@ -33,13 +33,13 @@ layer(SessionGraph.hosted)('CLI model access resolution', (it) => {
       Effect.gen(function* () {
         const refused = yield* Effect.flip(resolveModel('explicit-override'));
         expect(refused.message).toContain(
-          'Model "anthropic/claude-opus-5-6" is not available (missing api key). Available models: deepseek/deepseek-flash, deepseek/deepseek-v4-pro.',
+          'Model "anthropic/claude-opus-5-6" is not available (Missing API key). Available models: deepseek/deepseek-flash, deepseek/deepseek-v4-pro.',
         );
         expect(yield* resolveModel('command-config')).toEqual({
           model: 'deepseek/deepseek-flash',
           reason: 'access-list-default',
           notice:
-            'Model "anthropic/claude-opus-5-6" is not available (missing api key). Available models: deepseek/deepseek-flash, deepseek/deepseek-v4-pro. Using "deepseek/deepseek-flash" instead.',
+            'Model "anthropic/claude-opus-5-6" is not available (Missing API key). Available models: deepseek/deepseek-flash, deepseek/deepseek-v4-pro. Using "deepseek/deepseek-flash" instead.',
         });
         expect(yield* resolveModel('builtin-default')).toEqual({
           model: 'deepseek/deepseek-flash',

@@ -9,19 +9,18 @@ import { runStatusLabel } from '@ui/copy/runStatus';
 import { CliExitCode } from '../platform/exitCodes';
 
 /**
- * The plugins that load as a run result names them, read the way this
- * invocation's steps read them and without their local paths. A disabled
+ * The plugins that load as a run result names them (name, origin and
+ * folder), read the way this invocation's steps read them. A disabled
  * plugin, or one whose current version is not trusted, contributes nothing
  * to the run, so it is not listed.
  */
 export function readCliPluginPins(stores: SettingsStores) {
   return InstalledPlugins.loaded(stores).pipe(
     Effect.map((loaded) =>
-      loaded.map(({ name, source, ref, commit }): CliPluginPin => ({
+      loaded.map(({ name, origin, path }): CliPluginPin => ({
         name,
-        source,
-        ref,
-        commit,
+        origin,
+        path,
       })),
     ),
   );
@@ -40,9 +39,8 @@ export function toolUseResultText(result: CliRunResult): string {
  *
  *  A denied approval gate never reaches this mapping. The gate returns feedback
  *  to the model, which routes around it, so a denial is not a run outcome at
- *  all — it has no dedicated exit code. An earlier design gave it one, which
- *  made callers that treat a nonzero exit as "did not produce a result" discard
- *  perfectly good runs; TeXRA's own PR review workflow was among them. */
+ *  all: it has no dedicated exit code, so a caller that reads a nonzero exit
+ *  as "did not produce a result" keeps the run. */
 export function runOutcomeExitCode(outcome: RunOutcome): CliExitCode {
   if (outcome === RUN_OUTCOME.CANCELLED) {
     return CliExitCode.Interrupted;

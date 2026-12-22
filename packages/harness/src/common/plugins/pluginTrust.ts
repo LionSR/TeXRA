@@ -55,7 +55,7 @@ import {
   ioError,
   PluginError,
   pluginServerName,
-  readPlugin,
+  readInstalledPlugin,
   type ResolvedPlugin,
 } from './pluginManifest';
 import type { ConfiguredHook } from './hookConfig';
@@ -71,8 +71,7 @@ const readNow = Effect.fnUntraced(function* (
   record: InstalledPlugin,
   envKey: string,
 ) {
-  // The record stands in for a manifest the plugin never had.
-  const plugin = yield* readPlugin(record.path, record);
+  const plugin = yield* readInstalledPlugin(record);
   const { digest, runs } = yield* pluginDigest(record.path, plugin, envKey);
   const key: PluginTrust = { version: plugin.version ?? null, digest };
   const trusted =
@@ -98,8 +97,8 @@ export const describeHook = (hook: ConfiguredHook): Effect.Effect<string> =>
       `${hook.event}${hook.matcher ? ` [${hook.matcher}]` : ''}: runs \`${[hook.command, ...(hook.args ?? [])].join(' ')}\` (timeout ${hook.timeoutSeconds}s)${hook.args === undefined && hookShell(appDirs()) === null ? `; ${NO_SHELL}` : ''}`,
   );
 
-/** One of the plugin `plugin`'s servers, under the name its manifest
- *  gives it. */
+/** One of the plugin `plugin`'s servers, under the name the plugin gives
+ *  it. */
 const describeServer = (plugin: string, server: McpServerConfig) =>
   `${server.name.slice(pluginServerName(plugin, '').length)}: runs \`${[server.command, ...server.args].join(' ')}\`${
     !Record.isEmptyRecord(server.env)

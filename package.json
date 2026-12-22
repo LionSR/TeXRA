@@ -41,7 +41,6 @@
   "devDependencies": {
     "@effect/language-service": "^0.87.5",
     "@effect/platform-node": "catalog:",
-    "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@electron/asar": "^4.3.4",
     "@jitl/quickjs-wasmfile-release-sync": "catalog:",
@@ -60,7 +59,6 @@
     "oxfmt": "0.83.0",
     "oxlint": "1.97.0",
     "typescript": "catalog:",
-    "undici": "catalog:",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }

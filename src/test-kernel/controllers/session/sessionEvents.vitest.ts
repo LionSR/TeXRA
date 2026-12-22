@@ -480,8 +480,12 @@ describe('the session event table and its one publisher', () => {
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   });
 
-  const substrate = (storage: string, plugins = storePluginsLayer) =>
-    databaseLayer('persistent').pipe(
+  const substrate = (
+    storage: string,
+    plugins = storePluginsLayer,
+    mode: Parameters<typeof databaseLayer>[0] = 'persistent',
+  ) =>
+    databaseLayer(mode).pipe(
       Layer.provideMerge(Layer.succeed(SessionWorkspace)({ storage })),
       Layer.provide(plugins),
       Layer.provide(nodePlatformLayer),
@@ -532,6 +536,14 @@ describe('the session event table and its one publisher', () => {
         rmSync(`${file}-wal`, { force: true });
         rmSync(`${file}-shm`, { force: true });
         writeFileSync(file, truncated);
+        // A read that may not create a store leaves the damaged one for the
+        // open that can say what happened to it.
+        const listed = yield* Database.pipe(
+          Effect.provide(substrate(storage, storePluginsLayer, 'existing')),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(listed)).toBe(true);
+        expect(readFileSync(file)).toEqual(truncated);
         const opened = yield* Effect.gen(function* () {
           const database = yield* Database;
           return {

@@ -91,7 +91,7 @@ export function writeCliResult(
     return;
   }
   // Skip the write for empty text so list commands print nothing (not a bare
-  // newline) when there are no rows — matching the pre-helper per-row loops.
+  // newline) when there are no rows.
   if (!result.text) return;
   writeTextStdout(result.text);
 }

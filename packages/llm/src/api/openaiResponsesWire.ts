@@ -5,7 +5,7 @@
  * too: the same Responses events travel inside them, with an envelope that
  * names the lane and an error frame that carries no HTTP status.
  * `openaiResponsesCodec.ts` decodes these into canonical parts. The Files
- * API's create response is here too: `decodeUploadedFile` reads it.
+ * API's create response is here too: `UploadedFileSchema` reads it.
  */
 import { Effect, Schema, SchemaGetter, Struct } from 'effect';
 import type OpenAI from 'openai';
@@ -202,7 +202,6 @@ export const DeltaEventSchema = Schema.Struct({
   logprobs: Schema.optional(Schema.NullOr(Schema.Array(Schema.Never))),
 });
 
-/** What every socket frame carries: its event type and lane. */
 // An error event in the stream's own sequence, with no HTTP status.
 const SequencedWebSocketErrorSchema = Schema.Struct({
   type: Schema.Literal('error'),
@@ -242,6 +241,7 @@ export const WebSocketErrorSchema = Schema.Union([
 
 /** Reads a Files API create response into the upload cache's canonical form;
  *  OpenAI states the expiry as whole non-negative Unix seconds. */
-export const decodeUploadedFile = Schema.decodeUnknownResult(
-  uploadedFileSchema(CountSchema, (seconds) => seconds * 1000),
+export const UploadedFileSchema = uploadedFileSchema(
+  CountSchema,
+  (seconds) => seconds * 1000,
 );

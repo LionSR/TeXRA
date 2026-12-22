@@ -57,7 +57,8 @@ function dynamicSourceFunctions(): string {
 function zshFlagSpec(flag: CompletionFlag): string[] {
   const suffix = zshFlagValueSuffix(flag);
   return completionFlagTokens(flag).map(
-    (name) => `${name}[${flag.description}]${suffix}`,
+    (name) =>
+      `${flag.repeatable ? '*' : ''}${name}[${flag.description}]${suffix}`,
   );
 }
 

@@ -53,6 +53,8 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
             (child.activation ?? child.createdAt)
         )
           return null;
+        // Stopped before the process exited: only its end is missing.
+        if (facts.stop !== null) return { outcome: RUN_OUTCOME.CANCELLED };
         const noun = NESTED_NOUNS[child.identity.kind];
         const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
         const delivery = {

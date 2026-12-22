@@ -11,14 +11,9 @@
  * unregistered `kind` fails to compile.
  */
 
-// Third-party imports
-import { Schema, Struct } from 'effect';
-
-import {
-  InstalledPluginSchema,
-  RunEndSchema,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import type { RunEnd } from '@texra-ai/worldline';
+import type { InstalledPlugin } from '@texra-ai/worldline/host';
+import type { RunId } from '@texra-ai/worldline/schemas';
 
 /**
  * The CLI output contract version, stamped on every NDJSON line as
@@ -26,30 +21,24 @@ import {
  * Progress carries display rows. A run's output belongs to the result
  * record alone. An end reports the outcome and any failure or process exit.
  */
-export const CLI_NDJSON_CONTRACT = 4;
+export const CLI_NDJSON_CONTRACT = 5;
 
 /**
  * An installed plugin as a run result names it: where it came from and, for
  * a fetched plugin, the commit it is pinned to.
  */
-const CliPluginPinSchema = InstalledPluginSchema.mapFields(
-  Struct.pick(['name', 'source', 'ref', 'commit']),
-);
-export type CliPluginPin = typeof CliPluginPinSchema.Type;
+export type CliPluginPin = Pick<InstalledPlugin, 'name' | 'origin' | 'path'>;
 
 /**
  * A run's result: its stored end named by its run, with the plugins
  * installed when this invocation started or resumed it (the tools each step
  * offered are the run's `tools.offered` rows) and the folder it ran in.
  */
-const CliRunResultSchema = RunEndSchema.mapFields(
-  Struct.assign({
-    runId: RunIdSchema,
-    plugins: Schema.Array(CliPluginPinSchema),
-    workingDirectory: Schema.String,
-  }),
-);
-export type CliRunResult = typeof CliRunResultSchema.Type;
+export type CliRunResult = RunEnd & {
+  readonly runId: RunId;
+  readonly plugins: readonly CliPluginPin[];
+  readonly workingDirectory: string;
+};
 
 /** A command's result that is not a run's (`plugin`, `clone`): named by
  *  its command, its fields the command's own. */

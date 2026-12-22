@@ -22,7 +22,6 @@
 // what it is composed from.
 export { processLayer } from './effect/processLayer.js';
 export type { ProcessLayerOptions } from './effect/processLayer.js';
-export type { ProcessServicesOptions } from '@controllers/session/sessionLayer';
 // What launches a program as a run of its own: the config a host or an
 // app's command starts it with.
 export { programLaunch } from '@agent/runtime/programRun';
@@ -89,7 +88,8 @@ export {
   type RunModelDecision,
   type RunModelDecisionReason,
 } from '@model/runModelDecision';
-export { SubscriptionPreference } from '@model/subscriptionAccess';
+// Whether a key plan pays for its models.
+export { keyPlanOn } from '@model/modelSettings';
 export {
   setReasoningLevel,
   type RouteReasoning,

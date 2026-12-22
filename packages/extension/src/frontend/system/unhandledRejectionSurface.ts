@@ -12,6 +12,10 @@ import { formatFatalErrorDetail } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { effectDiagnosticsLayer, IS_WINDOWS } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
+import {
+  FATAL_ERROR_HEADLINE,
+  FATAL_ERROR_REPORT_LINE,
+} from '@ui/copy/fatalError';
 
 /** The extension entry's own channel. */
 const CHANNEL = 'extension';
@@ -68,7 +72,7 @@ export const installUnhandledRejectionSurface = Effect.fn(
     logError('Unhandled extension-host rejection', error);
     void vscode.window
       .showErrorMessage(
-        `TeXRA encountered an unrecoverable error: ${formatFatalErrorDetail(error)}`,
+        `${FATAL_ERROR_HEADLINE}: ${formatFatalErrorDetail(error)}\n${FATAL_ERROR_REPORT_LINE}`,
       )
       .then(undefined, (notificationError: unknown) => {
         logError(

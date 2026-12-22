@@ -1,7 +1,6 @@
 // .vitepress/config.js
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { withMermaid } from 'vitepress-plugin-mermaid';
 import { movedPages, srcExclude } from './publicDocs.js';
 
 const base = '/';
@@ -80,11 +79,11 @@ const guideSidebar = [
   },
 ];
 
-const baseConfig = {
+export default {
   title: 'TeXRA',
   base,
   description:
-    'Open a new research direction with many models. Give TeXRA a hard problem and it starts as many agents as the problem needs.',
+    'Open a new research direction. TeXRA puts the AI subscriptions you already have on one hard problem.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',
@@ -155,10 +154,4 @@ const baseConfig = {
       );
     }
   },
-  vite: {},
 };
-
-export default withMermaid(baseConfig, {
-  mermaid: {},
-  mermaidPlugin: { class: 'mermaid' },
-});

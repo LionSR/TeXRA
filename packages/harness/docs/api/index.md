@@ -206,7 +206,7 @@ new name. `position` is load order, not the database's commit ordinal: a
 rebuilt store renumbers it.
 
 ```ts
-const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
+const HISTORY_TABLES: Readonly<{ messages: readonly ["position", "message_id", "sender_id", "recipient_id", "kind", "text", "status", "sent_at", "read_at"]; model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
 ```
 
 ## HostInteractions

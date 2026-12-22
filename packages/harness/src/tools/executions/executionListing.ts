@@ -104,6 +104,6 @@ const listRuns = Effect.fn('listRuns')(function* (
       : '';
 
   return executed(
-    `Executions (showing ${offset + 1}–${end} of ${total}, most recent first):\n\n${page.map((run) => formatListingLine(run, marks(run))).join('\n')}${more}`,
+    `Executions (showing ${offset + 1}–${end} of ${total}, most recent first):\n\n${page.map((run) => formatListingLine(view, run, marks(run))).join('\n')}${more}`,
   );
 });

@@ -5,8 +5,7 @@ import * as vscode from 'vscode';
 // Local imports - utilities
 import { CommandDirs } from '@texra-ai/worldline/node';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
-import { copyText, vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { inputBox } from '@frontend/ui/dialogs';
+import { copyText, inputBox, vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { announce, showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
@@ -91,9 +90,7 @@ const promptGitMissing = Effect.fnUntraced(function* () {
   ];
 
   yield* Effect.logError(message).pipe(withLogChannel(CHANNEL));
-  const selected = yield* announce(
-    vscodeUi.ask('error', message, { items: actions }),
-  );
+  const selected = yield* announce(vscodeUi.ask('error', message, actions));
   if (selected === 'Copy Command' && command) {
     yield* copyText(command).pipe(
       Effect.catch((error) =>
@@ -160,9 +157,11 @@ const presentCloneOutcome = Effect.fn('gitCommands.presentCloneOutcome')(
     if (notice.links.length === 0)
       return yield* vscodeUi.notify(notice.level, message);
     const picked = yield* announce(
-      vscodeUi.ask(notice.level, message, {
-        items: notice.links.map((link) => link.label),
-      }),
+      vscodeUi.ask(
+        notice.level,
+        message,
+        notice.links.map((link) => link.label),
+      ),
     );
     const link = notice.links.find(({ label }) => label === picked);
     if (link) yield* openUrl(link.url);
@@ -179,8 +178,8 @@ export const cloneOverleafProject = Effect.fn('cloneOverleafProject')(
     if (!input) return;
 
     const remote = parseLatexGitUrl(input);
-    if (!remote) {
-      yield* showLoggedMessage(CLONE_COPY.invalidProject);
+    if (typeof remote === 'string') {
+      yield* showLoggedMessage(CLONE_COPY[remote]);
       return;
     }
 

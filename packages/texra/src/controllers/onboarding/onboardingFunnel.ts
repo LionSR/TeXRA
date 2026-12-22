@@ -36,8 +36,8 @@ import {
 } from 'effect';
 import {
   decodingDefault,
+  outcomeOf,
   RUN_OUTCOME,
-  runStatusKey,
   type RunView,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
@@ -97,8 +97,10 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
     );
     const completed = (run: RunView) => {
       if (run.identity.kind !== 'agent') return false;
-      const status = runStatusKey(run);
-      return status === 'waiting' || status === RUN_OUTCOME.COMPLETED;
+      return (
+        run.standing.kind === 'waiting' ||
+        outcomeOf(run) === RUN_OUTCOME.COMPLETED
+      );
     };
     let recorded = false;
     const record = Effect.gen(function* () {

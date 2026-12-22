@@ -11,6 +11,7 @@ import {
   type ModelConfig,
 } from 'llm-zoo';
 
+import type { BillingRoute } from '../errors.js';
 import type { TurnUsage } from '../protocol.js';
 
 /** The per-million rates one turn bills at, and its cache-read rebate. */
@@ -118,22 +119,25 @@ function standardCost(
 }
 
 /**
- * The cost of one turn, never negative. A turn on a plan route costs nothing:
- * its subscription paid, and a receipt the provider finalized bills an API
- * key this turn did not use. An API-key route bills the catalog's rates on its service
- * tier; a model with a long-context tier bills the whole request at it once
- * the prompt, cached tokens included, is above it (llm-zoo's
+ * The cost of one turn, never negative, at the rates of `model`, the config
+ * its route runs (`routeConfig`, where a plan's prices are zero), on its
+ * service tier; a model with a long-context tier bills the whole request at
+ * it once the prompt, cached tokens included, is above it (llm-zoo's
  * `requestRates`). An xAI receipt carries its own final cost, which wins
- * over the computed one.
+ * over the computed one on an API-key route; a plan's turn used no key for
+ * it to bill.
  */
 export function turnCost(
   model: ModelConfig,
   usage: TurnUsage,
-  billing: { readonly plan: boolean; readonly tier?: 'fast' },
+  billing: { readonly route: BillingRoute; readonly tier?: 'fast' },
 ): number {
-  if (billing.plan) return 0;
   const provider = usage.providerUsage;
-  if (provider?.kind === 'xai' && provider.costInUsdTicks !== null)
+  if (
+    billing.route === 'api-key' &&
+    provider?.kind === 'xai' &&
+    provider.costInUsdTicks !== null
+  )
     return Math.max(0, provider.costInUsdTicks / 1e10);
   return listCost(model, usage, billing.tier);
 }
@@ -149,20 +153,8 @@ export function listCost(
   usage: TurnUsage,
   tier?: 'fast',
 ): number {
-  return costAt(
-    model,
-    usage,
-    requestRates(model, usage.inputTokens ?? 0, { tier }),
-  );
-}
-
-/** One turn's cost at `rates`, by its provider's accounting. */
-function costAt(
-  model: ModelConfig,
-  usage: TurnUsage,
-  rates: TurnRates,
-): number {
   const inputTokens = usage.inputTokens ?? 0;
+  const rates = requestRates(model, inputTokens, { tier });
   const provider = usage.providerUsage;
   let cost: number;
   switch (provider?.kind) {

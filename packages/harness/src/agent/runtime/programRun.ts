@@ -8,19 +8,15 @@
  * module that file holds, and its tools are the ones its registration or
  * its file lists for it.
  */
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Result,
-  Schema,
-  Stream,
-} from 'effect';
+import { Effect, FileSystem, Result, Schema } from 'effect';
 
 import { readOwnPrograms } from '@agent/memory/ownPrograms';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
-import { enabledPluginSources } from '@common/plugins/pluginTrust';
+import {
+  enabledPluginSources,
+  readInstalledPluginLoad,
+} from '@common/plugins/pluginTrust';
 import { AppState } from '@platform/interfaces';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
@@ -28,6 +24,7 @@ import {
   programOf,
   programOrigin,
   scriptModuleSpecifier,
+  splitQualifiedName,
   type AgentConfig,
   type ProgramOrigin,
 } from '@shared/schemas';
@@ -90,40 +87,29 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
   if (registered) return registered;
   const origin = programOrigin(name);
   const find = (programs: PluginPrograms) =>
-    programs.loaded.findLast((program) => program.name === name);
+    programs.loaded.find((program) => program.name === name);
   let files: PluginPrograms = { loaded: [], refused: [] };
   if (origin === 'own') {
     files = yield* readOwnPrograms(roots.storage, name);
     const found = find(files);
     if (found) return found;
   } else if (origin === 'installed') {
-    const enabled = yield* enabledPluginSources({
-      globalState: yield* AppState,
-    });
-    // Installed programs take their prefix from the current manifest,
-    // which may differ from the installed name. The last matching plugin
-    // wins. On a miss, report every problem in installation order.
-    const reads = yield* Stream.fromIterable(enabled.sources.toReversed()).pipe(
-      Stream.mapEffect(({ load }) => load, { concurrency: 4 }),
-      Stream.map((read) => ({
-        read,
-        found: Result.isSuccess(read)
-          ? find(read.success.plugin.programs)
-          : undefined,
-      })),
-      Stream.takeUntil(({ found }) => found !== undefined),
-      Stream.runCollect,
-    );
-    const found = reads.at(-1)?.found;
+    const stores = { globalState: yield* AppState };
+    const { sources } = yield* enabledPluginSources(stores);
+    const plugin = splitQualifiedName(name)?.plugin;
+    const owner = sources.find((source) => source.name === plugin);
+    const read = owner && (yield* owner.load);
+    const found =
+      read && Result.isSuccess(read)
+        ? find(read.success.plugin.programs)
+        : undefined;
     if (found) return found;
-    const [loadable, withheld] = Arr.partition(
-      reads.toReversed(),
-      ({ read }) => read,
-    );
+    // Only a miss reads the other plugins: it lists what there is to start
+    // and every problem, in installation order.
+    const { loadable, withheld } = yield* readInstalledPluginLoad(stores);
     files = {
       loaded: loadable.flatMap(({ plugin }) => plugin.programs.loaded),
       refused: [
-        ...('issue' in enabled ? [enabled.issue] : []),
         ...withheld.map(({ reason }) => reason),
         ...loadable.flatMap(({ plugin }) => plugin.programs.refused),
       ],

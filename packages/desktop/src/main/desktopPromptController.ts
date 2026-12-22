@@ -8,11 +8,10 @@ import type { InputField } from '@texra/hosts/uiHosts';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import {
   DESKTOP_PROMPT_COMMANDS,
-  DesktopAnswerPromptMessageSchema,
   DesktopPromptRpcs,
 } from '../shared/desktopPromptMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
-import { parsedRoute, type DesktopCommandRoutes } from './desktopIpcTypes.js';
+import type { DesktopRoutes } from './desktopRoutes.js';
 
 /**
  * The window's prompts: main's client of the renderer's `DesktopPromptRpcs`,
@@ -24,7 +23,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
   post: (message: DesktopPush) => void,
 ): Effect.fn.Return<
   {
-    readonly routes: DesktopCommandRoutes;
+    readonly routes: DesktopRoutes<typeof DESKTOP_PROMPT_COMMANDS.ANSWER>;
     readonly request: (field: InputField) => Effect.Effect<string | undefined>;
     reviewBot(review: BotReview): Effect.Effect<boolean, Rejected>;
     /** Ask the current renderer immediately before closing a project. */
@@ -49,12 +48,10 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
     );
   return {
     routes: {
-      [DESKTOP_PROMPT_COMMANDS.ANSWER]: parsedRoute(
-        DesktopAnswerPromptMessageSchema,
+      [DESKTOP_PROMPT_COMMANDS.ANSWER]: ({ message }) =>
         // A reply for no call in flight (one whose asker gave up) `rpc`
         // drops.
-        ({ message }) => receive(message),
-      ),
+        receive(message),
     },
     request: ({ prompt, secret }) =>
       ask(client.prompt({ prompt, password: secret ?? false })).pipe(

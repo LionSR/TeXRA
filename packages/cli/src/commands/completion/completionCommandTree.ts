@@ -23,6 +23,8 @@ export interface CompletionFlag {
   readonly aliases: readonly string[];
   readonly description: string;
   readonly value: CompletionFlagValue;
+  /** Given more than once, so it is still offered after its first use. */
+  readonly repeatable: boolean;
 }
 
 /** What follows a flag: nothing, one of a fixed set, a path, or any text. */
@@ -43,8 +45,6 @@ const PATH_VALUE_FLAGS: Readonly<Record<string, 'file' | 'directory'>> =
     source: 'directory',
     input: 'file',
     context: 'file',
-    output: 'file',
-    'output-dir': 'directory',
     'instruction-file': 'file',
   });
 
@@ -76,6 +76,7 @@ function completionFlags(flag: Completions.FlagDescriptor): CompletionFlag[] {
     aliases: flag.aliases,
     description,
     value: completionFlagValue(flag),
+    repeatable: flag.repeatable === true,
   };
   if (
     flag.type._tag !== 'Boolean' ||
@@ -90,6 +91,7 @@ function completionFlags(flag: Completions.FlagDescriptor): CompletionFlag[] {
       aliases: [],
       description,
       value: { kind: 'none' },
+      repeatable: named.repeatable,
     },
   ];
 }

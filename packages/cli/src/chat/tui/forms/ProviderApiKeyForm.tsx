@@ -1,7 +1,9 @@
+import { Text } from 'ink';
 import { useState } from 'react';
 
 import {
   API_KEY_PROVIDER_IDS,
+  apiKeyEnvName,
   type CredentialOrigin,
   type ApiKeyProviderId,
   providerDisplayName,
@@ -10,9 +12,10 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { providerKeyUrl } from '@texra/model/providerPresentation';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { credentialOriginLabel, PROVIDER_KEY_COPY } from '@ui/copy/credentials';
+import { planCreditsHint } from '@ui/copy/modelAccess';
 
-import { ApiKeyEntryForm } from './ApiKeyEntryForm';
 import { ListForm } from './_shared/ListForm';
+import { TextEntryForm } from './_shared/TextEntryForm';
 import {
   resourceStatusSummary,
   runFormWrite,
@@ -96,13 +99,12 @@ interface ProviderApiKeyFormProps {
   readonly availableRows: number;
   /** Each provider's key status, shown beside its row; never the key. */
   readonly status: ProviderKeyChoices;
-  /** The key write as a program; this form owns its one run. It yields the
-   *  extra notice a provider needs, if any. */
+  /** The key write as a program; this form owns its one run. */
   readonly onSave: (
     provider: ApiKeyProviderId,
     key: string,
-  ) => Effect.Effect<string | void, Error, Secrets>;
-  readonly onDone: (provider: ApiKeyProviderId, modelNotice?: string) => void;
+  ) => Effect.Effect<void, Error, Secrets>;
+  readonly onDone: () => void;
   readonly onCancel: () => void;
 }
 
@@ -136,11 +138,32 @@ export function ProviderApiKeyForm(
   const choice = choicesOf(props.status).find(
     (row) => row.provider === provider,
   );
+  const planCredits = planCreditsHint(provider);
   return (
-    <ApiKeyEntryForm
-      provider={provider}
-      displayName={choice?.displayName ?? providerDisplayName(provider)}
-      keyUrl={choice?.keyUrl}
+    <TextEntryForm
+      title={PROVIDER_KEY_COPY.add}
+      helper={
+        <>
+          <Text dimColor>
+            Provider: {choice?.displayName ?? providerDisplayName(provider)}
+          </Text>
+          {choice?.keyUrl ? (
+            <Text dimColor>Get a key: {choice.keyUrl}</Text>
+          ) : null}
+          {planCredits ? (
+            <Text dimColor>
+              {planCredits.hint} {planCredits.docUrl}
+            </Text>
+          ) : null}
+        </>
+      }
+      placeholder="Enter your API key (hidden)"
+      hint={
+        <>
+          Stored in TeXRA secrets on Enter — or set {apiKeyEnvName(provider)} in
+          your environment.
+        </>
+      }
       error={error}
       saving={saving}
       onCancel={() => {
@@ -150,8 +173,7 @@ export function ProviderApiKeyForm(
       onSubmit={(key) => {
         setSaving(true);
         runFormWrite(chat, () => props.onSave(provider, key), {
-          onSuccess: (modelNotice) =>
-            props.onDone(provider, modelNotice || undefined),
+          onSuccess: props.onDone,
           onError: (cause) => {
             setSaving(false);
             setError(toErrorMessage(cause));

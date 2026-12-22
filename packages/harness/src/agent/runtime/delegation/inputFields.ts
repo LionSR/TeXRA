@@ -115,7 +115,7 @@ export const CHILD_FIELDS = Object.freeze({
   ),
   label: optionalInput(
     Schema.String,
-    'Short name for the child, used as its card title and run name.',
+    'Short name for the child, such as `proof checker`. The person and other agents see it in listings, messages and results. A name already taken in this conversation gets a number, and an unnamed child gets a name.',
   ),
   timeoutMs: timeoutMsField.annotate({
     description:
@@ -126,6 +126,10 @@ export const CHILD_FIELDS = Object.freeze({
     'Spend cap in USD across the child and every run it starts. Reaching the cap stops them. Waiting calls reject with `BudgetExceeded`, while background children report it as their result.',
   ),
 });
+
+/** What a script's waiting call for a child can fail with. */
+export const CHILD_REJECTIONS =
+  'Waiting calls can reject with `AgentFailed`, `TimedOut`, `BudgetExceeded`, `Skipped`, `DuplicateCall` or `ModelUnavailable`.';
 
 /** How agent and program calls deliver results in each run mode. */
 export const CHILD_TIMING =

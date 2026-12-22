@@ -181,10 +181,9 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
 /**
  * Run a config headless through the shared CLI run skeleton and print its
  * result, the run's reply, in the requested format; the outcome is the exit
- * code. Shared by `texra run` (fresh runs) and `texra resume` (a program's
- * continuation under the persisted run id).
+ * code.
  */
-export const executeCliRun = Effect.fn('executeCliRun')(function* (
+const executeCliRun = Effect.fn('executeCliRun')(function* (
   config: AgentConfigPayload,
   runContext: CliContext,
   options: CliExecuteOptions,

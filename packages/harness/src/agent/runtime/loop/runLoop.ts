@@ -26,7 +26,7 @@
 
 import * as path from 'node:path';
 
-import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
+import { Clock, Effect, Exit, Ref, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
@@ -61,7 +61,7 @@ import {
 } from '@shared/session/runHistory';
 import { configRow } from '@shared/session/runFacts';
 import { isResuming, type RunState } from '@shared/session/runState';
-import { skillActivationText } from '@skills/runtimeSkills';
+import { openingRequest } from '../messageText';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 import { AgentRun } from '../run/AgentRun';
@@ -69,6 +69,7 @@ import {
   agentEditsAtBoundary,
   compactAfterOverflow,
   compactAtBoundary,
+  type Unsummarized,
 } from '../run/compaction';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
@@ -85,7 +86,7 @@ import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
 import { applyPendingModelSwitch } from './modelSwitch';
 import type { AgentRunServices } from '../runRegistry';
-import type { RunReport } from '../runReport';
+import type { RunReport } from '../childDelivery';
 
 const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
 
@@ -308,29 +309,18 @@ export const openToolUse = Effect.fn('toolUse.open')(
               // and stores its base text.
               const step = yield* stepFor(run, opening, false, (offered) =>
                 buildOpeningSystemPrompt(run.config.system, {
-                  cwd: run.cwd,
+                  cwd: run.env.cwd,
                   roots,
                   textOnly: bound.textOnly,
                   offered,
                 }),
               );
               // The user's task is the user message.
-              const userRequest = run.config.instruction.trim();
-              if (!userRequest)
+              if (!run.config.instruction.trim())
                 return yield* new LaunchRefused({
                   message: 'A conversation requires a non-empty task.',
                 });
-              // The skills its user activated lead it, each as its
-              // activation block.
-              const skills = run.config.skills;
-              const request =
-                skills.length === 0
-                  ? userRequest
-                  : yield* skillActivationText(roots, skills, userRequest).pipe(
-                      Effect.catchTag('Rejected', ({ reason }) =>
-                        Effect.fail(new LaunchRefused({ message: reason })),
-                      ),
-                    );
+              const request = yield* openingRequest(run.config, roots);
               const content: InputPart[] = [];
               const media = yield* Effect.exit(
                 run.config.mediaFiles.length
@@ -342,9 +332,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
                         run.config.mediaFiles.map((p) =>
                           sourceLocationUnder(
                             roots,
-                            run.cwd === undefined
+                            run.env.cwd === undefined
                               ? p
-                              : path.resolve(run.cwd, normalizeFilePath(p)),
+                              : path.resolve(run.env.cwd, normalizeFilePath(p)),
                           ),
                         ),
                       catch: (cause) =>
@@ -427,6 +417,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // The failure that ended the last turn, kept in memory as Codex keeps it:
   // the next turn clears it, and a resume starts without one.
   let lastError: ModelFailure | null = null;
+  const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
@@ -489,10 +480,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // compaction the history may need or a `/compact` asks for, the
         // invocation.
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
-        state = yield* compactAtBoundary(cell, followUps.reader.takeCompact(), {
-          system: step.system,
-          tools: step.tools.sent,
-        });
+        state = yield* compactAtBoundary(
+          cell,
+          followUps.reader.takeCompact(),
+          { system: step.system, tools: step.tools.sent },
+          unsummarized,
+        );
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
@@ -639,7 +632,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       }),
     },
     ...(outcome === RUN_OUTCOME.FAILED && lastError !== null
-      ? { failure: { kind: 'model' as const, failure: lastError } }
+      ? { error: { kind: 'model' as const, failure: lastError } }
       : {}),
   });
 

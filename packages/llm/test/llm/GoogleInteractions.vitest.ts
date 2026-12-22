@@ -55,23 +55,21 @@ function response(events: unknown[]): Response {
 describe('canonical Google Interactions protocol', () => {
   const fetchModel = vi.fn<typeof fetch>();
   const configuredModel = () =>
-    Effect.runSync(
-      googleInteractionsModel(
-        {
-          protocol: 'google-interactions',
-          requestedModel: 'gemini-test',
-          deployment: {
-            endpoint: 'https://synthetic.invalid',
-            credentialScope: 'test-account',
-          },
-          defaults: {
-            maxOutputTokens: 2048,
-            store: true,
-            thinkingLevel: 'high',
-          },
+    googleInteractionsModel(
+      {
+        protocol: 'google-interactions',
+        requestedModel: 'gemini-test',
+        deployment: {
+          endpoint: 'https://synthetic.invalid',
+          credentialScope: 'test-account',
         },
-        { apiKey: 'synthetic-key', fetch: fetchModel },
-      ),
+        defaults: {
+          maxOutputTokens: 2048,
+          store: true,
+          thinkingLevel: 'high',
+        },
+      },
+      { apiKey: 'synthetic-key', fetch: fetchModel },
     );
   /** The Request the model sent on fetch call `index`. */
   const sentRequest = (index: number): Request => {

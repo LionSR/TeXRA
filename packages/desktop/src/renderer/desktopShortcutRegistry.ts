@@ -1,5 +1,5 @@
-import { isTypingKeystroke, latinKey } from '@ui/wa/keyActivation';
-import { toElectronAccelerator } from '../shared/accelerators';
+import { latinKey } from '@ui/wa/keyActivation';
+import { platformChord } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 import {
   DESKTOP_COMMAND_PALETTE_ID,
@@ -27,7 +27,7 @@ export function desktopCommandPaletteShortcut(platform: OsPlatform): {
   return {
     id: DESKTOP_COMMAND_PALETTE_ID,
     label: entry.shortTitle ?? entry.title,
-    accelerator: toElectronAccelerator(entry.keybinding, platform),
+    accelerator: platformChord(entry.keybinding, platform),
   };
 }
 
@@ -52,19 +52,9 @@ export function createDesktopShortcutRegistry(
 
   function handleKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
-    const accelerator = keyboardEventToAccelerator(event, platform);
-    if (!accelerator) return;
-    const entry = entries.find(
-      (candidate) =>
-        candidate.accelerator?.toLowerCase() === accelerator.toLowerCase(),
-    );
+    const chord = keyboardEventChord(event, platform);
+    const entry = entries.find((candidate) => candidate.accelerator === chord);
     if (!entry) return;
-    if (
-      isTypingKeystroke(event, options.document) &&
-      !hasPrimaryModifier(event)
-    ) {
-      return;
-    }
 
     event.preventDefault();
     event.stopPropagation();
@@ -87,53 +77,19 @@ export function createDesktopShortcutRegistry(
   };
 }
 
-function hasPrimaryModifier(event: KeyboardEvent): boolean {
-  return event.metaKey || event.ctrlKey || event.altKey;
-}
-
-const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift', 'AltGraph']);
-
-const FUNCTION_KEY_PATTERN = /^F\d{1,2}$/i;
-
-/** Converts a DOM keyboard chord into the canonical Electron-style form. */
-function keyboardEventToAccelerator(
+/** The keys an event holds, in the catalog's tokens and their order. */
+function keyboardEventChord(
   event: KeyboardEvent,
   platform: OsPlatform,
-): string | undefined {
-  if (MODIFIER_KEYS.has(event.key)) return undefined;
-  const key = normalizeKeyboardKey(latinKey(event));
-  if (!key) return undefined;
-
-  const parts: string[] = [];
-  if (platform === 'darwin' && event.metaKey) parts.push('Command');
-  if (event.ctrlKey) parts.push('Control');
-  if (event.altKey) parts.push(platform === 'darwin' ? 'Option' : 'Alt');
-  if (event.shiftKey) parts.push('Shift');
-  if (platform !== 'darwin' && event.metaKey) parts.push('Super');
-  if (parts.length === 0 && !FUNCTION_KEY_PATTERN.test(key)) return undefined;
-  return [...parts, key].join('+');
-}
-
-const SUPPORTED_NAMED_KEYS: Record<string, string> = {
-  ArrowDown: 'Down',
-  ArrowLeft: 'Left',
-  ArrowRight: 'Right',
-  ArrowUp: 'Up',
-  Backspace: 'Backspace',
-  Delete: 'Delete',
-  End: 'End',
-  Enter: 'Enter',
-  Escape: 'Escape',
-  Home: 'Home',
-  PageDown: 'PageDown',
-  PageUp: 'PageUp',
-  Tab: 'Tab',
-};
-
-function normalizeKeyboardKey(key: string): string | undefined {
-  if (key === ' ') return 'Space';
-  if (key.length === 1 || FUNCTION_KEY_PATTERN.test(key)) {
-    return key.toUpperCase();
-  }
-  return SUPPORTED_NAMED_KEYS[key];
+): string {
+  const isMac = platform === 'darwin';
+  return [
+    event.metaKey && (isMac ? 'cmd' : 'meta'),
+    event.ctrlKey && 'ctrl',
+    event.altKey && (isMac ? 'option' : 'alt'),
+    event.shiftKey && 'shift',
+    latinKey(event).toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join('+');
 }

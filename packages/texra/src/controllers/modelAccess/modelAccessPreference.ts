@@ -14,6 +14,7 @@ import {
   Settings,
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
+import { keyPlanOn } from '@texra-ai/worldline/host';
 import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 import { hasUsableApiKey, type KeyPlanRoute } from '@texra-ai/llm';
 
@@ -40,13 +41,10 @@ export interface ModelAccessStatus {
   readonly subscriptions: Readonly<
     Record<SubscriptionProviderId, SubscriptionAuthStatus>
   >;
-  /** Each coding plan's preference and whether its provider key is set, by
-   *  the plan's route. */
+  /** Whether each coding plan is on (`keyPlanOn`) and whether its provider
+   *  key is set, by the plan's route. */
   readonly codingPlans: Readonly<
-    Record<
-      KeyPlanRoute,
-      { readonly preferred: boolean; readonly keySet: boolean }
-    >
+    Record<KeyPlanRoute, { readonly on: boolean; readonly keySet: boolean }>
   >;
 }
 
@@ -69,8 +67,8 @@ export const readModelAccessStatus = Effect.fn('readModelAccessStatus')(
           CODING_PLAN_SUBSCRIPTIONS,
           Effect.fnUntraced(function* (plan) {
             const keySet = yield* planKeySet(plan);
-            const preferred = yield* Settings.get(stores, plan.preference);
-            return [plan.usageRoute, { preferred, keySet }] as const;
+            const on = yield* keyPlanOn(stores, plan.usageRoute);
+            return [plan.usageRoute, { on, keySet }] as const;
           }),
           { concurrency: 'unbounded' },
         ),

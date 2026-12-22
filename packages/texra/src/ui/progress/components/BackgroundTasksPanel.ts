@@ -25,7 +25,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import {
   isInterrupted,
   joinFacts,
-  rollupOf,
   formatCompactDuration,
   truncateSummary,
   turnStartedAt,
@@ -36,7 +35,7 @@ import { desktopChildren } from '@ui/progress/desktopActivity';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import { runStatus, runStatusLook } from '@ui/copy/runStatus';
+import { runStatus, WAITING_ON_USER } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -48,7 +47,8 @@ import { statusMark } from '@ui/wa/statusIcons';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { dispatchSummary } from '@ui/copy/nestedRuns';
+import { agentNameBeside, dispatchSummary } from '@ui/copy/nestedRuns';
+import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import { relativeTimestamp } from '../formatters/timestampUtils';
 import {
   activitySectionStyles,
@@ -60,8 +60,6 @@ import type { SessionListing, RunView } from '@texra-ai/worldline/schemas';
 
 /** The card's key in `RunSurface.disclosures` for its run. */
 const DISPATCH_GROUP_KEY = 'dispatch';
-
-const WAITING = runStatusLook('waitingOnUser');
 
 interface Activity {
   readonly owner: RunView;
@@ -142,12 +140,36 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--tone-color);
       }
 
+      /* One cell of the side panel's row, and part of the wide row's line. */
+      .task-text {
+        display: contents;
+      }
+      :host([side]) .task-text {
+        display: flex;
+        align-items: baseline;
+        gap: var(--wa-space-xs);
+        min-width: 0;
+      }
+
       .task-name {
         flex: 0 1 auto;
         min-width: 0;
         max-width: min(14rem, 45%);
         ${truncateDeclarations}
         font-weight: var(--font-weight-medium);
+      }
+
+      /* The agent's name, as messages between agents give it. */
+      .task-agent {
+        flex: 0 0 auto;
+        max-width: 10rem;
+        ${truncateDeclarations}
+        ${captionDeclarations}
+      }
+
+      .task-queued {
+        flex-shrink: 0;
+        ${captionDeclarations}
       }
 
       .task-latest {
@@ -173,6 +195,7 @@ export class BackgroundTasksPanel extends TexraElement {
       }
 
       :host([side]) .task-name {
+        flex-grow: 1;
         max-width: none;
         font-weight: var(--font-weight-normal);
       }
@@ -209,34 +232,26 @@ export class BackgroundTasksPanel extends TexraElement {
     if (!changed.has('activity') && !changed.has('side')) return;
     const { owner, view } = this.activity;
     this.rows.length = 0;
-    // A descendant can still be running after its parent finishes.
-    const outcomes = { completed: 0, failed: 0, cancelled: 0 };
-    let approval = false;
-    const visit = (parent: RunView, depth: number): RunView['rollup'] =>
-      rollupOf(
-        this.side
-          ? [...desktopChildren(view, parent)]
-          : stageChildIds(parent, view, undefined).map((id) =>
-              HashMap.getUnsafe(view.runs, id),
-            ),
-        (child) => {
-          this.rows.push({ child, depth });
-          const { standing } = child;
-          if (standing.kind === 'ended') outcomes[standing.outcome] += 1;
-          if (child.approval !== 'none') approval = true;
-          return this.side && child.identity.kind !== 'agent'
-            ? rollupOf([])
-            : visit(child, depth + 1);
-        },
-      );
-    const rollup = visit(owner, 0);
+    const visit = (parent: RunView, depth: number): void => {
+      const children = this.side
+        ? desktopChildren(view, parent)
+        : stageChildIds(parent, view, undefined).map((id) =>
+            HashMap.getUnsafe(view.runs, id),
+          );
+      for (const child of children) {
+        this.rows.push({ child, depth });
+        if (!this.side || child.identity.kind === 'agent')
+          visit(child, depth + 1);
+      }
+    };
+    visit(owner, 0);
     // The side list has a plain heading; only the inline card counts.
     if (this.side) return;
     this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
-    ${dispatchSummary(rollup, outcomes)}${
-      approval
-        ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
-            >${statusMark(WAITING)}${WAITING.word}</span
+    ${dispatchSummary(owner.rollup.dispatched)}${
+      this.rows.some(({ child }) => child.approval !== 'none')
+        ? html`<span class="dispatch-waiting tone-${WAITING_ON_USER.tone}"
+            >${statusMark(WAITING_ON_USER)}${WAITING_ON_USER.word}</span
           >`
         : nothing
     }`;
@@ -260,7 +275,7 @@ export class BackgroundTasksPanel extends TexraElement {
       </div>
     `;
     if (this.side) {
-      const agents = this.activity.owner.rollup.kinds.agent;
+      const { agents } = this.activity.owner.rollup;
       const heading =
         agents === 0
           ? 'Jobs'
@@ -317,13 +332,19 @@ export class BackgroundTasksPanel extends TexraElement {
     const latest =
       child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
     const detail = latest === child.title ? '' : latest;
-    const hint = joinFacts([child.title, status.word, detail]);
+    const name = agentNameBeside(child);
+    const queued = queuedInputLabel(child, this.side ? 'narrow' : 'long');
+    const hint = joinFacts([name, child.title, status.word, queued, detail]);
     const indent = styleMap({ '--tree-depth': String(depth) });
     const meta = renderClock(child, now);
     const rowClass = this.side ? 'task-row summary-row' : 'task-row';
     const description = html`
       ${statusMark(status, 'task-icon')}
-      <span class="task-name">${child.title}</span>
+      <span class="task-text">
+        ${name === undefined ? nothing : html`<span class="task-agent">${name}</span>`}
+        <span class="task-name">${child.title}</span>
+        ${queued ? html`<span class="task-queued">${queued}</span>` : nothing}
+      </span>
       ${detail && !this.side ? html`<span class="task-latest">${detail}</span>` : nothing}
     `;
     // Open a job to answer its request or inspect an interrupted run.
@@ -358,7 +379,7 @@ export class BackgroundTasksPanel extends TexraElement {
         role="listitem"
         class="${rowClass} focus-ring-inset tone-${status.tone}"
         style=${indent}
-        aria-label=${`Open ${child.title}: ${status.word}`}
+        aria-label=${`Open ${joinFacts([name, child.title])}: ${status.word}`}
         aria-current=${String(current)}
         title=${hint}
         @click=${() =>
@@ -379,7 +400,8 @@ export class BackgroundTasksPanel extends TexraElement {
  */
 function renderClock(child: RunView, nowMs: number): TemplateResult {
   if (child.approval === 'own') {
-    return html`<span class="task-elapsed is-approval tone-${WAITING.tone}"
+    return html`<span
+      class="task-elapsed is-approval tone-${WAITING_ON_USER.tone}"
       >approval</span
     >`;
   }

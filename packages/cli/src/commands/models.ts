@@ -18,7 +18,6 @@ import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 
 import {
   CLI_SETUP_RECOVERY,
-  cliModelStatus,
   NO_RUNNABLE_MODEL_COPY,
 } from '../runtime/models/modelAccess';
 import {
@@ -54,7 +53,7 @@ function reportModelPlatformFailure(cause: unknown): number {
 
 /**
  * Output projection for JSON/NDJSON: the model id is addressable under the
- * same key (`.id`) as every other CLI resource (`agents`, `history`).
+ * same key (`.id`) as a stored task's (`texra history`).
  *
  * The record is the whole of `ModelOptionData`, so it follows that schema:
  * `availability` (the machine-readable kind) is what a consumer reads;
@@ -131,7 +130,8 @@ const listModels = Effect.fn('listModels')(function* (
       records,
       listedModels
         .map(
-          (model) => `${model.value}\t${model.label}\t${cliModelStatus(model)}`,
+          (model) =>
+            `${model.value}\t${model.label}\t${modelAvailabilityLabel(model)}`,
         )
         .join('\n'),
     ),

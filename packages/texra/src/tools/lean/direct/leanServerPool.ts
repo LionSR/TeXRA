@@ -7,7 +7,9 @@
  * first-touch requests for the same root onto one build, and counts the
  * references to it. A call holds one for its duration, and one more in the
  * scope the caller provides (its run's), so a server lives while a run that
- * used it lives or a call uses it, and stops when the last of them ends.
+ * used it lives or a call uses it, and stops when the last of them ends. A
+ * server that crashed fails the call it was answering; the next call starts
+ * another.
  * `restart_server` stops and restarts every root (each on its own, so one
  * failure does not interrupt a sibling); a spawn that hits a full file table
  * stops the other servers and retries once. Closing the layer's scope ends
@@ -53,7 +55,7 @@ import {
   type LeanInspectionReply,
   type LeanProjectCommand,
 } from '../leanTypes';
-import type { LeanServerInfo } from '../leanServerInfo';
+import { isLeanServerActive, type LeanServerInfo } from '../leanServerInfo';
 
 const LOG_CHANNEL = 'lean.direct';
 
@@ -66,22 +68,6 @@ const LAKE_PROJECT_ARGS = {
   clean: ['clean'],
   fetch_cache: ['exe', 'cache', 'get'],
 } satisfies Partial<Record<LeanProjectCommand, readonly string[]>>;
-
-/**
- * The session errors that mean the root's server ended under the call or its
- * connection closed: a stop or a crash, never a missing toolchain. A request
- * error is the server's answer, not an end, so it is not one of them.
- */
-const SERVER_ENDED = [
-  'LeanSessionNotRunning',
-  'JsonRpcConnectionDisposed',
-] as const;
-
-/** Whether `error` is one of {@link SERVER_ENDED}. */
-const serverEnded = <E extends { readonly _tag: string }>(
-  error: E,
-): error is Extract<E, { readonly _tag: (typeof SERVER_ENDED)[number] }> =>
-  SERVER_ENDED.some((tag) => tag === error._tag);
 
 /** A root the map holds, with its server's start once it has finished. */
 interface HeldRoot {
@@ -132,13 +118,22 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       .invalidate(held.root)
       .pipe(Effect.andThen(startedServer(held)?.shutdown ?? Effect.void));
 
-  /** The root's server, built on first use, held in the caller's scope. */
-  const serverFor = (root: string) =>
+  /** The map's server of the root, built on first use, held in the caller's
+   *  scope. */
+  const heldServer = (root: string) =>
     servers.contextEffect(root).pipe(
       Effect.map((context) => Context.get(context, LeanServer)),
       // A failed build stays in the map otherwise.
       Effect.tapError(() => servers.invalidate(root)),
     );
+
+  /** The root's server, replaced when it ended since the last call. */
+  const serverFor = Effect.fnUntraced(function* (root: string) {
+    const server = yield* heldServer(root);
+    if (isLeanServerActive(yield* server.info)) return server;
+    yield* servers.invalidate(root);
+    return yield* heldServer(root);
+  });
 
   /**
    * The root's server. A spawn that finds the file table full stops the
@@ -218,29 +213,35 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
    * held for the call and in the caller's scope. The server ending under
    * the call (a stop or a crash) is worded here as `LeanFailed`.
    */
-  const withServer = <A, E extends LeanRequestError>(
+  const withServer = <A>(
     filePath: string,
     use: (
       server: LeanServer['Service'],
       absolute: string,
-    ) => Effect.Effect<A, E>,
+    ) => Effect.Effect<A, LeanRequestError>,
   ) =>
-    Effect.catchIf(
-      Effect.gen(function* () {
-        const owner = yield* Scope.Scope;
-        const { root, absolute } = yield* requireRoot(filePath);
-        return yield* Effect.scoped(
-          Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
-        );
+    Effect.gen(function* () {
+      const owner = yield* Scope.Scope;
+      const { root, absolute } = yield* requireRoot(filePath);
+      return yield* Effect.scoped(
+        Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
+      );
+    }).pipe(
+      Effect.mapError((error) => {
+        switch (error._tag) {
+          case 'LeanFailed':
+            return error;
+          // The server's answer, not its end.
+          case 'JsonRpcRequestError':
+            return new LeanFailed({ message: error.message, cause: error });
+          case 'LeanSessionNotRunning':
+          case 'JsonRpcConnectionDisposed':
+            return new LeanFailed({
+              message: `The Lean server stopped: ${error.message}`,
+              cause: error,
+            });
+        }
       }),
-      serverEnded,
-      (error) =>
-        Effect.fail(
-          new LeanFailed({
-            message: `The Lean server stopped: ${error.message}`,
-            cause: error,
-          }),
-        ),
     );
 
   const runLake = Effect.fn('LeanServerPool.runLake')(function* (
@@ -275,7 +276,15 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     if (failed.length > 0) {
       return yield* new LeanFailed({
         message: `lake ${args.join(' ')} failed in ${formatResultCount(failed.length, 'workspace')}:\n${failed
-          .map((r) => r.stderr.trim() || r.stdout.trim())
+          .map(
+            ({ stderr, stdout, end }) =>
+              stderr ||
+              stdout ||
+              // A command that printed nothing still says why it failed.
+              (end._tag === 'Exited'
+                ? `lake exited with code ${end.code}: lake ${args.join(' ')}`
+                : ''),
+          )
           .join('\n---\n')}`,
       });
     }

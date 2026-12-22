@@ -30,7 +30,6 @@ import { ExecutionsTool } from '@tools/ExecutionsTool';
 
 const tempDirs = useTempDirs();
 
-/** The test's session over the host's roots, as the harness holds it. */
 /** A tool call under the test session's `tool-test` run. */
 const toolTestCall = Layer.unwrap(
   Effect.map(testSessionHandle, (session) =>

@@ -1,17 +1,21 @@
 /**
- * Schema definitions for SettingsView messages.
+ * The settings view's wire format: the page schemas the host state is made
+ * of, and `SettingsRpcs`, the procedures a host serves each open view
+ * (`settingsViewBody.ts`) and the view calls (`@ui/settings/settingsHost`).
  *
- * Public entry point and single home for the settings-view wire format:
- * combines the profile page and plugin message schemas with the
- * settings-specific data schemas, the outbound (backend → webview) message
- * union, and the inbound (webview → backend) message union plus their
- * dispatchers.
+ * - `state`: everything the view shows, whole, each time any of it changes.
+ * - `targets`: where the host asks the open view to go.
+ * - every other procedure is one command. The host shows each notice and
+ *   failure in its own dialogs, whether or not the view is still open, so a
+ *   command answers only that it ended and has no error of its own.
  */
 import { Record, Schema, Struct } from 'effect';
+import { Rpc, RpcGroup } from 'effect/rpc';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SkillDisplayIssueSchema,
   SkillDisplayItemSchema,
+  SkillNameSchema,
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
   ToolDependencyStatusSchema,
@@ -20,109 +24,50 @@ import {
 import {
   LATEX_DEPENDENCIES,
   LATEX_RECOMMENDED_SETTINGS,
-  PROBED_LATEX_TOOLS,
-  type ProbedLatexTool,
 } from '@texra/shared/constants/latexToolchain';
 import {
   CliAgentSchema,
   ModelOptionDataSchema,
 } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
-import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
 import {
-  SETTINGS_VIEW_COMMANDS,
-  WebviewReadyMessageSchema,
-} from '@texra/shared/ipc';
+  KnownPlanUsageSchema,
+  PlanUsageSchema,
+} from '@texra/shared/model/subscriptionUsage';
+import {
+  RpcClientMessageSchema,
+  RpcServerMessageSchema,
+} from '@texra/shared/rpcOverMessages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { SettingsTargetSchema } from './settingsTarget';
 import { ProfilePageSchema } from './profileViewMessages';
-import {
-  PluginActionMessageSchema,
-  PluginListItemSchema,
-} from './pluginMessages';
+import { PluginListItemSchema } from './pluginMessages';
 import { OsPlatformSchema } from '@texra/shared/osPlatform';
-
-/** An inbound message with only a `command` literal (no payload). */
-const commandOnly = <T extends string>(command: T) =>
-  Schema.Struct({ command: Schema.Literal(command) });
 
 /** An absolute URL the host may open. */
 const UrlSchema = Schema.String.check(
   Schema.makeFilter((value) => URL.canParse(value), { message: 'a URL' }),
 );
 
-/** Outbound schema to switch tabs, addressed by page or `page/section`. */
-const SetTabMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SET_TAB),
-  tab: SettingsTargetSchema,
-});
-
-// ============================================================
-// Catalog-derived settings snapshots
-// ============================================================
-
 /**
- * The snapshots whose whole payload is a plain list of catalog rows. They all
- * travel under the one `UPDATE_SETTINGS_SNAPSHOT` command, discriminated by
- * `snapshot`.
- *
- * A snapshot absent from this list is one whose payload is not a plain list of
- * catalog rows (`profile`, `models`); those cases still declare their own shape
- * below or in their own module.
+ * Every catalog row the view shows from this page, by its canonical `texra.*`
+ * key and checked by the row's own schema: placing a row on `settings` puts
+ * it on the wire.
  */
-export const DERIVED_SETTINGS_SNAPSHOTS = Object.freeze([
-  'agents',
-  'approval',
-  'git-author',
-  'skills',
-  'telemetry',
-  'latex',
-  'memory',
-] as const);
-
-/** A snapshot whose whole payload is derived from the settings catalog. */
-type DerivedSettingsSnapshot = (typeof DERIVED_SETTINGS_SNAPSHOTS)[number];
-
-/** Every settings-view snapshot: what a row's `surfaces.settingsView` names. */
-export type SettingsViewSnapshot =
-  | DerivedSettingsSnapshot
-  | 'models'
-  | 'profile';
-
-/**
- * One snapshot's member of the outbound snapshot case: its name plus one
- * `values` object carrying every catalog row tagged for that snapshot, keyed
- * by its canonical `texra.*` key and validated by the row's own schema.
- *
- * A case reads the one declared shape instead of restating its fields, so a row added to a snapshot reaches the wire, the
- * backend read, and the webview apply step together. Keying by catalog key
- * also matches the inbound generic `UPDATE_STATE_SETTING` `{key, value}`
- * boundary, so both directions address a setting the same way.
- */
-function snapshotMessage<S extends DerivedSettingsSnapshot>(snapshot: S) {
-  return Schema.Struct({
-    command: Schema.Literal(SETTINGS_VIEW_COMMANDS.UPDATE_SETTINGS_SNAPSHOT),
-    snapshot: Schema.Literal(snapshot),
-    values: Schema.Struct(
-      Object.fromEntries(
-        // A present value, without the row's decoding default.
-        TEXRA_SETTINGS.snapshotEntries(snapshot).map((entry) => [
-          entry.key,
-          Schema.toType(entry.schema),
-        ]),
-      ),
+const SettingsValuesPageSchema = Schema.Struct({
+  /** Grows with each send, also one that repeats the values after a rejected
+   *  write, so a number row repaints the stored value over the edit. */
+  revision: Schema.Int,
+  values: Schema.Struct(
+    Object.fromEntries(
+      // A present value, without the row's decoding default.
+      TEXRA_SETTINGS.settingsPageRows.map((row) => [
+        row.key,
+        Schema.toType(row.schema),
+      ]),
     ),
-  });
-}
-
-const [firstDerivedSnapshot, ...otherDerivedSnapshots] =
-  DERIVED_SETTINGS_SNAPSHOTS;
-
-/** Outbound: backend → frontend catalog-derived snapshot, keyed by `snapshot`. */
-const UpdateSettingsSnapshotMessageSchema = Schema.Union([
-  snapshotMessage(firstDerivedSnapshot),
-  ...otherDerivedSnapshots.map(snapshotMessage),
-]);
+  ),
+});
 
 // ==================== Model selection data schema ====================
 
@@ -147,7 +92,7 @@ const ModelSelectionGroupSchema = Schema.Struct({
 });
 export type ModelSelectionGroup = typeof ModelSelectionGroupSchema.Type;
 
-/** Outbound: backend → frontend model selection data */
+/** The Models page. */
 const ModelSelectionPageSchema = Schema.Struct({
   groups: Schema.Array(ModelSelectionGroupSchema),
   /** The helper select's options: the enabled models, after the helper
@@ -236,14 +181,14 @@ const PluginRowSchema = Schema.Union([
 ]);
 export type PluginRow = typeof PluginRowSchema.Type;
 
-/** Outbound: the Plugins page's rows and what the MCP config file's
+/** The Plugins page's rows and what the MCP config file's
  *  invalid entries raise. */
 const PluginsPageSchema = Schema.Struct({
   rows: Schema.Array(PluginRowSchema),
   mcpWarnings: Schema.Array(Schema.String),
 });
 
-/** Outbound: the Skills tab's skills and their issues. */
+/** The Skills tab's skills and their issues. */
 const SkillsPageSchema = Schema.Struct({
   skills: Schema.Array(SkillDisplayItemSchema),
   issues: Schema.Array(SkillDisplayIssueSchema),
@@ -255,11 +200,20 @@ const SubscriptionAuthPageSchema = Schema.Record(
   SubscriptionAuthStatusSchema,
 );
 
-/** Each coding plan's usage; each entry's `plan` names its plan. */
-const SubscriptionUsagePageSchema = Schema.Array(PlanUsageSchema);
+/** Each coding plan's usage, and each signed-in account's by its provider and
+ *  account key. */
+const SubscriptionUsagePageSchema = Schema.Struct({
+  plans: Schema.Array(PlanUsageSchema),
+  accounts: Schema.Record(
+    Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+    Schema.Record(Schema.String, KnownPlanUsageSchema),
+  ),
+});
+export type SubscriptionUsagePage = typeof SubscriptionUsagePageSchema.Type;
 
-/** Outbound: the coding-agent CLIs found on this machine. */
+/** The coding-agent CLIs found on this machine. */
 const CliAgentsPageSchema = Schema.Array(CliAgentSchema);
+
 // ============================================================
 // LaTeX settings data schemas
 // ============================================================
@@ -277,55 +231,42 @@ const LatexSettingsStatusSchema = Schema.Struct({
       ),
     }),
   ),
-  /** Whether each dependency the LaTeX tab reports is installed. */
-  installed: Schema.Record(
+  /** Each dependency the LaTeX tab reports: whether it is installed, and
+   *  where each of its tools that was found is. */
+  dependencies: Schema.Record(
     Schema.Literals(Struct.keys(LATEX_DEPENDENCIES)),
-    Schema.Boolean,
+    Schema.Struct({
+      installed: Schema.Boolean,
+      paths: Schema.Array(Schema.String),
+    }),
   ),
   platform: OsPlatformSchema,
-  /** Where each probed tool was found; null for one that was not. */
-  paths: Schema.Record(
-    Schema.Literals(PROBED_LATEX_TOOLS),
-    Schema.NullOr(Schema.String),
-  ),
   /** Whether the platform's package manager (`PLATFORM_PACKAGE_MANAGER`),
    *  the one every install command is written for, is installed. */
   platformManagerInstalled: Schema.Boolean,
 });
 export type LatexSettingsStatus = typeof LatexSettingsStatusSchema.Type;
 
-/** The status's `paths`: `pathOf`'s answer for each probed tool. */
-export function probedToolPaths(
-  pathOf: (tool: ProbedLatexTool) => string | null,
-): LatexSettingsStatus['paths'] {
-  // cast: the entries are keyed by every probed tool, one each.
-  return Object.fromEntries(
-    PROBED_LATEX_TOOLS.map((tool) => [tool, pathOf(tool)]),
-  ) as LatexSettingsStatus['paths'];
-}
-
 /** Shared default — used by SettingsApp and LaTeXTab before backend data arrives. */
 export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   {
     editor: null,
-    installed: Object.freeze(Record.map(LATEX_DEPENDENCIES, () => false)),
+    dependencies: Object.freeze(
+      Record.map(LATEX_DEPENDENCIES, () =>
+        Object.freeze({ installed: false, paths: Object.freeze([]) }),
+      ),
+    ),
     platform: 'linux',
-    paths: Object.freeze(probedToolPaths(() => null)),
     platformManagerInstalled: false,
   },
 );
 
 // ============================================================
-// Outbound messages (extension host → settings webview)
+// The host state and the procedures
 // ============================================================
 
-/**
- * What the host knows for the view, one field per page. Each field is
- * absent until the host first sends it, which is how a page tells "not
- * loaded" from an empty value. The host sends each field as its inputs
- * change (`UPDATE_HOST_STATE`), and the view keeps the latest of each.
- */
 const SettingsHostStateSchema = Schema.Struct({
+  settings: SettingsValuesPageSchema,
   profile: ProfilePageSchema,
   models: ModelSelectionPageSchema,
   skills: SkillsPageSchema,
@@ -334,129 +275,11 @@ const SettingsHostStateSchema = Schema.Struct({
   subscriptionUsage: SubscriptionUsagePageSchema,
   cliAgents: CliAgentsPageSchema,
   latex: LatexSettingsStatusSchema,
-});
+}).mapFields(Struct.map(Schema.optionalKey));
+/** What the host knows for the view, one field per page. A field is absent
+ *  until the host has built it, which is how a page tells "not loaded" from
+ *  an empty value. */
 export type SettingsHostState = typeof SettingsHostStateSchema.Type;
-/** One page of {@link SettingsHostState}. */
-export type SettingsHostPage = keyof SettingsHostState;
-
-const UpdateHostStateMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.UPDATE_HOST_STATE),
-  patch: SettingsHostStateSchema.mapFields(Struct.map(Schema.optionalKey)),
-});
-
-// ============================================================
-// Outbound messages (extension host → settings webview)
-// ============================================================
-
-export const SettingsViewOutboundMessageSchema = Schema.Union([
-  SetTabMessageSchema,
-  UpdateHostStateMessageSchema,
-  UpdateSettingsSnapshotMessageSchema,
-]);
-
-export type SettingsViewOutboundMessage =
-  (typeof SettingsViewOutboundMessageSchema)['Type'];
-
-/** Inbound message addressed to a provider by name. */
-function providerCommand<T extends string>(command: T) {
-  return Schema.Struct({
-    command: Schema.Literal(command),
-    provider: Schema.NonEmptyString,
-  });
-}
-
-// Provider key inbound messages (settings-only)
-const SetProviderKeyMessageSchema = providerCommand(
-  SETTINGS_VIEW_COMMANDS.SET_PROVIDER_KEY,
-);
-const RemoveProviderKeyMessageSchema = providerCommand(
-  SETTINGS_VIEW_COMMANDS.REMOVE_PROVIDER_KEY,
-);
-const OpenExternalUrlMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL),
-  url: UrlSchema,
-});
-
-// Model selection inbound messages
-const SetModelEnabledMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SET_MODEL_ENABLED),
-  modelName: Schema.NonEmptyString,
-  enabled: Schema.Boolean,
-});
-
-// Tool dashboard inbound messages
-const InstallExtensionMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION),
-  extensionId: Schema.NonEmptyString,
-});
-const RecheckToolStatusMessageSchema = commandOnly(
-  SETTINGS_VIEW_COMMANDS.RECHECK_TOOL_STATUS,
-);
-const ToggleToolMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.TOGGLE_TOOL),
-  toolId: Schema.NonEmptyString,
-  enabled: Schema.Boolean,
-});
-const RunToolCommandMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.RUN_TOOL_COMMAND),
-  toolId: Schema.NonEmptyString,
-  kind: Schema.Literals(['install', 'auth']),
-});
-export type ToolCommandKind =
-  (typeof RunToolCommandMessageSchema)['Type']['kind'];
-// Subscription account messages, addressed by provider and account key
-const SignInSubscriptionMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION),
-  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
-  /** A stored account to sign in to again; absent: add an account. */
-  account: Schema.optional(Schema.NonEmptyString),
-});
-const SignOutSubscriptionMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SIGN_OUT_SUBSCRIPTION),
-  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
-  account: Schema.NonEmptyString,
-});
-const UseSubscriptionAccountMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.USE_SUBSCRIPTION_ACCOUNT),
-  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
-  account: Schema.NonEmptyString,
-});
-const RemoveSubscriptionAccountMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.REMOVE_SUBSCRIPTION_ACCOUNT),
-  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
-  account: Schema.NonEmptyString,
-});
-const SetSubscriptionPreferenceMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SET_SUBSCRIPTION_PREFERENCE),
-  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
-  enabled: Schema.Boolean,
-});
-const GetSubscriptionUsageMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE),
-});
-
-// LaTeX settings inbound messages
-const ApplyLatexSettingsMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.APPLY_LATEX_SETTINGS),
-  field: Schema.optional(
-    Schema.Literals(Struct.keys(LATEX_RECOMMENDED_SETTINGS)),
-  ),
-  reset: Schema.Boolean,
-});
-const RunInstallCommandMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.RUN_INSTALL_COMMAND),
-  installCommand: Schema.NonEmptyString,
-});
-
-// Memory inbound message: open the person's memory folder or this
-// project's. The notes in it are ordinary files a person reads and edits in
-// their own editor.
-const MEMORY_FOLDER_SCOPES = Object.freeze(['user', 'project'] as const);
-export type MemoryFolderScope = (typeof MEMORY_FOLDER_SCOPES)[number];
-const OpenMemoryFolderMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.OPEN_MEMORY_FOLDER),
-  folder: Schema.Literals(MEMORY_FOLDER_SCOPES),
-});
 
 // Generic catalog-driven setting write. This boundary accepts exactly the
 // value shapes used by catalog entries; the selected entry's schema performs
@@ -471,60 +294,121 @@ const StateSettingValueSchema = Schema.Union([
 ]);
 export type StateSettingValue = typeof StateSettingValueSchema.Type;
 
-const UpdateStateSettingMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.UPDATE_STATE_SETTING),
-  key: Schema.NonEmptyString,
-  value: StateSettingValueSchema,
-});
+/** The person's memory folder or this project's. The notes in it are ordinary
+ *  files a person reads and edits in their own editor. */
+const MemoryFolderScopeSchema = Schema.Literals(['user', 'project']);
+export type MemoryFolderScope = typeof MemoryFolderScopeSchema.Type;
 
-/** One skill, or one skill source, switched on or off. The host applies it
- *  to the list it holds, so a second switch sent before the first one's
- *  snapshot returned cannot undo it. */
-const SetSkillEnabledMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SET_SKILL_ENABLED),
-  key: Schema.Literals([
-    DISABLED_SKILLS_SETTING.key,
-    DISABLED_SKILL_SOURCES_SETTING.key,
-  ]),
-  item: Schema.NonEmptyString,
-  enabled: Schema.Boolean,
-});
+const ToolCommandKindSchema = Schema.Literals(['install', 'auth']);
+export type ToolCommandKind = typeof ToolCommandKindSchema.Type;
 
-// ============================================================
-// Discriminated union of all inbound messages
-// ============================================================
-
-export const SettingsViewInboundMessageSchema = Schema.Union([
-  // Lifecycle
-  WebviewReadyMessageSchema,
-  // Tool dashboard messages
-  InstallExtensionMessageSchema,
-  RecheckToolStatusMessageSchema,
-  ToggleToolMessageSchema,
-  RunToolCommandMessageSchema,
-  ...PluginActionMessageSchema.members,
-  // LaTeX settings messages
-  ApplyLatexSettingsMessageSchema,
-  RunInstallCommandMessageSchema,
-  // Memory messages
-  OpenMemoryFolderMessageSchema,
-  // Profile messages
-  SetProviderKeyMessageSchema,
-  RemoveProviderKeyMessageSchema,
-  OpenExternalUrlMessageSchema,
-  // Model selection messages
-  SetModelEnabledMessageSchema,
-  // Subscription sign-in messages
-  SignInSubscriptionMessageSchema,
-  SignOutSubscriptionMessageSchema,
-  UseSubscriptionAccountMessageSchema,
-  RemoveSubscriptionAccountMessageSchema,
-  SetSubscriptionPreferenceMessageSchema,
-  GetSubscriptionUsageMessageSchema,
-  // Generic catalog-driven scalar-setting write
-  UpdateStateSettingMessageSchema,
-  SetSkillEnabledMessageSchema,
+/** What a person can do to an installed plugin. */
+const PluginActionSchema = Schema.Literals([
+  'enable',
+  'disable',
+  'update',
+  'remove',
 ]);
+export type PluginAction = typeof PluginActionSchema.Type;
 
-export type SettingsViewInboundMessage =
-  (typeof SettingsViewInboundMessageSchema)['Type'];
+const provider = Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS);
+const subscriptionAccount = { provider, account: Schema.NonEmptyString };
+
+export const SettingsRpcs = RpcGroup.make(
+  Rpc.make('state', { success: SettingsHostStateSchema, stream: true }),
+  Rpc.make('targets', { success: SettingsTargetSchema, stream: true }),
+
+  // Provider keys: the host asks for the key itself, so none crosses here.
+  Rpc.make('setProviderKey', { payload: { provider: Schema.NonEmptyString } }),
+  Rpc.make('removeProviderKey', {
+    payload: { provider: Schema.NonEmptyString },
+  }),
+  Rpc.make('openExternalUrl', { payload: { url: UrlSchema } }),
+  Rpc.make('setModelEnabled', {
+    payload: { modelName: Schema.NonEmptyString, enabled: Schema.Boolean },
+  }),
+
+  // Subscriptions
+  Rpc.make('signInSubscription', {
+    payload: {
+      provider,
+      /** A stored account to sign in to again; absent: add an account. */
+      account: Schema.optional(Schema.NonEmptyString),
+    },
+  }),
+  Rpc.make('signOutSubscription', { payload: subscriptionAccount }),
+  Rpc.make('useSubscriptionAccount', { payload: subscriptionAccount }),
+  Rpc.make('removeSubscriptionAccount', { payload: subscriptionAccount }),
+  Rpc.make('setSubscriptionPreference', {
+    payload: { provider, enabled: Schema.Boolean },
+  }),
+  Rpc.make('refreshSubscriptionUsage'),
+
+  // Catalog rows: the row's own schema checks the value on the host.
+  Rpc.make('updateStateSetting', {
+    payload: { key: Schema.NonEmptyString, value: StateSettingValueSchema },
+  }),
+  /** One skill, or one skill source, switched on or off. The host applies it
+   *  to the list it holds, so a second switch sent before the first one's
+   *  state returned cannot undo it. */
+  Rpc.make('setSkillEnabled', {
+    payload: {
+      key: Schema.Literals([
+        DISABLED_SKILLS_SETTING.key,
+        DISABLED_SKILL_SOURCES_SETTING.key,
+      ]),
+      item: Schema.NonEmptyString,
+      enabled: Schema.Boolean,
+    },
+  }),
+  Rpc.make('openMemoryFolder', {
+    payload: { folder: MemoryFolderScopeSchema },
+  }),
+
+  // Plugins and tools
+  Rpc.make('toggleTool', {
+    payload: { toolId: Schema.NonEmptyString, enabled: Schema.Boolean },
+  }),
+  Rpc.make('runToolCommand', {
+    payload: { toolId: Schema.NonEmptyString, kind: ToolCommandKindSchema },
+  }),
+  Rpc.make('recheckToolStatus'),
+  Rpc.make('installExtension', {
+    payload: { extensionId: Schema.NonEmptyString },
+  }),
+  /** Asks for a source, and installs what it names. */
+  Rpc.make('installPlugin'),
+  Rpc.make('changePlugin', {
+    payload: { action: PluginActionSchema, name: SkillNameSchema },
+  }),
+  Rpc.make('openMcpConfig'),
+
+  // LaTeX
+  Rpc.make('applyLatexSettings', {
+    payload: {
+      field: Schema.optional(
+        Schema.Literals(Struct.keys(LATEX_RECOMMENDED_SETTINGS)),
+      ),
+      reset: Schema.Boolean,
+    },
+  }),
+  Rpc.make('runInstallCommand', {
+    payload: { installCommand: Schema.NonEmptyString },
+  }),
+);
+
+/** One message on a settings channel. `client` names the view that sent it
+ *  or is answered: one that reloads on the same channel starts again under a
+ *  new name, and the host drops what the old one still had in flight. */
+export const SettingsClientEnvelopeSchema = Schema.Struct({
+  client: Schema.NonEmptyString,
+  message: RpcClientMessageSchema,
+});
+export type SettingsClientEnvelope = typeof SettingsClientEnvelopeSchema.Type;
+
+/** {@link SettingsClientEnvelopeSchema}'s answer: the host's server message. */
+export const SettingsServerEnvelopeSchema = Schema.Struct({
+  client: Schema.NonEmptyString,
+  message: RpcServerMessageSchema,
+});
+export type SettingsServerEnvelope = typeof SettingsServerEnvelopeSchema.Type;

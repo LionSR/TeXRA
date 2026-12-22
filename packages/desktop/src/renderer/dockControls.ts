@@ -29,9 +29,6 @@ const GROUP_OPEN_KINDS = [
   'logs',
 ] as const satisfies readonly BareWorkbenchKind[];
 
-/** Where a tab's menu moves it into a new group. */
-const TAB_MOVE_POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
-
 interface DockActions {
   api(): DockviewApi;
   tab(id: string): WorkbenchTab | undefined;
@@ -162,8 +159,6 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
             id: `dock-tab-close-${id}`,
             icon: ACTION_ICON.dismiss,
             label: `Close ${tab.title}`,
-            kind: 'ghost',
-            className: 'is-compact',
             onClick: () => actions.close(id),
           })}
         </span>
@@ -178,7 +173,7 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
       .groups.filter((group) => group !== panel?.group);
     const alone = panel?.group.panels.length === 1;
     const moveToNewGroup = (
-      position: (typeof TAB_MOVE_POSITIONS)[number],
+      position: 'left' | 'right' | 'top' | 'bottom',
       label: string,
     ) => ({
       label,

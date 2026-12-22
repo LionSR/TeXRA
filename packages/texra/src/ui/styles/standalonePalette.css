@@ -91,9 +91,7 @@
  * Web Awesome design-token bridge — single source of truth.
  * Sourced directly from the native --desktop-color-* palette above.
  */
-:root,
-.wa-light,
-.wa-dark .wa-invert {
+:root {
   /* Typography. Geist is bundled (see main.ts) rather than relying on the
      platform UI font: the system stack is what made the app read as an OS
      panel instead of a product. It falls back to the native stack if the
@@ -105,9 +103,7 @@
   --wa-font-family-mono:
     'JetBrains Mono Variable', ui-monospace, 'SF Mono', SFMono-Regular, Menlo,
     Monaco, Consolas, monospace;
-  /* Referenced by BackgroundTasksPanel.ts/UsagePanel.ts but not
-     defined anywhere else in this bridge — confirmed gaps against the actual
-     --wa-* surface those components consume. */
+  /* Web Awesome's own components read this one. */
   --wa-font-family-code: var(--wa-font-family-mono);
   /* The one size a host sets; litStyles.ts derives the scale from it. */
   --wa-font-size-m: 13px;
@@ -367,8 +363,8 @@ body.vscode-high-contrast-light {
   --desktop-color-shadow: transparent;
   /* Error/warning FOREGROUNDS stay CanvasText: Mark is a background keyword
      paired with MarkText, so as text on Canvas its contrast is OS-defined and
-     can fail (yellow-on-white ≈1.6:1). Loud fills below re-pin the Mark chip
-     pairing explicitly; text roles differentiate by weight/icon instead. */
+     can fail (yellow-on-white ≈1.6:1). Loud fills below pin the text of the
+     Mark chip; text roles differentiate by weight/icon instead. */
   --desktop-color-error: CanvasText;
   --desktop-color-error-fill: Mark;
   --desktop-color-warning: CanvasText;
@@ -388,8 +384,6 @@ body.vscode-high-contrast-light {
   --wa-contrast-border: CanvasText;
   --wa-color-brand-on-quiet: LinkText;
   --wa-color-success-on-loud: HighlightText;
-  --wa-color-text-link: LinkText;
-  --wa-color-text-link-active: LinkText;
   --wa-color-brand-border-quiet: Highlight;
   --wa-color-warning-border-quiet: Mark;
   --wa-color-danger-border-quiet: Mark;
@@ -398,11 +392,9 @@ body.vscode-high-contrast-light {
   --wa-shadow-m: 0 0 0 0 transparent;
   --wa-shadow-l: 0 0 0 0 transparent;
 
-  /* Loud fills keep the Mark chip: a Mark background with MarkText on it is
-     the OS-guaranteed pairing, unlike Mark as a foreground on Canvas. */
-  --wa-color-warning-fill-loud: Mark;
+  /* The loud fills are Mark (`--desktop-color-*-fill` above): MarkText on it
+     is the OS-guaranteed pairing, unlike Mark as a foreground on Canvas. */
   --wa-color-warning-on-loud: MarkText;
-  --wa-color-danger-fill-loud: Mark;
   --wa-color-danger-on-loud: MarkText;
 }
 
@@ -414,7 +406,5 @@ body.vscode-high-contrast-light {
     --wa-transition-slow: 0ms;
     --wa-transition-normal: 0ms;
     --wa-transition-fast: 0ms;
-    --transition-fast: 0ms;
-    --transition-normal: 0ms;
   }
 }
