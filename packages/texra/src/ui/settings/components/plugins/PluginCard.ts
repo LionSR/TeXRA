@@ -15,7 +15,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
@@ -26,7 +26,7 @@ import type {
   ToolDashboardItem,
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import { DetailsOpenController } from '@ui/litControllers/DetailsOpenController';
+import { isOwnDetailsToggle } from '@ui/litControllers/detailsToggle';
 import {
   captionDeclarations,
   detailTextDeclarations,
@@ -137,7 +137,11 @@ export class PluginCard extends TexraElement {
 
   @property({ attribute: false }) row!: PluginRow;
 
-  private readonly guideDetails = new DetailsOpenController(this);
+  @state() private guideOpen = false;
+
+  private onGuideToggle = (event: Event): void => {
+    if (isOwnDetailsToggle(event)) this.guideOpen = event.type === 'wa-show';
+  };
 
   /** Reveal the setup buttons as soon as a plugin first reports missing. */
   override willUpdate(changed: PropertyValues<this>): void {
@@ -146,9 +150,9 @@ export class PluginCard extends TexraElement {
     const was = prev?.kind === 'texra' ? prev.item.setup?.status : undefined;
     const missing = this.row.item.setup?.status === 'not-found';
     if (prev?.kind !== 'texra' || prev.item.id !== this.row.item.id) {
-      this.guideDetails.open = missing;
+      this.guideOpen = missing;
     } else if (was !== 'not-found' && missing) {
-      this.guideDetails.open = true;
+      this.guideOpen = true;
     }
   }
 
@@ -232,9 +236,9 @@ export class PluginCard extends TexraElement {
       <wa-details
         class="collapsible-quiet plugin-guide-details"
         summary=${PLUGINS_PAGE.setUp(item.name)}
-        ?open=${this.guideDetails.open}
-        @wa-show=${this.guideDetails.handleShow}
-        @wa-hide=${this.guideDetails.handleHide}
+        ?open=${this.guideOpen}
+        @wa-show=${this.onGuideToggle}
+        @wa-hide=${this.onGuideToggle}
       >
         ${setup.installActions.map((action) =>
           action.kind === 'guide'
