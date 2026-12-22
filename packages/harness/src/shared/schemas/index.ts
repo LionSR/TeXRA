@@ -1,7 +1,4 @@
-// Layer 0: Schema combinators (no dependencies on other schema files)
 export * from './schemaDefaults';
-
-// Layer 1: Base types (no dependencies on other schema files)
 export * from './identifiers';
 export * from './nonNegativeInt';
 export * from './jsonValue';
@@ -14,39 +11,24 @@ export * from './errors';
 export * from './usage';
 export * from './contextManagement';
 export * from './toolDefinition';
-
-// Layer 1b: Standalone schemas and shared settings
 export * from './installedPlugin';
 export * from './activeSkills';
 export * from './skillName';
 export * from './skillDisplay';
-
-// Layer 2b: Depends on layer 1
 export * from './toolResult';
-
-// Layer 2: Depends on layer 1 only
 export * from './run';
 export * from './output';
 export * from './progressEvents';
 export * from './scriptDelivery';
-
 export * from './runRecords';
-
-// Layer 3: Depends on layer 2
 export * from './log';
 export * from './logPayload';
 export * from './stage';
 export * from './requestPayloads';
 export * from './request';
 export * from './toolDependencyStatus';
-
-// Layer 4: model availability
 export * from './modelAvailability';
-
-// Layer 5: ProgressView schemas
 export * from './toolCard';
-
-// Layer 7: Composite schemas (depend on multiple layers)
 export * from './runInput';
 export * from './runHistoryEvent';
 export * from './historyMessage';

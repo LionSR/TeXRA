@@ -36,8 +36,8 @@ import { RunIdSchema } from './identifiers';
 import type { RunAction } from './run';
 
 /** What a person changed in a proposal's launch form before approving it:
- *  its agent and model when they are not the proposal's, its instruction
- *  and file lists as the form holds them. */
+ *  its model when it is not the proposal's, its instruction and file lists
+ *  as the form holds them. */
 const ProposalEditSchema = Schema.Struct({
   kind: Schema.Literal('proposal'),
   model: Schema.optional(Schema.String),
@@ -46,8 +46,6 @@ const ProposalEditSchema = Schema.Struct({
   contextFiles: Schema.optional(Schema.Array(Schema.String)),
   mediaFiles: Schema.optional(Schema.Array(Schema.String)),
 });
-/** A proposal approval's changes ({@link ProposalEditSchema}). */
-export type ProposalEdit = typeof ProposalEditSchema.Type;
 
 /** What an approval changed in what it approves, named by the request kind
  *  it belongs to: a proposal's launch form, or a tool edit's proposed file

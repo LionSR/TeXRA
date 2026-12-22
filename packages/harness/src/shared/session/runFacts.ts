@@ -1,7 +1,7 @@
 /**
  * What a run answers and what it produced, read from the rows that record
- * them: its input (system text, activated skills, memory misses),
- * the files its calls read and edited and how many ran, its structured output,
+ * them: its input (system text, activated skills),
+ * the files its calls edited and how many ran, its structured output,
  * and where its turn policy stands (the final-tool nudge). The row handlers
  * in `runState.ts` and `turnRowHandlers.ts` set these fields, so the loop
  * reads them off the same state on the live path and on resume. The consumed follow-up is here too, as its writers commit it; the
@@ -58,7 +58,8 @@ export type RunFacts = {
   readonly input: RunInput;
   /** The workspace files the run's calls edited, first edit first. */
   readonly edited: readonly string[];
-  /** Results `executed` or `failed`: tool bodies and script host answers. */
+  /** How many calls ran, whatever their result: tool bodies and script host
+   *  answers. */
   readonly toolCalls: number;
   /** The value of a result that submits the run's output (`submit_output`'s),
    *  whether the response or one of its scripts issued the call, or of a
@@ -114,8 +115,8 @@ export const editedPaths = ({ result }: ToolResultPayload): string[] =>
     ? (result.edits ?? []).map(({ path }) => path)
     : [];
 
-/** The facts one `tool.result` of `pending` changes: the files it read and
- *  edited, whether it ran, the context replacement it asked for (kept in
+/** The facts one `tool.result` of `pending` changes: the files it edited,
+ *  whether it ran, the context replacement it asked for (kept in
  *  range order, highest first), and, as the run's output, its value or
  *  result: a submitted result's value, or a script run's handed-down call's,
  *  the one call of a response no model produced. */

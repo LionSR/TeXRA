@@ -28,8 +28,8 @@ export function generateRunId(): RunId {
 /**
  * A plugin fact's name, `plugin/kind`: the key of every map of a run's facts
  * (`RunView.facts`, its rows' `facts`, the plugins' fact kinds). Built only
- * by {@link factName}, so no reader spells the grammar; the stored kind of a
- * `plugin.fact` row is `plugin.fact/` and this name.
+ * by {@link factName}, so no reader spells its form. A `plugin.fact` row
+ * stores the plugin and the kind apart.
  */
 export const FactNameSchema = Schema.String.pipe(Schema.brand('FactName'));
 /** {@link FactNameSchema}'s value. */
