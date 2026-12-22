@@ -757,6 +757,7 @@ Each ruling's source and the declarations as they stood are in
 
 ## desktop
 
+- **DESKTOP-carry-page-state-kept** — deleting `carryPageState` as a legacy reader. The owner chose to carry the renderer's state over once from the previews that loaded the page from `file://` (up to 1.0.0-preview.12): it holds unsent drafts, which nothing else has a copy of. It goes once nobody updates from those previews. [carryPageState.ts: carryPageState]
 - **LOGGER-host-sinks-on-logger-to-file** — the host log sinks onto Logger.toFile. Callers with no fiber write to the sink, and the desktop's file sink appends synchronously and rotates. [desktopAppLog.ts: installDesktopAppLog]
 - **DATA-desktop-log-snapshot-fields** — readDesktopLogSnapshot's workspaceRoot required and DesktopLogLine.fiberId dropped. Four lines for the first, and the second is part of a documented output. [desktopAppLog.ts: readDesktopLogSnapshot]
 - **DECL-one-attention-follower** — one attention follower for both GUI hosts (`ProgressViewProvider.ts`, `desktopAttention.ts`). The two loops share only the pairing of each view with the one before it over `attentionOf`. The desktop follows many projects, dismisses per project and sums one badge; the extension reveals the first arrival and chimes a completed task. A shared helper needs a port as wide as the two bodies, and which finished run a host announces is a product decision. [desktopAttention.ts: followDesktopAttention]

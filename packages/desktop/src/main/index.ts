@@ -22,6 +22,7 @@ import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests'
 import { reachBundledService } from '@texra/controllers/server/client';
 import { readLoginShellEnvironment } from '@texra/platform/defaults/loginShellEnvironment';
 import { followSlack } from './slack/inbox.js';
+import { carryPageState } from './carryPageState.js';
 import {
   electronAttentionPort,
   followDesktopAttention,
@@ -195,6 +196,7 @@ export const startDesktop = (mainDir: string): void => {
         Effect.gen(function* () {
           // The window opens first and loads its page while everything
           // below runs; it shows the projects once the registry is here.
+          yield* carryPageState;
           serveAppScheme(layout.rendererPage);
           installContentSecurityPolicy();
           const opened = yield* Deferred.make<DesktopProjectRegistry>();
