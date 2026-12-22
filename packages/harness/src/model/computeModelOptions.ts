@@ -348,20 +348,17 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
   const accounts = yield* SubscriptionAccounts;
   const keyStatus = yield* Cache.make({
     capacity: Infinity,
-    // The settings read already checked Kimi Code to decide its route.
     lookup: (provider: ApiKeyProviderId) =>
-      provider === 'kimiCode'
-        ? Effect.succeed(settings.kimiCodeKey)
-        : hasUsableApiKey(secrets, provider).pipe(
-            Effect.catchTag('SecretsFailed', (failure) =>
-              Effect.logWarning(
-                `Failed to read ${providerDisplayName(provider)} API key status.`,
-              ).pipe(
-                Effect.annotateLogs({ data: failure.cause }),
-                Effect.as<KeyStatus>('unreadable'),
-              ),
-            ),
+      hasUsableApiKey(secrets, provider).pipe(
+        Effect.catchTag('SecretsFailed', (failure) =>
+          Effect.logWarning(
+            `Failed to read ${providerDisplayName(provider)} API key status.`,
+          ).pipe(
+            Effect.annotateLogs({ data: failure.cause }),
+            Effect.as<KeyStatus>('unreadable'),
           ),
+        ),
+      ),
   });
   const catalog = yield* Effect.cached(
     accounts.chatgptModels.pipe(

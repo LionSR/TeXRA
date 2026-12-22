@@ -17,11 +17,12 @@ import {
   InstalledPlugins,
   mcpConfigPathOf,
   type PluginEnv,
+  type ProcessServices,
 } from '@texra-ai/worldline/host';
 import type { PluginTrustRequest } from '@texra-ai/worldline/schemas';
 import { pathExists } from '@texra-ai/worldline/node';
 import { windowWorkingDirectory } from '@texra/controllers/session/openProjectSession';
-import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
+import type { PluginAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 import { pluginTrustLines } from '@ui/copy/requestCards';
 
@@ -29,6 +30,7 @@ import { pluginTrustLines } from '@ui/copy/requestCards';
 import type {
   SettingsHostBindings,
   SettingsPresentation,
+  SettingsProcedures,
 } from './settingsHostBindings';
 
 /** What a person asks to install: a source, the plugins to take from a
@@ -126,11 +128,8 @@ export function settingsPluginCommands(ports: {
     yield* present.notice(PLUGINS_PAGE.noMcpConfig(mcpConfigPath));
   });
 
-  const act = (
-    message: Extract<PluginActionMessage, { readonly name: unknown }>,
-  ) => {
-    const { name } = message;
-    switch (message.action) {
+  const change = (action: PluginAction, name: string) => {
+    switch (action) {
       case 'enable':
         return Effect.flatMap(
           InstalledPlugins.enable(name, roots, confirmTrust),
@@ -148,17 +147,22 @@ export function settingsPluginCommands(ports: {
     }
   };
 
+  const reportedChange = <E>(
+    action: PluginAction | 'install',
+    work: Effect.Effect<void, E, ProcessServices>,
+  ) =>
+    present.run(
+      Effect.andThen(
+        present.reported(PLUGINS_PAGE.actionFailed(action), work),
+        present.changed('plugins'),
+      ),
+    );
+
   return {
-    handlers: {
-      pluginAction: (message: PluginActionMessage) =>
-        message.action === 'openMcpConfig'
-          ? present.reported(PLUGINS_PAGE.mcpOpenFailed, openMcpConfig)
-          : present
-              .reported(
-                PLUGINS_PAGE.actionFailed(message.action),
-                'name' in message ? act(message) : install,
-              )
-              .pipe(Effect.andThen(present.changed('plugins'))),
-    },
-  };
+    installPlugin: () => reportedChange('install', install),
+    changePlugin: ({ action, name }) =>
+      reportedChange(action, change(action, name)),
+    openMcpConfig: () =>
+      present.run(present.reported(PLUGINS_PAGE.mcpOpenFailed, openMcpConfig)),
+  } satisfies Partial<SettingsProcedures>;
 }

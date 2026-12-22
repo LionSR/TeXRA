@@ -1,5 +1,6 @@
 // Third-party imports
 import { Predicate, Schema } from 'effect';
+import type { PlanRoute } from '@texra-ai/llm';
 import {
   decodingDefault,
   ActiveSkillSourceScopeSchema,
@@ -17,7 +18,6 @@ import {
   PROVIDER_REGION_SETTINGS,
 } from '@shared/state/providerSettings';
 import type { ConfigTarget } from '@shared/config/settings';
-import type { SubscriptionAuthProvider } from '@shared/model/subscriptionAuth';
 
 /**
  * The settings catalog, by owner. This module declares the row shape and the
@@ -144,7 +144,7 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
 // value only: a project file's value for one is ignored. Server-side
 // state (data retention) and the fast tier (price) are user choices with a
 // settings-view row; the transport knob has none and is set in the global
-// `config.json`.
+// `config.json`. The subscription switches further down are the same.
 
 export const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING = {
   key: 'model.useGoogleInteractionsServerState',
@@ -201,6 +201,7 @@ export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
   key: 'chatgptCodex.preferSubscription',
   slot: 'config',
   schema: booleanWithDefault(true),
+  configTarget: 'global',
   title: 'ChatGPT subscription',
   description:
     'Run supported OpenAI models on your plan. Off bills your API key.',
@@ -210,16 +211,10 @@ export const XAI_PREFER_SUBSCRIPTION_SETTING = {
   key: 'xaiGrok.preferSubscription',
   slot: 'config',
   schema: booleanWithDefault(true),
+  configTarget: 'global',
   title: 'Grok subscription',
   description: 'Run xAI models on your plan. Off bills your API key.',
 } as const satisfies SettingRow<boolean>;
-
-/** Each sign-in provider's "prefer my subscription" switch: the row its
- *  read, its write and its settings section name. */
-export const PREFER_SUBSCRIPTION_SETTINGS = Object.freeze({
-  chatgpt: CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  grok: XAI_PREFER_SUBSCRIPTION_SETTING,
-}) satisfies Readonly<Record<SubscriptionAuthProvider, SettingRow<boolean>>>;
 
 export const MAX_IMAGE_DIMENSION_SETTING = {
   key: 'maxImageDimension',
@@ -373,7 +368,8 @@ export const KIMI_CODE_PREFER_SETTING = {
   slot: 'globalState',
   schema: booleanWithDefault(true),
   title: 'Kimi Code subscription',
-  description: 'Run Kimi K3 through Kimi Code when its API key is set.',
+  description:
+    'Run Kimi K3 on your plan once its API key is set. Off bills your Moonshot API key.',
 } as const satisfies SettingRow<boolean>;
 
 export const GLM_CODING_PLAN_SETTING = {
@@ -384,6 +380,14 @@ export const GLM_CODING_PLAN_SETTING = {
   description:
     'Track usage against your Coding Plan. Ignored with a custom endpoint.',
 } as const satisfies SettingRow<boolean>;
+
+/** The setting that switches each plan on, by the route that bills it. */
+export const PLAN_SETTINGS = Object.freeze({
+  'chatgpt-subscription': CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+  'xai-subscription': XAI_PREFER_SUBSCRIPTION_SETTING,
+  'kimi-code-subscription': KIMI_CODE_PREFER_SETTING,
+  'glm-coding-plan-subscription': GLM_CODING_PLAN_SETTING,
+}) satisfies Readonly<Record<PlanRoute, SettingRow<boolean>>>;
 
 // ============================================================================
 // The catalog — the harness's rows followed by an app's

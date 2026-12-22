@@ -171,7 +171,7 @@ jobs:
       # `require('electron')`, inside the first spec's 60 s budget. Download
       # it here, in its own timed step, so no test pays for it.
       - name: Download the Electron binary
-        run: pnpm --filter @texra/desktop exec node -e "require('electron')"
+        run: node scripts/verify-desktop.mjs electron-binary
 
       - name: Run desktop e2e suite
         run: pnpm --filter @texra/desktop test:e2e

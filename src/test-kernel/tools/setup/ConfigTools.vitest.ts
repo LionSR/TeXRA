@@ -42,9 +42,9 @@ layer(SessionGraph.hosted)('ConfigTools — update_config allowlist', (it) => {
         rejected.message,
         /^Expected "texra\.bib\.defaultPath" \| [^\n]*\n {2}at \["key"\]$/,
       );
-      assert.deepEqual(
-        roots.config.inspect(key.slice('texra.'.length)),
-        { globalValue: undefined, workspaceValue: undefined },
+      assert.equal(
+        roots.config.get(key.slice('texra.'.length)),
+        undefined,
         'must not write rejected settings',
       );
 

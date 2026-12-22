@@ -57,11 +57,11 @@ export interface SubscriptionCallback {
 }
 
 /** One account a subscription holds on this machine. */
-export interface SubscriptionAccountStatus {
+export interface SubscriptionAccountStatus extends Readonly<
+  Pick<SubscriptionSession, 'email' | 'accountId'>
+> {
   /** What `switchTo`, `signOut` and a pinned session read name it by. */
   readonly key: string;
-  readonly email?: string | undefined;
-  readonly accountId?: string | undefined;
   /** False once it was signed out, or the provider ended its session: it
    *  needs a sign-in, which `signIn(…, key)` does through its own client. */
   readonly signedIn: boolean;
@@ -217,16 +217,14 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
           HttpClient.HttpClient
         >;
       };
-  /** End a session at the provider before sign-out deletes it (token
-   *  revocation). */
-  readonly endSession: (
-    session: S,
-  ) => Effect.Effect<void, SubscriptionOAuthError, HttpClient.HttpClient>;
+  /** Where else a person can end a session the provider did not confirm
+   *  ended, as a sentence, when it has such a place. */
+  readonly endElsewhere?: string;
   /** Token response to session. Must not throw: it runs in `Effect.succeed`. */
   buildSession(
     tokens: SubscriptionTokenResponse,
     refreshToken: string,
-    nowMs: number,
+    expiresAtMs: number,
     previous?: S,
   ): S;
 }

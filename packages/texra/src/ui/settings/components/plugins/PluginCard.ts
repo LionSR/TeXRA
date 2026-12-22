@@ -17,11 +17,10 @@ import {
 } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
-import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
+import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import type {
+  PluginAction,
   PluginRow,
   ToolCommandKind,
   ToolDashboardItem,
@@ -153,22 +152,13 @@ export class PluginCard extends TexraElement {
   }
 
   private runCommand(item: ToolDashboardItem, kind: ToolCommandKind): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.RUN_TOOL_COMMAND,
-      toolId: item.id,
-      kind,
-    });
+    askHost((host) => host.runToolCommand({ toolId: item.id, kind }));
   }
 
-  private pluginAction(
-    action: Extract<PluginActionMessage, { readonly name: unknown }>['action'],
-  ): void {
+  private pluginAction(action: PluginAction): void {
     if (this.row.kind !== 'installed') return;
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
-      action,
-      name: this.row.plugin.name,
-    });
+    const { name } = this.row.plugin;
+    askHost((host) => host.changePlugin({ action, name }));
   }
 
   private renderInstallAction(
@@ -203,10 +193,9 @@ export class PluginCard extends TexraElement {
           text: PLUGINS_PAGE.installExtension,
           kind: 'primary',
           onClick: () =>
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
-              extensionId: action.extensionId,
-            }),
+            askHost((host) =>
+              host.installExtension({ extensionId: action.extensionId }),
+            ),
         });
       case 'url':
         return renderLabeledActionButton({
@@ -322,11 +311,7 @@ export class PluginCard extends TexraElement {
       const { id } = row.item;
       checked = row.item.switch === 'on';
       onChange = (enabled) =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.TOGGLE_TOOL,
-          toolId: id,
-          enabled,
-        });
+        askHost((host) => host.toggleTool({ toolId: id, enabled }));
     } else if (row.kind === 'installed') {
       checked = row.plugin.enabled;
       disabled = !pluginRowSwitchable(row);

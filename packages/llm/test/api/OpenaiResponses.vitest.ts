@@ -586,7 +586,7 @@ describe('native OpenAI Responses protocol', () => {
         // gpt-6.1-sol: $2 input, $0.10 cached, $2.50 and $5 writes, $10 output.
         expect(
           turnCost(MODEL_CONFIGS['openai/gpt-6.1-sol'], result.usage, {
-            plan: false,
+            route: 'api-key',
           }),
         ).toBeCloseTo(
           (1000 * 2 + 4000 * 0.1 + 3000 * 2.5 + 4000 * 5 + 1000 * 10) / 1e6,

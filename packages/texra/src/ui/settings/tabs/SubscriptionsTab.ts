@@ -4,10 +4,9 @@ import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared styles, schemas, and templates
 import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import { hostState } from '@ui/settings/settingsState';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
@@ -95,9 +94,7 @@ export class SubscriptionsTab extends TexraSignalElement {
                   icon: ACTION_ICON.refresh,
                   label: 'Refresh usage',
                   onClick: () =>
-                    postToHost({
-                      command: SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE,
-                    }),
+                    askHost((host) => host.refreshSubscriptionUsage()),
                 }),
               })
             : nothing

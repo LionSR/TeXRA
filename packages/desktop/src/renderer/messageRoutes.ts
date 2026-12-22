@@ -12,6 +12,7 @@ import type {
   DesktopFollowLogMessageSchema,
 } from '../shared/desktopLogMessages';
 import { DesktopOutboundMessageSchema } from '../shared/desktopOutboundMessages';
+import type { DesktopSettingsRequestSchema } from '../shared/desktopSettingsMessages';
 import type {
   DESKTOP_PROJECT_COMMANDS,
   DesktopCloseProjectMessageSchema,
@@ -35,6 +36,7 @@ type DesktopRequest =
   | typeof DesktopOpenRecentProjectMessageSchema.Encoded
   | typeof DesktopFollowLogMessageSchema.Encoded
   | typeof DesktopAnswerPromptMessageSchema.Encoded
+  | typeof DesktopSettingsRequestSchema.Encoded
   | typeof DesktopOpenLinkMessageSchema.Encoded
   | typeof DesktopSetThemeMessageSchema.Encoded
   | typeof DesktopWorkspaceInboundMessageSchema.Encoded
@@ -56,20 +58,14 @@ export function postToMain(message: DesktopRequest): void {
 
 type Push = typeof DesktopOutboundMessageSchema.Type;
 
-type PushByCommand = { [P in Push as P['command']]: P } & {
-  /** Settings decodes its own commands, once the view is open. */
-  settings: unknown;
-};
+type PushByCommand = { [P in Push as P['command']]: P };
 
 /** One handler per main-process push, keyed by its command. */
 type DesktopPushRoutes = {
   [C in keyof PushByCommand]: (message: PushByCommand[C]) => void;
 };
 
-/**
- * The shell and Settings share a push channel. Send each payload to just
- * the decoder that owns its command.
- */
+/** The one listener of the push channel: each push, decoded, to its route. */
 export function createMessageRoutes(
   routes: DesktopPushRoutes,
 ): (data: unknown) => void {
@@ -87,7 +83,6 @@ export function createMessageRoutes(
       console.warn('Dropped a desktop push without a command.');
       return;
     }
-    if (!data.command.startsWith('desktop:')) return routes.settings(data);
     const parsed = decode(data);
     if (!Result.isSuccess(parsed)) {
       console.warn(`Dropped a malformed ${data.command} push`, parsed.failure);

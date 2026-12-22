@@ -1,9 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
+import type { DesktopPush } from '../../src/shared/desktopOutboundMessages.js';
 import {
   dismissOnboarding,
   expect,
+  type LaunchedApp,
   pushToRenderer,
   setSettingsTab,
   test,
@@ -53,6 +56,50 @@ function seedAccounts(dataRoot: string): string {
   return secrets;
 }
 
+/**
+ * Report `usage` as the host would after model replies: every state the host
+ * sends the settings view carries it from then on, starting with the last.
+ */
+async function usageInState({ app, page }: LaunchedApp) {
+  const window = await app.browserWindow(page);
+  await window.evaluate((win) => {
+    const { webContents } = win;
+    const send = webContents.send.bind(webContents);
+    let shown: unknown;
+    let resend = (): void => undefined;
+    webContents.send = (channel: string, push: DesktopPush) => {
+      if (push.command !== 'desktop:settings' || push.message._tag !== 'Chunk')
+        return send(channel, push);
+      const { message } = push;
+      const state = message.values[0];
+      // A chunk of the other stream carries a page name, not the state.
+      if (typeof state !== 'object') return send(channel, push);
+      resend = () => {
+        const values = [
+          shown ? { ...state, subscriptionUsage: shown } : state,
+        ] as const;
+        send(channel, { ...push, message: { ...message, values } });
+      };
+      resend();
+    };
+    Object.assign(win, {
+      showUsage(usage: unknown) {
+        shown = usage;
+        resend();
+      },
+    });
+  });
+  return {
+    show: (usage: SettingsHostState['subscriptionUsage']) =>
+      window.evaluate((win, usage) => {
+        // cast: the member the call above added to this window.
+        (win as unknown as { showUsage(usage: unknown): void }).showUsage(
+          usage,
+        );
+      }, usage),
+  };
+}
+
 test("lists every ChatGPT account, switches the one in use, and shows each one's usage", async ({
   profile,
   launch,
@@ -68,6 +115,7 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   const secrets = seedAccounts(profile.dataRoot);
   const launched = await launch();
   await dismissOnboarding(launched.page);
+  const usage = await usageInState(launched);
   await setSettingsTab(launched, 'models');
   const settings = launched.page.locator('wa-dialog.desktop-settings-overlay');
   const chatgpt = settings.getByRole('region', {
@@ -105,57 +153,51 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   await expect(
     settings.locator('subscription-section').first(),
   ).toHaveJSProperty('usage', {});
-  await settings.locator('settings-app').evaluate((element) => {
-    const now = Date.now();
-    const hour = 3_600_000;
-    const patch = {
-      subscriptionUsage: {
-        plans: [],
-        accounts: {
-          chatgpt: {
-            aaaa: {
-              plan: 'chatgpt-subscription',
-              at: now - 2 * hour,
-              windows: [
-                {
-                  name: 'primary',
-                  percentUsed: 83,
-                  windowMinutes: 300,
-                  resetAt: now + 3 * hour,
-                },
-                {
-                  name: 'secondary',
-                  percentUsed: 48,
-                  windowMinutes: 10_080,
-                  resetAt: now + 62 * hour,
-                },
-              ],
+  const now = Date.now();
+  const hour = 3_600_000;
+  await usage.show({
+    plans: [],
+    accounts: {
+      chatgpt: {
+        aaaa: {
+          plan: 'chatgpt-subscription',
+          at: now - 2 * hour,
+          windows: [
+            {
+              name: 'primary',
+              percentUsed: 83,
+              windowMinutes: 300,
+              resetAt: now + 3 * hour,
             },
-            bbbb: {
-              plan: 'chatgpt-subscription',
-              at: now - 60_000,
-              windows: [
-                {
-                  name: 'primary',
-                  percentUsed: 12,
-                  windowMinutes: 300,
-                  resetAt: now + 4 * hour,
-                },
-                {
-                  name: 'secondary',
-                  percentUsed: 30,
-                  windowMinutes: 10_080,
-                  resetAt: now + 100 * hour,
-                },
-              ],
+            {
+              name: 'secondary',
+              percentUsed: 48,
+              windowMinutes: 10_080,
+              resetAt: now + 62 * hour,
             },
-          },
-          grok: {},
+          ],
+        },
+        bbbb: {
+          plan: 'chatgpt-subscription',
+          at: now - 60_000,
+          windows: [
+            {
+              name: 'primary',
+              percentUsed: 12,
+              windowMinutes: 300,
+              resetAt: now + 4 * hour,
+            },
+            {
+              name: 'secondary',
+              percentUsed: 30,
+              windowMinutes: 10_080,
+              resetAt: now + 100 * hour,
+            },
+          ],
         },
       },
-    };
-    const app = element as HTMLElementTagNameMap['settings-app'];
-    app.receive({ command: 'updateHostState', patch });
+      grok: {},
+    },
   });
   const account = (email: string) =>
     chatgpt.locator('subscription-account-row').filter({ hasText: email });

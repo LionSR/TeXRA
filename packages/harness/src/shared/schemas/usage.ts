@@ -1,10 +1,19 @@
 import { Schema, Struct } from 'effect';
-import { type BillingRoute, BillingRouteSchema } from '@texra-ai/llm';
+import { BillingRouteSchema } from '@texra-ai/llm';
 
 import {
   NonNegativeFiniteSchema,
   NonNegativeIntSchema,
 } from './nonNegativeInt';
+
+/** Who paid for a usage record: a model call's billing route, or the Claude
+ *  subscription a delegated Claude Code run is signed in with. */
+const UsageRouteSchema = Schema.Union([
+  BillingRouteSchema,
+  Schema.Literal('claude-subscription'),
+]);
+/** {@link UsageRouteSchema}'s value. */
+export type UsageRoute = typeof UsageRouteSchema.Type;
 
 /**
  * Priced token counts under the names of the package's `TurnUsage`, from
@@ -25,7 +34,7 @@ export const TokenUsageStatsSchema = Schema.Struct({
   reasoningTokens: Schema.optional(NonNegativeIntSchema),
   /** Prompt tokens a provider-run tool added (Google). */
   toolUsePromptTokens: Schema.optional(NonNegativeIntSchema),
-  usageRoute: Schema.optional(BillingRouteSchema),
+  usageRoute: Schema.optional(UsageRouteSchema),
   /** The subscription plan that covered this usage, when the route names one
    *  (today only `chatgpt-subscription`). Recorded per usage row so a resumed
    *  run still reports the plan it actually ran on, not today's. */
@@ -80,7 +89,7 @@ export function sumUsageStats(
 ): TokenUsageStats {
   const total = { ...EMPTY_USAGE };
   let first = true;
-  let route: BillingRoute | undefined;
+  let route: UsageRoute | undefined;
   let plan: string | undefined;
   for (const usage of items) {
     if (isEmptyUsage(usage)) continue;

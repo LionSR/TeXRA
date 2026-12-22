@@ -8,9 +8,8 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared webview
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { askHost } from '@ui/settings/settingsHost';
 import {
   type LatexSettingsStatus,
   DEFAULT_LATEX_SETTINGS_STATUS,
@@ -116,11 +115,7 @@ export class LaTeXTab extends TexraSignalElement {
     field?: LatexRecommendedSettingField,
     reset = false,
   ): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.APPLY_LATEX_SETTINGS,
-      field,
-      reset,
-    });
+    askHost((host) => host.applyLatexSettings({ field, reset }));
   }
 
   /** How to install `key` on this machine's platform. */
@@ -130,10 +125,7 @@ export class LaTeXTab extends TexraSignalElement {
   }
 
   private handleRunInTerminal(command: string): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.RUN_INSTALL_COMMAND,
-      installCommand: command,
-    });
+    askHost((host) => host.runInstallCommand({ installCommand: command }));
   }
 
   private renderDependencyCard(dep: DependencyInfo): TemplateResult {
@@ -163,10 +155,9 @@ export class LaTeXTab extends TexraSignalElement {
             text: PLUGINS_PAGE.installExtension,
             kind: 'secondary',
             onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
-                extensionId: LATEX_WORKSHOP_EXT_ID,
-              }),
+              askHost((host) =>
+                host.installExtension({ extensionId: LATEX_WORKSHOP_EXT_ID }),
+              ),
           })
         : nothing;
 

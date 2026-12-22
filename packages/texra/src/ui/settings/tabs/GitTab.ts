@@ -20,7 +20,7 @@ import {
   postSettingText,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
-import { settingSignal, settingsSnapshotRevisions } from '../settingsState';
+import { hostState, settingValue } from '../settingsState';
 
 /** The identity agent commits use while a field is blank: the default
  *  TeXRA's catalog gives the row (the harness names none). */
@@ -60,11 +60,10 @@ export class GitTab extends TexraSignalElement {
       <div class="git-container tab-content-container">
         <div class="settings-section">
           ${renderStateSettingToggleRow(GIT_MARK_COMMITS_SETTING, {
-            disabled:
-              settingsSnapshotRevisions.get()['git-author'] === undefined,
+            disabled: hostState.get().settings === undefined,
           })}
           ${
-            settingSignal(GIT_MARK_COMMITS_SETTING).get()
+            settingValue(GIT_MARK_COMMITS_SETTING)
               ? html`
                   ${renderSettingsRow({
                     label: 'Name',
@@ -75,7 +74,7 @@ export class GitTab extends TexraSignalElement {
                       name="git-author-name"
                       autocomplete="name"
                       spellcheck="false"
-                      .value=${settingSignal(GIT_AUTHOR_NAME_SETTING).get() ?? ''}
+                      .value=${settingValue(GIT_AUTHOR_NAME_SETTING) ?? ''}
                       placeholder=${DEFAULT_GIT_AUTHOR_NAME}
                       @change=${(event: Event) =>
                         this.handleIdentityInputChange(
@@ -97,7 +96,7 @@ export class GitTab extends TexraSignalElement {
                       autocapitalize="off"
                       spellcheck="false"
                       dir="ltr"
-                      .value=${settingSignal(GIT_AUTHOR_EMAIL_SETTING).get() ?? ''}
+                      .value=${settingValue(GIT_AUTHOR_EMAIL_SETTING) ?? ''}
                       placeholder=${DEFAULT_GIT_AUTHOR_EMAIL}
                       @change=${(event: Event) =>
                         this.handleIdentityInputChange(

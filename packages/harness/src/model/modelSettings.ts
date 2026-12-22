@@ -7,18 +7,18 @@ import { Effect, Struct } from 'effect';
 
 import {
   hasUsableApiKey,
+  type KeyPlanRoute,
+  PLAN_ROUTES,
   type PlanRoute,
   type ReasoningEffort,
   type RegionalProviderId,
   type RouteFacts,
-  type SecretsFailed,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { readSubscriptionStatus, Secrets } from '@platform/secrets';
 import {
-  SUBSCRIPTION_ROUTES,
   type SessionPlanRoute,
-  type SubscriptionAuthProvider,
+  subscriptionOn,
 } from '@shared/model/subscriptionAuth';
 import {
   Settings,
@@ -32,10 +32,8 @@ import {
 } from '@shared/state/providerSettings';
 
 import { reasoningEffortOverrides } from './reasoningLevel';
-import { SubscriptionPreference } from './subscriptionAccess';
 import {
-  GLM_CODING_PLAN_SETTING,
-  KIMI_CODE_PREFER_SETTING,
+  PLAN_SETTINGS,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   WEBSOCKET_OPENAI_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
@@ -66,8 +64,6 @@ export interface ModelSettings {
   readonly route: RouteFacts;
   /** Whether the selected account is signed in, or undefined if unreadable. */
   readonly signedIn: Readonly<Record<SessionPlanRoute, boolean | undefined>>;
-  /** A Kimi Code console key is stored. */
-  readonly kimiCodeKey: boolean;
   /** The user's saved reasoning effort per model reference. */
   readonly reasoningLevels: Readonly<Record<string, ReasoningEffort>>;
   /** Automatic retries after a failed attempt. */
@@ -125,93 +121,91 @@ export const readEndpointFacts = Effect.fn('readEndpointFacts')(function* (
 });
 
 /**
+ * Whether a key plan pays for its models: its switch is on. A switch a
+ * person turned on stays on without the plan's key, and the bind then says
+ * the key is missing instead of billing the per-token key. A switch left at
+ * its default was nobody's choice, so it is on only once the key is there;
+ * a key that cannot be read counts as there, and fails the bind.
+ */
+export const keyPlanOn = Effect.fn('keyPlanOn')(function* (
+  stores: SettingsStores,
+  route: KeyPlanRoute,
+): Effect.fn.Return<boolean, StateReadFailed, Secrets> {
+  const row = PLAN_SETTINGS[route];
+  if (!(yield* Settings.get(stores, row))) return false;
+  if ((yield* stores[row.slot].get(row.key)) !== undefined) return true;
+  return yield* hasUsableApiKey(
+    yield* Secrets,
+    PLAN_ROUTES[route].provider,
+  ).pipe(Effect.catchTag('SecretsFailed', () => Effect.succeed(true)));
+});
+
+/**
  * Read every model-access setting from `stores` and the process
- * {@link Secrets}, once. A subscription is on when it names an account in
- * use and its preference is not turned off. The account's session is the
- * route's credential, read when a model binds there, so a session the
- * provider ended, or an account list that cannot be read, fails that bind
- * with a sign-in prompt rather than reading as off, which would bill the
- * user's API key unasked.
+ * {@link Secrets}, once. The credential a plan bills is read when a model
+ * binds there, so a session the provider ended, an account list that cannot
+ * be read, or a missing plan key fails that bind with what to do about it
+ * rather than reading as off, which would bill the user's API key unasked.
  */
 export const readModelSettings = Effect.fn('readModelSettings')(function* (
   stores: SettingsStores,
 ): Effect.fn.Return<
   ModelSettings,
-  StateReadFailed | SecretsFailed,
+  StateReadFailed,
   Secrets | SubscriptionAccounts
 > {
-  const secrets = yield* Secrets;
   const accounts = yield* SubscriptionAccounts;
-  const account = (provider: SubscriptionAuthProvider) =>
-    SubscriptionPreference.get(provider, stores)
-      ? readSubscriptionStatus(accounts, SUBSCRIPTION_ROUTES[provider])
-      : Effect.succeed({ active: undefined });
-  const chatgpt = yield* account('chatgpt');
-  const grok = yield* account('grok');
-  // One read decides both the route and how an unreadable key fails.
-  const preferKimiCode = yield* Settings.get(stores, KIMI_CODE_PREFER_SETTING);
-  const [{ glm, kimiCodeKey, endpoints, ...route }, rest, wire] =
-    yield* Effect.all(
-      [
-        Effect.all(
-          {
-            glm: Settings.get(stores, GLM_CODING_PLAN_SETTING),
-            // Under the Kimi Code preference the key picks the billing route,
-            // so an unreadable one fails the read rather than routing to the
-            // pay-per-token key. Otherwise it reads as absent and warns, the
-            // rule the picker applies to every key status.
-            kimiCodeKey: hasUsableApiKey(secrets, 'kimiCode').pipe(
-              Effect.catchTag('SecretsFailed', (failure) =>
-                preferKimiCode
-                  ? Effect.fail(failure)
-                  : Effect.logWarning(
-                      'Failed to read Kimi Code API key status; treating it as unavailable.',
-                    ).pipe(
-                      Effect.annotateLogs({ data: failure.cause }),
-                      Effect.as(false),
-                    ),
-              ),
-            ),
-            endpoints: readEndpointFacts(stores),
-          },
-          { concurrency: 'unbounded' },
+  const session = Effect.fnUntraced(function* (route: SessionPlanRoute) {
+    const preferred = yield* Settings.get(stores, PLAN_SETTINGS[route]);
+    // With the switch off, the accounts are not read.
+    const status = preferred
+      ? yield* readSubscriptionStatus(accounts, route)
+      : { active: undefined };
+    return {
+      on: subscriptionOn(preferred, status),
+      signedIn: status && status.active?.signedIn === true,
+    };
+  });
+  const [chatgpt, grok, kimi, glm, endpoints, rest, wire] = yield* Effect.all(
+    [
+      session('chatgpt-subscription'),
+      session('xai-subscription'),
+      keyPlanOn(stores, 'kimi-code-subscription'),
+      keyPlanOn(stores, 'glm-coding-plan-subscription'),
+      readEndpointFacts(stores),
+      Effect.all({
+        reasoningLevels: reasoningEffortOverrides(stores.globalState),
+        automaticRetries: Settings.get(
+          stores,
+          MODEL_RETRY_MAX_ATTEMPTS_SETTING,
         ),
-        Effect.all({
-          reasoningLevels: reasoningEffortOverrides(stores.globalState),
-          automaticRetries: Settings.get(
-            stores,
-            MODEL_RETRY_MAX_ATTEMPTS_SETTING,
-          ),
-        }),
-        Effect.all({
-          serverState: Settings.get(
-            stores,
-            GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
-          ),
-          fastTier: Settings.get(stores, OPENAI_FAST_TIER_SETTING),
-          webSocket: Settings.get(stores, WEBSOCKET_OPENAI_SETTING),
-        }),
-      ],
-      { concurrency: 'unbounded' },
-    );
+      }),
+      Effect.all({
+        serverState: Settings.get(
+          stores,
+          GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
+        ),
+        fastTier: Settings.get(stores, OPENAI_FAST_TIER_SETTING),
+        webSocket: Settings.get(stores, WEBSOCKET_OPENAI_SETTING),
+      }),
+    ],
+    { concurrency: 'unbounded' },
+  );
   const on = {
-    'chatgpt-subscription':
-      chatgpt === undefined || chatgpt.active !== undefined,
-    'xai-subscription': grok === undefined || grok.active !== undefined,
-    'kimi-code-subscription': preferKimiCode && kimiCodeKey,
+    'chatgpt-subscription': chatgpt.on,
+    'xai-subscription': grok.on,
+    'kimi-code-subscription': kimi,
     'glm-coding-plan-subscription': glm,
   } satisfies Record<PlanRoute, boolean>;
   return {
     route: {
-      ...route,
       ...endpoints,
       plans: Struct.keys(on).filter((plan) => on[plan]),
     },
     signedIn: {
-      'chatgpt-subscription': chatgpt && chatgpt.active?.signedIn === true,
-      'xai-subscription': grok && grok.active?.signedIn === true,
+      'chatgpt-subscription': chatgpt.signedIn,
+      'xai-subscription': grok.signedIn,
     },
-    kimiCodeKey,
     wire,
     ...rest,
   };

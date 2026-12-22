@@ -5,15 +5,11 @@ import { Effect } from 'effect';
 import { Cancelled } from '@texra-ai/worldline/schemas';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { copyText, vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import {
-  showLoggedErrorMessage,
-  showLoggedInfoMessage,
-} from '@frontend/ui/errorHandlingUtils';
+import { showLoggedInfoMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
 import {
-  deviceCodeDetail,
+  showDeviceCode,
   subscriptionProvider,
-  verificationTarget,
   type SubscriptionAccount,
   type SubscriptionProvider,
   type SubscriptionProviderId,
@@ -33,21 +29,21 @@ function vscodePresenter(
   const { label, signInLabel, sessionName, copyTarget } =
     SUBSCRIPTION_AUTH_COPY[provider.id];
   return {
-    presentDeviceCode: Effect.fn('presentDeviceCode')(
-      function* (prompt) {
-        const choice = yield* vscodeUi.ask(
-          'info',
-          yield* deviceCodeDetail(copyText, label, prompt),
-          { items: [SIGN_IN_PROMPT.openVerificationLabel] },
-        );
-        if (choice === SIGN_IN_PROMPT.openVerificationLabel) {
-          yield* vscodeOpener.openExternal(verificationTarget(prompt));
-        }
-      },
-      Effect.catch((error) =>
-        showLoggedErrorMessage(SIGN_IN_PROMPT.presentFailed(label), error),
-      ),
-    ),
+    presentDeviceCode: (prompt) =>
+      showDeviceCode(label, prompt, {
+        copy: copyText,
+        ask: (heading, steps) =>
+          vscodeUi
+            .ask('info', heading === null ? steps : `${heading}\n${steps}`, {
+              items: [SIGN_IN_PROMPT.openVerificationLabel],
+            })
+            .pipe(
+              Effect.map(
+                (choice) => choice === SIGN_IN_PROMPT.openVerificationLabel,
+              ),
+            ),
+        open: vscodeOpener.openExternal,
+      }),
     presentSignInUrl: Effect.fn('subscriptionSignIn.presentSignInUrl')(
       function* (url) {
         // `openExternal` always targets the system default browser. The

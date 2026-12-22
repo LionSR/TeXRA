@@ -415,7 +415,6 @@ interface ConfigProvider {
     value: T,
     target?: ConfigTarget,
   ): Effect.Effect<void, ConfigWriteFailed>;
-  inspect<T = unknown>(key: string): ConfigInspection<T>;
   /** The setting rows this provider resolves against: the harness's and
    *  its host's, built once per composition and carried with the stores. */
   readonly catalog: SettingsCatalog;

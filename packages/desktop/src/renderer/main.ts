@@ -415,6 +415,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 }
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
+  sessionKey: () => shell.active,
   session: () => projectSessions.get(shell.active),
   getTheme: () => themePreference,
   setTheme: (theme) => {
@@ -789,7 +790,7 @@ function returnToLauncher(): void {
 }
 
 const routeMessage = createMessageRoutes({
-  settings: settingsDialog.receive,
+  'desktop:settings': settingsDialog.receive,
   'desktop:slack:state': (page) => {
     settingsDialog.showSlack(page);
     const { connection } = page;

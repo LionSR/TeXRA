@@ -25,14 +25,12 @@ const webhook = createWebhookVerifier(
 const GITHUB_FETCH_TIMEOUT_MS = 3000;
 
 interface HookUser {
-  id?: string;
   email?: string;
-  app_metadata?: { provider?: string; providers?: string[] };
+  app_metadata?: { provider?: string };
   user_metadata?: Record<string, unknown>;
 }
 
 interface HookRequest {
-  metadata?: { uuid?: string; name?: string };
   user?: HookUser;
 }
 
@@ -44,11 +42,8 @@ function allow(): Response {
   return Response.json({});
 }
 
-function block(message: string, httpCode = 400): Response {
-  return Response.json(
-    { error: { http_code: httpCode, message } },
-    { status: httpCode },
-  );
+function block(message: string): Response {
+  return Response.json({ error: { http_code: 400, message } }, { status: 400 });
 }
 
 async function fetchGitHubCreatedAt(login: string): Promise<string | null> {

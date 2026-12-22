@@ -14,14 +14,6 @@
   --vp-c-divider: #e6e2da;
   --vp-c-gutter: #ebe7df;
 
-  /* Legacy aliases still referenced by index.md section styles. */
-  --vp-c-brand: var(--vp-c-brand-1);
-  --vp-c-brand-light: var(--vp-c-brand-2);
-  --vp-c-brand-dark: var(--vp-c-brand-3);
-
-  /* Home hero accent. */
-  --vp-home-hero-name-color: var(--vp-c-brand-1);
-
   /* 1px low-opacity outline for raster images / screenshots in prose. */
   --tx-image-outline: 0 0 0 1px rgba(0, 0, 0, 0.08);
   /* High-contrast label color over solid --vp-c-brand-1 surfaces. */
@@ -47,10 +39,6 @@
   --vp-c-text-2: #aba59b;
   --vp-c-divider: #2a2730;
   --vp-c-gutter: #1d1b21;
-
-  --vp-c-brand: var(--vp-c-brand-1);
-  --vp-c-brand-light: var(--vp-c-brand-2);
-  --vp-c-brand-dark: var(--vp-c-brand-3);
 
   --tx-image-outline: 0 0 0 1px rgba(255, 255, 255, 0.1);
   --tx-on-brand: #16101a;

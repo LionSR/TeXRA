@@ -15,9 +15,9 @@ const REMOTE_CALLBACK_HINT =
 /**
  * Progress sink shared by every sign-in. `copy` marks the instructions (the
  * URL, the device code) apart from status lines, so a sink that shows only
- * its latest message still keeps the instructions on screen, and is the link
- * its copy key puts on the clipboard: the sink never reads it back out of
- * the message.
+ * its latest message still keeps the instructions on screen, and is what its
+ * copy key puts on the clipboard, the URL or the code: the sink never reads
+ * it back out of the message.
  * `persistent` marks guidance (a hint, a failed launch) that must outlive the
  * next status line without being styled as text to copy.
  */

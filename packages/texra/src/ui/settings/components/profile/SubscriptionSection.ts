@@ -12,19 +12,18 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
-// Local imports - shared auth
-
-// Local imports - shared styles
+// Local imports
 import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
+import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
+import { subscriptionStatusText } from '@ui/copy/modelAccess';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderLoadingState } from '@ui/wa/loadingState';
 import {
   renderSettingsSectionHeading,
   renderSettingsToggleRow,
@@ -106,6 +105,7 @@ export class SubscriptionSection extends TexraSignalElement {
   ];
 
   @property({ attribute: false }) provider!: SubscriptionAuthProvider;
+  /** Undefined until the host has read the accounts. */
   @property({ attribute: false }) auth?: SubscriptionAuthStatus;
   /** What each account's replies said of its quota, by account key. */
   @property({ attribute: false }) usage?: Readonly<Record<string, PlanUsage>>;
@@ -113,11 +113,9 @@ export class SubscriptionSection extends TexraSignalElement {
   private readonly handlePreferSubscriptionChange = (useKey: boolean): void => {
     // The switch asks for the API key, so the plan is on when it is off.
     const enabled = !useKey;
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.SET_SUBSCRIPTION_PREFERENCE,
-      provider: this.provider,
-      enabled,
-    });
+    askHost((host) =>
+      host.setSubscriptionPreference({ provider: this.provider, enabled }),
+    );
   };
 
   override render(): TemplateResult {
@@ -126,9 +124,9 @@ export class SubscriptionSection extends TexraSignalElement {
     const sectionId = `${provider}-subscription`;
     const headingId = `${sectionId}-heading`;
     const { note, usagePage } = SUBSCRIPTION_SECTIONS[provider];
-    const preferSubscription = this.auth?.preferSubscription ?? true;
-    const active = this.auth?.active?.key;
-    const accounts = (this.auth?.accounts ?? []).toSorted(
+    const { auth } = this;
+    const active = auth?.active?.key;
+    const accounts = (auth?.accounts ?? []).toSorted(
       (a, b) => Number(b.key === active) - Number(a.key === active),
     );
     const addAccount = renderLabeledActionButton({
@@ -136,21 +134,18 @@ export class SubscriptionSection extends TexraSignalElement {
       text: ACCOUNT_LIST.add,
       label: ACCOUNT_LIST.addHelp(copy.label),
       kind: 'secondary',
-      onClick: () =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION,
-          provider,
-        }),
+      onClick: () => askHost((host) => host.signInSubscription({ provider })),
     });
     return html`
       <section id=${sectionId} aria-labelledby=${headingId}>
         ${renderSettingsSectionHeading({
           id: headingId,
           title: html`${waIcon(makerIcon(provider) ?? 'comments')} ${copy.label}`,
-          // An account row names the plan once there is one.
           description:
-            accounts.length > 0 ? undefined : copy.connect.description,
-          actions: addAccount,
+            auth && accounts.length > 0
+              ? subscriptionStatusText(provider, auth)
+              : copy.connect.description,
+          actions: auth && addAccount,
         })}
         ${
           note
@@ -161,6 +156,7 @@ export class SubscriptionSection extends TexraSignalElement {
             : nothing
         }
         <div class="settings-section">
+          ${auth ? nothing : renderLoadingState('Loading accounts…')}
           <div class="accounts" aria-live="polite">
             ${accounts.map(
               (account) =>
@@ -173,12 +169,12 @@ export class SubscriptionSection extends TexraSignalElement {
             )}
           </div>
           ${
-            active === undefined
+            auth === undefined || active === undefined
               ? nothing
               : renderSettingsToggleRow({
                   label: ACCOUNT_LIST.useKeyLabel,
                   description: ACCOUNT_LIST.useKeyHelp(copy.modelFamily),
-                  checked: !preferSubscription,
+                  checked: !auth.preferSubscription,
                   onChange: this.handlePreferSubscriptionChange,
                 })
           }

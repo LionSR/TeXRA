@@ -59,7 +59,7 @@ export type EnableableModelRow = Effect.Success<
 >['rows'][number];
 
 /**
- * The Models tab's full selection payload as its outbound message. `stores`
+ * The Models page's full selection payload. `stores`
  * are the three setting slots this tab answers for: `globalState` holds the
  * persisted picker state (enabled models, helper model, reasoning levels),
  * and all three are what the availability read resolves the routing

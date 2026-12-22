@@ -179,8 +179,8 @@ export const cloneOverleafProject = Effect.fn('cloneOverleafProject')(
     if (!input) return;
 
     const remote = parseLatexGitUrl(input);
-    if (!remote) {
-      yield* showLoggedMessage(CLONE_COPY.invalidProject);
+    if (typeof remote === 'string') {
+      yield* showLoggedMessage(CLONE_COPY[remote]);
       return;
     }
 

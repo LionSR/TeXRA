@@ -39,7 +39,7 @@ const ProviderKeyStatusSchema = Schema.Struct({
 export type ProviderKeyStatus = typeof ProviderKeyStatusSchema.Type;
 
 // ============================================================
-// Outbound message schemas (backend → frontend)
+// The profile page
 // ============================================================
 
 /** The provider keys the profile lists. */

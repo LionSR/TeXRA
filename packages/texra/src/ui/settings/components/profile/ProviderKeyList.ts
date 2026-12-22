@@ -5,10 +5,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
-import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
+import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import { hostState } from '@ui/settings/settingsState';
 import type {
   ProviderKeyStatus,
@@ -73,11 +72,7 @@ export class ProviderKeyList extends TexraSignalElement {
       icon: ACTION_ICON.apiKey,
       label: PROVIDER_KEY_COPY.set(displayName),
       tooltip: INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
-      onClick: () =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.SET_PROVIDER_KEY,
-          provider,
-        }),
+      onClick: () => askHost((host) => host.setProviderKey({ provider })),
     } as const;
     const removeButton =
       entry.status === 'secret'
@@ -87,10 +82,7 @@ export class ProviderKeyList extends TexraSignalElement {
             label: `Remove ${displayName} API key`,
             tooltip: 'Remove key',
             onClick: () =>
-              postToHost({
-                command: SETTINGS_VIEW_COMMANDS.REMOVE_PROVIDER_KEY,
-                provider,
-              }),
+              askHost((host) => host.removeProviderKey({ provider })),
           })
         : nothing;
 

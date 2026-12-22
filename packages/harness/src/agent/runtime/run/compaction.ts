@@ -196,6 +196,13 @@ const completed = (
   });
 };
 
+/** A threshold summary that came to nothing: the view's size then, and the
+ *  model that was asked. */
+export interface Unsummarized {
+  readonly tokens: number;
+  readonly modelId: RunState['modelId'];
+}
+
 /**
  * Summarize the part of the history `rangeOf` names on the run's binding
  * now in force, the one its summary call goes out on, and land the summary
@@ -210,8 +217,8 @@ const compact = Effect.fn('compaction.compact')(function* (
   offered: SummaryPrefix | null,
   /** The tokens a threshold summary leaves as written. */
   tail = 0,
-  /** Takes the view's size when a summary was tried and came to nothing. */
-  unsummarized?: Ref.Ref<number>,
+  /** Takes the attempt when a summary was tried and came to nothing. */
+  unsummarized?: Ref.Ref<Unsummarized | null>,
 ) {
   const { runId, logger, model } = yield* AgentRun;
   const bound = yield* ScopedRef.get(model);
@@ -246,7 +253,11 @@ const compact = Effect.fn('compaction.compact')(function* (
     withLogChannel(CHANNEL),
   );
   const activity = startCompactionActivity(logger);
-  if (unsummarized) yield* Ref.set(unsummarized, tokensBefore);
+  if (unsummarized)
+    yield* Ref.set(unsummarized, {
+      tokens: tokensBefore,
+      modelId: state.modelId,
+    });
   // A threshold summary leaves out the tail. A manual one sends the whole
   // view, so reserve room for its two extra messages (conservatively one
   // token per character). When they would fill the window, use the same
@@ -367,7 +378,7 @@ const compact = Effect.fn('compaction.compact')(function* (
   ]);
   // No count measures the edited view yet: what remains is its estimate,
   // the figure the context gauge then shows.
-  if (unsummarized) yield* Ref.set(unsummarized, 0);
+  if (unsummarized) yield* Ref.set(unsummarized, null);
   completed(activity, tokensBefore, contextTokens(compacted), contextWindow);
   return compacted;
 });
@@ -432,9 +443,9 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
   cell: RunCell,
   asked: boolean,
   prefix: SummaryPrefix,
-  /** The view's size when a threshold summary last came to nothing. The
-   *  next waits until the view has grown by a tenth, or has shrunk. */
-  unsummarized: Ref.Ref<number>,
+  /** The threshold summary that last came to nothing. That model's next
+   *  waits until the view has grown by a tenth, or has shrunk. */
+  unsummarized: Ref.Ref<Unsummarized | null>,
 ) {
   if (asked) return yield* compact(cell, 'user', prefix);
   const state = yield* cell.current;
@@ -451,7 +462,10 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
   if (
     threshold === 0 ||
     tokens <= threshold ||
-    (tokens >= last && tokens < 1.1 * last)
+    (last !== null &&
+      last.modelId === state.modelId &&
+      tokens >= last.tokens &&
+      tokens < 1.1 * last.tokens)
   )
     return state;
   return yield* compact(

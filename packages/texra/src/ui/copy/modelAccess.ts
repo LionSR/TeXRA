@@ -13,21 +13,29 @@ import {
   type TranscriptText,
 } from '@texra-ai/worldline/transcript';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
+import {
+  signedInAccount,
+  subscriptionAccountLabel,
+  type SubscriptionAuthStatus,
+} from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
   chatgptPlanName,
-  type BillingRoute,
   type KeyPlanRoute,
   type PlanRoute,
 } from '@texra-ai/llm';
 import type {
   ModelAvailabilityKind,
   ModelFailure,
+  SubscriptionAuthProvider,
   TokenUsageStats,
+  UsageRoute,
 } from '@texra-ai/worldline/schemas';
 import {
   formatCostUsd,
+  joinFacts,
   modelFailureMessage,
+  subscriptionOn,
   usageLimitMessage,
   usedUpPlanOf,
 } from '@texra-ai/worldline/schemas';
@@ -203,13 +211,28 @@ export const OWN_API_KEYS = Object.freeze({
  *  last line of an account-and-access summary. */
 export const OTHERWISE_OWN_API_KEYS = `Otherwise: ${OWN_API_KEYS.label}`;
 
-/** Whether a preferred plan can pay yet, as a status line under its
- *  name says it: a subscription by its sign-in, a coding plan by its key. */
-export const PLAN_SETUP = Object.freeze({
-  signInRequired: 'sign in required',
-  keyConfigured: 'key configured',
-  keyRequired: 'key required',
-});
+/** Whether a plan pays for its models, and the credential it has or lacks. */
+const planStatusText = (on: boolean, credential: string): string =>
+  joinFacts([on ? 'On' : 'Off', credential]);
+
+/** A subscription's status, wherever a person reads it. */
+export function subscriptionStatusText(
+  provider: SubscriptionAuthProvider,
+  status: SubscriptionAuthStatus,
+): string {
+  const account = signedInAccount(status);
+  return planStatusText(
+    subscriptionOn(status.preferSubscription, status),
+    account ? subscriptionAccountLabel(provider, account) : 'sign in required',
+  );
+}
+
+/** A coding plan's status, wherever a person reads it. */
+export const codingPlanStatusText = (plan: {
+  readonly on: boolean;
+  readonly keySet: boolean;
+}): string =>
+  planStatusText(plan.on, plan.keySet ? 'key configured' : 'key required');
 
 /** What the link to a plan's credits page reads. */
 export const PLAN_CREDITS_DOC_LABEL = 'About plan API credits';
@@ -250,7 +273,7 @@ export function planCreditsHint(provider: string): PlanCredits | undefined {
   return PLAN_CREDITS[provider];
 }
 
-/** User-facing labels for a {@link BillingRoute}. `label` is the detailed
+/** User-facing labels for a {@link UsageRoute}. `label` is the detailed
  *  payment name and `compactLabel` its width-constrained badge name. Hosts
  *  share this contract so payment attribution and compact copy cannot drift. */
 interface UsageRouteBadge {
@@ -260,7 +283,7 @@ interface UsageRouteBadge {
 
 /** Whether a plan pays for the route's calls: every route but the user's
  *  own API keys. */
-export function isPlanRoute(route: BillingRoute | undefined): boolean {
+export function isPlanRoute(route: UsageRoute | undefined): boolean {
   return route !== undefined && route !== 'api-key';
 }
 
@@ -272,7 +295,7 @@ export function isPlanRoute(route: BillingRoute | undefined): boolean {
  * was not covered by anything".
  */
 export function usageRouteBadge(
-  route: BillingRoute | undefined,
+  route: UsageRoute | undefined,
   plan?: string,
 ): UsageRouteBadge | undefined {
   if (route === undefined) return undefined;
@@ -281,6 +304,8 @@ export function usageRouteBadge(
       label: OWN_API_KEYS.inline,
       compactLabel: OWN_API_KEYS.compactLabel,
     };
+  if (route === 'claude-subscription')
+    return { label: 'Claude subscription', compactLabel: 'Claude' };
   const tier =
     route === 'chatgpt-subscription' ? chatgptPlanName(plan) : undefined;
   const { plan: label, compact } = PLAN_NAMES[route];
