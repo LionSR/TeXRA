@@ -52,9 +52,7 @@ export interface AppSignalPayloads {
    * The extension and desktop repaint credential-dependent settings on
    * an API key change. Launchers and the CLI status bar re-read model
    * access for a provider key. For other writes, `Secrets.announcing`
-   * checks whether the signed-in account changed. `ToolAvailability`
-   * re-probes each workspace when a plugin lists the changed key in
-   * `reprobeOnSecrets`. The next step reads that tool list.
+   * checks whether the signed-in account changed.
    */
   credentialChanged: { key: string };
 

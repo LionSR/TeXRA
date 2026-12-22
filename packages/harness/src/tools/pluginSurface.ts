@@ -34,14 +34,6 @@ export {
 } from '@tools/core/definition';
 export type { ITool } from '@tools/core/ToolTypes';
 export type { ToolResult } from '@shared/schemas';
-// A plugin's availability check, and the one failure a probe raises.
-export {
-  ToolProbeFailed,
-  type ToolAvailabilityChecks,
-  type ToolProbeError,
-  type ToolProbeInputs,
-  type ToolProbeServices,
-} from '@tools/toolProbes';
 // The call, its workspace and user input, and the command the guard approves.
 export {
   ToolContext,

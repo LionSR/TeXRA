@@ -14,7 +14,6 @@ import {
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import { toErrorMessage, causeChain } from '@texra-ai/worldline/schemas';
-import { ToolProbeFailed } from '@texra-ai/worldline/plugins';
 import { commandDirs } from '@texra/platform/defaults/commandDirs';
 import { isModuleNotFoundError } from './vendorPackages';
 
@@ -81,7 +80,7 @@ export const probeSdkBinary = Effect.fn('probeSdkBinary')(function* (config: {
   >;
 }): Effect.fn.Return<
   { available: boolean; statusDetail: string },
-  ToolProbeFailed,
+  Error,
   ChildProcessSpawner | FileSystem.FileSystem
 > {
   // Only the import is classified into a message; a binary-resolution
@@ -101,14 +100,7 @@ export const probeSdkBinary = Effect.fn('probeSdkBinary')(function* (config: {
     return { available: false, statusDetail: importFailure };
   }
 
-  const binaryPath = yield* config
-    .findBinary()
-    .pipe(
-      Effect.mapError(
-        (cause) =>
-          new ToolProbeFailed({ message: toErrorMessage(cause), cause }),
-      ),
-    );
+  const binaryPath = yield* config.findBinary();
   if (!binaryPath) {
     return {
       available: false,

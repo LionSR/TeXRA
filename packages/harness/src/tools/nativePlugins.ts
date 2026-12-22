@@ -235,7 +235,7 @@ const REFUSED_FIELDS = {
     'it declares a switch; a native plugin is switched by enabling or disabling its installed plugin',
   availability:
     'it declares a dependency probe, which runs outside any step; a native plugin checks what it needs in its tools',
-  injectedWhen:
+  injected:
     'it declares injected tools; its tools reach every run that takes the installed plugins’ tools',
 } as const;
 

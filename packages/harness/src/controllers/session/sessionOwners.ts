@@ -56,7 +56,7 @@ import {
 } from '@shared/session/runHistory';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { ToolCatalogOwner } from '@tools/liveTools';
-import { ToolAvailability } from '@tools/toolAvailabilityService';
+import { ToolAvailability } from '@tools/toolAvailability';
 import { SessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
@@ -288,7 +288,7 @@ export const sessionOwnersLayer = (
       yield* sweepLeftoverRuns.pipe(Effect.provide(session), Effect.forkScoped);
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(collectPending);
-      yield* (yield* ToolAvailability).hold(roots);
+      yield* (yield* ToolAvailability).hold(roots.workspace);
       return Context.add(
         session,
         SessionRequests,

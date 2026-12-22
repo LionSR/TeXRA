@@ -46,7 +46,7 @@ import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
 import { registeredAgent, switchedOff, ToolRegistry } from '@tools/toolTable';
-import { ToolAvailability } from '@tools/toolAvailabilityService';
+import { ToolAvailability } from '@tools/toolAvailability';
 import { convertToolSchema } from '@tools/core/toolSchema';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';

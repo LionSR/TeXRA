@@ -226,11 +226,6 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
   return undefined;
 });
 
-/** The probe of a switched plugin that names none: it needs nothing. */
-const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
-  check: () => Effect.succeed({ available: true }),
-};
-
 /**
  * The table over `listed` and `natives`, or why it is not one. A listed
  * plugin's id is lowercase letters, digits and dashes, and not the id a
@@ -288,12 +283,7 @@ const tableOf = (
       );
     if (entries.has(plugin.id))
       return Result.fail(`plugin ${plugin.id} is listed twice.`);
-    entries.set(
-      plugin.id,
-      plugin.toggle !== undefined && plugin.availability === undefined
-        ? { ...plugin, availability: NEEDS_NOTHING }
-        : plugin,
-    );
+    entries.set(plugin.id, plugin);
     for (const tool of plugin.tools ?? []) {
       const { name } = tool.definition;
       if (byName.has(name))

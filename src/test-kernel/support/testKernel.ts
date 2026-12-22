@@ -25,7 +25,6 @@ import {
   Option,
   Path,
   Ref,
-  SubscriptionRef,
   type Scope,
 } from 'effect';
 import { HttpClient } from 'effect/http';
@@ -70,31 +69,10 @@ import {
   type SessionOpenError,
 } from '@shared/session/database';
 import type { Plugin } from '@tools/plugins';
-import type { ExternalToolCheckResult } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';
 
 import { createFakeHost, type HostRecord } from './fakeHost';
 import type { FakeHostOverrides, FakePlatformOptions } from './FakePlatform';
-
-/**
- * The tool availability every test runtime serves: no dependency probe runs
- * (a real one spawns the CLIs it looks for on every session open, so its
- * answer would be the developer's machine's), and the tool gate withholds
- * nothing. A suite of availability itself builds the real layer.
- */
-const unprobedToolAvailability = Layer.effect(
-  ToolAvailability,
-  Effect.map(
-    SubscriptionRef.make<
-      ReadonlyMap<string | undefined, readonly ExternalToolCheckResult[]>
-    >(new Map()),
-    (results) => ({
-      results,
-      refresh: () => Effect.succeed([]),
-      hold: () => Effect.void,
-    }),
-  ),
-);
 
 /** A host computed when the layer builds, so a per-test temp directory
  *  made in `beforeEach` is already there. */
@@ -241,10 +219,17 @@ const composedProcess = ({
         // and its mcp.json rather than the developer's `~/.texra/mcp.json`.
         storageRoot: host.roots.storageRoot,
         settings: host.app.settings,
-        plugins: [...host.app.plugins(), ...extra],
+        // An app's plugin is listed without its probe: a real one spawns the
+        // CLI it looks for on every session open, so its answer would be the
+        // developer's machine's.
+        plugins: [
+          ...host.app
+            .plugins()
+            .map(({ availability: _, ...plugin }): Plugin => plugin),
+          ...extra,
+        ],
         secrets: Secrets.layer(ports.secrets, host.app.client),
         appState: AppState.layer(ports.appState),
-        toolAvailability: unprobedToolAvailability,
         // The process reports no usage; the telemetry suite starts its own.
         usageLog: UsageLog.disabled,
         // The suite's captured entries are the assertion surface: emit every

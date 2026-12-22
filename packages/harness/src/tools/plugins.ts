@@ -22,7 +22,8 @@
  */
 
 // Third-party imports
-import { type Layer, Schema } from 'effect';
+import { type Effect, type FileSystem, type Layer, Schema } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
@@ -35,8 +36,6 @@ import {
   type ToolFact,
   type FactName,
 } from '@shared/schemas';
-import type { SettingRow } from '@shared/state/stateSettings';
-import type { ToolAvailabilityChecks } from '@tools/toolProbes';
 import type {
   PluginHold,
   ProcessPluginLayer,
@@ -79,23 +78,35 @@ export interface Plugin {
    *  through ToolContext or its host. No command, script or loop dispatch. */
   readonly externalTools?: readonly ITool<Error, PluginToolServices>[];
   /**
-   * Present when the plugin has an external dependency: it is probed, and
-   * while the dependency is missing a run is offered none of its tools, is
-   * told of none of its programs and reads no prompt section of its.
-   * Without it the plugin is built in and always available.
+   * Whether the program this plugin depends on is here, with a short badge
+   * and an explanation for a dashboard; `ToolAvailability` runs it. While
+   * the program is missing a run is offered none of the plugin's tools, is
+   * told of none of its programs and reads no prompt section of its. A
+   * failure is logged and withholds nothing. Without a probe the plugin is
+   * always available.
+   *
+   * It runs outside any step, whether or not the plugin is on, on the file
+   * system and the child-process spawner alone. The plugin's own process
+   * services are there while its layer is up: read one with
+   * `Effect.serviceOption`.
    */
-  readonly availability?: ToolAvailabilityChecks;
+  readonly availability?: Effect.Effect<
+    {
+      readonly available: boolean;
+      readonly statusLabel?: string;
+      readonly statusDetail?: string;
+    },
+    Error,
+    FileSystem.FileSystem | ChildProcessSpawner
+  >;
   /** The plugin has a user switch, which a fresh install sets to this
-   *  position; while off, its tools are withheld from every agent. A
-   *  switched plugin with no `availability` is probed as needing nothing.
-   *  Without a switch the plugin is always on. */
+   *  position; while off, its tools are withheld from every agent. Without
+   *  a switch the plugin is always on. */
   readonly toggle?: 'on' | 'off';
-  /** Tools of this plugin offered to every agent with tools, declared or not,
-   *  while the plugin is on and a boolean catalog setting is on: tool name to
-   *  setting row, or `true` for no setting but the plugin's own switch. An
-   *  injected tool still passes the host and approval gates; a script's
-   *  run (a program) and a text-only run get none. */
-  readonly injectedWhen?: Readonly<Record<string, SettingRow<boolean> | true>>;
+  /** The names of its tools offered to every agent with tools, declared or
+   *  not, while the plugin is on. They still pass the host and approval
+   *  gates; a script's run (a program) and a text-only run get none. */
+  readonly injected?: readonly string[];
   /** Its section of each request's system text, pinned while it is on. */
   readonly prompt?: PromptSection;
   /** Process-lifetime services, up while the plugin is switched on or a step
@@ -129,12 +140,7 @@ export interface Plugin {
  * that pins a plugin provides both its layers' services to its calls. */
 export interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
-  | 'tools'
-  | 'externalTools'
-  | 'processLayer'
-  | 'sessionLayer'
-  | 'availability'
-  | 'externalAgents'
+  'tools' | 'externalTools' | 'processLayer' | 'sessionLayer' | 'externalAgents'
 > {
   readonly externalAgents?: Readonly<
     Record<string, ExternalAgent<RProcess | RSession | PlatformServices>>
@@ -149,10 +155,6 @@ export interface PluginDefinition<RProcess, RSession = never> extends Omit<
   >[];
   readonly processLayer?: ProcessPluginLayer<RProcess>;
   readonly sessionLayer?: Layer.Layer<RSession, never, PluginHold>;
-  /** Probed outside any step, whether or not the plugin is on: it may
-   *  require only the process's probe services. Its own process services
-   *  are offered while its layer is up, read with `Effect.serviceOption`. */
-  readonly availability?: ToolAvailabilityChecks;
 }
 
 /** `value` with every array and object literal it is built of frozen, down

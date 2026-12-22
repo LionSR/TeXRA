@@ -16,7 +16,7 @@
  *      are unavailable is withheld; so is one whose plugin is off (not
  *      pinned).
  *   2. The injected tools not already declared, under the same gates: the
- *      plugins' (`injectedWhen`), and every tool of an installed plugin (its
+ *      plugins' (`injected`), and every tool of an installed plugin (its
  *      MCP servers'), which the plugin's enablement offers every top-level
  *      tool-use run but a plugin agent that names its tools. The script-only
  *      functions (`scriptGlobal.withScript`, `self()`) come with `script`,
@@ -42,7 +42,7 @@
  * plugin list says which plugins are not available and why.
  */
 
-import { Context, Effect, Iterable, Result } from 'effect';
+import { Context, Effect } from 'effect';
 
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { ITool } from '@tools/core/ToolTypes';
@@ -59,13 +59,12 @@ import {
   sameIdentity,
   type OfferedTool,
 } from '@shared/schemas';
-import { Settings } from '@shared/config/settings';
 import {
   toolEntry,
   type HeldPlugins,
   type ToolEntry,
 } from '@tools/catalogEntries';
-import { ToolAvailability } from '@tools/toolAvailabilityService';
+import { ToolAvailability } from '@tools/toolAvailability';
 import { ToolRegistry } from '@tools/toolTable';
 
 /** Whether `tool` may ask a person, so a run nobody can ask withholds it. */
@@ -124,16 +123,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   const roots = yield* SessionRoots;
   const warnings: string[] = [];
   const injected = input.injectTools
-    ? yield* Effect.filterMapEffect(
-        Iterable.flatMap(table.entries.values(), ({ injectedWhen }) =>
-          Object.entries(injectedWhen ?? {}),
-        ),
-        Effect.fnUntraced(function* ([name, setting]) {
-          return setting === true || (yield* Settings.get(roots, setting))
-            ? Result.succeed(name)
-            : Result.failVoid;
-        }),
-      )
+    ? [...table.entries.values()].flatMap((plugin) => plugin.injected ?? [])
     : [];
   const missing = yield* ToolAvailability.missing(roots.workspace);
   // A step can declare many tools of one server. Index the enabled names

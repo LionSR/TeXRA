@@ -67,7 +67,7 @@ import { toolCatalogLayer, type ToolCatalogOwner } from '@tools/liveTools';
 import type { Plugin } from '@tools/plugins';
 import {
   seedDisabledToolDefaults,
-  toolAvailabilityLayer,
+  ToolAvailability,
 } from '@tools/toolAvailability';
 import {
   type ToolCatalog,
@@ -117,10 +117,6 @@ export interface ProcessLayerOptions {
    *  absent, the one under the process's global storage root, seeded with
    *  the first-install tool switches. */
   readonly appState?: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>;
-  /** The dependency probes every tool gate and Tools dashboard read. Hosts
-   *  leave it absent; only the repository's test kernel passes one, which
-   *  starts no probe, so a suite does not see what the machine installed. */
-  readonly toolAvailability?: typeof toolAvailabilityLayer;
   /** The host's usage layer owns its version-stamped sender and final drain,
    *  so this composition does not reach into telemetry. Absent,
    *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
@@ -319,7 +315,6 @@ function processServicesLayer(
     storageRoot,
     settings,
     secrets,
-    toolAvailability = toolAvailabilityLayer,
     usageLog = UsageLog.disabled,
     minimumLogLevel,
     workspace,
@@ -353,7 +348,7 @@ function processServicesLayer(
     // ahead of `services` so HTTP reaches it.
     Layer.provideMerge(usageLog),
     // Its probes read the plugins' layers and the services below.
-    Layer.provideMerge(toolAvailability),
+    Layer.provideMerge(ToolAvailability.layer),
     Layer.provideMerge(services),
     // The records' handle on the global storage root: one connection and
     // one change poll per process, outside the entry.

@@ -97,7 +97,7 @@ export function PluginsListForm(
       load={() =>
         Effect.flatMap(
           Effect.flatMap(ToolAvailability, (availability) =>
-            availability.refresh(roots),
+            availability.refresh(roots.workspace),
           ),
           (results) => buildPluginRows(roots, results),
         )
