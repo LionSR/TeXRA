@@ -856,7 +856,6 @@ export interface DisplayLines {
   readonly markdown?: {
     readonly source: string;
     readonly body: string;
-    readonly colorEnabled: boolean;
   };
 }
 
@@ -878,7 +877,8 @@ export function plainParagraphLine(
 const WORD_LINE =
   /^\p{Letter}[\p{Letter}\p{Number}\p{Mark}\p{Space_Separator}\p{Terminal_Punctuation}]*$/u;
 
-const processors = new Map<boolean, ReturnType<typeof createAnsiProcessor>>();
+// Made at the first layout, by when the color mode is set.
+let processor: ReturnType<typeof createAnsiProcessor> | undefined;
 
 /** Lay out a pane at its current width. The reader keeps the last layout
  *  with its row even after the bounded cache has evicted that source. */
@@ -889,16 +889,11 @@ export function renderAnsiMarkdown(
 ): DisplayLines {
   const line = plainParagraphLine(source, columns);
   if (line !== undefined) return { columns, lines: [line] };
-  const colorEnabled = isTuiColorEnabled();
-  let processor = processors.get(colorEnabled);
-  if (!processor) {
-    processor = createAnsiProcessor(colorEnabled);
-    processors.set(colorEnabled, processor);
-  }
+  processor ??= createAnsiProcessor();
   return processor(source, columns, previous);
 }
 
-function createAnsiProcessor(colorEnabled: boolean) {
+function createAnsiProcessor() {
   // Only horizontal rules and tables read the width during rendering.
   // A body that used it has to be rendered again when the pane changes size.
   let width: number;
@@ -907,7 +902,7 @@ function createAnsiProcessor(colorEnabled: boolean) {
     fitted = true;
     return width;
   };
-  const style = ansiMarkdownStyle(colorEnabled);
+  const style = ansiMarkdownStyle(isTuiColorEnabled());
   const renderer = createMarkdownRenderer({
     highlight: (code, lang) => highlightForTui(code, lang, style),
     configure: (md) => configureAnsi(md, layoutWidth, style),
@@ -934,7 +929,7 @@ function createAnsiProcessor(colorEnabled: boolean) {
     if (cached?.columns === columns) return cached;
     let markdown = cached?.markdown ?? previous?.markdown;
     fitted = false;
-    if (markdown?.source !== source || markdown.colorEnabled !== colorEnabled) {
+    if (markdown?.source !== source) {
       width = columns;
       const paragraph = WORD_LINE.test(source)
         ? renderer.utils.asciiTrim(source)
@@ -943,7 +938,7 @@ function createAnsiProcessor(colorEnabled: boolean) {
         paragraph !== undefined && !renderer.linkify.test(paragraph)
           ? paragraph
           : render(source);
-      markdown = { source, body, colorEnabled };
+      markdown = { source, body };
     }
     const wrapped = wrapAnsiToWidth(markdown.body, columns, true).trimEnd();
     const result = {

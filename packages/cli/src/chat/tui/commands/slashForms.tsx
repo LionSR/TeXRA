@@ -172,9 +172,9 @@ function RegisteredFormSurface(props: {
 export function openRegisteredCliSlashForm(
   command: SlashCommand,
   onPersist?: () => void,
-): boolean {
+): void {
   const Form = command.formComponent;
-  if (!Form) return false;
+  if (!Form) return;
   let persisted = false;
   const persist = (): void => {
     if (persisted) return;
@@ -194,5 +194,4 @@ export function openRegisteredCliSlashForm(
       </RegisteredFormSurface>
     ),
   });
-  return true;
 }

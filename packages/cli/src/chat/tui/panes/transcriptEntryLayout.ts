@@ -101,13 +101,7 @@ const ROW_GEOMETRY = {
     marginBottomRows: 0,
     marginTopRows: 0,
   },
-  tool: {
-    firstPrefix: '',
-    continuationPrefix: '',
-    inset: 0,
-    marginBottomRows: 0,
-    marginTopRows: 0,
-  },
+  tool: PROSE_GEOMETRY,
   user: {
     firstPrefix: USER_ENTRY_PREFIX,
     continuationPrefix: hangingIndent(USER_ENTRY_PREFIX),

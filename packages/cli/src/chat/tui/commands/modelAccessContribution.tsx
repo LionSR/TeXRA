@@ -124,8 +124,8 @@ export function modelAccessContribution(): {
         onSave={(provider, apiKey) =>
           commitProviderKey(tuiUi, provider, apiKey, CLI_PLAN_SWITCH_PLACE)
         }
-        onDone={() => props.onDone()}
-        onCancel={() => props.onDone()}
+        onDone={props.onDone}
+        onCancel={props.onDone}
       />
     );
   }
