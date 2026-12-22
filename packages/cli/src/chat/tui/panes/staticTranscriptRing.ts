@@ -33,7 +33,6 @@ type StaticTranscriptItem =
       readonly kind: 'header';
       readonly compact: boolean;
       readonly identityLine: string;
-      readonly processFacts: ChatProcessFacts;
     }
   | {
       readonly kind: 'entry';
@@ -176,7 +175,6 @@ export interface ChatScrollback {
 
 interface ScrollbackInput {
   readonly maxRows?: number;
-  readonly processFacts: ChatProcessFacts;
   readonly source: ConversationRows;
   /** A child agent's header waits until the view has its model. */
   readonly identityLine: string | undefined;
@@ -190,7 +188,7 @@ interface ScrollbackInput {
  */
 export function advanceScrollback(
   current: Scrollback,
-  { identityLine, maxRows, processFacts, source, width }: ScrollbackInput,
+  { identityLine, maxRows, source, width }: ScrollbackInput,
 ): Scrollback {
   const checked = current.checked?.deref();
   // Streaming changes the tail. An append preserves the earlier entries
@@ -242,12 +240,8 @@ export function advanceScrollback(
       ? COMPACT_SESSION_HEADER_ROWS
       : FULL_SESSION_HEADER_ROWS;
     if (maxRows === undefined || tail.totals.rows + rows <= maxRows) {
-      // The fixed estimate covers the wordmark and its styling.
-      const bytes =
-        Buffer.byteLength(identityLine) +
-        Buffer.byteLength(processFacts.cwd) +
-        Buffer.byteLength(processFacts.version) +
-        64;
+      // The fixed estimate covers the wordmark, the version and the folder.
+      const bytes = Buffer.byteLength(identityLine) + 256;
       tail = {
         firstRow: tail.firstRow,
         items: [
@@ -255,7 +249,6 @@ export function advanceScrollback(
             kind: 'header',
             compact,
             identityLine,
-            processFacts,
             rows,
             bytes,
             top: 0,

@@ -33,7 +33,10 @@ import type {
   ServiceLink,
   ServiceUnavailable,
 } from '@texra/controllers/server/client';
-import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
+import {
+  runsHereOnlyMessage,
+  sessionStoreMovedAsideMessage,
+} from '@ui/copy/sessionStore';
 
 // Local file imports
 import type { CliProcessRuntime } from './cliProcessRuntime';
@@ -204,7 +207,16 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // and desktop hosts do — a background `bash` run is its own process group
   // (see execUtils), which its lifeline kills only once `texra` is gone.
   const openSession = yield* Effect.cached(
-    openLocalSession(sessions, roots).pipe(
+    Effect.suspend(() => {
+      // Said before the open, which a store another process holds can fail.
+      // Where no service is possible, or none runs and the command starts
+      // none, there is nothing to say.
+      if (Result.isFailure(service) && service.failure.failure.kind !== 'none')
+        writeTextStderr(
+          runsHereOnlyMessage('terminal', service.failure.message),
+        );
+      return openLocalSession(sessions, roots);
+    }).pipe(
       Scope.provide(scope),
       Effect.mapError((error) =>
         link && error instanceof DatabaseOpenFailed && error.held

@@ -55,6 +55,9 @@ interface MetadataLine {
   readonly marginTop?: boolean;
 }
 
+const metadataText = (line: MetadataLine): string =>
+  line.segments.map((segment) => segment.text).join('');
+
 function fileGroupLine(group: {
   readonly label: string;
   readonly files: readonly string[];
@@ -179,10 +182,7 @@ function metadataLinesRows(
       (rows, line) =>
         rows +
         (line.marginTop ? margin : 0) +
-        wrappedRowCount(
-          line.segments.map((segment) => segment.text).join(''),
-          width,
-        ),
+        wrappedRowCount(metadataText(line), width),
       0,
     )
   );
@@ -230,6 +230,7 @@ export function AgentProposal(
 ): React.JSX.Element {
   const fileGroups = getProposalFileGroups(props.payload);
   const { script } = props.payload;
+  const text = proposalText(props.payload);
   const metadataLines = agentProposalMetadataLines({
     fileGroups,
     payload: props.payload,
@@ -243,29 +244,44 @@ export function AgentProposal(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth, compact) => (
-        <>
-          <Box
-            marginTop={compact ? 0 : METADATA_MARGIN_ROWS}
-            flexDirection="column"
-          >
-            {metadataLines.map((line, index) => (
-              <MetadataLineRow key={index} compact={compact} line={line} />
-            ))}
-          </Box>
-          <ScrollableModalText
-            hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
-            marginWhenSpacious={!compact}
-            rows={
-              bodyRows - metadataLinesRows(metadataLines, bodyWidth, compact)
-            }
-            scrollHint={script ? 'scroll code' : 'scroll prompt'}
-            showScrollHints={!compact}
-            text={proposalText(props.payload)}
-            width={bodyWidth}
-          />
-        </>
-      )}
+      {(bodyRows, bodyWidth, compact) => {
+        // Whole lines stay above the text while it keeps a row of its own;
+        // the rest scroll with it, so a short card hides nothing for good.
+        let kept = 0;
+        while (
+          kept < metadataLines.length &&
+          metadataLinesRows(
+            metadataLines.slice(0, kept + 1),
+            bodyWidth,
+            compact,
+          ) < bodyRows
+        )
+          kept += 1;
+        const shown = metadataLines.slice(0, kept);
+        const scrolled = metadataLines.slice(kept).map(metadataText);
+        return (
+          <>
+            <Box
+              marginTop={compact ? 0 : METADATA_MARGIN_ROWS}
+              flexDirection="column"
+            >
+              {shown.map((line, index) => (
+                <MetadataLineRow key={index} compact={compact} line={line} />
+              ))}
+            </Box>
+            <ScrollableModalText
+              hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
+              marginWhenSpacious={!compact}
+              rows={bodyRows - metadataLinesRows(shown, bodyWidth, compact)}
+              scrollHint={script ? 'scroll code' : 'scroll prompt'}
+              showScrollHints={!compact}
+              resetKey={text}
+              text={[...scrolled, text].join('\n')}
+              width={bodyWidth}
+            />
+          </>
+        );
+      }}
     </ConfirmCard>
   );
 }

@@ -601,12 +601,16 @@ export function createChatSessionController(
     const { listing, historyId } = runSession.view.current();
     const run = runViewOf(listing, runId);
     if (!historyId || !run || !isHeld(run)) return;
-    yield* request({
+    const rejection = yield* request({
       kind: 'run.stop',
       runId: run.id,
       target: { historyId, createdAt: run.createdAt },
       reason: 'user',
     });
+    // An answer cut mid-sentence otherwise reads as the whole one.
+    // `/clear` also stops the old run, and has started a new chat by now.
+    if (rejection === undefined && rootRunId.get() === run.id)
+      appendLocalNotice('Stopped.', run.id);
     // In the order they were typed. The run may have read one already.
     for (const message of waitingMessages(
       runViewOf(runSession.view.current().listing, runId),

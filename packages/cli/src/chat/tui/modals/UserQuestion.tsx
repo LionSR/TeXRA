@@ -32,6 +32,7 @@ import type {
   UserQuestionPrompt,
 } from '@texra-ai/worldline/schemas';
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
+import { useScrollableOffset } from '../state/useScrollableOffset';
 
 interface UserQuestionPromptLine {
   /** Drawn dim: the context and the markers of rows cut from it, not the
@@ -123,7 +124,6 @@ function userQuestionFreeTextOptionRowsBudget({
   readonly optionCount: number;
 }): number {
   if (optionCount <= 0) return 0;
-  if (isCompactUserQuestionRows(availableRows)) return 0;
   // Each option shown takes its own row, beside the rows the controls take
   // once any is shown and the prompt's minimum.
   return Num.clamp(
@@ -370,10 +370,24 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
     availableRows: props.availableRows,
     optionCount: props.question.options.length,
   });
-  const visibleOptions = props.question.options.slice(0, optionRows);
+  // The arrows scroll the options a short terminal cannot show at once: the
+  // answer is typed, so nothing is highlighted.
+  const hiddenOptions = props.question.options.length - optionRows;
+  const { scrollOffset, scrollable } = useScrollableOffset({
+    // In an answer of several lines the arrows move the cursor.
+    active: !answer.includes('\n'),
+    maxScrollOffset: optionRows > 0 ? hiddenOptions : 0,
+    pageRows: optionRows,
+  });
+  // A resize renders once before the hook clamps its offset.
+  const firstOption = Math.min(scrollOffset, hiddenOptions);
+  const visibleOptions = props.question.options.slice(
+    firstOption,
+    firstOption + optionRows,
+  );
   const inlineOverflowText = selectVisibleInlineOverflowText({
-    hiddenAfter: props.question.options.length - visibleOptions.length,
-    hiddenBefore: 0,
+    hiddenAfter: hiddenOptions - firstOption,
+    hiddenBefore: firstOption,
     showOverflow: false,
     visibleItemCount: visibleOptions.length,
   });
@@ -386,6 +400,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       question={props.question}
       index={props.index}
       hints={[
+        ...(scrollable ? [{ key: '↑/↓', action: 'more options' }] : []),
         ...(props.question.multiSelect
           ? [{ key: '1,2', action: 'pick options' }]
           : []),
@@ -398,7 +413,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
           <Text key={option.label} dimColor wrap="truncate-end">
             {userQuestionFreeTextSuggestionLine({
               option,
-              optionIndex,
+              optionIndex: firstOption + optionIndex,
               overflowText:
                 optionIndex === visibleOptions.length - 1
                   ? inlineOverflowText

@@ -62,94 +62,13 @@ come first.
     (`packages/cli/src/chat/tui/runChatTui.tsx`) uses the chat default and
     sends none.
 
-### Plugins, skills, hooks and child processes
-
-46. **`texra plugin list` names a plugin and its contents by hand**
-    (`formatPluginList`, `packages/cli/src/commands/plugin.ts`) beside
-    `pluginRowName` and `pluginRowSummary`
-    (`packages/texra/src/ui/copy/plugins.ts`), which the GUI and `/plugins`
-    read. It shows zero counts and other nouns. Scripts may read its text.
-
 ### The terminal
 
-48. **The terminal says an unreachable service twice.** `linkCliService`
-    (`packages/cli/src/runtime/platform/cliService.ts`) prefixes the link's
-    reason, prints it and fails with the prefixed text;
-    `packages/cli/src/commands/resumeRun.ts` and
-    `packages/cli/src/chat/tui/runChatTui.tsx` then wrap that in
-    `runsHereOnlyMessage`. Some of the link's reasons are whole sentences
-    and some are fragments
-    (`packages/texra/src/controllers/server/client.ts`), so the reasons want
-    one form before the prefix goes. `resumeRun`, the TUI and
-    `openProjectSession` also show the banner for a `none` failure, which
-    the link documents as nothing to say.
-49. **The `texra` program name is hard-coded in runtime hints**
-    (`packages/cli/src/commands/tasks.ts`,
-    `packages/cli/src/runtime/platform/cliService.ts`,
-    `packages/cli/src/runtime/platform/cliConfig.ts`,
-    `packages/cli/src/commands/doctor.ts`,
-    `packages/cli/src/commands/models.ts`,
-    `packages/cli/src/chat/tui/commands/handlers/modelCommands.ts`).
-    `taskCommand` names the program the user ran; these hints do not. It
-    matters only under the development build's other name.
-50. **`texra models show` matches a name before the owner does**
-    (`packages/cli/src/commands/models.ts`,
-    `packages/cli/src/runtime/platform/cliConfig.ts`): the same two steps,
-    and no input was found on which they differ.
-51. **The terminal title decides session activity itself.**
-    `packages/cli/src/chat/tui/terminalTitle.ts` counts this terminal's
-    root runs and a launch in flight. `sessionActivity`
-    (`packages/harness/src/shared/session/sessionView.ts`) counts every run
-    in the view. In service mode the view also holds other terminals' runs
-    and the terminal's own scope is deliberate, so the fix is a scoped form
-    of the owner, not a swap.
 52. **The chat's model after a resume or a fallback is reported wrongly.**
     A `/resume` inside a chat adopts the stored run's model as `history`
     (`packages/cli/src/chat/chatSessionController.ts`); a model that can no
-    longer run is said nothing about until the turn fails. At startup,
-    `packages/cli/src/chat/tui/runChatTui.tsx` reports the first
-    candidate's reason as the model source even when
-    `selectCliRunnableModel` fell back to another, because that function
-    returns the model and a notice, not the reason the choice ended on.
-53. **Model-written text is stripped of control sequences per print site.**
-    `safeTerminalText` (`packages/cli/src/runtime/terminal/terminalText.ts`)
-    has dozens of callers, and the TUI's agent list, tasks form, resume
-    form (`packages/cli/src/chat/tui/forms/ResumeListForm.tsx`), status bar
-    and `runProgressRenderer` paint labels raw. Ink drops OSC sequences in
-    rendered text, which is why the forms were left. The choice is between
-    stripping once where the session view writes the text and stripping at
-    the TUI's row primitive.
-54. **`/status` says the effort twice** when a selection names one: in the
-    `model:` line and the `reasoning:` line beside it
-    (`packages/cli/src/chat/tui/sessionStatus.ts`). Which line stays is a
-    copy decision.
-55. **Whether a command may prompt is decided per command.**
-    `packages/cli/src/commands/clone.ts` requires an interactive mode and
-    text output, `packages/cli/src/runtime/pruneStorage.ts` the mode alone,
-    `packages/cli/src/runtime/platform/updateChecker.ts` its own terminal
-    test. The call: whether a non-text output format forbids a prompt.
-56. **The reader and `/tasks` keep a denser blank-row rule**
-    (`packages/cli/src/chat/tui/state/transcriptLines.ts`) than the
-    scrollback's per-kind margins
-    (`packages/cli/src/chat/tui/panes/transcriptEntryLayout.ts`). The
-    denser rule is deliberate; whether it stays is a design call.
-57. **`history delete <prefix>` deletes by a unique prefix**, as every
-    other id argument reads one. If a deletion should require the full id,
-    `runHistoryDelete` (`packages/cli/src/commands/history.ts`) is the one
-    place to say so.
-58. **`texra history list`'s JSON entry carries `inputBasename` and
-    `description`** (`packages/cli/src/runtime/history.ts`), which no
-    surface reads now that rows are titled by `title`. Scripts read that
-    output (`docs/guide/texra-cli.md`), so dropping them is a contract
-    change.
-59. **A silenced instruction notice still prints in the terminal.**
-    `packages/texra/src/controllers/session/windowNotices.ts` checks the
-    global `instruction.<key>` flag; the CLI's two handlers
-    (`packages/cli/src/runtime/headless/cliPresentationHost.ts`,
-    `packages/cli/src/chat/tui/state/subscribeApprovals.ts`) do not.
-    Whether the terminal honours a choice made in a window is a product
-    call.
-60. **`texra run --input <dir>` lists LaTeX files by its own rule**
+    longer run is said nothing about until the turn fails.
+53. **`texra run --input <dir>` lists LaTeX files by its own rule**
     (`packages/texra/src/controllers/session/taskFiles.ts`): it now skips
     the directories every listing skips (`build/`, `node_modules/`) and
     takes an extension in any case, but `workspaceFiles`

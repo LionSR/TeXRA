@@ -98,6 +98,21 @@ export function completionFlagTokens(flag: CompletionFlag): string[] {
   return [`--${flag.name}`, ...flag.aliases.map((alias) => `-${alias}`)];
 }
 
+/** Every flag spelling that takes the next word as its value, once each. */
+export function valueFlagTokens(
+  commands: readonly CompletionCommand[],
+): string[] {
+  return [
+    ...new Set(
+      commands.flatMap((command) =>
+        command.flags
+          .filter((flag) => flag.value.kind !== 'none')
+          .flatMap(completionFlagTokens),
+      ),
+    ),
+  ];
+}
+
 /** Every command of the tree, root first. effect/cli lists the global and
  *  built-in flags among each command's own. */
 export function collectCommands(

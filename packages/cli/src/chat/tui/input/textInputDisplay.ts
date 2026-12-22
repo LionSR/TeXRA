@@ -16,7 +16,8 @@ interface TextInputDisplayWindow {
 interface TextInputDisplayRow {
   readonly start: number;
   readonly end: number;
-  readonly breakKind: 'soft' | 'hard' | 'end';
+  /** The row wrapped here; the text has no line break. */
+  readonly soft: boolean;
 }
 
 interface LeadingEllipsisDisplay {
@@ -58,7 +59,7 @@ function appendSoftDisplayRow(
   end: number,
 ): void {
   if (value.slice(start, end).trimEnd().length === 0) return;
-  rows.push({ start, end, breakKind: 'soft' });
+  rows.push({ start, end, soft: true });
 }
 
 function textInputDisplayRows(
@@ -80,7 +81,7 @@ function textInputDisplayRows(
     if (point.text.endsWith('\n')) {
       // The row ends at the newline itself: a CR before it stays in the row,
       // so the line-end cursor (the newline's offset) is inside it.
-      rows.push({ start: rowStart, end: point.end - 1, breakKind: 'hard' });
+      rows.push({ start: rowStart, end: point.end - 1, soft: false });
       rowStart = point.end;
       index = point.end;
       column = 0;
@@ -118,8 +119,8 @@ function textInputDisplayRows(
     index = point.end;
   }
 
-  if (rowStart < value.length || rows.at(-1)?.breakKind !== 'soft') {
-    rows.push({ start: rowStart, end: value.length, breakKind: 'end' });
+  if (rowStart < value.length || !rows.at(-1)?.soft) {
+    rows.push({ start: rowStart, end: value.length, soft: false });
   }
   return rows;
 }
@@ -129,7 +130,7 @@ function textInputDisplayRowValue(
   row: TextInputDisplayRow,
 ): string {
   const text = value.slice(row.start, row.end);
-  return row.breakKind === 'soft' ? text.trimEnd() : text;
+  return row.soft ? text.trimEnd() : text;
 }
 
 function cursorDisplayRowIndex(
@@ -138,7 +139,7 @@ function cursorDisplayRowIndex(
 ): number {
   const rowIndex = rows.findIndex((row, index) => {
     if (cursor < row.start || cursor > row.end) return false;
-    if (cursor === row.end && row.breakKind === 'soft') {
+    if (cursor === row.end && row.soft) {
       return index === rows.length - 1;
     }
     return true;

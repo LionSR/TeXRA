@@ -3,11 +3,7 @@ import { Argument, Command, Flag } from 'effect/cli';
 
 import { MODEL_CONFIGS, modelRefOf } from '@texra-ai/llm';
 
-import {
-  modelOptionsFor,
-  setModelEnabled,
-  type ModelVerdict,
-} from '@texra-ai/worldline/host';
+import { modelOptionsFor, setModelEnabled } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   isModelOptionAvailable,
@@ -142,43 +138,17 @@ const listModels = Effect.fn('listModels')(function* (
   );
 });
 
-/** The listed model `model` names: its exact id, the same id in another
- *  case, or the id a CLI spelling resolves to. */
-function findListed(
-  verdicts: readonly ModelVerdict[],
-  model: string,
-): ModelVerdict | undefined {
-  const exact = verdicts.find((entry) => entry.model === model);
-  if (exact) return exact;
-
-  const lower = model.toLowerCase();
-  const lowerMatch = verdicts.find(
-    (entry) => entry.model.toLowerCase() === lower,
-  );
-  if (lowerMatch) return lowerMatch;
-
-  const canonical = resolveKnownCliModelId(model);
-  if (!canonical) return undefined;
-  return verdicts.find((entry) => entry.model === canonical);
-}
-
 /**
- * The verdict `texra models show` describes: the listed model a CLI
- * spelling names (`grok-4.7`, `Opus 5.6`), else the catalog model it names
- * that the picker does not list, read on its own.
+ * The verdict `texra models show` describes: the catalog model a CLI
+ * spelling names (`grok-4.7`, `Opus 5.6`), whether or not the picker lists it.
  */
 const readShownVerdict = Effect.fn('readShownVerdict')(function* (
   model: string,
   stores: SettingsStores,
 ) {
-  const trimmed = model.trim();
-  const read = yield* modelOptionsFor(stores);
-  const listed = findListed(yield* read.enabled, trimmed);
-  if (listed || trimmed.length === 0) return listed;
-
-  const hidden = resolveKnownCliModelId(trimmed);
-  if (hidden == null) return undefined;
-  const [verdict] = yield* read.named([hidden]);
+  const id = resolveKnownCliModelId(model);
+  if (id === undefined) return undefined;
+  const [verdict] = yield* (yield* modelOptionsFor(stores)).named([id]);
   return verdict;
 });
 

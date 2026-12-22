@@ -4,7 +4,10 @@ import { Effect } from 'effect';
 import { LaunchRefused } from '@texra-ai/worldline';
 
 // Local imports
-import type { RunModelCandidate } from '@texra-ai/worldline/host';
+import type {
+  RunModelCandidate,
+  RunModelDecision,
+} from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
 import {
@@ -32,6 +35,8 @@ export interface CliPickerModel {
  */
 interface CliRunnableModelResolution {
   readonly model: string;
+  /** Which candidate the choice ended on. */
+  readonly reason: RunModelDecision['reason'];
   readonly notice?: string;
 }
 
@@ -153,13 +158,17 @@ export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')(
       );
 
     if (decision?._tag === 'Chosen') {
-      return { model: decision.model } satisfies CliRunnableModelResolution;
+      return {
+        model: decision.model,
+        reason: decision.reason,
+      } satisfies CliRunnableModelResolution;
     }
     if (decision?._tag === 'Fallback') {
       // The rows know why the model cannot run, which the decision's own
       // notice does not say.
       return {
         model: decision.model,
+        reason: decision.reason,
         notice: `${unavailable(decision.from)} Using "${decision.model}" instead.`,
       } satisfies CliRunnableModelResolution;
     }

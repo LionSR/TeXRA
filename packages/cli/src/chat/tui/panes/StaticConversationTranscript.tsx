@@ -151,7 +151,6 @@ export function StaticConversationTranscript({
   const [current, setCurrent] = useState(EMPTY_SCROLLBACK);
   const next = advanceScrollback(current, {
     maxRows,
-    processFacts,
     source: transcript,
     identityLine: headerIdentityLine(
       run,
@@ -177,7 +176,7 @@ export function StaticConversationTranscript({
               <SessionHeaderBlock
                 compact={item.compact}
                 identityLine={item.identityLine}
-                processFacts={item.processFacts}
+                processFacts={processFacts}
               />
             </EntryErrorBoundary>
           );

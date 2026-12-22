@@ -60,7 +60,7 @@ import { useChatProcess } from '../chatProcess';
 const RESET_HINTS = [{ key: 'Ctrl-R', action: 'reset' }];
 
 type SettingEditKind =
-  | 'form'
+  | 'skills'
   | 'boolean'
   | 'enum'
   | 'string'
@@ -74,11 +74,11 @@ type SettingInputResult =
 /**
  * How a setting is edited in `/config`, derived from its schema: enums drill
  * into a value picker, booleans toggle inline, strings/numbers open a text
- * editor, form-backed settings delegate to an existing list form; anything
+ * editor, the skill rows open the skills form; anything
  * else (e.g. a record) is read-only.
  */
 function settingEditKind(entry: TexraSettingRow): SettingEditKind {
-  if (entry.openForm) return 'form';
+  if (entry.skillsForm) return 'skills';
   if (settingEnumOptions(entry)) return 'enum';
   // The schema's node is its value side, the row's default attached as its
   // stored form, so the node names what the value is. A nullable setting
@@ -158,7 +158,7 @@ function buildConfigListItems(
   return entries.map((entry) => {
     const kind = settingEditKind(entry);
     const valueText =
-      kind === 'form' ? 'open' : formatSettingValue(entry, readValue(entry));
+      kind === 'skills' ? 'open' : formatSettingValue(entry, readValue(entry));
     return {
       value: entry.key,
       label: entry.title,
@@ -401,8 +401,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
       case 'boolean':
         commit(entry, !effective(entry));
         return;
-      case 'form':
-        // `openForm` names the one list form a catalog row opens.
+      case 'skills':
         setMode({ kind: 'skills' });
         return;
       case 'enum':

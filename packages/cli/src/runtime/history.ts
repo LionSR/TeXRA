@@ -1,5 +1,3 @@
-import * as path from 'node:path';
-
 import { Effect, Iterable } from 'effect';
 
 import {
@@ -55,14 +53,8 @@ export interface CliHistoryEntry {
   /** What every surface names the run by (`RunView.title`): the user's
    *  title, else the model's, else its agent's label; on one line. */
   readonly title: string;
-  /** Its first input file's name, `-` with none: a field of the JSON
-   *  entry, which no surface titles a task by. */
-  readonly inputBasename: string;
   /** A program's run, or a chat. */
   readonly kind: 'task' | 'chat';
-  /** The user's or the model's title, absent before either: a field of the
-   *  JSON entry; surfaces read `title`. */
-  readonly description?: string;
 }
 
 interface CliHistoryDetails {
@@ -91,7 +83,6 @@ export interface CliHistoryConversation extends ConversationExcerpt {
 }
 
 function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
-  const firstInputFile = entry.inputFiles.at(0);
   return {
     id: entry.id,
     timestamp: new Date(entry.launchedAt).toISOString(),
@@ -101,9 +92,7 @@ function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
     statusKey: runStatusKey(entry),
     continuation: entry.continuation,
     title: collapseWhitespace(entry.title),
-    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
     kind: runKindOf(entry.program),
-    description: entry.description ?? undefined,
   };
 }
 

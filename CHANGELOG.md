@@ -340,6 +340,10 @@ relative to 0.40.10.
   `texra init` no longer writes one. Approving an MCP tool, `codex` or
   `claude_code` call no longer grants later shell commands, and the setup
   assistant's configuration tools now ask.
+- **`texra history list --output-format json` drops `inputBasename` and
+  `description`.** Read `title`, which every surface shows. `texra plugin list`
+  leaves out what a plugin does not have.
+
 - **Goal mode is gone.** So are the `plan` tool, its approval card, the
   terminal's `/plan` and `/goal`, and the `texra.goal.*` settings. Say in your
   message when the work is done and who should check it. The assistant writes a
@@ -720,6 +724,15 @@ relative to 0.40.10.
 
 ### Bug Fixes
 
+- **A stopped answer says so in the terminal.** The transcript marks where you
+  stopped it, so a sentence cut short does not read as the whole answer.
+- **Every choice of a question can be read in a short terminal.** `↑` and `↓`
+  scroll the options when a typed answer is allowed, and a request card no
+  longer grows past the rows it has.
+- **zsh completes commands after a global flag**, as in
+  `texra --cwd ~/paper models <Tab>`.
+- **An unreachable service is reported once**, not two or three times.
+- **An RTF file that starts with a byte-order mark** is read as a document.
 - **A note you leave when you reject an edit or a command reaches the
   assistant.** When a script made the call, the assistant read only that you had
   rejected it.

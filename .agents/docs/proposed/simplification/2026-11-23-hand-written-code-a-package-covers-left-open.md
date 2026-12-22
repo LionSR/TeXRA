@@ -23,13 +23,10 @@ a Mac or the desktop editor. The full record is
    `SIGCONT`. `release` stays (the `exit` hook is synchronous). Ink also
    erases its frame on suspend, so this needs Ctrl-Z and `fg` tried in more
    than one terminal emulator.
-2. **zsh completes nothing for a command after a global flag**
-   (`packages/cli/src/commands/completion/completionZsh.ts`): the command
-   scan stops at the first word that is not a command name, so
-   `texra --cwd /x models show <TAB>` falls to the root's arguments, where
-   bash skips flags and their values; the repeatable flags (`--source`,
-   `--input`, `--context`) carry no `*`. Needs a zsh run before it is
-   written.
+2. **zsh offers a repeatable flag once**
+   (`packages/cli/src/commands/completion/completionZsh.ts`): `--source`,
+   `--input` and `--context` carry no `*`, because the completion
+   descriptors do not say that a flag repeats.
 3. **Three faults that need a Mac or the desktop editor to confirm.**
    Cmd+Option+E may report `Dead` on the US layout, which `latinKey`
    (`packages/texra/src/ui/wa/keyActivation.ts`) passes through and the

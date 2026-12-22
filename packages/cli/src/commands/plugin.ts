@@ -10,6 +10,7 @@ import {
   type PluginUpdate,
 } from '@texra-ai/worldline/host';
 import {
+  formatResultCount,
   pluginSourceText,
   shortPluginId,
   type PluginTrustRequest,
@@ -19,6 +20,7 @@ import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages'
 import { installPluginsFrom } from '@texra/controllers/settingsView/settingsPluginCommands';
 import {
   PLUGINS_PAGE,
+  pluginRowName,
   pluginRowProblem,
   pluginRowState,
   pluginRowTrust,
@@ -94,8 +96,7 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
         const row: PluginRow = { kind: 'installed', plugin };
         const trust = pluginRowTrust(row);
         const header = [
-          `${plugin.name} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
-          plugin.version,
+          `${pluginRowName(row)} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
           pluginSourceText(plugin),
         ]
           .filter(Boolean)
@@ -104,11 +105,29 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
         const lines =
           problem === null ? [header] : [header, `  problem: ${problem}`];
         if ('problem' in plugin) return lines.join('\n');
+        const names = (kind: string, listed: readonly string[]) =>
+          listed.length > 0 && `${kind} (${listed.join(', ')})`;
+        const contents = [
+          plugin.skillCount > 0 &&
+            formatResultCount(plugin.skillCount, 'skill'),
+          plugin.commandCount > 0 &&
+            formatResultCount(plugin.commandCount, 'command'),
+          plugin.agentCount > 0 &&
+            formatResultCount(plugin.agentCount, 'agent'),
+          names('programs', plugin.programs),
+          names('MCP servers', plugin.mcpServers),
+          plugin.hooks.length > 0 &&
+            formatResultCount(plugin.hooks.length, 'hook'),
+          plugin.native !== null &&
+            `native code (${InstalledPlugins.describeNative(plugin.native.provides)})`,
+        ].filter(Boolean);
         const unloaded = [...plugin.code, ...plugin.ignored];
         return [
           ...lines,
-          `  contains: skills (${plugin.skillCount}), commands (${plugin.commandCount}), agents (${plugin.agentCount}), programs (${plugin.programs.length === 0 ? 'none' : plugin.programs.join(', ')}), MCP servers (${plugin.mcpServers.length === 0 ? 'none' : plugin.mcpServers.join(', ')}), hooks (${plugin.hooks.length}), native code (${plugin.native === null ? 'none' : InstalledPlugins.describeNative(plugin.native.provides)})`,
-          `  not loaded: ${unloaded.length === 0 ? 'none' : unloaded.join(', ')}`,
+          `  contains: ${contents.join(', ') || 'nothing TeXRA loads'}`,
+          ...(unloaded.length === 0
+            ? []
+            : [`  not loaded: ${unloaded.join(', ')}`]),
         ].join('\n');
       })
       .join('\n'),

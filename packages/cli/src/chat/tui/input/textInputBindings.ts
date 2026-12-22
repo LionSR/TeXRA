@@ -15,6 +15,7 @@
 // ↑/↓ (line motion falling back to history recall), and Ctrl-V (async image
 // paste). Those stay explicit in TextInput.
 
+import type { Key } from 'ink';
 import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
 import {
   isCtrlInput,
@@ -40,17 +41,7 @@ import {
   type TextEdit,
 } from './textInputEditing';
 
-/** Structural subset of Ink's `Key` consulted by the keymap matchers. */
-interface TextInputKey {
-  readonly backspace?: boolean;
-  readonly delete?: boolean;
-  readonly leftArrow?: boolean;
-  readonly rightArrow?: boolean;
-  readonly home?: boolean;
-  readonly end?: boolean;
-  readonly ctrl?: boolean;
-  readonly meta?: boolean;
-}
+type TextInputKey = Partial<Key>;
 
 type TextInputBinding = {
   /** Chord label shown in docs and audits, e.g. `Ctrl-W / Alt-Backspace`. */

@@ -111,11 +111,6 @@ and the terminal but the image limits; its refusals are in
     (`packages/cli/src/chat/tui/state/cliState.ts`). The terminal has no
     background panel, so this may be intended. Decision: say so, or give the
     view one listing.
-38. **Why an ended run takes no message is said on the web only.**
-    `renderEndedLine`
-    (`packages/texra/src/ui/progress/components/RunConversation.ts`) words it
-    in the composer's place; the terminal hides the input and says nothing.
-    Decision: whether the terminal says it, from the same copy.
 
 ### A decision first: tool cards and approvals
 
