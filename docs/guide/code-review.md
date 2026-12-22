@@ -35,15 +35,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: texra-ai/texra-action/review@2a327e4f0419ce5a53e271611c89bc6c0268fa7d
+      - uses: texra-ai/texra-action/review@v2
         with:
-          texra-version: '0.40.10'
           require-write-access: 'true'
           resolve-threads: 'true'
           deepseek-api-key: ${{ secrets.DEEPSEEK_API_KEY }}
 ```
-
-Keep the action commit and `texra-version` as a pair. This version of the action does not work with the 1.0 terminal app.
 
 For another provider, replace the last line with `anthropic-api-key`, `openai-api-key`, `google-api-key` or `xai-api-key` and the matching secret.
 
@@ -54,9 +51,10 @@ The review agent can run shell commands on the runner, where your API key is ava
 ## Adjust it
 
 - **Review every push:** add `synchronize` to `types`. Each review is billed to your API key.
-- **Choose the model:** set `model`. Use a model name from TeXRA 0.40.10, which differs from the names in [Models](./models.md).
+- **Choose the model:** set `model`, for example `model: anthropic/claude-opus-5-5`. Without it, the action picks one for the key you gave. See [Models](./models.md).
 - **Allow a bot's pull requests:** list it in `allow-bots`, for example `allow-bots: dependabot[bot]`.
 - **Stop the action from answering and resolving its earlier threads:** remove `resolve-threads`.
+- **Stay on TeXRA 0.40:** use `review@v1`.
 
 ### Use your own instructions
 
