@@ -59,7 +59,7 @@ export const LookAtPageTool = defineTool({
   // The page's code runs here and may read the project's files.
   requiresApproval: true,
   description:
-    'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. It draws a fresh copy the user does not see, or looks at theirs with `open`. The picture leaves out what is inside a shadow root.',
+    'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. It draws a fresh copy the user does not see, or looks at theirs with `open`. The picture shows a scrolled box from its top.',
   schema: LookAtPageInputSchema,
   execute: Effect.fn('LookAtPageTool.call')(function* (input) {
     const { env } = yield* ToolContext;
@@ -69,8 +69,7 @@ export const LookAtPageTool = defineTool({
     const { absolute, display } = yield* resolveToolPath(env, input.path);
     const report = yield* drawPage({
       path: workspaceRelativePath(env.roots.workspace, absolute),
-      open: input.open,
-      title: input.path,
+      open: input.open ? input.path.trim() : undefined,
       width: input.width ?? undefined,
       script: input.script,
     }).pipe(Effect.mapError(({ message }) => new ToolError(message)));

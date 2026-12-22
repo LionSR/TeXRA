@@ -60,8 +60,14 @@ const DEVELOPMENT_CSP = [
   "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
 ].join('; ');
 
+// The page and the live views in it, which inherit this too, connect to
+// nothing but the page's own origin. A content policy leaves out WebRTC and
+// DNS prefetches, either of which could carry a project's text out. A view
+// that tries WebRTC from a frame of its own has its process ended.
+const CONNECTIONS = '(response-origin)';
+
 /**
- * Sets the policy on the app's own responses: its page and assets, which a
+ * Sets the policies on the app's own responses: its page and assets, which a
  * build reads from disk and a development run takes from the renderer's dev
  * server. Every other response keeps the headers it came with. Chromium's
  * PDF viewer in a PDF tab is one: its pages (`chrome-extension:`, loading
@@ -85,6 +91,7 @@ function installContentSecurityPolicy(): void {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [policy],
+          'Connection-Allowlist': [CONNECTIONS],
         },
       });
     },

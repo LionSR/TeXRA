@@ -67,6 +67,8 @@ contextBridge.exposeInMainWorld(HOST_BRIDGE_API_KEY, {
   scriptNonce: process.argv
     .find((argument) => argument.startsWith(SCRIPT_NONCE_ARGUMENT))
     ?.slice(SCRIPT_NONCE_ARGUMENT.length),
+  // `Connection-Allowlist`, set in the main process.
+  offline: true,
 } satisfies HostBridgeApi);
 contextBridge.exposeInMainWorld(DESKTOP_PUSHES_API_KEY, {
   platform: process.platform,

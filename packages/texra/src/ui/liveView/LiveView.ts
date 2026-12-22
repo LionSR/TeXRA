@@ -131,9 +131,11 @@ export class LiveView extends TexraElement implements ShownPage {
   /** The project file it waits to be let read, '' when it waits for none. */
   @state() private asking = '';
   /** Open once the page may read the project's files. A page is code that a
-   *  person may not have read, and the frame cannot close every way out of
-   *  it (WebRTC, a DNS lookup), so what it reads could leave the machine. */
-  private readonly mayRead = Latch.makeUnsafe();
+   *  person may not have read. Unless the host closes every way out of it,
+   *  what it reads could leave the machine, so they are asked first. */
+  private readonly mayRead = Latch.makeUnsafe(
+    globalThis[HOST_BRIDGE_API_KEY]?.offline === true,
+  );
   @query('iframe') private readonly frame?: HTMLIFrameElement;
 
   private stopFollowingTheme?: () => void;

@@ -17,6 +17,11 @@ export interface HostBridgeApi {
    * a host whose page has no such script to read it from.
    */
   readonly scriptNonce?: string;
+  /**
+   * Whether the host's page, and so every frame in it, can connect to nothing
+   * by any means. A content policy alone leaves out WebRTC and DNS lookups.
+   */
+  readonly offline?: true;
 }
 
 // Where every host installs its bridge (`HOST_BRIDGE_API_KEY`).

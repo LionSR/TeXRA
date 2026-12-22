@@ -108,10 +108,6 @@ Everything below is relative to 0.40.10.
 
 #### Agents
 
-- **Answers can hold live pages.** The assistant can answer with a small web page: a
-  curve that follows a slider, a surface you turn, a data set you filter. It can look
-  at what it drew and correct it. A page asks you before it reads the project's files.
-  Your next message says which pages you used and how you left them.
 - **The assistant writes a script to run many agents at once**, on any models you
   have, and only the answer returns to the conversation. The script's card lists its
   agents with their status and cost.
@@ -134,6 +130,11 @@ Everything below is relative to 0.40.10.
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by
   name.
+- **Answers you can work with.** An answer can hold a live page: a curve that follows
+  a slider, a surface you turn, a data set you filter. The assistant looks at what it
+  drew before it answers, and your next message tells it which pages you used and how
+  you left them. A page reads the project's files, in VS Code once you allow it, and
+  loads nothing from the web.
 
 #### Tasks
 

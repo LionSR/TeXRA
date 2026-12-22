@@ -10,11 +10,9 @@ import { PositiveIntSchema } from '@texra-ai/worldline/schemas';
 export const PageLookSchema = Schema.Struct({
   /** Inside the project, absolute or relative to it. */
   path: Schema.String,
-  /** The person's own copy, in the conversation on their screen. */
-  open: Schema.Boolean,
-  /** The page as the model named it, which for an open one can be the title
-   *  of a page written in an answer. */
-  title: Schema.String,
+  /** For the person's own copy, in the conversation on their screen: the name
+   *  the model gave, which can be the title of a page written in an answer. */
+  open: Schema.optional(Schema.String),
   /** The page's width in CSS pixels; a reply's own when absent. */
   width: Schema.optional(PositiveIntSchema),
   /** The body of an async function, run in the page before the picture. */
