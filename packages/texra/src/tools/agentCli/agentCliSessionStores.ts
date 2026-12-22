@@ -41,7 +41,7 @@ export const threadClaimsLayer = <S>(
 ): Layer.Layer<S, never, PluginHold> => Layer.effect(store, claimThread);
 
 /**
- * The codex, claude-code and antigravity plugins' session services (their plugins'
+ * The coding agent plugins' session services (their plugins'
  * `sessionLayer`): each session's claims on the threads that agent CLI has
  * a turn running on, so the claims die with their session instead of
  * living as a process singleton.
@@ -49,6 +49,11 @@ export const threadClaimsLayer = <S>(
 export class CodexThreads extends Context.Service<CodexThreads, ClaimThread>()(
   '@texra-ai/texra/tools/CodexThreads',
 ) {}
+
+export class CodexCloudThreads extends Context.Service<
+  CodexCloudThreads,
+  ClaimThread
+>()('@texra-ai/texra/tools/CodexCloudThreads') {}
 
 export class ClaudeAgentSessions extends Context.Service<
   ClaudeAgentSessions,

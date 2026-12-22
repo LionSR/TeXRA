@@ -5,12 +5,14 @@ import { externalAgentOf, type RunIdentity } from '@texra-ai/worldline/schemas';
 // Local imports - coding agent plugins
 import { antigravity } from './antigravityPlugin';
 import { claudeAgent } from './claudeAgentPlugin';
+import { codexCloud } from './codexCloudPlugin';
 import { codex } from './codexPlugin';
 
 /** In dashboard order. Each plugin declares its agent, model defaults,
  * model picker and sign-in instructions together. */
 export const CODING_AGENT_PLUGINS = Object.freeze([
   codex,
+  codexCloud,
   claudeAgent,
   antigravity,
 ]);
@@ -27,12 +29,19 @@ const agents = Object.freeze(
               label: plugin.dashboard.name,
               defaultModel: plugin.defaultModel,
               listModels: plugin.listModels,
+              // An agent that works away from this computer. It can call no
+              // tool of TeXRA's, and so cannot be Bot, whose work is those.
+              remote: 'remote' in plugin,
               // A coding agent brings its own prompt, tools and sign-in.
               // TeXRA adds only the way to talk to its other sessions.
               launch: (model?: string | null) => ({
                 externalAgent: name,
                 model: model?.trim() || plugin.defaultModel,
-                chat: { label: name, system: '', tools: ['sessions'] },
+                chat: {
+                  label: name,
+                  system: '',
+                  tools: 'remote' in plugin ? [] : ['sessions'],
+                },
               }),
             }),
           ] as const,

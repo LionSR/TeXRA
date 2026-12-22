@@ -139,6 +139,13 @@ texra plugin enable texra:codex
 texra chat --agent codex
 ```
 
+For [Codex Cloud](#codex-cloud), sign in with ChatGPT, then:
+
+```bash
+texra plugin enable texra:codex-cloud
+texra chat --agent codex_cloud
+```
+
 **Claude Code**
 
 Install with `npm install -g @anthropic-ai/claude-code`,
@@ -182,6 +189,18 @@ On Windows, use these commands and not npm, which leaves wrapper scripts that Te
 The assistant also asks you before it delegates to one.
 
 :::
+
+### Codex Cloud
+
+Codex can also work in OpenAI's cloud instead of on your computer. Turn on **Codex Cloud** under **Settings → Plugins**, then ask for it ("have Codex Cloud check the numerics") or choose it in the agent menu.
+
+- **It works from GitHub.** It gets the repository your project's `origin` remote names, without changes you have not pushed. A project that is not on GitHub gives it no files.
+- **It can use a saved environment.** Give the assistant the ID of an environment you set up in Codex Cloud.
+- **Its files stay in the cloud.** Only the answer comes back, so ask for the result or a patch in it. TeXRA keeps the thread's ID, and your next message continues the same thread.
+- **Stop** also stops the agent in the cloud. If you stop its first turn, your next message starts a new thread.
+- **If the connection drops**, it may keep working there. Send a message to continue the thread.
+
+It needs Codex CLI 0.175.0 or later, signed in with ChatGPT. An API key does not work. Codex Cloud chooses the reasoning effort, and it cannot use TeXRA's tools, so it cannot be Bot or message your other conversations itself.
 
 ### Conversations that message each other
 

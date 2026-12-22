@@ -1,6 +1,7 @@
-// What the agent-CLI tools (codex.ts, claudeAgent.ts, antigravity.ts) share:
-// the tool's whole call over a provider record, the card of a call, the
-// record of its streamed turns, and the directories a CLI runs in. Host-agnostic, VS Code-free.
+// What the agent-CLI tools (codex.ts, codexCloud.ts, claudeAgent.ts,
+// antigravity.ts) share: the tool's whole call over a provider record, the
+// card of a call, the record of its streamed turns, and the directories a CLI
+// runs in. Host-agnostic, VS Code-free.
 
 // Standard library imports
 import * as path from 'node:path';
@@ -566,6 +567,11 @@ function childTurn<R = never>(params: {
       suggestedFollowUp: turn.suggestedFollowUp,
     };
   }).pipe(
+    // The run's end keeps the reason for its parent. A person reads the
+    // conversation, and a task a person started has no parent.
+    Effect.tapError((error) =>
+      Effect.sync(() => logger.error(toErrorMessage(error))),
+    ),
     Effect.onExit((exit) =>
       claim === undefined ? Effect.void : Scope.close(claim, exit),
     ),

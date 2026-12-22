@@ -74,6 +74,7 @@ import type {
   McpToolCallItem,
   SandboxMode,
   Thread,
+  ThreadEvent,
   ThreadItem,
   ThreadOptions,
   ThreadStartedEvent,
@@ -468,8 +469,19 @@ const decodeCodexUsage = Schema.decodeUnknownResult(
   }),
 );
 
-const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
-  thread: Thread,
+/** The thread a turn runs on: the SDK's, whose agent works on this computer,
+ *  or one in Codex Cloud (codexCloud.ts). */
+export interface CodexThread {
+  /** Null until Codex names a new thread. */
+  readonly id: string | null;
+  runStreamed(
+    prompt: string,
+    options: { readonly signal: AbortSignal },
+  ): Promise<{ readonly events: AsyncIterable<ThreadEvent> }>;
+}
+
+export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
+  thread: CodexThread,
   prompt: string,
   logger: AgentTrace,
 ) {

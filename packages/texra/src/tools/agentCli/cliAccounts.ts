@@ -143,12 +143,10 @@ const emailFromIdToken = (
     Effect.catchTag('JoseError', () => Effect.undefined),
   );
 
-/** The credential a Codex launch uses: the key in `CODEX_API_KEY`, which
- *  `codex exec` puts before any login, else what its auth file holds.
- *  `codex login status` does not name the account. */
-export const codexAccountLine = Effect.fn('cliAccounts.codex')(
+/** The sign-in Codex's auth file holds. `codex login status` does not name
+ *  the account. */
+const codexLoginLine = Effect.fn('cliAccounts.codexLogin')(
   function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
-    if ((yield* envVar('CODEX_API_KEY'))?.trim()) return SIGNED_IN_WITH_KEY;
     const home = yield* homeDirectory;
     if (home === undefined) return ACCOUNT_UNREAD;
     const root = yield* agentHome('CODEX_HOME', '.codex', home);
@@ -175,6 +173,27 @@ export const codexAccountLine = Effect.fn('cliAccounts.codex')(
     if (file.value.auth_mode === 'apikey') return SIGNED_IN_WITH_KEY;
     yield* warn('Codex auth file names no sign-in this card knows');
     return ACCOUNT_UNREAD;
+  },
+);
+
+/** The credential a Codex launch uses: the key in `CODEX_API_KEY`, which
+ *  `codex exec` puts before any login, else what its auth file holds. */
+export const codexAccountLine = Effect.fn('cliAccounts.codex')(
+  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+    return (yield* envVar('CODEX_API_KEY'))?.trim()
+      ? SIGNED_IN_WITH_KEY
+      : yield* codexLoginLine();
+  },
+);
+
+/** The sign-in a Codex Cloud launch uses. Only a ChatGPT one works there:
+ *  `CODEX_API_KEY` neither replaces it nor hides it. */
+export const codexCloudAccountLine = Effect.fn('cliAccounts.codexCloud')(
+  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+    const line = yield* codexLoginLine();
+    return line === NOT_SIGNED_IN || line === SIGNED_IN_WITH_KEY
+      ? `${line} Codex Cloud needs a ChatGPT sign-in: run \`codex login\`.`
+      : line;
   },
 );
 

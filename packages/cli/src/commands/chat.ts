@@ -57,7 +57,12 @@ export const chatOptions: CliCommandOptions<typeof chatConfig, Error> = {
     // An update that ran (or was cancelled) is the command's outcome: the
     // next `texra` runs the new version, so no chat mounts.
     return Effect.gen(function* () {
-      const agent = (yield* cliAgent(name))?.launch(model);
+      const plugin = yield* cliAgent(name);
+      if (input.bot && plugin?.remote)
+        return yield* new CliUsageError({
+          message: `${plugin.label} works away from this computer and cannot use Bot's tools. Choose another agent for --bot.`,
+        });
+      const agent = plugin?.launch(model);
       const code = yield* notifyCliUpdate(context);
       return (
         code ?? {
