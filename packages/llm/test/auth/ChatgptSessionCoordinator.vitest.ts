@@ -319,6 +319,45 @@ describe('ChatGPT session coordinator', () => {
   );
 
   it.effect(
+    'keeps the session another process stores while its own refresh is rejected',
+    () =>
+      Effect.gen(function* () {
+        const storage = memoryStorage(expiredSession());
+        let rejected = false;
+        const coordinator = yield* makeCoordinator(
+          {
+            ...storage,
+            // The other process stores right after this one read the record.
+            get: (name) =>
+              Effect.tap(storage.get(name), () =>
+                rejected && name === RECORD
+                  ? storage.set(
+                      RECORD,
+                      JSON.stringify(
+                        session({
+                          accessToken: 'access-other',
+                          refreshToken: 'refresh-other',
+                        }),
+                      ),
+                    )
+                  : Effect.void,
+              ),
+          },
+          {
+            refreshTokens: async () => {
+              rejected = true;
+              return revoked();
+            },
+          },
+        );
+
+        yield* Effect.flip(withHttp(freshToken(coordinator)));
+
+        expect(yield* withHttp(freshToken(coordinator))).toBe('access-other');
+      }),
+  );
+
+  it.effect(
     'keeps the previous refresh token when the response omits a new one',
     () =>
       Effect.gen(function* () {
