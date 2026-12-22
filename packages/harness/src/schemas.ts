@@ -72,6 +72,7 @@ export {
   runViewOf,
   selectedRunOf,
   earliestNoteDue,
+  atRest,
   type RunSetup,
   AgentRunListingEntrySchema,
   AgentRunQuerySchema,

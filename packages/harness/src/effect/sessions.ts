@@ -215,8 +215,9 @@ export interface Session<
    *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer an
    *  approval, stop, fork or delete a run, switch its model, and so on).
    *  Answered exactly once, with the outcome its kind is answered with
-   *  (`OutcomeOf`) or a {@link RequestError}. A decision a request's kind
-   *  does not take is `Rejected`. */
+   *  (`OutcomeOf`) or a {@link RequestError}. A message sent and a fork made
+   *  are in the view once answered. A decision a request's kind does not
+   *  take is `Rejected`. */
   readonly request: <R extends RuntimeCommand>(
     request: R,
   ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>;

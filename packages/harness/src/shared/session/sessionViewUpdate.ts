@@ -63,6 +63,7 @@ import {
 
 import { runActions } from './runActions';
 import {
+  atTurnEnd,
   emptySessionView,
   hasOpenWork,
   isHeld,
@@ -799,9 +800,6 @@ function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
 const turnIsOver = (run: RunView): boolean =>
   run.standing.kind !== 'created' && run.standing.kind !== 'running';
 
-const endsTurn = (run: RunView | undefined): boolean =>
-  run?.standing.kind === 'waiting' || run?.standing.kind === 'ended';
-
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
 function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
@@ -821,7 +819,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   u.activity.add(run.id);
   // The next end after leaving a wait belongs to a different turn, even
   // if the run has no further wait before it ends.
-  if (endsTurn(next) || endsTurn(before)) u.finished = true;
+  if (atTurnEnd(next) || (before && atTurnEnd(before))) u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   setRun(u, next);

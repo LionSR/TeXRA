@@ -20,10 +20,12 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
+  atRest,
   earliestNoteDue,
   heldRuns,
   isChildRun,
   isHeld,
+  isInterrupted,
   isLive,
   outcomeOf,
   toErrorMessage,
@@ -33,11 +35,12 @@ import {
   headExcerpt,
   Rejected,
   topRuns,
+  type RunId,
   type RunView,
   type SessionListing,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import type { RunHandle, Session } from '@texra-ai/worldline';
+import type { Session } from '@texra-ai/worldline';
 import {
   logFailure,
   ToolCatalog,
@@ -544,8 +547,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
             return (
               !latest ||
               latest.createdAt !== run.createdAt ||
-              (latest.standing.kind !== 'created' &&
-                latest.standing.kind !== 'running') ||
+              isInterrupted(latest) ||
+              atRest(latest) ||
               latest.approval === 'own' ||
               latest.rollup.waiting > 0
             );
@@ -568,37 +571,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
 
   const { instruction } = action;
   const destination = { project, name: projectName(project), instruction };
-  // The host watches the turn it started, even after the caller has
-  // finished. A later message must resume the original CLI thread. A
+  // The host watches the task it started or messaged, even after the caller
+  // has finished. A later message must resume the original CLI thread. A
   // worker result is data from another run, never a user's instruction.
-  const report = (sent: RunHandle | RunView) => {
+  const report = (task: RunId, sameTask: (worker: RunView) => boolean) => {
     if (!agent) return Effect.void;
-    const previous = 'createdAt' in sent ? sent : undefined;
-    const task = 'runId' in sent ? sent.runId : sent.id;
-    // A service acknowledges the launch before its listing necessarily
-    // includes the new task. Ignore earlier snapshots, including absence.
-    const sameTask = (worker: RunView) =>
-      previous
-        ? worker.createdAt === previous.createdAt
-        : worker.activation === sent.activation;
-    return session.view.listingsFor([task]).pipe(
-      Stream.filter(
-        () =>
-          !sent.activation || session.view.current().cursor >= sent.activation,
-      ),
-      Stream.map((listing) => runViewOf(listing, task)),
-      Stream.filter(
-        (next) =>
-          !next ||
-          !sameTask(next) ||
-          ((next.standing.kind === 'ended' ||
-            next.standing.kind === 'waiting') &&
-            (!previous || !sameTurn(next, previous))),
-      ),
-      Stream.runHead,
+    return session.view.rest(task).pipe(
       Effect.flatMap(
-        Effect.fnUntraced(function* (found) {
-          const worker = Option.getOrUndefined(found);
+        Effect.fnUntraced(function* (worker) {
           if (
             !worker ||
             !sameTask(worker) ||
@@ -678,7 +658,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       target: { historyId, createdAt: target.createdAt },
       text: instruction,
     });
-    yield* report(target);
+    yield* report(target.id, ({ createdAt }) => createdAt === target.createdAt);
     return { project, task: target.id, status };
   }
 
@@ -768,6 +748,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     interactive: true,
     externalAgent,
   });
-  yield* report(started);
+  yield* report(
+    started.runId,
+    ({ activation }) => activation === started.activation,
+  );
   return { project, task: started.runId, status: 'started' as const };
 });

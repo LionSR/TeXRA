@@ -23,6 +23,8 @@ import {
 } from '@shared/schemas';
 import type { SessionEventsShape } from './sessionEvents';
 import {
+  atRest,
+  atTurnEnd,
   hasNews,
   outcomeOf,
   runViewOf,
@@ -98,16 +100,14 @@ interface TurnRead extends Pick<SessionView, 'historyId' | 'listing'> {
 
 function* turnEnds(
   { listing, turns }: TurnRead,
-  previous?: TurnRead,
+  previous: TurnRead,
 ): Generator<RunView> {
-  if (!turns || previous?.turns === turns) return;
+  if (!turns || previous.turns === turns) return;
   const runs =
-    previous && turns.ids.size && previous.turns?.ids === turns.prior
+    turns.ids.size && previous.turns?.ids === turns.prior
       ? Iterable.map(turns.ids, (id) => runViewOf(listing, id))
       : HashMap.values(listing.runs);
-  for (const run of runs)
-    if (run?.standing.kind === 'waiting' || run?.standing.kind === 'ended')
-      yield run;
+  for (const run of runs) if (run && atTurnEnd(run)) yield run;
 }
 
 function attention([prior, next]: readonly [
@@ -179,9 +179,11 @@ export interface LiveSessionView {
   /** The first listing without announcements, then changes to answerable
    *  requests and to runs finishing a turn. A cancelled turn is silent. */
   readonly attention: Stream.Stream<Attention>;
-  /** Runs at a wait or end on entry, then those that reach or change at
-   *  such a boundary. A run can appear again when its last approval closes. */
-  readonly turnEnds: Stream.Stream<RunView>;
+  /** The run once it is at rest: between turns, with every message it was
+   *  sent read (`atRest`). Called after a send is answered, it waits for the
+   *  turn that answers the message. Undefined once the run is gone, or when
+   *  the session closes first. */
+  readonly rest: (runId: RunId) => Effect.Effect<RunView | undefined>;
   /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
   readonly subscribe: SubscribeTranscripts;
 }
@@ -440,13 +442,13 @@ export const observeSession = Effect.fn('observeSession')(function* (
       Stream.map(attention),
       Stream.filter((change) => change !== undefined),
     ),
-    turnEnds: snapshots(['turns'], boundary).pipe(
-      Stream.zipWithPrevious,
-      Stream.map(([previous, next]) =>
-        turnEnds(next, Option.getOrUndefined(previous)),
+    rest: (id) =>
+      snapshots([summary(id)], (view) => view.listing).pipe(
+        Stream.map((listing) => runViewOf(listing, id)),
+        Stream.filter((run) => run === undefined || atRest(run)),
+        Stream.runHead,
+        Effect.map(Option.getOrUndefined),
       ),
-      Stream.flattenIterable,
-    ),
     subscribe: Effect.fnUntraced(function* (ids) {
       const selection = { ids };
       yield* Effect.acquireRelease(

@@ -517,6 +517,22 @@ export const isLive = (run: Pick<RunView, 'standing' | 'approval'>): boolean =>
     ? run.standing.held && run.approval === 'own'
     : isHeld(run);
 
+/** Whether the run is between turns: it waits for input or has ended. */
+export const atTurnEnd = ({ standing }: Pick<RunView, 'standing'>): boolean =>
+  standing.kind === 'waiting' || standing.kind === 'ended';
+
+/** Whether the run is between turns and has read what it was sent, so its
+ *  latest reply answers all of it. A note it wrote itself for later, a
+ *  message a stop or a failure left in its queue and work it left running
+ *  in the background do not count: each starts another turn if it is read. */
+export const atRest = (
+  run: Pick<RunView, 'standing' | 'queuedFollowUps'>,
+): boolean =>
+  atTurnEnd(run) &&
+  run.queuedFollowUps.every(
+    ({ due, interrupted }) => due !== undefined || interrupted,
+  );
+
 /** Whether the run was cut while it worked (its `interrupted` standing). */
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';

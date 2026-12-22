@@ -38,7 +38,7 @@ import {
   decodingDefault,
   outcomeOf,
   RUN_OUTCOME,
-  type RunView,
+  type SessionListing,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
 
@@ -95,24 +95,21 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
       'onboarding',
       'Failed to record the first completed turn',
     );
-    const completed = (run: RunView) => {
-      if (run.identity.kind !== 'agent') return false;
-      return (
-        run.standing.kind === 'waiting' ||
-        outcomeOf(run) === RUN_OUTCOME.COMPLETED
+    const completed = ({ runs }: SessionListing) =>
+      Iterable.some(
+        HashMap.values(runs),
+        (run) =>
+          run.identity.kind === 'agent' &&
+          (run.standing.kind === 'waiting' ||
+            outcomeOf(run) === RUN_OUTCOME.COMPLETED),
       );
-    };
     let recorded = false;
     const record = Effect.gen(function* () {
       if (!(yield* done)) yield* setFirstRunDone(state);
       recorded = true;
     }).pipe(Effect.catch(failed));
     yield* Effect.addFinalizer(() =>
-      !recorded &&
-      Iterable.some(
-        HashMap.values(session.view.current().listing.runs),
-        completed,
-      )
+      !recorded && completed(session.view.current().listing)
         ? record
         : Effect.void,
     );
@@ -122,7 +119,7 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
           Effect.catch((error) => Effect.as(failed(error), false)),
         );
         if (recorded) return;
-        const first = yield* session.view.turnEnds.pipe(
+        const first = yield* session.view.listings.pipe(
           Stream.filter(completed),
           Stream.runHead,
         );

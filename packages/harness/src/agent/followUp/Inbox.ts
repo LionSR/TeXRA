@@ -66,10 +66,15 @@ type InboxItem = (
  * one), or it was not accepted, with the words that say why. A delivery the
  * acceptance boundary had already accepted is `sent`. A resume the input
  * started that the run refused is told by the resume itself. An accepted
- * message carries the id a removal names, unless it was a repeat.
+ * message carries the id a removal names and its commit, unless it was a
+ * repeat.
  */
 type SubmitFollowUpResult =
-  | { status: 'sent' | 'queued'; followUpId?: string }
+  | {
+      status: 'sent' | 'queued';
+      followUpId?: string;
+      cursor?: CommitOrdinal;
+    }
   | { status: 'failed'; message: string };
 
 type UserMessage = Extract<RuntimeCommand, { kind: 'followUp.send' }>;
@@ -179,18 +184,21 @@ export function runMessages(
           { holdUntil, skills, through, facts },
         );
         const commit = log.transact((append) =>
-          Effect.tap(message, (rows) =>
-            rows.length ? append(rows) : Effect.void,
-          ),
+          Effect.gen(function* () {
+            const [row] = yield* message;
+            if (!row) return;
+            const [{ commit: cursor }] = yield* append([row]);
+            return { followUpId: row.followUpId, cursor };
+          }),
         );
         return yield* commit.pipe(
-          Effect.map(([row]) => {
+          Effect.map((queued) => {
             // The holder may have left during preparation. Schedule the wake
             // before releasing the sender, without waiting for the new run.
             wake(runId, keys);
             return {
-              status: row && !live ? 'queued' : 'sent',
-              ...(row && { followUpId: row.followUpId }),
+              status: queued && !live ? 'queued' : 'sent',
+              ...queued,
             } as const;
           }),
           Effect.catchTag('Rejected', ({ reason }) =>
