@@ -129,11 +129,18 @@ export const waitingMessages = (
   });
 };
 
+/** The run on screen, which what is typed goes to. */
+const runOnScreen = (): RunView | undefined =>
+  visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get());
+
 /** The newest message waiting for the run on screen: what ↑ takes back. */
 export const newestWaiting = computed(() =>
-  waitingMessages(
-    visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get()),
-  ).at(-1),
+  waitingMessages(runOnScreen()).at(-1),
+);
+
+/** The messages the run on screen expects next: what ↓ steps through. */
+export const suggestedFollowUps = computed(
+  () => runOnScreen()?.suggestedFollowUps ?? [],
 );
 
 /** The name a run goes by in the chat: `main` for the chat's own task, an

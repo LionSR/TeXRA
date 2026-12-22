@@ -657,6 +657,16 @@ function transcriptWork(
 // Run construction
 // ---------------------------------------------------------------------------
 
+// Shared by every run view without one, so frozen.
+const NO_SUGGESTIONS: RunView['suggestedFollowUps'] = Object.freeze([]);
+
+/** The listing keys (`listingKeyOf`) of rows about a run, not work of it. */
+const ASIDE_KEYS = [
+  'run.description/model',
+  'run.description/user',
+  'followup.suggested',
+] as const;
+
 /** Fields that live only as long as the subscription. The latest line
  *  stays on the listing after the transcript closes. */
 const emptyRunTranscript = () => ({
@@ -720,7 +730,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
     resultPreview: null,
-    suggestedFollowUp: null,
+    suggestedFollowUps: NO_SUGGESTIONS,
     ...emptyRunTranscript(),
   };
   const work: RunWork = {
@@ -851,7 +861,6 @@ function withActivity(
     rollup,
     statusNotice,
     resultPreview: end?.preview ?? null,
-    suggestedFollowUp: end?.suggestedFollowUp ?? null,
   };
   // Only immutable derived fields are compared. A transcript can still
   // be written in place during this batch.
@@ -904,9 +913,11 @@ function applyRunEvent(
       // tool-call count carries over. Its turn starts here (`applyEvent`).
       run.activation = event.commit;
       run.turn = null;
+      run.suggestedFollowUps = NO_SUGGESTIONS;
       return run;
     case 'run.position':
       run.turn = event.payload.turn;
+      run.suggestedFollowUps = NO_SUGGESTIONS;
       if (event.payload.at === 'waiting') run.forkPoint = event.seq;
       return run;
     case 'followup.queued':
@@ -914,6 +925,7 @@ function applyRunEvent(
       const queue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued') {
+        run.suggestedFollowUps = NO_SUGGESTIONS;
         const { content, holdUntil } = event;
         const { from } = content;
         const sender = messageSender(from, u.state.lookupRun);
@@ -935,6 +947,9 @@ function applyRunEvent(
       (u.queues ??= new Map()).set(work, queue);
       return run;
     }
+    case 'followup.suggested':
+      run.suggestedFollowUps = event.messages;
+      return run;
     case 'run.config': {
       const { config } = event;
       // Only root conversations get automatic titles. For a delegated task
@@ -1082,9 +1097,10 @@ function applyEvent(u: Update, input: EventInput): boolean {
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
   // A later read can repeat older rows without moving the clock back.
-  // A title is about the run, not work of it: one that lands after the
-  // answer was read must not mark the run unread.
-  if (event.type !== 'run.description')
+  // A title and the suggested messages are about the run, not work of it:
+  // one that lands after the answer was read must not mark the run unread.
+  // Neither must its charge, which shares its commit.
+  if (!ASIDE_KEYS.some((key) => work.latest?.get(key) === event.commit))
     next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
   next.grants = work.record.grants ?? before.grants;
   if (starts || standing !== null)

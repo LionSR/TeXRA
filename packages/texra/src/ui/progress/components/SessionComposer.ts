@@ -39,6 +39,7 @@ import {
   type Surface,
 } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { SUGGESTED_MESSAGES_TITLE } from '@ui/copy/suggestedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
@@ -119,6 +120,26 @@ export class SessionComposer extends TexraElement {
       .routing .routing-parent::part(base) {
         font-size: inherit;
         white-space: nowrap;
+      }
+
+      .suggestions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--wa-space-2xs);
+        padding: var(--wa-space-3xs) var(--wa-space-2xs) var(--wa-space-2xs);
+      }
+      .suggestion {
+        max-width: 100%;
+      }
+      /* A message is read whole before it is chosen, so it wraps. */
+      .suggestion::part(base) {
+        height: auto;
+        min-height: var(--height-control-compact);
+        padding-block: var(--wa-space-3xs);
+        font-weight: var(--wa-font-weight-normal);
+        line-height: var(--wa-line-height-condensed);
+        text-align: start;
+        white-space: normal;
       }
 
       .composer {
@@ -259,14 +280,14 @@ export class SessionComposer extends TexraElement {
       : launchDraft(this.surface);
   }
 
-  /** The agent's guess at the next message, while the field offers it: the
-   *  run's last turn ended with one, nothing waits behind it and the draft
-   *  is empty. */
-  private get suggestion(): string | null {
-    const run = this.run;
-    if (!run || run.queuedFollowUps.length > 0) return null;
-    if (this.draft.text !== '' || this.draft.images.length > 0) return null;
-    return run.suggestedFollowUp;
+  /** The messages the agent expects next, while the composer offers them:
+   *  the draft is empty, or is one of them, which another can replace. */
+  private get suggestions(): RunView['suggestedFollowUps'] {
+    const { text, images } = this.draft;
+    const offered = this.run?.suggestedFollowUps ?? [];
+    return images.length === 0 && (text === '' || offered.includes(text))
+      ? offered
+      : [];
   }
 
   /** What this composer writes to, as the busy sets and the recorder name
@@ -376,12 +397,12 @@ export class SessionComposer extends TexraElement {
       !event.isComposing &&
       !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
     ) {
-      // Tab takes the offered message into the draft, where it is edited
-      // or sent as any typed one; without an offer it moves focus on.
-      const suggestion = this.suggestion;
-      if (suggestion === null) return;
+      // Tab takes the first offered message into the empty draft, where it
+      // is edited or sent as any typed one; otherwise it moves focus on.
+      const [first] = this.suggestions;
+      if (first === undefined || this.draft.text !== '') return;
       event.preventDefault();
-      this.setText(suggestion);
+      this.setText(first);
       return;
     }
     if (!isCommitEnter(event) || event.shiftKey) return;
@@ -634,6 +655,30 @@ export class SessionComposer extends TexraElement {
     </div>`;
   }
 
+  /** One button per message the agent expects next: it goes into the draft,
+   *  and the person sends it. */
+  private renderSuggestions(): TemplateResult | typeof nothing {
+    const { suggestions } = this;
+    if (suggestions.length === 0) return nothing;
+    return html`<div
+      class="suggestions"
+      role="group"
+      aria-label=${SUGGESTED_MESSAGES_TITLE}
+    >
+      ${suggestions.map((message) =>
+        renderLabeledActionButton({
+          text: message,
+          kind: 'secondary',
+          className: 'suggestion',
+          onClick: () => {
+            this.setText(message);
+            this.textArea?.focus();
+          },
+        }),
+      )}
+    </div>`;
+  }
+
   /** Show the picture behind each reference. Removing its last occurrence
    *  from the text removes the picture. */
   private renderPastedImages(): TemplateResult | typeof nothing {
@@ -663,9 +708,9 @@ export class SessionComposer extends TexraElement {
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
     const sending = this.surface.sending.has(this.target);
-    const suggestion = this.suggestion;
+    const suggested = this.suggestions.length > 0;
     let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
-    if (suggestion !== null) placeholder = `${suggestion}  (Tab)`;
+    if (suggested) placeholder = 'Follow-up, or Tab for the first suggestion';
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -680,6 +725,7 @@ export class SessionComposer extends TexraElement {
             ></queued-follow-ups>`
           : nothing
       }
+      ${this.renderSuggestions()}
       <div
         class=${classMap({
           composer: true,
@@ -707,9 +753,9 @@ export class SessionComposer extends TexraElement {
           Press Enter to send or Shift+Enter for a new line. Paste images to
           attach them. A long paste shows as one chip and is sent in full.
           ${
-            suggestion === null
-              ? nothing
-              : 'The field shows a suggested next message. Press Tab to put it in the field.'
+            suggested
+              ? 'Suggested next messages are listed before the field. Press Tab in the empty field to use the first.'
+              : nothing
           }
         </div>
         <div class="row">

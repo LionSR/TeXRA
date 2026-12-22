@@ -22,6 +22,10 @@ import { StaticConversationTranscript } from './StaticConversationTranscript';
 import type { ChatScrollback } from './staticTranscriptRing';
 import { SubagentList } from './SubagentList';
 import {
+  SuggestedFollowUpsPanel,
+  suggestedFollowUpPanelRowCount,
+} from './SuggestedFollowUpsPanel';
+import {
   inputBarContentRows,
   reverseSearchOpen as reverseSearchOpenSignal,
   rootRunId as rootRunIdSignal,
@@ -30,7 +34,11 @@ import {
   slashPaletteOpen as slashPaletteOpenSignal,
   focusChildList,
 } from '../state/cliState';
-import { newestWaiting, visitedRun } from '../state/sessionRunState';
+import {
+  newestWaiting,
+  suggestedFollowUps,
+  visitedRun,
+} from '../state/sessionRunState';
 import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
@@ -87,6 +95,7 @@ export function ConversationRegion({
 
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
   const canTakeBack = useSignal(newestWaiting) !== undefined;
+  const suggested = useSignal(suggestedFollowUps);
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
@@ -95,7 +104,18 @@ export function ConversationRegion({
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
-  const aboveQueue = remaining - queuedFollowUpPanelRows;
+  // The suggestions leave the live text its rows in a short terminal, and a
+  // title alone is not worth one.
+  const suggestedRows = foregroundOpen
+    ? 0
+    : Math.min(
+        remaining -
+          queuedFollowUpPanelRows -
+          COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
+        suggestedFollowUpPanelRowCount(suggested),
+      );
+  const suggestedPanelRows = suggestedRows > 1 ? suggestedRows : 0;
+  const aboveQueue = remaining - queuedFollowUpPanelRows - suggestedPanelRows;
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.
   const staticTranscriptRows =
@@ -184,6 +204,12 @@ export function ConversationRegion({
             maxRows={queuedFollowUpPanelRows}
             canTakeBack={canTakeBack}
             followUps={queuedFollowUps}
+          />
+        ) : null}
+        {suggestedPanelRows > 0 ? (
+          <SuggestedFollowUpsPanel
+            maxRows={suggestedPanelRows}
+            messages={suggested}
           />
         ) : null}
         {footer}

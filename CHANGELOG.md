@@ -427,6 +427,14 @@ relative to 0.40.10.
 
 ### Features
 
+- **Suggested next messages.** When the agent finishes a turn, TeXRA offers up
+  to three messages you may want to send next. Click one, or press Tab in the
+  empty field for the first; in the terminal, press `↓`. It goes into your
+  draft, and you send it. The request reuses the conversation your provider
+  has already cached, so it costs little, and a long conversation that is not
+  cached gets no suggestions. The cost counts in the task's total. Turn it off
+  under **Settings → Agents → Advanced**.
+
 - **Longer turns and a steadier assistant, on every model.** A turn with tools
   may now write up to 128,000 tokens where the model allows it (it was half
   the model's limit, so 64,000 on Claude and GPT), so thinking at high effort

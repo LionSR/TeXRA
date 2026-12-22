@@ -271,10 +271,10 @@ const RunViewSchema = Schema.Struct({
   latestLine: Schema.NullOr(Schema.String),
   /** A finished child's answer preview, even without a transcript. */
   resultPreview: Schema.NullOr(Schema.String),
-  /** The agent's guess at the person's next message, from the `run.end`
-   *  that carries one; null without one, and again once an activation
-   *  starts the run over. */
-  suggestedFollowUp: Schema.NullOr(Schema.String),
+  /** The messages the agent expects the person may send next, likeliest
+   *  first (`followup.suggested`); empty without any, and again once input
+   *  is queued or the run goes on. */
+  suggestedFollowUps: Schema.Array(Schema.String),
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */
   program: Schema.NullOr(Schema.String),

@@ -492,6 +492,12 @@ also read by `applyRunRows`.
   already ended or already has a stop reason. It preserves the unread
   messages. Until the next activation, only a user message committed
   after this pause can start the run automatically.
+- `followup.suggested` (folded: no): The messages the user may send next,
+  likeliest first, and what the request that predicted them cost. A root run
+  asks for them on its own prompt prefix once it waits for a person
+  (`agent/runtime/run/followUpSuggestions.ts#suggestFollowUps`); an external
+  CLI's own guess is written with its `run.end`. The view drops them once
+  input is queued or the run goes on, and the model never reads them.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or dropped unread (a wake note cancelled
   or ended by a stop). A wake stays cancellable until its message commits.
