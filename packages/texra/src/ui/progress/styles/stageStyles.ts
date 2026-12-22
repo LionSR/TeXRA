@@ -55,19 +55,8 @@ export const stageStyles = css`
     contain-intrinsic-size: auto 200px;
   }
 
-  /* Stage banners are <wa-details> (matching Plan / Background Tasks etc.),
-     so the disclosure chevron is consistent with every other panel. Strip the
-     WA card chrome so the stage reads as an inline disclosure rather than a
-     boxed panel — our .stage-header (frame + padding) and
-     .stage-content (dashed connector) own the visuals. Unlike the shared
-     .collapsible-quiet panels, collapse here is by lazy DOM removal in
-     StageList (not the 1fr/0fr grid trick), so no content-grid rules. */
-  wa-details.stage::part(base) {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-  }
-
+  /* A section's frame and padding are its header's (.stage-header), and its
+     content is set in by the connector (.stage-content). */
   wa-details.stage::part(header) {
     padding: 0;
     gap: var(--wa-space-2xs);

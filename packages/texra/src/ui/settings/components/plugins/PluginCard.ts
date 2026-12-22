@@ -234,6 +234,7 @@ export class PluginCard extends TexraElement {
 
     return html`
       <wa-details
+        appearance="plain"
         class="collapsible-quiet plugin-guide-details"
         summary=${PLUGINS_PAGE.setUp(item.name)}
         ?open=${this.guideOpen}

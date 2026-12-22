@@ -195,6 +195,7 @@ export class LaTeXTab extends TexraSignalElement {
               guideText
                 ? html`
                     <wa-details
+                      appearance="plain"
                       class="collapsible-quiet dependency-guide-details"
                       summary=${PLUGINS_PAGE.setUp(name)}
                     >

@@ -483,7 +483,6 @@ span.desktop-command-palette-meta {
 
 .desktop-log-entry::part(base) {
   border: 0;
-  background: transparent;
 }
 
 .desktop-log-entry::part(header) {

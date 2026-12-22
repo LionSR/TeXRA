@@ -86,12 +86,6 @@ const scriptStageStyles = css`
     border-radius: var(--border-radius);
   }
 
-  wa-details.call-details::part(base) {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-  }
-
   wa-details.call-details::part(header) {
     padding: 0;
     gap: var(--wa-space-2xs);
