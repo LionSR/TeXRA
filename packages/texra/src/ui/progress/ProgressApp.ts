@@ -49,7 +49,7 @@ import {
   renderIconActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
-import { registerTeXRAWebAwesomeIcons, waIcon } from '@ui/wa/webAwesomeIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
@@ -78,8 +78,6 @@ import type {
   SessionView,
   RunView,
 } from '@texra-ai/worldline/schemas';
-
-registerTeXRAWebAwesomeIcons();
 
 @customElement('progress-app')
 export class ProgressApp extends LitElement {

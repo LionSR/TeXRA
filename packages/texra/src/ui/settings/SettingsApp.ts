@@ -15,7 +15,7 @@ import type {
 import type { SettingsClientEnvelope } from '@texra/shared/settingsView/settingsViewMessages';
 import { TexraSignalElement } from '@ui/litBase';
 import { listMoveOfKey, nextListIndex } from '@ui/wa/listInteraction';
-import { registerTeXRAWebAwesomeIcons, waIcon } from '@ui/wa/webAwesomeIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view
 import { SETTINGS_NAV_ENTRIES, type SettingsNavEntry } from './settingsNav';
@@ -42,8 +42,6 @@ import {
   selectSettingsPage,
   selectSettingsTarget,
 } from './settingsState';
-
-registerTeXRAWebAwesomeIcons();
 
 @customElement('settings-app')
 export class SettingsApp extends TexraSignalElement {
@@ -260,13 +258,7 @@ export class SettingsApp extends TexraSignalElement {
           ? html`<git-tab></git-tab>`
           : html`<privacy-tab></privacy-tab><slot name="privacy"></slot>`;
     }
-    // Exhaustiveness guard: `activePanel` is a `SettingsTabPanelName`, so every
-    // entry in `SETTINGS_TAB_ORDER` must have a case above. A tab appended to
-    // `SETTINGS_TAB_ORDER` with no case here is a compile error on the
-    // assignment below instead of silently rendering the Memory panel (the
-    // old `case 'memory': default:` fusion). The guard is unreachable at
-    // runtime for any valid panel, so an unknown value is a loud throw, not a
-    // quiet wrong panel.
+    // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
     const unhandled: never = activePanel;
     throw new Error(`Unhandled settings panel: ${unhandled}`);
   }
