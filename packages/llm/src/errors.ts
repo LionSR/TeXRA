@@ -37,7 +37,7 @@ export type RemoteOperation = typeof RemoteOperationSchema.Type;
  * paid per token). For either kind a used-up quota never switches the run to
  * the model's own key, because that starts spending API credit: the turn
  * ends, and the person turns the plan off to use the key.
- * Hosts store these spellings, so a key is never renamed.
+ * Callers store these spellings: add a key, never rename or remove one.
  */
 export const PLAN_ROUTES = Object.freeze({
   'chatgpt-subscription': Object.freeze({
@@ -68,7 +68,9 @@ export type PlanRoute = keyof typeof PLAN_ROUTES;
 
 /** A plan, as its stored spelling: a key of {@link PLAN_ROUTES}. */
 export const PlanRouteSchema = Schema.Literals(Struct.keys(PLAN_ROUTES));
-/** The route a binding bills through: a plan, or the caller's API key. */
+/** The route a binding bills through: a plan, or the caller's API key.
+ *  Callers store it beside a turn's usage: add a value, never rename or
+ *  remove one. */
 export const BillingRouteSchema = Schema.Literals([
   ...PlanRouteSchema.literals,
   'api-key',
@@ -85,7 +87,8 @@ export const ModelErrorFieldsSchema = Schema.Struct({
    *  unchained), the network (the route's), or the provider's own
    *  rejection, a reply it ended or could not be read included. What else
    *  a failure says is its `message`, its `status`, its `quota` and its
-   *  `retryAfterMs`. */
+   *  `retryAfterMs`. Callers store it: add a value, never rename or remove
+   *  one. */
   kind: Schema.Literals([
     'invalid-request',
     'authentication',

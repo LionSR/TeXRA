@@ -49,6 +49,7 @@ export const BindingSchema = Schema.Struct({
 /**
  * Every wire surface the package speaks. Usage is billed per surface, so a
  * usage record's provider is the protocol of the turn that produced it.
+ * Callers store it with every turn: add a value, never rename or remove one.
  */
 export const TurnProtocolSchema = Schema.Literals([
   'google-interactions',
