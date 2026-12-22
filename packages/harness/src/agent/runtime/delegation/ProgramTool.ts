@@ -18,7 +18,12 @@ import { optionalInput } from '@tools/core/inputSchema';
 
 import { ChildReturnsSchema } from './agentChild';
 import { launchChildAgent } from './AgentTool';
-import { CALL_FIELDS, CHILD_TIMING, fileList } from './inputFields';
+import {
+  CALL_FIELDS,
+  CHILD_REJECTIONS,
+  CHILD_TIMING,
+  fileList,
+} from './inputFields';
 
 const ProgramInputSchema = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1)).annotate({
@@ -47,7 +52,7 @@ When your instructions list a project memory folder, writing \`${PROGRAMS_DIRECT
 
 In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
 
-\`cost\` covers the program and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`.`;
+\`cost\` covers the program and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS}`;
 
 export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
   defineTool({

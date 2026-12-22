@@ -721,20 +721,6 @@
       ]
     },
     {
-      "id": "LLM-codex-backend-model-id-export",
-      "candidate": "withdrawing codexBackendModelId from the public exports of @texra-ai/llm (the app asking llm a higher-level question, or reading a decided route, for the Codex backend's model id)",
-      "why": "Its consumer outside llm, the app's Codex launch configuration, starts a Codex binary that signs in by itself: llm decides no route for that launch, so there is no decided route to read. routeConfig's ChatGPT case keeps config.id and only responsesConfiguration strips the date pin, so making routeConfig answer would change every reader of config.id, and the app would have to build a ChatGPT route it never uses. Withdrawing the export would copy the date-pin pattern into the app, a second owner for it.",
-      "ruling": ".agents/docs/implemented/simplification/2026-11-18-model-access-one-owner-per-question.md#kept-as-llm-exports-and-why",
-      "reopenWhen": "The app's Codex launch goes through a route llm decides.",
-      "symbols": [
-        {
-          "file": "packages/llm/src/models/modelRoute.ts",
-          "symbol": "codexBackendModelId",
-          "signature": "export function codexBackendModelId(config: Pick<ModelConfig, 'id'>): string {…}"
-        }
-      ]
-    },
-    {
       "id": "DELIVERY-union-on-family-and-outcome",
       "candidate": "ChildRunDelivery as a union on family and outcome: typed background, script and subagent cases with an outcome discriminant in place of the optional `message`, beside one generic case for a plugin's family (tool card note, section 3)",
       "why": "A plugin's case must stay generic: its family is open (DELIVERY_FAMILY_PATTERN) and the agent-CLI tools set prompt, ids, wall time, response, usage, lines and message, which is the union of the harness's facts, so the three typed cases would be a second spelling of the generic one. An `outcome` field beside `message` removes no state: `message` present already decides the envelope tag in formatDelivery and the summary in deliverySummary, and endProcessChild turns a returned report into an error by adding `message` while keeping its response, so a failed case would carry every completed field. What landed instead (2026-11-19, followup.queued v11): the wall time stored as `wallTimeMs`, the prompt as an attribute its builder cuts, and attribute values that are strings, never null.",
@@ -4283,7 +4269,7 @@
           "signature": "export interface RunEnding { readonly outcome: RunOutcome; readonly error?: RunEnd['error']; readonly output?: RunEndOutput; … }"
         },
         {
-          "file": "packages/harness/src/agent/runtime/runReport.ts",
+          "file": "packages/harness/src/agent/runtime/childDelivery.ts",
           "symbol": "RunReport",
           "signature": "export type RunReport = Pick<RunEnd, 'outcome' | 'output'> & { readonly failure?: RunEndError; };"
         }
@@ -6759,19 +6745,6 @@
       ]
     },
     {
-      "id": "ADHOC-status-kind-switch",
-      "candidate": "statusKindForApproval as a lookup instead of an exhaustive switch",
-      "why": "The exhaustive switch is a compile gate: a new request kind must be classified or the build fails.",
-      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/cli/src/chat/tui/panes/statusBarDisplay.ts",
-          "symbol": "statusKindForApproval",
-          "signature": "function statusKindForApproval( kind: RequestKind, ): Exclude<ApprovalQueueStatusKind, 'request'> {…}"
-        }
-      ]
-    },
-    {
       "id": "ADHOC-crlf-helper",
       "candidate": "a named helper for the inline .replaceAll('\\r\\n', '\\n') at about eight sites",
       "why": "The helper would only forward a one-line primitive, one site is a webview controller that may not import a harness utility, and it is distinct from normalizeLineEndings, which also collapses a lone CR.",
@@ -6934,16 +6907,10 @@
     },
     {
       "id": "ADHOC-parallel-union-switches",
-      "candidate": "merging the parallel switches over one union (the transcript-row union across the terminal renderer, the run archive and the row model; the request-kind switches across the modal, the status bar, the queue and the headless adapter)",
+      "candidate": "merging the parallel switches over one union (the transcript-row union across the terminal renderer, the run archive and the row model; the request-kind switches across the modal, the queue and the headless adapter)",
       "why": "Same union, different work per site, each exhaustive: not copy-paste.",
       "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/cli/src/chat/tui/panes/statusBarDisplay.ts",
-          "symbol": "statusKindForApproval",
-          "signature": "function statusKindForApproval( kind: RequestKind, ): Exclude<ApprovalQueueStatusKind, 'request'> {…}"
-        }
-      ]
+      "symbols": []
     },
     {
       "id": "ADHOC-decision-gated-neighbours",
@@ -9699,19 +9666,6 @@
       ]
     },
     {
-      "id": "CLI-clamp-offset-as-list-index",
-      "candidate": "`clampOffset` as `clampListIndex(offset, max + 1)` (`packages/cli/src/chat/tui/state/useScrollableOffset.ts`)",
-      "why": "Six lines saved by calling a scroll offset a list index.",
-      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/cli/src/chat/tui/state/useScrollableOffset.ts",
-          "symbol": "clampOffset",
-          "signature": "function clampOffset(offset: number, maxScrollOffset: number): number {…}"
-        }
-      ]
-    },
-    {
       "id": "CLI-first-fitting-candidate-as-find",
       "candidate": "`firstFittingCandidate` as `Array.prototype.find` (`packages/cli/src/runtime/terminal/terminalText.ts`)",
       "why": "A type predicate over `T | false | undefined` is no clearer than the loop.",
@@ -9838,19 +9792,6 @@
           "file": "packages/extension/src/settingsView/SettingsViewProvider.ts",
           "symbol": "createTerminal",
           "signature": "const terminal = vscode.window.createTerminal({ name });"
-        }
-      ]
-    },
-    {
-      "id": "EXT-reveal-file-and-panel-options-helpers",
-      "candidate": "a helper for revealing a file in the system file manager at three extension sites, and a `panelOptions` getter for the two webview panels",
-      "why": "One call each, with different error handling.",
-      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-15-consolidation-and-natives-left-open.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/extension/src/progressView/extensionHostRequests.ts",
-          "symbol": "revealFileInOS",
-          "signature": "function revealFileInOS(fsPath: string) {…}"
         }
       ]
     },

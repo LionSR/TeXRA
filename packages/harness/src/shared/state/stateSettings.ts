@@ -197,7 +197,7 @@ export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
   description: 'Retries after a failed model request, 0 to 5.',
 } as const satisfies SettingRow<number>;
 
-export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
+const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
   key: 'chatgptCodex.preferSubscription',
   slot: 'config',
   schema: booleanWithDefault(true),
@@ -207,7 +207,7 @@ export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
     'Run supported OpenAI models on your plan. Off bills your API key.',
 } as const satisfies SettingRow<boolean>;
 
-export const XAI_PREFER_SUBSCRIPTION_SETTING = {
+const XAI_PREFER_SUBSCRIPTION_SETTING = {
   key: 'xaiGrok.preferSubscription',
   slot: 'config',
   schema: booleanWithDefault(true),
@@ -363,7 +363,7 @@ export const HELPER_MODEL_SETTING = {
   description: 'Model for quick helper steps like task titles and small fixes.',
 } as const satisfies SettingRow<string | undefined>;
 
-export const KIMI_CODE_PREFER_SETTING = {
+const KIMI_CODE_PREFER_SETTING = {
   key: 'kimiCode.prefer',
   slot: 'globalState',
   schema: booleanWithDefault(true),
@@ -372,7 +372,7 @@ export const KIMI_CODE_PREFER_SETTING = {
     'Run Kimi K3 on your plan once its API key is set. Off bills your Moonshot API key.',
 } as const satisfies SettingRow<boolean>;
 
-export const GLM_CODING_PLAN_SETTING = {
+const GLM_CODING_PLAN_SETTING = {
   key: 'glm.codingPlan',
   slot: 'globalState',
   schema: booleanWithDefault(false),
