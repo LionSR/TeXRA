@@ -117,6 +117,13 @@ supervise each step. Every surface serves one of these:
   are strings and by `factDot()` (`wa/factDot.ts`) when they are elements.
 - **Disclosure toggles.** A button that opens a section passes `expanded`
   and names no icon: the helper draws the chevron, which turns while open.
+- **Disclosures** (`wa-details`). One with no box takes `appearance="plain"`,
+  and `.collapsible-quiet` for its header when it stands inside a page or a
+  card; one with a box is `.panel-collapsible`. Web Awesome animates the
+  body, so no rule here does.
+- **Notices.** A failure, a warning or a hint with its answers is
+  `renderNotice` (`wa/notice.ts`): the tone's icon, the words, and the
+  actions beside them, or under them in a narrow view.
 - **Icons and menus.** `waIcon()` uses a square canvas. Dropdown items reserve
   one icon width and share their padding and type in `controlStyles.ts`.
   Style the `wa-dropdown-item` host: it does not expose a `base` part.
@@ -293,6 +300,9 @@ host's theme. A filled control has an outline only in high contrast.
   inner native control is named, independently of the custom-element host.
 - Hover changes the surface color without moving the control. Selection
   uses the neutral `--surface-selected` fill and a weight, underline, or state indicator.
+- A dialog is `createOverlayDialog`
+  (`packages/desktop/src/renderer/overlayDialog.ts`): Web Awesome draws its
+  title and close button, and its buttons are slotted as `footer`.
 - Settings use a vertical category rail on desktop, with Up/Down and
   Home/End navigation. The extension keeps its horizontal tabs.
 

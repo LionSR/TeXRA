@@ -230,10 +230,10 @@ class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
 
 ## LoopbackTransportUnavailableError
 
-The loopback route could never be established — the registered callback
-port(s) could not be bound, or the host could not reach a browser at all.
+The loopback route could never be established: no local port could be
+opened for the callback, or the host could not reach a browser at all.
 Distinct from every other sign-in failure because nothing was asked of the
-user yet: a host with a device-code transport can retry on that instead.
+user yet.
 
 ```ts
 class LoopbackTransportUnavailableError extends Schema.TaggedError<LoopbackTransportUnavailableError>()(
@@ -374,11 +374,11 @@ type SubscriptionAccountSession<S extends SubscriptionSession> = S & {
 One account a subscription holds on this machine.
 
 ```ts
-interface SubscriptionAccountStatus {
+interface SubscriptionAccountStatus extends Readonly<
+  Pick<SubscriptionSession, 'email' | 'accountId'>
+> {
   /** What `switchTo`, `signOut` and a pinned session read name it by. */
   readonly key: string;
-  readonly email?: string | undefined;
-  readonly accountId?: string | undefined;
   /** False once it was signed out, or the provider ended its session: it
    *  needs a sign-in, which `signIn(…, key)` does through its own client. */
   readonly signedIn: boolean;

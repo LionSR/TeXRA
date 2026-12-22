@@ -1,7 +1,7 @@
 /**
  * The host editor's capabilities TeXRA's tools use: a file's diagnostics, an
- * inline criticism, and a PDF in the host's viewer, read by a session's
- * storage root. A composition's reading is its window table's
+ * inline criticism, comment threads, and a PDF in the host's viewer, read by
+ * a session's storage root. A composition's reading is its window table's
  * (`makeWindowTable`): what the project's attached windows offer, routed to
  * the one focused last. The same reading serves the harness's
  * `HostCapabilities`, one capability per offered member, so a tool that
@@ -19,29 +19,6 @@ import {
   CriticismSeveritySchema,
 } from '@texra/latex/criticismParser';
 import { DiagnosticCommandSchema } from '@texra/tools/diagnosticFormatting';
-
-/**
- * The host could not read a file's diagnostics. The message says why: the
- * LaTeX build the read triggers faulted, the host's diagnostics collection
- * threw, or, for a service window, it closed before answering or did not
- * answer in time.
- */
-export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
-  'DiagnosticsReadFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** The host's viewer refused a PDF the tool had already located on disk. */
-export class PdfOpenFailed extends Schema.TaggedError<PdfOpenFailed>()(
-  'PdfOpenFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
 
 /** A resolved path and the report to prepare before answering the service. */
 export const DiagnosticReadSchema = Schema.Struct({
@@ -64,6 +41,46 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
+/** A comment thread on a file range, in the editor's Comments UI. */
+export const CommentThreadSchema = Schema.Struct({
+  threadId: Schema.String,
+  absolutePath: Schema.String,
+  /** 1-based, as `endLine` is. */
+  line: Schema.Int,
+  endLine: Schema.Int,
+  resolved: Schema.Boolean,
+  comments: Schema.Array(
+    Schema.Struct({ author: Schema.String, body: Schema.String }),
+  ),
+});
+export type CommentThread = typeof CommentThreadSchema.Type;
+
+/** One use of the editor's comment threads. */
+export const CommentRequestSchema = Schema.Union([
+  Schema.Struct({
+    command: Schema.Literal('add'),
+    absolutePath: Schema.String,
+    line: Schema.Int,
+    endLine: Schema.Int,
+    body: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literal('reply'),
+    threadId: Schema.String,
+    body: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literals(['resolve', 'unresolve']),
+    threadId: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literal('list'),
+    /** The one file whose threads are listed; absent for every file. */
+    absolutePath: Schema.optional(Schema.String),
+  }),
+]);
+export type CommentRequest = typeof CommentRequestSchema.Type;
+
 type Coordinate = (
   request: typeof CoordinateRequestSchema.Type,
 ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
@@ -72,21 +89,27 @@ type Coordinate = (
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
   readonly coordinate?: Coordinate;
-  /** Use the connected member's Slack access. */
-  readonly slack?: Coordinate;
+  /** Whether `coordinate` also takes requests that use the connected
+   *  member's Slack access. */
+  readonly slack?: true;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,
-  ) => Effect.Effect<string, DiagnosticsReadFailed>;
+  ) => Effect.Effect<string, Error>;
   /** Add one critique; false where inline criticism is off. */
   readonly addCriticism?: (
     entry: ManualCriticismEntry,
   ) => Effect.Effect<boolean, Error>;
+  /** Use the editor's comment threads. Answers the threads listed, or the
+   *  one opened or changed: none when no thread has the id. */
+  readonly inlineComments?: (
+    request: CommentRequest,
+  ) => Effect.Effect<readonly CommentThread[], Error>;
   /** Show the PDF at the absolute `path` in the host's viewer. */
   readonly openPdf?: (request: {
     readonly path: string;
     readonly preserveFocus: boolean;
-  }) => Effect.Effect<void, PdfOpenFailed>;
+  }) => Effect.Effect<void, Error>;
 }
 
 /** The host capabilities an editor serves (`HostCapabilities`): its

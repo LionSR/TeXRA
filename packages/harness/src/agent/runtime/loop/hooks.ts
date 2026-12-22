@@ -52,28 +52,21 @@ interface StepHook {
   readonly hook: ConfiguredHook;
 }
 
-/** What the hooks of one point said. */
-interface HookPoint {
-  readonly outcomes: readonly HookOutcome[];
-  /** The context the model reads beside the prompt or the result, each
-   *  labelled with its event and plugin; null when none. */
-  readonly context: string | null;
-}
-
 type Services = ChildProcessSpawner | FileSystem.FileSystem | SessionServices;
 
-const pointOf = (outcomes: readonly HookOutcome[]): HookPoint => {
+/** The context the model reads beside the prompt or the result, each
+ *  labelled with its event and plugin; null when none. */
+const contextOf = (outcomes: readonly HookOutcome[]): string | null => {
   const contexts = outcomes.flatMap(({ event, plugin, context }) =>
     context === null ? [] : [`[${event} hook of ${plugin}]\n${context}`],
   );
-  return {
-    outcomes,
-    context: contexts.length === 0 ? null : contexts.join('\n\n'),
-  };
+  return contexts.length === 0 ? null : contexts.join('\n\n');
 };
 
-const partsOf = (context: string | null): InputPart[] =>
-  context === null ? [] : [{ kind: 'text', text: context }];
+const partsOf = (outcomes: readonly HookOutcome[]): InputPart[] => {
+  const text = contextOf(outcomes);
+  return text === null ? [] : [{ kind: 'text', text }];
+};
 
 /**
  * Run the hooks of `event` that `names` matches (a tool's names, a session
@@ -88,24 +81,24 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
   event: HookEvent,
   input: (base: InputBase) => HookInput,
   names?: readonly string[],
-): Effect.fn.Return<HookPoint, never, Services> {
+): Effect.fn.Return<readonly HookOutcome[], never, Services> {
   const matched = hooks.filter(
     ({ hook }) =>
       hook.event === event &&
       (names === undefined || matchesHook(hook.matcher, names)),
   );
-  if (matched.length === 0) return pointOf([]);
+  if (matched.length === 0) return [];
   const { workspace, globalStorage } = yield* SessionRoots;
   if (workspace === undefined) {
     run.logger.warn(
       `Not running ${formatResultCount(matched.length, `${event} hook`)}: this run has no workspace to run them in.`,
     );
-    return pointOf([]);
+    return [];
   }
   // The input is built only for hooks that run: it reads the run's parents.
   const asked = input(yield* inputBase(run));
   const stdin = JSON.stringify(asked);
-  const outcomes = yield* Effect.forEach(
+  return yield* Effect.forEach(
     matched,
     Effect.fnUntraced(function* (step) {
       const { run: ended } = yield* runHook(step.hook, stdin, {
@@ -124,12 +117,11 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
     }),
     { concurrency: 'unbounded' },
   );
-  return pointOf(outcomes);
 });
 
 /** The directory `run`'s hooks and their file paths are relative to: the
  *  hook input's `cwd` is a string, empty when the run works in none. */
-const cwdOf = (run: AgentRunShape) => run.cwd ?? '';
+const cwdOf = (run: AgentRunShape) => run.env.cwd ?? '';
 
 /** The fields every event's input carries for `run`: its root run's id as
  *  the session (the top of its parent's attached ancestry, read from the
@@ -189,7 +181,7 @@ export function stepHooks(
       hook_event_name: 'UserPromptSubmit',
       prompt: text,
     }));
-    return partsOf(submit.context);
+    return partsOf(submit);
   });
   return {
     /** A root run's user prompt: `UserPromptSubmit`, whose context joins
@@ -219,7 +211,7 @@ export function stepHooks(
       // so the SessionStart prompt cannot diverge from the stream tab and
       // session description over a blank or padded override.
       const asked = getDisplayedInstruction(run.config) || text;
-      return [...partsOf(start.context), ...(yield* prompt(asked))];
+      return [...partsOf(start), ...(yield* prompt(asked))];
     }),
     /**
      * A completed turn's `Stop` (a root) or `SubagentStop` (a child), if
@@ -239,7 +231,7 @@ export function stepHooks(
         last_assistant_message: lastMessage,
       } as const;
       const root = run.entry.start.parent === null;
-      const { context: text } = yield* at(
+      const outcomes = yield* at(
         root ? 'Stop' : 'SubagentStop',
         (base) =>
           root
@@ -253,6 +245,7 @@ export function stepHooks(
               },
         root ? undefined : [run.config.label],
       );
+      const text = contextOf(outcomes);
       const block: FollowUpBatch | null =
         text === null ? null : { kind: 'synthetic', text };
       return block;
@@ -283,12 +276,12 @@ export function stepHooks(
         tool_use_id: call.callId,
       };
       const key = callKey(responseId, call.callId);
-      const pre = yield* at(
+      const outcomes = yield* at(
         'PreToolUse',
         (base) => ({ ...base, ...tool, hook_event_name: 'PreToolUse' }),
         names,
       );
-      said.set(key, [...pre.outcomes]);
+      said.set(key, [...outcomes]);
       // `duration_ms` runs from the body's start (after approval and
       // PreToolUse) to its result's PostToolUse, on the monotonic clock,
       // which a step of the wall clock cannot make negative.
@@ -314,7 +307,7 @@ export function stepHooks(
             ...base,
             ...tool,
             tool_input:
-              pre.outcomes.find((o) => o.updatedInput !== null)?.updatedInput ??
+              outcomes.find((o) => o.updatedInput !== null)?.updatedInput ??
               claude.toolInput,
             hook_event_name: 'PostToolUse',
             tool_response: result,
@@ -322,14 +315,14 @@ export function stepHooks(
           }),
           names,
         );
-        said.set(key, [...pre.outcomes, ...post.outcomes]);
+        said.set(key, [...outcomes, ...post]);
       });
-      return { ...pre, fromHook: claude.fromHook, bodyStarts, after };
+      return { outcomes, fromHook: claude.fromHook, bodyStarts, after };
     }),
     /** The text part a call's hooks add after its result: what they said
      *  in this step, none for a call that finished before it. */
     callText: (responseId: string, callId: string) =>
-      partsOf(pointOf(said.get(callKey(responseId, callId)) ?? []).context),
+      partsOf(said.get(callKey(responseId, callId)) ?? []),
   };
 }
 

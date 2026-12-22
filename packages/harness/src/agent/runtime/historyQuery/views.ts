@@ -393,7 +393,7 @@ export function runWrites(
           parent_call_position: parentPosition,
           kind: cutText(run.identity.kind),
           name: cutText(runIdentityName(run.identity)),
-          model: cutText(run.model),
+          model: cutText(run.modelLabel === null ? null : run.model),
           description: cutText(run.description),
           started_at: new Date(run.launchedAt).toISOString(),
           status: cutText(run.standing.kind),

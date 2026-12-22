@@ -494,8 +494,7 @@ class StageList extends SignalWatcher(LitElement) {
   ): TemplateResult {
     const key = `${GROUP_KEY[group.kind]}:${group.id}`;
     const open = this.disclosures?.get(key) === true;
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, key);
+    const onToggle = this.toggle(key);
     let summary: TemplateResult;
     let body: () => TemplateResult;
     switch (group.kind) {
@@ -555,9 +554,11 @@ class StageList extends SignalWatcher(LitElement) {
     return this.controls.get(this.run.id)?.disclosures;
   }
 
-  /** Whether a stage is expanded; a stage with no entry is. */
-  private isExpanded(stageId: string): boolean {
-    return this.disclosures?.get(stageId) !== false;
+  /** The listener for both `wa-show` and `wa-hide` of the disclosure `key`:
+   *  `dispatchDisclosureToggle` reads the direction from the event. */
+  private toggle(key: string) {
+    return (event: Event) =>
+      dispatchDisclosureToggle(this, event, this.run.id, key);
   }
 
   /** A section's header: its status, title, start and duration. */
@@ -636,8 +637,7 @@ class StageList extends SignalWatcher(LitElement) {
       });
     }
     const expanded = this.disclosures?.get(node.stage.id) === true;
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, node.stage.id);
+    const onToggle = this.toggle(node.stage.id);
     return html`
       <wa-details
         appearance="plain"
@@ -695,15 +695,13 @@ class StageList extends SignalWatcher(LitElement) {
           <div class="stage-content">${this.renderStageBody(node, script)}</div>
         </div>
       `;
-    // Collapsed sections contribute zero DOM nodes for their content.
-    const expanded = this.isExpanded(stage.id);
-    // wa-show and wa-hide both: `dispatchDisclosureToggle` owns the bubble guard
-    // and reads the direction from the event type.
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, stage.id);
+    // A section starts open. Collapsed, its content is not in the DOM.
+    const expanded = this.disclosures?.get(stage.id) !== false;
+    const onToggle = this.toggle(stage.id);
 
     return html`
       <wa-details
+        appearance="plain"
         class="stage"
         ?open=${expanded}
         @wa-show=${onToggle}

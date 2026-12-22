@@ -1,12 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
-import {
-  decodingDefault,
-  MODEL_PROVIDERS,
-  type ModelBackend,
-} from '@shared/schemas';
+import { decodingDefault } from '@shared/schemas';
 
 import {
-  type BackendProviderId,
   chooseReasoning,
   type ModelConfig,
   type ModelRoute,
@@ -91,25 +86,6 @@ export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
       `${replaced.message} Saving the reasoning level of ${input.modelName} replaced it.`,
     );
 });
-
-type AssertNever<T extends never> = T;
-/** Every plugin that names a protocol is a stored backend. */
-type _EveryBackendProviderIsStored = AssertNever<
-  Exclude<BackendProviderId, ModelBackend>
->;
-
-/** Whether a provider id names a stored backend. */
-const isProviderBackend = Schema.is(Schema.Literals(MODEL_PROVIDERS));
-
-/**
- * The backend a fresh run serves `config` from: the model's own provider,
- * whatever credential its route bills.
- */
-export function servingBackend(
-  config: Pick<ModelConfig, 'provider'>,
-): ModelBackend | undefined {
-  return isProviderBackend(config.provider) ? config.provider : undefined;
-}
 
 /** What a run sends for reasoning, or why its bind refuses the request. */
 export type SentReasoning =

@@ -90,8 +90,8 @@ export const modelSelectionListStyles: CSSResult = css`
      on the row, which is the cue that survives a contrast check. */
 
   /**
-   * Inline icon following a model row's name. Variants set --_icon-color;
-   * the base resolves to secondary text when no variant is applied.
+   * Inline icon following a model row's name, in its tone's colour, else in
+   * the secondary text's.
    */
   .model-row-icon {
     font-size: var(--font-size-caption);

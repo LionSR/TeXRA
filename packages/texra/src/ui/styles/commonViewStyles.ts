@@ -195,23 +195,8 @@ export const panelCollapsibleStyles: CSSResult = css`
     color: var(--wa-color-text-normal);
   }
 
-  /* wa-details exposes the body via the 'content' part. The grid 1fr/0fr
-     trick lets long content scale without a fixed max-height cap. The
-     direct child wrapper carries 'overflow: hidden' and 'min-height: 0'
-     so the grid row can clamp it without truncation jumps. */
   .panel-collapsible::part(content) {
     padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
-    display: grid;
-    grid-template-rows: 1fr;
-  }
-
-  .panel-collapsible:not([open])::part(content) {
-    grid-template-rows: 0fr;
-  }
-
-  .panel-collapsible::part(content) > * {
-    overflow: hidden;
-    min-height: 0;
   }
 `;
 
@@ -309,16 +294,14 @@ export const commonViewStyles: CSSResult = css`
 
   ${panelCollapsibleStyles}
 
-  /* Quiet collapsible - a borderless, low-emphasis disclosure for inline
-     toggles (e.g. "Show full instructions" or a memory "Contents" preview).
-     One shared look so the same control reads identically wherever it appears,
-     instead of each call site rolling its own header padding/size/color. */
-  .collapsible-quiet::part(base) {
-    background: transparent;
-    border: none;
-    border-radius: 0;
+  /* A disclosure with no box is Web Awesome's plain one, which still
+     reserves the width of a transparent border. */
+  wa-details[appearance='plain']::part(base) {
+    border: 0;
   }
 
+  /* The header of a plain disclosure that stands inside a page or a card
+     (a setup guide, a script's code). */
   .collapsible-quiet::part(header) {
     padding: var(--wa-space-3xs) var(--wa-space-2xs);
     min-height: 20px;
@@ -330,21 +313,8 @@ export const commonViewStyles: CSSResult = css`
     color: var(--wa-color-text-normal);
   }
 
-  /* Same grid 1fr/0fr collapse as .panel-collapsible so the quiet variant is
-     self-contained. */
   .collapsible-quiet::part(content) {
-    display: grid;
-    grid-template-rows: 1fr;
     padding: var(--wa-space-2xs) 0 0;
-  }
-
-  .collapsible-quiet:not([open])::part(content) {
-    grid-template-rows: 0fr;
-  }
-
-  .collapsible-quiet::part(content) > * {
-    overflow: hidden;
-    min-height: 0;
   }
 
   .action-button-group {
@@ -455,12 +425,6 @@ export const commonViewStyles: CSSResult = css`
   }
 
   /* Compact banner variant used by progress-view custom-element panels. */
-  wa-details.banner-details::part(base) {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-
   wa-details.banner-details::part(header),
   wa-details.banner-details::part(content) {
     padding: 0;

@@ -1,6 +1,5 @@
-import type { BillingRoute } from '@texra-ai/llm';
+import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
-  rootRunOf,
   truncateSummary,
   isEmptyUsage,
   runBypasses,
@@ -39,7 +38,7 @@ interface CliSessionStatusInput {
   readonly modelReasoning?: string;
   /** The route the next request would take; a run's completed request
    *  cannot change route, so its own outranks this one. */
-  readonly modelAccess: BillingRoute | { readonly login: string } | undefined;
+  readonly modelAccess: UsageRoute | { readonly login: string } | undefined;
   /** Skill names in effect for the focused tool-use stream, newest snapshot. */
   readonly activeSkills: readonly string[];
   /** Root run id, when a run has started. Surfaces the resume command
@@ -53,14 +52,13 @@ function costStatusLines(
   view: SessionListing,
   run: RunView | undefined,
 ): string[] {
-  const task = rootRunOf(view, run);
-  if (!task || isEmptyUsage(task.treeUsage)) return [];
-  const cost = `cost: ${usageCostLabel(task.treeUsage)}`;
-  if (!agentsSpent(task.usage, task.treeUsage)) return [cost];
+  if (!run || isEmptyUsage(run.treeUsage)) return [];
+  const cost = `cost: ${usageCostLabel(run.treeUsage)}`;
+  if (!agentsSpent(run.usage, run.treeUsage)) return [cost];
   return [
     `${cost}, agents included`,
-    `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(task.usage)}`,
-    ...childRuns(view, task)
+    `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(run.usage)}`,
+    ...childRuns(view, run)
       .filter((child) => !isEmptyUsage(child.treeUsage))
       .map((child) => `  ${child.label}: ${usageCostLabel(child.treeUsage)}`),
   ];
@@ -98,10 +96,13 @@ export function formatCliSessionStatus(
     (kind) => bypasses?.[kind] === true,
   ).map((kind) => RUN_GRANT_NOUN[kind]);
   const access = run?.usage.usageRoute ?? input.modelAccess;
+  const model = run ? run.modelLabel : modelSelectionLabel(input.model);
   return [
     `agent: ${input.agent}`,
-    `model: ${modelSelectionLabel(run?.model ?? input.model)}`,
-    ...(input.modelReasoning ? [`reasoning: ${input.modelReasoning}`] : []),
+    ...(model === null ? [] : [`model: ${model}`]),
+    ...(model !== null && input.modelReasoning
+      ? [`reasoning: ${input.modelReasoning}`]
+      : []),
     `model access: ${typeof access === 'object' ? access.login : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
     `approval: ${approvalPolicyLabel(input.approvalPolicy)}`,
     ...(bypassLabels.length > 0
@@ -109,9 +110,9 @@ export function formatCliSessionStatus(
       : []),
     `status: ${run ? runStatus(run).word : 'not started'}`,
     ...costStatusLines(view, run),
-    // Agents, commands and scripts alike: the rollup counts every kind.
-    ...(run && run.rollup.running > 0
-      ? [`nested: ${nestedRollupLabel(run.rollup)}`]
+    // Agents, commands and scripts alike; a script's own calls are left out.
+    ...(run && run.rollup.dispatched.running > 0
+      ? [`nested: ${nestedRollupLabel(run.rollup.dispatched)}`]
       : []),
     ...(input.activeSkills.length > 0
       ? [`skills: ${input.activeSkills.join(', ')}`]

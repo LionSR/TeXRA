@@ -25,12 +25,10 @@ import {
   ScopedRef,
 } from 'effect';
 
-import { wakeNoteOf, wakeNoteText } from '@agent/followUp/followUpMessages';
 import {
   type FollowUpBatch,
   FollowUpReader,
 } from '@agent/followUp/FollowUpReader';
-import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { logFollowUp } from '@agent/trace/traceLogs';
 import {
   ACTIVATED_SKILLS_MAX,
@@ -47,7 +45,7 @@ import {
   type RunCell,
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { formatDelivery } from './deliveryEnvelope';
+import { followUpText } from './messageText';
 import { ModelAccess } from './modelAccess/ModelAccess';
 import type { RunControls } from './runs';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
@@ -81,10 +79,8 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   /** Keep what each item adds to the turn together (its text, media and
    *  badges, the context the step's UserPromptSubmit hooks give what a
    *  person typed, and the skills activated with it) until the reader
-   *  knows which messages it can still deliver. Render a child's
-   *  delivery here, once, as the envelope the model
-   *  reads (`formatDelivery`), and a note the run wrote to itself as its
-   *  own (`wakeNoteText`). The media is the row's by address; a PDF for
+   *  knows which messages it can still deliver. The media is the row's by
+   *  address; a PDF for
    *  a model that takes images but no PDF is sent as its pages, as an
    *  opening message's is. A medium the model does not take, or one whose
    *  pages cannot be rendered, is a text part saying so
@@ -107,25 +103,18 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     );
     for (const row of followUps) {
       const { content } = row;
+      const text = { kind: 'text' as const, text: followUpText(row, now) };
       if ('delivery' in content) {
-        const text = formatDelivery(content.delivery);
-        const parts = [{ kind: 'text' as const, text }];
-        messages.push({ row, parts, kinds: [], context: [], skills: [] });
+        messages.push({
+          row,
+          parts: [text],
+          kinds: [],
+          context: [],
+          skills: [],
+        });
         continue;
       }
-      const { from } = content;
-      const note = wakeNoteOf(row);
-      const parts: (InputPart | StoredInputPart)[] = [
-        {
-          kind: 'text',
-          text:
-            from.kind === 'user'
-              ? withMessageSource(content.text, from.source)
-              : note === undefined
-                ? content.text
-                : wakeNoteText(note, now),
-        },
-      ];
+      const parts: (InputPart | StoredInputPart)[] = [text];
       const kinds: MediaAttachmentKind[] = [];
       for (const media of content.media ?? []) {
         const sent = yield* storedMediaParts(media, blobs(media.digest), bound);
@@ -137,7 +126,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         }
       }
       const context =
-        from.kind === 'user'
+        content.from.kind === 'user'
           ? yield* (yield* hooksOf(run)).prompt(followUpDisplay(content))
           : [];
       const { skills = [] } = content;

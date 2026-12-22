@@ -16,6 +16,7 @@ import {
   type ExecuteAgentOptions,
 } from '@agent/runtime/executeAgent';
 import type { RunToolCall } from '@agent/runtime/RunCall';
+import type { SubagentProgressNotify } from '@agent/runtime/run/AgentRun';
 import {
   awaitRunEnd,
   RunRegistry,
@@ -26,7 +27,6 @@ import {
   ToolError,
   type RunEnd,
   type RunId,
-  type SubagentProgressNotify,
   type AgentConfig,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';

@@ -28,8 +28,13 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { ageOf } from '@ui/copy/format';
 import { nestedCountsLabel } from '@ui/copy/nestedRuns';
 import { requestAsk } from '@ui/copy/requestCards';
-import { runNoticeText, runStatus, runStatusLook } from '@ui/copy/runStatus';
-import { compareTasks, isAtWork, taskHeading } from '@ui/copy/taskHistory';
+import { RUN_SECTIONS, runNoticeText, runStatus } from '@ui/copy/runStatus';
+import {
+  compareTasks,
+  isAtWork,
+  taskHeading,
+  taskSection,
+} from '@ui/copy/taskHistory';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { TexraSignalElement } from '@ui/litBase';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
@@ -195,12 +200,9 @@ export class ProjectOverview extends TexraSignalElement {
   }
 
   private renderRow(run: RunView): TemplateResult {
+    const section = taskSection(run);
     const status =
-      run.approval !== 'none'
-        ? runStatusLook('waitingOnUser')
-        : isAtWork(run)
-          ? runStatusLook('running')
-          : runStatus(run);
+      section === 'recent' ? runStatus(run) : RUN_SECTIONS[section];
     const quiet = status.tone === 'neutral';
     const state = this.stateLine(run);
     const line = state ?? this.latestReply(run);
@@ -247,10 +249,7 @@ export class ProjectOverview extends TexraSignalElement {
     const listed = topRuns(this.view)
       .toSorted(compareTasks)
       .filter(
-        (run) =>
-          run.approval !== 'none' ||
-          isAtWork(run) ||
-          ++finished <= RECENT_SHOWN,
+        (run) => taskSection(run) !== 'recent' || ++finished <= RECENT_SHOWN,
       );
     const groups = Map.groupBy(listed, (run) => taskHeading(run, now));
     return html`${repeat(

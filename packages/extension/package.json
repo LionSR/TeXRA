@@ -262,14 +262,14 @@
     "keybindings": [
       {
         "command": "texra.execute",
-        "key": "ctrl+alt+e",
-        "mac": "cmd+option+e",
+        "key": "ctrl+f6",
+        "mac": "cmd+f6",
         "when": "texra.activated"
       },
       {
         "command": "texra.showMainView",
-        "key": "ctrl+alt+m",
-        "mac": "cmd+option+m",
+        "key": "ctrl+shift+f6",
+        "mac": "cmd+shift+f6",
         "when": "texra.activated"
       },
       {

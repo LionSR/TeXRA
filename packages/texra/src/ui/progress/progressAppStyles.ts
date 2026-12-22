@@ -28,14 +28,6 @@ export const progressAppStyles = css`
     margin-block: var(--message-gap);
   }
 
-  .request-notice-content {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    gap: var(--wa-space-s);
-    overflow-wrap: anywhere;
-  }
-
   :host {
     display: flex;
     flex: 1;

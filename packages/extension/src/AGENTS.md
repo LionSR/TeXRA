@@ -12,19 +12,20 @@ extension host and its webviews (`progressView`, `settingsView`).
 
 Generate HTML through `BundledViewContentProvider` and include every common
 module path in `localResourceRoots` (a missing one is a 401). Both frontends are
-app code that the desktop mounts too. Two architectures coexist, so match the
-view you are touching:
+app code that the desktop mounts too, and both call their host over `effect/rpc`
+(`packages/texra/src/shared/rpcOverMessages.ts`):
 
-- **`settingsView`** is request/response. `SettingsViewProvider` dispatches over
-  the shared settings body
-  (`packages/texra/src/controllers/settingsView/settingsViewBody.ts`). Commands
-  are the `SETTINGS_VIEW_COMMANDS` constants in `packages/texra/src/shared/ipc.ts`.
-  Its frontend (`packages/texra/src/ui/settings/`) keeps state in `settingsState.ts`
-  and handles each outbound message in one exhaustive `switch`
-  (`messageDispatcher.ts`).
+- **`settingsView`** calls `SettingsRpcs`
+  (`packages/texra/src/shared/settingsView/settingsViewMessages.ts`): one stream
+  of the whole host state and one procedure per command. `SettingsViewProvider`
+  serves them from the shared settings body
+  (`packages/texra/src/controllers/settingsView/settingsViewBody.ts`), and a
+  command outlives the panel it was asked from. Its frontend
+  (`packages/texra/src/ui/settings/`) reads the state in `settingsState.ts` and
+  asks through `askHost` (`settingsHost.ts`).
 - **`progressView`** (sidebar and editor-tab conversation) is event-driven.
-  `ProgressViewProvider` routes through `SessionBridge` / `HostDraftRequests` over
-  `effect/rpc` (`SessionRpcs` in
+  `ProgressViewProvider` routes through `SessionBridge` / `HostDraftRequests`
+  (`SessionRpcs` in
   `packages/texra/src/shared/session/sessionFrames.ts`). Its Lit components
   (`packages/texra/src/ui/progress/`) take the `SessionView` and `Surface` records
   as properties and dispatch typed request events.
@@ -38,6 +39,6 @@ adding a control, an icon or a local style override.
 - Surface errors with `showLoggedErrorMessage`
   (`packages/extension/src/frontend/ui/errorHandlingUtils.ts`); notices go through
   `vscodeUi` (`packages/extension/src/frontend/hosts/VscodeUiHost.ts`).
-- Run VS Code commands with `safeExecuteCommand`
+- Run VS Code commands with `executeVscodeCommand`
   (`packages/extension/src/frontend/system/commandUtils.ts`) and shell commands
   with `executeCommand` (`packages/harness/src/utils/system/execUtils.ts`).

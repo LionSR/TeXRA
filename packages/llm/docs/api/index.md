@@ -199,6 +199,17 @@ The route a binding bills through: a plan, or the caller's API key.
 const BillingRouteSchema: Literals<readonly [...(PlanRoute)[], "api-key"]>
 ```
 
+## chatgptPlanName
+
+The display name of the ChatGPT plan a `chatgpt_plan_type` claim names, or
+undefined when it names none we know.
+
+```ts
+function chatgptPlanName(
+  planType: string | undefined,
+): string | undefined
+```
+
 ## checkPreparedHistory
 
 The history a turn sends: each assistant's local calls answered by the
@@ -432,11 +443,11 @@ function hostedDeadline(
 
 ## IMAGE_LIMITS
 
-The image size limits each wire protocol states, by protocol. Every
+The image size limits each wire protocol is held to. Every
 protocol has a row, so a new one does not compile without its limits.
 
 ```ts
-const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; }>
+const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: number; }>; }>
 ```
 
 ## InputPart
@@ -836,7 +847,7 @@ type ModelRoute =
     }
   | {
       readonly kind: 'session';
-      readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>;
+      readonly plan: Exclude<SessionPlanRoute, 'chatgpt-subscription'>;
       readonly endpoint: string;
     }
   | {
@@ -871,6 +882,18 @@ no plan is on and the host names no endpoint.
 
 ```ts
 const OWN_KEY_ROUTE_FACTS: RouteFacts
+```
+
+## ownKeyRoute
+
+The route `provider`'s own key takes, paid per token: the user's
+endpoint for it, else the plugin's default.
+
+```ts
+function ownKeyRoute(
+  provider: string,
+  facts: Pick<RouteFacts, 'endpoints' | 'chinaPlatforms'>,
+): Extract<ModelRoute, { kind: 'api-key' | 'no-api-key' }>
 ```
 
 ## persistentDeadlineExpired
@@ -1170,8 +1193,8 @@ interface RouteFacts {
   /** The reasoning mode the request asks for, if any. */
   readonly mode?: ReasoningMode;
   /**
-   * The plans enabled for this request after any declines. A session
-   * preference still applies if the account needs to sign in again.
+   * The plans enabled for this request after any declines. A plan still
+   * applies if its account needs to sign in again or its key is missing.
    */
   readonly plans: readonly PlanRoute[];
   /**
@@ -1234,6 +1257,15 @@ The model and reasoning request a stored model string names, or `undefined` when
 function selectModel(id: string): SelectedModel | undefined
 ```
 
+## SessionPlanRoute
+
+A plan a signed-in subscription session pays through (its credential is
+a `session`).
+
+```ts
+type SessionPlanRoute = Exclude<PlanRoute, KeyPlanRoute>;
+```
+
 ## takesAudioType
 
 Whether `protocol` takes audio of this MIME type as input: what a caller
@@ -1286,19 +1318,19 @@ const ToolDefinitionSchema: Struct<{ readonly description: String; readonly name
 
 ## turnCost
 
-The cost of one turn, never negative. A turn on a plan route costs nothing:
-its subscription paid, and a receipt the provider finalized bills an API
-key this turn did not use. An API-key route bills the catalog's rates on its service
-tier; a model with a long-context tier bills the whole request at it once
-the prompt, cached tokens included, is above it (llm-zoo's
+The cost of one turn, never negative, at the rates of `model`, the config
+its route runs (`routeConfig`, where a plan's prices are zero), on its
+service tier; a model with a long-context tier bills the whole request at
+it once the prompt, cached tokens included, is above it (llm-zoo's
 `requestRates`). An xAI receipt carries its own final cost, which wins
-over the computed one.
+over the computed one on an API-key route; a plan's turn used no key for
+it to bill.
 
 ```ts
 function turnCost(
   model: ModelConfig,
   usage: TurnUsage,
-  billing: { readonly plan: boolean; readonly tier?: 'fast' },
+  billing: { readonly route: BillingRoute; readonly tier?: 'fast' },
 ): number
 ```
 

@@ -21,8 +21,8 @@ import { ToneLine } from '@cli/tui/ui/ToneLine';
 
 interface EntryErrorBoundaryProps {
   // Names the failed entry in the inline marker (e.g. its
-  // role or "session header"). Falls back to "entry" when omitted.
-  readonly label?: string;
+  // role or "session header").
+  readonly label: string;
   readonly children: ReactNode;
 }
 
@@ -67,7 +67,7 @@ export class EntryErrorBoundary extends Component<
             opposite of what its salience should be. */}
         <ToneLine
           tone="danger"
-          text={`failed to render ${this.props.label ?? 'entry'}${detail ? `: ${detail}` : ''}`}
+          text={`failed to render ${this.props.label}${detail ? `: ${detail}` : ''}`}
         />
       </Box>
     );

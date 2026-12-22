@@ -877,9 +877,9 @@ export class SessionRunRegistry {
             );
           // Its `run.stop` row, then the runs under it, then its fiber's
           // interruption. A stop the store refused still stops the work:
-          // the fibers it reaches here are interrupted with no row, so the
-          // runs read as interrupted at their next open, and the failure
-          // goes to the caller.
+          // the fibers it reaches here are interrupted with no stop row, each
+          // commits its cancelled end if the store takes one by then, and
+          // the failure goes to the caller.
           case 'live':
             return record(claim.end ? 'end' : 'interrupt').pipe(
               Effect.andThen(under),

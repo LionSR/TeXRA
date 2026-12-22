@@ -32,9 +32,9 @@ export function randomizedExponentialBackoff(base: Duration.Input) {
  * The `inner` schedule carries the growth and any jitter; a caller that wants
  * to stop retrying adds its own `Schedule.upTo(...)` at the use site.
  */
-export function cappedBackoff<E = never, R = never>(
-  inner: Schedule.Schedule<Duration.Duration, unknown, E, R>,
+export function cappedBackoff(
+  inner: Schedule.Schedule<Duration.Duration, unknown>,
   cap: Duration.Input,
-): Schedule.Schedule<Duration.Duration, unknown, E, R> {
+): Schedule.Schedule<Duration.Duration, unknown> {
   return Schedule.min([inner, Schedule.spaced(cap)]);
 }

@@ -42,7 +42,7 @@ import {
 } from 'effect';
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process';
 
-import { inheritedEnv } from '@texra-ai/worldline/node';
+import { inheritedEnv, onMachineEnvironment } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   connectJsonRpcProcess,
@@ -251,7 +251,7 @@ const make = (
       ['env', 'lean', '--server'],
       {
         cwd: root,
-        env: yield* inheritedEnv(),
+        env: yield* inheritedEnv().pipe(onMachineEnvironment),
         extendEnv: false,
         forceKillAfter: SHUTDOWN_TIMEOUT,
       },

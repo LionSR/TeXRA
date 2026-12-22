@@ -40,6 +40,7 @@ const RatesSchema = Schema.Struct({
 /** What a quota window states: its share remaining and when it resets. */
 const WindowSchema = Schema.Struct({
   name: Schema.String,
+  model: Schema.optionalKey(Schema.String),
   remainingPercent: Schema.Finite,
   resetsAt: Schema.optionalKey(Schema.String),
   windowMinutes: Schema.optionalKey(Schema.Finite),

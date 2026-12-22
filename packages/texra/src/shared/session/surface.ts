@@ -23,6 +23,7 @@ import {
   isModelOptionAvailable,
   type RunId,
   acceptsFollowUp,
+  hasNews,
   needsUser,
   Rejected,
   type SessionListing,
@@ -37,11 +38,7 @@ import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
 import { UserQuestionEntrySchema } from './userQuestionAnswer';
-import {
-  imageChip,
-  imageChips,
-  nextImageNumber,
-} from '../utils/pastedImageName';
+import { imageChips, renumberImageChips } from '../utils/pastedImageName';
 import {
   changedRunIds,
   type CommitOrdinal,
@@ -106,12 +103,23 @@ const optionalValue = Struct.lambda<OptionalValueLambda>((field) =>
 
 /** A change to the launcher, carried by the host's `surface.action`: every
  *  field optional, without the decoding default the full record gives an
- *  absent key, so `{ commit }` leaves the agent, the draft and the file
+ *  absent key, so `{ model }` leaves the agent, the draft and the file
  *  lists as they are. */
 export const LaunchPatchSchema = LaunchSurfaceSchema.mapFields(
   Struct.map(optionalValue),
 );
 type LaunchPatch = typeof LaunchPatchSchema.Type;
+
+/** What a task takes with it from the launcher when it starts. The model,
+ *  the agent and the working directory stay as the person last chose them. */
+const CLEARED_LAUNCH: LaunchPatch = Object.freeze({
+  instruction: '',
+  skills: Object.freeze([]),
+  chat: null,
+  inputFiles: Object.freeze([]),
+  contextFiles: Object.freeze([]),
+  mediaFiles: Object.freeze([]),
+});
 
 /** A pending agent proposal: the run asking and its request. */
 interface ProposalRef {
@@ -127,7 +135,12 @@ interface ProposalRef {
 type Shown =
   | { readonly _tag: 'New' }
   | { readonly _tag: 'Run'; readonly runId: RunId }
-  | ({ readonly _tag: 'Proposal' } & ProposalRef);
+  | ({
+      readonly _tag: 'Proposal';
+      /** The launcher as it was before the proposal filled it, which it is
+       *  again once the form closes. */
+      readonly replaced: Launcher;
+    } & ProposalRef);
 
 const SHOWN_NEW: Shown = Object.freeze({ _tag: 'New' });
 
@@ -150,7 +163,8 @@ type DraftImage =
     }
   | (StoredMedia & { readonly reference: string });
 
-/** A follow-up in progress for one stream. Only `text` persists. */
+/** A message in progress, for one run or in the launcher. A run's draft
+ *  persists only its `text`. */
 export interface FollowUpDraft {
   readonly text: string;
   readonly images: readonly DraftImage[];
@@ -174,33 +188,34 @@ export function messageDraft(text: string, media: readonly StoredMedia[] = []) {
   return { text: [text, ...missing].filter(Boolean).join(' '), images };
 }
 
-/** `returned` below whatever was typed since it was sent. Its reference to a
- *  picture changes where the draft has another picture under the same one. */
-export function restoreDraft(
-  current: FollowUpDraft,
-  returned: FollowUpDraft,
-): FollowUpDraft {
-  let { text } = returned;
-  const used = imageChips(current.text + text);
-  const taken = new Set(current.images.map(({ reference }) => reference));
-  const images = returned.images.map((image) => {
-    if (!taken.has(image.reference)) return image;
-    const reference = imageChip(nextImageNumber(used, 1));
-    used.add(reference);
-    text = text.replaceAll(image.reference, reference);
-    return { ...image, reference };
-  });
-  return {
-    ...current,
-    text: [current.text, text].filter(Boolean).join('\n'),
-    images: [...current.images, ...images],
-  };
-}
-
 export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
   text: '',
   images: Object.freeze([]),
 });
+
+/** The new-task form: its selections, and the images pasted into its
+ *  instruction. */
+type Launcher = Pick<Surface, 'launch' | 'launchImages'>;
+
+/** The launcher's message, in the shape a follow-up's has. */
+export const launchDraft = (launcher: Launcher): FollowUpDraft => ({
+  text: launcher.launch.instruction,
+  images: launcher.launchImages,
+});
+
+/** The launcher's selections as a task takes them: the pasted images that
+ *  are stored join its media files. */
+export function launchWithImages({
+  launch,
+  launchImages,
+}: Launcher): LaunchSurface {
+  const paths = launchImages.flatMap((image) =>
+    'path' in image && image.path !== null ? [image.path] : [],
+  );
+  return paths.length === 0
+    ? launch
+    : { ...launch, mediaFiles: [...launch.mediaFiles, ...paths] };
+}
 
 /** What this surface keeps for one run. */
 export interface RunSurface {
@@ -210,7 +225,8 @@ export interface RunSurface {
    *  card, its plan), by key: true open, false closed, absent the
    *  disclosure's default. Persisted as `groups`. */
   readonly disclosures: ReadonlyMap<string, boolean>;
-  /** The first visit to a top-level run, advanced when a finish is seen. */
+  /** The first visit to a top-level run, advanced when an answer or an end
+   *  is seen. */
   readonly seen: number | undefined;
   /** The error the runtime answered this surface's last request on the run
    *  with, until the next request on it. Never persisted. */
@@ -303,6 +319,9 @@ export interface Surface {
   /** Runs whose delete is in flight. Never persisted. */
   readonly deleting: ReadonlySet<RunId>;
   readonly launch: LaunchSurface;
+  /** Images pasted into the launcher's instruction. A stored one persists
+   *  among the launch's media files. */
+  readonly launchImages: readonly DraftImage[];
   /** Each request card's unsent answer, under its request id. */
   readonly requestDrafts: ReadonlyMap<string, RequestDraft>;
   readonly drawerOpen: boolean;
@@ -400,6 +419,7 @@ export function loadSurface(
     sending: new Set(),
     deleting: new Set(),
     launch: persisted.launch,
+    launchImages: [],
     requestDrafts: new Map(persisted.requestDrafts),
     drawerOpen: persisted.drawerOpen,
     search: '',
@@ -407,7 +427,8 @@ export function loadSurface(
 }
 
 /** The persisted form of a surface: interaction state only, Maps as entries.
- *  A proposal's form is not restored: it persists as the New-task form. */
+ *  A proposal's form is not restored: it persists as the New-task form it
+ *  replaced. */
 export function persistSurface(surface: Surface): PersistedSurface {
   const runs: Array<PersistedSurface['runs'][number]> = [];
   for (const [id, draft] of surface.drafts) {
@@ -415,11 +436,48 @@ export function persistSurface(surface: Surface): PersistedSurface {
   }
   return {
     selected: shownRun(surface),
-    launch: surface.launch,
+    launch: launchWithImages(launcherBehind(surface)),
     runs,
     requestDrafts: [...surface.requestDrafts],
     drawerOpen: surface.drawerOpen,
   };
+}
+
+/** The person's own launcher, also while a proposal fills the form. */
+function launcherBehind({ shown, launch, launchImages }: Surface): Launcher {
+  return shown._tag === 'Proposal' ? shown.replaced : { launch, launchImages };
+}
+
+/** `surface` with the person's own launcher as `launcher`. */
+function withLauncherBehind(surface: Surface, launcher: Launcher): Surface {
+  return surface.shown._tag === 'Proposal'
+    ? { ...surface, shown: { ...surface.shown, replaced: launcher } }
+    : { ...surface, ...launcher };
+}
+
+/** The launcher after `launched` started from it: cleared, unless the person
+ *  has written another task since (a pasted image is part of its text). A
+ *  file attached since stays. */
+export function clearLaunched(
+  surface: Surface,
+  launched: Pick<LaunchSurface, 'instruction' | 'mediaFiles'>,
+): Surface {
+  const { launch } = launcherBehind(surface);
+  if (launch.instruction !== launched.instruction) return surface;
+  const mediaFiles = launch.mediaFiles.filter(
+    (path) => !launched.mediaFiles.includes(path),
+  );
+  return withLauncherBehind(surface, {
+    launch: { ...launch, ...CLEARED_LAUNCH, mediaFiles },
+    launchImages: [],
+  });
+}
+
+/** `surface` showing `shown`. What a proposal put into the launcher leaves
+ *  with it. */
+function show(surface: Surface, shown: Shown): Surface {
+  const { launch, launchImages } = launcherBehind(surface);
+  return { ...surface, launch, launchImages, shown };
 }
 
 function retainedRuns<T extends RunSurface | FollowUpDraft>(
@@ -485,7 +543,7 @@ export function pruneSurface(
   }
   if (next === shown && runs === surface.runs && drafts === surface.drafts)
     return surface;
-  return { ...surface, runs, drafts, shown: next };
+  return { ...(next === shown ? surface : show(surface, next)), runs, drafts };
 }
 
 /**
@@ -508,22 +566,14 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
   const current = host.modelOptions.find(
     (option) => option.value === launch.model || option.value === ref,
   );
-  if (
-    host.botModel &&
-    surface.shown._tag !== 'Proposal' &&
-    !launch.chat &&
-    !launch.agent
-  ) {
-    if (launch.model !== host.botModel) patch.model = host.botModel;
-  } else if (
-    surface.shown._tag !== 'Proposal' &&
-    host.modelOptions.length > 0 &&
-    current === undefined
-  ) {
-    const next =
-      host.modelOptions.find((option) => isModelOptionAvailable(option)) ??
-      host.modelOptions[0];
-    patch.model = next.value;
+  if (surface.shown._tag !== 'Proposal') {
+    if (host.botModel && !launch.chat && !launch.agent) {
+      if (launch.model !== host.botModel) patch.model = host.botModel;
+    } else if (host.modelOptions.length > 0 && current === undefined) {
+      const next =
+        host.modelOptions.find(isModelOptionAvailable) ?? host.modelOptions[0];
+      patch.model = next.value;
+    }
   }
   if (
     launch.workingDirectory !== '' &&
@@ -536,17 +586,82 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
 }
 
 /**
- * Whether a follow-up can be sent to a stream: the one rule the composer's
- * Send button and the host's submit accelerator (Cmd+Alt+E) both read. The
- * stream must take a follow-up at all (`acceptsFollowUp`, which also decides
- * whether its composer shows), the draft must not be empty, and every pasted
- * image must already be stored by the host.
+ * Whether a message can be sent, to `run` or, with none, as a new task: the
+ * one rule the composer's Send button and the host's Run Task shortcut both
+ * read. A run must take a follow-up at all (`acceptsFollowUp`, which also
+ * decides whether its composer shows), the draft must not be empty, and
+ * every pasted image must already be stored by the host.
  */
-export function canSendFollowUp(run: RunView, draft: FollowUpDraft): boolean {
-  if (!acceptsFollowUp(run)) return false;
+export function canSend(run: RunView | null, draft: FollowUpDraft): boolean {
+  if (run && !acceptsFollowUp(run)) return false;
   if (draft.images.some((image) => 'path' in image && image.path === null))
     return false;
   return draft.text.trim() !== '' || draft.images.length > 0;
+}
+
+/** `draft` with `added` after its own text. The added images take numbers
+ *  the draft does not use. */
+export function appendDraft(
+  draft: FollowUpDraft,
+  added: FollowUpDraft,
+): FollowUpDraft {
+  const { images, rewrite } = renumberImageChips(
+    added.text,
+    added.images,
+    imageChips(draft.text),
+  );
+  return {
+    ...draft,
+    text: [draft.text, rewrite(added.text)].filter(Boolean).join('\n\n'),
+    images: [...draft.images, ...images],
+  };
+}
+
+/** Change the pasted image `name` in the message that holds it now, which
+ *  may no longer be the one it was pasted into. Null takes it out, with its
+ *  reference in the text. */
+export function updatePastedImage(
+  surface: Surface,
+  name: string,
+  change: { readonly preview: string } | { readonly path: string } | null,
+): Surface {
+  const updated = (draft: FollowUpDraft): FollowUpDraft | undefined => {
+    const image = draft.images.find(
+      (candidate) => 'path' in candidate && candidate.name === name,
+    );
+    if (!image) return undefined;
+    return change === null
+      ? {
+          ...draft,
+          text: draft.text.replaceAll(image.reference, ''),
+          images: draft.images.filter((other) => other !== image),
+        }
+      : {
+          ...draft,
+          images: draft.images.map((other) =>
+            other === image ? { ...image, ...change } : other,
+          ),
+        };
+  };
+  const launcher = (from: Launcher): Launcher | undefined => {
+    const draft = updated(launchDraft(from));
+    return (
+      draft && {
+        launch: { ...from.launch, instruction: draft.text },
+        launchImages: draft.images,
+      }
+    );
+  };
+  const launch = launcher(surface);
+  if (launch) return { ...surface, ...launch };
+  const behind = launcher(launcherBehind(surface));
+  if (behind) return withLauncherBehind(surface, behind);
+  for (const [runId, draft] of surface.drafts) {
+    const patch = updated(draft);
+    if (patch)
+      return applySurfaceAction(surface, { kind: 'draft', runId, patch });
+  }
+  return surface;
 }
 
 /**
@@ -581,7 +696,11 @@ export type SurfaceAction =
       readonly runId: RunId;
       readonly patch: Partial<FollowUpDraft>;
     }
-  | { readonly kind: 'launch'; readonly patch: LaunchPatch }
+  | {
+      readonly kind: 'launch';
+      readonly patch: LaunchPatch;
+      readonly images?: readonly DraftImage[];
+    }
   /** A proposal card's Edit: the launch form opens on the proposal, filled
    *  with what it would launch. */
   | {
@@ -630,7 +749,8 @@ export function updateRun(
 }
 
 /**
- * Whether a top-level run finished after this surface last showed it. A
+ * Whether a top-level run answered or ended ({@link hasNews}) after this
+ * surface last showed it. A
  * run it never recorded was never shown here (it predates the record, or
  * another host launched it), so it is not news either.
  */
@@ -638,7 +758,7 @@ export function isRunUnseen(
   surface: Pick<Surface, 'runs'>,
   run: RunView,
 ): boolean {
-  if (isChildRun(run) || run.standing.kind !== 'ended') return false;
+  if (isChildRun(run) || !hasNews(run)) return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
 }
@@ -657,8 +777,7 @@ export function applySurfaceAction(
       };
     case 'select':
       return {
-        ...surface,
-        shown: shownOf(action.runId),
+        ...show(surface, shownOf(action.runId)),
         arriving: null,
         drawerOpen: false,
       };
@@ -673,23 +792,30 @@ export function applySurfaceAction(
             })
           : surface.drafts,
       };
-    case 'selectNew':
+    case 'selectNew': {
+      const next = show(surface, SHOWN_NEW);
       return {
-        ...surface,
-        shown: SHOWN_NEW,
+        ...next,
         arriving: null,
         drawerOpen: false,
         requestError: null,
-        launch: { ...surface.launch, instruction: '', skills: [], chat: null },
+        launch: { ...next.launch, ...CLEARED_LAUNCH },
+        launchImages: [],
       };
+    }
     case 'editProposal':
       return {
         ...surface,
-        shown: { _tag: 'Proposal', ...action.proposal },
+        shown: {
+          _tag: 'Proposal',
+          ...action.proposal,
+          replaced: launcherBehind(surface),
+        },
         arriving: null,
         drawerOpen: false,
         requestError: null,
         launch: { ...surface.launch, ...action.patch },
+        launchImages: [],
       };
     case 'drawer':
       return { ...surface, drawerOpen: action.open };
@@ -704,7 +830,11 @@ export function applySurfaceAction(
       };
     }
     case 'launch':
-      return { ...surface, launch: { ...surface.launch, ...action.patch } };
+      return {
+        ...surface,
+        launch: { ...surface.launch, ...action.patch },
+        launchImages: action.images ?? surface.launchImages,
+      };
     case 'requestDraft':
       return {
         ...surface,

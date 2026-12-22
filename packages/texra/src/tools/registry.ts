@@ -25,18 +25,13 @@ import {
 
 // Local imports
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
-import { programsPrompt, texraPlugin } from '@texra/tools/texraPlugin';
+import { texraPlugin } from '@texra/tools/texraPlugin';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { THEORY_MODULES, THEORY_PROGRAMS } from './theory/programs';
 
 // Local file imports
 import { CODING_AGENT_PLUGINS } from './agentCli/externalAgents';
-import {
-  InlineComments,
-  InlineCommentTool,
-  type InlineCommentCapability,
-  type InlineCommentProvider,
-} from './comment/InlineCommentTool';
+import { InlineCommentTool } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
 import { EditorHost, editorRegistry, type EditorRegistry } from './editorHost';
 import { lean4 } from './lean/plugin';
@@ -89,13 +84,6 @@ export type TexraPlugin = Plugin & {
   readonly terminalOutput?: readonly string[];
 };
 
-/** The host capabilities (`ITool.hostCapability`) a plugin serves to a
- *  session's storage root, read each time a step asks. */
-const serves = (capabilities: (storage: string) => Iterable<string>) =>
-  Layer.succeed(HostCapabilities)({
-    of: (storage) => new Set(capabilities(storage)),
-  });
-
 /** The editor's diagnostics, offered while an editor attached for the
  *  session reads them: the plugin serves `HostCapabilities` from the same
  *  registry its tool reads. */
@@ -125,10 +113,7 @@ const MATH_IN_REPLIES = `For math in responses, use $...$ or \\(...\\) for inlin
  * prompt section, at every step that offers a tool, says how replies write
  * math and names the configured default bibliography.
  */
-const core = (
-  editors: EditorRegistry,
-  provider?: InlineCommentProvider,
-): TexraPlugin => ({
+const core = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'core',
     tools: [InlineCommentTool, OpenPdfTool, AskUserQuestionTool],
@@ -143,20 +128,11 @@ const core = (
         sections.push(`The default bibliography file is ${bibPath}.`);
       return sections.join('\n');
     },
-    // The editor's PDF viewer, where `open_pdf` is offered while one is
-    // attached; the host's Comments UI, for the one host that has one,
-    // where `inline_comment` is offered.
+    // The editor's comment threads and PDF viewer: `inline_comment` and
+    // `open_pdf` are offered while an attached window has them.
     processLayer: Layer.mergeAll(
       Layer.succeed(EditorHost)(editors),
-      ...(provider === undefined
-        ? []
-        : [Layer.succeed(InlineComments)(provider)]),
-      serves((storage) => [
-        ...editors.of(storage),
-        ...(provider === undefined
-          ? []
-          : ['inline-comments' satisfies InlineCommentCapability]),
-      ]),
+      Layer.succeed(HostCapabilities)(editors),
     ),
   }),
 });
@@ -185,7 +161,6 @@ const setup = (
 /** The theorist's programs, which a person or a model starts by name. */
 const theory: TexraPlugin = texraPlugin({
   id: 'theory',
-  prompt: programsPrompt('LaTeX', THEORY_PROGRAMS),
   scriptModules: THEORY_MODULES,
   programs: THEORY_PROGRAMS,
 });
@@ -194,8 +169,6 @@ const theory: TexraPlugin = texraPlugin({
 export const texraPlugins = (host: {
   /** Which host this is, as the setup agent's environment probe reports it. */
   readonly name: SetupHost['Service'];
-  /** The host's Comments UI behind `inline_comment`. */
-  readonly inlineComments?: InlineCommentProvider;
   /** The host's code editor (VS Code); none elsewhere. */
   readonly editor?: EditorIntegrationShape;
   /** What the composition's windows offer the editor tools (its window
@@ -251,7 +224,7 @@ export const texraPlugins = (host: {
       },
     },
     ...CODING_AGENT_PLUGINS,
-    core(editors, host.inlineComments),
+    core(editors),
     botPlugin(editors),
     { ...codemode, icons: { script: 'code' } },
     setup(host.name, host.editor),

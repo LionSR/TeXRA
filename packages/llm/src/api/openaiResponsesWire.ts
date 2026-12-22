@@ -202,7 +202,6 @@ export const DeltaEventSchema = Schema.Struct({
   logprobs: Schema.optional(Schema.NullOr(Schema.Array(Schema.Never))),
 });
 
-/** What every socket frame carries: its event type and lane. */
 // An error event in the stream's own sequence, with no HTTP status.
 const SequencedWebSocketErrorSchema = Schema.Struct({
   type: Schema.Literal('error'),

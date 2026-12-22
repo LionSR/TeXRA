@@ -24,6 +24,7 @@ import type {
 } from '@texra/hosts/uiHosts';
 
 import { visibleControlText } from '@cli/runtime/terminal/terminalText';
+import { useTypingAhead } from '@cli/tui/typingPause';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { botReviewDetails } from '@ui/copy/delegationApproval';
 import type { BotReview } from '@texra/shared/session/botReview';
@@ -98,10 +99,14 @@ function BotDialog({
     ),
     ...(text === undefined ? [] : ['', label, text]),
   ];
-  useInput((input, key) => {
-    if (key.escape || input === 'n') answer(false);
-    else if (!key.ctrl && !key.meta && input === 'y') answer(true);
-  });
+  const ahead = useTypingAhead();
+  useInput(
+    (input, key) => {
+      if (key.escape || input === 'n') answer(false);
+      else if (!key.ctrl && !key.meta && input === 'y') answer(true);
+    },
+    { isActive: !ahead },
+  );
   return (
     <FormFrame title={visibleControlText(title)} hints={hints} tone="warning">
       <ScrollableModalText

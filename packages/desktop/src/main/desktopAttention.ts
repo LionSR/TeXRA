@@ -7,11 +7,7 @@
 import { app, Notification, type BrowserWindow } from 'electron';
 import { Effect, FiberMap, Queue, Stream } from 'effect';
 
-import {
-  isChildRun,
-  runViewOf,
-  runStatusKey,
-} from '@texra-ai/worldline/schemas';
+import { isChildRun, runViewOf, outcomeOf } from '@texra-ai/worldline/schemas';
 import { logFailure } from '@texra-ai/worldline/plugins';
 import { runAttentionLine } from '@ui/copy/runStatus';
 
@@ -144,7 +140,7 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
             if (isChildRun(run)) continue;
             notices.push({
               runId: run.id,
-              line: runAttentionLine(run, runStatusKey(run)),
+              line: runAttentionLine(run, outcomeOf(run) ?? 'waiting'),
             });
           }
           const first = notices[0];

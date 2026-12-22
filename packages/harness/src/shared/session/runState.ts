@@ -420,7 +420,7 @@ export function applyRunRows(
   rows: readonly RunHistoryRow[],
 ): Result.Result<RunState | null, RunHistoryInconsistent> {
   let current = state;
-  // A row that only updates an existing state (a request, the config, an
+  // A row that only updates an existing state (the config, an
   // activation) is not a run history row; every other row is one, and
   // needs the opening run.position by the batch's end.
   let history = false;

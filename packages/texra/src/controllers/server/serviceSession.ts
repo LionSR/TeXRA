@@ -7,7 +7,7 @@
  * view inputs it carries.
  */
 import {
-  runViewOf,
+  selectedRunOf,
   RUN_RECORDS,
   Rejected,
   type RunView,
@@ -658,13 +658,10 @@ export function watchTask(
     sessionViews,
     Stream.mapEffect(({ view, inputs }) => {
       const { listing } = view;
-      const run = runViewOf(listing, runId);
+      const run = selectedRunOf(view, task);
       // A single batch can remove the task and reuse its id. Check the
       // complete read before exposing even the raw terminal output.
-      if (
-        view.historyId !== task.historyId ||
-        run?.createdAt !== task.createdAt
-      )
+      if (!run)
         return Effect.fail(
           new ServiceUnavailable({
             reason: 'The task is no longer in its project.',

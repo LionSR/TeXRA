@@ -65,8 +65,11 @@ export const noteDueLabel = (due: number | undefined): string | undefined =>
 /**
  * What waits on a run, as its tab or a status bar says it: the messages it
  * has yet to read (`2 queued messages`, or `queued 2` where a status bar has
- * a chip's room), then the earliest note it wrote itself for a later time.
- * Empty when nothing waits.
+ * a chip's room), then the earliest note it wrote itself for a later time
+ * (`note due Nov 14, 2026, 09:12 AM`), which is when it continues with
+ * nobody asking. Empty when nothing waits. The time is stated, never
+ * counted down, so the line stays true of a note that came due while no
+ * process held the run.
  */
 export function queuedInputLabel(
   run: Pick<RunView, 'queuedFollowUps'>,

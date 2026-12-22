@@ -2,94 +2,86 @@
 
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
-import { Result } from 'effect';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/scroller/scroller.js';
 
-// Local imports - shared webview
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-
 // Local imports - shared schemas and constants
+import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 import type {
   SettingsSectionName,
   SettingsTabPanelName,
+  SettingsTarget,
 } from '@texra/shared/settingsView/settingsTarget';
+import type { SettingsClientEnvelope } from '@texra/shared/settingsView/settingsViewMessages';
 import { TexraSignalElement } from '@ui/litBase';
 import { listMoveOfKey, nextListIndex } from '@ui/wa/listInteraction';
-import { registerTeXRAWebAwesomeIcons, waIcon } from '@ui/wa/webAwesomeIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view
+import {
+  renderStateSettingChoiceRow,
+  renderStateSettingToggleRow,
+} from './components/shared/stateSettingRows';
 import { SETTINGS_NAV_ENTRIES, type SettingsNavEntry } from './settingsNav';
 import { settingsViewStyles } from './styles';
 
 // Side-effect: register tab components
 import './tabs/MemoryTab';
-import './tabs/PrivacyTab';
 import './tabs/SubscriptionsTab';
 import './tabs/ModelsTab';
 import './tabs/AgentsTab';
-import './tabs/ApprovalTab';
 import './tabs/PluginsTab';
 import './tabs/SkillsTab';
 import './tabs/GitTab';
 import './tabs/LaTeXTab';
 
-// Local imports - module-scope settings state + composed message handlers
-import { applyOutboundMessage, postToHost } from './messageDispatcher';
+// Local imports - the host's client and what it last said
+import { connectSettings, type SettingsConnection } from './settingsHost';
 import {
   hostState,
-  resetSettingsState,
   selectedPanel,
   selectedSections,
   selectSettingsPage,
+  selectSettingsTarget,
 } from './settingsState';
 
-registerTeXRAWebAwesomeIcons();
+/** A section that holds one setting. */
+const oneRowSection = (row: TemplateResult): TemplateResult => html`
+  <div class="tab-content-container">
+    <div class="settings-section">${row}</div>
+  </div>
+`;
 
 @customElement('settings-app')
 export class SettingsApp extends TexraSignalElement {
   static override styles = [TexraSignalElement.styles, settingsViewStyles];
 
-  constructor() {
-    super();
-    // State lives at module scope in `settingsState.ts` and is shared across
-    // remounts in the same JS context (tests, hot reload), so what the host
-    // sent starts fresh on construction; the page on screen is kept.
-    resetSettingsState();
+  private connection?: SettingsConnection;
+
+  /** Connect the mounted view to its host's settings channel. */
+  connect(post: (message: SettingsClientEnvelope) => void): void {
+    this.connection = connectSettings(post);
   }
 
-  /** Apply a settings push from the Electron bridge or VS Code webview. */
+  /** One message from the host's settings channel. */
   receive(raw: unknown): void {
-    const applied = applyOutboundMessage(raw);
-    if (Result.isSuccess(applied)) return;
-    const command =
-      raw && typeof raw === 'object' && 'command' in raw
-        ? String(raw.command)
-        : 'unknown';
-    console.warn(
-      `[SettingsApp] Message validation failed for command "${command}".`,
-      applied.failure,
-    );
+    this.connection?.receive(raw);
   }
 
-  private readonly messageListener = (event: MessageEvent): void =>
-    this.receive(event.data);
+  /** Show the page a link of the surrounding shell names. */
+  show(target: SettingsTarget): void {
+    selectSettingsTarget(target);
+  }
 
   /** True when the Electron desktop renderer mounted this webview. */
   private get isDesktopHost(): boolean {
     return this.hasAttribute('data-desktop-view');
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    if (!this.isDesktopHost)
-      window.addEventListener('message', this.messageListener);
-    postToHost({ command: SETTINGS_VIEW_COMMANDS.WEBVIEW_READY });
-  }
-
   override disconnectedCallback(): void {
-    window.removeEventListener('message', this.messageListener);
+    this.connection?.disconnect();
     super.disconnectedCallback();
   }
 
@@ -272,18 +264,17 @@ export class SettingsApp extends TexraSignalElement {
       case 'general':
         if (desktopHost && section === 'appearance')
           return html`<slot name="appearance"></slot>`;
-        if (section === 'approval') return html`<approval-tab></approval-tab>`;
+        if (section === 'approval')
+          return oneRowSection(
+            renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING),
+          );
         return section === 'git'
           ? html`<git-tab></git-tab>`
-          : html`<privacy-tab></privacy-tab><slot name="privacy"></slot>`;
+          : html`${oneRowSection(renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING))}<slot
+                name="privacy"
+              ></slot>`;
     }
-    // Exhaustiveness guard: `activePanel` is a `SettingsTabPanelName`, so every
-    // entry in `SETTINGS_TAB_ORDER` must have a case above. A tab appended to
-    // `SETTINGS_TAB_ORDER` with no case here is a compile error on the
-    // assignment below instead of silently rendering the Memory panel (the
-    // old `case 'memory': default:` fusion). The guard is unreachable at
-    // runtime for any valid panel, so an unknown value is a loud throw, not a
-    // quiet wrong panel.
+    // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
     const unhandled: never = activePanel;
     throw new Error(`Unhandled settings panel: ${unhandled}`);
   }

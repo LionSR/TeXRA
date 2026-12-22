@@ -10,6 +10,7 @@
 
 import { Effect, type Scope } from 'effect';
 import {
+  agentTurnLimit,
   chooseReasoning,
   type ModelConfig,
   type ReasoningRequest,
@@ -21,10 +22,7 @@ import {
 } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import {
-  noApiKeyProviderSentence,
-  unknownModelSentence,
-} from '@model/computeModelOptions';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
 import type { Secrets } from '@platform/secrets';
@@ -119,11 +117,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     decision,
   };
   const { route } = decision;
-  if (route.kind === 'no-api-key') {
-    return yield* new RouteUnavailable({
-      message: noApiKeyProviderSentence(requested),
-    });
-  }
+  const turnLimitMs = agentTurnLimit(ask, route);
   const credential = yield* routeCredential(route);
   const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
@@ -162,5 +156,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     ...('plan' in credential && credential.plan
       ? { plan: credential.plan }
       : {}),
+    ...(turnLimitMs !== undefined && { turnLimitMs }),
   };
 });

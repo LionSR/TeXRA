@@ -32,15 +32,11 @@ const WorkspaceRootOptionDataSchema = Schema.Struct({
  */
 const MissingToolSchema = Schema.Struct({
   labels: Schema.Array(Schema.String),
-  /** What TeXRA can't do without it, completing "TeXRA can't …". */
-  usedFor: Schema.String,
 });
 export type MissingTool = typeof MissingToolSchema.Type;
 
 /** How a project is named in a rail row, a chip, and the hero title. */
 const ProjectDisplaySchema = Schema.Struct({
-  /** Session identity, distinct from the folder where tasks run. */
-  key: Schema.NonEmptyString,
   name: Schema.String,
   /** Absent while the window has no open folder. */
   root: Schema.optional(Schema.NonEmptyString),
@@ -57,12 +53,9 @@ export function projectName(root: string): string {
 /** The display record of one open folder, produced by the host once so no
  *  renderer derives a name from a path; the no-folder session reads as the
  *  prompt to open one. */
-export function projectDisplayOf(
-  key: string,
-  root: string | undefined,
-): ProjectDisplay {
-  if (root === undefined) return { key, name: 'No project open' };
-  return { key, name: projectName(root), root };
+export function projectDisplayOf(root: string | undefined): ProjectDisplay {
+  if (root === undefined) return { name: 'No project open' };
+  return { name: projectName(root), root };
 }
 
 /**

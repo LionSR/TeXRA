@@ -33,7 +33,6 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 
 import { capReached } from './spendCap';
 import type { RunLaunch } from './run/AgentRun';
-import type { RunReport } from './runReport';
 import { scriptEndDelivery } from './scriptRun';
 
 /** A subagent's context lines, after its wall time: its working directory. */
@@ -41,6 +40,13 @@ const contextLines = (workingDirectory: string | undefined): string[] =>
   workingDirectory
     ? [`<working-directory>${escapeText(workingDirectory)}</working-directory>`]
     : [];
+
+/**
+ * A run's report to its lifecycle, not an end: what it answered and edited,
+ * and `error`, the model failure its turn ended on, which the `run.end` row
+ * records and a failed child's delivery words.
+ */
+export type RunReport = Pick<RunEnd, 'outcome' | 'output' | 'error'>;
 
 /**
  * What the end of a child that did not complete tells the run it worked
@@ -93,17 +99,15 @@ export const childEndReport = Effect.fn('childEndReport')(
         runId,
         script.title,
         report.outcome,
-        report.failure === undefined
-          ? null
-          : runEndErrorMessage(report.failure),
+        report.error === undefined ? null : runEndErrorMessage(report.error),
         stop,
-        ctx.startedAt,
+        wallTimeMs,
       );
     const delivery = {
       family: DELIVERY_FAMILY.agent,
       runId,
       wallTimeMs,
-      lines: contextLines(ctx.workingDirectory),
+      lines: contextLines(ctx.env.workingDirectory),
     };
     const name = runIdentityName(ctx.entry.start.identity);
     const agent = { name: DELIVERY_ATTRIBUTE.agent, value: name };
@@ -113,7 +117,7 @@ export const childEndReport = Effect.fn('childEndReport')(
         const message = yield* unfinishedChildMessage(
           runId,
           name,
-          { outcome: report.outcome, error: report.failure },
+          report,
           stop,
         );
         return message === null

@@ -26,14 +26,14 @@ import {
  * Progress carries display rows. A run's output belongs to the result
  * record alone. An end reports the outcome and any failure or process exit.
  */
-export const CLI_NDJSON_CONTRACT = 4;
+export const CLI_NDJSON_CONTRACT = 5;
 
 /**
  * An installed plugin as a run result names it: where it came from and, for
  * a fetched plugin, the commit it is pinned to.
  */
 const CliPluginPinSchema = InstalledPluginSchema.mapFields(
-  Struct.pick(['name', 'source', 'ref', 'commit']),
+  Struct.pick(['name', 'origin', 'path']),
 );
 export type CliPluginPin = typeof CliPluginPinSchema.Type;
 

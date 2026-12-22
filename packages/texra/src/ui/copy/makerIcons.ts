@@ -35,9 +35,12 @@ const MAKER_ICON: Readonly<Record<string, IconName>> = Object.freeze({
   xai: 'brand-xai',
 } satisfies Partial<Record<Maker, IconName>>);
 
-/** The mark of the company behind a model or a coding agent: by the
- *  provider of a registered model, by the provider a reference names before
- *  its slash (an external agent's own model id), or by the agent's id.
+/** The mark of the company behind a provider or a coding agent, by its id.
  *  A provider with no mark of its own (`others`) has none. */
 export const makerIcon = (provider: string): IconName | undefined =>
   Object.hasOwn(MAKER_ICON, provider) ? MAKER_ICON[provider] : undefined;
+
+/** The mark of a model's maker: a reference names its provider before its
+ *  slash, a registered model's and an external agent's own alike. */
+export const modelMakerIcon = (model: string): IconName | undefined =>
+  makerIcon(model.split('/', 1)[0]);

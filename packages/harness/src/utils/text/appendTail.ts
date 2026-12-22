@@ -107,8 +107,8 @@ export function headTail(budget: {
 
 /** The note an excerpt shows where it left `elided` characters out: of a
  *  tool result, of a command's `stream`, or where a capped process log left
- *  part of a stream out. Every text a model or a log reads that was cut for
- *  length says so with this note. */
+ *  part of a stream out. A text cut for length where a model reads it says so,
+ *  with this note unless its own view states what it leaves out. */
 export const elidedNote = (elided: number, stream?: string): string =>
   `[... ${formatCount(elided)} characters elided${stream === undefined ? '' : ` from ${stream}`} ...]`;
 

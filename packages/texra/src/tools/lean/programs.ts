@@ -25,7 +25,7 @@ import prove from './programs/prove.js?raw';
 import checked from './programs/checked.js?raw';
 
 /** The lean4 plugin's script modules, by name: `checked`, which the
- *  programs that change files share, and one per program. */
+ *  programs share, and one per program. */
 export const LEAN_MODULES = Object.freeze({
   checked,
   prove,

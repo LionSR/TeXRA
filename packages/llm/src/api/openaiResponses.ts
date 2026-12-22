@@ -14,12 +14,7 @@ import {
   type ResolvedTurn,
   backgroundCapable,
 } from '../turn.js';
-import {
-  ModelError,
-  sdkModelError,
-  fillModelError,
-  remoteOperation,
-} from '../errors.js';
+import { ModelError, sdkModelError, fillModelError } from '../errors.js';
 import { firstNumber, firstString } from './failureReply.js';
 import { originOf } from '../protocol.js';
 import { backgroundLifecycle } from './background.js';
@@ -206,7 +201,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
           'Background submission ended without acceptance evidence.',
         );
       const { id, running, failure } = yield* responseReceipt(first.value);
-      const operation = remoteOperation(origin, id);
+      const operation = { origin, providerResponseId: id };
       if (running) return { kind: 'accepted' as const, operation };
       yield* Ref.update(learned, (known) => ({ ...known, operation }));
       if (failure) return yield* failure;

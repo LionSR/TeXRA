@@ -68,7 +68,7 @@ const DiagnosticsInputSchema = Schema.Union([
     }),
     confidence: CriticismConfidenceSchema.annotate({
       description:
-        'Confidence 1–5: 5=certain, 4=high certainty with minor subjectivity, 3=reasonable but field-dependent, 2=subjective, 1=speculative.',
+        'Confidence, the \\criticize scale: 1 (a guess) to 5 (certain).',
     }),
   }),
 ]);

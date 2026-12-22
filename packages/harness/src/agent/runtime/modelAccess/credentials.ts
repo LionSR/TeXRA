@@ -8,12 +8,13 @@ import { Effect } from 'effect';
 
 import {
   apiKey,
+  type ApiKeyProviderId,
   type CredentialRoute,
-  decideModelRoute,
   exposeApiKey,
-  type ModelConfig,
   ModelError,
-  OWN_KEY_ROUTE_FACTS,
+  ownKeyRoute,
+  providerDisplayName,
+  type SessionPlanRoute,
 } from '@texra-ai/llm';
 import {
   type SessionToken,
@@ -26,14 +27,10 @@ import { RouteUnavailable } from '@common/errors/agentErrors';
 import {
   keyUnreadableSentence,
   missingKeySentence,
-  noApiKeyProviderSentence,
 } from '@model/computeModelOptions';
 import { readEndpointFacts } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { SettingsStores } from '@shared/config/settings';
-
-/** A route that bills a signed-in subscription session. */
-type SessionRoute = Extract<CredentialRoute, { kind: 'session' }>['plan'];
 
 /**
  * The credential of one route: `bearer` is what the transport sends, a key
@@ -66,7 +63,7 @@ interface KeyCredential {
  * {@link RouteUnavailable}.
  */
 const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
-  route: SessionRoute,
+  route: SessionPlanRoute,
 ): Effect.fn.Return<
   RouteCredential,
   RouteUnavailable,
@@ -151,13 +148,12 @@ export function routeCredential(
 }
 
 /**
- * The user's own key for `config` and the endpoint they set for its
- * provider, for a request llm does not model (audio transcription): the
- * route `config` takes with every preference off.
+ * The user's own key for `provider` and the endpoint they set for it, for a
+ * request llm does not model (audio transcription).
  */
 export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
   stores: SettingsStores,
-  config: ModelConfig,
+  provider: ApiKeyProviderId,
 ): Effect.fn.Return<
   { readonly bearer: string; readonly endpoint: string },
   RouteUnavailable,
@@ -167,13 +163,10 @@ export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
   const endpoints = yield* readEndpointFacts(stores).pipe(
     Effect.mapError(RouteUnavailable.of),
   );
-  const route = decideModelRoute(config, {
-    ...OWN_KEY_ROUTE_FACTS,
-    ...endpoints,
-  });
+  const route = ownKeyRoute(provider, endpoints);
   if (route.kind !== 'api-key') {
     return yield* new RouteUnavailable({
-      message: noApiKeyProviderSentence(config),
+      message: `${providerDisplayName(provider)} has no endpoint of its own.`,
     });
   }
   const credential = yield* apiKeyCredential(route);

@@ -25,7 +25,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import {
   isInterrupted,
   joinFacts,
-  rollupOf,
   formatCompactDuration,
   truncateSummary,
   turnStartedAt,
@@ -235,32 +234,24 @@ export class BackgroundTasksPanel extends TexraElement {
     if (!changed.has('activity') && !changed.has('side')) return;
     const { owner, view } = this.activity;
     this.rows.length = 0;
-    // A descendant can still be running after its parent finishes.
-    const outcomes = { completed: 0, failed: 0, cancelled: 0 };
-    let approval = false;
-    const visit = (parent: RunView, depth: number): RunView['rollup'] =>
-      rollupOf(
-        this.side
-          ? [...desktopChildren(view, parent)]
-          : stageChildIds(parent, view, undefined).map((id) =>
-              HashMap.getUnsafe(view.runs, id),
-            ),
-        (child) => {
-          this.rows.push({ child, depth });
-          const { standing } = child;
-          if (standing.kind === 'ended') outcomes[standing.outcome] += 1;
-          if (child.approval !== 'none') approval = true;
-          return this.side && child.identity.kind !== 'agent'
-            ? rollupOf([])
-            : visit(child, depth + 1);
-        },
-      );
-    const rollup = visit(owner, 0);
+    const visit = (parent: RunView, depth: number): void => {
+      const children = this.side
+        ? desktopChildren(view, parent)
+        : stageChildIds(parent, view, undefined).map((id) =>
+            HashMap.getUnsafe(view.runs, id),
+          );
+      for (const child of children) {
+        this.rows.push({ child, depth });
+        if (!this.side || child.identity.kind === 'agent')
+          visit(child, depth + 1);
+      }
+    };
+    visit(owner, 0);
     // The side list has a plain heading; only the inline card counts.
     if (this.side) return;
     this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
-    ${dispatchSummary(rollup, outcomes)}${
-      approval
+    ${dispatchSummary(owner.rollup.dispatched)}${
+      this.rows.some(({ child }) => child.approval !== 'none')
         ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
             >${statusMark(WAITING)}${WAITING.word}</span
           >`
@@ -286,7 +277,7 @@ export class BackgroundTasksPanel extends TexraElement {
       </div>
     `;
     if (this.side) {
-      const agents = this.activity.owner.rollup.kinds.agent;
+      const { agents } = this.activity.owner.rollup;
       const heading =
         agents === 0
           ? 'Jobs'

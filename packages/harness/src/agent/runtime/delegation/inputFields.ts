@@ -127,6 +127,10 @@ export const CHILD_FIELDS = Object.freeze({
   ),
 });
 
+/** What a script's waiting call for a child can fail with. */
+export const CHILD_REJECTIONS =
+  'Waiting calls can reject with `AgentFailed`, `TimedOut`, `BudgetExceeded`, `Skipped`, `DuplicateCall` or `ModelUnavailable`.';
+
 /** How agent and program calls deliver results in each run mode. */
 export const CHILD_TIMING =
   'One-shot runs ignore `run_in_background` and always wait. Otherwise, direct calls run in the background. In scripts, set `run_in_background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';

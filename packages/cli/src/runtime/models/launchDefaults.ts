@@ -120,7 +120,8 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
 interface ResolveChatDefaultsInit {
   /** The setting slots the `texra.chat` section is read from. */
   readonly stores: SettingsStores;
-  /** `--model` (checked by the chat command) or the resumed run's model. */
+  /** `--model` (checked by the chat command), the resumed run's model or a
+   *  setup conversation's. */
   readonly modelOverride?: string;
   readonly envModel?: string;
 }

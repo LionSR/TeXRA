@@ -460,6 +460,8 @@ export function dispatchSections(
   input: InputSections,
   result: ToolOutput,
   failed: boolean,
+  /** The person declined the call with a note, stored as its failure. */
+  declined: boolean,
   mcp: boolean,
 ): {
   sections: readonly ToolSection[];
@@ -473,8 +475,7 @@ export function dispatchSections(
   if (kind === 'message') return { sections, output: 'withheld' };
 
   // MCP suppresses raw output even when another builder matched first.
-  // For example, mcp:server/edit has a diff and suppresses raw output
-  // even when the edit failed.
+  // For example, mcp:server/edit has a diff and suppresses raw output.
   let holdsOutput = mcp;
   if ((kind === 'edit' && input.filePath) || kind === 'write') {
     // The call's own file leads its sections: the link opens it where the
@@ -511,8 +512,11 @@ export function dispatchSections(
     const extra = mcpResultSections(result);
     if (extra.length) sections = [...sections, ...extra];
   }
-  // An applied diff stands for its confirmation. A failed edit's output
-  // is the failure, which the diff cannot show.
+  // A failed edit changed nothing, so its row shows the failure and no diff.
+  // A declined one keeps the change the person's note is about.
+  if (kind === 'edit' && failed && !declined)
+    sections = sections.filter((section) => section.kind !== 'diff');
+  // An applied diff stands for its confirmation.
   if (holdsOutput) return { sections, output: 'rendered-by-sections' };
   if (kind === 'edit' && !failed) return { sections, output: 'withheld' };
   if (kind === 'read') return { sections, output: 'withheld' };

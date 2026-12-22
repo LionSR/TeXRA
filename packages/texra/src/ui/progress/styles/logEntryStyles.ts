@@ -172,7 +172,7 @@ export const logEntryStyles = css`
     contain-intrinsic-size: auto 40px;
   }
 
-  /* Base/content resets and the header's padding come from
+  /* The content's reset and the header's padding come from
      commonViewStyles, which every consumer of this sheet loads first. Only
      the compact header height is specific to log banners. */
   wa-details.banner-details::part(header) {
@@ -244,10 +244,6 @@ export const logEntryStyles = css`
     vertical-align: top;
   }
 
-  .banner-details:not([open]) .banner-content {
-    display: none;
-  }
-
   /* Terminal-style output: monospace font, tighter spacing, no log bullets.
      Applied to runs that proxy raw process output (e.g. bash child runs)
      so their stdout/stderr reads like a terminal instead of a logger. */
@@ -270,11 +266,10 @@ export const logEntryStyles = css`
 `;
 
 /**
- * Shared collapsing rules for the custom-element banner panels
- * (`<context-management>`, and `<latexdiff-results>` in the file list). These run inside the
- * component shadow root, so the class-scoped `.banner-details` rule in this
- * sheet cannot reach them; each panel loads this block alongside its own
- * `wa-details` margin.
+ * Collapsing rules for the `<context-management>` banner. It renders in its
+ * own shadow root, where the class-scoped `.banner-details` rule in this
+ * sheet cannot reach, so it loads this block alongside its own `wa-details`
+ * margin.
  */
 export const bannerDetailsWaDetailsStyles = css`
   wa-details {

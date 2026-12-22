@@ -41,7 +41,6 @@ import type {
   ErrorRow,
   LogRow,
   MessageSender,
-  ProgressStatusRow,
   UserRow,
 } from '@texra-ai/worldline/transcript';
 
@@ -203,18 +202,6 @@ export function formatUserMessageTemplate(
   if (row.sender !== undefined)
     return formatReceivedMessage(row.text.full, row.sender);
   return html`<user-message .row=${row} .origin=${origin}></user-message>`;
-}
-
-/** Format progress status entry as TemplateResult. */
-export function formatProgressStatusTemplate(
-  row: ProgressStatusRow,
-): TemplateResult {
-  const { level, timestamp } = row;
-  const summaryText = row.summary.full;
-
-  // prettier-ignore
-  return html`<div
-    ><div class="log-line">${logLineTimestamp(timestamp, level, true)} <span class=${`message-${level}`}>${summaryText}</span></div></div>`;
 }
 
 /**

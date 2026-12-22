@@ -7,7 +7,6 @@ import { Effect, FiberHandle, Stream } from 'effect';
 // Local imports - Slack connection and the desktop browser sign-in
 import { loginWithLoopback } from '@texra-ai/llm/node';
 import { GlobalValues, Secrets } from '@texra-ai/worldline/plugins';
-import { SlackCommand } from '../../shared/desktopSlackMessages.js';
 import {
   SLACK,
   slackThreads,
@@ -16,7 +15,7 @@ import {
   slackSecretKey,
 } from './profile.js';
 import { SlackFailed, SLACK_RELAY, slackRelay } from './relay.js';
-import { parsedRoute } from '../desktopIpcTypes.js';
+import type { DesktopRoutes } from '../desktopRoutes.js';
 import type { DesktopWindowHost } from '../desktopWindowHost.js';
 
 /** The window owns the login attempt. Its browser link works in any
@@ -133,8 +132,8 @@ export const desktopSlackSettings = Effect.fn('desktop.slackSettings')(
       ),
     );
 
-    return {
-      'desktop:slack': parsedRoute(SlackCommand, (message) =>
+    const routes: DesktopRoutes<'desktop:slack'> = {
+      'desktop:slack': (message) =>
         Effect.gen(function* () {
           const { action } = message;
           if (action === 'read') return yield* publish;
@@ -179,7 +178,7 @@ export const desktopSlackSettings = Effect.fn('desktop.slackSettings')(
             );
           yield* changeSlack(profile, undefined);
         }),
-      ),
     };
+    return routes;
   },
 );

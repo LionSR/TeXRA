@@ -14,7 +14,7 @@ carry `programs/<name>.js` and the agent writes its own as `own:<name>`;
 code mode is the only mode. The full plan, its decisions and its revision
 history are at
 `83e3e1e:.agents/docs/proposed/architecture/2026-11-06-programs-not-agents.md`.
-Its open questions went to `../simplification/owner-decisions.md`, and
+Its open questions went to `394e9068:.agents/docs/proposed/simplification/owner-decisions.md`, and
 what it left with reasons is in `.agents/docs/refuted-candidates.json`
 (the `PROGRAMS-*` entries).
 

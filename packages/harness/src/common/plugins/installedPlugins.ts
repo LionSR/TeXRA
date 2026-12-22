@@ -1,5 +1,5 @@
 // Installing Claude Code and Codex plugins: fetch or reference one, pin it,
-// and record it in `plugins.installed`, the one install record the
+// and record it in `plugins.records`, the one install record the
 // CLI, the extension and the desktop read and write. Nothing from a plugin
 // runs here: git only fetches, and an install records the plugin disabled
 // until the user enables it and trusts the version it is at (`./pluginTrust`).
@@ -46,6 +46,7 @@ import {
   ioError,
   PluginError,
   PluginRequestError,
+  readInstalledPlugin,
   readPlugin,
 } from './pluginManifest';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -55,9 +56,10 @@ export type PluginOrigin =
   | { readonly kind: 'git'; readonly url: string; readonly ref?: string }
   | { readonly kind: 'local'; readonly path: string };
 
-/** `<global storage>/plugins`: each fetched plugin lives in `<name>/` here. */
+/** Each fetched plugin lives in `<name>/` here. `<global storage>/plugins`
+ *  holds an earlier build's checkouts and is left alone. */
 const pluginsDir = ({ globalStorage }: Pick<PluginEnv, 'globalStorage'>) =>
-  path.join(globalStorage, 'plugins');
+  path.join(globalStorage, 'installed-plugins');
 
 /** The managed directory a fetched plugin named `name` lives in. */
 const managedDir = (env: Pick<PluginEnv, 'globalStorage'>, name: string) =>
@@ -145,16 +147,6 @@ const cleanupDir = (dir: string) =>
     ),
   );
 
-/** Where the plugins of one fetch came from. */
-type Fetched =
-  | { readonly kind: 'local' }
-  | {
-      readonly kind: 'git';
-      readonly url: string;
-      readonly ref?: string;
-      readonly commit: string;
-    };
-
 interface InstallRun {
   readonly env: PluginEnv;
   /** Names claimed earlier in this install. */
@@ -192,7 +184,7 @@ const standIn = ({ entry }: Extract<PluginCandidate, { kind: 'dir' }>) => ({
 
 const installFromRoot = Effect.fn('installFromRoot')(function* (
   root: string,
-  fetched: Fetched,
+  origin: InstalledPlugin['origin'],
   only: readonly string[],
   run: InstallRun,
   nested: boolean,
@@ -220,12 +212,8 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
     }
     const plugin = yield* readPlugin(candidate.dir, candidate.entry);
     yield* claimName(run, plugin.name);
-    let location: Pick<InstalledPlugin, 'source' | 'path' | 'ref' | 'commit'> =
-      {
-        source: candidate.dir,
-        path: candidate.dir,
-      };
-    if (fetched.kind === 'git') {
+    let pluginPath = candidate.dir;
+    if (origin.kind === 'git') {
       // Each fetched plugin gets its own managed copy of the checkout, so
       // update and remove act on one plugin without touching another.
       const dest = managedDir(run.env, plugin.name);
@@ -243,16 +231,12 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
       // The checkout holds no symlinks (`checkoutDetached` writes them as
       // plain files), so the copy has none to rewrite.
       yield* fs.copy(root, dest).pipe(Effect.mapError(ioError));
-      location = {
-        source: fetched.url,
-        ...(fetched.ref ? { ref: fetched.ref } : {}),
-        commit: fetched.commit,
-        path: path.join(dest, path.relative(root, candidate.dir)),
-      };
+      pluginPath = path.join(dest, path.relative(root, candidate.dir));
     }
     records.push({
       name: plugin.name,
-      ...location,
+      origin,
+      path: pluginPath,
       ...standIn(candidate),
       enabled: false,
     });
@@ -400,7 +384,7 @@ const removePlugin = Effect.fn('removePlugin')(function* (
       });
   }
   // A local plugin's directory is the user's; a leftover one is managed.
-  const local = plugin !== undefined && plugin.commit === undefined;
+  const local = plugin?.origin.kind === 'local';
   if (!local) yield* removeDir(dir);
   yield* removeDir(dataDir);
   return plugin === undefined
@@ -432,41 +416,36 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
   return yield* Effect.forEach(
     targets,
     Effect.fnUntraced(function* (plugin) {
-      const dir = managedDir(env, plugin.name);
-      const commit =
-        plugin.commit === undefined
-          ? undefined
-          : yield* fetchPinned(dir, plugin.source, plugin.ref);
+      const { name, origin } = plugin;
+      if (origin.kind === 'local') {
+        yield* readInstalledPlugin(plugin);
+        return { name } satisfies PluginUpdate;
+      }
+      const dir = managedDir(env, name);
+      const commit = yield* fetchPinned(dir, origin.url, origin.ref);
       // The new checkout must read as a plugin, or the record would pin a
       // commit no host can load.
-      yield* readPlugin(plugin.path, plugin).pipe(
+      yield* readInstalledPlugin(plugin).pipe(
         Effect.tapError(() =>
-          plugin.commit === undefined
-            ? Effect.void
-            : checkoutDetached(dir, plugin.commit).pipe(
-                // The reread failure is the one to report; a failed restore
-                // is named beside it.
-                Effect.catch((error) =>
-                  Effect.logWarning(
-                    `Could not restore ${dir} to ${plugin.commit}: ${error.message}`,
-                  ),
-                ),
+          checkoutDetached(dir, origin.commit).pipe(
+            // The reread failure is the one to report; a failed restore is
+            // named beside it.
+            Effect.catch((error) =>
+              Effect.logWarning(
+                `Could not restore ${dir} to ${origin.commit}: ${error.message}`,
               ),
+            ),
+          ),
         ),
       );
-      if (commit !== undefined)
-        yield* updateInstalled(env, plugin.name, (found) => ({
-          ...found,
-          commit,
-        }));
-      const update: PluginUpdate = {
-        name: plugin.name,
-        ...(plugin.commit !== undefined &&
-          commit !== undefined && {
-            fetched: { from: plugin.commit, to: commit },
-          }),
-      };
-      return update;
+      yield* updateInstalled(env, name, (found) => ({
+        ...found,
+        origin: { ...origin, commit },
+      }));
+      return {
+        name,
+        fetched: { from: origin.commit, to: commit },
+      } satisfies PluginUpdate;
     }),
   );
 });

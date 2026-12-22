@@ -180,8 +180,8 @@ export function registerCommands(
     'texra.removeApiKey': () => removeApiKey(roots),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),
     'texra.setApiKey': setApiKeyHandler(roots),
-    // Without a configuration the command is the composer's accelerator
-    // (Cmd+Alt+E): its Send, in the view the user is in. With one, it starts
+    // Without a configuration the command is the composer's shortcut:
+    // its Send, in the view the user is in. With one, it starts
     // a fresh run of it on the window's launcher and finishes when the run
     // ends; a configuration that does not decode fails the command with the
     // launch's rejection.

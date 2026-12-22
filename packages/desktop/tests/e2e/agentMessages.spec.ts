@@ -245,7 +245,7 @@ test('names the agents of a task and shows their messages at both ends', async (
       .click();
     await expect(waiting).toHaveCount(1);
     await expect(field).toBeFocused();
-    await expect(field).toHaveValue('And n = 1.\nCheck n = 2 too.');
+    await expect(field).toHaveValue('And n = 1.\n\nCheck n = 2 too.');
     await screenshot('edit-message');
     await field.press('Enter');
     await expect(waiting).toHaveCount(2);

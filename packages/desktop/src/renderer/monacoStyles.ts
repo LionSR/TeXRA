@@ -1,7 +1,11 @@
 import { css } from 'lit';
 
-/** The same widget typography and geometry for the editor and diff viewer. */
-export const monacoStyles = css`
+// The widget typography and geometry of the editor and diff viewer, adopted
+// by the document when the renderer imports this module.
+//
+// Monaco injects unlayered styles after loading. An adopted sheet cascades
+// after them, so this geometry cannot depend on load order.
+const { cssText } = css`
   /* Context menus may be portaled outside the editor's shadow/slot tree.
      Give those portals the same host palette as the editor theme adapter. */
   :root,
@@ -133,3 +137,7 @@ export const monacoStyles = css`
     font-family: var(--font-family);
   }
 `;
+
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(cssText);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];

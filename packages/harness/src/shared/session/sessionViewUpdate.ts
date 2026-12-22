@@ -435,8 +435,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
       return;
     let totals = counts.get(id);
     if (!totals) {
-      const current = parent.run.rollup;
-      totals = { ...current, kinds: { ...current.kinds } };
+      totals = structuredClone(parent.run.rollup);
       counts.set(id, totals);
     }
     countChild(totals, run, delta);
@@ -937,7 +936,6 @@ function applyRunEvent(
       return run;
     }
     case 'run.config': {
-      // A process has no model; any other run is on its newest config's.
       const { config } = event;
       // Only root conversations get automatic titles. For a delegated task
       // use the assignment, respecting any redaction in its display text.
@@ -949,12 +947,11 @@ function applyRunEvent(
           : '';
       // Trimmed, as its launch reads it (`parseWorkingDirectory`).
       const workingDirectory = config.workingDirectory?.trim();
-      const kept = config.model ?? run.model;
-      const model = run.identity.kind === 'process' ? null : kept;
       run.title = run.description || assignment || run.label;
-      run.model = model;
+      // A process has no model; any other run is on its newest config's.
+      run.model =
+        run.identity.kind === 'process' ? null : (config.model ?? run.model);
       if ('messageSource' in config) run.messageSource = config.messageSource;
-      run.modelLabel = model === null ? null : modelSelectionLabel(model);
       run.command =
         run.identity.kind === 'process' && 'instruction' in config
           ? config.instruction
@@ -962,6 +959,10 @@ function applyRunEvent(
       run.inputFiles = 'inputFiles' in config ? config.inputFiles : [];
       run.workingDirectory = workingDirectory || null;
       run.program = 'program' in config ? config.program : null;
+      run.modelLabel =
+        run.model === null || run.identity.kind === 'script' || run.program
+          ? null
+          : modelSelectionLabel(run.model);
       return run;
     }
     case 'context.state':
@@ -1081,7 +1082,10 @@ function applyEvent(u: Update, input: EventInput): boolean {
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
   // A later read can repeat older rows without moving the clock back.
-  next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
+  // A title is about the run, not work of it: one that lands after the
+  // answer was read must not mark the run unread.
+  if (event.type !== 'run.description')
+    next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
   next.grants = work.record.grants ?? before.grants;
   if (starts || standing !== null)
     updateRun(u, next, starts ? undefined : before);
@@ -1119,7 +1123,7 @@ function applyTranscriptRow(
   if (next === selected.content) return true;
   selected.content = next;
   (u.transcripts ??= new Map()).set(id, 'summary');
-  if (event.at > run.lastTimestamp) {
+  if (event.type !== 'run.description' && event.at > run.lastTimestamp) {
     const changed = ownCopy(u.owned, run, (held) => ({ ...held }));
     changed.lastTimestamp = event.at;
     if (changed !== run) setRun(u, changed);

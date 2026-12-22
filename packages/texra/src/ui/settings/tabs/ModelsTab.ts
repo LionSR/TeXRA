@@ -28,8 +28,7 @@ export class ModelsTab extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) section: SettingsSectionName<'models'> =
-    'subscriptions';
+  @property({ attribute: false }) section!: SettingsSectionName<'models'>;
 
   private renderSection(): TemplateResult {
     switch (this.section) {

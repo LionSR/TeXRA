@@ -13,7 +13,6 @@
 import { Effect, ScopedRef } from 'effect';
 
 import { callRequests } from '@agent/runtime/requests';
-import { SessionRoots } from '@platform/rootedFs';
 import type { DispatchFacts, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
@@ -204,9 +203,6 @@ const deliver = Effect.fn('toolUse.deliver')(function* ({
         ),
       { concurrency: MAX_PARALLEL_TOOL_CALLS, discard: true },
     ).pipe(
-      // The dispatch runs in the loop's uninterruptible handoff; the deadline
-      // bounds the uploads only if it can interrupt them, so say so here.
-      Effect.interruptible,
       Effect.timeoutOrElse({
         duration: UPLOAD_DEADLINE,
         orElse: () =>
@@ -250,11 +246,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
       canReceiveReplies:
         !run.stopAfterCycle ||
         (parent !== null && parent.call?.awaited !== true),
-      env: {
-        roots: yield* SessionRoots,
-        workingDirectory: run.workingDirectory,
-        cwd: run.cwd,
-      },
+      env: run.env,
       ...(yield* callRequests(run.runId)),
     },
   };

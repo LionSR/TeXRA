@@ -2,35 +2,14 @@ import type { Key } from 'ink';
 
 export type ReturnKeyInput = Partial<Key>;
 
-const RAW_CONTROL_INPUTS = new Map<number, string>([
-  [1, 'a'],
-  [5, 'e'],
-  [7, 'g'],
-  [11, 'k'],
-  [18, 'r'],
-  [21, 'u'],
-  [22, 'v'],
-  [23, 'w'],
-]);
-
-function normalizedCtrlInput(
-  input: string,
-  key: Pick<ReturnKeyInput, 'ctrl' | 'meta'>,
-): string | undefined {
-  if (key.meta) return undefined;
-  if (input.length !== 1) return undefined;
-  return (
-    RAW_CONTROL_INPUTS.get(input.charCodeAt(0)) ??
-    (key.ctrl ? input.toLowerCase() : undefined)
-  );
-}
-
+/** Whether the key is Ctrl and `expected`: Ink reads a control byte as its
+ *  letter with `ctrl` set. */
 export function isCtrlInput(
   input: string,
   key: Pick<ReturnKeyInput, 'ctrl' | 'meta'>,
   expected: string,
 ): boolean {
-  return normalizedCtrlInput(input, key) === expected.toLowerCase();
+  return key.ctrl === true && !key.meta && input.toLowerCase() === expected;
 }
 
 export function isUnhandledControlInput(input: string): boolean {

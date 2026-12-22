@@ -67,9 +67,8 @@ export function makeRunTrace(
           const draft = runEventDraft(runId, event);
           return draft === null ? Effect.void : append([draft]);
         },
-        // A refused row, or its transaction failing (a busy lock past the
-        // budget, the store gate, the commit), loses the row; the first loss
-        // is kept for the run's end.
+        // A refused row or a failed transaction loses the row; the first
+        // loss is kept for the run's end.
         (error) => keep(runId, error),
       );
     },

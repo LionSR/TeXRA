@@ -11,9 +11,9 @@ import { DisplayRowSchema } from './sessionEvent';
  * subscriber. Nothing is projected on the way out and nothing is
  * reconstructed on the way in.
  *
- * The exporter changes two things on the way out: the creation row carries
- * no parent and takes no follow-ups, because an exported file has no siblings
- * and no writable host, and a decision keeps its action but not its content.
+ * The exporter changes one row: the creation row carries no parent and
+ * takes no follow-ups, because an exported file has no siblings and no
+ * writable host.
  */
 export const TraceDocumentSchema = Schema.Struct({
   runId: RunIdSchema,

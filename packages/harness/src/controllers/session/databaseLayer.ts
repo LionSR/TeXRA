@@ -24,6 +24,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Schedule,
   Schema,
   Stream,
 } from 'effect';
@@ -122,6 +123,11 @@ export const storeFile = Effect.fn('storeFile')(function* (
 });
 /** A row or draft that contradicts the store's own protocol: a defect. */
 const invariant = (message: string) => Effect.die(new Error(message));
+/** How long an open waits out another process's read of the same store. */
+const READER_WAIT = Schedule.spaced('50 millis').pipe(
+  Schedule.upTo({ duration: '1 second' }),
+);
+
 /** Only a start can create a sequence. Only an existing open sequence
  *  can advance. The run's uid is generated once. */
 const START_SEQUENCE = `INSERT INTO event_sequence (logical_id, uid, seq)
@@ -205,8 +211,6 @@ const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
 const editedPaths = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
-/** The `event` table's autoincrement sequence: a non-negative integer. */
-const EventSeqSchema = NonNegativeIntSchema;
 /** Where a display page after a commit ends: at the last of the stored rows
  *  it covers. A page may end at any row, as each display row is shown from
  *  one stored row. No row: the page runs to the end. Counted in rows, so a
@@ -261,7 +265,7 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
 ] satisfies SessionRow['type'][]);
 // The end itself distinguishes an uncharged activation from a removed one.
 const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
-const partNumber = Schema.decodeUnknownSync(NonNegativeIntSchema);
+const readOrdinal = Schema.decodeUnknownSync(NonNegativeIntSchema);
 const QUERY_ROW_TYPES = JSON.stringify([
   ...CARD_ROW_TYPES,
   'tool.intent',
@@ -309,6 +313,12 @@ export const databaseLayer = (
             })
           : new DatabaseOpenFailed({ path, cause });
       const create = mode !== 'existing';
+      // Another process that lists this project's runs holds its store for
+      // one read, so an open waits a moment before the store counts as held.
+      const waitForReader = <A, E, R>(open: Effect.Effect<A, E, R>) =>
+        create
+          ? Effect.retry(open, { schedule: READER_WAIT, while: isBusy })
+          : open;
       // The store's directory is made unless the store must exist already.
       const filename =
         mode === 'ephemeral'
@@ -331,7 +341,8 @@ export const databaseLayer = (
         path,
         filename,
         PROJECT_SCHEMA,
-      ).pipe(mapDatabaseFailure(openFailed));
+        create,
+      ).pipe(waitForReader, mapDatabaseFailure(openFailed));
       if (mode !== 'ephemeral')
         // Taken once and kept for the connection's life: in WAL mode an
         // exclusive holder keeps the wal-index in its own memory, so no
@@ -340,12 +351,10 @@ export const databaseLayer = (
           sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
           sql.unsafe('BEGIN IMMEDIATE'),
           sql.unsafe('COMMIT'),
-        ]).pipe(mapDatabaseFailure(openFailed));
+        ]).pipe(waitForReader, mapDatabaseFailure(openFailed));
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
-        row === undefined
-          ? 0
-          : Schema.decodeUnknownSync(EventSeqSchema)(row.seq);
+        row === undefined ? 0 : readOrdinal(row.seq);
       const table = yield* ToolRegistry;
       const { factKinds } = table;
       const shown = shownOver(table);
@@ -701,7 +710,7 @@ export const databaseLayer = (
               (rows) => {
                 const totals: (TokenUsageStats[] | undefined)[] = [];
                 for (const { part, usage } of rows) {
-                  const list = (totals[partNumber(part)] ??= []);
+                  const list = (totals[readOrdinal(part)] ??= []);
                   if (usage !== null) list.push(decodeStoredUsage(usage).usage);
                 }
                 return totals;
@@ -787,7 +796,7 @@ export const databaseLayer = (
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
                 if (event) return event;
-                at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
+                at = readOrdinal(last.seq) - 1;
               }
             }),
           ),

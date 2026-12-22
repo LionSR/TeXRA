@@ -15,9 +15,15 @@ import {
   type PluginTrustRequest,
   type RequestPayload,
   modelSelectionLabel,
+  proposalOptionFlags,
 } from '@texra-ai/worldline/schemas';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
-import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
+import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
+import {
+  SCRIPT_REQUEST_COPY,
+  scriptRequestCallLine,
+  scriptRequestFirstAgentLine,
+} from '@ui/copy/scriptRequest';
 
 /** The decline's word, by how the kind declines. */
 const DECLINE_LABEL = Object.freeze({
@@ -68,15 +74,18 @@ export const REQUEST_NOUN = Object.freeze({
   pluginTrust: 'plugin',
 } as const satisfies Record<RequestPayload['kind'], string>);
 
-/** What the note sent with a rejection is for: the card's note box, the
- *  terminal card's note field and the headless prompt. */
-export const REJECTION_NOTE_PROMPT = 'What should the agent change?';
+/** What the note sent with a `kind` request's decline is for: the card's
+ *  note box and the terminal card's note field. */
+export const declineNotePrompt = (kind: RequestPayload['kind']): string =>
+  REQUEST_ACTIONS[kind].n === 'skip'
+    ? 'What should the agent do instead?'
+    : 'What should the agent change?';
 
 /** The label of the directory a command, a proposed agent or a new task
  *  runs in. */
 export const WORKING_DIRECTORY_LABEL = 'Working directory';
 
-/** The label of a proposed program's switched-on arguments. */
+/** The label of a proposed program's arguments. */
 export const PROGRAM_OPTIONS_LABEL = 'Options';
 
 /**
@@ -114,6 +123,73 @@ export const proposalAsk = (
   proposal.script
     ? SCRIPT_REQUEST_COPY.title(proposal.script)
     : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} ${REQUEST_ASK.proposalModel(proposal.model)}`;
+
+/** One line of a proposal's facts, with the label it stands under. */
+interface ProposalLine {
+  readonly label?: string;
+  readonly text: string;
+  /** Evidence rather than the thing approved. */
+  readonly secondary?: boolean;
+}
+
+/**
+ * What a proposal states between its ask and its text on a surface of plain
+ * lines, its files aside (`getProposalFileGroups`): a chat child's name and
+ * tools (a program's child has no system text to name), then, for a script,
+ * what approving allows, the first agent and the calls it issued first, and
+ * for any other the directory and the program's arguments.
+ */
+export function proposalLines(proposal: AgentProposalRequest): ProposalLine[] {
+  const { label, model, options, script, system, tools } = proposal;
+  const lines: ProposalLine[] = [];
+  if (system !== '')
+    lines.push(
+      { text: CHILD_AGENT_COPY.heading(label, tools) },
+      { text: CHILD_AGENT_COPY.summary(system) },
+    );
+  if (script) {
+    lines.push(
+      { text: SCRIPT_REQUEST_COPY.grant },
+      {
+        text: scriptRequestFirstAgentLine(
+          label,
+          modelSelectionLabel(model),
+          proposal.instruction,
+        ),
+      },
+    );
+    if (script.calls.length > 0)
+      lines.push(
+        { text: `${SCRIPT_REQUEST_COPY.callsHeading}:`, secondary: true },
+        ...script.calls.map((call) => ({
+          text: `  ${scriptRequestCallLine(call)}`,
+          secondary: true,
+        })),
+      );
+    return lines;
+  }
+  if (proposal.workingDirectory)
+    lines.push({
+      label: WORKING_DIRECTORY_LABEL,
+      text: proposal.workingDirectory,
+    });
+  const flags = proposalOptionFlags({ options });
+  if (flags.length > 0)
+    lines.push({ label: PROGRAM_OPTIONS_LABEL, text: flags.join(', ') });
+  return lines;
+}
+
+/** The text a proposal asks someone to read in full: a chat child's system
+ *  text, then the script's code or the agent's task. */
+export function proposalText(proposal: AgentProposalRequest): string {
+  const { script, system } = proposal;
+  const body = script
+    ? `${SCRIPT_REQUEST_COPY.code(script)}:\n${script.source}`
+    : proposal.instruction;
+  if (system === '') return body;
+  const task = script ? body : `${CHILD_AGENT_COPY.instructionLabel}:\n${body}`;
+  return `${CHILD_AGENT_COPY.promptLabel}:\n${system}\n\n${task}`;
+}
 
 /** A plugin trust request's ask as plain text: `Trust and load plugin
  *  notes 1.2.0`. */

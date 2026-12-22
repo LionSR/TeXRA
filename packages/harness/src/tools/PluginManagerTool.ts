@@ -225,7 +225,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       }).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
       );
-      // A person who declines fails the call (`approved`), so it is enabled
+      // A person who declines fails the call (`trusted`), so it is enabled
       // here.
       return executed(
         [

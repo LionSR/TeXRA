@@ -7,7 +7,7 @@
  * existing thread holds its claim until the whole invocation ends.
  *
  * The Codex CLI handles its own auth (~/.codex/auth.json from `codex login`,
- * OPENAI_API_KEY, config files).
+ * CODEX_API_KEY, config files).
  *
  * The cards a turn opens for its commands, file changes, MCP calls, other
  * tool attempts, subagent calls, thread and the turn itself are built here,
@@ -32,7 +32,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   formatCompactDuration,
   getBasename,
@@ -48,10 +47,14 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 // Local file imports
 import { findCodexBinaryPath, openCodexClient } from './codexImport';
 import { AgentCliEffortSchema } from './agentCliModel';
-import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
+import { agentCliRun } from './agentCliModel';
+import {
+  CODEX_DEFAULT_MODEL,
+  CODEX_MODEL_RULE,
+  CODEX_MODELS,
+} from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
-  agentCliCallCard,
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
@@ -550,10 +553,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
                 cost: 0, // The SDK reports no cost.
                 cacheWriteTokens: usage.cache_write_input_tokens,
                 reasoningTokens: usage.reasoning_output_tokens,
-                ...cacheReadSplit(
-                  usage.input_tokens,
-                  usage.cached_input_tokens ?? null,
-                ),
+                cachedInputTokens: usage.cached_input_tokens,
               },
               thread: namedThread(thread.id),
             });
@@ -603,16 +603,13 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
     env.workingDirectory || threadId === undefined
       ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
-  const run = yield* codexRun(input);
-  if (run.note) {
-    yield* Effect.logInfo(run.note).pipe(withLogChannel(CODEX_AGENT_NAME));
-  }
+  const run = yield* agentCliRun(input, CODEX_MODEL_RULE);
   const threadOptions: ThreadOptions = {
     ...workspace,
     sandboxMode,
     // Codex cannot ask through TeXRA: the run's policy decided at launch.
     approvalPolicy: 'never',
-    model: run.slug,
+    model: run.config.id,
     ...(run.effort && { modelReasoningEffort: run.effort }),
     skipGitRepoCheck: true as const,
   };
@@ -649,8 +646,8 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
     mcp,
   );
   return {
-    modelRef: run.ref,
-    launchedLine: `Codex agent launched (model: ${run.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.note ? ` ${run.note}` : ''}`,
+    modelRef: run.config.ref,
+    launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
     turn: (logger: AgentTrace) => runStreamedTurn(thread, input.prompt, logger),
   };
 });
@@ -691,18 +688,12 @@ export const codexCli = agentCliTool(
     description:
       'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
       "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
-      'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
+      'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set the CODEX_API_KEY env var. ' +
       'Codex may take several turns to finish a goal. ' +
       'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
     schema: CodexInputSchema,
     // A resumed thread keeps its stored workspace: name none, not the wrong one.
     cwd: 'unknown',
-    card: (input) =>
-      agentCliCallCard(
-        CODEX_AGENT_NAME,
-        input.prompt,
-        namedThread(input.thread_id) !== undefined,
-      ),
     label: 'Codex',
     threadLabel: 'Codex thread',
     idField: 'thread_id',

@@ -2,12 +2,11 @@
  * One project's side of the tool catalog (`ToolCatalog`), in its
  * session's scope: each plugin's `sessionLayer` (up while the
  * plugin is on or loaded, a step or external turn uses it or `PluginHold`
- * holds it) and the MCP servers started with the project's `.env`, kept 30
- * minutes past their last holder and never past the session's close; none
- * is shared across projects. A step (`pin`) reads the switches and the
- * installed plugins once, with the native plugins this process loaded, and
- * builds its tools from that read alone, so a run's tools change only
- * there. Each resource is an `RcMap` entry: one build per
+ * holds it) and its MCP servers, kept 30 minutes past their last holder and
+ * never past the session's close; none is shared across projects. A step
+ * (`pin`) reads the switches and the installed plugins once, with the native
+ * plugins this process loaded, and builds its tools from that read alone, so
+ * a run's tools change only there. Each resource is an `RcMap` entry: one build per
  * key, stopped by its last release, at once. A plugin's layers are keyed by
  * its id (`LayerKey`): a process loads one value per plugin. An interrupted build is
  * dropped; a failed one answers its failure to every holder until its last

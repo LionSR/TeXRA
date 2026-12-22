@@ -42,8 +42,9 @@ interface CliRunnableModelResolution {
 
 interface CliRunnableModelOptions {
   readonly stores: SettingsStores;
-  /** What to do when no model can run, as one sentence; the shell's
-   *  `texra setup` unless the surface has its own way to add a key. */
+  /** What to do about a model that cannot run, as one sentence, on a surface
+   *  with its own way to add a key. With no model at all, the shell's
+   *  `texra setup` stands in for it. */
   readonly recovery?: string;
 }
 
@@ -59,12 +60,6 @@ export function formatCliNoRunnableModelsMessage(
   recovery: string = CLI_SETUP_RECOVERY,
 ): string {
   return `${NO_RUNNABLE_MODEL_COPY} ${recovery}`;
-}
-
-/** A row's availability as the terminal's sentence-case rows read it: the
- *  kind's label, lower-cased. */
-export function cliModelStatus(model: ModelOptionData): string {
-  return modelAvailabilityLabel(model).toLowerCase();
 }
 
 // Reason a given model id cannot be switched to right now, or undefined if it can.
@@ -85,7 +80,7 @@ export function cliModelItemDescription(
   if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
   const choice = reasoning ?? model.reasoning;
   const status = joinFacts([
-    cliModelStatus(model),
+    modelAvailabilityLabel(model),
     choice && `reasoning: ${choice}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
@@ -122,8 +117,12 @@ function formatUnavailableModelMessage(
   // With nothing to run on, what to set up matters and not which model.
   if (availableIds.length === 0)
     return formatCliNoRunnableModelsMessage(options.recovery);
-  const status = entry ? ` (${cliModelStatus(entry)})` : '';
-  return `Model "${model}" is not available${status}. Available models: ${availableIds.join(', ')}.`;
+  const status = entry ? ` (${modelAvailabilityLabel(entry)})` : '';
+  return [
+    `Model "${model}" is not available${status}.`,
+    `Available models: ${availableIds.join(', ')}.`,
+    ...(options.recovery ? [options.recovery] : []),
+  ].join(' ');
 }
 
 /**

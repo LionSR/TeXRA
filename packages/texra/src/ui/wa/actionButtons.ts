@@ -166,26 +166,29 @@ interface ActionButtonParts {
   readonly tooltip: TemplateResult | typeof nothing;
 }
 
-function renderActionButtonParts({
-  id,
-  icon,
-  label,
-  text,
-  action,
-  className,
-  slot,
-  kind,
-  disabled,
-  pressed,
-  expanded,
-  current,
-  shortcut,
-  busy,
-  tooltip,
-  splitMain,
-  caret,
-  onClick,
-}: ActionButtonBaseOptions): ActionButtonParts {
+export function renderActionButtonParts(
+  options: IconActionButtonOptions | LabeledActionButtonOptions,
+): ActionButtonParts {
+  const {
+    id,
+    icon,
+    label,
+    text,
+    action,
+    className,
+    slot,
+    kind,
+    disabled,
+    pressed,
+    expanded,
+    current,
+    shortcut,
+    busy,
+    tooltip,
+    splitMain,
+    caret,
+    onClick,
+  }: ActionButtonBaseOptions = options;
   let baseClass: string | undefined;
   if (!splitMain) baseClass = text ? 'action-button' : 'action-icon-button';
   let skin = PLAIN_SKIN;
@@ -269,10 +272,10 @@ function renderActionButtonParts({
 }
 
 function renderActionButtonBase(
-  options: ActionButtonBaseOptions,
+  options: IconActionButtonOptions | LabeledActionButtonOptions,
 ): TemplateResult {
   const { button, tooltip } = renderActionButtonParts(options);
-  const { busy } = options;
+  const { busy }: ActionButtonBaseOptions = options;
 
   // `busy` undefined → plain button (unchanged for every other caller).
   // `busy` defined → stable overlay wrapper so toggling never reflows the row.
@@ -295,26 +298,6 @@ export function renderLabeledActionButton(
   options: LabeledActionButtonOptions,
 ): TemplateResult {
   return renderActionButtonBase(options);
-}
-
-/**
- * Same button shapes as {@link renderIconActionButton} /
- * {@link renderLabeledActionButton}, but returns the button and its tooltip
- * as separate templates instead of concatenating them. Use inside a
- * `<wa-button-group>`: render every `.button` in the group's default slot,
- * then every `.tooltip` as a sibling after the group closes.
- */
-export function renderIconActionButtonParts(
-  options: IconActionButtonOptions,
-): ActionButtonParts {
-  return renderActionButtonParts(options);
-}
-
-/** Labeled counterpart to {@link renderIconActionButtonParts}. */
-export function renderLabeledActionButtonParts(
-  options: LabeledActionButtonOptions,
-): ActionButtonParts {
-  return renderActionButtonParts(options);
 }
 
 /**

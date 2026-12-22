@@ -15,6 +15,7 @@ import { normalizeProviderError } from '@texra-ai/worldline/host';
 import { withLogChannel, Settings } from '@texra-ai/worldline/plugins';
 import {
   inheritedEnv,
+  onMachineEnvironment,
   statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
@@ -180,7 +181,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
     soxCommand.command,
     [...soxCommand.args, ...soxArgs],
     {
-      env: yield* inheritedEnv(),
+      env: yield* inheritedEnv().pipe(onMachineEnvironment),
       extendEnv: false,
       stdin: 'ignore',
       stdout: 'ignore',
@@ -211,7 +212,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
 export const validateRecordingFile = Effect.fn('validateRecordingFile')(
   function* (
     recordingPath: string,
-  ): Effect.fn.Return<string, AudioRecorderError, FileSystem.FileSystem> {
+  ): Effect.fn.Return<void, AudioRecorderError, FileSystem.FileSystem> {
     const fs = yield* FileSystem.FileSystem;
     const info = yield* statIfPresent(fs, recordingPath).pipe(
       recorderFailure('validateRecordingFile'),
@@ -226,6 +227,5 @@ export const validateRecordingFile = Effect.fn('validateRecordingFile')(
         message: 'Recording file is empty',
       });
     }
-    return recordingPath;
   },
 );

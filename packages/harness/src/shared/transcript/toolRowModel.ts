@@ -429,6 +429,7 @@ export function toolRow(
     body,
     output,
     failed,
+    texts.userInstructionText !== undefined,
     prepared.mcp,
   );
   const shownOutput = rowOutput(

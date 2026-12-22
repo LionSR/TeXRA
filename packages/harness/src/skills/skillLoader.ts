@@ -11,7 +11,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 import { collapseWhitespace, headingText } from '@utils/text/stringUtils';
 
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
 
@@ -20,8 +20,8 @@ export interface Skill {
   /** Its file's name, or `<plugin>:<name>` once discovery qualifies an
    *  installed plugin's. */
   readonly name: string;
-  /** Collapsed, non-empty and at most {@link SKILL_DESCRIPTION_MAX_LENGTH}
-   *  characters (`normalizeSkillDescription`). */
+  /** Collapsed and non-empty; a long one is cut to
+   *  {@link SKILL_DESCRIPTION_MAX_LENGTH} characters and says so. */
   readonly description: string;
   /** Its instructions, trimmed and non-empty. */
   readonly body: string;
@@ -167,12 +167,31 @@ function normalizeSkillDescription(
       ),
     );
     return {
-      description: appendHead('', description, SKILL_DESCRIPTION_MAX_LENGTH),
+      description: headExcerpt(description, SKILL_DESCRIPTION_MAX_LENGTH),
       errors,
     };
   }
 
   return { description, errors };
+}
+
+/** The skill a file's name, description and body make, or why they make
+ *  none. */
+function skillFrom(
+  file: string,
+  directoryName: string,
+  raw: { readonly name?: unknown; readonly description?: unknown },
+  body: string,
+): LoadedSkill {
+  const { name, errors } = normalizeSkillName(raw.name, directoryName, file);
+  if (!name) return { errors };
+  const read = normalizeSkillDescription(raw.description, file);
+  errors.push(...read.errors);
+  if (!read.description) return { errors };
+  return {
+    skill: { name, description: read.description, body, path: file },
+    errors,
+  };
 }
 
 /**
@@ -186,7 +205,6 @@ export function loadCommandFile(
   file: string,
   required: boolean,
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
-  const directoryName = path.basename(file, '.md');
   return FileSystem.FileSystem.use((fs) => readNormalizedFile(fs, file)).pipe(
     Effect.map((content): LoadedSkill => {
       const read = readFrontmatter(content);
@@ -198,8 +216,6 @@ export function loadCommandFile(
           ? parsed.success
           : {};
       const body = read.kind === 'ok' ? read.body : content.trim();
-      const nameResult = normalizeSkillName(undefined, directoryName, file);
-      if (!nameResult.name) return { errors: nameResult.errors };
       if (!body)
         return {
           errors: [issue('error', 'Command file is empty', { path: file })],
@@ -208,29 +224,21 @@ export function loadCommandFile(
         .split('\n')
         .map((line) => (headingText(line) ?? line).trim())
         .find(Boolean);
-      const descriptionResult = normalizeSkillDescription(
-        frontmatter.description ?? firstLine,
+      const loaded = skillFrom(
         file,
+        path.basename(file, '.md'),
+        { description: frontmatter.description ?? firstLine },
+        body,
       );
-      const errors = [...nameResult.errors, ...descriptionResult.errors];
       if (parsed !== undefined && Result.isFailure(parsed))
-        errors.push(
+        loaded.errors.push(
           issue(
             'warning',
             `Ignoring the command's frontmatter: ${parsed.failure.message}`,
             { path: file },
           ),
         );
-      if (!descriptionResult.description) return { errors };
-      return {
-        skill: {
-          name: nameResult.name,
-          description: descriptionResult.description,
-          body,
-          path: file,
-        },
-        errors,
-      };
+      return loaded;
     }),
     Effect.orElseSucceed((err): LoadedSkill => ({
       errors: [
@@ -274,41 +282,10 @@ export function loadSkillDirectory(
         };
       }
 
-      const nameResult = normalizeSkillName(
-        frontmatter.name,
-        path.basename(skillDir),
-        skillPath,
-      );
-      const errors = [...nameResult.errors];
-      if (!nameResult.name) return { errors };
-
-      const descriptionResult = normalizeSkillDescription(
-        frontmatter.description,
-        skillPath,
-      );
-      errors.push(...descriptionResult.errors);
-      if (!descriptionResult.description) {
-        return { errors };
-      }
-
-      return {
-        skill: {
-          name: nameResult.name,
-          description: descriptionResult.description,
-          body,
-          path: skillPath,
-        },
-        errors,
-      };
+      return skillFrom(skillPath, path.basename(skillDir), frontmatter, body);
     }),
-    Effect.catch((err) =>
-      Effect.succeed<LoadedSkill>({
-        errors: [
-          issue('error', toErrorMessage(err), {
-            path: skillPath,
-          }),
-        ],
-      }),
-    ),
+    Effect.orElseSucceed((err): LoadedSkill => ({
+      errors: [issue('error', toErrorMessage(err), { path: skillPath })],
+    })),
   );
 }

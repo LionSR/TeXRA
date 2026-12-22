@@ -4,10 +4,10 @@ import { Predicate, Record } from 'effect';
 // Local imports
 import type { Theme } from '@texra/shared/ipc';
 import { cssTokenColors } from '@ui/wa/cssTokenColor';
-import {
-  monacoThemeForHostTheme,
-  type MonacoModule,
-} from '@ui/monaco/monacoLoader';
+import { themeIsDark } from '@ui/wa/waColorScheme';
+
+// Local imports - renderer
+import type { MonacoModule } from './monacoLoader';
 
 /** Strip leading `#` and alpha for Monaco token-rule `foreground` values. */
 function tokenHex(hex: string | undefined): string | undefined {
@@ -28,11 +28,13 @@ export function applyMonacoTheme(
   theme: Theme,
   target: HTMLElement,
 ): string {
-  const base = monacoThemeForHostTheme(theme);
-  if (base === 'hc-black') {
-    monaco.editor.setTheme(base);
-    return base;
+  const dark = themeIsDark(theme);
+  if (theme === 'high-contrast' || theme === 'high-contrast-light') {
+    const contrast = dark ? 'hc-black' : 'hc-light';
+    monaco.editor.setTheme(contrast);
+    return contrast;
   }
+  const base = dark ? 'vs-dark' : 'vs';
   // Monaco accepts hex colors only, and reads an unparsable one as red, so a
   // token the host does not define leaves its key out: the base theme's value
   // stands.

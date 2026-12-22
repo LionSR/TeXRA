@@ -169,6 +169,30 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
           'plugin paper-protocol',
         );
 
+        // Its manifest renamed, it keeps the name it was installed under:
+        // for its skills, its programs, and what the review calls them.
+        yield* Effect.promise(async () => {
+          await fs.writeFile(
+            path.join(plugin, '.claude-plugin', 'plugin.json'),
+            JSON.stringify({ ...manifest, name: 'own' }),
+          );
+          await fs.mkdir(path.join(plugin, 'programs'));
+          await fs.writeFile(
+            path.join(plugin, 'programs', 'edit.js'),
+            "export const description = 'Edit.';\nexport const uses = [];\n",
+          );
+        });
+        let review = '';
+        yield* enablePlugin('paper-protocol', env, (request) =>
+          Effect.sync(() => {
+            review = request.review.join('\n');
+            return true;
+          }),
+        );
+        expect(review).toContain('loaded as paper-protocol:<name>');
+        const [renamed] = yield* InstalledPlugins.list([], env);
+        expect(renamed).toMatchObject({ programs: ['paper-protocol:edit'] });
+
         // A plugin that cannot be read is listed with its problem and
         // nothing a read would have found: no counts and no trust.
         const moved = `${plugin}-moved`;

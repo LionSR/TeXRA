@@ -10,10 +10,7 @@ import {
   MODEL_CONFIGS,
   type ModelConfig,
 } from '@texra-ai/llm';
-import {
-  GLM_CODING_PLAN_SETTING,
-  KIMI_CODE_PREFER_SETTING,
-} from '@texra-ai/worldline/schemas';
+import { PLAN_SETTINGS } from '@texra-ai/worldline/schemas';
 import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { readModelSettings } from '@model/modelSettings';
@@ -49,8 +46,8 @@ const boundEndpoint = (config: ModelConfig) =>
 layer(
   FakeHost.layer({
     globalState: {
-      [GLM_CODING_PLAN_SETTING.key]: true,
-      [KIMI_CODE_PREFER_SETTING.key]: false,
+      [PLAN_SETTINGS['glm-coding-plan-subscription'].key]: true,
+      [PLAN_SETTINGS['kimi-code-subscription'].key]: false,
     },
     secrets: { [apiKeySecretName('glm')]: 'glm-key' },
   }),
@@ -93,5 +90,31 @@ layer(
           ))[0]?.usageRoute,
         ).toBe(usageRoute);
       }),
+  );
+});
+
+// Failure mode: a Kimi Code switch a person turned on, its key removed since,
+// billed the per-token Moonshot key without a word.
+layer(
+  FakeHost.layer({
+    secrets: { [apiKeySecretName('moonshot')]: 'moonshot-key' },
+  }),
+  { buildPerTest: true },
+)('a Kimi Code switch without its key', (it) => {
+  it.effect('keeps the plan once turned on, and not by its default', () =>
+    Effect.gen(function* () {
+      const { roots } = yield* FakeHost;
+      const kimi = MODEL_CONFIGS['moonshot/kimi-k3.1-pro'];
+      expect(yield* boundEndpoint(kimi)).not.toHaveProperty('usageRoute');
+
+      yield* roots.globalState.update(
+        PLAN_SETTINGS['kimi-code-subscription'].key,
+        true,
+      );
+      expect(yield* boundEndpoint(kimi)).toHaveProperty(
+        'usageRoute',
+        'kimi-code-subscription',
+      );
+    }),
   );
 });

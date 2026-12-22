@@ -4,12 +4,12 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { DateTime, Effect } from 'effect';
+import isWsl from 'is-wsl';
 
 // Local imports
 import { escapeTextStrict } from '@shared/utils/xmlEscape';
 import { workTreeStatus } from '@utils/system/git';
 import { commandShell } from '@utils/system/execUtils';
-import { runsInWsl } from '@utils/system/wslDetect';
 
 /** The shell the model's commands run in, by name ("sh", "cmd",
  *  "PowerShell"), so it writes that shell's syntax. */
@@ -36,7 +36,7 @@ function getPlatformLabel(): string {
       base = 'Windows';
       break;
     case 'linux':
-      base = runsInWsl() ? 'Linux/WSL' : 'Linux';
+      base = isWsl ? 'Linux/WSL' : 'Linux';
       break;
     default:
       base = process.platform;

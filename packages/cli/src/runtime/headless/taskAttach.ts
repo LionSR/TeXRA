@@ -91,14 +91,13 @@ export const attachTask = Effect.fn('attachTask')(function* (
           return printRows(transcript, transcript.finalRows);
         // The listing repeats a run's newest rows. Its history and tail
         // carry each row once.
-        if (output.format === 'ndjson')
-          for (const input of inputs)
-            if (
-              input._tag === 'event' &&
-              input.read !== 'listing' &&
-              input.event.aggregateId === task.runId
-            )
-              writeProgressRow(input.event);
+        for (const input of inputs)
+          if (
+            input._tag === 'event' &&
+            input.read !== 'listing' &&
+            input.event.aggregateId === task.runId
+          )
+            writeProgressRow(input.event);
       }),
     ),
     Stream.runLast,

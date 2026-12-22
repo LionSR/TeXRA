@@ -4,7 +4,7 @@
  * that use it. Every word comes from the row copy (`@ui/copy/plugins`).
  */
 
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { joinFacts, pluginSourceText } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
@@ -15,19 +15,18 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
-import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
+import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import type {
+  PluginAction,
   PluginRow,
   ToolCommandKind,
   ToolDashboardItem,
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import { DetailsOpenController } from '@ui/litControllers/DetailsOpenController';
+import { isOwnDetailsToggle } from '@ui/litControllers/detailsToggle';
 import {
   captionDeclarations,
   detailTextDeclarations,
@@ -35,10 +34,11 @@ import {
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import {
   PLUGINS_PAGE,
+  pluginNeedsReview,
   pluginRowName,
   pluginRowProblem,
   pluginRowSummary,
-  pluginRowSwitchable,
+  pluginRowToggle,
   pluginRowTrust,
   toolDependencyStatusLabel,
 } from '@ui/copy/plugins';
@@ -137,7 +137,11 @@ export class PluginCard extends TexraElement {
 
   @property({ attribute: false }) row!: PluginRow;
 
-  private readonly guideDetails = new DetailsOpenController(this);
+  @state() private guideOpen = false;
+
+  private onGuideToggle = (event: Event): void => {
+    if (isOwnDetailsToggle(event)) this.guideOpen = event.type === 'wa-show';
+  };
 
   /** Reveal the setup buttons as soon as a plugin first reports missing. */
   override willUpdate(changed: PropertyValues<this>): void {
@@ -146,29 +150,20 @@ export class PluginCard extends TexraElement {
     const was = prev?.kind === 'texra' ? prev.item.setup?.status : undefined;
     const missing = this.row.item.setup?.status === 'not-found';
     if (prev?.kind !== 'texra' || prev.item.id !== this.row.item.id) {
-      this.guideDetails.open = missing;
+      this.guideOpen = missing;
     } else if (was !== 'not-found' && missing) {
-      this.guideDetails.open = true;
+      this.guideOpen = true;
     }
   }
 
   private runCommand(item: ToolDashboardItem, kind: ToolCommandKind): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.RUN_TOOL_COMMAND,
-      toolId: item.id,
-      kind,
-    });
+    askHost((host) => host.runToolCommand({ toolId: item.id, kind }));
   }
 
-  private pluginAction(
-    action: Extract<PluginActionMessage, { readonly name: unknown }>['action'],
-  ): void {
+  private pluginAction(action: PluginAction): void {
     if (this.row.kind !== 'installed') return;
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
-      action,
-      name: this.row.plugin.name,
-    });
+    const { name } = this.row.plugin;
+    askHost((host) => host.changePlugin({ action, name }));
   }
 
   private renderInstallAction(
@@ -203,10 +198,9 @@ export class PluginCard extends TexraElement {
           text: PLUGINS_PAGE.installExtension,
           kind: 'primary',
           onClick: () =>
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
-              extensionId: action.extensionId,
-            }),
+            askHost((host) =>
+              host.installExtension({ extensionId: action.extensionId }),
+            ),
         });
       case 'url':
         return renderLabeledActionButton({
@@ -240,11 +234,12 @@ export class PluginCard extends TexraElement {
 
     return html`
       <wa-details
+        appearance="plain"
         class="collapsible-quiet plugin-guide-details"
         summary=${PLUGINS_PAGE.setUp(item.name)}
-        ?open=${this.guideDetails.open}
-        @wa-show=${this.guideDetails.handleShow}
-        @wa-hide=${this.guideDetails.handleHide}
+        ?open=${this.guideOpen}
+        @wa-show=${this.onGuideToggle}
+        @wa-hide=${this.onGuideToggle}
       >
         ${setup.installActions.map((action) =>
           action.kind === 'guide'
@@ -273,10 +268,7 @@ export class PluginCard extends TexraElement {
     return html`
       <div class="plugin-actions">
         ${
-          !('problem' in plugin) &&
-          plugin.enabled &&
-          !plugin.trusted &&
-          pluginRowSwitchable(row)
+          pluginNeedsReview(plugin)
             ? renderLabeledActionButton({
                 icon: 'shield',
                 text: PLUGINS_PAGE.review,
@@ -314,22 +306,14 @@ export class PluginCard extends TexraElement {
   /** The row's one switch, or none for a row that is always on or read-only. */
   private renderSwitch(): TemplateResult | typeof nothing {
     const { row } = this;
-    let checked: boolean;
-    let disabled = false;
+    const toggle = pluginRowToggle(row);
     let onChange: (on: boolean) => void;
     if (row.kind === 'texra') {
-      if (row.item.switch === 'always-on') return nothing;
+      if (toggle === null) return nothing;
       const { id } = row.item;
-      checked = row.item.switch === 'on';
       onChange = (enabled) =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.TOGGLE_TOOL,
-          toolId: id,
-          enabled,
-        });
+        askHost((host) => host.toggleTool({ toolId: id, enabled }));
     } else if (row.kind === 'installed') {
-      checked = row.plugin.enabled;
-      disabled = !pluginRowSwitchable(row);
       // Switching on asks the host to show what it declares and trust it.
       onChange = (on) => this.pluginAction(on ? 'enable' : 'disable');
     } else {
@@ -337,8 +321,8 @@ export class PluginCard extends TexraElement {
     }
     return renderSettingsToggleRow({
       label: PLUGINS_PAGE.availableToAgents,
-      checked,
-      disabled,
+      checked: toggle === 'disable',
+      disabled: toggle === null,
       onChange,
     });
   }
@@ -415,7 +399,7 @@ export class PluginCard extends TexraElement {
         ${
           row.kind === 'installed'
             ? html`<p class="plugin-line">
-                <code>${row.plugin.source}</code>
+                <code>${pluginSourceText(row.plugin)}</code>
               </p>`
             : nothing
         }

@@ -114,7 +114,7 @@ function SessionRow({
   // task's label is its title already.
   const summary = label === run.title ? undefined : run.title;
   const color = TONE_PAINT[tone].color;
-  const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
+  const rollup = expanded ? '' : nestedRollupLabel(run.rollup.dispatched);
   return (
     <Box
       flexDirection="row"
@@ -202,11 +202,10 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
       <Select
         activeValue={activeRunId && list.runs.get(activeRunId)}
         highlightedValue={selectedRow ?? null}
-        hotkeys={false}
+        arrowsOnly
         items={list.items}
         maxVisibleItems={contentRows}
         onCancel={props.onCancel}
-        wrap={false}
         onHighlightChange={(row) => {
           if (typeof row !== 'string') highlightChildListRun(row.run.id);
         }}

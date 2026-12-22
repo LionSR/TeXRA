@@ -1,24 +1,31 @@
 // Third-party imports
-import { Effect, Fiber } from 'effect';
+import { Effect, Fiber, Option, Schema } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - common
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { invokeLatexWorkshopBuild } from '@frontend/latex/openBuild';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
-import { waitForDiagnosticsChange } from '@frontend/vscode/vscodeDiagnostics';
+import { firstEventOrTimeout } from '@frontend/vscode/vscodeEvents';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import {
   diagnosticReport,
   DiagnosticSeveritySchema,
 } from '@texra/tools/diagnosticFormatting';
-import {
-  type DiagnosticRead,
-  DiagnosticsReadFailed,
-} from '@texra/tools/editorHost';
+import type { DiagnosticRead } from '@texra/tools/editorHost';
 
 const CHANNEL = 'LinterUtils';
 const DIAGNOSTIC_UPDATE_TIMEOUT_MS = 7500;
+
+/** A file's diagnostics could not be read: the LaTeX build the read triggers
+ *  faulted, or VS Code's diagnostics collection threw. */
+class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
+  'DiagnosticsReadFailed',
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
 
 /**
  * Prepare the requested report here so a count never sends messages or
@@ -68,6 +75,39 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
     return summary + details;
   },
 );
+
+/**
+ * Wait for diagnostics to change for a specific file, giving up after
+ * `timeoutMs`.
+ *
+ * Nothing subscribes until this effect runs, so a caller that must not miss
+ * an update its own next action triggers forks it with `startImmediately`
+ * before taking that action and joins the fiber afterwards.
+ */
+function waitForDiagnosticsChange(
+  uri: vscode.Uri,
+  timeoutMs: number,
+): Effect.Effect<void> {
+  const targetKey = uri.toString().toLowerCase();
+
+  return firstEventOrTimeout<void>(
+    (report) =>
+      vscode.languages.onDidChangeDiagnostics((event) => {
+        const hasMatch = event.uris.some(
+          (eventUri) => eventUri.toString().toLowerCase() === targetKey,
+        );
+        if (hasMatch) report();
+      }),
+    timeoutMs,
+  ).pipe(
+    Effect.tap((observed) =>
+      Option.isNone(observed)
+        ? Effect.logDebug(`Timed out waiting for diagnostics: ${uri.fsPath}`)
+        : Effect.void,
+    ),
+    Effect.asVoid,
+  );
+}
 
 /**
  * Trigger a LaTeX build and wait for diagnostics to update.

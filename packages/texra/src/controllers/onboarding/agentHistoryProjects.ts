@@ -83,10 +83,9 @@ interface Session {
   readonly modifiedMs: number;
 }
 
-/** The sessions one folder was used in, by one agent. */
+/** The sessions one folder was used in, by the agent whose scan found it. */
 interface FolderUse {
   readonly folder: string;
-  readonly source: HistorySource;
   readonly sessions: number;
   readonly lastActiveMs: number;
 }
@@ -252,7 +251,6 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
             onSome: (found): FolderUse[] => [
               {
                 folder: found,
-                source: 'claude-code',
                 sessions: sessions.length,
                 lastActiveMs: newest.modifiedMs,
               },
@@ -308,7 +306,6 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
                 : [
                     {
                       folder,
-                      source: 'codex',
                       sessions: 1,
                       lastActiveMs: modifiedMs,
                     },
@@ -354,7 +351,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
                     ? summary?.info.cwd
                     : Option.getOrUndefined(kimiState(content))?.workDir;
                 return folder && summary?.session_kind !== 'subagent'
-                  ? [{ source, folder, sessions: 1, lastActiveMs: modifiedMs }]
+                  ? [{ folder, sessions: 1, lastActiveMs: modifiedMs }]
                   : [];
               }),
               Effect.catchIf(listedEntryGone, () => Effect.succeed([])),
@@ -397,7 +394,6 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           if (!prior || prior.lastActiveMs < row.at)
             sessions.set(row.conversation_id, {
               folder,
-              source: 'antigravity',
               sessions: 1,
               lastActiveMs: row.at,
             });
@@ -420,7 +416,6 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           ? [
               {
                 folder: directory,
-                source: 'opencode',
                 sessions,
                 lastActiveMs: at,
               },
@@ -452,7 +447,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           );
           return rows.flatMap(({ path: folder, at }): FolderUse[] =>
             typeof folder === 'string' && typeof at === 'number'
-              ? [{ folder, source: 'orca', sessions: 0, lastActiveMs: at }]
+              ? [{ folder, sessions: 0, lastActiveMs: at }]
               : [],
           );
         }),
@@ -483,6 +478,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
               'Could not read ' + source + ' history',
             )(cause).pipe(Effect.as<FolderUse[]>([]));
           }),
+          Effect.map((found) => found.map((use) => ({ ...use, source }))),
         ),
       { concurrency: 'unbounded' },
     );

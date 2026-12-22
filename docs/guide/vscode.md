@@ -56,11 +56,11 @@ On macOS and Linux, tasks continue after you close VS Code. If a task says it is
 
 ## Commands and shortcuts
 
-| Command                            | macOS          | Windows, Linux |
-| ---------------------------------- | -------------- | -------------- |
-| TeXRA: New Task                    | `Cmd+Option+M` | `Ctrl+Alt+M`   |
-| TeXRA: Show Tasks                  | `Cmd+Option+P` | `Ctrl+Alt+P`   |
-| Start the task or send the message | `Cmd+Option+E` | `Ctrl+Alt+E`   |
+| Command                            | macOS          | Windows, Linux  |
+| ---------------------------------- | -------------- | --------------- |
+| TeXRA: New Task                    | `Cmd+Shift+F6` | `Ctrl+Shift+F6` |
+| TeXRA: Show Tasks                  | `Cmd+Option+P` | `Ctrl+Alt+P`    |
+| Start the task or send the message | `Cmd+F6`       | `Ctrl+F6`       |
 
 The Command Palette also has, under **TeXRA**: Open Tasks in Editor, Open Settings, Run Setup Assistant, Set API Key, Sign In with ChatGPT Subscription, Download arXiv Source, and Clone Overleaf/ShareLaTeX Project.
 

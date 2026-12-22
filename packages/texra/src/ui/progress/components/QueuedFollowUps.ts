@@ -152,7 +152,6 @@ export class QueuedFollowUps extends LitElement {
               id: `edit-${id}`,
               icon: ACTION_ICON.edit,
               label: QUEUED_ACTION.edit,
-              kind: 'ghost',
               onClick: () => this.takeOut(id, messageDraft(text, media)),
             })
           : nothing
@@ -160,7 +159,6 @@ export class QueuedFollowUps extends LitElement {
         id: `cancel-${id}`,
         icon: ACTION_ICON.dismiss,
         label: sender ? QUEUED_ACTION.cancelNote : QUEUED_ACTION.cancel,
-        kind: 'ghost',
         onClick: () => this.takeOut(id),
       })}</span
     >`;

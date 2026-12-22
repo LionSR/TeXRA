@@ -167,7 +167,8 @@ export const EMPTY_SCROLLBACK: Scrollback = Object.freeze({
   checked: undefined,
 });
 
-/** A new revision remounts the transcript after /clear or terminal resume. */
+/** A new revision reprints the transcript: after `/clear`, or when the
+ *  header's approval policy changed. */
 export interface ChatScrollback {
   readonly processFacts: ChatProcessFacts;
   readonly revision: Signal.State<number>;

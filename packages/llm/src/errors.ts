@@ -8,7 +8,7 @@ import {
   TurnProtocolSchema,
   TurnUsageSchema,
 } from './protocol.js';
-import type { ModelOrigin, TurnUsage } from './protocol.js';
+import type { TurnUsage } from './protocol.js';
 import type { ApiKeyProviderId } from './providers/providerPlugins.js';
 
 // Local imports - canonical messages
@@ -27,21 +27,6 @@ export const RemoteOperationSchema = Schema.Struct({
 });
 /** {@link RemoteOperationSchema}'s value. */
 export type RemoteOperation = typeof RemoteOperationSchema.Type;
-
-/**
- * An accepted remote operation from a submit site: the origin narrowed to the
- * two background-capable protocols with the id the provider gave. The decode
- * throws when the origin is not background-capable, which is a programming
- * error at the submit site, not a provider reply to classify.
- */
-export const remoteOperation = (
-  origin: ModelOrigin,
-  providerResponseId: string,
-): RemoteOperation =>
-  Schema.decodeUnknownSync(RemoteOperationSchema)({
-    origin,
-    providerResponseId,
-  });
 
 /**
  * The subscription plans a model can bill through instead of the caller's
@@ -112,8 +97,8 @@ export const ModelErrorFieldsSchema = Schema.Struct({
     'provider-rejection',
   ]),
   message: Schema.String,
-  /** What the provider billed for a response it refused to finish, when it
-   *  reported it (Anthropic's overflowed turn). */
+  /** What the provider billed for a response that ended in this failure,
+   *  when it reported it. */
   usage: Schema.optional(TurnUsageSchema),
   requestId: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Int),

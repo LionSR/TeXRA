@@ -200,7 +200,7 @@ export function describeRejection(reason: ResumeRejection): string {
         ? 'This task is no longer in this project.'
         : 'This task has no saved configuration.';
     case 'finished':
-      return 'This run has finished. Start a new agent task to continue.';
+      return 'This run cannot be continued. Start it again, or start a new agent task.';
     case 'unusableCheckpoint':
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':

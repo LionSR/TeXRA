@@ -16,6 +16,7 @@ import {
 } from '@texra-ai/worldline';
 import {
   type ConfigStore,
+  GlobalDatabase,
   type JsonFileFailed,
   openNodeWorkspaceRoots,
   readHomeDirectory,
@@ -219,6 +220,15 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
   },
   Effect.forkScoped(),
   Effect.asVoid,
+);
+
+/** What a host says at startup when its open of the global store moved a
+ *  damaged one aside, or null. */
+export const damagedSettingsNotice = Effect.map(
+  GlobalDatabase,
+  ({ movedAside }) =>
+    movedAside &&
+    `TeXRA's saved settings and project list were damaged and moved to ${movedAside.aside}. Starting fresh.`,
 );
 
 /**

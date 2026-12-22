@@ -145,10 +145,12 @@ export {
   isClaudeCodeModel,
   isCodexModel,
   OWN_KEY_ROUTE_FACTS,
+  ownKeyRoute,
   routeConfig,
 } from './models/modelRoute.js';
 export type {
   KeyPlanRoute,
+  SessionPlanRoute,
   CredentialRoute,
   ModelRoute,
   RouteFacts,
@@ -166,3 +168,4 @@ export type {
   ReasoningRequest,
 } from './models/reasoningChoice.js';
 export { listCost, turnCost } from './models/turnCost.js';
+export { chatgptPlanName } from './oauth/chatgpt/chatgptPlanName.js';

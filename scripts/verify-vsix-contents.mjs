@@ -115,7 +115,7 @@ function verifyDistEntrypoints(entries, failures) {
 // contains no Monaco code — Monaco belongs to the desktop renderer alone. But
 // Vite emits a worker bundle for every `import('...?worker')` expression it
 // sees in the module graph, at transform time, *before* tree-shaking: one
-// webview module importing anything out of `@ui/monaco/monacoLoader` wrote
+// webview module importing anything out of the Monaco loader wrote
 // ~12MB of unreachable Monaco language workers into the VSIX once already, with
 // nothing failing. Pin it — the workers are never referenced by shipped code,
 // so their presence is always a bundling accident.
@@ -136,7 +136,7 @@ function verifyNoMonacoWorkers(entries, failures) {
   assert(
     workers.length === 0,
     `VSIX contains Monaco worker bundles that no shipped code loads: ${workers.join(', ')}. ` +
-      'Something in a webview graph now imports @ui/monaco/monacoLoader — ' +
+      'Something in a webview graph now imports monaco-editor — ' +
       'import @ui/highlighting/languageForPath instead if you only need a language id.',
     failures,
   );
@@ -195,6 +195,8 @@ verifyPackagedDocs(vsixPath, entries, failures);
 
 reportCheckFailures('VSIX content check', failures);
 
-console.log(
-  `VSIX content check passed for ${path.relative(rootDir, vsixPath)}`,
-);
+const checked = path.relative(rootDir, vsixPath);
+console.log(`VSIX content check passed for ${checked}`);
+// The release workflow publishes the file this checked.
+if (process.env.GITHUB_OUTPUT)
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, `path=${checked}\n`);

@@ -1,7 +1,7 @@
 import '@ui/styles/documentStyles';
 import './shell.css';
 
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { runViewOf, toErrorMessage } from '@texra-ai/worldline/schemas';
 import { Effect } from 'effect';
 import { render } from 'lit';
 import '@ui/wa';
@@ -13,11 +13,7 @@ import { formatLoopPositionLabel, statusGlyph } from '@ui/copy/runStatus';
 
 import type { KeyValueStore } from '@ui/progress/PersistedState';
 import { trace, traceClient } from './traceHostBridge';
-import {
-  traceDisplayName,
-  tracePositions,
-  type TracePosition,
-} from './traceFrames';
+import { tracePositions, type TracePosition } from './traceFrames';
 import type { TraceDocument } from '@texra-ai/worldline/schemas';
 
 /**
@@ -96,9 +92,6 @@ const cancelLoad = Effect.runCallback(
         renderLoadError(error);
       },
       onSuccess(loaded) {
-        // The title carries the run's identity once known, so browser tabs can
-        // tell exported traces apart.
-        document.title = `Trace: ${traceDisplayName(loaded)}`;
         // Keep the user's view choices across cuts. Each cut starts a fresh
         // session view of the same document, including the first one.
         const state = new Map<string, unknown>();
@@ -111,10 +104,16 @@ const cancelLoad = Effect.runCallback(
         };
         let current = app;
         const mount = (cut: number | null) =>
-          mountProgressWebview(current, {
-            storage,
-            client: traceClient(loaded, cut),
-          });
+          mountProgressWebview(
+            current,
+            { storage, client: traceClient(loaded, cut) },
+            // The page is named as the run's tab is, so browser tabs can
+            // tell exported traces apart.
+            ({ view$ }) => {
+              const run = runViewOf(view$.get().listing, loaded.runId);
+              if (run) document.title = `Trace: ${run.title}`;
+            },
+          );
         let unmount = mount(null);
         installScrubber(loaded, (cut) => {
           unmount();

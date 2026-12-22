@@ -1,66 +1,10 @@
-/** Webview IPC command-name constants, grouped per view. */
-import { Schema } from 'effect';
-
-const COMMON_COMMANDS = {
-  WEBVIEW_READY: 'webviewReady',
-} as const;
-
 /** A host theme kind, as a host reports it to its webviews. */
-export type Theme = 'dark' | 'light' | 'high-contrast';
+export type Theme = 'dark' | 'light' | 'high-contrast' | 'high-contrast-light';
 
 /** Theme kinds as reported by the Electron desktop host. */
 export const DESKTOP_THEME_KIND = Object.freeze({
   DARK: 'dark',
   LIGHT: 'light',
   HIGH_CONTRAST: 'high-contrast',
+  HIGH_CONTRAST_LIGHT: 'high-contrast-light',
 } as const satisfies Record<string, Theme>);
-
-/** The message a webview posts once it can receive its first snapshot. */
-export const WebviewReadyMessageSchema = Schema.Struct({
-  command: Schema.Literal(COMMON_COMMANDS.WEBVIEW_READY),
-});
-
-/** Settings-view command literals, both directions. */
-export const SETTINGS_VIEW_COMMANDS = Object.freeze({
-  ...COMMON_COMMANDS,
-  // Inbound (webview → host), except `SET_TAB` and the two at the end.
-  // Navigation commands
-  SET_TAB: 'setTab',
-  // Memory commands
-  OPEN_MEMORY_FOLDER: 'openMemoryFolder',
-  // Profile commands
-  SET_PROVIDER_KEY: 'setProviderKey',
-  REMOVE_PROVIDER_KEY: 'removeProviderKey',
-  OPEN_EXTERNAL_URL: 'openExternalUrl',
-  // Model selection commands
-  SET_MODEL_ENABLED: 'setModelEnabled',
-  // Generic settings-view scalar write. The backend looks up {key, value} in the
-  // unified catalog, validates and persists it using the row's metadata, then
-  // refreshes the row's owning snapshot.
-  UPDATE_STATE_SETTING: 'updateStateSetting',
-  SET_SKILL_ENABLED: 'setSkillEnabled',
-  // Tool dashboard commands
-  INSTALL_EXTENSION: 'installExtension',
-  RECHECK_TOOL_STATUS: 'recheckToolStatus',
-  TOGGLE_TOOL: 'toggleTool',
-  RUN_TOOL_COMMAND: 'runToolCommand',
-  // Plugin page actions: install, enable, disable, update, remove an installed
-  // plugin, and open the MCP config file
-  PLUGIN_ACTION: 'pluginAction',
-  // Subscription account commands, provider-keyed in their payload.
-  SIGN_IN_SUBSCRIPTION: 'signInSubscription',
-  SIGN_OUT_SUBSCRIPTION: 'signOutSubscription',
-  USE_SUBSCRIPTION_ACCOUNT: 'useSubscriptionAccount',
-  REMOVE_SUBSCRIPTION_ACCOUNT: 'removeSubscriptionAccount',
-  SET_SUBSCRIPTION_PREFERENCE: 'setSubscriptionPreference',
-  GET_SUBSCRIPTION_USAGE: 'getSubscriptionUsage',
-  // LaTeX settings commands
-  APPLY_LATEX_SETTINGS: 'applyLatexSettings',
-  RUN_INSTALL_COMMAND: 'runInstallCommand',
-  // Outbound (host → webview), each a member of the validated outbound union.
-  // What the host knows for the view, as one record patched field by field.
-  UPDATE_HOST_STATE: 'updateHostState',
-  // Every catalog-derived snapshot in `settingsViewMessages.ts`'s
-  // derived-snapshot list, keyed by its `snapshot` field.
-  UPDATE_SETTINGS_SNAPSHOT: 'updateSettingsSnapshot',
-} as const);

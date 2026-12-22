@@ -1,18 +1,13 @@
-// Shared Monaco loader for every webview/renderer host.
+// The desktop renderer's Monaco loader.
 //
-// Extracted from progressView's TexraDiffView, which owned the only copy. The
-// desktop editor pane needs the identical setup, and Monaco's worker
-// configuration is a module-global (`self.MonacoEnvironment`) — two independent
-// copies would race to install it and whichever lost would silently hand the
-// wrong worker to a language service. One loader, one `MonacoEnvironment`
-// assignment, shared promise cache.
+// Monaco's worker configuration is a module global
+// (`self.MonacoEnvironment`), so it is assigned here and nowhere else: a
+// second assignment could hand the wrong worker to a language service.
 //
 // Everything in here reaches `monaco-editor`. The path -> language-id table
 // lives in `@ui/highlighting/languageForPath` precisely so callers that only
 // need a language id do not import this module — see the comment there for
 // what that costs.
-
-import { DESKTOP_THEME_KIND, type Theme } from '@texra/shared/ipc';
 
 export type MonacoModule = typeof import('monaco-editor/editor/editor.api.js');
 
@@ -54,7 +49,7 @@ function setupMonacoWorkers(workers: MonacoWorkerConstructors): void {
 }
 
 /**
- * Loads Monaco, registers its languages, and installs its workers once per host.
+ * Loads Monaco, registers its languages, and installs its workers once.
  *
  * The promise is cached so concurrent callers share one download; a failure
  * clears the cache so a later attempt can retry rather than being stuck with a
@@ -135,6 +130,11 @@ function registerTexLanguages(monaco: MonacoModule): void {
     defaultToken: '',
     tokenizer: {
       root: [
+        // A `%` inside a URL argument is part of the URL.
+        [
+          /(\\(?:url|nolinkurl|path|href))(\s*)(\{)([^{}]*)(\})/,
+          ['keyword', '', 'delimiter.curly', 'string', 'delimiter.curly'],
+        ],
         [/%.*$/, 'comment'],
         // \begin{...} / \end{...}: the environment name carries more meaning
         // than the command itself, so it gets its own token.
@@ -194,9 +194,27 @@ function registerTexLanguages(monaco: MonacoModule): void {
         // a .bib file for.
         [/(@[a-zA-Z]+)(\s*)([{(])/, ['keyword', '', 'delimiter.curly']],
         [/[a-zA-Z][\w-]*(?=\s*=)/, 'attribute.name'],
+        // A field's value is text, where a `%` is a character of a URL.
+        [
+          /(=)(\s*)(\{)/,
+          ['operator', '', { token: 'delimiter.curly', next: '@braced' }],
+        ],
+        [/(=)(\s*)(")/, ['operator', '', { token: 'string', next: '@quoted' }]],
         [/"([^"\\]|\\.)*"/, 'string'],
         [/[{}()]/, 'delimiter.curly'],
         [/=/, 'operator'],
+      ],
+      braced: [
+        [/[^\\{}]+/, ''],
+        [/\\./, ''],
+        [/\{/, { token: 'delimiter.curly', next: '@push' }],
+        [/\}/, { token: 'delimiter.curly', next: '@pop' }],
+      ],
+      quoted: [
+        [/[^\\{}"]+/, 'string'],
+        [/\\./, 'string'],
+        [/\{/, { token: 'delimiter.curly', next: '@braced' }],
+        [/"/, { token: 'string', next: '@pop' }],
       ],
     },
   });
@@ -211,12 +229,4 @@ function registerTexLanguages(monaco: MonacoModule): void {
       { open: '"', close: '"' },
     ],
   });
-}
-
-export function monacoThemeForHostTheme(
-  theme: Theme,
-): 'vs' | 'vs-dark' | 'hc-black' {
-  if (theme === DESKTOP_THEME_KIND.LIGHT) return 'vs';
-  if (theme === DESKTOP_THEME_KIND.HIGH_CONTRAST) return 'hc-black';
-  return 'vs-dark';
 }

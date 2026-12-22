@@ -41,11 +41,15 @@ export const agentNameBeside = (run: RunView): string | undefined =>
 export const NESTED_AGENT = Object.freeze({
   /** The CLI status bar's narrow suffix for agents still working: "2 live". */
   compactLiveSuffix: 'live',
+  /** Expand-toggle aria when only a script's calls are below: the counts
+   *  leave those to the script. */
+  expandAction: 'Expand agents',
   /** Expand-toggle aria when the tree is open. */
   collapseAction: 'Collapse agents',
 } as const);
 
-type NestedKinds = RunView['rollup']['kinds'];
+type Dispatched = RunView['rollup']['dispatched'];
+type NestedKinds = Dispatched['kinds'];
 
 /** The CLI status bar's narrow count suffix for each kind: "3 agt". */
 const COMPACT_COUNT_SUFFIX = {
@@ -71,12 +75,12 @@ export const nestedCountsCompact = (kinds: NestedKinds): string =>
     )
     .join(' ');
 
-/** A collapsed parent's descendants in words: "2 agents, 1 command ·
+/** What a collapsed parent started, in words: "2 agents, 1 command ·
  *  1 running". */
-export function nestedRollupLabel(rollup: RunView['rollup']): string {
+export function nestedRollupLabel({ kinds, running }: Dispatched): string {
   return joinFacts([
-    nestedCountsLabel(rollup.kinds),
-    rollup.running > 0 && sectionCountLabel('running', String(rollup.running)),
+    nestedCountsLabel(kinds),
+    running > 0 && sectionCountLabel('running', String(running)),
   ]);
 }
 
@@ -90,16 +94,13 @@ const DISPATCH_OUTCOMES = [
 /** The dispatch card's summary: what a task started, how many still run,
  *  and how the finished ones ended ("2 agents · 1 running · 1 completed").
  *  The counts include history. */
-export function dispatchSummary(
-  rollup: RunView['rollup'],
-  outcomes: Readonly<Record<RunOutcome, number>>,
-): string {
+export function dispatchSummary(dispatched: Dispatched): string {
   return joinFacts([
-    nestedRollupLabel(rollup),
+    nestedRollupLabel(dispatched),
     ...DISPATCH_OUTCOMES.map(
       (outcome) =>
-        outcomes[outcome] > 0 &&
-        `${outcomes[outcome]} ${runStatusLabel(outcome).toLowerCase()}`,
+        dispatched.outcomes[outcome] > 0 &&
+        `${dispatched.outcomes[outcome]} ${runStatusLabel(outcome).toLowerCase()}`,
     ),
   ]);
 }
@@ -112,7 +113,7 @@ export const AGENT_LIST = Object.freeze({
   /** Status-bar Tab action: `Tab agents`. */
   openAction: 'agents',
   /** Help / prose for the same Tab binding. */
-  openHelp: 'lists running tasks and their agents',
+  openHelp: 'lists open tasks and their agents',
   /**
    * Input-bar placeholder while the list owns keys. Esc here only returns
    * typing to this view — it does not walk to the parent.

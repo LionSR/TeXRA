@@ -10,9 +10,8 @@ import {
   HELPER_MODEL_SETTING,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
-import { hostState, settingSignal } from '@ui/settings/settingsState';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { hostState } from '@ui/settings/settingsState';
+import { askHost } from '@ui/settings/settingsHost';
 import type {
   ModelSelectionGroup,
   ModelSelectionItem,
@@ -25,6 +24,7 @@ import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { statusGlyph } from '@ui/copy/runStatus';
+import { renderLoadingState } from '@ui/wa/loadingState';
 import {
   renderDisclosureToggle,
   renderSettingsRow,
@@ -104,11 +104,12 @@ export class ModelSelectionList extends TexraSignalElement {
           @change=${(e: Event) => {
             if (!(e.target instanceof WaSwitch)) return;
             const { checked } = e.target;
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.SET_MODEL_ENABLED,
-              modelName: model.value,
-              enabled: checked,
-            });
+            askHost((host) =>
+              host.setModelEnabled({
+                modelName: model.value,
+                enabled: checked,
+              }),
+            );
           }}
         >
           <bdi class="model-name" dir="auto">${model.label}</bdi>
@@ -188,10 +189,10 @@ export class ModelSelectionList extends TexraSignalElement {
     `;
   }
 
-  private renderHelperModelDropdown(
-    helperChoices: ModelSelectionPage['helperChoices'],
-  ): TemplateResult {
-    const helperModel = settingSignal(HELPER_MODEL_SETTING).get();
+  private renderHelperModelDropdown({
+    helperChoices,
+    helperModel,
+  }: ModelSelectionPage): TemplateResult {
     // The control reads its setting row's words, as every setting row does.
     const { title, description } = HELPER_MODEL_SETTING;
 
@@ -220,12 +221,13 @@ export class ModelSelectionList extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
-    const { groups = [], helperChoices = [] } = hostState.get().models ?? {};
+    const { models } = hostState.get();
+    if (models === undefined) return renderLoadingState('Loading models…');
     return html`
       <div class="settings-section">
-        ${this.renderHelperModelDropdown(helperChoices)}
+        ${this.renderHelperModelDropdown(models)}
         <div class="settings-disclosure-list">
-          ${groups.map((group) => this.renderProviderGroup(group))}
+          ${models.groups.map((group) => this.renderProviderGroup(group))}
         </div>
       </div>
     `;

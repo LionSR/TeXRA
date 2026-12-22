@@ -1,13 +1,13 @@
 /**
  * Inline comment threads backed by VS Code's native Comments UI
  * (`vscode.comments.createCommentController`). The `inline_comment` tool routes
- * through the provider exposed here so agents can open resolvable,
+ * through the function built here so agents can open resolvable,
  * conversational comment threads anchored to a file range — gutter bubbles plus
  * entries in the Comments panel — that the user can reply to and resolve.
  *
  * Unlike inline criticism (lint-style squiggles parsed from `\criticize{}` or
  * pushed via the diagnostics tool), threads here only ever appear when the
- * agent calls the tool, so there is no global enable gate: a folder's window
+ * agent calls the tool, so there is no global enable gate: the window
  * builds the controller at activation and the capability is opt-in via the
  * agent's tool list. The agent reads the user's replies back with the tool's "list" command.
  */
@@ -20,9 +20,9 @@ import { lineToRange } from '@frontend/vscode/vscodeEditor';
 import { scopedDisposable } from '@frontend/vscode/vscodeEvents';
 import type { CommandId } from '@texra/shared/commands/catalog';
 import type {
-  InlineCommentProvider,
-  InlineCommentThreadView,
-} from '@texra/tools/comment/InlineCommentTool';
+  CommentThread,
+  EditorCapabilities,
+} from '@texra/tools/editorHost';
 
 const CONTROLLER_ID = 'texra.inlineComments';
 const CONTROLLER_LABEL = 'TeXRA';
@@ -60,16 +60,13 @@ function setThreadResolved(
     : THREAD_CONTEXT_OPEN;
 }
 
-function toView(
-  threadId: string,
-  thread: vscode.CommentThread,
-): InlineCommentThreadView {
+function toView(threadId: string, thread: vscode.CommentThread): CommentThread {
   // `range` is optional in the API typings; agent threads always set one, but
   // fall back to line 1 if a future commenting-range path leaves it undefined.
   const range = thread.range;
   return {
     threadId,
-    path: thread.uri.fsPath,
+    absolutePath: thread.uri.fsPath,
     line: (range?.start.line ?? 0) + 1,
     endLine: (range?.end.line ?? 0) + 1,
     resolved: thread.state === vscode.CommentThreadState.Resolved,
@@ -105,7 +102,7 @@ export type CommentCommandId = keyof typeof COMMENT_COMMANDS;
  * scope's close disposes the threads, the commands and the controller.
  */
 export const makeInlineComments: Effect.Effect<
-  InlineCommentProvider,
+  NonNullable<EditorCapabilities['inlineComments']>,
   never,
   Scope.Scope
 > = Effect.gen(function* () {
@@ -124,50 +121,59 @@ export const makeInlineComments: Effect.Effect<
   // thread being closed or deleted, and resolved threads remain
   // user-visible, reopenable, and readable by the agent.
   const threads = new Map<string, vscode.CommentThread>();
-  let sequence = 0;
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       for (const thread of threads.values()) thread.dispose();
       threads.clear();
     }),
   );
-  return {
-    add: ({ absolutePath, line, endLine, body }) => {
-      const uri = vscode.Uri.file(absolutePath);
-      const range = lineToRange(line, endLine);
-      const thread = controller.createCommentThread(uri, range, [
-        makeComment(AGENT_AUTHOR, body),
-      ]);
-      sequence += 1;
-      const threadId = `c${sequence}`;
-      thread.label = `Comment #${sequence}`;
-      thread.canReply = true;
-      thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
-      setThreadResolved(thread, false);
-      threads.set(threadId, thread);
-      return threadId;
-    },
-
-    reply: ({ threadId, body }) => {
-      const thread = threads.get(threadId);
-      if (!thread) return false;
-      appendComment(thread, AGENT_AUTHOR, body);
-      return true;
-    },
-
-    setResolved: ({ threadId, resolved }) => {
-      const thread = threads.get(threadId);
-      if (!thread) return false;
-      setThreadResolved(thread, resolved);
-      return true;
-    },
-
-    list: ({ absolutePath }) =>
-      [...threads.entries()]
-        .filter(
-          ([, thread]) =>
-            absolutePath == null || isSamePath(thread.uri.fsPath, absolutePath),
-        )
-        .map(([threadId, thread]) => toView(threadId, thread)),
+  /** The threads with `threadId`, which `change` is made to: one or none. */
+  const changed = (
+    threadId: string,
+    change: (thread: vscode.CommentThread) => void,
+  ) => {
+    const thread = threads.get(threadId);
+    if (!thread) return [];
+    change(thread);
+    return [toView(threadId, thread)];
   };
+  return (request) =>
+    Effect.sync(() => {
+      switch (request.command) {
+        case 'add': {
+          const thread = controller.createCommentThread(
+            vscode.Uri.file(request.absolutePath),
+            lineToRange(request.line, request.endLine),
+            [makeComment(AGENT_AUTHOR, request.body)],
+          );
+          // A task outlives the window and may reach another one, where a
+          // counted id would name someone else's thread.
+          const threadId = crypto.randomUUID().slice(0, 8);
+          threads.set(threadId, thread);
+          thread.label = `Comment #${threads.size}`;
+          thread.canReply = true;
+          thread.collapsibleState =
+            vscode.CommentThreadCollapsibleState.Expanded;
+          setThreadResolved(thread, false);
+          return [toView(threadId, thread)];
+        }
+        case 'reply':
+          return changed(request.threadId, (thread) =>
+            appendComment(thread, AGENT_AUTHOR, request.body),
+          );
+        case 'resolve':
+        case 'unresolve':
+          return changed(request.threadId, (thread) =>
+            setThreadResolved(thread, request.command === 'resolve'),
+          );
+        case 'list':
+          return [...threads.entries()]
+            .filter(
+              ([, thread]) =>
+                request.absolutePath === undefined ||
+                isSamePath(thread.uri.fsPath, request.absolutePath),
+            )
+            .map(([threadId, thread]) => toView(threadId, thread));
+      }
+    });
 });
