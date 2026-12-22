@@ -2,6 +2,7 @@
 // denies even with invalid JSON (a policy hook must not fail open), and a
 // `permissionDecision` is read as the hook's answer, whatever the exit code.
 // A JSON answer longer than the context cap is read whole, never as raw text.
+// A process the hook leaves holding its output does not lose its answer.
 import { join } from 'node:path';
 
 import { it as effectIt } from '@effect/vitest';
@@ -21,7 +22,6 @@ const ran = (
   exitCode,
   stdout,
   stderr,
-  cut: false,
 });
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -107,6 +107,36 @@ describe('the Claude Code hooks protocol at our edge', () => {
         verdict.context ===
           `${'x'.repeat(10_000)} [... 2,000 characters elided ...]`,
       ).toBe(true);
+    }).pipe(Effect.provide(nodePlatformServices)),
+  );
+
+  effectIt.live('denies when the hook leaves a daemon holding its output', () =>
+    Effect.gen(function* () {
+      const dir =
+        yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const hook = `
+        require('node:child_process').spawn(
+          process.execPath, ['-e', 'setTimeout(() => {}, 3000)'],
+          { detached: true, stdio: 'inherit' },
+        ).unref();
+        console.error('no rm here');
+        process.exitCode = 2;
+      `;
+      const { run } = yield* runHook(
+        {
+          id: 'test/PreToolUse/0/0',
+          event: 'PreToolUse',
+          matcher: undefined,
+          command: process.execPath,
+          args: ['-e', hook],
+          timeoutSeconds: 30,
+        },
+        '{}',
+        { projectDir: dir, pluginRoot: dir, pluginData: join(dir, 'data') },
+      );
+      expect(
+        interpretHookRun({ hook_event_name: 'PreToolUse' }, run),
+      ).toMatchObject({ decision: 'deny', reason: 'no rm here' });
     }).pipe(Effect.provide(nodePlatformServices)),
   );
 });

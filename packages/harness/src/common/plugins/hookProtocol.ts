@@ -194,9 +194,9 @@ export type HookRun =
       readonly exitCode: number | null;
       readonly stdout: string;
       readonly stderr: string;
-      /** The runner stopped reading before the output ended. */
-      readonly cut: boolean;
     }
+  /** Its output failed to be read, or was too long and the runner ended it. */
+  | { readonly kind: 'unread' }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'unstartable'; readonly message: string };
 
@@ -409,7 +409,7 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
       ...none,
       warning: `A ${event} hook timed out and was killed; its output was discarded.`,
     };
-  if (run.cut)
+  if (run.kind === 'unread')
     return {
       ...none,
       warning: `A ${event} hook had no effect: its output was not read to its end.`,

@@ -261,8 +261,8 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
  *  child still holding them is not waited for, and dies with the group. */
 const STDIO_GRACE = '250 millis';
 
-/** Characters of a hook's stream kept before the hook is stopped and read
- *  as cut: its protocol reads a few thousand, and hooks are third-party code
+/** Characters of a hook's stream kept before the hook is stopped and its
+ *  answer dropped: its protocol reads a few thousand, and hooks are third-party code
  *  run concurrently, so the command ceiling is far too much to hold. */
 const HOOK_OUTPUT_MAX_CHARS = 1_000_000;
 
@@ -273,8 +273,8 @@ const HOOK_OUTPUT_MAX_CHARS = 1_000_000;
  * PATH `pinHook` resolved on), `HOME` and the `CLAUDE_*` placeholders in its
  * environment — never the process's API keys. It is spawned in its own
  * process group. Its output is read until it exits (and briefly after), up
- * to `HOOK_OUTPUT_MAX_CHARS` a stream, past which it is stopped and read as
- * cut; the scope then closes, which kills the whole group (SIGTERM, then
+ * to `HOOK_OUTPUT_MAX_CHARS` a stream, past which it is stopped and
+ * `unread`; the scope then closes, which kills the whole group (SIGTERM, then
  * SIGKILL), as does a timeout or an interrupt, whether or not the pipes
  * closed. Never fails: a process that cannot start is an `unstartable` run.
  */
@@ -339,15 +339,18 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
             }),
             { input, drainGrace: STDIO_GRACE, maxChars: HOOK_OUTPUT_MAX_CHARS },
           );
-          const exited = (exitCode: number | null, cut: boolean) =>
-            ({ kind: 'exited', exitCode, stdout, stderr, cut }) as const;
+          const exited = (exitCode: number | null) =>
+            ({ kind: 'exited', exitCode, stdout, stderr }) as const;
           switch (end._tag) {
+            // A process the hook left behind may still hold its output. It is
+            // not waited for: the hook has exited, so its answer is whole.
             case 'Exited':
-              return exited(end.code, false);
+            case 'OutputHeld':
+              return exited(end.code);
             // Killed by a signal it was not sent by us: the spawner has no
             // exit code to report.
             case 'Signalled':
-              return exited(null, false);
+              return exited(null);
             case 'TimedOut':
               return { kind: 'timeout' } as const;
             case 'SpawnFailed':
@@ -356,14 +359,10 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
               yield* Effect.logWarning(
                 `A hook's output could not be read: ${toErrorMessage(end.error)}`,
               );
-              return exited(null, true);
-            // A background child still holding the pipes is not waited for,
-            // and dies with the group.
-            case 'OutputHeld':
-              return exited(end.code, true);
+              return { kind: 'unread' } as const;
             // Its output passed the runner's ceiling, which stopped it.
             case 'LimitExceeded':
-              return exited(null, true);
+              return { kind: 'unread' } as const;
           }
         }),
       ),
