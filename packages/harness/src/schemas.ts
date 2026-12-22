@@ -38,6 +38,7 @@ export {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SUBSCRIPTION_ROUTES,
   isSubscriptionAuthProvider,
+  subscriptionOn,
   type SubscriptionAuthProvider,
 } from '@shared/model/subscriptionAuth';
 // Why a plan's quota endpoint answered no usage windows.
@@ -228,18 +229,15 @@ export {
   GIT_AUTHOR_EMAIL_SETTING,
   GIT_AUTHOR_NAME_SETTING,
   GIT_MARK_COMMITS_SETTING,
-  GLM_CODING_PLAN_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
   HELPER_MODEL_SETTING,
-  KIMI_CODE_PREFER_SETTING,
   MEMORY_ENABLED_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   OPENAI_FAST_TIER_SETTING,
-  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+  PLAN_SETTINGS,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
-  XAI_PREFER_SUBSCRIPTION_SETTING,
   settingsCatalog,
   WEBSOCKET_OPENAI_SETTING,
   type HarnessRowKey,
@@ -250,8 +248,8 @@ export {
   type SettingStore,
   type StateKey,
 } from '@shared/state/stateSettings';
-// What a `ConfigProvider` (`./plugins`) writes to and reads back per scope.
-export type { ConfigInspection, ConfigTarget } from '@shared/config/settings';
+// Where a `ConfigProvider` (`./plugins`) writes.
+export type { ConfigTarget } from '@shared/config/settings';
 // The providers' custom-endpoint and China-region rows, and a provider's
 // own, if it has them.
 export {
@@ -384,6 +382,7 @@ export {
   StoredMediaSchema,
   sumUsageStats,
   type TokenUsageStats,
+  type UsageRoute,
   type UserQuestionAnswers,
   type UserQuestionRequest,
   type UserQuestionPrompt,

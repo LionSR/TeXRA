@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 104
+Exports: 105
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -67,6 +67,7 @@ Exports: 104
 - `ModelRoute` — `type ModelRoute = { readonly kind: 'session'; readonly plan: 'chatgpt-subscription'; readonly endpoint: string; readonly contextWindow: number; } | { readonly kind: 'session'; readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>; readonly endpoint: string; } | { readonly kind: 'api-key'; readonly endpoint: string; readonly provider: ApiKeyProviderId; readonly plan: KeyPlanRoute | null; } | { readonly kind: 'no-api-key'; }; ≡ ModelRoute`
 - `nearestEffort` — `function nearestEffort: (accepted: readonly ReasoningEffort[], wanted: ReasoningEffort) => ReasoningEffort | undefined`
 - `OWN_KEY_ROUTE_FACTS` — `const OWN_KEY_ROUTE_FACTS: RouteFacts`
+- `ownKeyRoute` — `function ownKeyRoute: (provider: string, facts: Pick<RouteFacts, "chinaPlatforms" | "endpoints">) => { readonly endpoint: string; readonly kind: "api-key"; readonly plan: KeyPlanRoute | null; readonly provider: ApiKeyProviderId; } | { readonly kind: "no-api-key"; }`
 - `persistentDeadlineExpired` — `const persistentDeadlineExpired: (usage?: undefined | TurnUsage) => ModelError`
 - `PLAN_ROUTES` — `const PLAN_ROUTES: Readonly<{ 'chatgpt-subscription': Readonly<{ credential: "session"; provider: "openai"; }>; 'glm-coding-plan-subscription': Readonly<{ credential: "key"; provider: "glm"; }>; 'kimi-code-subscription': Readonly<{ credential: "key"; provider: "kimiCode"; }>; 'xai-subscription': Readonly<{ credential: "session"; provider: "xai"; }>; }>`
 - `PlanRoute` — `type PlanRoute = keyof typeof PLAN_ROUTES; ≡ "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription"`
@@ -100,7 +101,7 @@ Exports: 104
 - `takesImageType` — `const takesImageType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
 - `takesToolResultAudio` — `const takesToolResultAudio: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses") => boolean`
 - `ToolDefinitionSchema` — `const ToolDefinitionSchema: Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>`
-- `turnCost` — `function turnCost: (model: ModelConfig, usage: TurnUsage, billing: { readonly plan: boolean; readonly tier?: "fast" | undefined; }) => number`
+- `turnCost` — `function turnCost: (model: ModelConfig, usage: TurnUsage, billing: { readonly route: BillingRoute; readonly tier?: "fast" | undefined; }) => number`
 - `TurnEvent` — `type TurnEvent = typeof TurnEventSchema.Type; ≡ { readonly kind: "completed"; readonly result: TurnResult; } | { readonly kind: "delta"; readonly part: "reasoning" | "refusal" | "text"; readonly text: string; } | { readonly kind: "identified"; readonly providerResponseId: string; readonly requestedOrigin: ModelOrigin; }`
 - `TurnProtocolSchema` — `const TurnProtocolSchema: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>`
 - `TurnRequest` — `type TurnRequest = typeof TurnRequestSchema.Type; ≡ { readonly cacheKey?: string | undefined; readonly continuation?: undefined | { readonly anchor: { readonly coveredItems: number; readonly responseId: string; }; readonly coveredMessages: number; readonly origin: { readonly codecVersion: number; readonly deployment: { readonly credentialScope: string; readonly endpoint: string; }; readonly protocol: "openai-responses"; readonly requestedModel: string; }; readonly prefixFingerprint: string; } | { readonly anchor: { readonly coveredSteps: number; readonly interactionId: string; }; readonly coveredMessages: number; readonly origin: { readonly codecVersion: number; readonly deployment: { readonly credentialScope: string; readonly endpoint: string; }; readonly protocol: "google-interactions"; readonly requestedModel: string; }; readonly prefixFingerprint: string; }; readonly maxOutputTokens?: number | undefined; readonly messages: readonly (AssistantMessage | { readonly content: readonly (InputPart)[]; readonly role: "user"; } | { readonly results: readonly { readonly callOrdinal: number; readonly content: readonly (InputPart)[]; readonly status: "error" | "success"; }[]; readonly role: "tool"; } | { readonly role: "system"; readonly text: string; })[]; readonly mode?: "background" | "foreground" | undefined; readonly system?: string | undefined; readonly toolChoice?: "auto" | undefined | { readonly name: string; }; readonly tools?: readonly { readonly description: string; readonly name: string; readonly parameters: { readonly [x: string]: Json; }; }[] | undefined; }`

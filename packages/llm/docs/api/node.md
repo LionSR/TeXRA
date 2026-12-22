@@ -374,11 +374,11 @@ type SubscriptionAccountSession<S extends SubscriptionSession> = S & {
 One account a subscription holds on this machine.
 
 ```ts
-interface SubscriptionAccountStatus {
+interface SubscriptionAccountStatus extends Readonly<
+  Pick<SubscriptionSession, 'email' | 'accountId'>
+> {
   /** What `switchTo`, `signOut` and a pinned session read name it by. */
   readonly key: string;
-  readonly email?: string | undefined;
-  readonly accountId?: string | undefined;
   /** False once it was signed out, or the provider ended its session: it
    *  needs a sign-in, which `signIn(…, key)` does through its own client. */
   readonly signedIn: boolean;

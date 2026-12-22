@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import {
   joinFacts,
   SUBSCRIPTION_AUTH_PROVIDERS,
+  subscriptionOn,
 } from '@texra-ai/worldline/schemas';
 import type {
   CliLogoutTarget,
@@ -10,8 +11,6 @@ import type {
 } from '@cli/runtime/models/loginOptions';
 import {
   CLI_ACCOUNT_ACCESS_DESCRIPTION,
-  formatCliCodingPlanPreference,
-  formatCliSubscriptionPreference,
   type CliModelAccessSelection,
 } from '@cli/runtime/models/modelAccessRoute';
 
@@ -27,10 +26,13 @@ import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import {
   signedInAccount,
   subscriptionAccountLabel,
-  subscriptionOn,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
-import { OTHERWISE_OWN_API_KEYS } from '@ui/copy/modelAccess';
+import {
+  codingPlanStatusText,
+  OTHERWISE_OWN_API_KEYS,
+  subscriptionStatusText,
+} from '@ui/copy/modelAccess';
 import {
   ACCOUNT_LIST,
   DEVICE_CODE_DESCRIPTION,
@@ -120,16 +122,17 @@ function buildAccountAccessFormItems(
       return toggle(
         provider,
         SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel,
-        subscription && subscriptionOn(subscription),
-        subscription && formatCliSubscriptionPreference(provider, subscription),
+        subscription &&
+          subscriptionOn(subscription.preferSubscription, subscription),
+        subscription && subscriptionStatusText(provider, subscription),
       );
     }),
     ...CODING_PLAN_SUBSCRIPTIONS.map((plan) =>
       toggle(
         plan.usageRoute,
         plan.preference.title,
-        status?.codingPlans[plan.usageRoute].preferred,
-        status && formatCliCodingPlanPreference(status, plan),
+        status?.codingPlans[plan.usageRoute].on,
+        status && codingPlanStatusText(status.codingPlans[plan.usageRoute]),
       ),
     ),
   ];
@@ -169,7 +172,7 @@ function buildAccountAccessFormItems(
           description: `${SUBSCRIPTION_AUTH_COPY[provider].label} account`,
         });
       }
-    } else if (subscriptionOn(subscription)) {
+    } else if (subscriptionOn(subscription.preferSubscription, subscription)) {
       accountItems.push(signInItem(provider, 'auto'));
     }
   }

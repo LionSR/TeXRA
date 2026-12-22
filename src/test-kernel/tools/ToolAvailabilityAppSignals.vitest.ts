@@ -49,7 +49,6 @@ const probeInputs: ToolProbeInputs = {
   config: {
     get: unreadConfig,
     update: unreadConfig,
-    inspect: unreadConfig,
     catalog: TEXRA_SETTINGS.catalog,
   } satisfies ConfigProvider,
 };
