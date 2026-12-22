@@ -11,7 +11,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 import { collapseWhitespace, headingText } from '@utils/text/stringUtils';
 
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
 
@@ -20,8 +20,8 @@ export interface Skill {
   /** Its file's name, or `<plugin>:<name>` once discovery qualifies an
    *  installed plugin's. */
   readonly name: string;
-  /** Collapsed, non-empty and at most {@link SKILL_DESCRIPTION_MAX_LENGTH}
-   *  characters (`normalizeSkillDescription`). */
+  /** Collapsed and non-empty; a long one is cut to
+   *  {@link SKILL_DESCRIPTION_MAX_LENGTH} characters and says so. */
   readonly description: string;
   /** Its instructions, trimmed and non-empty. */
   readonly body: string;
@@ -167,7 +167,7 @@ function normalizeSkillDescription(
       ),
     );
     return {
-      description: appendHead('', description, SKILL_DESCRIPTION_MAX_LENGTH),
+      description: headExcerpt(description, SKILL_DESCRIPTION_MAX_LENGTH),
       errors,
     };
   }

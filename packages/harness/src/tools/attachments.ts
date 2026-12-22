@@ -1,14 +1,15 @@
 // Third-party imports
-import { Effect, FileSystem, type PlatformError, Result } from 'effect';
+import { Effect, FileSystem, Result } from 'effect';
 import { imageSize } from 'image-size';
 import { IMAGE_LIMITS, type TurnProtocolSchema } from '@texra-ai/llm';
 
 // Local imports
 import { ToolError, type ToolFileAttachment } from '@shared/schemas';
-import type { ToolPathResolution } from '@tools/pathResolution';
-import { toErrorMessage } from '@utils/errors/errorMessage';
+import {
+  fileReadFailure,
+  type ToolPathResolution,
+} from '@tools/pathResolution';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
-import { entryExists } from '@utils/files/fsEntryExists';
 import { formatBytes } from '@utils/text/stringUtils';
 
 /** The largest file read as an attachment or parsed as an email. */
@@ -24,12 +25,6 @@ function isOversizedImage(bytes: Uint8Array, limit: number): boolean {
     (size.success.width > limit || size.success.height > limit)
   );
 }
-
-/** A failed file operation as a ToolError that names the operation. */
-const attachmentFailure =
-  (errorPrefix: string) =>
-  (error: PlatformError.PlatformError): ToolError =>
-    new ToolError(`${errorPrefix}: ${toErrorMessage(error)}`, { cause: error });
 
 interface BuildBytesAttachmentOptions {
   /** Display path surfaced to the model. */
@@ -47,8 +42,7 @@ interface BuildBytesAttachmentOptions {
  * the call's run is bound to is reduced to metadata: a tool result may be one
  * of many images in later requests, and an oversized one fails each of them
  * with a 400 no retry fixes. Downstream handlers fall back to a read_file
- * hint. The returned attachment owns a copy of `bytes`, so callers may zero
- * their own buffer afterwards.
+ * hint.
  */
 export function buildBytesAttachment(
   { path, mimeType, bytes, description }: BuildBytesAttachmentOptions,
@@ -61,7 +55,7 @@ export function buildBytesAttachment(
       mimeType,
       description: `${description}: Image exceeds ${limit}px dimension limit; binary data stripped`,
     };
-  return { path, mimeType, bytes: Uint8Array.from(bytes), description };
+  return { path, mimeType, bytes, description };
 }
 
 /**
@@ -75,22 +69,8 @@ export const buildFileAttachment = Effect.fn('buildFileAttachment')(function* (
 ): Effect.fn.Return<ToolFileAttachment, ToolError, FileSystem.FileSystem> {
   const { display } = path;
   const fs = yield* FileSystem.FileSystem;
-  const present = yield* entryExists(fs, path.absolute).pipe(
-    Effect.mapError(
-      attachmentFailure(`Failed to inspect attachment ${display}`),
-    ),
-  );
-  if (!present) {
-    return yield* new ToolError(`Attachment not found: ${display}`);
-  }
-
-  const stats = yield* fs
-    .stat(path.absolute)
-    .pipe(
-      Effect.mapError(
-        attachmentFailure(`Failed to inspect attachment ${display}`),
-      ),
-    );
+  const unreadable = fileReadFailure(display);
+  const stats = yield* fs.stat(path.absolute).pipe(Effect.mapError(unreadable));
 
   if (stats.size > BigInt(ATTACHMENT_MAX_BYTES)) {
     return yield* new ToolError(
@@ -98,24 +78,17 @@ export const buildFileAttachment = Effect.fn('buildFileAttachment')(function* (
     );
   }
 
-  const buffer = yield* fs
+  const bytes = yield* fs
     .readFile(path.absolute)
-    .pipe(
-      Effect.mapError(
-        attachmentFailure(`Failed to read attachment ${display}`),
-      ),
-    );
+    .pipe(Effect.mapError(unreadable));
 
-  const attachment = buildBytesAttachment(
+  return buildBytesAttachment(
     {
       path: display,
       mimeType: getMimeType(path.fsPath) ?? 'application/octet-stream',
-      bytes: buffer,
+      bytes,
       description,
     },
     protocol,
   );
-  buffer.fill(0);
-
-  return attachment;
 });

@@ -146,8 +146,8 @@ export interface RetryTransientFetchOptions<E> {
 /**
  * Run `request` under a per-attempt deadline, retrying only transient
  * failures (timeout, transport failure, 408/429, 5xx) with exponential
- * backoff and full jitter — the pattern every network-boundary tool (web
- * fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
+ * backoff scaled by a uniform factor in [1, 2) — the pattern every
+ * network-boundary tool (web fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
  * status, a response-shape or size-limit failure reported by `request` — ends
  * the retry immediately and is the program's failure. Interruption stops both
  * the active attempt and the backoff sleep.
@@ -188,7 +188,8 @@ interface FetchToolErrorMessages {
 
 /**
  * Classify the failure of a {@link retryTransientFetch} program into a
- * {@link ToolError}: timeout, HTTP status, network failure, or fallback.
+ * {@link ToolError}: timeout, HTTP status, network failure, or fallback. A
+ * `ToolError` the request itself failed with stays as it is.
  * The retry decision reads the same `HttpClientError` reasons, so an error
  * cannot be retried as transient and then mislabeled, or vice versa.
  */
@@ -196,6 +197,7 @@ export function toFetchToolError(
   error: Error,
   messages: FetchToolErrorMessages,
 ): ToolError {
+  if (error instanceof ToolError) return error;
   if (Cause.isTimeoutError(error)) return new ToolError(messages.timeout);
   if (HttpClientError.isHttpClientError(error)) {
     const { reason } = error;

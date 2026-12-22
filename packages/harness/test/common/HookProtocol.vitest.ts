@@ -103,7 +103,10 @@ describe('the Claude Code hooks protocol at our edge', () => {
         run,
       );
       expect(verdict.warning).toBeNull();
-      expect(verdict.context === 'x'.repeat(10_000)).toBe(true);
+      expect(
+        verdict.context ===
+          `${'x'.repeat(10_000)} [... 2,000 characters elided ...]`,
+      ).toBe(true);
     }).pipe(Effect.provide(nodePlatformServices)),
   );
 });

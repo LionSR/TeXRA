@@ -30,7 +30,7 @@ import {
   scriptModuleSpecifier,
 } from '@shared/schemas';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
-import { executed } from '@tools/core/result';
+import { errorResult, executed } from '@tools/core/result';
 import { userFeedbackText } from '@tools/core/toolResultText';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
 import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
@@ -90,11 +90,6 @@ type HostFunction = (
   door: Pick<ScriptDoor, 'catalog' | 'modules'>,
 ) => ToolResultPayload['result'];
 
-const hostFailure = (error: string) => ({
-  status: 'error' as const,
-  error,
-});
-
 /**
  * The script's own host functions, by name, which read the pinned catalog
  * and modules and run no tool: `name(...args)` issues an op named
@@ -105,7 +100,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     const args = Schema.decodeUnknownResult(SearchArgsSchema)(input, {
       errors: 'all',
     });
-    if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
+    if (!Result.isSuccess(args)) return errorResult(args.failure.message);
     const [query, options] = args.success;
     const found = searchTools(
       catalog,
@@ -122,7 +117,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     const args = Schema.decodeUnknownResult(DescribeArgsSchema)(input, {
       errors: 'all',
     });
-    if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
+    if (!Result.isSuccess(args)) return errorResult(args.failure.message);
     const [name] = args.success;
     // A tool's declaration, or the source of a module the script may import
     // (a program's included), by its specifier or its bare name.
@@ -133,7 +128,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
       describeTool(catalog, name) ??
       (specifier === undefined ? null : modules[specifier]);
     return declaration === null
-      ? hostFailure(
+      ? errorResult(
           `No tool or module named "${name}" is offered to this script; searchTools(query) finds the tools that are.`,
         )
       : { status: 'executed', value: declaration, summary: name };
