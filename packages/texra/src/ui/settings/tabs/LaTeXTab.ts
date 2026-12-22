@@ -1,7 +1,7 @@
 /** LaTeX settings page, one section at a time: dependencies, compile and
  *  diff, and the editor's settings (recommended VS Code settings, review). */
 
-import { Predicate, Struct } from 'effect';
+import { Struct } from 'effect';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, nothing, type TemplateResult } from 'lit';
@@ -29,7 +29,6 @@ import {
   PLATFORM_PACKAGE_MANAGER,
   type LatexDependency,
   type LatexRecommendedSettingField,
-  type ProbedLatexTool,
   SCOOP_INSTALL_COMMAND,
   type InstallAdvice,
 } from '@texra/shared/constants/latexToolchain';
@@ -71,16 +70,12 @@ const COPY_INSTALL_COMMAND = 'Copy install command';
 interface DependencyInfo {
   readonly key: LatexDependency | 'latexWorkshop';
   readonly missingDesc: string;
-  /** The paths shown when installed, one line each: of the tools a line
-   *  names, the first one found. */
-  readonly pathLines?: readonly (readonly ProbedLatexTool[])[];
 }
 
 const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'compiler',
     missingDesc: 'TeX Live, MacTeX or MiKTeX. Needed to compile.',
-    pathLines: [['pdflatex'], ['latexmk']],
   },
   {
     key: 'latexWorkshop',
@@ -89,13 +84,11 @@ const DEPENDENCIES: DependencyInfo[] = [
   {
     key: 'latexdiff',
     missingDesc: 'Comes with most TeX distributions. Needed for diffs.',
-    pathLines: [['latexdiff']],
   },
   {
     key: 'image',
     missingDesc:
       'Ghostscript with GraphicsMagick or ImageMagick. Needed for page previews.',
-    pathLines: [['gs'], ['gm', 'magick']],
   },
 ];
 
@@ -144,26 +137,18 @@ export class LaTeXTab extends TexraSignalElement {
     });
   }
 
-  /** Collect detected tool paths for a dependency. */
-  private getDetectedPaths(dep: DependencyInfo): string[] {
-    const { paths } = this.settings;
-    return (dep.pathLines ?? [])
-      .map((tools) =>
-        tools.map((tool) => paths[tool]).find(Predicate.isNotNull),
-      )
-      .filter(Predicate.isNotUndefined);
-  }
-
   private renderDependencyCard(dep: DependencyInfo): TemplateResult {
     const { key } = dep;
     const workshop = key === 'latexWorkshop';
-    const installed = workshop
-      ? (this.settings.editor?.latexWorkshopInstalled ?? false)
-      : this.settings.installed[key];
+    const { installed, paths } = workshop
+      ? {
+          installed: this.settings.editor?.latexWorkshopInstalled ?? false,
+          paths: [],
+        }
+      : this.settings.dependencies[key];
     const name = workshop ? 'LaTeX Workshop' : LATEX_DEPENDENCIES[key].label;
     const advice = workshop || installed ? null : this.adviceFor(key);
     const guideText = advice?.guide;
-    const detectedPaths = installed ? this.getDetectedPaths(dep) : [];
     const look: StatusLook = { tone: installed ? 'success' : 'danger' };
     const installCmd = offeredInstallCommand(
       advice,
@@ -201,7 +186,7 @@ export class LaTeXTab extends TexraSignalElement {
                     ${dep.missingDesc}
                   </div>`
             }
-            ${detectedPaths.map(
+            ${paths.map(
               (p) =>
                 html`<div class="dependency-path">
                   <bdi dir="auto">${p}</bdi>

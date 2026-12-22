@@ -187,7 +187,13 @@ const LATEX: SettingsHostState['latex'] = {
   ...DEFAULT_LATEX_SETTINGS_STATUS,
   platform: 'darwin',
   platformManagerInstalled: true,
-  installed: { ...DEFAULT_LATEX_SETTINGS_STATUS.installed, compiler: true },
+  dependencies: {
+    ...DEFAULT_LATEX_SETTINGS_STATUS.dependencies,
+    compiler: {
+      installed: true,
+      paths: ['/Library/TeX/texbin/latexmk', '/Library/TeX/texbin/pdflatex'],
+    },
+  },
   editor: {
     latexWorkshopInstalled: true,
     recommended: {

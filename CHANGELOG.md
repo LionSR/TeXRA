@@ -850,7 +850,9 @@ relative to 0.40.10.
 - **LaTeX.** A reply that contains a code listing is no longer cut short, a
   Beamer deck whose last document was left unclosed keeps its frames, and a
   `%` inside `\url` or `\href` no longer hides the rest of the line when
-  TeXRA reads citations and included files.
+  TeXRA reads citations and included files. **Settings › LaTeX** lists every
+  tool found for each dependency with its path, ImageMagick beside
+  GraphicsMagick when both are there.
 - **Windows.** Git installed while TeXRA runs is found without a restart,
   Codex installs where TeXRA looks for it, Memory previews show, and the
   resume command the CLI prints pastes into PowerShell.

@@ -33,7 +33,6 @@ import {
 import { OsPlatformSchema, osPlatformOf } from '@texra/shared/osPlatform';
 import {
   DEFAULT_LATEX_SETTINGS_STATUS,
-  probedToolPaths,
   type LatexSettingsStatus,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -89,14 +88,18 @@ function detectLatexSettingsStatus(
     const tools = new Map(
       (yield* toolReport(PROBED_LATEX_TOOLS)).map((tool) => [tool.name, tool]),
     );
-    const installed = Record.map(LATEX_DEPENDENCIES, ({ needs }) =>
-      needs.every((group) => group.some((tool) => tools.get(tool)?.installed)),
-    );
     return {
       editor: editor ?? null,
-      installed,
+      dependencies: Record.map(LATEX_DEPENDENCIES, ({ needs }) => ({
+        installed: needs.every((group) =>
+          group.some((tool) => tools.get(tool)?.installed),
+        ),
+        paths: needs
+          .flat()
+          .map((tool) => tools.get(tool)?.path)
+          .filter(Predicate.isNotNullish),
+      })),
       platform,
-      paths: probedToolPaths((name) => tools.get(name)?.path ?? null),
       platformManagerInstalled: platformManagerInstalled(
         (yield* CommandDirs)(),
       ),

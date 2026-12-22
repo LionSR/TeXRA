@@ -20,8 +20,6 @@ import {
 import {
   LATEX_DEPENDENCIES,
   LATEX_RECOMMENDED_SETTINGS,
-  PROBED_LATEX_TOOLS,
-  type ProbedLatexTool,
 } from '@texra/shared/constants/latexToolchain';
 import {
   CliAgentSchema,
@@ -277,40 +275,32 @@ const LatexSettingsStatusSchema = Schema.Struct({
       ),
     }),
   ),
-  /** Whether each dependency the LaTeX tab reports is installed. */
-  installed: Schema.Record(
+  /** Each dependency the LaTeX tab reports: whether it is installed, and
+   *  where each of its tools that was found is. */
+  dependencies: Schema.Record(
     Schema.Literals(Struct.keys(LATEX_DEPENDENCIES)),
-    Schema.Boolean,
+    Schema.Struct({
+      installed: Schema.Boolean,
+      paths: Schema.Array(Schema.String),
+    }),
   ),
   platform: OsPlatformSchema,
-  /** Where each probed tool was found; null for one that was not. */
-  paths: Schema.Record(
-    Schema.Literals(PROBED_LATEX_TOOLS),
-    Schema.NullOr(Schema.String),
-  ),
   /** Whether the platform's package manager (`PLATFORM_PACKAGE_MANAGER`),
    *  the one every install command is written for, is installed. */
   platformManagerInstalled: Schema.Boolean,
 });
 export type LatexSettingsStatus = typeof LatexSettingsStatusSchema.Type;
 
-/** The status's `paths`: `pathOf`'s answer for each probed tool. */
-export function probedToolPaths(
-  pathOf: (tool: ProbedLatexTool) => string | null,
-): LatexSettingsStatus['paths'] {
-  // cast: the entries are keyed by every probed tool, one each.
-  return Object.fromEntries(
-    PROBED_LATEX_TOOLS.map((tool) => [tool, pathOf(tool)]),
-  ) as LatexSettingsStatus['paths'];
-}
-
 /** Shared default — used by SettingsApp and LaTeXTab before backend data arrives. */
 export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   {
     editor: null,
-    installed: Object.freeze(Record.map(LATEX_DEPENDENCIES, () => false)),
+    dependencies: Object.freeze(
+      Record.map(LATEX_DEPENDENCIES, () =>
+        Object.freeze({ installed: false, paths: Object.freeze([]) }),
+      ),
+    ),
     platform: 'linux',
-    paths: Object.freeze(probedToolPaths(() => null)),
     platformManagerInstalled: false,
   },
 );

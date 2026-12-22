@@ -7899,19 +7899,6 @@
       ]
     },
     {
-      "id": "LAYER-latex-tab-path-lines-from-toolchain",
-      "candidate": "the LaTeX tab's pathLines read from the toolchain's needs",
-      "why": "It is not a copy: a toolchain need is one group (any supported compiler), and the tab shows one line per tool. Its installAdvice call is a pure read of one table, beside the controller's allowlist of install commands.",
-      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#checked-and-left",
-      "symbols": [
-        {
-          "file": "packages/texra/src/ui/settings/tabs/LaTeXTab.ts",
-          "symbol": "DependencyInfo",
-          "signature": "readonly pathLines?: readonly (readonly ProbedLatexTool[])[];"
-        }
-      ]
-    },
-    {
       "id": "LAYER-key-status-icon-out-of-kit",
       "candidate": "moving renderKeyStatusIcon, which names the provider-key status, out of the UI kit",
       "why": "It serves two settings components; moving it needs a new module for ten lines.",
