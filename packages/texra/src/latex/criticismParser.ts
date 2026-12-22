@@ -34,8 +34,9 @@ interface CriticismAnnotation {
   line: number;
   /** 0-based UTF-16 column on `line` */
   column: number;
-  /** Length of the matched `\criticize{...}{...}{...}` substring */
-  length: number;
+  /** Where the call ends, which may be on a later line. */
+  endLine: number;
+  endColumn: number;
 }
 
 const INTEGER = /^\d+$/;
@@ -54,13 +55,16 @@ export function parseCriticismAnnotations(
     const severity = parseIntegerOrNaN(severityText.trim());
     const confidence = parseIntegerOrNaN(confidenceText.trim());
     if (isSeverity(severity) && isConfidence(confidence)) {
+      const lines = source.slice(match.index, match.end).split('\n');
+      const last = lines.at(-1) ?? '';
       out.push({
         message,
         severity,
         confidence,
         line,
         column,
-        length: match.end - match.index,
+        endLine: line + lines.length - 1,
+        endColumn: lines.length === 1 ? column + last.length : last.length,
       });
     }
   }

@@ -126,7 +126,7 @@ export function makeInlineCriticism(): InlineCriticism {
       ...manualDiagnostics,
       ...annotations.map((a) =>
         buildDiagnostic(
-          new vscode.Range(a.line, a.column, a.line, a.column + a.length),
+          new vscode.Range(a.line, a.column, a.endLine, a.endColumn),
           a.message,
           a.severity,
           a.confidence,
