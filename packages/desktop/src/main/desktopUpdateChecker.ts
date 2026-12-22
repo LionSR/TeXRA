@@ -84,16 +84,13 @@ export const checkForDesktopUpdate = Effect.fn('checkForDesktopUpdate')(
     });
     if (found === undefined) return;
     const { latest } = found;
-    // The notice is a dialog, announced once per release: the release it
-    // announced is recorded before an interruption can lose it.
-    if (latest !== undefined && found.lastNotifiedVersion !== latest)
-      yield* Effect.uninterruptible(
-        notify(latest).pipe(
-          Effect.andThen(
-            recordUpdateCheck('desktop', { lastNotifiedVersion: latest }),
-          ),
-        ),
-      );
+    // The notice is a dialog, announced once per release: the release is
+    // recorded first, so closing the window over the dialog does not bring
+    // it back.
+    if (latest !== undefined && found.lastNotifiedVersion !== latest) {
+      yield* recordUpdateCheck('desktop', { lastNotifiedVersion: latest });
+      yield* notify(latest);
+    }
     // A stamp that is not saved fails the check.
     yield* found.recordChecked;
   },
