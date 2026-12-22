@@ -79,6 +79,8 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
         Schema.Struct({
           kind: Schema.Literal('background'),
           code: Schema.NonEmptyString,
+          /** The text the script reads as `inputs`, when it was given any. */
+          inputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
           title: Schema.NonEmptyString,
           /** The tools the run offers the script, by name. */
           tools: Schema.Array(Schema.NonEmptyString),

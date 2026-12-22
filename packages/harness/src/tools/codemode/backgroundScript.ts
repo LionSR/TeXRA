@@ -12,6 +12,7 @@ import { Effect, ScopedRef } from 'effect';
 
 import { offeredBy } from '@agent/runtime/loop/step';
 import { type RunToolCall } from '@agent/runtime/RunCall';
+import type { ScriptCall } from '@agent/runtime/programRun';
 import { childLaunch } from '@agent/runtime/delegation/childLaunch';
 import { childOf } from '@shared/session/runFacts';
 import {
@@ -39,7 +40,7 @@ const receipt = (title: string, runId: RunId) => ({
 /** Prepare the background run of a `script` call. */
 export const backgroundScript = Effect.fn('script.background')(function* (
   call: RunToolCall,
-  input: { readonly code: string; readonly timeoutMs?: number },
+  input: Pick<ScriptCall, 'code' | 'inputs' | 'timeoutMs'>,
   title: string,
 ) {
   const { run } = call;
@@ -59,14 +60,13 @@ export const backgroundScript = Effect.fn('script.background')(function* (
     outputSchema: undefined,
     workingDirectory: call.env.workingDirectory,
     script: {
-      code: input.code,
+      ...input,
       title,
       // The tools its parent's step offered it, less the parent's own
       // terminal tool and the script tool its run adds itself.
       tools: offered.flatMap(({ name, plugin }) =>
         plugin === RUN_TOOLS_PLUGIN || name === SCRIPT_TOOL_NAME ? [] : [name],
       ),
-      ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
       kind: 'background',
     },
   };

@@ -111,6 +111,11 @@ Everything below is relative to 0.40.10.
 - **The assistant writes a script to run many agents at once**, on any models you
   have, and only the answer returns to the conversation. The script's card lists its
   agents with their status and cost.
+- **Answers are written to be understood.** The assistant builds its answer around the
+  one or two ideas that matter and explains new terms. It has a fresh agent read long
+  or hard results, and fixes what was unclear.
+- **Formulas survive scripts.** A script takes text separately from its code, so LaTeX
+  reaches your files exactly as written.
 - **Spending limits.** Say "spend at most $2 on each agent". The limit covers
   everything that agent starts.
 - **It comes back by itself.** Ask it to check a job at 18:00, and the task continues
