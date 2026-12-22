@@ -489,7 +489,7 @@ export const modelInvokerLayer = (): Layer.Layer<
                 ...stated,
                 quota: {
                   plan: used.plan,
-                  resetAt: yield* access.planResetAt(used.plan),
+                  resetAt: yield* access.planResetAt(used.plan, bound.account),
                 },
               }
             : stated;
