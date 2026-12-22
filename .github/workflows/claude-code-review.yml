@@ -42,8 +42,6 @@ jobs:
         id: provider-token
         env:
           REVIEW_PROVIDER: ${{ env.CLAUDE_CODE_PROVIDER }}
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -euo pipefail
           case "$REVIEW_PROVIDER" in
@@ -58,7 +56,6 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           else
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "reason=$REVIEW_PROVIDER token is not configured" >> "$GITHUB_OUTPUT"
             # Say so loudly. Every later step is gated on this flag, so the job
             # otherwise ends green and the check reads "reviewed" when nothing
             # was reviewed. Not a failure: fork PRs legitimately have no
@@ -135,15 +132,12 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            const outcomeText = '${{ steps.claude-review.outcome }}';
-            if (outcomeText === 'failure' || outcomeText === 'cancelled') {
-              await github.rest.issues.createComment({
-                issue_number: context.issue.number,
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: '⏳ Claude quota exhausted or rate limit reached. Add the `re-review` label to retry the review.\n\n(If this persists, please check the [Claude Code action logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}))'
-              });
-            }
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '⏳ Claude quota exhausted or rate limit reached. Add the `re-review` label to retry the review.\n\n(If this persists, please check the [Claude Code action logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}))'
+            });
 
       - name: Fail when Claude review did not complete
         if: |
