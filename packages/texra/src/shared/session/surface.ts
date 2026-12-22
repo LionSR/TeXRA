@@ -490,7 +490,7 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
 
 /**
  * Whether a follow-up can be sent to a stream: the one rule the composer's
- * Send button and the host's submit accelerator (Cmd+Alt+E) both read. The
+ * Send button and the host's Run Task shortcut both read. The
  * stream must take a follow-up at all (`acceptsFollowUp`, which also decides
  * whether its composer shows), the draft must not be empty, and every pasted
  * image must already be stored by the host.

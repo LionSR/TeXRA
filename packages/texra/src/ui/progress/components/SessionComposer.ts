@@ -700,7 +700,7 @@ export class SessionComposer extends TexraElement {
     // field by run and text so that render cannot move the caret to the end.
     const text = this.text;
     const hasText = text.trim() !== '';
-    // Send and Cmd+Alt+E share `canSendFollowUp`; the launcher needs text.
+    // Send and the Run Task shortcut share `canSendFollowUp`; the launcher needs text.
     const canSend = run ? canSendFollowUp(run, this.draft) : hasText;
     let sendLabel = compact ? 'Send follow-up' : 'Start task';
     if (!compact && this.surface.shown._tag === 'Proposal')
