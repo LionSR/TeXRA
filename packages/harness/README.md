@@ -9,7 +9,7 @@ A TypeScript library in which every agent step is saved, so a run resumes after 
 [![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
 
-[Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](./docs/api/index.md)
+[Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](https://texra.ai/api/harness/)
 
 </div>
 
