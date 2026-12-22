@@ -337,8 +337,9 @@ export class LiveView extends TexraElement implements ShownPage {
 
 /**
  * The page at `path` as `session` would show it, drawn out of sight. It lies
- * behind the app, in place and transparent: a browser stops painting a frame
- * that is hidden or off screen.
+ * over the app, too faint to change a pixel, and `inert` lets clicks through:
+ * a browser draws about one frame a second of a page that is off screen,
+ * covered or fully transparent, and an animation would seem to stand still.
  */
 export const drawPage = (
   { path, width, script }: Omit<PageLook, 'open'>,
@@ -354,11 +355,11 @@ export const drawPage = (
       Object.assign(view.style, {
         position: 'fixed',
         inset: '0 auto auto 0',
-        zIndex: '-1',
+        zIndex: '2147483647',
         margin: '0',
         // As wide as a reply is here, unless another width is asked for.
         width: width === undefined ? 'min(700px, 100vw)' : `${width}px`,
-        opacity: '0',
+        opacity: '0.001',
       });
       return view;
     }),
