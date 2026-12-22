@@ -465,7 +465,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     return undefined;
   }
 
-  /** `texra.execute` with no configuration (Cmd+Alt+E): the composer's
+  /** `texra.execute` with no configuration: the composer's
    *  Send in the view the user is in, which is the visible surface and its
    *  own draft. With none showing, the sidebar, shown first so the action
    *  has a surface to land on. */
