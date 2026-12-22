@@ -29,8 +29,12 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           ref: main
 
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
+      # The bump and the lockfile refresh read no installed package.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
 
       - name: Configure Git
         run: |
