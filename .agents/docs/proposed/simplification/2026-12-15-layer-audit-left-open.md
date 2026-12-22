@@ -33,27 +33,19 @@ and the terminal but the image limits; its refusals are in
    over and say so in the table. Replace them with each provider's
    documented limits, from a source the repo can cite; GPT and Gemini
    behaviour then changes there and nowhere else.
-3. **The trace viewer names the page by the run's identity and the tab by
-   its title.** `traceDisplayName` (`packages/trace-viewer/src/traceFrames.ts`)
-   reads `runIdentityName`; the run tab paints `run.title`, which a
-   `run.description` row replaces
-   (`packages/harness/src/shared/session/sessionViewUpdate.ts`). The page
-   title and the shell header differ from the tab for a described run. The
-   title rule needs the run's record, so the fix is the page reading the
-   mounted shell's session view, not a second reading of the rows.
-4. **The ChatGPT plan's name is decoded in UI copy.** `CHATGPT_PLAN_NAMES`
+3. **The ChatGPT plan's name is decoded in UI copy.** `CHATGPT_PLAN_NAMES`
    (`packages/texra/src/ui/copy/modelAccess.ts`) reads the
    `chatgpt_plan_type` claim that llm takes from the token
    (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`). The vocabulary
    belongs beside the claim. Left because the plan name also feeds the
    settings view's badge wording, which has its own look.
-5. **A pasted image is named at render time.**
+4. **A pasted image is named at render time.**
    `packages/texra/src/shared/utils/pastedImageName.ts` reads `Date.now()`,
    so the host checks the name again. The composer writes the `[name]` chip
    into the draft as the paste lands, before the host answers; naming on
    the host makes the chip wait for that answer, which is a change to the
    composer and not a move.
-6. **The run tab reads a model's provider off its string (2026-12-17).**
+5. **The run tab reads a model's provider off its string (2026-12-17).**
    `packages/texra/src/ui/progress/components/RunTab.ts` falls back to
    `run.model.split('/')[0]` for a reference the catalog lacks, such as
    `google/antigravity`. One reader.

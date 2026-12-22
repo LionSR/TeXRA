@@ -872,6 +872,7 @@ relative to 0.40.10.
   with the agents under it. A row says "Waiting for input" in every list when
   an agent below it asks you something. The counts of what a task started
   leave out the agents its scripts call, which the script's own card lists.
+  An exported trace's page is named as its task is.
 - **Terminal chat.** Slash-command results no longer read as the model
   speaking, `/` forms span the terminal width, the edit approval card opens
   on the edit, and an Esc number chord no longer types its number.

@@ -15,7 +15,6 @@ import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
-import type { ProjectDisplay } from '@texra/shared/session/hostSnapshot';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandIcon,
@@ -23,6 +22,7 @@ import {
   paletteEntries,
   type DesktopCommandActions,
 } from '../shared/desktopCommandSurface';
+import type { RailProject } from './desktopShell';
 
 // Commands have keyboard shortcuts. History entries identify the
 // conversation by source and date, both of which are searchable.
@@ -65,7 +65,7 @@ interface CommandPaletteController {
   /** Lists `projects` in place of the commands; choosing one runs `select`.
    *  Opens the palette when it is closed. */
   showProjects(
-    projects: readonly ProjectDisplay[],
+    projects: readonly RailProject[],
     select: (key: string) => void,
   ): void;
 }
@@ -315,9 +315,9 @@ export function createDesktopCommandPalette({
     select,
   ) =>
     show({
-      entries: projects.map(({ key, name }) => ({
+      entries: projects.map(({ display, surface: { session: key } }) => ({
         id: key,
-        label: name,
+        label: display.name,
         icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT),
         category: 'Open projects',
         run: () => select(key),

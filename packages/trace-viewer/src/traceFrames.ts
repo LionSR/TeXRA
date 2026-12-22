@@ -9,14 +9,9 @@
 import {
   listingTypeOf,
   replayInputs,
-  runIdentityName,
   type DisplayRow,
   type TraceDocument,
 } from '@texra-ai/worldline/schemas';
-import {
-  emptyHostSnapshot,
-  type HostSnapshot,
-} from '@texra/shared/session/hostSnapshot';
 import type {
   SessionSubscription,
   SessionViewInput,
@@ -32,37 +27,10 @@ export function tracePositions(trace: TraceDocument): TracePosition[] {
   );
 }
 
-/** The run's identity name (its agent, tool or script), which names the
- *  page and stands where a host names its project. The run tab shows the
- *  run's title, which a description replaces, so the two differ for a
- *  described run. A document with no creation row has no name, so its id is
- *  all there is to name. */
-export function traceDisplayName(trace: TraceDocument): string {
-  const start = trace.events.find(
-    (event): event is Extract<DisplayRow, { type: 'run.start' }> =>
-      event.type === 'run.start',
-  );
-  return start ? runIdentityName(start.identity) : trace.runId;
-}
-
-/**
- * The host snapshot of an exported trace: the run's display name
- * as the project, no catalogs (a trace launches nothing), no banners. The
- * shell renders nothing until a host snapshot arrives, and a trace's one
- * frame is the only one it ever gets.
- */
-export function traceHost(trace: TraceDocument): HostSnapshot {
-  return emptyHostSnapshot({
-    key: trace.runId,
-    name: traceDisplayName(trace),
-  });
-}
-
 /**
  * The one frame that answers a `SessionSubscription` over an exported trace: the
  * listing facts, the whole aggregate when the subscriber named the run, the
- * marker, an empty local snapshot. A separate stream supplies the trace's
- * host snapshot ({@link traceHost}). A trace has no tail.
+ * marker, an empty local snapshot. A trace has no tail.
  *
  * `cut` is the scrubber's position: the commit of the `run.position` the view
  * is read at, `null` for the whole document. A cut is the prefix the

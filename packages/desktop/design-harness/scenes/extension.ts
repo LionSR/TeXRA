@@ -52,10 +52,7 @@ import {
 
 // ── the host snapshot: one project, the catalogs the composer and sheet read ──
 
-const PROJECT = {
-  key: '/paper',
-  name: 'LDT-Lean-Paper',
-};
+const PROJECT_KEY = '/paper';
 
 /** A run that skips no approval, its own or inherited. */
 const NO_GRANTS: ApprovalGrants = Object.freeze({
@@ -64,7 +61,7 @@ const NO_GRANTS: ApprovalGrants = Object.freeze({
 
 function host(): HostSnapshot {
   return {
-    ...emptyHostSnapshot(PROJECT),
+    ...emptyHostSnapshot({ name: 'LDT-Lean-Paper' }),
     // The file tools' icons, as their plugin names them.
     tools: {
       icons: {
@@ -141,7 +138,7 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
   ];
   return [...base, ...actions].reduce(
     applySurfaceAction,
-    emptySurface(PROJECT.key),
+    emptySurface(PROJECT_KEY),
   );
 }
 

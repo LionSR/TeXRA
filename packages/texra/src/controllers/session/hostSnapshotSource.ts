@@ -213,7 +213,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const { roots, where } = options;
     const root = roots.workspace;
     const appState = yield* AppState;
-    const project = options.project ?? projectDisplayOf(roots.storage, root);
+    const project = options.project ?? projectDisplayOf(root);
     const catalog = yield* ToolCatalog;
     const listed = (yield* ToolRegistry).entries;
     // Past calls keep their icons even when their plugins are off.

@@ -40,15 +40,3 @@ whose code was gone or already fixed was dropped.
     `requestOnService` on that raw client. A `Session` for the task's
     project would make them one path; it needs that project's roots in the
     CLI and changes the terminal UI.
-42. **The project key rides the host snapshot beside the session key.**
-    `ProjectDisplaySchema`
-    (`packages/texra/src/shared/session/hostSnapshot.ts`) carries `key`,
-    the session's storage root, which every envelope already names. No
-    progress-view component reads it; the desktop rail does
-    (`packages/desktop/src/renderer/main.ts`,
-    `packages/desktop/src/renderer/projectRail.ts`) while it holds the key
-    from the shell's own state. Main stores the same record again beside
-    the roots it is derived from
-    (`packages/desktop/src/main/desktopProjects.ts`). Dropping `key` from
-    the wire is a webview message change and touches the renderer. Saved
-    project names are retired, so the display's name is the folder's.
