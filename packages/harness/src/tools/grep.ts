@@ -210,7 +210,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   // absolute path is searched from its own root.
   const result = yield* executeCommand(command, {
     cwd: gitignore.root ?? call.cwd ?? parse(path.absolute).root,
-    output: { stdout: read },
+    output: { stdout: (chunk) => Effect.sync(() => read(chunk)) },
   });
 
   if (result.end._tag === 'LimitExceeded') {

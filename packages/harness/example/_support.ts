@@ -145,7 +145,8 @@ function scriptedFetch(
     });
 
   return async (input, init) => {
-    const rawBody = await new Request(input, init).text();
+    const request = new Request(input, init);
+    const rawBody = await request.text();
     requests.push(
       (rawBody ? JSON.parse(rawBody) : {}) as Record<string, unknown>,
     );
@@ -163,7 +164,16 @@ function scriptedFetch(
       console.error(message);
       return error(400, 'invalid_request_error', message);
     }
-    await step.after;
+    if (step.after !== undefined) {
+      const { signal } = request;
+      signal.throwIfAborted();
+      // A stopped run aborts its request, which then rejects as `fetch` does:
+      // the provider's client clears its request timer only once it has.
+      const aborted = new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      );
+      await Promise.race([step.after, aborted]);
+    }
     if (step.refuse !== undefined) {
       return error(
         step.refuse,

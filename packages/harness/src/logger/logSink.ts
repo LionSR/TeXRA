@@ -240,9 +240,9 @@ export function writeLogEntry(entry: LogEntry): void {
 }
 
 /**
- * One `WARN` channel line, for the few synchronous publication points with no
- * fiber to run `Effect.log*` on (the trace emitter, pre-runtime and shutdown
- * paths). The entry has the shape the logger layer writes.
+ * One `WARN` channel line, for the few synchronous reads and callbacks with no
+ * fiber to run `Effect.log*` on (a setting read, a terminal's callback). The
+ * entry has the shape the logger layer writes.
  */
 export function writeLogLine(channel: string, message: string): void {
   writeLogEntry({

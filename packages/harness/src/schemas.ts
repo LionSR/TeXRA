@@ -73,6 +73,7 @@ export {
   rootRunOf,
   runViewOf,
   selectedRunOf,
+  atRest,
   continuesAt,
   type RunSetup,
   AgentRunListingEntrySchema,

@@ -72,45 +72,36 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
   results: readonly ExternalToolCheckResult[],
 ) {
   const editor = yield* EditorIntegration;
-  const visible = [...(yield* ToolRegistry).entries.values()].flatMap(
-    (plugin) => {
-      const card = cardOf(plugin);
-      return card === undefined
-        ? []
-        : [
-            {
-              card,
-              plugin,
-              shown: {
-                id: plugin.id,
-                name: card.name,
-                description: card.description,
-                tools: (plugin.tools ?? []).map(
-                  ({ definition }) => definition.name,
-                ),
-              },
-            },
-          ];
-    },
-  );
-  const builtinItems: ToolDashboardItem[] = visible
-    .filter(({ plugin }) => plugin.availability === undefined)
-    .map(({ shown }) => ({ ...shown, setup: null, switch: 'always-on' }));
-
-  const resultById = new Map(results.map((result) => [result.id, result]));
-
-  const disabledIds = yield* Effect.flatMap(
-    ToolCatalog,
-    (catalog) => catalog.disabled,
-  );
-  const externalItems: ToolDashboardItem[] = [];
-  for (const { card, plugin, shown } of visible) {
-    const result = resultById.get(plugin.id);
+  const { disabled } = yield* ToolCatalog;
+  const disabledIds = yield* disabled;
+  const found = new Map(results.map((result) => [result.id, result]));
+  const builtin: ToolDashboardItem[] = [];
+  const probed: ToolDashboardItem[] = [];
+  for (const plugin of (yield* ToolRegistry).entries.values()) {
+    const card = cardOf(plugin);
+    if (card === undefined) continue;
+    const item = {
+      id: plugin.id,
+      name: card.name,
+      description: card.description,
+      tools: (plugin.tools ?? []).map(({ definition }) => definition.name),
+      switch:
+        plugin.toggle === undefined
+          ? 'always-on'
+          : disabledIds.has(plugin.id)
+            ? 'off'
+            : 'on',
+    } as const;
+    if (plugin.availability === undefined) {
+      builtin.push({ ...item, setup: null });
+      continue;
+    }
+    const result = found.get(plugin.id);
     if (result === undefined) continue;
     const { status, statusLabel, statusDetail } = result;
     const { actions, configNotes } = card.setup ?? { actions: [] };
-    externalItems.push({
-      ...shown,
+    probed.push({
+      ...item,
       setup: {
         status,
         statusLabel,
@@ -123,16 +114,9 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
         configNotes,
         statusDetail,
       },
-      switch:
-        plugin.toggle === undefined
-          ? 'always-on'
-          : disabledIds.has(plugin.id)
-            ? 'off'
-            : 'on',
     });
   }
-
-  return [...builtinItems, ...externalItems];
+  return [...builtin, ...probed];
 });
 
 /**

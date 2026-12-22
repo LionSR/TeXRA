@@ -1,20 +1,18 @@
 /**
- * The child run an awaited `subagent`, `program` or `self()` call answers
- * from, and what its card and its result read of it.
+ * What a `subagent`, `program` or `self()` call resolves to, and what a
+ * script's calls share: the count of the children it launched and the
+ * completed calls a later one is answered by.
  *
  * The child's own aggregate says what became of it: `run.start` is the
  * launch, and its `run.end` is its durable answer, which the model reads
- * and decides on. A call a process that exited cut short is not finished
- * from its child: it settles as outcome unknown, and the child is ended
- * with the same notice when its parent resumes (`leftoverChildren.ts`).
+ * and decides on (`awaitChild`, `childLaunch.ts`). A call a process that
+ * exited cut short is not finished from its child: its outcome is unknown,
+ * and the child is ended with the same notice when its parent resumes
+ * (`leftoverChildren.ts`).
  *
  * A script's awaited call may also be answered by a completed call before
  * it with the same prompt, options and file bytes, and for a program the
  * same code (`reusable`).
- *
- * The call that waits for a child holds the wait to the time limit the call
- * named (`withinTime`). A spend cap is not the call's: it is recorded on the
- * child run at its start and held by the session (`spendCap.ts`).
  */
 
 // Node imports
@@ -26,30 +24,25 @@ import {
   type Deferred,
   Effect,
   FileSystem,
+  Ref,
   Schema,
   Stream,
 } from 'effect';
 
 // Local imports
-import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
-import { readRunReport } from '@agent/storage/runOwnership';
 import {
   RUN_OUTCOME,
   RunEndSchema,
-  SKIPPED_RESULT_NAME,
   ToolError,
   type ToolResult,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { requireRun, runViewOf } from '@shared/session/sessionView';
-import { errorResult, executed, type ToolAnswer } from '@tools/core/result';
+import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-
-// Local file imports
-import type { ChildRunEnd } from './childLaunch';
 
 /** What a script's awaited call resolves to once its child completed: the
  *  output the child's end stored, its run, what it and the runs it started
@@ -73,14 +66,6 @@ export const ChildReturnsSchema = Schema.Union([
  *  {@link ChildReturnsSchema}'s value. */
 type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
 
-/** Prints an awaited child's progress on its call's card, one line per
- *  phrase: transient text, never a row of the run. The child's own run is
- *  where its progress is kept. */
-export const printSubagentProgress =
-  (agentName: string, emit: (text: string) => void) =>
-  (phrase: string): void =>
-    emit(`Subagent '${agentName}' ${phrase}\n`);
-
 /** The JSON Schema a child's structured output must match, from the `schema`
  *  its call named; a call that named none has none. */
 export const childOutputSchema = (
@@ -100,7 +85,7 @@ export const childOutputSchema = (
 const AGENT_CALL_LIMIT = 1000;
 
 /** The key of the children a script has launched (`ScriptScope.shared`). */
-const AgentLaunches = Context.Service<Deferred.Deferred<{ count: number }>>(
+const AgentLaunches = Context.Service<Deferred.Deferred<Ref.Ref<number>>>(
   '@texra-ai/worldline/agent/AgentLaunches',
 );
 
@@ -113,61 +98,17 @@ export const countLaunch = (
   script: ScriptScope,
   name: string,
 ): Effect.Effect<Extract<ToolResult, { status: 'error' }> | null> =>
-  Effect.map(
-    script.shared(
-      AgentLaunches,
-      Effect.sync(() => ({ count: 0 })),
+  script.shared(AgentLaunches, Ref.make(0)).pipe(
+    Effect.flatMap(Ref.getAndUpdate((count) => count + 1)),
+    Effect.map((launched) =>
+      launched < AGENT_CALL_LIMIT
+        ? null
+        : errorResult(
+            `A script may launch at most ${AGENT_CALL_LIMIT} agents; '${name}' did not run.`,
+            { name: 'CallLimit' },
+          ),
     ),
-    (launches) => {
-      if (launches.count >= AGENT_CALL_LIMIT)
-        return errorResult(
-          `A script may launch at most ${AGENT_CALL_LIMIT} agents; '${name}' did not run.`,
-          { name: 'CallLimit' },
-        );
-      launches.count += 1;
-      return null;
-    },
   );
-
-/** The call's `timeoutMs` passed: interrupting the wait stopped the child. */
-class AgentTimedOut extends Schema.TaggedError<AgentTimedOut>()(
-  'AgentTimedOut',
-  { timeoutMs: Schema.Number },
-) {}
-
-/**
- * `work`, the wait for a child, under its call's time limit: how long the
- * call waits, so it belongs to the wait and not to the child. Past it the
- * wait is interrupted, which stops the child.
- */
-export const withinTime = <E, R>(
-  timeoutMs: number | null | undefined,
-  work: Effect.Effect<ChildRunEnd, E, R>,
-): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> =>
-  timeoutMs == null
-    ? work
-    : Effect.timeoutOrElse(work, {
-        duration: timeoutMs,
-        orElse: () => Effect.fail(new AgentTimedOut({ timeoutMs })),
-      });
-
-/** A child's run failed the call: its wait passed the call's time limit
- *  ({@link withinTime}), or it ended without an answer; each under the
- *  name a script catches. */
-export function failedResult(
-  agentName: string,
-  error: Error,
-): Extract<ToolResult, { status: 'error' }> {
-  if (error instanceof AgentTimedOut)
-    return errorResult(
-      `'${agentName}' did not finish within ${error.timeoutMs} ms; its run was stopped.`,
-      { name: 'TimedOut', summary: `'${agentName}' timed out` },
-    );
-  return errorResult(toErrorMessage(error), {
-    name: 'AgentFailed',
-    summary: `'${agentName}' failed`,
-  });
-}
 
 /** The bytes behind a script call's files, hashed for its reuse key. */
 const fingerprint = Effect.fn('agent.fingerprint')(function* (
@@ -212,9 +153,9 @@ export const reuseKey = Effect.fn('agent.reuseKey')(function* (
 
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
-const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
-  '@texra-ai/worldline/agent/AgentKeys',
-);
+const AgentKeys = Context.Service<
+  Deferred.Deferred<Ref.Ref<ReadonlySet<string>>>
+>('@texra-ai/worldline/agent/AgentKeys');
 
 /**
  * A completed call in the reuse scope whose key is `key`, or a rejection when
@@ -232,17 +173,20 @@ export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   key: string,
   revision: Effect.Effect<string | undefined, E, R>,
 ) {
+  // Claimed before the rows are read, so two calls at once cannot both pass.
   const claimed = yield* script.shared(
     AgentKeys,
-    Effect.sync(() => new Set<string>()),
+    Ref.make<ReadonlySet<string>>(new Set()),
   );
-  // Claimed before the read yields, so two calls at once cannot both pass.
-  if (claimed.has(key))
+  if (
+    (yield* Ref.getAndUpdate(claimed, (keys) => new Set(keys).add(key))).has(
+      key,
+    )
+  )
     return errorResult(
       'Another subagent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
       { name: 'DuplicateCall' },
     );
-  claimed.add(key);
   // A script shares calls with its current launcher and siblings. A saved
   // launch id can name a different parent after deletion.
   const access = yield* SessionViewAccess;
@@ -284,66 +228,4 @@ export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   // cast: a reused result is a child call's own, its value written to
   // `ChildReturnsSchema` when it was made.
   return reused as ChildAnswer;
-});
-
-/** What an ended child becomes for its call: the report its end stored,
- *  the envelope its parent's model reads (a program's read through its
- *  registered result), or the error a script's `await` throws for it. A
- *  completed child's result carries what a later call may reuse it under
- *  (`reusable`): its key and, for a program, the revision the child ran. */
-export const childResult = Effect.fn('agent.childResult')(function* (
-  call: RunToolCall,
-  agentName: string,
-  { runId, result }: ChildRunEnd,
-  reuse: { readonly key: string; readonly revision?: string } | undefined,
-) {
-  const views = yield* SessionViewAccess;
-  const view = yield* views.latest;
-  const facts = views.record(runId) ?? null;
-  if (result.outcome !== RUN_OUTCOME.COMPLETED) {
-    const message = yield* unfinishedChildMessage(
-      runId,
-      agentName,
-      result,
-      facts?.stop?.reason,
-    );
-    if (message === null)
-      return errorResult(
-        `The agent run ${runId} for '${agentName}' was stopped, so this call was skipped.`,
-        {
-          name: SKIPPED_RESULT_NAME,
-          summary: `Skipped '${agentName}'`,
-        },
-      );
-    return result.outcome === RUN_OUTCOME.CANCELLED
-      ? errorResult(message, {
-          name: 'BudgetExceeded',
-          summary: `'${agentName}' reached its cap`,
-        })
-      : errorResult(message, {
-          name: 'AgentFailed',
-          summary: `'${agentName}' failed`,
-        });
-  }
-  // A child's end commits its report with its `run.end`: a completed child
-  // with none is a defect.
-  const report = yield* readRunReport(facts);
-  if (report === null)
-    return yield* Effect.die(
-      new Error(`The agent run ${runId} completed without a report.`),
-    );
-  return {
-    ...executed(report, `'${agentName}' finished`),
-    value: {
-      ...result.output,
-      runId,
-      outcome: result.outcome,
-      cost: requireRun(view, runId).treeUsage.cost,
-      spent: requireRun(view, call.run.runId).treeUsage.cost,
-    },
-    ...(reuse !== undefined && {
-      reuseKey: reuse.key,
-      ...(reuse.revision !== undefined && { revision: reuse.revision }),
-    }),
-  };
 });

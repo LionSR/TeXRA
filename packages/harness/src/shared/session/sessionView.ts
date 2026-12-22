@@ -230,10 +230,11 @@ const RunViewSchema = Schema.Struct({
   forkedFrom: Schema.NullOr(
     Schema.Struct({ id: RunIdSchema, at: PositiveIntSchema }),
   ),
-  /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
-   *  the point a whole-task fork cuts at; null before its first turn ends,
-   *  when there is nothing to fork. */
-  forkPoint: Schema.NullOr(PositiveIntSchema),
+  /** The turn its newest wait follows (a `run.position` at `waiting`); null
+   *  before its first turn ends, when there is nothing to fork. A run
+   *  resumed while it waits writes that wait again, so this alone tells
+   *  whether another turn has ended. */
+  finishedTurn: Schema.NullOr(NonNegativeIntSchema),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
   /** Descendants: `open` counts those without an outcome, including idle
@@ -318,7 +319,7 @@ const RUN_SUMMARY_FIELDS = [
   'standing',
   'approval',
   'turn',
-  'forkPoint',
+  'finishedTurn',
 ] as const;
 
 /** A run's current status and its launch details, without its transcript. */
@@ -538,6 +539,22 @@ export const isLive = (run: Pick<RunView, 'standing' | 'approval'>): boolean =>
     ? run.standing.held && run.approval === 'own'
     : isHeld(run);
 
+/** Whether the run is between turns: it waits for input or has ended. */
+export const atTurnEnd = ({ standing }: Pick<RunView, 'standing'>): boolean =>
+  standing.kind === 'waiting' || standing.kind === 'ended';
+
+/** Whether the run is between turns and has read what it was sent, so its
+ *  latest reply answers all of it. A note it wrote itself for later, a
+ *  message a stop or a failure left in its queue and work it left running
+ *  in the background do not count: each starts another turn if it is read. */
+export const atRest = (
+  run: Pick<RunView, 'standing' | 'queuedFollowUps'>,
+): boolean =>
+  atTurnEnd(run) &&
+  run.queuedFollowUps.every(
+    ({ due, interrupted }) => due !== undefined || interrupted,
+  );
+
 /** Whether the run was cut while it worked (its `interrupted` standing). */
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
@@ -551,7 +568,7 @@ export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
 export function runStatusKey(
   run: Pick<
     RunView,
-    'standing' | 'approval' | 'turn' | 'identity' | 'forkPoint'
+    'standing' | 'approval' | 'turn' | 'identity' | 'finishedTurn'
   >,
 ): RunStatusKey {
   const { standing } = run;
@@ -608,10 +625,10 @@ export const hasOpenWork = (run: RunView): boolean =>
   run.standing.kind !== 'ended' || run.rollup.open > 0;
 
 /** Whether the run has saved steps to continue from: a turn under way
- *  (`turn`) or a finished one (`forkPoint`). A run whose first activation
+ *  (`turn`) or a finished one (`finishedTurn`). A run whose first activation
  *  has taken no loop step has none. */
-export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
-  run.turn !== null || run.forkPoint !== null;
+export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'finishedTurn'>) =>
+  run.turn !== null || run.finishedTurn !== null;
 
 /**
  * Whether a run takes a follow-up at all, the one rule every host reads (it

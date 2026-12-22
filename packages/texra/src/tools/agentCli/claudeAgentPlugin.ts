@@ -45,17 +45,14 @@ export const claudeAgent = texraPlugin({
     // The binary found and what the CLI said of its account's quota, kept
     // while the plugin is on.
     processLayer: Layer.merge(cliBinariesLayer, ClaudeAccountLimits.layer),
-    availability: {
-      check: () =>
-        probeSdkBinary({
-          importSdk: importClaudeAgentSdk,
-          findBinary: findClaudeBinaryPath,
-          importFailedLabel: 'Claude Code SDK import failed',
-          binaryLabel: 'Claude Code SDK loaded but native `claude` binary',
-          install: CLAUDE_CODE_INSTALL,
-          accountLine: claudeAccountLine,
-        }),
-    },
+    availability: probeSdkBinary({
+      importSdk: importClaudeAgentSdk,
+      findBinary: findClaudeBinaryPath,
+      importFailedLabel: 'Claude Code SDK import failed',
+      binaryLabel: 'Claude Code SDK loaded but native `claude` binary',
+      install: CLAUDE_CODE_INSTALL,
+      accountLine: claudeAccountLine,
+    }),
   }),
   icons: { [claudeCodeCli.tool.definition.name]: 'robot' },
   dashboard: {

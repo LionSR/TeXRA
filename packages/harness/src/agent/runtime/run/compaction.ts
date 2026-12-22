@@ -173,14 +173,14 @@ type SummaryPrefix = Pick<InvokeRequest, 'system' | 'tools'>;
  *  freed of a `contextWindow`, and for an agent's edit how many messages it
  *  `replaced`. */
 const completed = (
-  activity: ReturnType<typeof startCompactionActivity>,
+  finish: Effect.Success<ReturnType<typeof startCompactionActivity>>,
   tokensBefore: number,
   tokens: number,
   contextWindow: number,
   replaced?: number,
 ) => {
   const tokensAfter = Math.max(1, tokens);
-  activity.finish({
+  return finish({
     state: 'completed',
     freed: {
       tokens: tokensBefore - tokensAfter,
@@ -247,7 +247,7 @@ const compact = Effect.fn('compaction.compact')(function* (
     }),
     withLogChannel(CHANNEL),
   );
-  const activity = startCompactionActivity(logger);
+  const finish = yield* startCompactionActivity(logger);
   if (unsummarized)
     yield* Ref.set(unsummarized, {
       tokens: tokensBefore,
@@ -300,11 +300,13 @@ const compact = Effect.fn('compaction.compact')(function* (
       textOnly: tools.length === 0,
     },
   );
-  const skip = (reason: string) => {
-    logger.warn(`Compaction skipped (${reason}), keeping original messages`);
-    activity.finish({ state: 'skipped' });
-    return cell.current;
-  };
+  const skip = Effect.fnUntraced(function* (reason: string) {
+    yield* logger.warn(
+      `Compaction skipped (${reason}), keeping original messages`,
+    );
+    yield* finish({ state: 'skipped' });
+    return yield* cell.current;
+  });
   if (budget?.kind === 'overflow')
     return yield* skip(
       `the history to summarize is larger than the model's window`,
@@ -322,11 +324,11 @@ const compact = Effect.fn('compaction.compact')(function* (
   );
   if (Exit.isFailure(summarized)) {
     if (Cause.hasInterrupts(summarized.cause)) {
-      activity.finish({ state: 'cancelled' });
+      yield* finish({ state: 'cancelled' });
       return yield* Effect.interrupt;
     }
-    activity.finish({ state: 'failed' });
-    logger.warn(
+    yield* finish({ state: 'failed' });
+    yield* logger.warn(
       `Compaction failed, continuing with original messages: ${toErrorMessage(summarized.cause)}`,
       { data: summarized.cause },
     );
@@ -374,7 +376,12 @@ const compact = Effect.fn('compaction.compact')(function* (
   // No count measures the edited view yet: what remains is its estimate,
   // the figure the context gauge then shows.
   if (unsummarized) yield* Ref.set(unsummarized, null);
-  completed(activity, tokensBefore, contextTokens(compacted), contextWindow);
+  yield* completed(
+    finish,
+    tokensBefore,
+    contextTokens(compacted),
+    contextWindow,
+  );
   return compacted;
 });
 
@@ -395,7 +402,7 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
       initial.contextEdits,
       () => initial,
       Effect.fnUntraced(function* (state, { from, to, with: text }) {
-        const activity = startCompactionActivity(logger);
+        const finish = yield* startCompactionActivity(logger);
         const tokensBefore = contextTokens(state);
         const updated = yield* cell.append([
           {
@@ -414,8 +421,8 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
         // The count after is the run's own after the edit (an estimate, as an
         // edit leaves no provider count for the new view), the figure the
         // context gauge then shows; the tool's `freed` stays the agent's.
-        completed(
-          activity,
+        yield* completed(
+          finish,
           tokensBefore,
           contextTokens(updated),
           contextWindow,

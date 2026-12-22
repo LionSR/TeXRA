@@ -27,7 +27,7 @@ import {
 
 import {
   type FollowUpBatch,
-  FollowUpReader,
+  followUpReader,
 } from '@agent/followUp/FollowUpReader';
 import { logFollowUp } from '@agent/trace/traceLogs';
 import {
@@ -205,13 +205,14 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         );
       }),
     );
-    for (const { row, kinds } of messages) logFollowUp(logger, row, kinds);
+    for (const { row, kinds } of messages)
+      yield* logFollowUp(logger, row, kinds);
     return committed;
   });
 
   // A request can reach the reader as soon as the activation is returned,
   // even when a child is still waiting for its turn to run.
-  const reader = new FollowUpReader(runId, log);
+  const reader = yield* followUpReader(runId, log);
   const access = yield* ModelAccess;
   const controls: RunControls = {
     modelSwitchDisabledReason: (model) =>
@@ -219,9 +220,9 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
         (refused) => refused ?? undefined,
       ),
-    switchModel: (model) => reader.switchModel(model),
-    compact: () => reader.compact(),
-    retry: () => reader.retry(),
+    switchModel: reader.switchModel,
+    compact: reader.compact,
+    retry: reader.retry,
   };
   return { reader, consume, controls };
 });

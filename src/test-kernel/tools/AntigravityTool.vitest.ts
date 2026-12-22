@@ -44,6 +44,7 @@ import {
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { SessionLog } from '@shared/session/runHistory';
+import { atRest, runViewOf } from '@shared/session/sessionView';
 import { AntigravitySessions } from '@texra/tools/agentCli/agentCliSessionStores';
 import {
   antigravityCli,
@@ -301,8 +302,11 @@ layer(texraHosted, { excludeTestServices: true })(
         return JSON.stringify(yield* log.display(runId));
       });
     const waitForReply = (session: LocalSession, runId: RunId, text: string) =>
-      session.view.turnEnds.pipe(
-        Stream.filter((run) => run.id === runId),
+      session.view.listingsFor([runId]).pipe(
+        Stream.filter((listing) => {
+          const run = runViewOf(listing, runId);
+          return run !== undefined && atRest(run);
+        }),
         Stream.mapEffect(() => transcript(session, runId)),
         Stream.filter((rows) => rows.includes(text)),
         Stream.runHead,

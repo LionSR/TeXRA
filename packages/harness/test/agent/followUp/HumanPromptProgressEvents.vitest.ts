@@ -7,10 +7,7 @@ import { expect } from 'vitest';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import { requestToolEditApproval } from '@texra-ai/worldline/plugins';
 import { humanGrant } from '@agent/runtime/runGrants';
-import {
-  attachInteractions,
-  Interactions,
-} from '@agent/runtime/HostInteractions';
+import { Interactions } from '@agent/runtime/HostInteractions';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { Approvals } from '@shared/session/runHistory';
@@ -40,7 +37,7 @@ function inToolContext<A, E, R>(
 ) {
   return Effect.scoped(
     Effect.andThen(
-      attachInteractions(Context.get(session, Interactions), interactions),
+      Context.get(session, Interactions).attach(interactions),
       run().pipe(
         Effect.provide(
           nativeToolTestLayer({

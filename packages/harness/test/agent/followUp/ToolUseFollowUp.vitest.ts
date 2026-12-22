@@ -13,7 +13,7 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
-import { FollowUpReader, needsWake } from '@agent/followUp/FollowUpReader';
+import { followUpReader, needsWake } from '@agent/followUp/FollowUpReader';
 import { openToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -50,7 +50,7 @@ const queuedTexts = (session: Context.Context<SessionServices>, runId: RunId) =>
   });
 
 /** What `input` takes now without blocking (nothing is consumed). */
-const taken = (input: FollowUpReader) =>
+const taken = (input: Effect.Success<ReturnType<typeof followUpReader>>) =>
   Effect.gen(function* () {
     const seen = yield* input.read;
     const batch = seen.pending ? yield* input.next(seen) : null;
@@ -310,7 +310,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             .submit(id, user('continue'))
             .pipe(Effect.provide(session));
           expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
-          const reader = new FollowUpReader(id, log);
+          const reader = yield* followUpReader(id, log);
           expect(yield* taken(reader)).toEqual(['one', 'two', 'continue']);
         }),
     );

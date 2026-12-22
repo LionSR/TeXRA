@@ -16,7 +16,8 @@ function withStoreEffect<A, E, R>(
   );
 }
 
-const store = (directory: string) => new FileSecrets(directory, () => {});
+const store = (directory: string) =>
+  new FileSecrets(directory, () => Effect.void);
 
 describe('FileSecrets', () => {
   // POSIX file modes don't exist on Windows. skipIf (rather than an early

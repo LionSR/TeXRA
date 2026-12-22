@@ -16,6 +16,7 @@ import {
   type FileSystem,
   HashMap,
   Layer,
+  Ref,
   ScopedRef,
   Stream,
 } from 'effect';
@@ -43,7 +44,6 @@ import {
   type InvocationRef,
   type ModelFailure,
   type SentRequest,
-  type StreamKind,
   type TokenUsageStats,
   usedUpPlanOf,
 } from '@shared/schemas';
@@ -233,38 +233,33 @@ export const modelInvokerLayer = (): Layer.Layer<
         ModelError | InvokeError,
         FileSystem.FileSystem | SessionLog
       > {
+        const log = yield* SessionLog;
         const responseId = crypto.randomUUID();
-        const stream = (kind: StreamKind) =>
-          logger.openStream(kind, responseStreamId(responseId, kind));
-        const trace = {
-          thinking: stream(MESSAGE_TYPES.THINKING),
-          output: stream(MESSAGE_TYPES.MODEL_RESPONSE),
-        };
         /** No response fills what the attempt streamed: it was only shown. */
-        const endStreams = () => {
-          trace.thinking.end();
-          trace.output.end();
-        };
+        const endStreams = Effect.forEach(
+          [MESSAGE_TYPES.THINKING, MESSAGE_TYPES.MODEL_RESPONSE] as const,
+          (kind) => log.endStream(runId, responseStreamId(responseId, kind)),
+          { discard: true },
+        );
         // What the events leave behind: the completed turn if it arrived.
-        const completed: { value: TurnResult | null } = { value: null };
-        const onEvent = (event: TurnEvent) =>
-          Effect.sync(() => {
-            switch (event.kind) {
-              // The completed turn or accepted operation carries the id.
-              case 'identified':
-                return;
-              case 'delta':
-                if (event.part === 'reasoning') {
-                  trace.thinking.append(event.text);
-                } else {
-                  trace.output.append(event.text);
-                }
-                return;
-              case 'completed':
-                completed.value = event.result;
-                return;
+        const completed = yield* Ref.make<TurnResult | null>(null);
+        const onEvent = (event: TurnEvent): Effect.Effect<void> => {
+          switch (event.kind) {
+            // The completed turn or accepted operation carries the id.
+            case 'identified':
+              return Effect.void;
+            case 'delta': {
+              const kind =
+                event.part === 'reasoning'
+                  ? MESSAGE_TYPES.THINKING
+                  : MESSAGE_TYPES.MODEL_RESPONSE;
+              const id = responseStreamId(responseId, kind);
+              return log.streamText(runId, { id, kind, text: event.text });
             }
-          });
+            case 'completed':
+              return Ref.set(completed, event.result);
+          }
+        };
         const [elapsed, streamed] = yield* Effect.timed(
           Effect.exit(Stream.runForEach(events, onEvent)),
         );
@@ -278,7 +273,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             roots,
           );
         if (Exit.isFailure(streamed)) {
-          endStreams();
+          yield* endStreams;
           const failed = readCause(runId, streamed.cause);
           if (
             failed.kind === 'error' &&
@@ -288,9 +283,9 @@ export const modelInvokerLayer = (): Layer.Layer<
             yield* report(failed.error.usage);
           return yield* Effect.failCause(streamed.cause);
         }
-        const turn = completed.value;
+        const turn = yield* Ref.get(completed);
         if (turn === null) {
-          endStreams();
+          yield* endStreams;
           return yield* new ModelError({
             kind: 'provider-rejection',
             message: EMPTY_RESPONSE_ERROR_MESSAGE,
@@ -321,7 +316,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         ]);
         const contextSize = contextTokens(next);
         if (contextSize > 0 && bound.config.contextWindow > 0) {
-          logger.emit({
+          yield* logger.emit({
             type: 'context.state',
             inputTokens: contextSize,
             contextWindow: bound.config.contextWindow,
@@ -373,7 +368,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         const maxOutputTokens =
           budget?.kind === 'reduced' ? budget.maxOutputTokens : undefined;
         if (budget?.kind === 'reduced')
-          logContextManagementEvent(
+          yield* logContextManagementEvent(
             logger,
             `Token count (${budget.inputTokens}) + max output tokens (${budget.limit}) exceeds context window (${contextWindow}). Reducing to ${maxOutputTokens}.`,
             {
@@ -576,10 +571,12 @@ export const modelInvokerLayer = (): Layer.Layer<
           )
             return Effect.fail(error);
           allowContinuation = false;
-          logger.warn(
-            `Chained response gone (${error.message}); retrying once with the full transcript.`,
+          return Effect.andThen(
+            logger.warn(
+              `Chained response gone (${error.message}); retrying once with the full transcript.`,
+            ),
+            send,
           );
-          return send;
         });
         return yield* resending(
           sendUnchained,

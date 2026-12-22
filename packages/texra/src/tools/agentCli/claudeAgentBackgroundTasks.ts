@@ -9,6 +9,9 @@
  * preserves TeXRA's execution registry as the sole child-stream owner.
  */
 
+// Third-party imports
+import { Effect, Ref } from 'effect';
+
 // Local imports
 import type { AgentTrace, ToolCardHandle } from '@texra-ai/worldline/plugins';
 import {
@@ -32,35 +35,29 @@ function buildBackgroundTaskLog(tasks: BackgroundTasks): ToolUseLog {
   };
 }
 
-/** One-query tracker; construct a fresh instance whenever a CLI process starts. */
-export class ClaudeBackgroundTaskTracker {
-  private active: ToolCardHandle | undefined;
-
-  private readonly logger: AgentTrace;
-  constructor(logger: AgentTrace) {
-    this.logger = logger;
-  }
-
-  replace(tasks: BackgroundTasks): void {
+/** The card of one query's background tasks, replaced with each full set it
+ *  is given. The caller's scope ends with the query, and closes the card. */
+export const claudeBackgroundTasks = Effect.fnUntraced(function* (
+  logger: AgentTrace,
+) {
+  const active = yield* Ref.make<ToolCardHandle | undefined>(undefined);
+  const complete = (summary: string, log?: ToolUseLog) =>
+    Effect.flatMap(
+      Ref.getAndSet(active, undefined),
+      (card) =>
+        card?.update((shown) => ({
+          ...(log ?? shown),
+          summary,
+          status: 'completed',
+        })) ?? Effect.void,
+    );
+  yield* Effect.addFinalizer(() => complete('Claude session ended'));
+  return Effect.fnUntraced(function* (tasks: BackgroundTasks) {
     const log = buildBackgroundTaskLog(tasks);
-    if (tasks.length === 0) {
-      this.complete(log, 'No Claude background tasks remain');
-      return;
-    }
-
-    if (this.active) this.active.update(log);
-    else this.active = this.logger.openToolCard(log);
-  }
-
-  /** Close the card because every query starts with an empty background set. */
-  finish(): void {
-    if (!this.active) return;
-    this.complete(this.active.log, 'Claude session ended');
-  }
-
-  private complete(log: ToolUseLog, summary: string): void {
-    if (!this.active) return;
-    this.active.update({ ...log, summary, status: 'completed' });
-    this.active = undefined;
-  }
-}
+    if (tasks.length === 0)
+      return yield* complete('No Claude background tasks remain', log);
+    const card = yield* Ref.get(active);
+    if (card) yield* card.update(() => log);
+    else yield* Ref.set(active, yield* logger.openToolCard(log));
+  }, Effect.uninterruptible);
+});

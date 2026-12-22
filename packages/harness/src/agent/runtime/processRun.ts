@@ -20,15 +20,7 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import {
-  Clock,
-  Context,
-  Effect,
-  Exit,
-  Option,
-  Schema,
-  SubscriptionRef,
-} from 'effect';
+import { Clock, Context, Effect, Exit, Option, Schema } from 'effect';
 import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
@@ -53,14 +45,13 @@ import type { PluginError } from '@common/plugins/pluginManifest';
 import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
-import { registeredAgent, ToolRegistry } from '@tools/toolTable';
-import { ToolAvailability } from '@tools/toolAvailabilityService';
+import { registeredAgent, switchedOff, ToolRegistry } from '@tools/toolTable';
+import { ToolAvailability } from '@tools/toolAvailability';
 import { convertToolSchema } from '@tools/core/toolSchema';
-import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import { openTrace } from '@agent/trace/AgentTrace';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import {
   exitFailure,
@@ -74,7 +65,6 @@ import {
   type ChildRunDelivery,
   externalAgentOf,
   type ProcessExit,
-  type RunEnd,
   type RunId,
   type RunIdentity,
   type RunRecord,
@@ -100,7 +90,7 @@ import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
 import { callRequests, workAutoApproved } from './requests';
-import { HostCapabilities } from './agentToolResolution';
+import { asksApproval, HostCapabilities } from './agentToolResolution';
 import { PlanQuotas } from './modelAccess/planQuotas';
 import { Interactions } from './HostInteractions';
 import { PeerSessions } from './peerSessions';
@@ -217,12 +207,13 @@ export type AgentQuota =
 /**
  * The run's terminal, from every exit of its turn (a stop landing
  * mid-turn included): the end every run program commits (`commitEnd`),
- * on the verdict every run program reads (`endVerdict`). The end's transaction delivers the report; one that
- * never wrote fails the fiber, its terminal fact gone.
+ * on the verdict every run program reads (`endVerdict`). The end's
+ * transaction delivers the report; one that never wrote fails the fiber,
+ * its terminal fact gone.
  */
 const endProcessChild = Effect.fnUntraced(function* (
   runId: RunId,
-  reportError: ProcessTurn['reportError'],
+  turn: ProcessTurn,
   exit: Exit.Exit<ProcessReport, Error>,
 ): Effect.fn.Return<void, EndError | CellError, AgentRunServices> {
   const verdict = yield* endVerdict(
@@ -234,42 +225,39 @@ const endProcessChild = Effect.fnUntraced(function* (
     ),
   );
   if (verdict === null) return;
-  const {
-    report,
-    error,
-    exit: processExit,
-    suggestedFollowUp,
-  } = endingOf(reportError, exit, verdict.thrown);
+  const { outcome, thrown, lost } = verdict;
+  if (Exit.isFailure(exit))
+    // A stop delivers nothing, even one whose cleanup failed.
+    return yield* commitEnd(runId, {
+      outcome,
+      error: thrown === undefined ? lost : classifyAgentError(thrown),
+      report:
+        outcome === RUN_OUTCOME.CANCELLED || thrown === undefined
+          ? null
+          : turn.reportError(thrown),
+    });
+  const { report, exit: processExit, suggestedFollowUp } = exit.value;
+  const failure = failureOf(exit.value);
   yield* commitEnd(runId, {
-    outcome: verdict.outcome,
-    error: error ?? verdict.lost,
+    outcome,
+    error:
+      failure === undefined ? lost : { kind: 'unexpected', message: failure },
     ...(processExit !== undefined && { exit: processExit }),
     // A guess follows an answer: a failed or stopped turn offers none.
-    ...(verdict.outcome === RUN_OUTCOME.COMPLETED &&
+    ...(outcome === RUN_OUTCOME.COMPLETED &&
       suggestedFollowUp !== undefined && { suggestedFollowUp }),
     // An agent's answer is the run's reply, as a loop run's is.
-    ...(report?.response !== undefined && {
+    ...(report.response !== undefined && {
       output: { response: report.response, files: [] },
     }),
     // Rows the store refused, on a turn with no failure of its own, are
     // the delivery's failure too: the parent reads what the end says.
     report:
-      report !== null && error === undefined && verdict.lost !== undefined
-        ? { ...report, message: runEndErrorMessage(verdict.lost) }
+      failure === undefined && lost !== undefined
+        ? { ...report, message: runEndErrorMessage(lost) }
         : report,
   });
 });
-
-/** A process run's trace, held in its fiber's scope as a native run's is
- *  (`executeAgent`): it closes after the run's end, or with an opening
- *  that failed, and an event emitted later reaches no sink. */
-const processTrace = (runId: RunId) =>
-  Effect.flatMap(SessionLog, (log) =>
-    Effect.acquireRelease(
-      Effect.sync(() => new TraceEmitter((event) => log.publish(runId, event))),
-      (trace) => Effect.sync(() => trace.close()),
-    ),
-  );
 
 /** A returned turn's failure: its exit's, or the one its report carries. */
 const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
@@ -277,35 +265,6 @@ const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
   return failure === undefined
     ? report.message
     : `The command failed: ${failure}.`;
-};
-
-/** What the turn's exit puts on the run's end: a returned turn's report,
- *  its failure and its exit; a thrown one's error report; a stopped one's
- *  nothing. */
-const endingOf = (
-  reportError: ProcessTurn['reportError'],
-  exit: Exit.Exit<ProcessReport, Error>,
-  thrown: Error | undefined,
-): {
-  readonly report: ChildRunDelivery | null;
-  readonly error?: RunEnd['error'];
-  readonly exit?: ProcessExit;
-  readonly suggestedFollowUp?: string;
-} => {
-  if (Exit.isSuccess(exit)) {
-    const failure = failureOf(exit.value);
-    return {
-      ...exit.value,
-      ...(failure !== undefined && {
-        error: { kind: 'unexpected', message: failure },
-      }),
-    };
-  }
-  if (thrown === undefined) return { report: null };
-  return {
-    report: reportError(thrown),
-    error: classifyAgentError(thrown),
-  };
 };
 
 /**
@@ -321,6 +280,7 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
       const parent = childOf(call, false);
       const runId = generateRunId();
       const open = Effect.gen(function* () {
+        const log = yield* SessionLog;
         const { identity } = launch;
         yield* registerRun(runId, launch.config, {
           identity:
@@ -334,9 +294,10 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
           parent,
           description: launch.description,
         });
-        const turn = launch.turn({ logger: yield* processTrace(runId), runId });
+        const logger = yield* openTrace((event) => log.publish(runId, event));
+        const turn = launch.turn({ logger, runId });
         return openedRun(runId, turn.run, (exit) =>
-          endProcessChild(runId, turn.reportError, exit),
+          endProcessChild(runId, turn, exit),
         );
       });
       return RunRegistry.use((runs) => runs.start(runId, open, parent.id));
@@ -403,7 +364,7 @@ export const externalAgentRun = (
     // configuration, installed plugin or script.
     const services = yield* (yield* ProjectTools).services(registered.owner);
     const env = yield* launchEnv(config);
-    const logger = yield* processTrace(runId);
+    const logger = yield* openTrace((event) => log.publish(runId, event));
     const tools = yield* externalTools(
       config.tools,
       runId,
@@ -438,7 +399,7 @@ export const externalAgentRun = (
             ]),
       ].join('\n');
       asked = getDisplayedInstruction(config);
-      logUserMessage(logger, asked, {
+      yield* logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
       });
     } else {
@@ -456,7 +417,7 @@ export const externalAgentRun = (
         }),
       });
       activation = cell.opened.activatedAt;
-      for (const row of queued) logFollowUp(logger, row);
+      for (const row of queued) yield* logFollowUp(logger, row);
       asked = queued
         .map(({ content }) => followUpDisplay(content))
         .join('\n\n');
@@ -483,9 +444,8 @@ export const externalAgentRun = (
       env,
       tools,
     });
-    const run = Effect.provide(turn.run, services);
-    return openedRun(activation, run, (exit) =>
-      endProcessChild(runId, turn.reportError, exit),
+    return openedRun(activation, Effect.provide(turn.run, services), (exit) =>
+      endProcessChild(runId, turn, exit),
     );
   });
 
@@ -508,7 +468,6 @@ const externalTools = Effect.fn('externalTools')(function* (
   const runScope = yield* Effect.scope;
   const requests = yield* callRequests(runId);
   const interactions = yield* Interactions;
-  const { results } = yield* ToolAvailability;
   const shared = Context.pick(
     ToolRegistry,
     ToolAvailability,
@@ -525,7 +484,7 @@ const externalTools = Effect.fn('externalTools')(function* (
     WorkspaceFs,
     StorageFs,
   )(yield* Effect.context<AgentRunServices>());
-  const disabled = readDisabledTools(roots.globalState);
+  const disabled = switchedOff(table, roots.globalState);
   const off = yield* disabled;
   const contributors = [...table.entries.values()].flatMap((plugin) => {
     const tools = plugin.externalTools?.filter(({ definition }) =>
@@ -572,8 +531,7 @@ const externalTools = Effect.fn('externalTools')(function* (
         return {
           plugin,
           available: () =>
-            (!tool.requiresApproval ||
-              !interactions.approvalPromptsUnavailable) &&
+            !(asksApproval(tool) && interactions.approvalPromptsUnavailable) &&
             (tool.hostCapability === undefined ||
               host?.of(roots.storage).has(tool.hostCapability) === true),
           exposed: { name, description, inputSchema, call },
@@ -583,16 +541,12 @@ const externalTools = Effect.fn('externalTools')(function* (
   ).pipe(Effect.map((groups) => groups.flat()));
   const tools: ExternalTurn['tools'] = Effect.gen(function* () {
     const off = yield* disabled;
-    const checks = (yield* SubscriptionRef.get(results)).get(roots.workspace);
+    const missing = yield* ToolAvailability.missing(roots.workspace);
     const active = off.has(agent)
       ? []
       : entries.filter(
           ({ plugin, available }) =>
-            !off.has(plugin.id) &&
-            available() &&
-            !checks?.some(
-              (check) => check.id === plugin.id && check.status === 'not-found',
-            ),
+            !off.has(plugin.id) && !missing.has(plugin.id) && available(),
         );
     const definitions = active.map(({ exposed }) => exposed);
     const sections = yield* stepInstructions(
@@ -602,7 +556,7 @@ const externalTools = Effect.fn('externalTools')(function* (
       { offered: definitions.map(({ name }) => name), config: roots.config },
     );
     return { definitions, instructions: Object.values(sections).join('\n') };
-  });
+  }).pipe(Effect.provide(shared));
   // @effect-diagnostics-next-line returnEffectInGen:off -- each turn runs this effect for its offered tools
   return tools;
 });

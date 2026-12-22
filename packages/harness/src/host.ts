@@ -151,7 +151,7 @@ export {
   ToolAvailability,
   type AvailabilityResults,
   type ExternalToolCheckResult,
-} from '@tools/toolAvailabilityService';
+} from '@tools/toolAvailability';
 // The write path's redaction, for host text shown outside it.
 export {
   formatFatalErrorDetail,

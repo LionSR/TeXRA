@@ -30,10 +30,7 @@ export function startAwaited<A, E, R extends AgentRunServices>(
     );
     return yield* Deferred.await(ended).pipe(
       Effect.onInterrupt(() =>
-        Effect.andThen(
-          Effect.sync(() => runs.interrupt(runId)),
-          runs.awaitDrained(runId),
-        ),
+        Effect.andThen(runs.interrupt(runId), runs.awaitDrained(runId)),
       ),
     );
   });

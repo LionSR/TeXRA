@@ -150,7 +150,9 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
         // The stop a launch takes when its caller lets go: the fiber's
         // interruption, writing nothing (a `stop` would queue its row behind
         // the parked persist and land after it).
-        expect(Context.get(session, RunRegistry).interrupt(runId)).toBe(true);
+        expect(yield* Context.get(session, RunRegistry).interrupt(runId)).toBe(
+          true,
+        );
 
         yield* Deferred.succeed(parked.release, undefined);
         yield* Fiber.await(running);

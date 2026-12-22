@@ -275,14 +275,15 @@ export const openToolUse = Effect.fn('toolUse.open')(
       media?: readonly StoredMedia[],
     ) => {
       const text = getDisplayedInstruction(run.config);
-      if (text)
-        logUserMessage(logger, text, {
-          from: parent
-            ? { kind: 'run', runId: parent.id, uid: parent.uid }
-            : { kind: 'user', source: run.config.messageSource },
-          attachments,
-          media,
-        });
+      return text
+        ? logUserMessage(logger, text, {
+            from: parent
+              ? { kind: 'run', runId: parent.id, uid: parent.uid }
+              : { kind: 'user', source: run.config.messageSource },
+            attachments,
+            media,
+          })
+        : Effect.void;
     };
     const bound = yield* ScopedRef.get(run.model);
     // The state its first step opens on: what the opening batch records.
@@ -302,7 +303,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // conversation on the prompt their first step renders, the preparation
     // interruptible inside the masked acquire. Either way its turn is ready.
     const { seed } = entered;
-    if (seed !== undefined) echo();
+    if (seed !== undefined) yield* echo();
     const { lead, handed } =
       seed !== undefined
         ? { lead: seed.rows, handed: [] }
@@ -311,7 +312,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               // A script's run renders no prompt: what it runs is its call.
               const { script } = run;
               if (script !== null) {
-                echo();
+                yield* echo();
                 const step = yield* stepFor(run, opening, false);
                 const content: InputPart[] = [
                   { kind: 'text', text: `Run the script "${script.title}".` },
@@ -365,7 +366,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
                   : Effect.succeed({ parts: [], kinds: [], images: [] }),
               );
               if (Exit.isFailure(media)) {
-                echo();
+                yield* echo();
                 return yield* Effect.failCause(media.cause);
               }
               content.push(...media.value.parts, {
@@ -385,7 +386,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
                   ? [{ name, mimeType: part.mimeType, digest: part.digest }]
                   : [];
               });
-              echo(media.value.kinds, previews);
+              yield* echo(media.value.kinds, previews);
               return {
                 lead: [row, ...step.rows],
                 handed: [],
@@ -403,7 +404,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const state = yield* run.entry.enter((alongside) =>
       cell.append(rows, alongside),
     );
-    run.onProgress?.('started');
+    if (run.onProgress) yield* run.onProgress('started');
     return { cell, followUps, activation: state.activatedAt };
   },
   // A bad plugin prompt prevented the launch. The caller can correct the
@@ -452,7 +453,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const noteAsked = (batch: FollowUpBatch): void => {
     asked ||= isAsked(batch);
   };
-  const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
+  const unsummarized = yield* Ref.make<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<TurnExit, LoopError, TurnServices | ModelInvoker> {
@@ -516,7 +517,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         state = yield* compactAtBoundary(
           cell,
-          followUps.reader.takeCompact(),
+          yield* followUps.reader.takeCompact,
           { system: step.system, tools: step.tools.sent },
           unsummarized,
         );
@@ -734,7 +735,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
             };
       state = turn.state;
       // A retry asked while this turn ran was asked of the one before it.
-      followUps.reader.takeRetry();
+      yield* followUps.reader.takeRetry;
       if (turn.outcome === RUN_OUTCOME.CANCELLED) {
         return { state, outcome: RUN_OUTCOME.CANCELLED };
       }
@@ -762,8 +763,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           : yield* followUps.consume(cell, next, {
               rows: [...ending, ...(pin?.rows ?? [])],
             });
-      if (turn.outcome === RUN_OUTCOME.COMPLETED) {
-        run.onProgress?.(
+      if (turn.outcome === RUN_OUTCOME.COMPLETED && run.onProgress) {
+        yield* run.onProgress(
           `progress: ${formatResultCount(state.toolCalls, 'tool call')}, ${formatResultCount(state.edited.length, 'file')} changed`,
         );
       }

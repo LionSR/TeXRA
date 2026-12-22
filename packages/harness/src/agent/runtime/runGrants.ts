@@ -12,7 +12,7 @@
  * session view's local snapshot. One value per session, served as its
  * `Approvals`.
  */
-import { Deferred, Effect, Exit } from 'effect';
+import { Deferred, Effect, Ref } from 'effect';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   ancestry,
@@ -69,10 +69,11 @@ interface Waiting extends WaitingRequest {
 }
 
 /** The session's approvals over its view, its record door and its
- *  config. `listed` is told the requests waiting here, whole, each time one
- *  starts or stops waiting: what the session's view lists. */
+ *  config. `list` publishes the requests waiting here, whole, each time one
+ *  starts or stops waiting: what the session's view lists. It reads them as
+ *  it publishes, so the last to publish publishes the newest. */
 export const sessionApprovals = (
-  listed: (requests: readonly PendingRequest[]) => void,
+  list: (requests: () => readonly PendingRequest[]) => Effect.Effect<void>,
 ): Effect.Effect<
   SessionApprovals,
   never,
@@ -96,22 +97,30 @@ export const sessionApprovals = (
     };
     // In the order they were asked; each one leaves as its asker stops
     // waiting.
-    const waiting = new Map<string, Waiting>();
-    const forRun = (runId: RunId, requestId: string) => {
-      const held = waiting.get(requestId);
-      return held?.request.runId === runId ? held : undefined;
-    };
-    const list = () =>
-      listed([...waiting.values()].map(({ request }) => request));
-    // An answered request stops waiting in the same step, before its asker
-    // wakes: nothing lists or answers it twice.
-    const answer: SessionApprovals['answer'] = (runId, requestId, decision) => {
-      const held = forRun(runId, requestId);
+    const waiting = yield* Ref.make<ReadonlyMap<string, Waiting>>(new Map());
+    const publish = list(() =>
+      Array.from(Ref.getUnsafe(waiting).values(), ({ request }) => request),
+    );
+    /** Stop listing the request, and return it if it was still waiting. */
+    const take = (runId: RunId, requestId: string) =>
+      Ref.modify(waiting, (all) => {
+        const held = all.get(requestId);
+        if (held?.request.runId !== runId) return [undefined, all];
+        const rest = new Map(all);
+        rest.delete(requestId);
+        return [held, rest];
+      }).pipe(Effect.tap((held) => (held ? publish : Effect.void)));
+    // An answered request stops waiting before its asker wakes: nothing
+    // lists or answers it twice.
+    const answer: SessionApprovals['answer'] = Effect.fnUntraced(function* (
+      runId,
+      requestId,
+      decision,
+    ) {
+      const held = yield* take(runId, requestId);
       if (held === undefined) return false;
-      waiting.delete(requestId);
-      list();
-      return Deferred.doneUnsafe(held.answer, Exit.succeed(decision));
-    };
+      return yield* Deferred.succeed(held.answer, decision);
+    }, Effect.uninterruptible);
     return {
       bypass,
       policy: (runId) =>
@@ -133,44 +142,56 @@ export const sessionApprovals = (
           .pipe(
             // The view holds the grant now: every request it answers as it
             // would answer one opening, down the run's tree, is approved.
-            Effect.tap(() =>
-              Effect.sync(() => {
-                for (const { request } of waiting.values())
-                  if (request.requestId !== except && granted(request))
-                    answer(request.runId, request.requestId, {
-                      action: 'approve',
-                    });
-              }),
+            Effect.andThen(Ref.get(waiting)),
+            Effect.flatMap((all) =>
+              Effect.forEach(
+                all.values(),
+                ({ request }) =>
+                  request.requestId !== except && granted(request)
+                    ? answer(request.runId, request.requestId, {
+                        action: 'approve',
+                      })
+                    : Effect.void,
+                { discard: true },
+              ).pipe(Effect.uninterruptible),
             ),
           ),
       ask: (request, preview) =>
         Effect.acquireUseRelease(
-          // Listed in the same step that reads the grants: one recorded
-          // since the asker read the policy answers it, unlisted.
-          Effect.sync((): Waiting | null => {
-            if (granted(request)) return null;
+          Effect.gen(function* () {
             // A restarted call may ask again under the same call id.
             // An answer from the previous window must reach only its own request.
             const held: Waiting = {
               request: { ...request, requestId: crypto.randomUUID() },
               preview,
-              answer: Deferred.makeUnsafe<RequestDecision>(),
+              answer: yield* Deferred.make<RequestDecision>(),
             };
-            waiting.set(held.request.requestId, held);
-            list();
+            // Waiting from the step that reads the grants: one recorded
+            // since the asker read the policy answers it, unlisted.
+            const waits = yield* Ref.modify(waiting, (all) =>
+              granted(request)
+                ? [false, all]
+                : [true, new Map(all).set(held.request.requestId, held)],
+            );
+            if (!waits) return null;
+            yield* publish;
             return held;
           }),
           (held) =>
             held === null
               ? Effect.succeed<RequestDecision>({ action: 'approve' })
               : Deferred.await(held.answer),
+          // An asker that stops unanswered leaves here.
           (held) =>
-            Effect.sync(() => {
-              // An asker that stops unanswered leaves here.
-              if (held && waiting.delete(held.request.requestId)) list();
-            }),
+            held === null
+              ? Effect.void
+              : take(request.runId, held.request.requestId),
         ),
-      waiting: forRun,
+      waiting: (runId, requestId) =>
+        Effect.map(Ref.get(waiting), (all) => {
+          const held = all.get(requestId);
+          return held?.request.runId === runId ? held : undefined;
+        }),
       answer,
     };
   });

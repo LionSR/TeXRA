@@ -47,11 +47,10 @@ layer(SessionGraph.hosted)('external tool availability probes', (it) => {
         spawned.resolve();
         return 'hang';
       });
-      const { roots } = yield* FakeHost;
       const { availability } = wolfram;
       assert.exists(availability);
       const fiber = yield* Effect.forkChild(
-        availability.check(roots).pipe(Effect.provide(spawner.layer)),
+        availability.pipe(Effect.provide(spawner.layer)),
       );
 
       yield* Effect.promise(() => spawned.promise);

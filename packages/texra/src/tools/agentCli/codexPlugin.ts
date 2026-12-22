@@ -40,17 +40,14 @@ export const codex = texraPlugin({
     // A binary lookup that errors (EACCES, EMFILE) stays on the error
     // channel, so the dashboard reports the check as failed rather than the
     // tool as not installed.
-    availability: {
-      check: () =>
-        probeSdkBinary({
-          importSdk: importCodexClass,
-          findBinary: findCodexBinaryPath,
-          importFailedLabel: 'Codex SDK import failed',
-          binaryLabel: 'Codex SDK loaded but native binary',
-          install: CODEX_INSTALL,
-          accountLine: () => codexAccountLine(),
-        }),
-    },
+    availability: probeSdkBinary({
+      importSdk: importCodexClass,
+      findBinary: findCodexBinaryPath,
+      importFailedLabel: 'Codex SDK import failed',
+      binaryLabel: 'Codex SDK loaded but native binary',
+      install: CODEX_INSTALL,
+      accountLine: () => codexAccountLine(),
+    }),
   }),
   icons: CODEX_ICONS,
   terminalOutput: [codexCli.tool.definition.name],

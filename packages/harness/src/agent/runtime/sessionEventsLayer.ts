@@ -8,33 +8,25 @@
  * process knows of them. A reader is signalled only for the facts it follows.
  */
 // Third-party imports
-import {
-  Cause,
-  Effect,
-  FiberSet,
-  Layer,
-  Option,
-  PubSub,
-  Scheduler,
-  Stream,
-} from 'effect';
+import { Effect, Layer, Option, PubSub, Scheduler, Stream } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
 import { watchLatest } from '@shared/session/sessionViews';
 import { boundsLifecycle } from '@shared/session/runFacts';
-import { withLogChannel } from '@logger/effectLog';
-import { writeLogLine } from '@logger/logSink';
 import {
   type CommitOrdinal,
   type DisplayRow,
   type LocalSnapshot,
+  type RunId,
   type SessionRow,
 } from '@shared/schemas';
 import type { RowOf } from '@shared/session/runRowsShape';
 import { Database, type DatabaseWriteFailed } from '@shared/session/database';
 import {
   emptyLiveText,
-  withStreamEvent,
+  type LiveText,
+  withStreamEnded,
+  withText,
   withoutClosedText,
 } from '@shared/session/liveText';
 import {
@@ -46,8 +38,6 @@ import {
   type SessionNotice,
   type SessionEventsShape,
 } from '@shared/session/sessionEvents';
-
-const CHANNEL = 'sessionEvents';
 
 /** The budget one session close spends waiting for its runs to end before it
  *  logs the ones still live (`Sessions.close`). A hung run
@@ -81,9 +71,9 @@ const reentered = Effect.die(
  * does not take the fiber off in between. So the table's commit order and
  * the order subscribers see are the order of the calls, whichever fiber
  * made them, and no publication waits behind another. A job that fails
- * rolls back whole and publishes nothing. After {@link SessionEventsShape.close}
- * an awaited publication is the caller's defect and a detached one is
- * logged and dropped, as is a job that opens another.
+ * rolls back whole and publishes nothing. A publication after
+ * {@link SessionEventsShape.close} is the caller's defect, as is a job that
+ * opens another.
  */
 export const sessionEventsLayer = Layer.effect(
   SessionEvents,
@@ -239,9 +229,6 @@ export const sessionEventsLayer = Layer.effect(
       changes.invalidateUnsafe(['close']);
     });
     yield* Effect.addFinalizer(() => close);
-    // How the synchronous door runs a job: the fiber starts in the call and,
-    // awaiting nothing, has finished when the call returns.
-    const run = yield* FiberSet.makeRuntime<never>();
     const transact: SessionEventsShape['transact'] = (job) =>
       awaited(
         commit((append, appended) =>
@@ -251,52 +238,14 @@ export const sessionEventsLayer = Layer.effect(
           })),
         ),
       );
-    const removeRun: SessionEventsShape['removeRun'] = (
-      id,
-      expectedStartCommit,
-      noticesThrough,
-    ) =>
-      awaited(
-        commit((_, appended) => {
-          if (noticeHead > noticesThrough) return Effect.undefined;
-          return Effect.map(log.runRemoval(id, expectedStartCommit), (rows) => {
-            const [marker] = rows;
-            if (marker?.type !== 'run.removed')
-              throw new Error(`The removal of ${id} wrote no deletion marker`);
-            appended.push(...rows);
-            return marker;
-          });
-        }),
-      );
-    const detach: SessionEventsShape['detach'] = (job, failed) => {
-      // Direct sink write: `detach` is the synchronous door for producers
-      // with no fiber.
-      if (closed) {
-        writeLogLine(
-          CHANNEL,
-          'Session publication dropped: the session events have closed',
-        );
-        return;
-      }
-      const fiber = run(
-        commit(job).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logError('Session publication failed').pipe(
-              Effect.annotateLogs({ data: cause }),
-              withLogChannel(CHANNEL),
-              Effect.andThen(Effect.sync(() => failed?.(Cause.squash(cause)))),
-            ),
-          ),
-        ),
-      );
-      // A job that awaited something is still running: its row will land
-      // after whatever is published next, and nothing else would say so.
-      if (fiber.pollUnsafe() === undefined)
-        writeLogLine(
-          CHANNEL,
-          'A detached session publication did not finish in its call; its row may land out of order',
-        );
-    };
+    // A change and its signal are one step, so no interrupt separates them.
+    const showText = (runId: RunId, change: (held: LiveText) => LiveText) =>
+      Effect.sync(() => {
+        const next = change(liveText);
+        if (next === liveText) return;
+        liveText = next;
+        changes.invalidateUnsafe([`transcript/${runId}`]);
+      });
     const batches = (
       fromCommit: CommitOrdinal,
       source: PubSub.Subscription<RowOf<'run.removed'>> | 'notices',
@@ -340,21 +289,18 @@ export const sessionEventsLayer = Layer.effect(
       );
     return {
       transact,
-      detach,
-      streamText: (runId, event) => {
-        const next = withStreamEvent(liveText, runId, event);
-        if (next === liveText) return;
-        liveText = next;
-        changes.invalidateUnsafe([`transcript/${runId}`]);
-      },
+      streamText: (runId, text) =>
+        showText(runId, (held) => withText(held, runId, text)),
+      endStream: (runId, id) =>
+        showText(runId, (held) => withStreamEnded(held, runId, id)),
       liveText: () => liveText,
       local: () => local,
-      setLocal: (part) => {
-        local = { ...local, ...part };
-        changes.invalidateUnsafe(['local']);
-      },
+      setLocal: (part) =>
+        Effect.sync(() => {
+          local = { ...local, ...part() };
+          changes.invalidateUnsafe(['local']);
+        }),
       changed,
-      removeRun,
       close,
       closed: () => closed,
       head: () => head,

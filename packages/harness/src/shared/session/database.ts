@@ -264,12 +264,6 @@ export interface RunReads {
     id: RunId,
     through: number,
   ) => Read<readonly ToolFact[]>;
-  /** Children started during this activation, newest first. */
-  readonly childRecords: (
-    parent: RunId,
-    after: CommitOrdinal,
-    through: CommitOrdinal,
-  ) => Read<readonly RunRows[]>;
   /** Charges in order for each activation. Its end commit identifies the
    *  same run even if a later launch reuses its id. A removed run has no
    *  entry, an activation with no charges an empty array. */
@@ -399,17 +393,6 @@ export class Database extends Context.Service<
     }>;
     /** The root's current values: application state, not history. */
     readonly values: CurrentValues;
-    /** The job that removes a run tree (`SessionEvents.removeRun`): reread
-     *  it, refuse one already closed (`DatabaseAggregateClosed`) or started
-     *  again since `expectedStartCommit` (`RunChanged`), append the deletion
-     *  marker. */
-    readonly runRemoval: (
-      id: RunId,
-      expectedStartCommit: CommitOrdinal,
-    ) => Effect.Effect<
-      readonly SessionRow[],
-      DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
-    >;
     /** The deletion markers not collected yet, and one's collection: `cleanup`
      *  removes its run directories, then its closed aggregate, dependents, rows
      *  and orphaned blobs go; a failed cleanup keeps it for the next pass. */

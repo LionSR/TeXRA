@@ -24,9 +24,9 @@ import { programRevision } from '@agent/runtime/loop/step';
 import {
   AgentConfigSchema,
   type AgentConfig,
-  AgentProposalRequestSchema,
   type AgentProposalRequest,
   programGrants,
+  programOf,
   AGENT_TOOL_NAME,
   generateRunId,
   ToolError,
@@ -43,16 +43,12 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   ChildReturnsSchema,
   childOutputSchema,
-  childResult,
   countLaunch,
-  failedResult,
-  printSubagentProgress,
   reusable,
   reuseKey,
-  withinTime,
 } from './agentChild';
+import { awaitChild, startChild } from './childLaunch';
 import { childModel } from './delegationAvailability';
-import { executeSubagentInBand, startBackgroundChild } from './childLaunch';
 import {
   CALL_FIELDS,
   CHILD_REJECTIONS,
@@ -63,11 +59,7 @@ import {
   resolveInvocationFileList,
 } from './inputFields';
 import { pluginAgent } from './pluginAgents';
-import {
-  AgentRequest,
-  decideDelegation,
-  delegatedChildGrants,
-} from './proposalFlow';
+import { AgentRequest, decideDelegation } from './proposalFlow';
 
 /** The fields that name what a `subagent` call runs. */
 const LAUNCH_FIELDS = {
@@ -213,6 +205,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       readonly system: string;
       readonly tools: readonly string[];
       readonly toolScope?: AgentConfig['toolScope'];
+      readonly script?: ProgramScript;
     };
     readonly files: ChildFiles;
   };
@@ -222,7 +215,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       programLaunch(name, args, call.env.roots),
     );
     if (Result.isFailure(known)) return errorResult(known.failure.message);
-    child = { agent: { name, system: '', tools: [] }, files: launch.files };
+    const { script } = known.success;
+    child = {
+      agent: { name, system: '', tools: [], script },
+      files: launch.files,
+    };
   } else {
     const files: ChildFiles = {
       inputFiles: [],
@@ -287,7 +284,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   if (Result.isFailure(resolved))
     return errorResult(toErrorMessage(resolved.failure));
   const [inputs = [], contexts = [], media = []] = resolved.success;
-  const contextFiles = contexts.map(({ file }) => file);
 
   // Awaited in a script unless sent to the background, and always in a
   // one-shot run, which has no later turn for a follow-up to reach.
@@ -328,9 +324,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       call,
       script,
       key,
-      program === null
-        ? Effect.undefined
-        : revisionNow({ kind: 'program', ...program }),
+      agent.script === undefined ? Effect.undefined : revisionNow(agent.script),
     );
     if (reused !== null) return reused;
   }
@@ -340,35 +334,34 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const wanted =
     program === null && launch.agentName == null ? undefined : agent.name;
   const name = yield* nameChild(parentId, launch.label?.trim() || wanted);
-  const notify = printSubagentProgress(name, call.emit);
 
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
   const workingDirectory =
     launch.working_directory ?? call.env.workingDirectory;
-  const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
-    AgentProposalRequestSchema,
-  )({
-    label: name,
-    system: agent.system,
-    tools: agent.tools,
-    model,
-    ...(workingDirectory !== undefined && { workingDirectory }),
-    task: program !== null,
-    instruction: launch.prompt,
-    inputFiles: inputs.map(({ file }) => file),
-    contextFiles,
-    mediaFiles: media.map(({ file }) => file),
-    // The arguments, shown as the proposal's options.
-    ...(program !== null && { options: program.args }),
-  });
-
   const decided = yield* decideDelegation(
     call,
-    proposal,
+    name,
+    Schema.decodeUnknownSync(AgentConfigSchema)({
+      // The agent it runs, which hooks match on; its name is its identity's.
+      label: agent.name,
+      system: agent.system,
+      tools: agent.tools,
+      // What an installed plugin's agent's tool list means, read with it.
+      ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
+      ...(agent.script !== undefined && { script: agent.script }),
+      model,
+      ...(workingDirectory !== undefined && { workingDirectory }),
+      instruction: launch.prompt,
+      inputFiles: inputs.map(({ file }) => file),
+      contextFiles: contexts.map(({ file }) => file),
+      mediaFiles: media.map(({ file }) => file),
+      ...(outputSchema !== undefined && { outputSchema }),
+    }),
     script === undefined
       ? undefined
-      : script.shared(AgentRequest, scriptRequest(call, script, proposal)),
+      : (proposal) =>
+          script.shared(AgentRequest, scriptRequest(call, script, proposal)),
   );
   if ('status' in decided) return decided;
   if (script !== undefined) {
@@ -376,75 +369,46 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     if (limited !== null) return limited;
   }
 
-  // A program's run is the program's own, whatever agent an approval named.
-  // A program read from a file can be gone since the check above (its
-  // plugin disabled or its file changed while the approval waited). A
-  // child whose result a later call may reuse runs the revision that call
+  const { grants } = decided;
+  let { config } = decided;
+  // A child whose result a later call may reuse runs the revision that call
   // compares, or fails.
-  let opened: ProgramScript | undefined;
-  if (program !== null) {
-    const again = yield* Effect.result(
-      programLaunch(program.name, program.args, call.env.roots),
-    );
-    if (Result.isFailure(again)) return errorResult(again.failure.message);
-    const { script: named } = again.success;
-    opened =
-      key === undefined
-        ? named
-        : { ...named, revision: yield* revisionNow(named) };
-  }
-  const grants = delegatedChildGrants(decided.childApproval);
-  const config = Schema.decodeUnknownSync(AgentConfigSchema)({
-    ...decided.approved,
-    // The agent it runs, which hooks match on; its name is its identity's.
-    label: agent.name,
-    ...(outputSchema !== undefined && { outputSchema }),
-    // What an installed plugin's agent's tool list means, read with it.
-    ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
-    ...(opened !== undefined && { script: opened }),
-  });
+  if (key !== undefined && agent.script !== undefined)
+    config = {
+      ...config,
+      script: { ...agent.script, revision: yield* revisionNow(agent.script) },
+    };
   const runId = generateRunId();
   const registration = { name, grants, maxCostUsd: launch.maxCostUsd };
-  if (!awaited) {
-    // Its report arrives later as a follow-up, and a follow-up to it is a
-    // resume with a message. It registers with its opening, which commits
-    // here, so the receipt names a child that exists and a launch that
-    // fails before it fails the call.
-    yield* startBackgroundChild(call, runId, config, registration);
-    // The model the delegation proposed, which an approval may have changed.
-    const shownModel =
-      config.model === model
-        ? config.model
-        : `${config.model} (overridden from ${model})`;
-    return {
-      ...executed(
-        [
-          `Subagent '${name}' launched. Result will be delivered automatically as a follow-up message when complete.`,
-          `Run ID: ${runId}`,
-          `Model: ${shownModel}.`,
-          `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
-          `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
-        ].join('\n'),
-        `Launched '${name}' (async)`,
-      ),
-      // What a script's `await` gets for a child sent to the background.
-      value: { runId },
-    };
-  }
-  const launched = yield* Effect.result(
-    withinTime(
-      launch.timeoutMs,
-      executeSubagentInBand(call, runId, config, registration, notify),
+  if (awaited)
+    return yield* awaitChild(call, runId, config, registration, {
+      timeoutMs: launch.timeoutMs,
+      ...(key !== undefined && {
+        reuse: { key, revision: programOf(config)?.revision },
+      }),
+    });
+  // Its report arrives later as a follow-up, and a follow-up to it is a
+  // resume with a message.
+  yield* startChild(call, runId, config, registration);
+  // The model the delegation proposed, which an approval may have changed.
+  const shownModel =
+    config.model === model
+      ? config.model
+      : `${config.model} (overridden from ${model})`;
+  return {
+    ...executed(
+      [
+        `Subagent '${name}' launched. Result will be delivered automatically as a follow-up message when complete.`,
+        `Run ID: ${runId}`,
+        `Model: ${shownModel}.`,
+        `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
+        `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
+      ].join('\n'),
+      `Launched '${name}' (async)`,
     ),
-  );
-  return Result.isFailure(launched)
-    ? failedResult(name, launched.failure)
-    : yield* childResult(
-        call,
-        name,
-        launched.success,
-        key === undefined ? undefined : { key, revision: opened?.revision },
-      );
+    // What a script's `await` gets for a child sent to the background.
+    value: { runId },
+  };
 });
 
 export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =

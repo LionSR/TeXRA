@@ -3,12 +3,12 @@
  * follow-up suggestion on its run's binding, or a helper call (a session
  * description, a draft polish) on a binding of its own. No row records the
  * call, so no resume continues it: one cut short is made anew. Like a turn
- * it is priced and reported to the usage log, and resent while llm says the
- * same request can succeed, up to the binding's automatic retries. A
+ * each attempt's usage goes to the usage log, and it is resent while llm says
+ * the same request can succeed, up to the binding's automatic retries. A
  * subscription token the provider rejects is llm's to renew, inside the
  * request.
  */
-import { Duration, Effect } from 'effect';
+import { Duration, Effect, Result } from 'effect';
 import {
   completedTurn,
   type ModelError,
@@ -44,7 +44,7 @@ interface ModelCall {
 
 /**
  * One completed call off a run's rows: prepared in the foreground, streamed
- * to its completed result, priced and reported.
+ * to its completed result, reported and priced.
  */
 export const callModel = Effect.fn('ModelInvoker.call')(function* (
   call: ModelCall,
@@ -58,20 +58,21 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
         new Error('A call off a run prepared as background work.'),
       );
     // Timed on the monotonic clock, which a wall-clock step cannot reverse.
-    const [elapsed, turn] = yield* Effect.timed(
-      completedTurn(bound.model.streamTurn(prepared)),
+    const [elapsed, answer] = yield* Effect.timed(
+      Effect.result(completedTurn(bound.model.streamTurn(prepared))),
     );
-    const responseTimeMs = Duration.toMillis(elapsed);
-    const usage = priceTurnUsage(bound, turn.usage);
+    // An attempt that failed can have been billed too.
     yield* reportUsage(
       usageLog,
       bound,
-      turn.usage,
-      responseTimeMs,
+      (Result.isSuccess(answer) ? answer.success : answer.failure).usage ??
+        null,
+      Duration.toMillis(elapsed),
       call.attribution,
       call.settings,
     );
-    return { turn, usage };
+    const turn = yield* Effect.fromResult(answer);
+    return { turn, usage: priceTurnUsage(bound, turn.usage) };
   });
   return yield* resending(attempt(), call.retries ?? bound.automaticRetries);
 });

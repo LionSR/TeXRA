@@ -45,18 +45,17 @@ export function logRunError(
   raised: unknown,
   operation?: string,
 ): Effect.Effect<void> {
-  return Effect.suspend(() => {
+  return Effect.gen(function* () {
     const failure = error.kind === 'model' ? error.failure : undefined;
     const message =
       error.kind === 'model' ? 'Model request failed' : error.message;
-    trace.error(message, {
+    yield* trace.error(message, {
       messageType: MESSAGE_TYPES.ERROR,
       data: { failure, operation },
     });
     const cause = failure && callFailureIn(raised)?.cause;
-    return cause === undefined
-      ? Effect.void
-      : logFailure('agentTrace', `${message} (its cause)`)(cause);
+    if (cause !== undefined)
+      yield* logFailure('agentTrace', `${message} (its cause)`)(cause);
   });
 }
 
@@ -79,38 +78,22 @@ type CompactionActivityEnd =
       'operationId'
     >;
 
-interface CompactionActivityOperation {
-  /** Emit the first terminal result; later calls are no-ops. */
-  finish(end: CompactionActivityEnd): void;
-}
-
-/** Start one idempotently-terminalized context-compaction operation. */
-export function startCompactionActivity(
+/** Say that a context compaction started, and answer what says how it
+ *  ended. */
+export const startCompactionActivity = Effect.fnUntraced(function* (
   trace: AgentTrace,
-): CompactionActivityOperation {
+) {
   const operationId = `compaction-${crypto.randomUUID()}`;
-  let finished = false;
-  const emit = (
-    end: CompactionActivityEnd | { readonly state: 'started' },
-  ): void => {
-    trace.info(COMPACTION_ACTIVITY_LOG_TEXT[end.state], {
+  const say = (
+    activity: CompactionActivityEnd | { readonly state: 'started' },
+  ) =>
+    trace.info(COMPACTION_ACTIVITY_LOG_TEXT[activity.state], {
       messageType: MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
-      data: {
-        operationId,
-        ...end,
-      } satisfies CompactionActivityData,
+      data: { operationId, ...activity } satisfies CompactionActivityData,
     });
-  };
-
-  emit({ state: 'started' });
-  return {
-    finish: (end) => {
-      if (finished) return;
-      finished = true;
-      emit(end);
-    },
-  };
-}
+  yield* say({ state: 'started' });
+  return (end: CompactionActivityEnd) => say(end);
+});
 
 /**
  * Echo a user instruction back into the transcript at the run boundary.
@@ -137,7 +120,7 @@ export function logUserMessage(
     readonly media?: readonly StoredMedia[];
     readonly scriptDelivery?: boolean;
   } = {},
-): void {
+): Effect.Effect<void> {
   const data = {
     ...(from?.kind === 'user' && from.source
       ? {
@@ -153,7 +136,7 @@ export function logUserMessage(
     ...(media?.length ? { media } : {}),
     ...(scriptDelivery === true ? { scriptDelivery } : {}),
   };
-  trace.info(message, {
+  return trace.info(message, {
     messageType: MESSAGE_TYPES.USER_MESSAGE,
     ...(Object.keys(data).length > 0 ? { data } : {}),
   });
@@ -166,7 +149,7 @@ export const logFollowUp = (
   logger: AgentTrace,
   { content }: QueuedFollowUp,
   attachments?: readonly MediaAttachmentKind[],
-): void =>
+) =>
   logUserMessage(logger, followUpDisplay(content), {
     from: content.from,
     attachments,
@@ -182,10 +165,8 @@ export const logFollowUp = (
  * in `ModelInvoker`, builds `text` and `data` from token counts, never from
  * provider or tool text, so no secret can reach this row; keep it that way.
  */
-export function logContextManagementEvent(
+export const logContextManagementEvent = (
   trace: AgentTrace,
   text: string,
   data: ContextManagementData,
-): void {
-  trace.info(text, { messageType: MESSAGE_TYPES.CONTEXT_MANAGEMENT, data });
-}
+) => trace.info(text, { messageType: MESSAGE_TYPES.CONTEXT_MANAGEMENT, data });

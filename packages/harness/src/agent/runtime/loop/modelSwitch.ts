@@ -42,7 +42,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     const run = yield* AgentRun;
     const access = yield* ModelAccess;
     const state = yield* cell.current;
-    const model = reader.askedModel;
+    const model = yield* reader.askedModel;
     // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
     if (model === undefined || state.modelId === model) return state;
@@ -58,7 +58,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     if (refused !== null) {
       const message = `The switch to ${model} was not applied: ${refused}`;
       yield* Effect.logWarning(message).pipe(withLogChannel('ModelSwitch'));
-      run.logger.warn(message);
+      yield* run.logger.warn(message);
       return state;
     }
     let switched = state;
@@ -72,14 +72,12 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     );
     return switched;
   },
-  (applying, _cell, reader) => {
-    const model = reader.askedModel;
-    return Effect.onExit(applying, (exit) =>
-      Effect.sync(() => {
-        if (!Exit.hasInterrupts(exit)) reader.modelDecided(model);
-      }),
-    );
-  },
+  (applying, _cell, reader) =>
+    Effect.flatMap(reader.askedModel, (model) =>
+      Effect.onExit(applying, (exit) =>
+        Exit.hasInterrupts(exit) ? Effect.void : reader.modelDecided(model),
+      ),
+    ),
 );
 
 /** Replace the run's binding with a new one of `model`, on the provider and

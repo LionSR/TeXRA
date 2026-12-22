@@ -87,11 +87,7 @@ export const memoryWorkflow: Plugin = definePlugin({
   id: 'memory-workflow',
   tools: [ExecutionsTool, WakeTool, PluginManagerTool, ResourcesTool],
   externalTools: [SessionsTool],
-  injectedWhen: {
-    wake: true,
-    plugin_manager: true,
-    resources: true,
-  },
+  injected: ['wake', 'plugin_manager', 'resources'],
 });
 
 /** Runs a run starts: the `subagent` tool's children, `program` for a
@@ -116,7 +112,7 @@ export const multiAgent: Plugin = definePlugin({
 export const codemode = definePlugin({
   id: 'codemode',
   tools: [...SCRIPT_TOOLS, ContextTool],
-  injectedWhen: { script: true, context: true },
+  injected: ['script', 'context'],
   sessionLayer: CodeSandbox.layer,
 });
 

@@ -22,6 +22,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   acceptsFollowUp,
+  atRest,
   headExcerpt,
   isRunId,
   outcomeOf,
@@ -244,14 +245,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           announced.add(request.requestId);
           yield* save([...announced]);
         }
-        if (
-          requests.length ||
-          (!turn?.continued &&
-            run.queuedFollowUps.some((q) => q.due === undefined))
-        )
-          return true;
-        if (!turn?.continued && !outcome && run.standing.kind !== 'waiting')
-          return true;
+        if (requests.length || (!turn?.continued && !atRest(run))) return true;
         const text = turn?.text;
         const files = yield* outputFiles(
           session,

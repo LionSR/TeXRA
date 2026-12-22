@@ -45,7 +45,7 @@ export function runActions(
     | 'turn'
     | 'identity'
     | 'program'
-    | 'forkPoint'
+    | 'finishedTurn'
     | 'takesFollowUps'
   >,
 ): RunAction[] {
@@ -110,9 +110,11 @@ const canRetry = (
 /** A conversation with a finished point to cut at: a plain agent's run, not
  *  a program, whose first turn has ended. */
 const forkable = (
-  run: Pick<RunView, 'identity' | 'program' | 'forkPoint'>,
+  run: Pick<RunView, 'identity' | 'program' | 'finishedTurn'>,
 ): boolean =>
-  isPlainAgentIdentity(run.identity) && !run.program && run.forkPoint !== null;
+  isPlainAgentIdentity(run.identity) &&
+  !run.program &&
+  run.finishedTurn !== null;
 
 /** Why a run no longer takes `action`: the rejection every handler words. */
 export function runActionRejection(

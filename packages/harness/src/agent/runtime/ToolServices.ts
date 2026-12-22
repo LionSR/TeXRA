@@ -5,7 +5,7 @@ import type { Scope } from 'effect';
 import type { ToolContext } from '@tools/core/ToolTypes';
 import type { PlatformServices } from '@platform/processRuntime';
 import type { StorageFs, WorkspaceFs } from '@platform/rootedFs';
-import type { ToolAvailability } from '@tools/toolAvailabilityService';
+import type { ToolAvailability } from '@tools/toolAvailability';
 import type { ToolRegistry } from '@tools/toolTable';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 

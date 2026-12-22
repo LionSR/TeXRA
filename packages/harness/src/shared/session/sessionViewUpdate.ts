@@ -64,6 +64,7 @@ import {
 
 import { runActions } from './runActions';
 import {
+  atTurnEnd,
   emptySessionView,
   hasOpenWork,
   isHeld,
@@ -737,7 +738,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
       event.provenance === null
         ? null
         : { id: event.provenance.from.id, at: event.provenance.at },
-    forkPoint: null,
+    finishedTurn: null,
     childIds: [],
     rollup: emptyRollup(),
     approval: 'none',
@@ -820,9 +821,6 @@ function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
 const turnIsOver = (run: RunView): boolean =>
   run.standing.kind !== 'created' && run.standing.kind !== 'running';
 
-const endsTurn = (run: RunView | undefined): boolean =>
-  run?.standing.kind === 'waiting' || run?.standing.kind === 'ended';
-
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
 function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
@@ -842,7 +840,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   u.activity.add(run.id);
   // The next end after leaving a wait belongs to a different turn, even
   // if the run has no further wait before it ends.
-  if (endsTurn(next) || endsTurn(before)) u.finished = true;
+  if (atTurnEnd(next) || (before && atTurnEnd(before))) u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   setRun(u, next);
@@ -939,7 +937,7 @@ function applyRunEvent(
     case 'run.position':
       run.turn = event.payload.turn;
       run.suggestedFollowUps = NO_SUGGESTIONS;
-      if (event.payload.at === 'waiting') run.forkPoint = event.seq;
+      if (event.payload.at === 'waiting') run.finishedTurn = event.payload.turn;
       return run;
     case 'followup.queued':
     case 'followup.consumed': {

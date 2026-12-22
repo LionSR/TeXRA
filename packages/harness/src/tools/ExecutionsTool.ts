@@ -505,7 +505,7 @@ export const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
         if (
           before !== after &&
           (before?.activation !== after?.activation ||
-            before?.forkPoint !== after?.forkPoint ||
+            before?.finishedTurn !== after?.finishedTurn ||
             before?.standing.kind !== after?.standing.kind)
         )
           return true;

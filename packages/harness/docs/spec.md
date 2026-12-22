@@ -154,16 +154,10 @@ at a time, the table's commit order is the order of the calls, and a job's
 appends commit together or not at all
 (`controllers/session/databaseLayer.ts#job`).
 
-The publisher offers these doors:
+The publisher offers these:
 
 - `transact(job)`: Run a job and return its value
   (`agent/runtime/sessionEventsLayer.ts#'transact'`).
-- `detach(job)`: Run a job from synchronous code, for a producer with no fiber;
-  the job has committed or failed when the call returns
-  (`agent/runtime/sessionEventsLayer.ts#detach`).
-- `removeRun`: Commit a run's deletion marker (`run.removed`), refused unless
-  the run's start commit is the one the caller read
-  (`agent/runtime/sessionEventsLayer.ts#removeRun`).
 - `close`: Take no publication from here on; nothing is left to wait for
   (`agent/runtime/sessionEventsLayer.ts#closed`).
 
@@ -171,10 +165,11 @@ A job MUST NOT open another publication; doing so is a defect
 (`agent/runtime/sessionEventsLayer.ts#reentered`). A job body MUST be
 database-only: what must follow its commit runs after the transaction
 returns, and a body that awaited would let another job run inside its
-transaction (`agent/runtime/sessionEventsLayer.ts#commit`). An awaited job
-given after close is a defect; a detached one is logged and dropped
-(`agent/runtime/sessionEventsLayer.ts#'Session publication after the session events closed'`,
-`#'Session publication dropped: the session events have closed'`).
+transaction (`agent/runtime/sessionEventsLayer.ts#commit`). A job given after
+close is a defect
+(`agent/runtime/sessionEventsLayer.ts#'Session publication after the session events closed'`),
+except a run's trace row, which is not written: the first one says so
+(`controllers/session/runTrace.ts#warnClosed`).
 
 Once a job's transaction commits, the publisher SHALL keep what the job
 wrote, from memory, for the session's readers, one entry per job in commit
@@ -421,9 +416,9 @@ A run's record (`SessionLog.facts`) consists of the newest rows of its record
 kinds, applied in commit order (`shared/session/runRowReads.ts#recordAfter`).
 After publication the session view already holds this record. A program's
 children are read from the same listing. Inside a transaction the reader
-uses the listing index for both reads so it sees its own writes, including
-children created by the transaction (`controllers/session/sessionStore.ts#facts`,
-`controllers/session/rowReader.ts#READ_RUN_RECORD`, `#READ_CHILD_RECORDS`). A damaged start can
+uses the listing index for a run's record, so it sees its own writes
+(`controllers/session/sessionStore.ts#facts`,
+`controllers/session/rowReader.ts#READ_RUN_RECORD`). A damaged start can
 identify a run in history but cannot authorize a resume. A missing or
 unreadable record row otherwise leaves the run readable from the remaining
 rows (section 2.4).
@@ -516,7 +511,7 @@ also read by `applyRunRows`.
   remain, the selection adds no message and starts no turn.
   A person's `/compact` and model switch are no rows: the
   loop that runs the run holds them in memory until it takes them
-  (`agent/followUp/FollowUpReader.ts#FollowUpReader`). A switch of a run
+  (`agent/followUp/FollowUpReader.ts#followUpReader`). A switch of a run
   nobody runs is its `run.config`, and so is one the run ends before taking,
   committed with its `run.end`.
 - `approval.policy` (folded: no): A change of the run's approval policy.
@@ -539,12 +534,12 @@ issues a call as its `tool.start`, with the card the call's tool states for
 its input read off the process's tool table
 (`controllers/session/databaseLayer.ts#shownOver`), and its `tool.result`
 as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
-(`agent/trace/TraceEmitter.ts#openToolCard`).
+(`agent/trace/AgentTrace.ts#openToolCard`).
 
 A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
 model's thinking or answer as it arrives, or a running tool's output. It is
 not an arm of the stored vocabulary and never a row
-(`agent/trace/TraceEmitter.ts#runEventDraft`); what a run keeps of a model's
+(`shared/session/agentEvent.ts#StoredAgentEvent`); what a run keeps of a model's
 text is its response. An attempt that fails mid-stream leaves nothing of what
 it streamed.
 
@@ -904,7 +899,7 @@ A tool submits its message to the session inbox. The session commits sends
 in order for each run. After an opened run releases its id, the session
 checks the run's pending input, its parent and each recipient of its report.
 The check survives a failure during cleanup
-(`controllers/session/resumeRun.ts#released`).
+(`agent/runtime/runRegistry.ts#giveUp`).
 
 A host request and an automatic wake use the same opening
 (`controllers/session/resumeRun.ts#openResume`). The registry holds the id

@@ -31,13 +31,12 @@ import { readAgentConfig } from '@agent/storage/runOwnership';
 import {
   ChildResultSchema,
   childOutputSchema,
-  childResult,
   countLaunch,
-  failedResult,
-  printSubagentProgress,
-  withinTime,
 } from '@agent/runtime/delegation/agentChild';
-import { executeSubagentInBand } from '@agent/runtime/delegation/childLaunch';
+import {
+  awaitChild,
+  failedResult,
+} from '@agent/runtime/delegation/childLaunch';
 import { childModel } from '@agent/runtime/delegation/delegationAvailability';
 import {
   CHILD_FIELDS,
@@ -153,57 +152,51 @@ const runSelf = Effect.fn('self.call')(function* (
   const limited = yield* countLaunch(script, name);
   if (limited !== null) return limited;
   const runId = generateRunId();
+  // The history every fork shares is read outside the call's time limit.
+  const history =
+    input.fork && fork !== null ? yield* Effect.result(fork) : null;
+  if (history !== null && Result.isFailure(history))
+    return failedResult(name, history.failure);
+  const forked = history?.success ?? null;
+  const task = selfTask(input.prompt, forked !== null);
   const { script: _script, ...launch } = config;
-  const launched = yield* Effect.result(
-    Effect.gen(function* () {
-      // Prepare shared history outside the individual child's timeout.
-      const forked = input.fork && fork !== null ? yield* fork : null;
-      const task = selfTask(input.prompt, forked !== null);
-      // The child's first message is its task or its seed, never its
-      // parent's launch, so it renders none of the skills that launch
-      // activated; forked, it holds the activations its seed copies.
-      const record = forked?.record ?? {
-        ...launch,
-        model: (yield* ScopedRef.get(run.model)).modelId,
-        instruction: task,
-        displayInstruction: input.prompt,
-      };
-      return yield* withinTime(
-        input.timeoutMs,
-        executeSubagentInBand(
-          call,
-          runId,
-          {
-            ...record,
-            skills: [],
-            // A fork on a named model keeps its seed's binding, as a model
-            // switch keeps the conversation's: the child's bind rejects a
-            // model that conversation's format cannot run on.
-            ...(model !== undefined && { model }),
-            // A directory the call names is the child's own working copy;
-            // none named, it works where the conversation does.
-            ...(input.working_directory !== undefined && {
-              workingDirectory: input.working_directory,
-            }),
-            outputSchema,
-            // It runs as its caller, offered the installed plugins' tools as
-            // a top-level run is, unless its caller's launch named exactly
-            // its tools.
-            toolScope: record.toolScope ?? 'topLevel',
-          },
-          {
-            name,
-            ...(forked !== null && { seed: forked.seed(runId, task) }),
-            maxCostUsd: input.maxCostUsd,
-          },
-          printSubagentProgress(name, call.emit),
-        ),
-      );
-    }),
+  // The child's first message is its task or its seed, never its
+  // parent's launch, so it renders none of the skills that launch
+  // activated; forked, it holds the activations its seed copies.
+  const record = forked?.record ?? {
+    ...launch,
+    model: (yield* ScopedRef.get(run.model)).modelId,
+    instruction: task,
+    displayInstruction: input.prompt,
+  };
+  return yield* awaitChild(
+    call,
+    runId,
+    {
+      ...record,
+      skills: [],
+      // A fork on a named model keeps its seed's binding, as a model
+      // switch keeps the conversation's: the child's bind rejects a
+      // model that conversation's format cannot run on.
+      ...(model !== undefined && { model }),
+      // A directory the call names is the child's own working copy;
+      // none named, it works where the conversation does.
+      ...(input.working_directory !== undefined && {
+        workingDirectory: input.working_directory,
+      }),
+      outputSchema,
+      // It runs as its caller, offered the installed plugins' tools as
+      // a top-level run is, unless its caller's launch named exactly
+      // its tools.
+      toolScope: record.toolScope ?? 'topLevel',
+    },
+    {
+      name,
+      ...(forked !== null && { seed: forked.seed(runId, task) }),
+      maxCostUsd: input.maxCostUsd,
+    },
+    { timeoutMs: input.timeoutMs },
   );
-  return Result.isFailure(launched)
-    ? failedResult(name, launched.failure)
-    : yield* childResult(call, name, launched.success, undefined);
 });
 
 /**
