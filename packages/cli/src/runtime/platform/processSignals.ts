@@ -10,7 +10,6 @@ const CLI_SIGNALS = Object.freeze([
   'SIGTERM',
   'SIGHUP',
   'SIGTSTP',
-  'SIGCONT',
 ] as const);
 type CliSignal = (typeof CLI_SIGNALS)[number];
 
