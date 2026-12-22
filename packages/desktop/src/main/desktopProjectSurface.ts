@@ -4,7 +4,7 @@
 // lives in a child of the window's scope, closed and replaced, awaited, when
 // the window switches projects.
 
-import { Effect, Exit, Scope } from 'effect';
+import { Effect, Exit, Latch, Scope } from 'effect';
 
 import { DESKTOP_WORKSPACE_COMMANDS } from '../shared/desktopWorkspaceMessages.js';
 import {
@@ -24,6 +24,8 @@ import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 export interface ProjectSurface {
   /** The settings surface of the project the window is bound to. */
   settings(): DesktopSettingsIpc | undefined;
+  /** The same, once a project switch in progress has built it. */
+  readonly settingsReady: Effect.Effect<DesktopSettingsIpc>;
   /**
    * Bind the window to the project it shows. The old settings IPC is detached
    * first, so an attach that fails partway leaves settings messages
@@ -43,9 +45,17 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
     const windowScope = yield* Scope.Scope;
     let surfaceScope: Scope.Closeable | undefined;
     let settings: DesktopSettingsIpc | undefined;
+    const attached = Latch.makeUnsafe();
+    const settingsReady: Effect.Effect<DesktopSettingsIpc> = Effect.suspend(
+      () =>
+        settings
+          ? Effect.succeed(settings)
+          : Effect.andThen(Latch.await(attached), settingsReady),
+    );
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         settings = undefined;
+        Latch.closeUnsafe(attached);
       }),
     );
 
@@ -99,6 +109,7 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
       const owner = yield* Scope.fork(windowScope);
       surfaceScope = owner;
       settings = undefined;
+      Latch.closeUnsafe(attached);
       if (previous) yield* Scope.close(previous, Exit.void);
       settings = yield* createDesktopSettingsIpc({
         bindings: settingsBindingsFor(project, owner),
@@ -106,9 +117,7 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
           // The sign-in flow reports a missing browser itself and falls back
           // to a device code, so the window shows no dialog of its own.
           openSubscriptionSignInUrl: previewHost.openExternal,
-          ...desktopSignInPresenters(host.window, (url) =>
-            host.presented(previewHost.openExternal(url)),
-          ),
+          ...desktopSignInPresenters(host.window, previewHost.openExternal),
         },
         roots: project.roots,
         spawn: desktopSpawner(runtime, owner, project.roots.workspace),
@@ -116,8 +125,9 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
         Effect.tap(() => installDesktopWindowTitle(host.window, project)),
         Scope.provide(owner),
       );
+      Latch.openUnsafe(attached);
     });
 
-    return { settings: () => settings, attach };
+    return { settings: () => settings, settingsReady, attach };
   },
 );

@@ -83,9 +83,9 @@ interface ProjectBindingsOptions {
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
-  /** The window's settings surface, built after these bindings and absent
-   *  while the window switches projects. */
-  readonly settings: () => DesktopSettingsIpc | undefined;
+  /** The window's settings surface, built after these bindings and again
+   *  when the window switches projects. */
+  readonly settings: Effect.Effect<DesktopSettingsIpc>;
 }
 
 export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
