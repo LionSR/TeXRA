@@ -13,8 +13,7 @@ import { Effect, ScopedRef } from 'effect';
 import { offeredBy } from '@agent/runtime/loop/step';
 import { type RunToolCall } from '@agent/runtime/RunCall';
 import type { ScriptCall } from '@agent/runtime/programRun';
-import { childLaunch } from '@agent/runtime/delegation/childLaunch';
-import { childOf } from '@shared/session/runFacts';
+import { startChild } from '@agent/runtime/delegation/childLaunch';
 import {
   type AgentConfig,
   generateRunId,
@@ -37,7 +36,7 @@ const receipt = (title: string, runId: RunId) => ({
   value: { runId },
 });
 
-/** Prepare the background run of a `script` call. */
+/** Start the background run of a `script` call and answer the call. */
 export const backgroundScript = Effect.fn('script.background')(function* (
   call: RunToolCall,
   input: Pick<ScriptCall, 'code' | 'inputs' | 'timeoutMs'>,
@@ -70,9 +69,6 @@ export const backgroundScript = Effect.fn('script.background')(function* (
       kind: 'background',
     },
   };
-  const launch = childLaunch(runId, config, {
-    parent: childOf(call, false),
-    description: title,
-  });
-  return { runId, launch, receipt: receipt(title, runId) };
+  yield* startChild(call, runId, config, { description: title });
+  return receipt(title, runId);
 });

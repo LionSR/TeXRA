@@ -20,11 +20,9 @@ import { rootRun } from '@agent/runtime/rootLaunch';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
   AgentConfigSchema,
-  AgentProposalRequestSchema,
   generateRunId,
   runsScript,
   TASK_TOOL_NAME,
-  type AgentProposalRequest,
   type RunId,
   SpendCapUsdSchema,
 } from '@shared/schemas';
@@ -106,28 +104,21 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope } = run.config;
   const workingDirectory = input.working_directory ?? call.env.workingDirectory;
-  const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
-    AgentProposalRequestSchema,
-  )({
+  const decided = yield* decideDelegation(
+    call,
     label,
-    system: input.system ?? run.config.system,
-    tools,
-    model,
-    ...(workingDirectory !== undefined && { workingDirectory }),
-    task: false,
-    instruction: input.prompt,
-    inputFiles: [],
-    contextFiles: [],
-    mediaFiles: [],
-  });
-  const decided = yield* decideDelegation(call, proposal);
+    Schema.decodeUnknownSync(AgentConfigSchema)({
+      label,
+      system: input.system ?? run.config.system,
+      tools,
+      ...(toolScope !== undefined && { toolScope }),
+      model,
+      ...(workingDirectory !== undefined && { workingDirectory }),
+      instruction: input.prompt,
+    }),
+  );
   if ('status' in decided) return decided;
-
-  const { task: _t, script: _s, options: _o, ...approved } = decided.proposal;
-  const config = Schema.decodeUnknownSync(AgentConfigSchema)({
-    ...approved,
-    ...(toolScope !== undefined && { toolScope }),
-  });
+  const { config } = decided;
   const runId = generateRunId();
   // No parent edge: the task is a root, which waits for input after each
   // answer as a person's task does. With no edge to inherit through, it

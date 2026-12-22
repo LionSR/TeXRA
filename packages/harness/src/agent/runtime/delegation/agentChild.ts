@@ -1,19 +1,17 @@
 /**
- * The child run an awaited `subagent`, `program` or `self()` call answers
- * from, and what its card and its result read of it.
+ * What a `subagent`, `program` or `self()` call resolves to, and what a
+ * script's calls share: the count of the children it launched and the
+ * completed calls a later one is answered by.
  *
  * The child's own aggregate says what became of it: `run.start` is the
  * launch, and its `run.end` is its durable answer, which the model reads
- * and decides on. A call a process that exited cut short is not finished
- * from its child: it settles as outcome unknown, and the child is ended
- * with the same notice when its parent resumes (`leftoverChildren.ts`).
+ * and decides on (`awaitChild`, `childLaunch.ts`). A call a process that
+ * exited cut short is not finished from its child: its outcome is unknown,
+ * and the child is ended with the same notice when its parent resumes
+ * (`leftoverChildren.ts`).
  *
  * A script's awaited call may also be answered by a completed call before
  * it with the same prompt, options and file bytes (`reusable`).
- *
- * The call that waits for a child holds the wait to the time limit the call
- * named (`withinTime`). A spend cap is not the call's: it is recorded on the
- * child run at its start and held by the session (`spendCap.ts`).
  */
 
 // Node imports
@@ -43,9 +41,6 @@ import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
-// Local file imports
-import type { ChildRunEnd } from './childLaunch';
-
 /** What a script's awaited call resolves to once its child completed: the
  *  output the child's end stored, its run, what it and the runs it started
  *  spent (`cost`) and what the calling run has spent in all (`spent`). */
@@ -67,14 +62,6 @@ export const ChildReturnsSchema = Schema.Union([
 /** A child call's answer: an error, or a result carrying
  *  {@link ChildReturnsSchema}'s value. */
 type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
-
-/** Prints an awaited child's progress on its call's card, one line per
- *  phrase: transient text, never a row of the run. The child's own run is
- *  where its progress is kept. */
-export const printSubagentProgress =
-  (agentName: string, emit: (text: string) => void) =>
-  (phrase: string): void =>
-    emit(`Subagent '${agentName}' ${phrase}\n`);
 
 /** The JSON Schema a child's structured output must match, from the `schema`
  *  its call named; a call that named none has none. */
@@ -123,46 +110,6 @@ export const countLaunch = (
       return null;
     },
   );
-
-/** The call's `timeoutMs` passed: interrupting the wait stopped the child. */
-class AgentTimedOut extends Schema.TaggedError<AgentTimedOut>()(
-  'AgentTimedOut',
-  { timeoutMs: Schema.Number },
-) {}
-
-/**
- * `work`, the wait for a child, under its call's time limit: how long the
- * call waits, so it belongs to the wait and not to the child. Past it the
- * wait is interrupted, which stops the child.
- */
-export const withinTime = <E, R>(
-  timeoutMs: number | null | undefined,
-  work: Effect.Effect<ChildRunEnd, E, R>,
-): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> =>
-  timeoutMs == null
-    ? work
-    : Effect.timeoutOrElse(work, {
-        duration: timeoutMs,
-        orElse: () => Effect.fail(new AgentTimedOut({ timeoutMs })),
-      });
-
-/** A child's run failed the call: its wait passed the call's time limit
- *  ({@link withinTime}), or it ended without an answer; each under the
- *  name a script catches. */
-export function failedResult(
-  agentName: string,
-  error: Error,
-): Extract<ToolResult, { status: 'error' }> {
-  if (error instanceof AgentTimedOut)
-    return errorResult(
-      `'${agentName}' did not finish within ${error.timeoutMs} ms; its run was stopped.`,
-      { name: 'TimedOut', summary: `'${agentName}' timed out` },
-    );
-  return errorResult(toErrorMessage(error), {
-    name: 'AgentFailed',
-    summary: `'${agentName}' failed`,
-  });
-}
 
 /** The bytes behind a script call's files, hashed for its reuse key. */
 export const fingerprint = Effect.fn('agent.fingerprint')(function* (

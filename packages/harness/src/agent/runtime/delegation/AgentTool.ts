@@ -15,10 +15,7 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 
 // Local imports
 import { nameChild } from '@agent/runtime/agentNames';
-import { RunRegistry } from '@agent/runtime/runRegistry';
 import { programLaunch } from '@agent/runtime/programRun';
-import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
-import { readRunReport } from '@agent/storage/runOwnership';
 import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
@@ -26,17 +23,11 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
   AgentConfigSchema,
   type AgentConfig,
-  AgentProposalRequestSchema,
   type AgentProposalRequest,
   programGrants,
-  RUN_OUTCOME,
   AGENT_TOOL_NAME,
   generateRunId,
-  SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
-import { childOf } from '@shared/session/runFacts';
-import { SessionViewAccess } from '@shared/session/runHistory';
-import { requireRun } from '@shared/session/sessionView';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
@@ -51,18 +42,11 @@ import {
   ChildReturnsSchema,
   childOutputSchema,
   countLaunch,
-  failedResult,
   fingerprint,
-  printSubagentProgress,
   reusable,
-  withinTime,
 } from './agentChild';
+import { awaitChild, startChild } from './childLaunch';
 import { selectAvailableDelegationModel } from './delegationAvailability';
-import {
-  executeSubagentInBand,
-  childLaunch,
-  type ChildRunEnd,
-} from './childLaunch';
 import {
   CALL_FIELDS,
   CHILD_REJECTIONS,
@@ -73,11 +57,7 @@ import {
   resolveInvocationFileList,
 } from './inputFields';
 import { pluginAgent } from './pluginAgents';
-import {
-  AgentRequest,
-  decideDelegation,
-  delegatedChildGrants,
-} from './proposalFlow';
+import { AgentRequest, decideDelegation } from './proposalFlow';
 
 /** The fields that name what a `subagent` call runs. */
 const LAUNCH_FIELDS = {
@@ -179,63 +159,6 @@ const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   });
 });
 
-/** What an ended child becomes for its call: the report its end stored,
- *  the envelope its parent's model reads (a program's read through its
- *  registered result), or the error a script's `await` throws for it. */
-export const childResult = Effect.fn('AgentTool.childResult')(function* (
-  call: RunToolCall,
-  agentName: string,
-  { runId, result }: ChildRunEnd,
-  key: string | undefined,
-) {
-  const views = yield* SessionViewAccess;
-  const view = yield* views.latest;
-  const facts = views.record(runId) ?? null;
-  if (result.outcome !== RUN_OUTCOME.COMPLETED) {
-    const message = yield* unfinishedChildMessage(
-      runId,
-      agentName,
-      result,
-      facts?.stop?.reason,
-    );
-    if (message === null)
-      return errorResult(
-        `The agent run ${runId} for '${agentName}' was stopped, so this call was skipped.`,
-        {
-          name: SKIPPED_RESULT_NAME,
-          summary: `Skipped '${agentName}'`,
-        },
-      );
-    return result.outcome === RUN_OUTCOME.CANCELLED
-      ? errorResult(message, {
-          name: 'BudgetExceeded',
-          summary: `'${agentName}' reached its cap`,
-        })
-      : errorResult(message, {
-          name: 'AgentFailed',
-          summary: `'${agentName}' failed`,
-        });
-  }
-  // A child's end commits its report with its `run.end`: a completed child
-  // with none is a defect.
-  const report = yield* readRunReport(facts);
-  if (report === null)
-    return yield* Effect.die(
-      new Error(`The agent run ${runId} completed without a report.`),
-    );
-  return {
-    ...executed(report, `'${agentName}' finished`),
-    value: {
-      ...result.output,
-      runId,
-      outcome: result.outcome,
-      cost: requireRun(view, runId).treeUsage.cost,
-      spent: requireRun(view, call.run.runId).treeUsage.cost,
-    },
-    ...(key !== undefined && { reuseKey: key }),
-  };
-});
-
 /** One call, launched over its call's session. */
 export const launchChildAgent = (launch: ChildLaunch) =>
   inRunSession((call) => agentCall(call, launch)).pipe(
@@ -290,6 +213,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       readonly system: string;
       readonly tools: readonly string[];
       readonly toolScope?: AgentConfig['toolScope'];
+      readonly script?: AgentConfig['script'];
     };
     readonly files: ChildFiles;
   };
@@ -299,7 +223,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       programLaunch(name, args, call.env.roots),
     );
     if (Result.isFailure(known)) return errorResult(known.failure.message);
-    child = { agent: { name, system: '', tools: [] }, files: launch.files };
+    const { script } = known.success;
+    child = {
+      agent: { name, system: '', tools: [], script },
+      files: launch.files,
+    };
   } else {
     const files: ChildFiles = {
       inputFiles: [],
@@ -364,7 +292,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   if (Result.isFailure(resolved))
     return errorResult(toErrorMessage(resolved.failure));
   const [inputs = [], contexts = [], media = []] = resolved.success;
-  const contextFiles = contexts.map(({ file }) => file);
 
   // Awaited in a script unless sent to the background, and always in a
   // one-shot run, which has no later turn for a follow-up to reach.
@@ -413,35 +340,34 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const wanted =
     program === null && launch.agentName == null ? undefined : agent.name;
   const name = yield* nameChild(parentId, launch.label?.trim() || wanted);
-  const notify = printSubagentProgress(name, call.emit);
 
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
   const workingDirectory =
     launch.working_directory ?? call.env.workingDirectory;
-  const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
-    AgentProposalRequestSchema,
-  )({
-    label: name,
-    system: agent.system,
-    tools: agent.tools,
-    model,
-    ...(workingDirectory !== undefined && { workingDirectory }),
-    task: program !== null,
-    instruction: launch.prompt,
-    inputFiles: inputs.map(({ file }) => file),
-    contextFiles,
-    mediaFiles: media.map(({ file }) => file),
-    // The arguments, shown as the proposal's options.
-    ...(program !== null && { options: program.args }),
-  });
-
   const decided = yield* decideDelegation(
     call,
-    proposal,
+    name,
+    Schema.decodeUnknownSync(AgentConfigSchema)({
+      // The agent it runs, which hooks match on; its name is its identity's.
+      label: agent.name,
+      system: agent.system,
+      tools: agent.tools,
+      // What an installed plugin's agent's tool list means, read with it.
+      ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
+      ...(agent.script !== undefined && { script: agent.script }),
+      model,
+      ...(workingDirectory !== undefined && { workingDirectory }),
+      instruction: launch.prompt,
+      inputFiles: inputs.map(({ file }) => file),
+      contextFiles: contexts.map(({ file }) => file),
+      mediaFiles: media.map(({ file }) => file),
+      ...(outputSchema !== undefined && { outputSchema }),
+    }),
     script === undefined
       ? undefined
-      : script.shared(AgentRequest, scriptRequest(call, script, proposal)),
+      : (proposal) =>
+          script.shared(AgentRequest, scriptRequest(call, script, proposal)),
   );
   if ('status' in decided) return decided;
   if (script !== undefined) {
@@ -449,72 +375,36 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     if (limited !== null) return limited;
   }
 
-  // The asking script's `script`; the child's (with its arguments) is set
-  // below; the options are the program's arguments, shown for approval.
-  const { task: _t, script: _s, options: _o, ...approved } = decided.proposal;
-  // A program's run is the program's own, whatever agent an approval named.
-  // A program read from a file can be gone since the check above (its
-  // plugin disabled or its file changed while the approval waited).
-  const relaunched =
-    program === null
-      ? null
-      : yield* Effect.result(
-          programLaunch(program.name, program.args, call.env.roots),
-        );
-  if (relaunched !== null && Result.isFailure(relaunched))
-    return errorResult(relaunched.failure.message);
-  const programConfig = relaunched?.success ?? null;
-  const grants = delegatedChildGrants(decided.childApproval);
-  const config = Schema.decodeUnknownSync(AgentConfigSchema)({
-    ...approved,
-    // The agent it runs, which hooks match on; its name is its identity's.
-    label: agent.name,
-    ...(outputSchema !== undefined && { outputSchema }),
-    // What an installed plugin's agent's tool list means, read with it.
-    ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
-    ...programConfig,
-  });
+  const { config, grants } = decided;
   const runId = generateRunId();
   const registration = { name, grants, maxCostUsd: launch.maxCostUsd };
-  if (!awaited) {
-    // Its report arrives later as a follow-up, and a follow-up to it is a
-    // resume with a message. It registers with its opening, which commits
-    // here, so the receipt names a child that exists and a launch that
-    // fails before it fails the call.
-    const opening = childLaunch(runId, config, {
-      ...registration,
-      parent: childOf(call, false),
+  if (awaited)
+    return yield* awaitChild(call, runId, config, registration, {
+      timeoutMs: launch.timeoutMs,
+      reuseKey: key,
     });
-    yield* (yield* RunRegistry).start(runId, opening, call.run.runId);
-    // The model the delegation proposed, which an approval may have changed.
-    const shownModel =
-      config.model === model
-        ? config.model
-        : `${config.model} (overridden from ${model})`;
-    return {
-      ...executed(
-        [
-          `Subagent '${name}' launched. Result will be delivered automatically as a follow-up message when complete.`,
-          `Run ID: ${runId}`,
-          `Model: ${shownModel}.`,
-          `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
-          `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
-        ].join('\n'),
-        `Launched '${name}' (async)`,
-      ),
-      // What a script's `await` gets for a child sent to the background.
-      value: { runId },
-    };
-  }
-  const launched = yield* Effect.result(
-    withinTime(
-      launch.timeoutMs,
-      executeSubagentInBand(call, runId, config, registration, notify),
+  // Its report arrives later as a follow-up, and a follow-up to it is a
+  // resume with a message.
+  yield* startChild(call, runId, config, registration);
+  // The model the delegation proposed, which an approval may have changed.
+  const shownModel =
+    config.model === model
+      ? config.model
+      : `${config.model} (overridden from ${model})`;
+  return {
+    ...executed(
+      [
+        `Subagent '${name}' launched. Result will be delivered automatically as a follow-up message when complete.`,
+        `Run ID: ${runId}`,
+        `Model: ${shownModel}.`,
+        `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
+        `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
+      ].join('\n'),
+      `Launched '${name}' (async)`,
     ),
-  );
-  return Result.isFailure(launched)
-    ? failedResult(name, launched.failure)
-    : yield* childResult(call, name, launched.success, key);
+    // What a script's `await` gets for a child sent to the background.
+    value: { runId },
+  };
 });
 
 export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =

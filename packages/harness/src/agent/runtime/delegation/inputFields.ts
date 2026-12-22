@@ -104,7 +104,7 @@ export const fileList = (
 /**
  * The fields every child launch takes, `self()` included: the directory the
  * child works in, the model it runs on, its card label, how long its call
- * waits for it (`withinTime`, `agentChild.ts`) and its spend cap
+ * waits for it (`awaitChild`, `childLaunch.ts`) and its spend cap
  * (`spendCap.ts`).
  */
 export const CHILD_FIELDS = Object.freeze({
