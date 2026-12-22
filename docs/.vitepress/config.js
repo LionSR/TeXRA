@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { withMermaid } from 'vitepress-plugin-mermaid';
-import { srcExclude } from './publicDocs.js';
+import { movedPages, srcExclude } from './publicDocs.js';
 
 const base = '/';
 
@@ -79,29 +79,6 @@ const guideSidebar = [
     ],
   },
 ];
-
-// Pages that were merged into another. Released apps and other sites still link
-// to the old addresses, and GitHub Pages serves only files.
-const movedPages = {
-  'guide/first-run': '/guide/quick-start',
-  'guide/best-practices': '/guide/writing',
-  'guide/workflows/polish-a-draft': '/guide/writing',
-  'guide/latex-tools': '/guide/writing',
-  'guide/latex-diff': '/guide/writing',
-  'guide/latex-compilation': '/guide/writing',
-  'guide/working-with-figures': '/guide/writing',
-  'guide/tikz-figures': '/guide/writing',
-  'guide/working-with-overleaf': '/guide/writing',
-  'guide/programs': '/guide/agents',
-  'guide/agent-architecture': '/guide/agents',
-  'guide/multi-agent-workflows': '/guide/agents',
-  'guide/agent-integrations': '/guide/agents',
-  'guide/custom-agents': '/guide/customizing',
-  'guide/memory': '/guide/customizing',
-  'guide/progress-board': '/guide/vscode',
-  'guide/file-management': '/guide/configuration',
-  'guide/acknowledgments': '/guide/open-source',
-};
 
 const baseConfig = {
   title: 'TeXRA',

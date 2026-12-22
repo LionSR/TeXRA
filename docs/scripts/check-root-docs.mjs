@@ -22,6 +22,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
+  movedPages,
   publicRootDocs,
   publicRootDirs,
   srcExclude,
@@ -65,6 +66,7 @@ function checkDist(distDir) {
     ...buildOutputs,
     ...publicPages,
     ...publicRootDirs,
+    ...Object.keys(movedPages).map((page) => `${page}.html`),
     ...readdirSync(join(docsDir, 'public')),
   ]);
   const required = [
