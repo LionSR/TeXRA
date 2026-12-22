@@ -724,7 +724,8 @@ const makeRuns = Effect.fnUntraced(function* ({
   }, Effect.tx);
 
   /** A run's last step, whatever its exit. A launcher told the run did not
-   *  open finds the id free. */
+   *  open finds the id free. What an opened run failed with is logged: no
+   *  one need be waiting for it. */
   const leave = Effect.fnUntraced(function* <A, O>(
     live: Live,
     answer: Deferred.Deferred<A, O | LaunchRejection>,
@@ -733,17 +734,22 @@ const makeRuns = Effect.fnUntraced(function* ({
   ) {
     yield* giveUp(live);
     yield* publishHeld;
-    if (!(yield* Deferred.isDone(answer)))
+    const answered = yield* Deferred.isDone(answer);
+    if (!answered)
       yield* Deferred.failCause(answer, yield* notOpened(live.runId, exit));
     // A failure beside a stop is still reported, though the run's outcome
     // reads the stop (`outcomeFromCause`).
     const left = Exit.isSuccess(exit) ? exit.value : exit;
-    yield* Deferred.succeed(
-      drained,
+    const failure =
       Exit.isFailure(left) && !Cause.hasInterruptsOnly(left.cause)
         ? ensureError(left.cause)
-        : undefined,
-    );
+        : undefined;
+    if (answered && failure)
+      yield* logFailure(
+        CHANNEL,
+        `Run ${live.runId} failed as it ended`,
+      )(failure);
+    yield* Deferred.succeed(drained, failure);
   });
 
   const register: SessionRuns['register'] = <A, O, E>(
