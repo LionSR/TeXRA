@@ -246,10 +246,9 @@ const modelSwitchCommand = (name: 'enable' | 'disable', description: string) =>
       const enabled = list.includes(model);
       yield* emitCliResult({
         json: { model, enabled, list },
-        ndjson: {
-          kind: 'model-enabled',
-          model: { id: model, enabled, list },
-        },
+        ndjson: [
+          { kind: 'model-enabled', model: { id: model, enabled, list } },
+        ],
         text: `${enabled ? 'Enabled' : 'Disabled'} ${model} in the model picker.`,
       });
     }),

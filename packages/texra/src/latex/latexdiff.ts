@@ -365,10 +365,13 @@ function stripLatexdiffMarkupFromMacroPreamble(content: string): string {
 }
 
 function processStarEnvironments(content: string): string {
-  return content.replaceAll(STAR_ENV_REGEX, (_match, envName, envContent) => {
-    const cleanContent = envContent.replaceAll(/\\label\{[^}]*\}/g, '');
-    return `\\begin{${envName}}${cleanContent}\\end{${envName}}`;
-  });
+  return content.replaceAll(
+    STAR_ENV_REGEX,
+    (_match, envName: string, envContent: string) => {
+      const cleanContent = envContent.replaceAll(/\\label\{[^}]*\}/g, '');
+      return `\\begin{${envName}}${cleanContent}\\end{${envName}}`;
+    },
+  );
 }
 
 function processLineByLine(content: string): string {

@@ -11,6 +11,7 @@
  * `describeTool` returns: the whole description, a doc comment per field.
  */
 import {
+  Array as Arr,
   Function,
   Predicate,
   Record as EffectRecord,
@@ -44,6 +45,12 @@ const union = (types: readonly string[]): string => {
   return unique.length === 0 ? 'never' : unique.join(' | ');
 };
 
+/** An object schema's named fields and the ones it requires. */
+const fieldsOf = ({ properties, required }: Schema) => ({
+  properties: Predicate.isObject(properties) ? properties : {},
+  required: new Set(Arr.isArray(required) ? required : []),
+});
+
 /** A JSON Schema as a TypeScript type; `full` spreads objects one field per
  *  line, each under its description. */
 function typeOf(
@@ -73,10 +80,10 @@ function typeOf(
       : typeOf(target, root, full, indent, new Set([...resolving, ref]));
   }
   if ('const' in schema) return JSON.stringify(schema.const);
-  if (Array.isArray(schema.enum))
+  if (Arr.isArray(schema.enum))
     return union(schema.enum.map((value) => JSON.stringify(value)));
   const variants = schema.anyOf ?? schema.oneOf;
-  if (Array.isArray(variants)) {
+  if (Arr.isArray(variants)) {
     const spread =
       full &&
       variants.some(
@@ -95,9 +102,9 @@ function typeOf(
       })
       .join('');
   }
-  if (Array.isArray(schema.allOf)) {
+  const { allOf, ...own } = schema;
+  if (Arr.isArray(allOf)) {
     // The object's own fields beside `allOf` are a part of the intersection.
-    const { allOf, ...own } = schema;
     const parts =
       own.type === undefined && own.properties === undefined
         ? allOf
@@ -108,7 +115,7 @@ function typeOf(
       .map((type) => (type.includes('|') ? `(${type})` : type))
       .join(' & ');
   }
-  if (Array.isArray(schema.type))
+  if (Arr.isArray(schema.type))
     return union(schema.type.map((type) => recur({ ...schema, type })));
   switch (schema.type) {
     case 'string':
@@ -119,7 +126,7 @@ function typeOf(
     case 'integer':
       return 'number';
     case 'array': {
-      if (Array.isArray(schema.prefixItems))
+      if (Arr.isArray(schema.prefixItems))
         return `[${schema.prefixItems.map((item) => recur(item)).join(', ')}]`;
       const item = recur(schema.items);
       return /^[\w"]+$/.test(item) ? `${item}[]` : `Array<${item}>`;
@@ -127,12 +134,7 @@ function typeOf(
   }
   if (schema.type !== 'object' && !Predicate.isObject(schema.properties))
     return 'unknown';
-  const properties = Predicate.isObject(schema.properties)
-    ? schema.properties
-    : {};
-  const required = new Set(
-    Array.isArray(schema.required) ? schema.required : [],
-  );
+  const { properties, required } = fieldsOf(schema);
   const extra = schema.additionalProperties;
   const fields = Object.entries(properties).map(([name, property]) => {
     const key = IDENTIFIER.test(name) ? name : JSON.stringify(name);
@@ -246,22 +248,24 @@ export function globalDeclarationOf(
 ): string {
   const { root, output } = signatureTypes(definition);
   const variants = root.anyOf ?? root.oneOf;
-  const branches = Array.isArray(variants) ? variants : [root];
+  const branches = (Arr.isArray(variants) ? variants : [root])
+    .filter(Predicate.isObject)
+    .map((schema) => ({ schema, ...fieldsOf(schema) }));
   const first = union(
-    branches.map((branch) =>
-      typeOf(branch.properties?.[positional], root, false, ''),
+    branches.map(({ properties }) =>
+      typeOf(properties[positional], root, false, ''),
     ),
   );
-  const optional = branches.some((branch) =>
-    (branch.required ?? []).every((key: string) => key === positional),
+  const optional = branches.some(({ required }) =>
+    [...required].every((key) => key === positional),
   );
-  const firstOptional = branches.some((branch) => !branch.required?.length);
+  const firstOptional = branches.some(({ required }) => required.size === 0);
   const args = union(
-    branches.map((branch) =>
+    branches.map(({ schema, properties }) =>
       typeOf(
         {
-          ...branch,
-          properties: EffectRecord.remove(branch.properties, positional),
+          ...schema,
+          properties: EffectRecord.remove(properties, positional),
         },
         root,
         false,

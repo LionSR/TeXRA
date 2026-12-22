@@ -346,7 +346,7 @@ function hasSupportedJsonKeys(
   if (value === null || typeof value !== 'object') return true;
   if (parents.has(value) || Object.hasOwn(value, '__proto__')) return false;
   parents.add(value);
-  const valid = Object.values(value).every((nested) =>
+  const valid = Object.values(value).every((nested: unknown) =>
     hasSupportedJsonKeys(nested, parents),
   );
   parents.delete(value);

@@ -151,7 +151,7 @@ export class SettingsViewProvider {
         Stream.fromQueue(targets),
       );
       yield* scopedDisposable(() =>
-        webview.onDidReceiveMessage((raw) => {
+        webview.onDidReceiveMessage((raw: unknown) => {
           this.fork(
             Schema.decodeUnknownEffect(SettingsClientEnvelopeSchema)(raw).pipe(
               Effect.flatMap(({ client, message }) => receive(client, message)),

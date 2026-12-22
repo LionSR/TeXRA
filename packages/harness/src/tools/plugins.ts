@@ -169,7 +169,9 @@ export const frozenLiterals = <T>(
   const prototype: unknown = Object.getPrototypeOf(value);
   if (Array.isArray(value) || prototype === Object.prototype) {
     Object.freeze(value);
-    for (const child of Object.values(value)) frozenLiterals(child, seen);
+    Object.values(value).forEach((child: unknown) =>
+      frozenLiterals(child, seen),
+    );
   }
   return value;
 };

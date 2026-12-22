@@ -90,8 +90,8 @@ export function contextBlobs(runId: RunId, state: RunState) {
     }
     return digest;
   };
-  const record = (value: unknown) => {
-    const text = stableStringify(value) ?? '';
+  const record = (value: Schema.Json | object) => {
+    const text = stableStringify(value);
     return include(sha256Hex(text), () => JSON.parse(text));
   };
   return { rows, include, record };

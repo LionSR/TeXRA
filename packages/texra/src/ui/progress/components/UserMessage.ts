@@ -205,7 +205,7 @@ export class UserMessage extends LitElement {
     const { row } = this;
     const text = row.text.full;
     const isStructuredDelivery = row.scriptDelivery === true;
-    const images = row.media?.filter((media) =>
+    const images = row.media.filter((media) =>
       media.mimeType.startsWith('image/'),
     );
 
@@ -246,7 +246,7 @@ export class UserMessage extends LitElement {
         ${attribution === nothing ? nothing : html`<div class="message-source">${attribution}</div>`}
         <div class="user-message-bubble" role="group" aria-label="User message">
           ${
-            images?.length
+            images.length
               ? html`<div class="user-message-media">
                   ${images.map(
                     (media) =>

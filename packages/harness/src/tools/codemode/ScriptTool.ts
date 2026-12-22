@@ -7,7 +7,7 @@
  * that exited cut short settles as outcome unknown: it does not run again.
  * This tool names no other tool and writes no row.
  */
-import { Effect, Predicate, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Predicate, Result, Schema } from 'effect';
 
 import {
   CodeSandbox,
@@ -269,7 +269,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         if (global !== undefined) {
           // `name(first, opts)` is `tools.name({ ...opts, [positional]: first })`:
           // the call is the tool's, recorded as the tool's.
-          const [first, rest] = Array.isArray(op.input) ? op.input : [];
+          const [first, rest] = Arr.isArray(op.input) ? op.input : [];
           if (rest != null && !Predicate.isObject(rest))
             return Effect.succeed<ScriptOpResult>({
               _tag: 'Failure',

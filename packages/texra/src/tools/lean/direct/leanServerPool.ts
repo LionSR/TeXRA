@@ -143,7 +143,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     return yield* serverFor(root).pipe(
       Effect.catchIf(
         (error) => isFileTableExhausted(error),
-        Effect.fnUntraced(function* (error) {
+        Effect.fnUntraced(function* (error: LeanFailed) {
           const others = (yield* heldRoots).filter(
             (held) => held.root !== root && startedServer(held),
           );

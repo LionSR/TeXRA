@@ -106,7 +106,7 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
 const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
   messages: ResolvedTurn['messages'],
   origin: ModelOrigin,
-  from = 0,
+  from: number = 0,
   prefix?: readonly Interactions.Step[],
 ) {
   const steps = prefix?.slice() ?? [];

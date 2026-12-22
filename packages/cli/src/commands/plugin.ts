@@ -414,10 +414,9 @@ const pluginUpdateCommand = cliCommand('update', {
         Effect.flatMap((updates) =>
           emitCliResult({
             json: updates,
-            ndjson: {
-              kind: 'result',
-              result: { command: 'plugin update', updates },
-            },
+            ndjson: [
+              { kind: 'result', result: { command: 'plugin update', updates } },
+            ],
             text:
               updates.length === 0
                 ? 'No plugins installed.'

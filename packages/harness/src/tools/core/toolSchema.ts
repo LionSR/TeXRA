@@ -7,6 +7,7 @@
  * from it; the structured-output tool builder shares it.
  */
 import {
+  Array as Arr,
   Iterable,
   type JsonSchema,
   Predicate,
@@ -301,7 +302,7 @@ export function mapSubschemas(
       (SUBSCHEMA_KEYWORDS.list.has(keyword) ||
         SUBSCHEMA_KEYWORDS.one.has(keyword))
     )
-      return value.map((schema) => f(schema, keyword));
+      return value.map((schema: unknown) => f(schema, keyword));
     return SUBSCHEMA_KEYWORDS.one.has(keyword) ? f(value, keyword) : value;
   });
 }
@@ -338,7 +339,7 @@ function withArrayItems(node: unknown): unknown {
   if (![type].flat().includes('array')) return walked;
   // The legacy tuple form is `items: [...]`.
   const tuple = Array.isArray(items) ? items : prefixItems;
-  if (!Array.isArray(tuple)) return { items: {}, ...walked };
+  if (!Arr.isArray(tuple)) return { items: {}, ...walked };
   // A schema `items` beside `prefixItems` types the elements past the tuple.
   const tail = Predicate.isObject(items) ? [items] : [];
   const elements = distinct([...tuple, ...tail]);

@@ -114,7 +114,9 @@ export function entryChannel(
  * shapes fold here rather than at each host.
  */
 export function entryMessage(entry: Pick<LogEntry, 'message'>): string {
-  const parts = Array.isArray(entry.message) ? entry.message : [entry.message];
+  const parts: readonly unknown[] = Array.isArray(entry.message)
+    ? entry.message
+    : [entry.message];
   return parts
     .map((part) => (typeof part === 'string' ? part : JSON.stringify(part)))
     .join(' ');

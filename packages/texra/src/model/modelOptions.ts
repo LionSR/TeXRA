@@ -159,10 +159,7 @@ export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
     value: model,
     label: config.label,
     provider: source,
-    context:
-      config.contextWindow === undefined
-        ? undefined
-        : formatCompactTokenCount(config.contextWindow),
+    context: formatCompactTokenCount(config.contextWindow),
     cost: formatCost(config.inputPrice, config.outputPrice),
     // The tooltip describes the model as published; the window and prices
     // are the ones it runs with on its route.

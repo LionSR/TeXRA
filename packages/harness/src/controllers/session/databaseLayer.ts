@@ -435,7 +435,7 @@ export const databaseLayer = (
         subscriptions: readonly TranscriptSubscription[],
         types: string,
         after: number,
-        through = Number.MAX_SAFE_INTEGER,
+        through: number = Number.MAX_SAFE_INTEGER,
       ) {
         if (!subscriptions.length) return [];
         const selected = subscriptions.map(({ id, fromSeq }) => [

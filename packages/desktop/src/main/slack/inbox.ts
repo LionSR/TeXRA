@@ -269,7 +269,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           35000,
         ).replace(
           /(?<![\w/-])(`?)([0-9a-f]{12})\1(?![\w/-])/gu,
-          (original, _quote, id: string) => {
+          (original, _quote: string, id: string) => {
             const task = linkedTask(projects, selection, id);
             if (!task || (tasks.size >= 15 && !tasks.has(id))) return original;
             tasks.set(id, { label: `Open ${task.label}`, value: task.value });

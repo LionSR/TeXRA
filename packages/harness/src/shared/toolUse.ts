@@ -4,7 +4,12 @@
 // (`ToolCallLog`) off a transcript row: this module derives the texts a card
 // states and its output, once, so hosts don't drift.
 
-import { Number as Num, Predicate, Record as EffectRecord } from 'effect';
+import {
+  Array as Arr,
+  Number as Num,
+  Predicate,
+  Record as EffectRecord,
+} from 'effect';
 
 import type { ToolCallLog } from '@shared/schemas';
 import { stringifyPayload } from '@shared/transcript/transcriptText';
@@ -99,8 +104,8 @@ export function lineRangeOf(value: unknown): {
   readonly start?: number;
   readonly end?: number;
 } {
-  const [start, end] = Array.isArray(value)
-    ? [value[0], value[1]]
+  const [start, end] = Arr.isArray(value)
+    ? value
     : Predicate.isObject(value)
       ? [value.start, value.end]
       : [];

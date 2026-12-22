@@ -464,7 +464,7 @@ function plainContent(
 export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
   messages: readonly HistoryMessage[],
   turn: ModelOrigin,
-  from = 0,
+  from: number = 0,
 ): Effect.fn.Return<readonly LowerableMessage[], ModelError> {
   const out: LowerableMessage[] = [];
   let joined: (typeof InputPartSchema.Type)[] | undefined;

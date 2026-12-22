@@ -245,7 +245,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
       return {
         rawBody,
         mediaType,
-        unsupportedCharset: supported ? null : (charset ?? null),
+        unsupportedCharset: supported ? null : charset,
       };
     }),
     {

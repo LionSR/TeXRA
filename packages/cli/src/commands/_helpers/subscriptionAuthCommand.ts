@@ -167,7 +167,7 @@ export function defineSubscriptionAuthCommand(
       };
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: copy.signedInEnabled(account.label),
       });
       return undefined;
@@ -217,7 +217,7 @@ export function defineSubscriptionAuthCommand(
         const payload = { authenticated: false };
         yield* emitCliResult({
           json: payload,
-          ndjson: { kind: ndjsonKind, ...payload },
+          ndjson: [{ kind: ndjsonKind, ...payload }],
           text: ACCOUNT_OUTCOME.notSignedIn(copy.label),
         });
         return undefined;
@@ -229,7 +229,7 @@ export function defineSubscriptionAuthCommand(
       const report = signOutReport(providerId, update);
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: `${report.signedOut}\n${report.preference}`,
       });
       return undefined;
@@ -249,7 +249,7 @@ export function defineSubscriptionAuthCommand(
       const payload = { account: target.key, label: result.value.label };
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: switchReport(providerId, result.value),
       });
       return undefined;
@@ -270,7 +270,7 @@ export function defineSubscriptionAuthCommand(
       const payload = { removed: target.key };
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: ACCOUNT_OUTCOME.removed(copy.label, name),
       });
       return undefined;
@@ -284,7 +284,7 @@ export function defineSubscriptionAuthCommand(
     catchExitCode: CliExitCode.ModelOrNetworkError,
     run: Effect.fn('subscriptionAuthCommand.run')(function* () {
       const { status, record, text } = yield* readAuthStatus(providerId);
-      yield* emitCliResult({ json: status, ndjson: record, text });
+      yield* emitCliResult({ json: status, ndjson: [record], text });
     }),
   }).pipe(
     Command.withSubcommands([

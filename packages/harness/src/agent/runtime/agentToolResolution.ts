@@ -127,13 +127,15 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   const injected = input.injectTools
     ? yield* Effect.filterMapEffect(
         Iterable.flatMap(table.entries.values(), ({ injectedWhen }) =>
-          Object.entries(injectedWhen ?? {}),
+          injectedWhen === undefined ? [] : Object.entries(injectedWhen),
         ),
-        Effect.fnUntraced(function* ([name, setting]) {
-          return setting === true || (yield* Settings.get(roots, setting))
-            ? Result.succeed(name)
-            : Result.failVoid;
-        }),
+        ([name, setting]) =>
+          Effect.map(
+            setting === true
+              ? Effect.succeed(true)
+              : Settings.get(roots, setting),
+            (on) => (on ? Result.succeed(name) : Result.failVoid),
+          ),
       )
     : [];
   // A plugin whose dependency the workspace's last probe found missing is
