@@ -248,13 +248,6 @@ const LATEX_TOOLS = [
     texLiveScript: true,
   },
   {
-    name: 'latexdiff-vc',
-    install: LATEXDIFF_INSTALL,
-    health: { row: 'none' },
-    probe: 'none',
-    texLiveScript: true,
-  },
-  {
     name: 'perl',
     install: {
       apt: 'perl',
@@ -284,8 +277,8 @@ const LATEX_TOOLS = [
     core: true,
   },
   {
-    // `latexdiff-vc` and the Overleaf clone run it; a missing git is
-    // reported where they run it, not probed.
+    // The Overleaf clone runs it; a missing git is reported there, not
+    // probed.
     name: 'git',
     label: 'Git',
     install: {

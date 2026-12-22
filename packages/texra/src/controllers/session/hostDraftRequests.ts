@@ -99,9 +99,7 @@ export class HostDraftRequests {
   > {
     switch (request.kind) {
       case 'polish': {
-        const text = yield* polishTextWithAI(request.text, roots).pipe(
-          Effect.mapError((error) => new Rejected({ reason: error.message })),
-        );
+        const text = yield* polishTextWithAI(request.text, roots);
         return { kind: 'text', text };
       }
       case 'savePastedImage':
@@ -218,10 +216,8 @@ export class HostDraftRequests {
         return recorder.path;
       }),
     );
-    const recordingPath = yield* validateRecordingFile(captured).pipe(
-      Effect.mapError(reject),
-    );
-    const text = yield* transcribeAudio(recordingPath, credential).pipe(
+    yield* validateRecordingFile(captured).pipe(Effect.mapError(reject));
+    const text = yield* transcribeAudio(captured, credential).pipe(
       Effect.tapError((error) =>
         Effect.logError(`Transcription failed: ${error.message}`),
       ),
