@@ -24,10 +24,9 @@ import {
   grantClaims,
 } from '../jwtDecode.js';
 import {
-  OAuthHttpError,
   isTransientOAuthError,
+  oauthErrorCode,
   oauthHttpError,
-  oauthTokenErrorKind,
   parseOAuthJson,
   postOAuthForm,
 } from '../oauthRequest.js';
@@ -142,12 +141,6 @@ const requestDeviceCode = Effect.fn('xai.requestDeviceCode')(function* (
   );
 });
 
-/** An RFC 6749 error body; a field of another shape reads as absent. */
-const DeviceErrorBodySchema = Schema.Struct({
-  error: absentWhenInvalid(Schema.String),
-  error_description: absentWhenInvalid(Schema.String),
-});
-
 /**
  * Poll once for the device authorization result. Succeeds with tokens, or
  * fails with {@link DeviceAuthorizationPending} while the user has not yet
@@ -180,14 +173,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
     );
   }
 
-  // Best effort: a body that is not an error object carries no code.
-  const { error: oauthError, error_description: errorDescription } =
-    yield* parseOAuthJson(response, DeviceErrorBodySchema, '').pipe(
-      Effect.orElseSucceed(() => ({
-        error: undefined,
-        error_description: undefined,
-      })),
-    );
+  const oauthError = oauthErrorCode(response);
   if (oauthError === 'authorization_pending' || oauthError === 'slow_down') {
     return yield* new DeviceAuthorizationPending({
       slowDown: oauthError === 'slow_down',
@@ -207,14 +193,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
       status: response.status,
     });
   }
-  const detail = errorDescription ?? oauthError ?? '';
-  const error = new OAuthHttpError({
-    message: `Device token exchange failed (HTTP ${response.status})${
-      detail ? `: ${detail}` : ''
-    }`,
-    status: response.status,
-    kind: oauthTokenErrorKind(response.status),
-  });
+  const error = oauthHttpError(response, 'Device token exchange');
   return yield* isTransientOAuthError(error)
     ? new DeviceAuthorizationTransient({ error })
     : error;
