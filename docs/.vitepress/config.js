@@ -83,6 +83,7 @@ const guideSidebar = [
 // Pages that were merged into another. Released apps and other sites still link
 // to the old addresses, and GitHub Pages serves only files.
 const movedPages = {
+  launch: '/',
   'guide/first-run': '/guide/quick-start',
   'guide/best-practices': '/guide/writing',
   'guide/workflows/polish-a-draft': '/guide/writing',

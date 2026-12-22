@@ -27,7 +27,7 @@ const platform = nodePlatform({
     rows: [],
     curatedModels: [
       // The models its agents may use.
-      'anthropic/claude-sonnet-5-5',
+      'anthropic/claude-sonnet-5-6',
       'openai/gpt-6.2-sol',
     ],
   }),
@@ -42,7 +42,7 @@ const program = Effect.gen(function* () {
     system: 'You are a mathematician. Check your work.',
     tools: ['script'],
     instruction: 'Is n² + n + 41 always prime?',
-    model: 'anthropic/claude-sonnet-5-5',
+    model: 'anthropic/claude-sonnet-5-6',
   });
   yield* Stream.runForEach(responseText(run.events), (text) =>
     Effect.sync(() => process.stdout.write(text)),

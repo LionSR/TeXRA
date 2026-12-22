@@ -37,7 +37,7 @@ const program = Effect.gen(function* () {
     system: 'You are a mathematician. Check your work.',
     tools: ['script'],
     instruction: 'Is n² + n + 41 always prime?',
-    model: 'anthropic/claude-sonnet-5-5',
+    model: 'anthropic/claude-sonnet-5-6',
   });
   return yield* run.result;
 });

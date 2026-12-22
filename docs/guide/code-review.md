@@ -51,7 +51,7 @@ The review agent can run shell commands on the runner, where your API key is ava
 ## Adjust it
 
 - **Review every push:** add `synchronize` to `types`. Each review is billed to your API key.
-- **Choose the model:** set `model`, for example `model: anthropic/claude-opus-5-5`. Without it, the action picks one for the key you gave. See [Models](./models.md).
+- **Choose the model:** set `model`, for example `model: anthropic/claude-opus-5-6`. Without it, the action picks one for the key you gave. See [Models](./models.md).
 - **Allow a bot's pull requests:** list it in `allow-bots`, for example `allow-bots: dependabot[bot]`.
 - **Stop the action from answering and resolving its earlier threads:** remove `resolve-threads`.
 - **Stay on TeXRA 0.40:** use `review@v1`.
