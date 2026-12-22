@@ -25,6 +25,7 @@ import {
   StageSchema,
   TokenUsageStatsSchema,
   type RunId,
+  RUN_OUTCOME,
   type RunOutcome,
   FactNameSchema,
   NonNegativeIntSchema,
@@ -539,6 +540,15 @@ export const isWorking = (run: Pick<RunView, 'standing'>): boolean =>
 /** The run's outcome once it ended; null while it lasts. */
 export const outcomeOf = (run: Pick<RunView, 'standing'>): RunOutcome | null =>
   run.standing.kind === 'ended' ? run.standing.outcome : null;
+
+/** Whether the run's last turn left something to read: it answered and waits,
+ *  or it ended by itself. A run the user cancelled is not news to them. */
+export const hasNews = (run: Pick<RunView, 'standing'>): boolean => {
+  const outcome = outcomeOf(run);
+  return outcome === null
+    ? run.standing.kind === 'waiting'
+    : outcome !== RUN_OUTCOME.CANCELLED;
+};
 
 /** The clock a host shows: the turn's start while the run is busy on it;
  *  null while it waits on a person, is interrupted or between turns. */

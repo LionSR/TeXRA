@@ -61,12 +61,6 @@ export function formatCliNoRunnableModelsMessage(
   return `${NO_RUNNABLE_MODEL_COPY} ${recovery}`;
 }
 
-/** A row's availability as the terminal's sentence-case rows read it: the
- *  kind's label, lower-cased. */
-export function cliModelStatus(model: ModelOptionData): string {
-  return modelAvailabilityLabel(model).toLowerCase();
-}
-
 // Reason a given model id cannot be switched to right now, or undefined if it can.
 export type GetModelSwitchDisabledReason = (
   model: string,
@@ -85,7 +79,7 @@ export function cliModelItemDescription(
   if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
   const choice = reasoning ?? model.reasoning;
   const status = joinFacts([
-    cliModelStatus(model),
+    modelAvailabilityLabel(model),
     choice && `reasoning: ${choice}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
@@ -122,7 +116,7 @@ function formatUnavailableModelMessage(
   // With nothing to run on, what to set up matters and not which model.
   if (availableIds.length === 0)
     return formatCliNoRunnableModelsMessage(options.recovery);
-  const status = entry ? ` (${cliModelStatus(entry)})` : '';
+  const status = entry ? ` (${modelAvailabilityLabel(entry)})` : '';
   return `Model "${model}" is not available${status}. Available models: ${availableIds.join(', ')}.`;
 }
 

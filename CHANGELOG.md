@@ -873,6 +873,11 @@ relative to 0.40.10.
   an agent below it asks you something. The counts of what a task started
   leave out the agents its scripts call, which the script's own card lists.
   An exported trace's page is named as its task is.
+- **A chat that answered while you were elsewhere is marked in the task list**,
+  as one that finished is. A task you cancelled no longer is.
+- **A plan has one name everywhere**: "Kimi Code subscription", "GLM Coding Plan
+  subscription", "ChatGPT subscription". `texra models list` writes these and
+  the other statuses as the windows do ("API key set").
 - **Terminal chat.** Slash-command results no longer read as the model
   speaking, `/` forms span the terminal width, the edit approval card opens
   on the edit, and an Esc number chord no longer types its number.

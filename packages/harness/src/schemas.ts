@@ -59,6 +59,7 @@ export {
   outcomeOf,
   turnStartedAt,
   descendantRuns,
+  hasNews,
   needsUser,
   childRuns,
   sessionActivity,

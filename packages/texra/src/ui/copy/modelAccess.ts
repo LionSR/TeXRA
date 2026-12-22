@@ -12,10 +12,14 @@ import {
   type ErrorRow,
   type TranscriptText,
 } from '@texra-ai/worldline/transcript';
-import { absurd } from 'effect';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import type { BillingRoute, PlanRoute } from '@texra-ai/llm';
+import {
+  chatgptPlanName,
+  type BillingRoute,
+  type KeyPlanRoute,
+  type PlanRoute,
+} from '@texra-ai/llm';
 import type {
   ModelAvailabilityKind,
   ModelFailure,
@@ -28,32 +32,42 @@ import {
   usedUpPlanOf,
 } from '@texra-ai/worldline/schemas';
 
+/** A key plan's names: its display name, and that name as a subscription. */
+const codingPlanNames = (route: KeyPlanRoute) => {
+  const { displayName } = codingPlanForUsageRoute(route);
+  return { plan: `${displayName} subscription`, compact: displayName };
+};
+
 /**
- * Each plan a model call can bill through, as a person knows it: the name of
- * its switch, which a used-up plan is called by, and what the model takes
- * with the switch off, which a retry moves onto once the plan is used up.
- * Keyed by the route that bills through the plan, the route the harness's
- * failure and fallback notice record.
+ * Each plan a model call can bill through, as a person knows it: its name,
+ * which a used-up plan is called by, the name where width is short, and what
+ * the model takes with the plan's switch off, which a retry moves onto once
+ * the plan is used up. Keyed by the route that bills through the plan, the
+ * route the harness's failure and fallback notice record.
  */
 const PLAN_NAMES = Object.freeze({
   'chatgpt-subscription': {
     plan: SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel,
+    compact: SUBSCRIPTION_AUTH_COPY.chatgpt.label,
     fallback: 'your own OpenAI API key',
   },
   'xai-subscription': {
     plan: SUBSCRIPTION_AUTH_COPY.grok.subscriptionLabel,
+    compact: SUBSCRIPTION_AUTH_COPY.grok.label,
     fallback: 'your own xAI API key',
   },
   'kimi-code-subscription': {
-    plan: codingPlanForUsageRoute('kimi-code-subscription').preference.title,
+    ...codingPlanNames('kimi-code-subscription'),
     fallback: 'your own Moonshot API key',
   },
   'glm-coding-plan-subscription': {
-    plan: codingPlanForUsageRoute('glm-coding-plan-subscription').preference
-      .title,
+    ...codingPlanNames('glm-coding-plan-subscription'),
     fallback: 'the regular GLM endpoint',
   },
-} satisfies Record<PlanRoute, { plan: string; fallback: string }>);
+} satisfies Record<
+  PlanRoute,
+  { plan: string; compact: string; fallback: string }
+>);
 
 /** What a model of `route`'s plan takes with the plan's switch off. */
 export function planFallbackName(route: PlanRoute): string {
@@ -236,28 +250,6 @@ export function planCreditsHint(provider: string): PlanCredits | undefined {
   return PLAN_CREDITS[provider];
 }
 
-/**
- * Display names for the ChatGPT plans the Codex token can name, keyed by the
- * `chatgpt_plan_type` claim. An unlisted plan renders as no plan at all
- * rather than as a raw wire word, so a backend that invents a tier degrades
- * to "ChatGPT subscription" instead of printing "ChatGPT enterprise_v2".
- */
-const CHATGPT_PLAN_NAMES: Readonly<Record<string, string>> = Object.freeze({
-  free: 'Free',
-  plus: 'Plus',
-  pro: 'Pro',
-  team: 'Team',
-  business: 'Business',
-  edu: 'Edu',
-  enterprise: 'Enterprise',
-});
-
-/** The display name for a `chatgpt_plan_type`, or undefined when unknown. */
-function chatGptPlanName(planType: string | undefined): string | undefined {
-  if (!planType) return undefined;
-  return CHATGPT_PLAN_NAMES[planType.trim().toLowerCase()];
-}
-
 /** User-facing labels for a {@link BillingRoute}. `label` is the detailed
  *  payment name and `compactLabel` its width-constrained badge name. Hosts
  *  share this contract so payment attribution and compact copy cannot drift. */
@@ -283,42 +275,18 @@ export function usageRouteBadge(
   route: BillingRoute | undefined,
   plan?: string,
 ): UsageRouteBadge | undefined {
-  switch (route) {
-    case 'kimi-code-subscription':
-    case 'glm-coding-plan-subscription': {
-      const { displayName } = codingPlanForUsageRoute(route);
-      return {
-        label: displayName,
-        compactLabel: displayName,
-      };
-    }
-    case 'chatgpt-subscription': {
-      const planName = chatGptPlanName(plan);
-      return planName
-        ? {
-            label: `ChatGPT ${planName}`,
-            compactLabel: `ChatGPT ${planName}`,
-          }
-        : {
-            label: 'ChatGPT subscription',
-            compactLabel: 'ChatGPT',
-          };
-    }
-    case 'xai-subscription':
-      return {
-        label: 'Grok subscription',
-        compactLabel: 'Grok',
-      };
-    case 'api-key':
-      return {
-        label: OWN_API_KEYS.inline,
-        compactLabel: OWN_API_KEYS.compactLabel,
-      };
-    case undefined:
-      return undefined;
-    default:
-      return absurd(route);
-  }
+  if (route === undefined) return undefined;
+  if (route === 'api-key')
+    return {
+      label: OWN_API_KEYS.inline,
+      compactLabel: OWN_API_KEYS.compactLabel,
+    };
+  const tier =
+    route === 'chatgpt-subscription' ? chatgptPlanName(plan) : undefined;
+  const { plan: label, compact } = PLAN_NAMES[route];
+  return tier === undefined
+    ? { label, compactLabel: compact }
+    : { label: `${compact} ${tier}`, compactLabel: `${compact} ${tier}` };
 }
 
 /**

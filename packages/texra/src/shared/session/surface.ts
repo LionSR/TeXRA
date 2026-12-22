@@ -23,6 +23,7 @@ import {
   isModelOptionAvailable,
   type RunId,
   acceptsFollowUp,
+  hasNews,
   needsUser,
   Rejected,
   type SessionListing,
@@ -581,7 +582,8 @@ export function updateRun(
 }
 
 /**
- * Whether a top-level run finished after this surface last showed it. A
+ * Whether a top-level run answered or ended ({@link hasNews}) after this
+ * surface last showed it. A
  * run it never recorded was never shown here (it predates the record, or
  * another host launched it), so it is not news either.
  */
@@ -589,7 +591,7 @@ export function isRunUnseen(
   surface: Pick<Surface, 'runs'>,
   run: RunView,
 ): boolean {
-  if (isChildRun(run) || run.standing.kind !== 'ended') return false;
+  if (isChildRun(run) || !hasNews(run)) return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
 }
