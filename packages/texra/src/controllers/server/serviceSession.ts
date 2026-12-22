@@ -24,7 +24,7 @@ import {
   RcMap,
   Result,
   Schema,
-  type Scope,
+  Scope,
   Stream,
   Record as Records,
   SubscriptionRef,
@@ -502,7 +502,9 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           : Effect.void,
       );
     });
-  const scope = yield* Effect.scope;
+  // Results are read in a scope made with the session, so a close reaches
+  // them after the steps its callers registered since, which may stop a run.
+  const scope = yield* Scope.fork(yield* Effect.scope);
   /** Repeat an interrupted read, never a start or a read that already
    * returned its end. Only a pending view can then hold the answer. */
   const answered = (started: TaskStarted) =>

@@ -16,7 +16,9 @@ import {
   type AgentConfigPayload,
   generateRunId,
   ensureError,
+  isHeld,
   programOf,
+  runViewOf,
 } from '@texra-ai/worldline/schemas';
 import {
   LaunchRefused,
@@ -51,11 +53,12 @@ import type { LocalSession, SessionOpenError } from '@texra-ai/worldline';
 export interface CliExecuteOptions {
   /** The `CliPlatform` services the run uses, from the command that
    *  holds them: `session`, where the run starts, resumes and asks its
-   *  host, and whose records and rows its output reads; and
+   *  host, and whose records and rows its output reads, this process's own
+   *  or, for a resume, the service's; and
    *  `shutdownScope`, of which the run's shutdown-status step is a child
    *  scope's finalizer, so it runs before the sessions close. */
   readonly services: {
-    readonly session: Effect.Effect<LocalSession, SessionOpenError>;
+    readonly session: Effect.Effect<Session | LocalSession, SessionOpenError>;
     readonly shutdownScope: Scope.Scope;
   };
   /** False when invocation-owned temporary inputs will not survive exit:
@@ -144,6 +147,8 @@ export const executeCliConfig: (
     const launchConfig = parsed.success;
     const runId = options.runId ?? generateRunId();
     const session = yield* options.services.session;
+    // Absent when the service holds the session, and the run with it.
+    const local = 'drained' in session ? session : undefined;
     const plugins = yield* readCliPluginPins(session.roots);
     // Everything the run attaches to the session for its output: closed once,
     // after the last result read, so the last line is on the wire before the
@@ -170,7 +175,7 @@ export const executeCliConfig: (
       })
       .pipe(Scope.provide(presentationScope));
     if (runContext.outputFormat === 'ndjson') {
-      yield* attachCliSessionProgressProjection(session).pipe(
+      yield* attachCliSessionProgressProjection(session, runId).pipe(
         Scope.provide(presentationScope),
       );
     }
@@ -213,6 +218,19 @@ export const executeCliConfig: (
       // this step, interrupts it, and it reads as interrupted, resumable,
       // at the next open. Only the wait for its end is given up here.
       yield* Fiber.interrupt(launched);
+      // A run in the service would go on, and spend, without this process,
+      // so it is stopped there, which ends it.
+      if (!local) {
+        const { listing, historyId } = session.view.current();
+        const run = runViewOf(listing, runId);
+        if (historyId && run && isHeld(run))
+          yield* session.request({
+            kind: 'run.stop',
+            runId,
+            target: { historyId, createdAt: run.createdAt },
+            reason: 'user',
+          });
+      }
       // The recovery notice and the command's own finalization, within the
       // deadline below.
       yield* Deferred.await(finalized);
@@ -293,6 +311,7 @@ export const executeCliConfig: (
         // resumed, and the resume command is said on stderr.
         if (
           interrupted &&
+          local &&
           options.recoveryInputIsDurable &&
           (yield* session.records.readSetup(runId))?.continues
         )
@@ -306,7 +325,7 @@ export const executeCliConfig: (
         // A failed run's end reaches the host through the session's
         // presenter, which `drained` waits for: the presentation host stays
         // attached until it has.
-        yield* session.drained;
+        if (local) yield* local.drained;
       }),
     );
     // Done only now: a signal during the finalization waits for it, and the

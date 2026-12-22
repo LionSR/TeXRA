@@ -87,8 +87,8 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   fork = false,
 ) {
   // A conversation continues in the service, which every chat is a client
-  // of: the platform starts it when none runs. A program run resumes
-  // headless, in this process.
+  // of: the platform starts it when none runs. A program run resumes there
+  // too, printed here as `texra run` prints it.
   const stores = yield* cliPlatform;
   const runSession = yield* stores.runSession;
   const id = yield* resolveTaskId(runSession, given);
@@ -172,7 +172,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       // The run continues through the session's resume, inside the
       // headless run skeleton the fresh launch uses.
       return yield* executeCliRun(config, context, {
-        services: stores,
+        services: { ...stores, session: stores.runSession },
         runId: id,
         recoveryInputIsDurable,
       });
