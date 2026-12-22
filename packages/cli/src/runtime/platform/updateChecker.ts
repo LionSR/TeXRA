@@ -9,12 +9,7 @@ import {
   type UpdateCheckFetchResult,
 } from '@texra/utils/system/updateCheck';
 
-import {
-  isQuiet,
-  readCliAmbientState,
-  readCliEntrypointPath,
-  type CliContext,
-} from './cliContext';
+import { isQuiet, readCliEntrypointPath, type CliContext } from './cliContext';
 import { CliExitCode } from './exitCodes';
 import { runForegroundCommand } from './foregroundCommand';
 import { confirmCliQuestion, writeTextStderr } from './logSinks';
@@ -224,11 +219,8 @@ function runCliUpdate(
   );
 }
 
-/** Once-per-process latch for {@link notifyCliUpdate}. */
-let updateNotifyStarted = false;
-
 /**
- * Once per process: check the package source for a newer release (at most
+ * Check the package source for a newer release (at most
  * once per day, throttled through a stamp persisted in global state) and, in
  * an interactive terminal, offer to run the matching global install. npm-like
  * installs read the npm registry; Homebrew installs refresh local tap metadata
@@ -243,18 +235,9 @@ let updateNotifyStarted = false;
 export function notifyCliUpdate(
   context: CliContext,
 ): Effect.Effect<number | undefined, Error, ProcessServices> {
-  if (updateNotifyStarted) return Effect.undefined;
-  updateNotifyStarted = true;
-
-  const ambient = readCliAmbientState();
-  if (ambient.isCi) return Effect.undefined;
-  // Require all three standard runs to be a TTY. stdout matters even though
-  // the prompt uses stdin/stderr: a half-redirected invocation like
-  // `texra chat > out` is an interactive-mode usage error the command rejects
-  // before this runs, and we must not prompt for (or run) a self-update
-  // before it does.
-  if (!ambient.stdinIsTty || !ambient.stdoutIsTty || !ambient.stderrIsTty)
-    return Effect.undefined;
+  // The chat has refused every other non-interactive terminal by now; the
+  // question is drawn on stderr.
+  if (!context.stderrIsTty) return Effect.undefined;
   if (context.outputFormat === 'ndjson' || isQuiet(context))
     return Effect.undefined;
   // A source checkout or `npm link` build runs from `packages/cli/dist`, not a

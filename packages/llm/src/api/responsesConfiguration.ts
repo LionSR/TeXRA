@@ -135,7 +135,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
       kind: 'openai',
       // Only standard GPT-6 requests to the public API support changes
       // between responses. The catalog identifies models with a hosted clock.
-      ...(config.provider === ModelProvider.OPENAI &&
+      ...(openai &&
         route.endpoint === OPENAI_DEFAULT_ENDPOINT &&
         /^gpt-6[.-]/.test(config.id) &&
         options.reasoning.mode !== 'pro' && {
@@ -148,10 +148,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
       maxOutputTokens: controls.maxOutputTokens,
       // An OpenAI reasoning model refuses a temperature even at effort `none`.
       temperature:
-        config.provider === ModelProvider.OPENAI &&
-        config.reasoning !== undefined
-          ? null
-          : controls.temperature,
+        openai && config.reasoning !== undefined ? null : controls.temperature,
       // Stored server-side, which `previous_response_id` chaining and
       // background submission read; the Codex case above is stateless.
       store: true,

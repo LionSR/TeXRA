@@ -336,10 +336,7 @@ export abstract class BaseRequestPanel<
       ],
     });
     return html`
-      <wa-button-group
-        class="request-card__primary split-group"
-        label="Approve"
-      >
+      <wa-button-group class="split-group" label="Approve">
         ${main.button} ${menu}
       </wa-button-group>
       ${tooltip}

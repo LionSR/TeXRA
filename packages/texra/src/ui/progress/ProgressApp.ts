@@ -1,5 +1,5 @@
 /**
- * `<progress-app>`: the one conversation shell of the extension.
+ * `<progress-app>`: the one conversation shell of every web host.
  * It is the root, the only element that holds the three records, and it
  * renders exactly one of two states from `shownRun(surface)`: the New task
  * empty state (hero, the context disclosure, the Active now strip, the
@@ -281,7 +281,6 @@ export class ProgressApp extends LitElement {
           <span class="shell-title">${host.project.name}</span>
         </div>
         <div class="header-main">
-          <slot name="header-start"></slot>
           ${
             origin
               ? renderLabeledActionButton({
@@ -323,7 +322,6 @@ export class ProgressApp extends LitElement {
                 })
               : nothing
           }
-          <slot name="header-end"></slot>
         </div>
       </header>
     `;

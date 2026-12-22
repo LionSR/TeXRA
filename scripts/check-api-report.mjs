@@ -444,8 +444,7 @@ const referenceText = (types, sourceFile, entry, source, exports) => {
 /** Directories (repo-relative) whose files `apiReports` writes in full. */
 const GENERATED_DIRS = [
   'config/api-reports',
-  'packages/harness/docs/api',
-  'packages/llm/docs/api',
+  ...PACKAGES.map((dir) => `${dir}/docs/api`),
 ];
 
 /** Repo-relative path → text: the report and the reference of each core

@@ -122,7 +122,6 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
             tooltip: 'Edit before approving',
             shortcut: 'e',
             action: 'edit',
-            disabled: !this.editable,
             onClick: () => this.edit(),
           }),
     );

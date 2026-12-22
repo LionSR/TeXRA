@@ -179,15 +179,11 @@ const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
   item: OutputItem,
 ): Effect.fn.Return<Part, ModelError> {
   if ('status' in item && item.status === 'in_progress')
-    return yield* new ModelError({
-      kind: 'provider-rejection',
-      message: 'Unfinished model items cannot form a completed tool exchange.',
-    });
+    return yield* fail(
+      'Unfinished model items cannot form a completed tool exchange.',
+    );
   if (item.type === 'function_call' && item.status === 'incomplete')
-    return yield* new ModelError({
-      kind: 'provider-rejection',
-      message: 'Incomplete local calls are not dispatchable.',
-    });
+    return yield* fail('Incomplete local calls are not dispatchable.');
   return itemPart(item);
 });
 

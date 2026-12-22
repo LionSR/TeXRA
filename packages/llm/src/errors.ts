@@ -11,8 +11,6 @@ import {
 import type { TurnUsage } from './protocol.js';
 import type { ApiKeyProviderId } from './providers/providerPlugins.js';
 
-// Local imports - canonical messages
-
 /** Remote work a provider accepted: enough to observe or cancel it later. */
 export const RemoteOperationSchema = Schema.Struct({
   origin: ModelOriginSchema.mapFields(
@@ -229,18 +227,6 @@ export const isAuthFailureStatus = (status: number | undefined): boolean =>
   status === 401 || status === 403;
 
 /**
- * Every provider's failure mapping treats an {@link isAuthFailureStatus}
- * status as `authentication` and anything else the provider rejected as
- * `provider-rejection`, except where a provider's own reply names the
- * credential (Google answers an invalid key with a 400;
- * `SdkHttpFailure.credentialRejected`).
- */
-const authOrRejectionKind = (
-  status: number | undefined,
-): 'authentication' | 'provider-rejection' =>
-  isAuthFailureStatus(status) ? 'authentication' : 'provider-rejection';
-
-/**
  * The delay one response asks the caller to wait, in milliseconds:
  * `retry-after-ms` where the provider sends it, else `retry-after` as
  * seconds or as an HTTP date. Undefined when the response says nothing —
@@ -310,8 +296,9 @@ export const sdkHttpFailure = (
  * The one classification of a provider SDK failure. A `SyntaxError` is a
  * reply that could not be read (the provider's rejection, as its message
  * says), a failure with an HTTP reply is an authentication or provider
- * rejection by its status, and anything else is transport. Each protocol
- * only extracts `http` from its own SDK's error type.
+ * rejection by its status (or by a reply that names the credential: Google
+ * answers an invalid key with a 400), and anything else is transport. Each
+ * protocol only extracts `http` from its own SDK's error type.
  */
 export function sdkModelError(
   cause: unknown,
@@ -325,7 +312,10 @@ export function sdkModelError(
   let kind: ModelError['kind'] = 'transport';
   if (cause instanceof SyntaxError) kind = 'provider-rejection';
   else if (http?.credentialRejected) kind = 'authentication';
-  else if (http) kind = authOrRejectionKind(http.status);
+  else if (http)
+    kind = isAuthFailureStatus(http.status)
+      ? 'authentication'
+      : 'provider-rejection';
   return new ModelError({
     kind,
     message: cause instanceof Error ? cause.message : fallbackMessage,

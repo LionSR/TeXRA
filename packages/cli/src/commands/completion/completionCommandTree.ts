@@ -45,8 +45,6 @@ const PATH_VALUE_FLAGS: Readonly<Record<string, 'file' | 'directory'>> =
     source: 'directory',
     input: 'file',
     context: 'file',
-    output: 'file',
-    'output-dir': 'directory',
     'instruction-file': 'file',
   });
 

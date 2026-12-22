@@ -193,28 +193,6 @@ type ClaudePermissionMode = Extract<PermissionMode, 'acceptEdits' | 'auto'>;
 // Cards and usage
 // ============================================================================
 
-/**
- * The Claude counts in the one usage shape.
- * Claude reports the input the cache did not serve apart from its cache
- * reads and writes; the usage shape counts both inside the input, as every
- * other provider's usage does.
- */
-function claudeUsageStats(
-  uncachedInputTokens: number,
-  outputTokens: number,
-  cachedInputTokens: number,
-  cacheWriteTokens: number,
-  cost: number,
-): TokenUsageStats {
-  return {
-    inputTokens: uncachedInputTokens + cachedInputTokens + cacheWriteTokens,
-    outputTokens,
-    cost,
-    cachedInputTokens,
-    ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
-  };
-}
-
 /** A Claude session's spend, in the SDK's per-model counts. */
 const ClaudeSpendSchema = Schema.Struct({
   inputTokens: NonNegativeIntSchema,
@@ -307,13 +285,18 @@ export function claudeTurnUsage(
     TOKEN_COUNTS.some((count) => after[count] < before[count]);
   const spent = (count: keyof ClaudeSpend) =>
     restarted ? after[count] : after[count] - before[count];
-  return claudeUsageStats(
-    spent('inputTokens'),
-    spent('outputTokens'),
-    spent('cacheReadInputTokens'),
-    spent('cacheCreationInputTokens'),
-    spent('costUSD'),
-  );
+  // Claude reports the input the cache did not serve apart from its cache
+  // reads and writes; the usage shape counts both inside the input, as every
+  // other provider's usage does.
+  const cachedInputTokens = spent('cacheReadInputTokens');
+  const cacheWriteTokens = spent('cacheCreationInputTokens');
+  return {
+    inputTokens: spent('inputTokens') + cachedInputTokens + cacheWriteTokens,
+    outputTokens: spent('outputTokens'),
+    cost: spent('costUSD'),
+    cachedInputTokens,
+    ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
+  };
 }
 
 /**

@@ -146,7 +146,7 @@ function resolveStreamColor(streamIsTty: boolean): boolean {
 
 /** Whether `name` is set to something that means on in this process's
  *  environment: `0`, `false`, `no` and `off` are off, as for every flag. */
-const envOn = (name: string): boolean =>
+export const envOn = (name: string): boolean =>
   Effect.runSync(envFlag(name, process.env));
 
 let cachedAmbient: CliAmbientState | undefined;
@@ -291,7 +291,7 @@ const resolveCliCwd = Effect.fn('cliContext.resolveCliCwd')(function* (
   // When `--cwd` IS passed, validate it explicitly: a typo or stale path
   // should fail loudly instead of silently falling back to the resolved-but-
   // nonexistent string and running the agent against the wrong workspace.
-  if (typeof cwdFlag !== 'string' || cwdFlag.trim() === '') {
+  if (!cwdFlag?.trim()) {
     return canonicalizeWorkspaceRoot(readCliCwd());
   }
   const requested = path.resolve(cwdFlag);

@@ -220,12 +220,11 @@ export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
 export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
   input: unknown = {},
 ) {
-  const cwd = Option.getOrUndefined(yield* Cwd);
   return {
     print: yield* Print,
     quiet: yield* Quiet,
     verbose: yield* Verbose,
-    cwd: cwd !== undefined && cwd.trim() !== '' ? cwd : undefined,
+    cwd: Option.getOrUndefined(yield* Cwd),
     outputFormat: Option.getOrUndefined(yield* OutputFormat),
     approvalPolicy:
       Predicate.hasProperty(input, 'approvalPolicy') &&

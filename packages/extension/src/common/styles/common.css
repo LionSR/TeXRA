@@ -11,9 +11,7 @@
  * uniform.
  */
 
-:root,
-.wa-light,
-.wa-dark .wa-invert {
+:root {
   /* ── Web Awesome surface / text tokens ──────────────────────────────── */
   --wa-color-text-normal: var(
     --vscode-editor-foreground,

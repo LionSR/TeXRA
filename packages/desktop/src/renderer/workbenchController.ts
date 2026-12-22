@@ -14,7 +14,6 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
 import {
   WORKBENCH_KIND_META,
-  closeWorkbenchTab,
   openWorkbenchTab,
   workbenchTabId,
   type BareWorkbenchKind,
@@ -207,9 +206,10 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       const panel = dock?.getPanel(id);
       if (panel) dock?.removePanel(panel);
       release(tab);
-      const next = closeWorkbenchTab(getState(), id);
+      const state = getState();
       updateShell({
-        ...next,
+        ...state,
+        workbenchTabs: state.workbenchTabs.filter((open) => open.id !== id),
         activeTabId: dock?.activePanel?.id,
         dockLayout: dock?.toJSON() ?? null,
       });

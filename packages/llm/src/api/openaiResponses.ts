@@ -35,8 +35,8 @@ import {
   sdkEvents,
 } from './openaiResponsesCodec.js';
 import {
-  decodeUploadedFile,
   ResponseReceiptSchema,
+  UploadedFileSchema,
 } from './openaiResponsesWire.js';
 import {
   authorized,
@@ -78,7 +78,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
               catch: openaiFailure,
             }),
           ),
-        parseUploaded: decodeUploadedFile,
+        uploaded: UploadedFileSchema,
         create: async (upload, signal, headers) =>
           client.files.create(
             {

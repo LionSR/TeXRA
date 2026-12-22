@@ -190,7 +190,7 @@ export class SettingsApp extends TexraSignalElement {
                     className: 'settings-tab-icon',
                     slot: 'start',
                   })}
-                  <span class="settings-tab-label">${entry.label}</span>
+                  <span>${entry.label}</span>
                 </wa-button>
               `;
             })}

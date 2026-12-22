@@ -47,9 +47,7 @@ export class AgentsTab extends TexraSignalElement {
 
   override render(): TemplateResult {
     return html`
-      <div class="agents-container tab-content-container">
-        ${this.renderSection()}
-      </div>
+      <div class="tab-content-container">${this.renderSection()}</div>
     `;
   }
 
