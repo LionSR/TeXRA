@@ -148,7 +148,16 @@ export interface RunEnding {
 type EndedRun = {
   readonly outcome: RunOutcome;
   readonly delivered: readonly RunId[];
+  /** The runs of other projects the report still has to reach: their input
+   *  is in another store, so it is sent once this end is committed. */
+  readonly away: readonly AwayRecipient[];
 } | null;
+
+/** A run of the open project at `project` that asked for a report. */
+interface AwayRecipient {
+  readonly id: RunId;
+  readonly project: string;
+}
 
 /** What a run's end fails with: its rows' read or commit. */
 export type EndError = CellError | LogWriteError;
@@ -178,7 +187,10 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   runId: RunId,
   facts: RunRows,
   delivery: ChildRunDelivery,
-): Effect.fn.Return<readonly RunInputDraft[]> {
+): Effect.fn.Return<{
+  readonly rows: readonly RunInputDraft[];
+  readonly away: readonly AwayRecipient[];
+}> {
   const undelivered = (why: string, error?: Error) =>
     Effect.as(
       logFailure(
@@ -189,7 +201,10 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
     );
   const input = yield* Effect.result(log.asking(runId));
   if (Result.isFailure(input))
-    return yield* undelivered('its own input cannot be read', input.failure);
+    return {
+      rows: yield* undelivered('its own input cannot be read', input.failure),
+      away: [],
+    };
   const recipients = reportRecipients(
     input.success,
     facts.start?.parent ?? null,
@@ -199,7 +214,12 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
     from: { kind: 'run', runId, uid: facts.start?.uid } as const,
     deliveryId: deliveryId(runId, facts),
   };
-  const rows = yield* Effect.forEach(recipients, ({ id, current }) => {
+  const away: AwayRecipient[] = [];
+  const rows = yield* Effect.forEach(recipients, ({ id, current, project }) => {
+    if (project !== undefined) {
+      away.push({ id, project });
+      return Effect.succeed([]);
+    }
     if (!current) return undelivered(`run ${id} was removed`);
     return queueMessage(log, id, item).pipe(
       Effect.catch((error) =>
@@ -207,7 +227,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
       ),
     );
   });
-  return rows.flat();
+  return { rows: rows.flat(), away };
 });
 
 /**
@@ -232,7 +252,7 @@ const endIn = Effect.fn('endIn')(function* (
       yield* Effect.logWarning(
         `Run ${runId} had ended: ${runEndErrorMessage(error)}`,
       );
-    return { outcome: facts.end.outcome, delivered: [] };
+    return { outcome: facts.end.outcome, delivered: [], away: [] };
   }
   // Why a cancelled run stopped is its `run.stop` row, not its end's.
   const end = {
@@ -241,6 +261,10 @@ const endIn = Effect.fn('endIn')(function* (
     ...(exit && { exit }),
     output: input.output ?? emptyRunEndOutput(),
   };
+  const replies =
+    input.report == null
+      ? { rows: [], away: [] }
+      : yield* replyDelivery(log, runId, facts, input.report);
   const report =
     input.report == null
       ? []
@@ -250,7 +274,7 @@ const endIn = Effect.fn('endIn')(function* (
             aggregateId: runId,
             report: formatDelivery(input.report),
           },
-          ...(yield* replyDelivery(log, runId, facts, input.report)),
+          ...replies.rows,
         ];
   const committed = yield* append([
     ...ahead,
@@ -271,6 +295,7 @@ const endIn = Effect.fn('endIn')(function* (
     delivered: committed.flatMap((row) =>
       row.type === 'followup.queued' ? [row.aggregateId] : [],
     ),
+    away: replies.away,
   };
 }, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 

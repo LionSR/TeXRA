@@ -28,10 +28,11 @@ const agents = Object.freeze(
               defaultModel: plugin.defaultModel,
               listModels: plugin.listModels,
               // A coding agent brings its own prompt, tools and sign-in.
+              // TeXRA adds only the way to talk to its other sessions.
               launch: (model?: string | null) => ({
                 externalAgent: name,
                 model: model?.trim() || plugin.defaultModel,
-                chat: { label: name, system: '', tools: [] },
+                chat: { label: name, system: '', tools: ['sessions'] },
               }),
             }),
           ] as const,

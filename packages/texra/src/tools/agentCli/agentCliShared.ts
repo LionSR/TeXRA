@@ -290,6 +290,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       logger,
       runId,
       prompt,
+      asked,
       model,
       previous,
       autoApproved,
@@ -300,7 +301,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       return childTurn<R | S>({
         family,
         attribute,
-        prompt,
+        prompt: asked,
         runId,
         logger,
         resumeId: thread,

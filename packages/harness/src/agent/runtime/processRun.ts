@@ -33,6 +33,7 @@ import type { PlanRoute } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PlatformServices } from '@platform/processRuntime';
+import { Inbox } from '@agent/followUp/Inbox';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { nameChild } from '@agent/runtime/agentNames';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
@@ -57,6 +58,7 @@ import { convertToolSchema } from '@tools/core/toolSchema';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
+import { followUpDisplay } from '@shared/subagentFollowup';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import {
@@ -84,6 +86,7 @@ import {
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
 import {
+  Approvals,
   type CellError,
   RunHistory,
   SessionLog,
@@ -98,6 +101,7 @@ import { callRequests, workAutoApproved } from './requests';
 import { HostCapabilities } from './agentToolResolution';
 import { PlanQuotas } from './modelAccess/planQuotas';
 import { Interactions } from './HostInteractions';
+import { PeerSessions } from './peerSessions';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -148,6 +152,9 @@ export interface ExternalTurn {
   /** What the turn is asked: the task's instruction, or the messages sent
    *  to it since its last turn. */
   readonly prompt: string;
+  /** The same as a person reads it, without the envelopes that address a
+   *  message to a model: what a report repeats to say what it answers. */
+  readonly asked: string;
   /** The run's model string, as its configuration names it. */
   readonly model: string;
   /** The run's last report as stored (its `run.report`), null before its
@@ -408,6 +415,7 @@ export const externalAgentRun = (
     );
     let activation: CommitOrdinal;
     let prompt: string;
+    let asked: string;
     if (entry.kind === 'fresh') {
       // Read before the run is registered: a skill that is not enabled
       // refuses the launch and leaves no run behind.
@@ -431,7 +439,8 @@ export const externalAgentRun = (
               ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
             ]),
       ].join('\n');
-      logUserMessage(logger, getDisplayedInstruction(config), {
+      asked = getDisplayedInstruction(config);
+      logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
       });
     } else {
@@ -453,6 +462,9 @@ export const externalAgentRun = (
         }),
       );
       for (const row of queued) logFollowUp(logger, row);
+      asked = queued
+        .map(({ content }) => followUpDisplay(content))
+        .join('\n\n');
       const now = yield* Clock.currentTimeMillis;
       prompt = queued
         .flatMap((row) => [
@@ -469,6 +481,7 @@ export const externalAgentRun = (
       logger,
       runId,
       prompt,
+      asked,
       model: config.model,
       previous: entry.kind === 'resume' ? entry.previous : null,
       autoApproved: yield* workAutoApproved(runId),
@@ -511,6 +524,12 @@ const externalTools = Effect.fn('externalTools')(function* (
     ProjectTools,
     SessionRoots,
     SessionViewAccess,
+    SessionLog,
+    RunRegistry,
+    Inbox,
+    Approvals,
+    Interactions,
+    PeerSessions,
     WorkspaceFs,
     StorageFs,
   )(yield* Effect.context<AgentRunServices>());

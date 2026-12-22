@@ -148,9 +148,10 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
 /** Use only the target session's public records. No database or file contents are opened here. */
 const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
   session: Session,
-  input:
-    | typeof ProjectExecutionsInput.Type
-    | Extract<typeof TaskInput.Type, { action: 'result' }>,
+  input: { readonly project: string } & (
+    | Exclude<typeof ProjectExecutionsInput.Type, { action: 'status' | 'wait' }>
+    | Extract<typeof TaskInput.Type, { action: 'result' }>
+  ),
   run: RunView | undefined,
   historyId: string,
 ) {
@@ -506,9 +507,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   const project = ('project' in request ? request.project : null) ?? local;
   const action = { ...request, project };
   const session =
-    project === local && tool !== 'coordinate' && tool !== 'project_executions'
-      ? source
-      : find(project);
+    project === local && tool !== 'coordinate' ? source : find(project);
   if (!session) return yield* notOpen();
   // A just-opened service project may still be receiving its first listing.
   const snapshot = yield* Stream.runHead(session.view.changes);

@@ -11,7 +11,12 @@
  * - a tool call first heard of as it ends stores its card's end twice;
  * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
- *   it in a new session that has forgotten the first.
+ *   it in a new session that has forgotten the first;
+ * - its chat cannot reach the project's other chats, or never gets their
+ *   answer;
+ * - a message to another project goes out unasked because the policy
+ *   approves everything, or goes out after the user declined it;
+ * - a sender in another project is taken for a run of the recipient's.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -21,6 +26,7 @@ import { layer } from '@effect/vitest';
 import { Context, Effect, Schedule } from 'effect';
 import { afterEach, assert, expect, vi } from 'vitest';
 
+import type { RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
 import {
@@ -69,14 +75,48 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 });
 `;
 
+/** An ACP agent whose prompt `call <json>` is one call of the `sessions`
+ *  tool over the MCP server it was handed, answered with the call's text. */
+const FAKE_MCP_AGY = `#!/usr/bin/env node
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
+let server;
+async function callSessions(args) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: server.headers[0].value };
+  const rpc = async (id, method, params) => {
+    const response = await fetch(server.url, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
+    const session = response.headers.get('mcp-session-id');
+    if (session) headers['mcp-session-id'] = session;
+    return id === undefined ? undefined : (await response.json()).result;
+  };
+  const init = await rpc(1, 'initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'test', version: '1' }, capabilities: {} });
+  headers['mcp-protocol-version'] = init.protocolVersion;
+  await rpc(undefined, 'notifications/initialized', {});
+  const { content } = await rpc(2, 'tools/call', { name: 'sessions', arguments: args });
+  return content[0].text;
+}
+require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
+  const m = JSON.parse(line);
+  if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } } } });
+  else if (m.method === 'session/prompt') {
+    const asked = m.params.prompt[0].text;
+    const text = asked.startsWith('call ') ? await callSessions(JSON.parse(asked.slice(5))).catch(String) : 'heard: ' + asked;
+    send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text } } } });
+    send({ id: m.id, result: { stopReason: 'end_turn' } });
+  } else if (m.method) {
+    [server] = m.params.mcpServers ?? [server];
+    send({ id: m.id, result: { sessionId: 's-1' } });
+  }
+});
+`;
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Put {@link FAKE_AGY} first on the search path. */
-const installFakeAgy = () => {
+/** Put an `agy` that runs `script` first on the search path. */
+const installFakeAgy = (script = FAKE_AGY) => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-agy-'));
-  fs.writeFileSync(path.join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'agy'), script, { mode: 0o755 });
   vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
 };
 
@@ -285,6 +325,127 @@ layer(texraHosted, { excludeTestServices: true })(
           expect(transcript).toContain('asked: First question');
           expect(transcript).toContain('asked: Second question');
         }),
+    );
+
+    it.effect.skipIf(process.platform === 'win32')(
+      'messages chats of its project freely and of another project once approved',
+      () =>
+        Effect.gen(function* () {
+          installFakeAgy(FAKE_MCP_AGY);
+          const { roots } = yield* FakeHost;
+          const project = fs.mkdtempSync(path.join(os.tmpdir(), 'there-'));
+          const options = { persistent: true, answeredFromView: true };
+          const here = yield* TestSession.open(
+            { ...roots, workspace: roots.workspace ?? os.tmpdir() },
+            options,
+          );
+          const there = yield* TestSession.open(
+            { ...roots, workspace: project, storage: path.join(project, 's') },
+            options,
+          );
+          const answer = { action: 'reject' as 'reject' | 'approve' };
+          const asked: string[] = [];
+          yield* here.attach({
+            approve: (request) =>
+              Effect.sync(() => {
+                asked.push(JSON.stringify(request.payload));
+                return { ...answer };
+              }),
+          });
+          const chat = (session: typeof here, instruction: string) =>
+            session.start({
+              externalAgent: 'antigravity',
+              system: '',
+              tools: ['sessions'],
+              model: 'google/antigravity',
+              instruction,
+            });
+          const call = (args: object) =>
+            chat(here, `call ${JSON.stringify(args)}`).pipe(
+              Effect.flatMap((run) =>
+                Effect.map(run.result, ({ output }) => ({
+                  runId: run.runId,
+                  text: output.response,
+                })),
+              ),
+            );
+          const transcript = (session: typeof here, runId: RunId) =>
+            Effect.gen(function* () {
+              const handle = yield* sessionHandleOf(session);
+              const log = Context.get(handle, SessionLog);
+              return JSON.stringify(yield* log.display(runId));
+            });
+          const until = (read: ReturnType<typeof transcript>, text: string) =>
+            read.pipe(
+              Effect.filterOrFail(
+                (rows) => rows.includes(text),
+                (rows) => new Error(`No "${text}" in ${rows}`),
+              ),
+              Effect.retry({
+                schedule: Schedule.spaced('50 millis'),
+                times: 200,
+              }),
+            );
+          const local = yield* chat(here, 'Local');
+          const remote = yield* chat(there, 'Remote');
+          yield* Effect.all([local.result, remote.result]);
+
+          const sent = yield* call({
+            action: 'send',
+            id: local.runId,
+            message: 'ping here',
+          });
+          expect(sent.text).toContain('Queued to');
+          yield* until(transcript(here, local.runId), 'heard: <run-message');
+          // The answer comes back to the chat that asked.
+          yield* until(
+            transcript(here, sent.runId),
+            'heard: <antigravity-result',
+          );
+          expect(asked).toEqual([]);
+          // The report repeats the question's words, not its envelope.
+          expect(yield* transcript(here, sent.runId)).toMatch(
+            /heard: <antigravity-result [^>]*prompt=\\+"ping here\\+"/,
+          );
+          const newest = yield* call({
+            action: 'read',
+            id: local.runId,
+            limit: 1,
+          });
+          expect(newest.text).toContain('heard: ');
+          expect(newest.text).toContain('ping here');
+
+          const list = yield* call({ action: 'list', project });
+          expect(list.text).toContain(remote.runId);
+          const across = {
+            action: 'send',
+            id: remote.runId,
+            message: 'ping there',
+          };
+          const declined = yield* call(across);
+          expect(declined.text).toContain('was not sent');
+          expect(asked).toHaveLength(1);
+          expect(asked[0]).toContain('ping there');
+          expect(yield* transcript(there, remote.runId)).not.toContain(
+            'ping there',
+          );
+          answer.action = 'approve';
+          const crossed = yield* call(across);
+          expect(crossed.text).toContain('Queued to');
+          const rows = yield* until(
+            transcript(there, remote.runId),
+            'heard: <run-message',
+          );
+          expect(rows).toContain(crossed.runId);
+          expect(rows).toContain('elsewhere');
+          // The one approval covers the answer, which comes back by itself.
+          yield* until(
+            transcript(here, crossed.runId),
+            'heard: <antigravity-result',
+          );
+          expect(asked).toHaveLength(2);
+        }),
+      30_000,
     );
   },
 );

@@ -128,6 +128,10 @@ Everything below is relative to 0.40.10.
   sends nothing. Each message you send costs at most one short extra request, and a long
   conversation your provider has not cached gets none. Turn it off under **Settings → Agents →
   Advanced**.
+  conversations as "Vega → reviewer". Codex, Claude Code and Antigravity chats can
+  too.
+- **Conversations in different open projects can message each other.** TeXRA asks you
+  before each message, also under Auto-approve, and the answer comes back by itself.
 - **A message you send is read at the agent's next step.** Until then you can edit or
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by

@@ -14,7 +14,12 @@ import type { RowOf, RunRows } from './runRowsShape';
 /** Keep a deleted sender in the count. Its work must not cause a report
  *  to go to the launcher or to a later run under the same id. */
 export interface AskedBy {
-  readonly since: readonly { readonly id: RunId; readonly current: boolean }[];
+  readonly since: readonly {
+    readonly id: RunId;
+    readonly current: boolean;
+    /** The other project the asking run is in, by its folder. */
+    readonly project?: string;
+  }[];
   readonly firstEnd: boolean;
 }
 
