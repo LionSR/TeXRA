@@ -875,6 +875,11 @@ relative to 0.40.10.
   An exported trace's page is named as its task is.
 - **A chat that answered while you were elsewhere is marked in the task list**,
   as one that finished is. A task you cancelled no longer is.
+- **A Claude Code call shows its prompt**, and that it continues a session, as
+  Codex and Antigravity calls do. The desktop terminal takes the editor's font
+  size.
+- **VS Code opens on the welcome page until setup is done**, and not at all if
+  you already finished or skipped it in the desktop app or the terminal.
 - **A cleared settings field goes back to its default** in the windows and in
   `/config`, and spaces around what you type are dropped. A cleared Compaction
   threshold or Automatic retries used to become 0; type 0 for that. A number

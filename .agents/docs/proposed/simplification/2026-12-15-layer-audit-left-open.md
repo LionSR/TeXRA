@@ -80,12 +80,3 @@ and the terminal but the image limits; its refusals are in
     launch preference, and restoring the old one would also affect future
     launches; and the change needs a retry contract that preserves a later,
     independently granted run permission.
-
-### A decision first: hosts and setup
-
-48. **The extension keeps its own first-run flag** (`WELCOME_SHOWN_KEY`,
-    `packages/extension/src/extension.ts`) beside the app's onboarding
-    funnel (`packages/texra/src/controllers/onboarding/onboardingFunnel.ts`),
-    whose flags are user-scoped. A person who finished onboarding in the
-    desktop or the terminal still gets the launcher revealed once in VS
-    Code. Decision: should the reveal read the funnel's state?

@@ -62,7 +62,6 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
-  agentCliCallCard,
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
@@ -796,12 +795,6 @@ export const antigravityCli = agentCliTool(
       'Each call runs one turn.',
     schema: AntigravityInputSchema,
     cwd: 'unknown',
-    card: (input) =>
-      agentCliCallCard(
-        ANTIGRAVITY_AGENT_NAME,
-        input.prompt,
-        namedThread(input.session_id) !== undefined,
-      ),
     label: 'Antigravity',
     threadLabel: 'Antigravity session',
     idField: 'session_id',

@@ -11593,6 +11593,58 @@
           "signature": "export function renderToolSections(model: ToolRowModel, terminal: boolean, said: string): TemplateResult"
         }
       ]
+    },
+    {
+      "id": "UI-shared-host-block-sheet",
+      "candidate": "Hold `:host { display: block; }`, repeated in 36 web UI files, once in a shared `hostBlock` sheet that each component adds to its styles.",
+      "why": "The rule is three lines. A component that takes the sheet instead writes an import name and a list entry, and most files keep their own `css` block for other rules, so about one line leaves per file and the reader follows an import to learn one declaration. The base classes cannot hold it: inline and flex hosts extend them.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-11-19-helpers-written-by-hand-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/litBase.ts",
+          "symbol": "TexraElement",
+          "signature": "export class TexraElement extends LitElement"
+        }
+      ]
+    },
+    {
+      "id": "UI-tokens-only-base-class",
+      "candidate": "A base class that carries `designTokens` alone, for the eight components that open with it and not with `commonViewStyles` (StageList, UserMessage, FileSelectGroup, RunTab, ScriptStage, LaunchAttachments, UsagePanel, ProgressApp); or the `.truncate` and `.overline` classes in place of the interpolated declarations.",
+      "why": "The base saves an import name and a list entry in each and costs a class, a second one for the signal-watching components, and a third thing to choose between. The kit classes change every template and selector that uses them and their place in the cascade, for one interpolated line at each site.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-11-20-declarations-without-an-owner-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/styles/controlStyles.ts",
+          "symbol": "truncateDeclarations",
+          "signature": "export const truncateDeclarations: CSSResult"
+        }
+      ]
+    },
+    {
+      "id": "UI-remaining-css-declaration-groups",
+      "candidate": "Take the shared declaration fragments at the last sites that write them out: the desktop's plain stylesheets, `.banner-content--model pre` (`preservedTextDeclarations`), and the flex columns with a zero basis or no `min-width: 0` (`fillColumnDeclarations`).",
+      "why": "None leaves the computed styles equal. A desktop rule sits outside the layer the kit's light-DOM classes are in and beats them, so `.desktop-editor-tree-icon` would change its box. `overflow-wrap: anywhere` shrinks a box's minimum width. `flex: 1 1 auto` sizes a column from its content where `flex: 1` does not. Each site saves one or two lines.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-06-declaration-groups-left-open.md#open",
+      "symbols": [
+        {
+          "file": "packages/texra/src/ui/styles/commonViewStyles.ts",
+          "symbol": "fillColumnDeclarations",
+          "signature": "export const fillColumnDeclarations: CSSResult"
+        }
+      ]
+    },
+    {
+      "id": "DATA-file-tree-open-and-unsaved-marks",
+      "candidate": "Mark the open file and the unsaved ones in the desktop's file tree.",
+      "why": "A product choice, not debt. No one file is the open one: each dock group has its own active tab, and the files panel becomes the active panel when a row is clicked. The unsaved dot already shows on the file's tab.",
+      "ruling": "6d705d8c:.agents/docs/proposed/simplification/2026-12-15-data-shapes-left-open.md#waits-on-a-decision-app-wire-shapes-and-product-behavior",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/renderer/fileTree.ts",
+          "symbol": "createFileTree",
+          "signature": "export function createFileTree(runtime: ShellRuntime, callbacks: FileTreeCallbacks)"
+        }
+      ]
     }
   ]
 }
