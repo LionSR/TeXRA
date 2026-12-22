@@ -31,10 +31,10 @@ import type { SubscriptionCallback } from './subscriptionCoordinator.js';
 const AUTH_CALLBACK_TIMEOUT = '10 minutes';
 
 /**
- * The loopback route could never be established — the registered callback
- * port(s) could not be bound, or the host could not reach a browser at all.
+ * The loopback route could never be established: no local port could be
+ * opened for the callback, or the host could not reach a browser at all.
  * Distinct from every other sign-in failure because nothing was asked of the
- * user yet: a host with a device-code transport can retry on that instead.
+ * user yet.
  */
 export class LoopbackTransportUnavailableError extends Schema.TaggedError<LoopbackTransportUnavailableError>()(
   'LoopbackTransportUnavailableError',
@@ -125,11 +125,8 @@ const bindLoopbackServer = Effect.fnUntraced(function* (
     ),
   );
   if (Option.isSome(bound)) return bound.value;
-  const portList = ports.join(' or ');
   return yield* new LoopbackTransportUnavailableError({
-    message:
-      `Could not bind the ${displayName} sign-in callback on port ${portList}. ` +
-      'Close whatever is using them, or use device-code sign-in instead.',
+    message: `No local port could be opened for the ${displayName} sign-in callback.`,
   });
 });
 
