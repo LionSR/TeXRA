@@ -57,9 +57,11 @@ import {
 import {
   RunHistory,
   RunHistoryRefused,
+  SessionViewAccess,
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
+import { runViewOf } from '@shared/session/sessionView';
 import { configRow } from '@shared/session/runFacts';
 import { isResuming, type RunState } from '@shared/session/runState';
 import { openingRequest } from '../messageText';
@@ -401,6 +403,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const invoker = yield* ModelInvoker;
   const { runId } = run;
   const isChild = () => run.entry.start.parent !== null;
+  const views = yield* SessionViewAccess;
+  const childrenRunning = Effect.map(
+    views.latest,
+    (view) => (runViewOf(view, runId)?.rollup.dispatched.running ?? 0) > 0,
+  );
 
   // ---------------------------------------------------------------- state
   const { cell, followUps } = opened;
@@ -421,6 +428,15 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   let lastError: ModelFailure | null = null;
   // What the last turn's newest request used, beside it.
   let lastUsage: TokenUsageStats | null = null;
+  // Whether a person wrote since the run last suggested what they may send
+  // next. Each such message earns one request for suggestions: a turn that a
+  // wake-up or a child's report starts adds none.
+  let asked = run.entry.opening.kind === 'register';
+  const noteAsked = (batch: FollowUpBatch): void => {
+    asked ||=
+      batch.kind === 'followUps' &&
+      batch.followUps.some(({ content }) => content.from.kind === 'user');
+  };
   const unsummarized = Ref.makeUnsafe<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
@@ -476,8 +492,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // Include corrections before choosing skills and compacting. The
         // reader holds back messages deferred to the end of the turn.
         const queued = input.batch('request');
-        if (queued !== null)
+        if (queued !== null) {
+          noteAsked(queued);
           state = yield* followUps.consume(cell, queued, { position: false });
+        }
         // The step this request opens, its offered set recorded when changed.
         let step = yield* stepFor(run, state, false);
         if (step.rows.length > 0) state = yield* cell.append(step.rows);
@@ -541,9 +559,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     // Whether the turn before was a Stop hook's block, in this activation:
     // that turn's own Stop hooks run with `stop_hook_active`.
     let blocked = false;
-    // Whether the run has just finished answering a person, who may be
-    // offered what to send next. A wait resumed or entered again offers none:
-    // its turn's suggestions are on the rows.
+    // Whether the run has just finished a turn, after which it may suggest
+    // what to send next. A wait resumed or entered again suggests nothing.
     let answered = false;
     for (;;) {
       let state = yield* cell.current;
@@ -576,8 +593,17 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         }
         // The host port stays attached: `/model`, `/compact` land here.
         const next = followUps.reader.next(input);
-        const suggest = answered && step !== null && !queued;
+        // Work still running, or a note due later, goes on without the
+        // person: the suggestions wait for the turn that ends it.
+        const suggest =
+          answered &&
+          asked &&
+          step !== null &&
+          !queued &&
+          input.nextDue === undefined &&
+          !(yield* childrenRunning);
         answered = false;
+        if (suggest) asked = false;
         // The suggestions are made beside the wait, and dropped unfinished
         // once anything ends it.
         const batch = yield* suggest
@@ -602,6 +628,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           yield* applyPendingModelSwitch(cell, followUps.reader.takeModel());
           continue;
         }
+        noteAsked(batch);
         // The last selected note may have been cancelled before the write.
         if ((yield* followUps.consume(cell, batch)).at === 'waiting') continue;
       }
@@ -626,6 +653,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
       const pin =
         next !== null && !isChild() ? yield* stepFor(run, state, true) : null;
+      if (next !== null) noteAsked(next);
       state =
         next === null
           ? yield* cell.append(ending)

@@ -40,8 +40,9 @@ you get one answer.
   GLM plan, or use API keys. Codex, Claude Code and Antigravity join with their
   own sign-in. There is no TeXRA account, and requests go straight from your
   machine to the provider.
-- **Give it the whole direction.** Every task is saved. Leave it running, come
-  back after a crash, or fork it to try another route.
+- **Go as big as the problem.** Agents start agents of their own, up to 1,000 from
+  one script. Every task is saved: leave it running, come back after a crash, or
+  fork it to try another route.
 - **Keep your tools.** Lean 4, Python, Wolfram, Zotero and LaTeX, on files that
   stay yours.
 - **Explain your project once.** Notation, conventions and settled results stay in

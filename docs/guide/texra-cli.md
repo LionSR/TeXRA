@@ -28,7 +28,7 @@ In a chat, enter `/key` to save an API key, or `/login` to use a ChatGPT or Grok
 
 ::: details From the shell or over SSH
 
-- Run `texra auth chatgpt login` or `texra auth grok login`. Over SSH this shows a one-time code. Add `--device` to ask for one yourself.
+- Run `texra auth chatgpt login` or `texra auth grok login`. Over SSH, Grok shows a one-time code. ChatGPT prints a link: forward its callback port, then open the link in your browser.
 - Or set the provider's variable, such as `ANTHROPIC_API_KEY`, in your environment or in the project's `.env` file.
 - `texra models list` shows the models you can use.
 
@@ -107,7 +107,7 @@ The last one runs a [program](./agents.md#programs).
 | `--model`, `-m`             | The model for this run                                          |
 | `--cwd <dir>`               | The project folder                                              |
 
-Inputs must be inside the project folder.
+For the assistant, inputs must be inside the project folder. A program also takes files outside it.
 
 :::
 
@@ -123,15 +123,15 @@ texra run --output-format json --instruction "Summarize main.tex" | jq -r .outpu
 
 `text` is the default. `json` prints one document at the end. `ndjson` prints one object per line as the work proceeds, and ends with `agent-result`, whose `result` holds `runId`, `outcome` and `output.response`.
 
-| Exit code    | Meaning                                      |
-| ------------ | -------------------------------------------- |
-| `0`          | Success                                      |
-| `1`          | The task failed                              |
-| `2`          | Wrong command or option                      |
-| `3`          | A model or network problem                   |
-| `124`        | The operation was cancelled                  |
-| `130`        | Interrupted or stopped                       |
-| `129`, `143` | The terminal closed, or TeXRA was terminated |
+| Exit code    | Meaning                                                |
+| ------------ | ------------------------------------------------------ |
+| `0`          | Success                                                |
+| `1`          | The task failed, including on a model or network error |
+| `2`          | Wrong command or option                                |
+| `3`          | `doctor`, `auth` or `models` found a problem           |
+| `124`        | `texra clone` was cancelled                            |
+| `130`        | Interrupted or stopped                                 |
+| `129`, `143` | The terminal closed, or TeXRA was terminated           |
 
 :::
 

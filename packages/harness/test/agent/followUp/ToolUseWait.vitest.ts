@@ -307,6 +307,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               script: [
                 cachedTurn('Shall I check the appendix too?'),
                 cachedTurn('1. Yes, check the appendix\n- "No, stop here"\n'),
+                cachedTurn('the job finished'),
                 cachedTurn('checked'),
                 'hang',
                 cachedTurn('done'),
@@ -338,12 +339,22 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             );
 
             yield* holdTestRun(session, runId);
+            // A turn no person started asks for no suggestions, or a task
+            // that wakes itself would pay for them unattended.
+            yield* Context.get(session, Inbox)
+              .submit(runId, {
+                text: 'look at the job',
+                from: { kind: 'self', due: 0 },
+              })
+              .pipe(Effect.provide(session));
+            yield* until(Effect.sync(run.attempts), (n) => n === 3);
+            yield* run.park(1);
             yield* send('Yes, check the appendix');
             // The next turn's own request never answers; input ends it.
-            yield* until(Effect.sync(run.attempts), (n) => n === 4);
+            yield* until(Effect.sync(run.attempts), (n) => n === 5);
             expect(yield* suggested).toEqual([]);
             yield* send('and stop');
-            yield* until(Effect.sync(run.attempts), (n) => n >= 5);
+            yield* until(Effect.sync(run.attempts), (n) => n >= 6);
             yield* Fiber.interrupt(run.fiber);
 
             const state = yield* Context.get(session, RunHistory).load(runId);

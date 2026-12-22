@@ -115,7 +115,7 @@ const answers = Effect.forEach(questions, ask, {
 </FeatureCard>
 
 <FeatureCard title="It runs TeXRA." text="The desktop app, the VS Code extension and the terminal are all built on it." link="/" more="See TeXRA" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
-<AppShot name="script" :beats="4" alt="The TeXRA app running a script that starts three independent proofs, then has another model look for gaps." />
+<AppShot name="script" :beats="4" alt="The TeXRA app running a script: GPT tries to prove a conjecture, Grok to refute it, and Grok then finds the gap in GPT's proof." />
 </FeatureCard>
 
 </div>
