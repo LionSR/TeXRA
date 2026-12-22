@@ -85,7 +85,7 @@ const children = await sql(
 );
 let write = null;
 try {
-  await sql('WITH gone AS (SELECT 1) DELETE FROM tool_calls');
+  await sql('WITH gone AS (SELECT 1) DELETE FROM runs');
 } catch (error) {
   write = error.message;
 }
