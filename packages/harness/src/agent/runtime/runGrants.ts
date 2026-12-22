@@ -13,7 +13,7 @@
  * `Approvals`.
  */
 import { Deferred, Effect, Ref } from 'effect';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   ancestry,
   APPROVAL_BYPASS_KINDS,

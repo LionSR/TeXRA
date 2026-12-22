@@ -4,7 +4,6 @@ import type { Scope } from 'effect';
 // Local imports
 import type { ToolContext } from '@tools/core/ToolTypes';
 import type { PlatformServices } from '@platform/processRuntime';
-import type { StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { ToolAvailability } from '@tools/toolAvailability';
 import type { ToolRegistry } from '@tools/toolTable';
 import type { PlanQuotas } from './modelAccess/planQuotas';
@@ -23,11 +22,6 @@ export type RunServices =
   | ToolAvailability;
 
 /** Every tool reads its call through `ToolContext`, with the process's
- *  services and the session's rooted filesystems. Only built-ins reach
- *  the session itself or the call's place in its run (`RunCall`). */
-export type PluginToolServices =
-  | RunServices
-  | ToolContext
-  | WorkspaceFs
-  | StorageFs
-  | Scope.Scope;
+ *  services. Only built-ins reach the session itself or the call's place in
+ *  its run (`RunCall`). */
+export type PluginToolServices = RunServices | ToolContext | Scope.Scope;

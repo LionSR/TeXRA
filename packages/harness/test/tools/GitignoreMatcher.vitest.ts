@@ -6,7 +6,7 @@ import { describe, expect } from 'vitest';
 
 import { getGitignoreMatcher } from '@tools/gitignore';
 
-/** The workspace root each call names, as its caller's `WorkspaceFs` would. */
+/** The workspace root each call names. */
 const WORKSPACE = '/workspace';
 
 describe('getGitignoreMatcher', () => {

@@ -44,7 +44,7 @@ import type {
 } from '@agent/runtime/modelAccess/ModelAccess';
 import type { AgentsMdUnread } from '@agent/prompt/agentsMd';
 import { Settings, type StateReadFailed } from '@shared/config/settings';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   type CommitOrdinal,
   type MediaAttachmentKind,

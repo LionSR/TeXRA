@@ -24,7 +24,7 @@ import {
   sessionEventsLayer,
 } from '@agent/runtime/sessionEventsLayer';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   Database,

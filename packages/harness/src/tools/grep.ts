@@ -169,7 +169,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     ...ignoreArgs,
     '--',
     input.pattern,
-    path.fsPath,
+    path.named,
   ];
 
   // Match trimming stdout before dropping empty lines. Count a whitespace-only

@@ -62,7 +62,7 @@ import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
 import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   GlobalDatabase,
   ProjectDatabases,

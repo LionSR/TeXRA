@@ -19,7 +19,7 @@ import {
 // Local imports
 import { resolveOwnRunFile } from '@agent/storage/ownRunFile';
 import { runStorageLocationUnder } from '@common/storage/storageLayout';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SpendCapUsdSchema, ToolError, type RunId } from '@shared/schemas';
 import type {
   RunHistory,
@@ -161,7 +161,7 @@ export const handedPath = (
   resolved: ToolPathResolution,
 ): string =>
   env.cwd === env.roots.workspace && (childDirectory ?? env.cwd) === env.cwd
-    ? resolved.fsPath
+    ? resolved.named
     : resolved.absolute;
 
 /**

@@ -4,7 +4,6 @@ import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - tools
 import type { AppSignals } from '@platform/appSignals';
-import { WorkspaceFs } from '@platform/rootedFs';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
   applyApprovedFileEdit,
@@ -38,11 +37,12 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
 ): Effect.fn.Return<
   ToolResult,
   Error,
-  ToolContext | FileSystem.FileSystem | WorkspaceFs | AppSignals
+  ToolContext | FileSystem.FileSystem | AppSignals
 > {
   const { old_str, new_str, replace_all } = input;
   const prepared = yield* resolveWritableTarget(input.path);
-  const { displayPath, original } = prepared;
+  const { original } = prepared;
+  const displayPath = prepared.file.display;
   if (original === null) {
     return yield* new ToolError(
       `${displayPath} does not exist. Create it with write_file.`,

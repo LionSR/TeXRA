@@ -5,11 +5,8 @@ import * as path from 'node:path';
 import { Effect, FileSystem } from 'effect';
 
 // Local imports
-import {
-  WorkspaceFs,
-  Settings,
-  type SettingsStores,
-} from '@texra-ai/worldline/plugins';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
+import { Settings, type SettingsStores } from '@texra-ai/worldline/plugins';
 import { envVar } from '@texra-ai/llm';
 import { statIfPresent } from '@texra-ai/worldline/node';
 import {
@@ -167,15 +164,12 @@ type CompileLatex2PdfResult =
  * Compile a LaTeX file to PDF.
  *
  * The compiler runs in the session's workspace root and, when
- * `texra.latex.includeWorkspaceInTexinputs` is on, searches it: the root is
- * the {@link WorkspaceFs} in context, and the two LaTeX settings come from
- * `stores`, that same session's setting slots held as data, so a compile
- * never reads whichever roots the calling fiber happens to carry. The build
+ * `texra.latex.includeWorkspaceInTexinputs` is on, searches it. The build
  * directory and the engine log are absolute paths (run storage, a build
  * folder, an external file) and go through the process `FileSystem`.
  *
  * @param latexLocation FileLocation for the LaTeX file
- * @param stores The session's setting slots
+ * @param roots The session's workspace root and setting slots
  * @param options Compilation options; its lines take the caller's log channel
  * @returns `{ ok: true, pdfPath } | { ok: false, logTail }` -- `pdfPath` is the
  * absolute path of a non-empty PDF where the engine writes (an earlier
@@ -186,16 +180,16 @@ type CompileLatex2PdfResult =
  */
 export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   latexLocation: FileLocation,
-  stores: SettingsStores,
+  roots: SettingsStores & Pick<WorkspaceRoots, 'workspace'>,
   options: LaTeXCompileOptions = {},
 ): Effect.fn.Return<
   CompileLatex2PdfResult,
   ToolMissing,
-  FileSystem.FileSystem | WorkspaceFs | ChildProcessSpawner
+  FileSystem.FileSystem | ChildProcessSpawner
 > {
   const { outputDirectory } = options;
   const fs = yield* FileSystem.FileSystem;
-  const workspaceRoot = (yield* WorkspaceFs).root;
+  const workspaceRoot = roots.workspace;
   const latexFile = latexLocation.absolutePath;
   const outDir = outputDirectory ?? path.dirname(latexFile);
   // Both engine outputs are named after the source with the source's own
@@ -226,11 +220,11 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     const documentDir = path.dirname(latexFile);
 
     const tikzInputDirectory = yield* Settings.get(
-      stores,
+      roots,
       TIKZ_INPUT_DIRECTORY_SETTING,
     );
     const includeWorkspace = yield* Settings.get(
-      stores,
+      roots,
       INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
     );
     const env = yield* latexInputEnv(

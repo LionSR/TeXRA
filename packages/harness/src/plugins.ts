@@ -34,9 +34,7 @@
  *   (failing with [`StateReadFailed`](#statereadfailed),
  *   [`StateValueInvalid`](#statevalueinvalid),
  *   [`StateWriteFailed`](#statewritefailed) or
- *   [`ConfigWriteFailed`](#configwritefailed)), the rooted file systems
- *   ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs)), and the
- *   process services a
+ *   [`ConfigWriteFailed`](#configwritefailed)), and the process services a
  *   plugin layer may read ([`AppState`](#appstate),
  *   [`GlobalValues`](#globalvalues), [`ToolCatalog`](#toolcatalog),
  *   [`AppSignals`](#appsignals)).

@@ -13,7 +13,7 @@ import { Effect } from 'effect';
 
 import { RUN_LIFECYCLE_CHANNEL } from '@agent/storage/runLifecycle';
 import { logFailure } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
   backgroundScriptOf,

@@ -35,8 +35,8 @@ import {
 } from '@agent/runtime/historyQuery/HistoryQuery';
 import { HISTORY_VIEW_SUMMARY } from '@agent/runtime/historyQuery/views';
 import { HistoryPageSchema } from '@agent/runtime/historyQuery/childSource';
-import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
-import { SessionRoots, StorageFs } from '@platform/rootedFs';
+import { runDirUnder } from '@common/storage/storageLayout';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   EXECUTIONS_TOOL_NAME,
   isRunId,
@@ -128,7 +128,7 @@ type RouteHandler<A extends ExecutionsAction, Target> = (
 ) => Effect.Effect<
   ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
-  FileSystem.FileSystem | StorageFs | SessionServices
+  FileSystem.FileSystem | SessionServices
 >;
 type RouteActions<Target> = {
   readonly [A in ExecutionsAction]?: RouteHandler<A, Target>;
@@ -639,13 +639,13 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
   const displayPath = `/executions/${runId}/files/${filePath}`;
   if (getPathSegments(filePath).includes('..'))
     return yield* new ToolError(`path must not contain '..': ${filePath}`);
-  const storageFs = yield* StorageFs;
-  const storagePath = nodePath.posix.join(
-    WORKSPACE_STORAGE_LAYOUT.runs,
-    runId,
-    filePath,
+  const { storage } = yield* SessionRoots;
+  return yield* readFileContent(
+    yield* FileSystem.FileSystem,
+    nodePath.join(runDirUnder(storage, runId), filePath),
+    displayPath,
+    viewRange,
   );
-  return yield* readFileContent(storageFs, storagePath, displayPath, viewRange);
 });
 
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
@@ -724,10 +724,7 @@ Background results arrive as follow-ups. For an independent task, wait for a sta
 
 /**
  * The file `readFile` and `readWorkspaceFile` show, read as `read_file`
- * reads one (`viewFile`). They differ only in which filesystem resolves the
- * path: the session's rooted storage view for a run-storage path, the process
- * filesystem for an already-absolute workspace path (a workspace file may sit
- * in a worktree, outside every root). `displayPath` is the path the model
+ * reads one (`viewFile`). `displayPath` is the path the model
  * reads in the result and in an error alike.
  */
 const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (

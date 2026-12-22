@@ -36,10 +36,10 @@ also refuses runtime import cycles.
 - **A write a settings UI can reach** goes through `applyStateSettingUpdate`
   (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which guards
   the open workspace and announces the consequences.
-- **Files.** Inside Effect use `WorkspaceFs` and `StorageFs` (`@platform/rootedFs`),
-  which refuse a path that escapes their root. Outside it, `@utils/files/workspaceFS`
-  and `@common/storage/storageLayout` take the root as an argument. The app discovers
-  files with `workspaceFiles`
+- **Files.** Read and write through the process `FileSystem` with absolute paths. A
+  path a model names is resolved by `resolveToolPath`, and a run's own files by
+  `@common/storage/storageLayout`, which takes the storage root as an argument. The
+  app discovers files with `workspaceFiles`
   (`packages/texra/src/common/files/workspaceFileListing.ts`).
 
 ## Agent execution

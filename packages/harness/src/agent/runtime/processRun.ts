@@ -42,7 +42,7 @@ import {
 } from '@agent/storage/runLifecycle';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginError } from '@common/plugins/pluginManifest';
-import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
 import { registeredAgent, switchedOff, ToolRegistry } from '@tools/toolTable';
@@ -481,8 +481,6 @@ const externalTools = Effect.fn('externalTools')(function* (
     Approvals,
     Interactions,
     PeerSessions,
-    WorkspaceFs,
-    StorageFs,
   )(yield* Effect.context<AgentRunServices>());
   const disabled = switchedOff(table, roots.globalState);
   const off = yield* disabled;

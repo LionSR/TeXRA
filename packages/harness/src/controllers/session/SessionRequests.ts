@@ -20,7 +20,7 @@ import type { RunServices } from '@agent/runtime/ToolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { unknownModelSentence } from '@model/computeModelOptions';
 import { GlobalValues } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   APPROVAL_BYPASS_KINDS,
   type ApprovalGrants,

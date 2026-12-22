@@ -15,7 +15,9 @@ import { NonNegativeIntSchema } from './nonNegativeInt';
  *  original and proposed text with their diff) is what `request.preview`
  *  answers while the request waits. */
 export const ToolEditRequestSchema = Schema.Struct({
+  /** The file's absolute path. */
   path: Schema.String,
+  /** The path as a surface shows it: relative inside the workspace folder. */
   relativePath: Schema.String,
   sourceTool: Schema.String,
   lineChanges: LineChangesSchema,

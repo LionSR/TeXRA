@@ -6,9 +6,11 @@ import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - shared schemas
 import type { AppSignals } from '@platform/appSignals';
-import { WorkspaceFs } from '@platform/rootedFs';
 import type { ToolResult } from '@shared/schemas';
-import { resolveToolPath } from '@tools/pathResolution';
+import {
+  resolveToolPath,
+  type ToolPathResolution,
+} from '@tools/pathResolution';
 
 // Local imports - tools
 import {
@@ -22,8 +24,7 @@ import { readEditorText } from '@utils/files/fsDurability';
 
 /** A file an edit tool may rewrite, with the content it holds now. */
 interface WritableFileTarget {
-  path: string;
-  displayPath: string;
+  file: ToolPathResolution;
   /** The file's content; null when there is no file yet. */
   original: string | null;
 }
@@ -38,19 +39,12 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
     ToolContext | FileSystem.FileSystem
   > {
     const call = yield* ToolContext;
-    const {
-      fsPath: path,
-      absolute: absolutePath,
-      display: displayPath,
-    } = yield* resolveToolPath(call.env, inputPath);
-
+    const file = yield* resolveToolPath(call.env, inputPath);
     const fs = yield* FileSystem.FileSystem;
-    const exists = yield* entryExists(fs, absolutePath);
-
+    const exists = yield* entryExists(fs, file.absolute);
     return {
-      path,
-      displayPath,
-      original: exists ? (yield* readEditorText(fs, absolutePath)).text : null,
+      file,
+      original: exists ? (yield* readEditorText(fs, file.absolute)).text : null,
     };
   },
 );
@@ -76,17 +70,18 @@ interface ApprovedFileEditRequest {
  */
 export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
   function* ({
-    target: { path, displayPath, original },
+    target: { file, original },
     proposedContent,
     sourceTool,
     present,
   }: ApprovedFileEditRequest): Effect.fn.Return<
     ToolResult,
     Error,
-    ToolContext | FileSystem.FileSystem | WorkspaceFs | AppSignals
+    ToolContext | FileSystem.FileSystem | AppSignals
   > {
+    const displayPath = file.display;
     const approval = yield* requestToolEditApproval({
-      path,
+      path: file.absolute,
       originalContent: original,
       proposedContent,
       sourceTool,
@@ -99,7 +94,7 @@ export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
     }
 
     const appliedContent = yield* writeApprovedContent(
-      path,
+      file,
       approval.originalContent,
       approval.appliedContent,
     );

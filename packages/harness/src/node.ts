@@ -117,7 +117,7 @@ export { machineGit } from '@utils/system/git';
 // failures a probe reads as absent (`NotFound`, or a parent that is a file)
 // or a walk reads as an entry that went away (`listedEntryGone`).
 export {
-  readDirectoryTypedTolerant,
+  readDirectoryTyped,
   readEditorText,
   readNormalizedFile,
   writeEditorText,

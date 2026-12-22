@@ -103,8 +103,8 @@ Core logic must not import `vscode` (`VSCODE_FREE` in `oxlint.config.mts`). In
 
 - Take process services from the Effect context and per-workspace ones from the
   `WorkspaceRoots` the caller holds. A host-only capability is a typed port.
-- Carry the workspace root as data (`session.roots`, `ToolContext.env.roots`,
-  `WorkspaceFs`). There is no ambient fallback.
+- Carry the workspace root as data (`session.roots`, `ToolContext.env.roots`).
+  There is no ambient fallback.
 - Use `meansAbsent` (`packages/harness/src/utils/files/fsEntryExists.ts`) for
   "nothing is there".
 

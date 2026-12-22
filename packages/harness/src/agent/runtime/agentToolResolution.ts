@@ -48,7 +48,7 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { ITool } from '@tools/core/ToolTypes';
 import { mcpPluginId } from '@common/plugins/mcpServers';
 import { isInstalledPluginId } from '@common/plugins/pluginTrust';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   isMcpServerWildcard,
   mcpServerOfToolName,

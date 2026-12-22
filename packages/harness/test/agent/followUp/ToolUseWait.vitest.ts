@@ -19,7 +19,7 @@ import { appendRow, positionRow } from '@agent/runtime/loop/rows';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { attachedMedia, storedMediaParts } from '@agent/runtime/run/mediaInput';
 import { Inbox } from '@agent/followUp/Inbox';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   RunHistory,
   SessionLog,

@@ -29,7 +29,7 @@ import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { ProjectTools, stepFor } from '@agent/runtime/loop/step';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { captureLogEntries } from '@test/support/logSinkCapture';

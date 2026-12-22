@@ -18,7 +18,6 @@ import {
   Effect,
   Exit,
   FileSystem,
-  Layer,
   Scope,
   Semaphore,
   Stream,
@@ -28,7 +27,6 @@ import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
 import {
   presenterOn,
   presentRunFailure,
-  sessionFsLayer,
   workspaceEnvironmentLayer,
   type ProcessServices,
   setReasoningLevel,
@@ -42,7 +40,6 @@ import {
   AppSignals,
   Secrets,
   Settings,
-  WorkspaceFs,
   buildDiffHunks,
   countLineChanges,
   runDirUnder,
@@ -396,8 +393,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   });
   yield* Effect.forkScoped(toolEditApprovals.follow);
 
-  const files = sessionFsLayer(roots);
-  const requestLayer = Layer.merge(files, env);
   const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
     // surface's, whose frames are cut from the session after it: each
@@ -492,8 +487,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     request: HostCommand,
     owner: Scope.Scope,
   ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
-    // The editor only needs the rooted filesystem. Listing folders and
-    // reading or saving files need no synchronous read of the project's .env.
+    // The requests answered here need no synchronous read of the project's
+    // .env: a listing, a read, a save.
     if (request.kind === 'readMedia')
       return session.readMedia(request.media).pipe(
         Effect.map((base64) => ({
@@ -509,9 +504,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         return done;
       });
     if (request.kind === 'workspaceFile')
-      return Effect.provide(
-        answerWorkspaceFile(request.action, runs.writeFile),
-        files,
+      return answerWorkspaceFile(
+        roots.workspace,
+        request.action,
+        runs.writeFile,
       );
     if (request.kind === 'readJobResult')
       return Effect.gen(function* () {
@@ -547,9 +543,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     // session's workspace.
     const absolutePathOf = Effect.fnUntraced(function* (file: string) {
       if (path.isAbsolute(file)) return file;
-      return yield* (yield* WorkspaceFs)
-        .resolve(file)
-        .pipe(Effect.mapError((cause) => hostFailure(request.kind, cause)));
+      if (roots.workspace === undefined)
+        return yield* new Unavailable({
+          reason: 'Open a project folder first.',
+        });
+      return path.join(roots.workspace, file);
     });
     const answer: HostVerb<HostOutcome> = Effect.gen(function* () {
       switch (request.kind) {
@@ -818,7 +816,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           }
       }
     });
-    return Effect.provide(answer, requestLayer);
+    return Effect.provide(answer, env);
   }
 
   return {

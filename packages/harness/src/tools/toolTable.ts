@@ -26,7 +26,7 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
 import type { PluginContext } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type {
   ConfigProvider,

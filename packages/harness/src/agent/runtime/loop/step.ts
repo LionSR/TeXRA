@@ -62,7 +62,7 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import type { Plugin } from '@tools/plugins';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Settings } from '@shared/config/settings';
 import {

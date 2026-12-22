@@ -26,6 +26,7 @@ import { fencedBlock } from '@utils/text/stringUtils';
  * the permission every surface lists.
  */
 export interface ToolEditProposal {
+  /** The file's absolute path. */
   readonly path: string;
   /** Null when the file did not exist when this edit was proposed. */
   readonly originalContent: string | null;

@@ -12,7 +12,7 @@ import {
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
 import { resumeRun } from '@controllers/session/resumeRun';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
 import { createTempDirPlatform } from '@test/support/tempDirPlatform';
 import { useTempDirs } from '@test/support/tempDirs';

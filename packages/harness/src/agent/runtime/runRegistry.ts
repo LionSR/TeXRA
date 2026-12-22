@@ -41,7 +41,7 @@ import {
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { readActivationResult } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import {
   type CommitOrdinal,

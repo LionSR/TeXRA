@@ -4,7 +4,6 @@ import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - tools
 import type { AppSignals } from '@platform/appSignals';
-import { WorkspaceFs } from '@platform/rootedFs';
 import type { ToolResult } from '@shared/schemas';
 import { TRIVIAL_WRITE_OUTPUT } from '@shared/transcript/toolRowModel';
 import {
@@ -31,10 +30,11 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
 ): Effect.fn.Return<
   ToolResult,
   Error,
-  ToolContext | FileSystem.FileSystem | WorkspaceFs | AppSignals
+  ToolContext | FileSystem.FileSystem | AppSignals
 > {
   const prepared = yield* resolveWritableTarget(input.path);
-  const { displayPath, original } = prepared;
+  const { original } = prepared;
+  const displayPath = prepared.file.display;
 
   return yield* applyApprovedFileEdit({
     target: prepared,

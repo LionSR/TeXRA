@@ -6,7 +6,7 @@ import {
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import {
-  readDirectoryTypedTolerant,
+  readDirectoryTyped,
   entryTypeIn,
   removeBestEffort,
 } from '@texra-ai/worldline/node';
@@ -408,7 +408,7 @@ const hasExistingSource: (
   }
   // One unreadable entry must not turn "the source is already here" into a
   // failed download; the tolerant listing drops that entry instead.
-  const entries = yield* permanentFs(readDirectoryTypedTolerant(paperDirFull));
+  const entries = yield* permanentFs(readDirectoryTyped(paperDirFull));
   const hasTexFiles = entries.some(([name]) => isLatexFile(name));
   if (hasTexFiles) {
     yield* Effect.logInfo(`arXiv source already exists at: ${paperDirFull}`);

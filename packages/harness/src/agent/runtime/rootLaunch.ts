@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
-import type { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import {
   APPROVAL_BYPASS_KINDS,
   NO_APPROVAL_GRANTS,
@@ -45,9 +45,7 @@ export type SessionServices =
   | Interactions
   | PeerSessions
   | ProjectTools
-  | SessionRoots
-  | WorkspaceFs
-  | StorageFs;
+  | SessionRoots;
 
 /** A root launch as `session.start` hands it over: the configuration it
  *  resolved, the run id it minted, the start's options in its own words

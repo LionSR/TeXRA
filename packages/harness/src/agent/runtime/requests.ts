@@ -6,7 +6,7 @@
  */
 import { Context, Effect, HashMap, Option, Scope } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 
 import { ancestry, resolveBypass } from '@shared/approvalBypassKind';

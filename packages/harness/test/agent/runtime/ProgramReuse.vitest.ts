@@ -21,7 +21,7 @@ import { projectMemoryDir } from '@agent/memory/memoryLayout';
 import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
 import { ScriptTool } from '@tools/codemode/ScriptTool';
 import type { ITool } from '@texra-ai/worldline/plugins';

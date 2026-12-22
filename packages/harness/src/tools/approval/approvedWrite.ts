@@ -7,9 +7,10 @@ import * as nodePath from 'node:path';
 
 import { Effect, FileSystem, type PlatformError } from 'effect';
 
-import { WorkspaceFs } from '@platform/rootedFs';
-import { ToolError } from '@shared/schemas';
+import { asToolError, ToolError } from '@shared/schemas';
+import type { ToolPathResolution } from '@tools/pathResolution';
 import { mergeEditOnto } from '@tools/unifiedDiff';
+import { canonicalizePath } from '@utils/files/canonicalPath';
 import { withFileWriteLane } from '@utils/files/fileWriteLane';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { readEditorText, writeEditorText } from '@utils/files/fsDurability';
@@ -34,74 +35,74 @@ export class ApprovedEditConflictError extends ToolError {
  * result records the write (`edits`), which is what a later edit of the
  * file requires in the run's rows.
  *
- * The path is written through its own view of the filesystem: a
- * workspace-relative path through the session's confined `WorkspaceFs` view,
- * an already-absolute one (an external root, a worktree) through the process
- * `FileSystem`. The read, the merge and the write hold the file's lane
- * (`withFileWriteLane`, shared with every other writer of it), and a merge
- * that fails is an
- * {@link ApprovedEditConflictError} rather than a write of the approved
- * content over the concurrent change. The write is `writeEditorText`, the
+ * The read, the merge and the write hold the file's lane
+ * (`withFileWriteLane`, shared with every other writer of it). A merge that
+ * fails, and a link put in the path meanwhile, is an
+ * {@link ApprovedEditConflictError}, so the approved content lands neither
+ * over a concurrent change nor in another file. The write is `writeEditorText`, the
  * one a person's save makes: the file keeps its CRLF line endings, and a
  * write that fails partway leaves it as it was.
  */
 export const writeApprovedContent = Effect.fn('writeApprovedContent')(
   function* (
-    path: string,
+    /** The file, as `resolveToolPath` resolved it for the proposal. */
+    { absolute, real, display }: ToolPathResolution,
     /** The file as the edit was proposed against; `null` when it did not
      *  exist, which is not the same as an empty file. */
     original: string | null,
     finalContent: string,
   ): Effect.fn.Return<
     string,
-    ApprovedEditConflictError | PlatformError.PlatformError,
-    FileSystem.FileSystem | WorkspaceFs
+    ToolError | PlatformError.PlatformError,
+    FileSystem.FileSystem
   > {
-    const workspace = nodePath.isAbsolute(path)
-      ? undefined
-      : yield* WorkspaceFs;
-    const fs = workspace ?? (yield* FileSystem.FileSystem);
-    const file = workspace ? yield* workspace.resolve(path) : path;
+    const fs = yield* FileSystem.FileSystem;
     return yield* Effect.gen(function* () {
-      const exists = yield* entryExists(fs, path);
+      const now = yield* Effect.try({
+        try: () => canonicalizePath(absolute),
+        catch: asToolError,
+      });
+      if (now !== real) return yield* new ApprovedEditConflictError(display);
+      const exists = yield* entryExists(fs, absolute);
       // The proposal read the file as an editor does too, so a file nobody
       // touched meanwhile compares equal, BOM and line ends alike.
-      const base = exists ? yield* readEditorText(fs, path) : null;
+      const base = exists ? yield* readEditorText(fs, absolute) : null;
       const baseContent = base?.text ?? '';
       if (exists && baseContent === finalContent) return baseContent;
       // The file must be there exactly when it was there at proposal: one
       // deleted meanwhile is not recreated, one created meanwhile is not
       // merged into.
       if (exists !== (original !== null)) {
-        return yield* new ApprovedEditConflictError(path);
+        return yield* new ApprovedEditConflictError(display);
       }
       if (original === finalContent) return baseContent;
       let appliedContent = finalContent;
       if (original !== null && baseContent !== original) {
         const merged = mergeEditOnto(original, finalContent, baseContent);
         if (merged === undefined) {
-          return yield* new ApprovedEditConflictError(path);
+          return yield* new ApprovedEditConflictError(display);
         }
         appliedContent = merged;
       }
-      // A new file lands in its directories as an editor's save does: the
-      // parents are created inside the same view the file is written through.
+      // A new file lands in its directories as an editor's save does.
       if (!exists)
-        yield* fs.makeDirectory(nodePath.dirname(path), { recursive: true });
-      yield* writeEditorText(fs, path, appliedContent, base);
+        yield* fs.makeDirectory(nodePath.dirname(absolute), {
+          recursive: true,
+        });
+      yield* writeEditorText(fs, absolute, appliedContent, base);
       return appliedContent;
-    }).pipe(withFileWriteLane(file));
+    }).pipe(withFileWriteLane(absolute));
   },
 );
 
 /** {@link writeApprovedContent} for a caller that reports each file's
  *  outcome: a conflict is the value, every other failure stays one. */
 export function approvedWriteConflict(
-  path: string,
+  file: ToolPathResolution,
   original: string | null,
   finalContent: string,
 ) {
-  return writeApprovedContent(path, original, finalContent).pipe(
+  return writeApprovedContent(file, original, finalContent).pipe(
     Effect.as(undefined),
     Effect.catchIf(
       (error): error is ApprovedEditConflictError =>

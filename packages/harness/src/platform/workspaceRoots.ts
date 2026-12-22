@@ -10,6 +10,8 @@
  * holder: `SessionHandleInit.roots` is required, so every session is opened over roots its composition root named, and this
  * module declares the record without holding one.
  */
+import { Context } from 'effect';
+
 import type { ConfigProvider, StateStore } from '@shared/config/settings';
 
 /** One workspace's host services: its folder, storage, configuration and
@@ -53,3 +55,10 @@ export interface WorkspaceRoots {
    */
   readonly globalState: StateStore;
 }
+
+/** The roots of the session the caller runs in: provided once by the session
+ *  layer, read by its runs, requests and host commands. */
+export class SessionRoots extends Context.Service<
+  SessionRoots,
+  WorkspaceRoots
+>()('@texra-ai/worldline/session/SessionRoots') {}

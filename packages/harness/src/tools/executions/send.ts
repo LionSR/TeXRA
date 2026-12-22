@@ -14,7 +14,7 @@ import { Context, Effect } from 'effect';
 import { Inbox } from '@agent/followUp/Inbox';
 import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import { requestApproval } from '@agent/runtime/requests';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { acceptsFollowUp, runViewOf } from '@shared/session/sessionView';

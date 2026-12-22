@@ -5,7 +5,7 @@ import { Context, type Deferred, Effect } from 'effect';
 import type { Inbox } from '@agent/followUp/Inbox';
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
-import type { SessionRoots } from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import type {
   Approvals,
   SessionLog,

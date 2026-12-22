@@ -39,7 +39,7 @@ import type { RunServices } from '@agent/runtime/ToolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';
-import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { RunId } from '@shared/schemas';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
@@ -144,8 +144,7 @@ export const sessionOwnersLayer = (
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
-      // The project's side: its tools, its history store, and its roots with
-      // the rooted filesystems over them.
+      // The project's side: its tools, its history store and its roots.
       const tools = yield* (yield* ToolCatalogOwner).session;
       const history = yield* HistoryQuery.make.pipe(
         Effect.provideService(SessionLog, log),
@@ -156,7 +155,6 @@ export const sessionOwnersLayer = (
         Context.add(HistoryQuery, history),
         Context.add(SessionRoots, roots),
         Context.add(PeerSessions, yield* PeerSessions),
-        Context.merge(yield* Layer.build(sessionFsLayer(roots))),
       );
 
       // The session's presentation host, disposed after the runs.

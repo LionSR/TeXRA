@@ -21,7 +21,7 @@ import {
   type RegistrationError,
   registrationRows,
 } from '@agent/storage/runLifecycle';
-import type { SessionRoots } from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import {
   type AgentConfig,
   type RunId,

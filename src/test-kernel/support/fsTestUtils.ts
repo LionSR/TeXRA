@@ -9,21 +9,15 @@ import { stat } from 'node:fs/promises';
 // Third-party imports
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import * as NodePath from '@effect/platform-node/NodePath';
-import { Effect, type FileSystem, Layer, type Path } from 'effect';
+import { Effect, Layer } from 'effect';
 
 // Local imports
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-import {
-  sessionFsLayer,
-  type StorageFs,
-  type WorkspaceFs,
-} from '@platform/rootedFs';
 import { GlobalValues } from '@platform/processRuntime';
 import { GlobalDatabase } from '@shared/session/database';
 import { AppNamespace } from '@utils/system/appNamespace';
 
 import { nodeSpawnerLayer } from './childProcessTestLayer';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**
  * The `FileSystem`, `Path`, `ChildProcessSpawner` and `AppNamespace` services
@@ -39,26 +33,6 @@ export const nodePlatformLayer = Layer.mergeAll(
   // opens by hand are `texra.project-v1.db`, the file the fixtures hold.
   Layer.succeed(AppNamespace)('texra'),
 );
-
-/**
- * The session's rooted filesystems over real temp roots, together with the
- * Node `FileSystem` and `Path` beneath them — what a suite running a
- * `WorkspaceFs` / `StorageFs` consumer on `it.effect`'s own runtime provides,
- * including one that reads a selection outside the roots through the
- * process `FileSystem`.
- */
-export function rootedFsLayer(roots: {
-  readonly workspace: string | undefined;
-  readonly storage: string;
-}): Layer.Layer<
-  | WorkspaceFs
-  | StorageFs
-  | FileSystem.FileSystem
-  | Path.Path
-  | ChildProcessSpawner
-> {
-  return Layer.provideMerge(sessionFsLayer(roots), nodePlatformLayer);
-}
 
 /**
  * Whether `path` exists on disk. Non-ENOENT stat failures (permissions,

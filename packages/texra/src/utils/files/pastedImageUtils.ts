@@ -5,11 +5,10 @@ import * as path from 'node:path';
 import { Clock, Effect, FileSystem, Option, Schema } from 'effect';
 
 // Local imports
-import { StorageFs, withLogChannel } from '@texra-ai/worldline/plugins';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { PASTED_DIR, isPastedImage } from '@texra/shared/utils/pastedImageName';
-
-// Local imports - filesystem
 
 const CHANNEL = 'pastedImage';
 
@@ -95,23 +94,28 @@ const saveFailed = (cause: unknown): PastedImageSaveFailed =>
   });
 
 /**
- * Persist pasted image bytes into the shared `pasted/` directory of the
- * session's storage view and return the absolute path. Shared by the extension
+ * Persist pasted image bytes into the shared `pasted/` directory under the
+ * session's storage root and return the absolute path. Shared by the extension
  * webview host and the CLI so both produce identical on-disk media files that
  * flow through the same `run/mediaInput` path — no duplicated encoding.
  */
 export const savePastedImageBuffer = Effect.fn(
   'pastedImage.savePastedImageBuffer',
-)(function* (data: Uint8Array, fileName: string) {
-  const storageFs = yield* StorageFs;
-  const relativePath = yield* Effect.try({
-    try: () => path.join(PASTED_DIR, pastedImageFileName(fileName)),
+)(function* (
+  { storage }: Pick<WorkspaceRoots, 'storage'>,
+  data: Uint8Array,
+  fileName: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const directory = path.join(storage, PASTED_DIR);
+  const file = yield* Effect.try({
+    try: () => path.join(directory, pastedImageFileName(fileName)),
     catch: saveFailed,
   });
   return yield* Effect.gen(function* () {
-    yield* storageFs.makeDirectory(PASTED_DIR, { recursive: true });
-    yield* storageFs.writeFile(relativePath, data);
-    yield* sweepStaleFiles(storageFs, PASTED_DIR).pipe(withLogChannel(CHANNEL));
-    return yield* storageFs.resolve(relativePath);
+    yield* fs.makeDirectory(directory, { recursive: true });
+    yield* fs.writeFile(file, data);
+    yield* sweepStaleFiles(fs, directory).pipe(withLogChannel(CHANNEL));
+    return file;
   }).pipe(Effect.mapError(saveFailed));
 });

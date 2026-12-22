@@ -36,7 +36,7 @@ import {
   type BoundModel,
 } from '@agent/runtime/modelAccess/ModelAccess';
 import { modelFailureOf } from '@common/errors/failureVerdict';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import {
   type HistoryMessage,

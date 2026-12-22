@@ -22,7 +22,7 @@ import { Effect, ScopedRef } from 'effect';
 
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { Settings } from '@shared/config/settings';
 import {
   followUpKind,

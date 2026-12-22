@@ -1,5 +1,5 @@
 // Node imports
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
@@ -11,6 +11,7 @@ import { approvedWriteConflict } from '@texra-ai/worldline/plugins';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { writeApprovedContent } from '@tools/approval/approvedWrite';
+import { resolveToolPath } from '@tools/pathResolution';
 
 /** A host for the test's scope whose workspace holds `files`, and a tool
  *  call's services over it. */
@@ -26,6 +27,12 @@ const fakeHostWith = (files: Record<string, string> = {}) =>
     };
   });
 
+/** `paper.tex` as an edit tool resolves it when it proposes the edit. */
+const paper = (host: FakeHost['Service']) => {
+  const workspace = host.path('workspace');
+  return resolveToolPath({ roots: { workspace }, cwd: workspace }, 'paper.tex');
+};
+
 layer(SessionGraph.hosted)('approved write', (it) => {
   it.effect(
     'applies an approved edit over unrelated concurrent changes and refuses conflicting ones',
@@ -38,7 +45,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
           '/workspace/paper.tex': 'alpha\nbeta\nomega\nlocal\n',
         });
         const writeResult = yield* writeApprovedContent(
-          'paper.tex',
+          yield* paper(first.host),
           original,
           final,
         ).pipe(Effect.provide(first.tools));
@@ -56,7 +63,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
           '/workspace/paper.tex': 'rewritten\nby another\nwriter\n',
         });
         const conflict = yield* approvedWriteConflict(
-          'paper.tex',
+          yield* paper(second.host),
           original,
           final,
         ).pipe(Effect.provide(second.tools));
@@ -66,6 +73,28 @@ layer(SessionGraph.hosted)('approved write', (it) => {
             readFile(second.host.path('workspace/paper.tex'), 'utf-8'),
           ),
         ).toBe('rewritten\nby another\nwriter\n');
+
+        // Nor does it follow a link put in the file's place meanwhile.
+        const third = yield* fakeHostWith({
+          '/workspace/paper.tex': original,
+          '/outside.tex': original,
+        });
+        const target = yield* paper(third.host);
+        yield* Effect.promise(async () => {
+          await rm(target.absolute);
+          await symlink(third.host.path('outside.tex'), target.absolute);
+        });
+        const redirected = yield* approvedWriteConflict(
+          target,
+          original,
+          final,
+        ).pipe(Effect.provide(third.tools));
+        expect(redirected?.message).toContain('changed on disk');
+        expect(
+          yield* Effect.tryPromise(() =>
+            readFile(third.host.path('outside.tex'), 'utf-8'),
+          ),
+        ).toBe(original);
       }),
   );
 
@@ -86,7 +115,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
         '/workspace/paper.tex': before,
       });
       yield* writeApprovedContent(
-        'paper.tex',
+        yield* paper(host),
         before.replaceAll('\r\n', '\n'),
         after.replaceAll('\r\n', '\n'),
       ).pipe(Effect.provide(tools));
@@ -107,7 +136,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
       const latin1 = Buffer.from('caf\u00e9\nold\n', 'latin1');
       yield* Effect.promise(() => writeFile(file, latin1));
       const error = yield* writeApprovedContent(
-        'paper.tex',
+        yield* paper(host),
         latin1.toString('utf-8'),
         'caf\ufffd\nnew\n',
       ).pipe(Effect.flip, Effect.provide(tools));

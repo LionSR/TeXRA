@@ -8,10 +8,7 @@ import { HttpClient } from 'effect/http';
 
 // Local imports - desktop projects and conversations
 import type { Session } from '@texra-ai/worldline';
-import {
-  sessionFsLayer,
-  type PresentationEventHandlers,
-} from '@texra-ai/worldline/host';
+import { type PresentationEventHandlers } from '@texra-ai/worldline/host';
 import {
   GlobalValues,
   Secrets,
@@ -500,9 +497,10 @@ const receive = Effect.fn('slack.receive')(function* (
       });
       if (!image) continue;
       const path = yield* savePastedImageBuffer(
+        session.roots,
         Buffer.from(image.base64, 'base64'),
         generatePastedImageName(image.mimeType.slice('image/'.length)),
-      ).pipe(Effect.provide(sessionFsLayer(session.roots)));
+      );
       mediaFiles.push(path);
     }
     const missing =

@@ -12,7 +12,7 @@ import { Context, Effect, Exit, Fiber, Option } from 'effect';
 import { helperCall } from '@agent/runtime/helperModel';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {

@@ -37,8 +37,7 @@
  * - [`@texra-ai/worldline/builtins`](./builtins): the built-in plugins
  *   (`harnessBuiltins`, or one by one).
  * - [`@texra-ai/worldline/plugins`](./plugins): what a tool or plugin is
- *   written with (`defineTool`, `definePlugin`, `ToolContext`, `Settings`,
- *   `WorkspaceFs`).
+ *   written with (`defineTool`, `definePlugin`, `ToolContext`, `Settings`).
  * - [`@texra-ai/worldline/node`](./node): `nodePlatform(options)` and Node.js
  *   filesystem, SQLite, and process building blocks.
  * - [`@texra-ai/worldline/host`](./host): what a full application host (TeXRA's

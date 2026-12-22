@@ -29,7 +29,7 @@ import {
 } from '@agent/runtime/modelAccess/ModelAccess';
 import { resolveChildRunConcurrencyBudget } from '@agent/runtime/childRunBudget';
 import type { AppState } from '@platform/interfaces';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { Secrets } from '@platform/secrets';
 import type { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import {

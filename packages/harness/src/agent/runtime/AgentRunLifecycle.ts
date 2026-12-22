@@ -18,7 +18,7 @@ import {
 } from '@agent/storage/runLifecycle';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   type CellError,
   SessionLog,

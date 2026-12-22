@@ -90,11 +90,9 @@ export {
 // An agent's memory folders, for a host that opens them outside a run.
 export { memoryFolders, type MemoryFolder } from '@agent/memory/memoryLayout';
 export type { PluginToolServices } from '@agent/runtime/ToolServices';
-// What a tool body and a plugin layer read beyond their call: the rooted
-// file systems, catalog settings against the caller's stores, the
-// process's secrets and app signals, and the log channel its entries name.
-export { StorageFs, WorkspaceFs } from '@platform/rootedFs';
-export type { RootedFileSystem } from '@utils/files/rootedFileSystem';
+// What a tool body and a plugin layer read beyond their call: catalog
+// settings against the caller's stores, the process's secrets and app
+// signals, and the log channel its entries name.
 // Settings, the config and state store ports they are read and written
 // through (a `WorkspaceRoots` carries them), and those ports' failures.
 export {

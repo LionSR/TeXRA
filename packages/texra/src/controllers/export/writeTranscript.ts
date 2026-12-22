@@ -8,10 +8,10 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 // Local imports - export data and storage
-import { runDirUnder, StorageFs } from '@texra-ai/worldline/plugins';
+import { runDirUnder } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
 import {
   renderTranscript,
@@ -40,11 +40,11 @@ export const writeTranscript = Effect.fn('writeTranscript')(
     { session }: { readonly session: Session },
   ) {
     const { filename, text } = yield* renderTranscript(session, runId, format);
-    const storageFs = yield* StorageFs;
+    const fs = yield* FileSystem.FileSystem;
     const directory = runDirUnder(session.roots.storage, runId);
     const file = path.join(directory, filename);
-    yield* storageFs.makeDirectory(directory, { recursive: true });
-    yield* storageFs.writeFileString(file, text);
+    yield* fs.makeDirectory(directory, { recursive: true });
+    yield* fs.writeFileString(file, text);
     return file;
   },
   Effect.catch((error) => {

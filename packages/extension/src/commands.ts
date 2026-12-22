@@ -4,12 +4,7 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { API_KEY_PROVIDER_IDS, type ApiKeyProviderId } from '@texra-ai/llm';
-import { sessionFsLayer } from '@texra-ai/worldline/host';
-import {
-  withLogChannel,
-  type StorageFs,
-  type WorkspaceFs,
-} from '@texra-ai/worldline/plugins';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
@@ -40,15 +35,10 @@ import type {
 const REGISTRY_CHANNEL = 'ExtensionCommandRegistry';
 
 /**
- * A command's program. The registration boundary below runs it once, over
- * the window's rooted filesystems, and finishes `executeCommand` with its
- * value.
+ * A command's program. The registration boundary below runs it once and
+ * finishes `executeCommand` with its value.
  */
-type CommandProgram = Effect.Effect<
-  unknown,
-  Error,
-  TexraProcessServices | WorkspaceFs | StorageFs
->;
+type CommandProgram = Effect.Effect<unknown, Error, TexraProcessServices>;
 
 /**
  * Every extension command but the comment threads' own, which
@@ -100,8 +90,7 @@ export const setApiKeyHandler = (roots: WorkspaceRoots) =>
  * Register a table of catalog commands against `vscode.commands`. A
  * command's arguments are decoded first, and a bad payload is reported and
  * answers `false`. The registered callback is the command's one execution
- * boundary: it runs the handler's program over the window's rooted
- * filesystems and returns that promise, so VS Code forwards the program's
+ * boundary: it runs the handler's program and returns that promise, so VS Code forwards the program's
  * value and rejection to `executeCommand` callers instead of swallowing a
  * rejection.
  */
@@ -129,9 +118,7 @@ export function registerHandlers(
           );
           return false;
         }
-        return runtime.runPromise(
-          Effect.provide(program.success, sessionFsLayer(roots)),
-        );
+        return runtime.runPromise(program.success);
       }),
     );
   }
@@ -176,7 +163,7 @@ export function registerCommands(
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
-    'texra.cloneOverleafProject': () => cloneOverleafProject(),
+    'texra.cloneOverleafProject': () => cloneOverleafProject(roots),
     'texra.removeApiKey': () => removeApiKey(roots),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),
     'texra.setApiKey': setApiKeyHandler(roots),

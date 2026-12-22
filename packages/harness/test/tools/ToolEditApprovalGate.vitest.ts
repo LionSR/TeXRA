@@ -2,12 +2,12 @@
 
 // Node imports
 import * as assert from 'node:assert';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Context, Effect, Exit, Fiber, FileSystem, Layer, Queue } from 'effect';
+import { Context, Effect, Exit, Fiber, Layer, Queue } from 'effect';
 
 // Local imports
 
@@ -15,7 +15,6 @@ import { type RequestDecision } from '@texra-ai/worldline/schemas';
 import {
   requestToolEditApproval,
   type PluginToolServices,
-  WorkspaceFs,
   undoHunks,
 } from '@texra-ai/worldline/plugins';
 import { seedEditedFiles } from '@test/support/runRecordSeeds';
@@ -63,91 +62,25 @@ const setUp = (
     const runId = yield* publishTestRunStart(session);
     const decisions = yield* autoDecideRequests(session, decide);
 
-    // The write side of both views the edit flow reaches: an absolute path
-    // writes through the process `FileSystem`, a workspace-relative one
-    // through the session's rooted `WorkspaceFs` view. One recorder serves
-    // both, so a case asserts on what was applied either way; the staged
-    // file's rename over the target is a no-op.
-    const writes: Array<{ target: string; content: string }> = [];
-    const record = (target: string, content: Uint8Array) =>
-      Effect.sync(() => {
-        writes.push({
-          target,
-          content: Buffer.from(content).toString('utf-8'),
-        });
-      });
-    // The workspace-relative half of the read side, which no real directory
-    // backs.
-    const relativeFiles = new Map<
-      string,
-      { exists: boolean; content: string }
-    >();
-
     return {
       workspaceRoot,
       api,
       session,
       runId,
       approvalPolicy,
-      writes,
       // The tool edits the run asked, as the session view listed them.
       openedEdits: () =>
         decisions.opened.filter((event) => event.payload.kind === 'toolEdit'),
-      // Seeds the file a tool edits: on disk for the edit flow's own read,
-      // and in the rooted view a relative path resolves through. Whether the
-      // run has read the file is a fact of its rows, seeded apart.
-      stubWorkspaceFile: (
-        filePath: string,
-        options: { exists: boolean; content: string },
-      ) => {
-        const absolutePath = path.join(workspaceRoot, filePath);
-        if (options.exists) {
-          mkdirSync(path.dirname(absolutePath), { recursive: true });
-          writeFileSync(absolutePath, options.content);
-        }
-        relativeFiles.set(filePath, options);
-      },
-      /**
-       * Run a tool call with the exact per-call capabilities a dispatched
-       * tool receives, over the stubbed halves of the edited files.
-       */
+      /** Run a tool call with the per-call capabilities a dispatched tool
+       *  receives. */
       inRun: <A, E>(effect: Effect.Effect<A, E, PluginToolServices>) =>
-        Effect.gen(function* () {
-          const workspaceFs = yield* WorkspaceFs;
-          const processFs = yield* FileSystem.FileSystem;
-          return yield* effect.pipe(
-            Effect.provideService(WorkspaceFs, {
-              ...workspaceFs,
-              exists: (target: string) =>
-                Effect.succeed(relativeFiles.get(target)?.exists ?? false),
-              readFile: (target: string) =>
-                Effect.succeed(
-                  Buffer.from(
-                    relativeFiles.get(target)?.content ?? '',
-                    'utf-8',
-                  ),
-                ),
-              writeFile: record,
-              chmod: () => Effect.void,
-              rename: () => Effect.void,
-              makeDirectory: () => Effect.void,
-            }),
-            Effect.provideService(FileSystem.FileSystem, {
-              ...processFs,
-              writeFile: record,
-              chmod: () => Effect.void,
-              rename: () => Effect.void,
-              makeDirectory: () => Effect.void,
-            }),
-          );
-        }).pipe(
-          Effect.provide(
-            nativeToolTestLayer({
-              callId: 'write',
-              workingDirectory: workspaceRoot,
-              run: { runId, session },
-            }),
-          ),
+        Effect.provide(
+          effect,
+          nativeToolTestLayer({
+            callId: 'write',
+            workingDirectory: workspaceRoot,
+            run: { runId, session },
+          }),
         ),
     };
   });
@@ -158,15 +91,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   (it) => {
     it.effect('edits the first line of a file that starts with a BOM', () =>
       Effect.gen(function* () {
-        const { session, runId, stubWorkspaceFile, inRun, writes } =
-          yield* setUp();
+        const { session, runId, workspaceRoot, inRun } = yield* setUp();
+        const file = path.join(workspaceRoot, 'bom.tex');
         // The proposal and the approved write read the same bytes: a BOM one
         // of them dropped made line 1 differ, and the edit read as a
         // concurrent change to the line it replaces.
-        stubWorkspaceFile('bom.tex', {
-          exists: true,
-          content: '\uFEFF\\section{Old}\nbody\n',
-        });
+        mkdirSync(workspaceRoot, { recursive: true });
+        writeFileSync(file, '\uFEFF\\section{Old}\nbody\n');
         yield* seedEditedFiles(session, runId, ['bom.tex']);
 
         // A literal edit also preserves every JavaScript replacement pattern.
@@ -180,14 +111,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         );
 
         assert.strictEqual(result.status, 'executed');
-        assert.deepStrictEqual(
-          writes.map((write) => write.content),
-          [`\uFEFF\\section{${replacement}}\nbody\n`],
-        );
+        const written = readFileSync(file, 'utf-8');
+        assert.strictEqual(written, `\uFEFF\\section{${replacement}}\nbody\n`);
         // The result records the change itself: taken back out of the
         // file as written, it gives the file a diff view shows beside it.
         assert.strictEqual(
-          undoHunks(writes[0]?.content ?? '', result.edits?.[0]?.hunks ?? []),
+          undoHunks(written, result.edits?.[0]?.hunks ?? []),
           '\uFEFF\\section{Old}\nbody\n',
         );
       }),
