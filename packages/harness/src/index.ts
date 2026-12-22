@@ -73,8 +73,10 @@ export type {
   SessionHost,
   StartInput,
 } from './effect/sessions.js';
+// Whether a string a program kept is the run id `session.resume` takes.
+export { isRunId } from '@shared/schemas';
 // What a session's methods take and hand out is on `./schemas`: a run's id
-// (`session.resume`), a display event (`view`), a stored conversation's
+// (`RunId`), a display event (`view`), a stored conversation's
 // nodes (`records.readConversation(runId)`), a request (`session.request`)
 // with the errors it is refused with, and the request an `ApprovalHandler`
 // is asked with and the decision it answers. A commit position and what
@@ -103,7 +105,8 @@ export type {
   StreamStartEvent,
 } from '@shared/session/agentEvent';
 export { responseText } from '@agent/trace/AgentTrace';
-export type { RunEnd } from '@shared/schemas';
+// `runEndErrorMessage` words a failed end's `error`.
+export { runEndErrorMessage, type RunEnd } from '@shared/schemas';
 
 // A session's stored runs: their listing, records, and deletion.
 export type { HeldRun } from './effect/sessionReads.js';

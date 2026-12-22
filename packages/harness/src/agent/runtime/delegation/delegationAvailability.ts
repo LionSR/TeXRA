@@ -138,7 +138,7 @@ export const selectAvailableDelegationModel = Effect.fn(
   }
   if (decision._tag === 'Unavailable') {
     return yield* new ToolError(
-      `Model "${decision.model}" is not currently available for delegation with the currently configured model access. Available models: ${availableModels.join(', ')}.`,
+      `Model "${decision.model}" is not currently available for delegation. It must be enabled (at first, the \`curatedModels\` of the settings catalog) and have a key or sign-in. Available models: ${availableModels.join(', ')}.`,
     );
   }
   return decision;
