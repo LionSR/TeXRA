@@ -123,6 +123,12 @@ Everything below is relative to 0.40.10.
 - **Agents have names**: the label they were given, or a star's name such as Vega.
   Any agent can message another in the project, and the message appears in both
   conversations as "Vega → reviewer".
+- **A subscription limit no longer ends the work.** The task says when the limit
+  resets and continues by itself after it. Turn this off under **Settings → Agents →
+  Advanced**.
+- **A failed model request says what went wrong and what to do.** You see each
+  automatic retry count down. If the retries run out, **Try again**, or `/retry` in
+  the terminal, goes on from the same point.
 - **It suggests what to send next.** When a turn ends, up to three messages appear.
   Click one, press `Tab` for the first, or `↓` in the terminal; it fills your draft and
   sends nothing. Each message you send costs at most one short extra request, and a long

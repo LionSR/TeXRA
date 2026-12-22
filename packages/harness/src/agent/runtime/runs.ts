@@ -9,8 +9,8 @@ import type { RouteUnavailable } from '@common/errors/agentErrors';
  * What a host can ask of a running tool-use loop: the members something
  * reads, and nothing else. The loop attaches them to its run while it can
  * act on them; a stop is the run fiber's interruption, not a control. A
- * switch or a `/compact` is held in the loop's memory until the loop takes
- * it, as Codex holds them: a process that exits first drops it.
+ * switch, a `/compact` or a retry is held in the loop's memory until the
+ * loop takes it, as Codex holds them: a process that exits first drops it.
  */
 export interface RunControls {
   modelSwitchDisabledReason(
@@ -22,6 +22,8 @@ export interface RunControls {
   /** Compact the history at the next request; a loop waiting for input
    *  wakes for it. */
   compact(): void;
+  /** Send the failed turn again, now: a loop waiting after one goes on. */
+  retry(): void;
 }
 
 /** A run held in this process, from registration through finalization. */

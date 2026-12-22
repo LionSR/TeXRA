@@ -21,6 +21,7 @@ import {
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
   chatgptPlanName,
+  providerDisplayName,
   type KeyPlanRoute,
   type PlanRoute,
 } from '@texra-ai/llm';
@@ -33,12 +34,14 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import {
   formatCostUsd,
+  formatResetDuration,
   joinFacts,
   modelFailureMessage,
   subscriptionOn,
-  usageLimitMessage,
+  truncateSummary,
   usedUpPlanOf,
 } from '@texra-ai/worldline/schemas';
+import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 
 /** A key plan's names: its display name, and that name as a subscription. */
 const codingPlanNames = (route: KeyPlanRoute) => {
@@ -125,31 +128,110 @@ export function modelAvailabilityLabel({
     : AVAILABILITY_LABEL[availability];
 }
 
+/** How much of a provider's own message the words quote. Some answer with a
+ *  whole page; the row's details hold all of it. */
+const DETAIL_MAX_LENGTH = 200;
+
+/** Why a model call failed, and what the person can do about it. */
+interface FailureWords {
+  readonly reason: string;
+  readonly remedy?: string;
+}
+
 /**
  * A model call's failure as a person reads it, from the verdict the run
- * recorded: a used-up plan (the plan, its tier and when it resets), or a
- * subscription that could not bill (the session's failure, and whether a
- * sign-in fixes it), in these words; any other failure in the harness's
- * plain words, with what to do about a credential the provider rejected.
+ * recorded. One case per class of failure someone acts on differently: a
+ * subscription that could not bill, a used-up plan or credit, a rejected
+ * credential, a conversation too long for the model, a provider that is busy
+ * or down, and the network. What the provider said itself is quoted only
+ * where the verdict says no more.
+ *
+ * `at` is when the call failed, where the words are read later than that: a
+ * reset is then a date, since a wait would be counted from the wrong time.
  */
-function modelFailureText(failure: ModelFailure): string {
-  if (failure.source === 'route' && failure.session !== undefined) {
+function modelFailureWords(failure: ModelFailure, at?: number): FailureWords {
+  const detail = truncateSummary(failure.message, DETAIL_MAX_LENGTH).replace(
+    /\.$/,
+    '',
+  );
+  if (failure.source === 'route') {
+    if (failure.session === undefined) return { reason: failure.message };
     const { subscriptionLabel, signInLabel } =
       SESSION_ACCOUNTS[failure.session.route];
     const remedy = failure.session.needsReauth
       ? `${signInLabel} again`
       : 'Try again in a moment';
-    const detail = failure.message.endsWith('.')
-      ? failure.message
-      : `${failure.message}.`;
-    return `${subscriptionLabel} unavailable: ${detail} ${remedy}, or turn off "${subscriptionLabel}".`;
+    return {
+      reason: `${subscriptionLabel} unavailable: ${detail}.`,
+      remedy: `${remedy}, or turn off "${subscriptionLabel}".`,
+    };
   }
+  const { quota, status } = failure;
+  const provider =
+    failure.provider === undefined
+      ? 'The provider'
+      : providerDisplayName(failure.provider);
   const used = usedUpPlanOf(failure);
-  if (used !== undefined) return usageLimitMessage(used, PLAN_NAMES[used.plan]);
-  const plain = modelFailureMessage(failure);
-  return failure.source === 'model' && failure.kind === 'authentication'
-    ? `${plain.replace(/\.$/, '')}. Check the API key or sign in again.`
-    : plain;
+  if (used !== undefined) {
+    const { plan, fallback } = PLAN_NAMES[used.plan];
+    const reset = resetText(used.resetsInMs, at);
+    return {
+      reason: `${plan} usage limit reached.${reset}`,
+      remedy: `Switch to ${fallback} to keep working, or wait until the limit resets.`,
+    };
+  }
+  if (quota !== undefined)
+    return {
+      reason: `${provider} says this account is out of credit or over its spending limit.`,
+      remedy: 'Add credit with the provider, or switch to another model.',
+    };
+  const code = status === undefined ? '' : ` (${status})`;
+  if (failure.kind === 'authentication')
+    return {
+      reason: `${provider} rejected the credentials${code}.`,
+      remedy: 'Check the API key or sign in again.',
+    };
+  if (failure.kind === 'context-overflow')
+    return {
+      reason: 'This conversation is too long for the model.',
+      remedy:
+        'Trying again sends the same request. Switch to a model with a larger context window, or start a new task.',
+    };
+  if (failure.kind === 'transport')
+    return {
+      reason: `Could not reach ${failure.provider === undefined ? 'the provider' : provider}: ${detail}.`,
+      remedy: 'Check your connection, then try again.',
+    };
+  if (status === 429)
+    return {
+      reason: `${provider} is limiting requests${code}: ${detail}.`,
+      remedy: 'Wait a moment, then try again.',
+    };
+  if (status !== undefined && status >= 500)
+    return {
+      reason: `${provider} could not answer${code}: ${detail}.`,
+      remedy: 'This is usually temporary. Try again in a moment.',
+    };
+  return { reason: `${provider} rejected the request${code}: ${detail}.` };
+}
+
+/** When a used-up plan resets, as a sentence: a date where the words are
+ *  read after the failure (`at`), else the wait. */
+function resetText(resetsInMs: number | undefined, at?: number): string {
+  if (resetsInMs === undefined) return '';
+  return at === undefined
+    ? ` Resets in ${formatResetDuration(resetsInMs)}.`
+    : ` Resets ${formatShortDateTime(at + resetsInMs)}.`;
+}
+
+/** Why a model call failed, without what to do about it. */
+export const modelFailureReason = (failure: ModelFailure): string =>
+  modelFailureWords(failure).reason;
+
+/** A model call's failure and what to do about it ({@link modelFailureWords}). */
+function modelFailureText(failure: ModelFailure, at?: number): string {
+  const { reason, remedy } = modelFailureWords(failure, at);
+  return remedy === undefined ? reason : `${reason} ${remedy}`;
 }
 
 /** A failure a host shows: a model call's in {@link modelFailureText}'s
@@ -167,32 +249,38 @@ export function shownFailureText({
 /**
  * An error row as a person reads it: its headline, and its details as one
  * `key: value` line each (the block a copy or a full-output reader takes). A
- * model failure reads in {@link modelFailureText}'s words wherever the row
- * shows the harness's plain words for it: its headline, or its `message`
- * detail.
+ * model failure reads in {@link modelFailureText}'s words, as the headline
+ * where the row's own is only the harness's plain words for it, else under
+ * it; its `message` detail is what the provider said.
  */
-export function errorRowText({ summary, details, failure }: ErrorRow): {
+export function errorRowText({
+  summary,
+  details,
+  failure,
+  timestamp,
+}: ErrorRow): {
   readonly summary: string;
   /** Why the request failed, when the summary does not say it. */
   readonly reason: string | undefined;
   readonly detailText: TranscriptText;
 } {
-  const plain =
-    failure === undefined ? undefined : modelFailureMessage(failure);
-  const worded = (text: string): string =>
-    failure !== undefined && text === plain ? modelFailureText(failure) : text;
+  let headline = summary.full;
+  let reason: string | undefined;
+  if (failure !== undefined) {
+    const words = modelFailureText(failure, timestamp);
+    if (headline === modelFailureMessage(failure)) headline = words;
+    else reason = words;
+  }
+  const said = failure?.source === 'model' ? failure.message : '';
   return {
-    summary: worded(summary.full),
-    reason:
-      failure === undefined || summary.full === plain
-        ? undefined
-        : modelFailureText(failure),
+    summary: headline,
+    reason,
     detailText: transcriptText(
       details
-        .map(
-          ({ key, value }) =>
-            `${key}: ${key === 'message' ? worded(value) : value}`,
-        )
+        .flatMap(({ key, value }) => {
+          const shown = failure && key === 'message' ? said : value;
+          return shown === '' ? [] : [`${key}: ${shown}`];
+        })
         .join('\n'),
     ),
   };

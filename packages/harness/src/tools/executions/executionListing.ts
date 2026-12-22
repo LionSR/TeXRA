@@ -17,7 +17,7 @@ import { openProject, openProjects } from '@agent/runtime/peerSessions';
 import { SessionRoots } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
 import {
-  earliestNoteDue,
+  continuesAt,
   inRunTree,
   runViewOf,
   type RunView,
@@ -84,7 +84,7 @@ const listRuns = Effect.fn('listRuns')(function* (
   // run continues by itself at that time, which a caller about to message
   // or wait for it needs to know.
   const marks = (run: RunView): string => {
-    const due = earliestNoteDue(run);
+    const due = continuesAt(run);
     const unread = run.queuedFollowUps.filter(
       (queued) => queued.due === undefined,
     ).length;

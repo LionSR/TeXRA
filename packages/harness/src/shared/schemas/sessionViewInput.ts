@@ -6,6 +6,7 @@
  */
 import { Schema } from 'effect';
 
+import { ModelFailureSchema } from './errors';
 import { RunIdSchema } from './identifiers';
 import { PendingRequestSchema } from './request';
 import {
@@ -72,6 +73,20 @@ export const SessionSubscriptionSchema = Schema.Struct({
 /** The request a session, a service or a renderer makes for view inputs. */
 export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
 
+/** A failed model call its run is about to send again by itself. No row
+ *  records it: a call's attempts are its process's. */
+export const ModelRetrySchema = Schema.Struct({
+  runId: RunIdSchema,
+  failure: ModelFailureSchema,
+  /** Which automatic retry comes next, of how many the call has. */
+  attempt: PositiveIntSchema,
+  of: PositiveIntSchema,
+  /** When it is sent, in epoch milliseconds. */
+  at: Schema.Int,
+});
+/** A failed model call about to be sent again ({@link ModelRetrySchema}). */
+export type ModelRetry = typeof ModelRetrySchema.Type;
+
 /**
  * The history this process opened and the live facts absent from its rows.
  * The registry names the runs a launch here holds. An unfinished run
@@ -83,6 +98,8 @@ const LocalInputSchema = Schema.TaggedStruct('local', {
   revision: SessionSubscriptionSchema.fields.revision,
   runsHere: Schema.Array(RunIdSchema),
   requests: Schema.Array(PendingRequestSchema),
+  /** The model calls waiting to be sent again, one per run. */
+  retrying: Schema.optionalKey(Schema.Array(ModelRetrySchema)),
   /** Roots whose conversations another connected client controls. */
   controlledElsewhere: Schema.optionalKey(Schema.Array(RunIdSchema)),
 });

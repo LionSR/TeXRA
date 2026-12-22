@@ -197,6 +197,17 @@ export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
   description: 'Retries after a failed model request, 0 to 5.',
 } as const satisfies SettingRow<number>;
 
+/** Whether a chat whose plan ran out sends its turn again when the plan's
+ *  limit resets. The same plan pays, so it is on. */
+export const MODEL_RETRY_AT_RESET_SETTING = {
+  key: 'model.retry.atReset',
+  slot: 'config',
+  schema: booleanWithDefault(true),
+  title: 'Continue when a usage limit resets',
+  description:
+    'A task that stops at a subscription limit continues by itself after the limit resets.',
+} as const satisfies SettingRow<boolean>;
+
 /**
  * Whether a run waiting for a person offers messages they may send next
  * (`suggestFollowUps`, `agent/runtime/run/followUpSuggestions.ts`): one more
@@ -415,6 +426,7 @@ const HARNESS_SETTINGS = [
   OPENAI_FAST_TIER_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
+  MODEL_RETRY_AT_RESET_SETTING,
   SUGGEST_FOLLOW_UPS_SETTING,
   CHATGPT_PREFER_SUBSCRIPTION_SETTING,
   XAI_PREFER_SUBSCRIPTION_SETTING,

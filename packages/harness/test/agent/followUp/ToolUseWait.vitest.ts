@@ -5,10 +5,15 @@ import * as path from 'node:path';
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Effect, Fiber, Layer, Schedule, Stream, Context } from 'effect';
+import { TestClock } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
 // Local imports
-import type { TurnProtocolSchema, TurnResult } from '@texra-ai/llm';
+import {
+  ModelError,
+  type TurnProtocolSchema,
+  type TurnResult,
+} from '@texra-ai/llm';
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import { appendRow, positionRow } from '@agent/runtime/loop/rows';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
@@ -363,6 +368,69 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               'and stop',
             ]);
           }),
+      );
+    });
+
+    // What can go wrong with a turn that sends itself again: too early, lost
+    // to a restart, or billed to an account the person did not choose.
+    describe('a turn whose plan ran out', () => {
+      const PLAN = 'glm-coding-plan-subscription';
+      const onPlan = {
+        billing: PLAN,
+        route: {
+          kind: 'api-key',
+          endpoint: 'https://api.z.ai',
+          provider: 'glm',
+          plan: PLAN,
+        },
+      } as const;
+      const HOUR = 3_600_000;
+      const limitReached = new ModelError({
+        kind: 'provider-rejection',
+        message: 'Usage limit reached',
+        status: 429,
+        retryable: false,
+        quota: { plan: PLAN, resetsInMs: HOUR },
+      });
+
+      it.effect.each([
+        { name: 'on the same plan', bound: onPlan, sent: 1 },
+        { name: 'never on another account', bound: {}, sent: 0 },
+      ])(
+        'is sent again after the reset, across a restart, $name',
+        ({ bound, sent }) =>
+          Effect.gen(function* () {
+            const session = yield* quietSession();
+            const runId = yield* startedRun(session);
+            const history = Context.get(session, RunHistory);
+            const first = yield* forkLoop({
+              runId,
+              session,
+              bound: onPlan,
+              script: [limitReached],
+            });
+            yield* first.park(0);
+            yield* Fiber.interrupt(first.fiber);
+            const asked = userTexts(yield* history.load(runId));
+
+            const resumed = yield* forkLoop({
+              runId,
+              session,
+              resume: true,
+              bound,
+              script: [textTurn('went on')],
+            });
+            yield* resumed.park(0);
+            yield* TestClock.adjust(HOUR);
+            expect(resumed.attempts()).toBe(0);
+            yield* TestClock.adjust('1 minute');
+            if (sent > 0) yield* resumed.park(1);
+            expect(resumed.attempts()).toBe(sent);
+            const state = yield* history.load(runId);
+            expect(state?.failed?.resendAt).toBeUndefined();
+            expect(userTexts(state)).toEqual(asked);
+            yield* Fiber.interrupt(resumed.fiber);
+          }).pipe(Effect.provide(TestClock.layer())),
       );
     });
 

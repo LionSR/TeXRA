@@ -123,9 +123,9 @@ export interface ServiceControl {
 
 /** The runs a drain waits for: those held here and not between turns. A
  * launch counts even before the view shows it. Only service.hello needs
- * the full count. A project's lease also counts a run waiting on a note
- * not yet due (`openProjects`), which a drain stops: its note stays
- * queued and is read at its next resume. */
+ * the full count. A project's lease also counts a run due to continue by
+ * itself later (`openProjects`), which a drain stops: its rows keep the
+ * time, and its next resume waits for it again. */
 export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(

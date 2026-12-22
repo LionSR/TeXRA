@@ -54,6 +54,7 @@ Because a project file can arrive with a cloned repository, it cannot set your a
 | Model for new terminal tasks     | `texra.model`                            | Chosen by TeXRA         | Either                               |
 | Helper model for small steps     | `texra.helperModel`                      | Chosen by TeXRA         | App                                  |
 | Automatic retries (0 to 5)       | `texra.model.retry.maxAttempts`          | `2`                     | Either                               |
+| Continue when a limit resets     | `texra.model.retry.atReset`              | `true`                  | Either                               |
 | Compaction threshold (%)         | `texra.model.compactionThresholdPercent` | `75` (`0` is off)       | Either                               |
 | Agents at once                   | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
 | Suggest next messages            | `texra.suggestFollowUps`                 | `true`                  | User                                 |

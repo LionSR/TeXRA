@@ -31,6 +31,9 @@ import {
   RUN_OUTCOME,
   type RunOutcome,
   FactNameSchema,
+  FailedTurnSchema,
+  ModelRetrySchema,
+  usedUpPlanOf,
   NonNegativeIntSchema,
   PositiveIntSchema,
 } from '@shared/schemas';
@@ -53,8 +56,13 @@ const RunStandingSchema = Schema.Union([
     since: Schema.NullOr(PositiveIntSchema),
   }),
   /** Between turns, its next message continuing it; `held` while a launch
-   *  here still drives it. */
-  Schema.Struct({ kind: Schema.Literal('waiting'), held: Schema.Boolean }),
+   *  here still drives it, `failed` when its last turn ended on a failed
+   *  model call. */
+  Schema.Struct({
+    kind: Schema.Literal('waiting'),
+    held: Schema.Boolean,
+    failed: Schema.optionalKey(FailedTurnSchema),
+  }),
   /** Cut while it worked: not ended, not between turns, and nobody here
    *  drives it (its process stopped before it finished). A resume
    *  continues it. */
@@ -113,15 +121,19 @@ const QueuedMessageSchema = Schema.Struct({
 /** One message waiting for its run. */
 export type QueuedMessage = ReadonlyDeep<typeof QueuedMessageSchema.Type>;
 
-/** When a run continues with nobody asking: the earliest time among the
- *  notes it wrote itself for later (`wake`), in epoch milliseconds;
- *  undefined when it holds none. A time already past is a note that came
- *  due while no process held the run. */
-export const earliestNoteDue = ({
+/** When a run continues with nobody asking, in epoch milliseconds: the
+ *  earliest among the notes it wrote itself for later (`wake`) and the time
+ *  its failed turn is sent again; undefined when nothing will continue it.
+ *  A time already past came while no process held the run. */
+export const continuesAt = ({
   queuedFollowUps,
-}: Pick<RunView, 'queuedFollowUps'>): number | undefined => {
-  const dues = queuedFollowUps.flatMap(({ due }) => due ?? []);
-  return dues.length > 0 ? Math.min(...dues) : undefined;
+  standing,
+}: Pick<RunView, 'queuedFollowUps' | 'standing'>): number | undefined => {
+  const times = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  const resendAt =
+    standing.kind === 'waiting' ? standing.failed?.resendAt : undefined;
+  if (resendAt !== undefined) times.push(resendAt);
+  return times.length > 0 ? Math.min(...times) : undefined;
 };
 
 /** A task summary. A live text fragment leaves it in place. */
@@ -159,6 +171,9 @@ const RunViewSchema = Schema.Struct({
    *  is the one-word status a model reads of a run (the run listing, the
    *  `runs` table of the history query). */
   standing: RunStandingSchema,
+  /** The failed model call it is about to send again by itself, while its
+   *  process waits to; null otherwise. */
+  retrying: Schema.NullOr(ModelRetrySchema),
   /** Another client controls this run's conversation, including its children. */
   controlledElsewhere: Schema.Boolean,
   /** What the run's banner says: its end lost its result, in that
@@ -325,7 +340,13 @@ export type RunSetup = typeof RunSetupSchema.Type;
 const RunStatusKeySchema = Schema.Union([
   RunPositionSchema,
   RunOutcomeSchema,
-  Schema.Literals(['starting', 'resuming', 'interrupted', 'waitingOnUser']),
+  Schema.Literals([
+    'starting',
+    'resuming',
+    'interrupted',
+    'waitingOnUser',
+    'limited',
+  ]),
 ]);
 
 /** A run's outcome, loop position or more specific status while in progress. */
@@ -374,9 +395,9 @@ export const ProjectRunSchema = Schema.Struct({
   launchedAt: RunViewSchema.fields.launchedAt,
   /** This process holds the run, including while it waits for a message. */
   live: Schema.Boolean,
-  /** When the task continues with nobody asking (`earliestNoteDue`), in
-   *  epoch milliseconds; absent when it holds no note for a later time. */
-  noteDue: Schema.optionalKey(Schema.Int),
+  /** When the task continues with nobody asking, in epoch milliseconds;
+   *  absent when nothing will continue it. */
+  continuesAt: Schema.optionalKey(Schema.Int),
 });
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;
@@ -519,7 +540,9 @@ export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
 
 /**
  * The one reading of a run's status: a request waiting on the user, its own
- * or one of a run under it, outranks its standing.
+ * or one of a run under it, outranks its standing. A run waiting after a
+ * failed turn reads as the failure: `limited` when a plan ran out, which its
+ * reset clears, else `failed`.
  */
 export function runStatusKey(
   run: Pick<
@@ -537,7 +560,8 @@ export function runStatusKey(
     case 'created':
       return 'ready';
     case 'waiting':
-      return 'waiting';
+      if (standing.failed === undefined) return 'waiting';
+      return usedUpPlanOf(standing.failed.failure) ? 'limited' : 'failed';
     case 'running':
       if (run.turn === null && isPlainAgentIdentity(run.identity))
         return hasSavedSteps(run) ? 'resuming' : 'starting';

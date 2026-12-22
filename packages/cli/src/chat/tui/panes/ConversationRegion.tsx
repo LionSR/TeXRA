@@ -1,6 +1,6 @@
 // Conversation render boundary: static scrollback, live transcript, foreground
-// surfaces, and queued follow-ups above the footer, with the compact side
-// panels below it.
+// surfaces, and what follows a failed call and the queued follow-ups above
+// the footer, with the compact side panels below it.
 
 // Third-party imports
 import { Box } from 'ink';
@@ -14,6 +14,7 @@ import { clampModalWidth } from '@cli/tui/ui/theme';
 import { SLASH_PALETTE_ROWS } from '../commands/SlashPalette';
 import { REVERSE_SEARCH_ROWS } from '../input/ReverseSearch';
 import { ConversationPane } from './ConversationPane';
+import { NextStepPanel, nextStepPanelRowCount } from './NextStepPanel';
 import {
   QueuedFollowUpsPanel,
   queuedFollowUpPanelRowCount,
@@ -100,7 +101,11 @@ export function ConversationRegion({
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
     STATUS_ROWS + (inputBarVisible ? inputRows + INPUT_BORDER_ROWS : 0);
-  const remaining = Math.max(0, rows - footerRows);
+  const beforeNextStep = Math.max(0, rows - footerRows);
+  const nextStepRows = foregroundOpen
+    ? 0
+    : Math.min(beforeNextStep, nextStepPanelRowCount(activeRun));
+  const remaining = beforeNextStep - nextStepRows;
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
@@ -199,6 +204,9 @@ export function ConversationRegion({
             </Box>
           ) : null}
         </Box>
+        {activeRun && nextStepRows > 0 ? (
+          <NextStepPanel run={activeRun} maxRows={nextStepRows} />
+        ) : null}
         {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}

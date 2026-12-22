@@ -16,6 +16,7 @@
  */
 import { Array as Arr, Schema, Struct } from 'effect';
 
+import { ModelFailureSchema } from './errors';
 import { Sha256Schema } from './identifiers';
 import { RunInputSchema } from './runInput';
 import { TokenUsageStatsSchema } from './usage';
@@ -65,6 +66,17 @@ const CallIdSchema = Schema.NonEmptyString;
 
 /* ---------------------------------------------------------- run.position */
 
+/** The failed model call a turn ended on, which the next turn's start
+ *  clears. */
+export const FailedTurnSchema = Schema.Struct({
+  failure: ModelFailureSchema,
+  /** When the loop sends the turn again by itself, in epoch milliseconds:
+   *  after the reset of the plan that ran out. Absent, a person does. */
+  resendAt: Schema.optional(Schema.Int),
+});
+/** The failed model call a turn ended on ({@link FailedTurnSchema}). */
+export type FailedTurn = typeof FailedTurnSchema.Type;
+
 const PositionAtSchema = Schema.Literals([
   'turn.ready',
   'turn.begin',
@@ -77,12 +89,13 @@ export type PositionAt = typeof PositionAtSchema.Type;
  *  reads it as `RunState.at` (inside a turn, the `response` and the
  *  delivering `append` move it on), and the view as its `turn` and
  *  `standing`. A
- *  turn ends at the `waiting` its boundary writes; how it ended is not here:
- *  a turn's outcome is a loop fact, and the run's own end is its `run.end`
- *  row. */
+ *  turn ends at the `waiting` its boundary writes, with `failed` when a
+ *  model call it could not get past ended it; the run's own end is its
+ *  `run.end` row. */
 export const RunPositionPayloadSchema = Schema.Struct({
   at: PositionAtSchema,
   turn: NonNegativeIntSchema,
+  failed: Schema.optional(FailedTurnSchema),
 });
 
 /* ---------------------------------------------------------- model.message */

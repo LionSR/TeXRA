@@ -33,7 +33,8 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
  * finished point, before any turn it is in now). After, a run can be deleted; a
  * plain agent's conversation run again from the launch form. Resume is offered
  * where it is the way to continue: on an interrupted conversation. A
- * finished one continues through its composer.
+ * finished one continues through its composer, and one waiting after a
+ * failed turn can also send that turn again (`retry`), held here or not.
  * Whether a resume can proceed is `continuationOf`'s.
  */
 export function runActions(
@@ -55,6 +56,7 @@ export function runActions(
     const compact = agent && !run.program && hasSavedSteps(run);
     return [
       'stop',
+      ...(canRetry(run) ? (['retry'] as const) : []),
       ...(agent ? (['grant'] as const) : []),
       ...(compact ? (['compact'] as const) : []),
       'rename',
@@ -63,6 +65,7 @@ export function runActions(
     ];
   }
   const actions: RunAction[] = ['delete', 'rename'];
+  if (canRetry(run)) actions.push('retry');
   // An external agent's conversation continues by a message, not a resume.
   if (
     isLoopDriven(run.identity) &&
@@ -95,6 +98,15 @@ export const continuesFromRows = (
     ? run.identity.kind !== 'script' && !run.program
     : run.takesFollowUps;
 
+/** A conversation whose last turn ended on a failed model call, which can
+ *  be sent again: by its loop here, or after a resume. */
+const canRetry = (
+  run: Pick<RunView, 'standing' | 'identity' | 'program' | 'takesFollowUps'>,
+): boolean =>
+  run.standing.kind === 'waiting' &&
+  run.standing.failed !== undefined &&
+  continuesFromRows(run);
+
 /** A conversation with a finished point to cut at: a plain agent's run, not
  *  a program, whose first turn has ended. */
 const forkable = (
@@ -118,6 +130,7 @@ const ACTION_LABEL: Record<RunAction, string> = {
   grant: 'An approval grant',
   compact: 'Compaction',
   resume: 'Resume',
+  retry: 'Trying again',
   runAgain: 'Run again',
   fork: 'Forking',
   delete: 'Deleting',

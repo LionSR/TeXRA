@@ -52,6 +52,7 @@ import {
   type SentRequest,
   type StreamKind,
   type TokenUsageStats,
+  usedUpPlanOf,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import {
@@ -72,6 +73,7 @@ import type { RunState } from '@shared/session/runState';
 import { UsageLog } from '@shared/usageLog';
 
 import { resendDelayMs, resendWaitMessage } from './resend';
+import { RunRegistry } from './runRegistry';
 import { AgentRun } from './run/AgentRun';
 import { callModel, type ModelCallResult } from './run/modelCall';
 import {
@@ -201,6 +203,8 @@ export const modelInvokerLayer = (): Layer.Layer<
       const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
       const roots = yield* SessionRoots;
+      const runs = yield* RunRegistry;
+      const access = yield* ModelAccess;
       const aggregateId = runId;
       const usageLog = yield* UsageLog;
       const attribution = {
@@ -539,7 +543,21 @@ export const modelInvokerLayer = (): Layer.Layer<
             const finalState = accepted
               ? yield* retireBackground(cell, ref)
               : state;
-            const failure = modelFailureOf(error, bound.config.provider);
+            const stated = modelFailureOf(error, bound.config.provider);
+            const plan = usedUpPlanOf(stated)?.plan;
+            // A plan's reply can say it ran out and not until when.
+            const failure =
+              stated.source === 'model' &&
+              plan !== undefined &&
+              stated.quota?.resetsInMs === undefined
+                ? {
+                    ...stated,
+                    quota: {
+                      plan,
+                      resetsInMs: yield* access.planResetsInMs(plan),
+                    },
+                  }
+                : stated;
             yield* logProviderError(
               logger,
               'Model request failed',
@@ -569,7 +587,19 @@ export const modelInvokerLayer = (): Layer.Layer<
               withLogChannel(CHANNEL),
             );
           }
-          if (delayMs > 0) yield* Effect.sleep(delayMs);
+          const pause = Effect.sleep(delayMs);
+          yield* next === 'retry'
+            ? runs.retrying(
+                {
+                  runId,
+                  failure: modelFailureOf(error, bound.config.provider),
+                  attempt: retried,
+                  of: bound.automaticRetries,
+                  at: (yield* Clock.currentTimeMillis) + Math.round(delayMs),
+                },
+                pause,
+              )
+            : pause;
           ref = { ...ref, attempt: ref.attempt + 1 };
         }
       });

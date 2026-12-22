@@ -81,7 +81,9 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
 - **Model calls retry in memory.** A turn's attempts live in
   `ModelInvoker.invoke`, a call off the rows in `callModel`
   (`runtime/run/modelCall.ts`). A failed attempt writes nothing, and a resume
-  sends the turn anew unless the provider accepted a background operation.
+  sends the turn anew unless the provider accepted a background operation. The
+  failure that ends a turn is a field of the `waiting` it leaves, with the time
+  the loop sends the turn again when a plan's limit resets.
   Provider SDK retries stay disabled.
 - **Hooks leave no row.** After a restart, a point whose effect had not
   committed runs its hooks again.

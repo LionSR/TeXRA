@@ -105,6 +105,24 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
   });
 }
 
+/** `/retry`: send the focused agent's failed turn again. The agent working
+ *  is the answer, so only a rejection says anything. */
+const retryCliTurn = (runSession: Session): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    const runId = selectedRunIdSignal.get();
+    const run = runId && runViewOf(listing.get(), runId);
+    if (!run?.actions.includes('retry')) {
+      setTransientNotice('No failed message to try again.');
+      return Effect.void;
+    }
+    return runSession.request({ kind: 'run.retry', runId: run.id }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => appendLocalRequestRejection(error, run.id)),
+      ),
+    );
+  });
+
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
 function interruptedTasks(): RunView[] {
@@ -247,6 +265,13 @@ export function sessionContributions(): SlashCommand[] {
       echo: true,
       handler: (_remainder, context) =>
         requestCliSessionCompaction(context.runSession),
+    },
+    {
+      name: 'retry',
+      description: 'Try again after a model request failed',
+      category: 'session',
+      echo: true,
+      handler: (_remainder, context) => retryCliTurn(context.runSession),
     },
     {
       name: 'fork',

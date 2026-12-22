@@ -11,11 +11,19 @@
  * them, so every credential and every request of a binding follows the
  * project the run belongs to, whoever calls.
  */
-import { ConfigProvider, Context, Effect, Layer, type Scope } from 'effect';
+import {
+  Clock,
+  ConfigProvider,
+  Context,
+  Effect,
+  Layer,
+  type Scope,
+} from 'effect';
 import { HttpClient } from 'effect/http';
 import {
   type CredentialRoute,
   type ModelConfig,
+  type PlanRoute,
   selectModel,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -104,6 +112,12 @@ export class ModelAccess extends Context.Service<
       modelId: string,
       current: BoundModel,
     ) => Effect.Effect<string | null, RouteUnavailable>;
+    /** How long until `plan`, which a reply says ran out without saying
+     *  until when, resets: asked of the plan's quota anew, the last of its
+     *  used-up windows. Undefined when nothing states it. */
+    readonly planResetsInMs: (
+      plan: PlanRoute,
+    ) => Effect.Effect<number | undefined>;
   }
 >()('@texra-ai/worldline/ModelAccess') {}
 
@@ -154,6 +168,21 @@ export const modelAccessLayer = (
             ),
           );
         },
+        planResetsInMs: Effect.fn('ModelAccess.planResetsInMs')(function* (
+          plan,
+        ) {
+          yield* quotas.invalidate(plan);
+          const quota = yield* quotas.read(plan, stores);
+          if (!('windows' in quota)) return undefined;
+          const now = yield* Clock.currentTimeMillis;
+          const resets = quota.windows.flatMap(({ percentUsed, resetAt }) =>
+            percentUsed >= 100 && resetAt !== undefined && resetAt > now
+              ? [resetAt - now]
+              : [],
+          );
+          // A window's reset may be stated in fractions of a second.
+          return resets.length > 0 ? Math.ceil(Math.max(...resets)) : undefined;
+        }, inProject),
       };
     }),
   );

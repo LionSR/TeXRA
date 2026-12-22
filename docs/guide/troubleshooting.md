@@ -19,7 +19,10 @@ Still stuck? Write to [contact@texra.ai](mailto:contact@texra.ai) or [report a p
 - **Invalid key:** enter the key again, and check that it is active on the provider's site.
 - **Wrong region:** Kimi/Moonshot and MiniMax keys work only in the region that issued them. Expand the provider under **Settings → Models → API keys** and check its China region switch. For Kimi/Moonshot it is on by default.
 - **Quota or billing:** check your balance and limits with the provider.
-- **Network errors:** check that your firewall or proxy allows the provider's API. TeXRA [retries](./configuration.md#common-settings) a failed request twice by default.
+- **Subscription limit:** the task [continues by itself](./models.md#limits) after the limit resets.
+- **Network errors:** check that your firewall or proxy allows the provider's API. TeXRA [retries](./configuration.md#common-settings) a failed request twice by default, and shows when.
+
+After you fix the problem, choose **Try again** under the error, or enter `/retry` in the terminal. The task goes on from where it stopped.
 
 ## LaTeX does not compile
 

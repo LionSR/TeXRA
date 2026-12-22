@@ -10,6 +10,7 @@
 import { Effect, ScopedRef } from 'effect';
 
 import {
+  type FailedTurn,
   type PositionAt,
   type RunId,
   type RunInput,
@@ -23,17 +24,19 @@ import { addressedMessages, type AppendedMessage } from '../providerMessages';
 
 import type { AgentRunShape } from '../run/AgentRun';
 
-/** Where the loop stands; a run's first one opens it. How a run ended is
+/** Where the loop stands; a run's first one opens it. A `waiting` carries
+ *  the failed model call its turn ended on (`failed`); how a run ended is
  *  its `run.end` row's. */
 export function positionRow(
   runId: RunId,
   state: Pick<RunState, 'turn'>,
   at: PositionAt,
+  failed?: FailedTurn,
 ): RunHistoryDraft {
   return {
     type: 'run.position',
     aggregateId: runId,
-    payload: { at, turn: state.turn },
+    payload: { at, turn: state.turn, failed },
   };
 }
 

@@ -647,7 +647,10 @@ delivery its settlements do not match is a defect
 
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
 (`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
-outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
+outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A
+`waiting` that ends a turn on a failed model call names the failure, and when
+the loop sends the turn again by itself, if it does
+(`shared/schemas/runHistoryEvent.ts#FailedTurnSchema`). A run's end
 is its `run.end` alone, committed in one transaction with any report
 (`agent/storage/runLifecycle.ts#endIn`). A stop drops scheduled notes
 and leaves ordinary unread messages in the queue. It commits a `run.stop` row
@@ -805,9 +808,27 @@ observation after restart. Each process times only its own stream
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`). The invoker logs the
 failure that ends a turn and passes it to the loop. Only an overflow before
 acceptance can trigger compaction (`agent/runtime/loop/runLoop.ts#runTurn`).
-The failure stays in memory. A resume or the person's next message starts
+An attempt that fails writes nothing. While the loop pauses before an automatic
+retry, the session view names the call's failure, the attempt and its time
+(`agent/runtime/runRegistry.ts#retrying`). The failure that ends the turn is on
+the `waiting` it leaves. A resume, a retry or the person's next message starts
 with a fresh retry budget. A request interrupted before acceptance was
 recorded is sent again.
+
+A failed turn is sent again in two ways, each a `turn.ready` after that
+`waiting`:
+
+- **A person asks** (`run.retry`,
+  `controllers/session/SessionRequests.ts#'SessionRequests.retry'`). A run
+  nobody runs here resumes first. For a retry and for a person's message after a
+  failure the run binds its model again, so a new key, sign-in or plan setting
+  takes effect (`agent/runtime/loop/modelSwitch.ts#rebindModel`).
+- **The plan that ran out resets.** A root that waits for its person records when
+  (`agent/runtime/loop/runLoop.ts#'toolUse.failedTurn'`), unless
+  `model.retry.atReset` is off or nothing states the reset. It keeps the account
+  it is bound to. When the run is on another model or account by then, the loop
+  MUST NOT send the turn by itself. An app that opens the project resumes the run
+  to wait for a time still ahead; a time already past waits for the person.
 
 Each call MUST count its own resends and share no state with any other
 call, run or project, as Codex's does. Before a `retry` or `unchain` the loop

@@ -52,6 +52,13 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   completed: Object.freeze({ word: 'Completed', tone: 'success' }),
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
+  // Not a failure of the task: the plan's reset, or another way to pay,
+  // lets it go on.
+  limited: Object.freeze({
+    word: 'Usage limit',
+    tone: 'warning',
+    glyph: 'clock',
+  }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
   // A question, not a warning: nothing went wrong, the run asks the person.
   waitingOnUser: Object.freeze({
