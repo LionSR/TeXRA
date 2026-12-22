@@ -74,7 +74,7 @@ const run = yield* session.start({
   system: 'You are a careful editor.',
   tools: ['read_file', 'edit_file', 'bash'],
   instruction: 'Fix the sign error in section 2.',
-  model: 'anthropic/claude-sonnet-5-5',
+  model: 'anthropic/claude-sonnet-5-6',
   approval: 'ask',
 });
 ```
