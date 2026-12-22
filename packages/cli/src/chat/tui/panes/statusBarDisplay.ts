@@ -24,7 +24,7 @@ import {
   firstFittingCandidate,
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import {
   contextGaugeTone,
   contextUsageText,

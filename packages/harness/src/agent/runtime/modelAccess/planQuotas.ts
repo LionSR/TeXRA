@@ -56,7 +56,7 @@ import {
   type SettingsStores,
   type StateReadFailed,
 } from '@shared/config/settings';
-import type { PlanQuotaFailure } from '@shared/model/planQuota';
+import type { KnownPlanUsage, PlanUsage } from '@shared/model/planUsage';
 import { providerRegionSetting } from '@shared/state/providerSettings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { CommandDirs, whichOnExtendedPath } from '@utils/system/platformPaths';
@@ -65,37 +65,6 @@ const CHANNEL = 'PlanQuotas';
 
 /** How long an endpoint's answer serves before the next read asks again. */
 const ENDPOINT_TTL = Duration.seconds(30);
-
-/**
- * What is known of one plan's quota now. `at` is when it was learned, in
- * epoch milliseconds: an endpoint's answer when it came, a reply's when it
- * arrived, which may be long ago when no request was made since.
- */
-export type PlanQuota =
-  /** The plan's quota endpoint answered. */
-  | {
-      readonly state: 'read';
-      readonly at: number;
-      /** The plan's tier as the provider names it, when it says. */
-      readonly planName?: string;
-      readonly windows: readonly PlanUsageWindow[];
-    }
-  /** The plan's quota endpoint gave no windows. */
-  | {
-      readonly state: 'failed';
-      readonly at: number;
-      readonly reason: PlanQuotaFailure;
-    }
-  /** A reply on the plan stated its windows. */
-  | {
-      readonly state: 'observed';
-      readonly at: number;
-      readonly windows: readonly PlanUsageWindow[];
-    }
-  /** The plan's replies state its quota, and none has in this process. */
-  | { readonly state: 'unobserved' }
-  /** Nothing this process reads states the plan's quota. */
-  | { readonly state: 'unread' };
 
 /** A reading of an account's quota: its windows, and when they were
  *  learned. */
@@ -130,27 +99,23 @@ const planRegion = (
 /** The process's plan quotas. */
 export interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
-   *  key and settings `stores` hold when the cached answer has expired. A
-   *  failure is the answer's `failed` state, logged here, never the
+   *  key and settings `stores` hold when the cached answer has expired;
+   *  undefined for a plan that states no quota, and for one with no key to
+   *  ask with. A failure is the answer's `unknown`, logged here, never the
    *  read's. For a ChatGPT subscription use the active account's last
    *  reply, then the local Codex CLI if it identifies the same account. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
   ) => Effect.Effect<
-    PlanQuota,
+    PlanUsage | undefined,
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
   >;
   /** Known usage for each saved account, from one account list per
    *  plan that reports usage in replies. */
   readonly accounts: Effect.Effect<
-    readonly {
-      readonly plan: ReplyPlanRoute;
-      readonly account: string;
-      readonly at: number;
-      readonly windows: readonly PlanUsageWindow[];
-    }[],
+    readonly { readonly account: string; readonly usage: KnownPlanUsage }[],
     never,
     SubscriptionAccounts
   >;
@@ -275,7 +240,9 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
           const answers = yield* codexAnswers;
           return accounts.flatMap((account) => {
             const reading = latest(plan, status, account, answers);
-            return reading ? [{ plan, account: account.key, ...reading }] : [];
+            return reading
+              ? [{ account: account.key, usage: { plan, ...reading } }]
+              : [];
           });
         });
         const read: PlanQuotasShape['read'] = (route, stores) => {
@@ -287,13 +254,11 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
                 onSuccess: (region) => Cache.get(cache, { route, region }),
               }),
             );
-          if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
+          if (!isReplyPlan(route)) return Effect.undefined;
           return Effect.map(
             replies(route, ({ active }) => (active ? [active] : [])),
-            ([usage]): PlanQuota =>
-              usage
-                ? { state: 'observed', at: usage.at, windows: usage.windows }
-                : { state: 'unobserved' },
+            ([known]): PlanUsage =>
+              known?.usage ?? { plan: route, unknown: 'unobserved' },
           );
         };
         const invalidateCodex = Cache.invalidateAll(codex);
@@ -402,72 +367,57 @@ const isReplyPlan = (route: PlanRoute): route is ReplyPlanRoute =>
 /** A failed endpoint read's answer, its cause logged once here. An
  *  `HttpClientError` carries its request, the plan's key in its headers, so
  *  only its reason is logged. */
-const failed = (route: PlanRoute, reason: PlanQuotaFailure, error: unknown) =>
-  Effect.gen(function* () {
-    const http = HttpClientError.isHttpClientError(error)
-      ? error.reason
-      : undefined;
-    yield* logFailure(
-      CHANNEL,
-      `The ${route} quota read failed: ${http === undefined ? toErrorMessage(error) : http._tag}`,
-    )(
-      http === undefined
-        ? error
-        : {
-            reason: http._tag,
-            status:
-              http._tag === 'StatusCodeError'
-                ? http.response.status
-                : undefined,
-          },
-    );
-    return {
-      state: 'failed',
-      at: yield* Clock.currentTimeMillis,
-      reason,
-    } satisfies PlanQuota;
-  });
+const failed = (
+  plan: PlanRoute,
+  unknown: 'invalid_credentials' | 'request_failed' | 'malformed_response',
+  error: unknown,
+): Effect.Effect<PlanUsage> => {
+  const http = HttpClientError.isHttpClientError(error)
+    ? error.reason
+    : undefined;
+  return logFailure(
+    CHANNEL,
+    `The ${plan} quota read failed: ${http === undefined ? toErrorMessage(error) : http._tag}`,
+  )(
+    http === undefined
+      ? error
+      : {
+          reason: http._tag,
+          status:
+            http._tag === 'StatusCodeError' ? http.response.status : undefined,
+        },
+  ).pipe(Effect.as({ plan, unknown }));
+};
 
-/** Ask a coding plan's endpoint with the key `Secrets` holds. */
+/** Ask a coding plan's endpoint with the key `Secrets` holds, if any. */
 const askEndpoint = ({
   route,
   region,
 }: EndpointKey): Effect.Effect<
-  PlanQuota,
+  PlanUsage | undefined,
   never,
   HttpClient.HttpClient | Secrets
 > =>
-  Effect.flatMap(Secrets, (secrets) =>
-    apiKey(secrets, PLAN_ROUTES[route].provider),
-  ).pipe(
-    Effect.flatMap(({ value }) =>
-      value === undefined
-        ? Effect.succeed(null)
-        : fetchPlanUsage(route, region, value),
-    ),
-    Effect.flatMap(
-      Effect.fnUntraced(function* (usage) {
-        const at = yield* Clock.currentTimeMillis;
-        if (usage === null)
-          return {
-            state: 'failed',
-            at,
-            reason: 'missing_credentials',
-          } satisfies PlanQuota;
-        if (usage.windows.length === 0)
-          return yield* failed(
-            route,
-            'malformed_response',
-            'The answer named no usage window.',
-          );
-        return {
-          state: 'read',
-          at,
-          ...(usage.planName !== undefined && { planName: usage.planName }),
-          windows: usage.windows,
-        } satisfies PlanQuota;
-      }),
-    ),
+  Effect.gen(function* () {
+    const { value } = yield* apiKey(
+      yield* Secrets,
+      PLAN_ROUTES[route].provider,
+    );
+    if (value === undefined) return undefined;
+    const { planName, windows } = yield* fetchPlanUsage(route, region, value);
+    if (windows.length === 0)
+      return yield* failed(
+        route,
+        'malformed_response',
+        'The answer named no usage window.',
+      );
+    return {
+      plan: route,
+      ...(planName !== undefined && { planName }),
+      windows,
+      at: yield* Clock.currentTimeMillis,
+    };
+  }).pipe(
     Effect.catchCause((cause) => {
       const error = Cause.squash(cause);
       const http = HttpClientError.isHttpClientError(error)

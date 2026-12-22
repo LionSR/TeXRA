@@ -17,13 +17,13 @@ import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import {
   isEndpointPlan,
   PlanQuotas,
-  type PlanQuota,
 } from '@agent/runtime/modelAccess/planQuotas';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { inToolSession } from '@agent/runtime/RunCall';
 import type { ToolContextShape } from '@tools/core/ToolTypes';
 import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
 import { modelOptionsFor } from '@model/computeModelOptions';
+import type { PlanUsage } from '@shared/model/planUsage';
 import { isModelOptionAvailable } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool } from '@tools/core/definition';
@@ -177,51 +177,39 @@ const windowsText = (windows: readonly ReturnType<typeof windowOf>[]) =>
     )
     .join('; ');
 
-/** A plan's quota as the tool states it, and as its line says it; `off`: a
- *  plan whose endpoint is not asked while it is off. */
-const quotaOf = (quota: PlanQuota | { readonly state: 'off' }) => {
-  switch (quota.state) {
-    case 'read': {
-      const asOf = formatLocalTime(quota.at);
-      const windows = quota.windows.map(windowOf);
-      return {
-        quota: {
-          source: 'quota endpoint',
-          asOf,
-          ...(quota.planName !== undefined && { planName: quota.planName }),
-          windows,
-        },
-        text: `${windowsText(windows)}; from its quota endpoint as of ${asOf}`,
-      };
-    }
-    case 'failed': {
-      const asOf = formatLocalTime(quota.at);
-      return {
-        quota: { source: 'quota endpoint', asOf, failed: quota.reason },
-        text: `its quota endpoint failed (${quota.reason}) at ${asOf}`,
-      };
-    }
-    case 'observed': {
-      const asOf = formatLocalTime(quota.at);
-      const windows = quota.windows.map(windowOf);
-      return {
-        quota: { source: 'reply headers', asOf, windows },
-        text: `${windowsText(windows)}; from its reply headers as of ${asOf}`,
-      };
-    }
-    case 'unobserved':
-      return unknown(
-        'reply headers',
-        'No reply on this plan has stated its quota since the process started.',
-      );
-    case 'unread':
-      return unknown(
-        'none',
-        'Nothing this process reads states the quota of this plan.',
-      );
-    case 'off':
-      return unknown('quota endpoint', 'Not asked while the plan is off.');
+/** A plan's quota as the tool states it, and as its line says it. */
+const quotaOf = (usage: PlanUsage | undefined) => {
+  if (usage === undefined)
+    return unknown(
+      'none',
+      'Nothing this process reads states the quota of this plan.',
+    );
+  const source = isEndpointPlan(usage.plan)
+    ? 'quota endpoint'
+    : 'reply headers';
+  if ('windows' in usage) {
+    const asOf = formatLocalTime(usage.at);
+    const windows = usage.windows.map(windowOf);
+    const { planName } = usage;
+    return {
+      quota: {
+        source,
+        asOf,
+        ...(planName !== undefined && { planName }),
+        windows,
+      },
+      text: `${windowsText(windows)}; from its ${source} as of ${asOf}`,
+    };
   }
+  return usage.unknown === 'unobserved'
+    ? unknown(
+        source,
+        'No reply on this plan has stated its quota since the process started.',
+      )
+    : {
+        quota: { source, failed: usage.unknown },
+        text: `its ${source} failed (${usage.unknown})`,
+      };
 };
 
 /** A quota nothing states, and why. */
@@ -242,11 +230,10 @@ const plansNow = Effect.fn('resources.plans')(function* (
     Struct.keys(PLAN_ROUTES),
     Effect.fnUntraced(function* (plan) {
       const on = plans.includes(plan);
-      const { quota, text } = quotaOf(
+      const { quota, text } =
         isEndpointPlan(plan) && !on
-          ? { state: 'off' }
-          : yield* quotas.read(plan, call.env.roots),
-      );
+          ? unknown('quota endpoint', 'Not asked while the plan is off.')
+          : quotaOf(yield* quotas.read(plan, call.env.roots));
       return { plan: { plan, on, quota }, text };
     }),
     { concurrency: 'unbounded' },

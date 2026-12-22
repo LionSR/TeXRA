@@ -42,7 +42,6 @@ import {
   subscriptionProvider,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { allSubscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
   settingsPresentation,
@@ -54,6 +53,7 @@ import {
 } from '@texra/controllers/settingsView/settingsHostBindings';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
+import { buildSubscriptionUsagePage } from '@texra/controllers/settingsView/subscriptionUsagePage';
 import {
   buildProfilePage,
   removeProviderKey,
@@ -151,9 +151,10 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       },
       {
         follows: ['usage'],
-        build: Effect.map(allSubscriptionUsage(roots), (subscriptionUsage) => ({
-          subscriptionUsage,
-        })),
+        build: Effect.map(
+          buildSubscriptionUsagePage(roots),
+          (subscriptionUsage) => ({ subscriptionUsage }),
+        ),
       },
       ...toolsPage.pages,
     ];

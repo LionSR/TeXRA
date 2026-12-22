@@ -41,11 +41,13 @@ export {
   subscriptionOn,
   type SubscriptionAuthProvider,
 } from '@shared/model/subscriptionAuth';
-// Why a plan's quota endpoint answered no usage windows.
+// What a process knows of a subscription plan's quota.
 export {
-  PlanQuotaFailureSchema,
-  type PlanQuotaFailure,
-} from '@shared/model/planQuota';
+  KnownPlanUsageSchema,
+  PlanUsageSchema,
+  type KnownPlanUsage,
+  type PlanUsage,
+} from '@shared/model/planUsage';
 // Reads of a `SessionView` for a renderer: what needs a person, how busy
 // the session is, where each run stands, what `acceptsFollowUp` reads.
 export {
@@ -310,9 +312,9 @@ export {
   modelFailureWords,
   runEndErrorMessage,
   usedUpPlanOf,
+  type FailureNames,
   type RunEndError,
 } from '@shared/schemas';
-  type FailureNames,
 // Escaping for an XML or HTML attribute value and for element text.
 export { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 // A schema failure as one dotted field path and message per leaf issue.

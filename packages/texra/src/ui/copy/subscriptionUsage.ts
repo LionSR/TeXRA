@@ -2,20 +2,18 @@
  * How a subscription's usage reads in every host: its windows, percentages,
  * reset and freshness, as the settings view and the CLI status print them.
  */
-import type {
-  KnownPlanUsage,
-  PlanUsage,
-  PlanUsageUnknown,
-  SubscriptionUsageWindow,
-} from '@texra/shared/model/subscriptionUsage';
 import {
   formatCompactDuration,
   FACT_SEPARATOR,
   joinFacts,
+  type KnownPlanUsage,
+  type PlanUsage,
 } from '@texra-ai/worldline/schemas';
 import { formatRelativeTime, ageOf } from '@ui/copy/format';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 import type { RunTone } from '@ui/copy/runStatus';
+
+type UsageWindow = KnownPlanUsage['windows'][number];
 
 const STALE_AFTER_MS = 2 * 60_000;
 
@@ -43,7 +41,7 @@ export const planUsageName = (usage: PlanUsage): string =>
 export const currentUsageWindows = (
   usage: KnownPlanUsage,
   now: number,
-): readonly SubscriptionUsageWindow[] =>
+): readonly UsageWindow[] =>
   usage.windows.filter(
     (window) => window.resetAt === undefined || window.resetAt > now,
   );
@@ -51,8 +49,8 @@ export const currentUsageWindows = (
 /** The window a one-figure meter stands for: the one the plan runs out of
  *  first, the most used, whichever windows the plan has. */
 export const limitingUsageWindow = (
-  windows: readonly SubscriptionUsageWindow[],
-): SubscriptionUsageWindow | undefined =>
+  windows: readonly UsageWindow[],
+): UsageWindow | undefined =>
   windows.toSorted((a, b) => b.percentUsed - a.percentUsed).at(0);
 
 /** A window's span as a label: whole days, whole hours, else minutes. */
@@ -65,9 +63,7 @@ function spanLabel(minutes: number): string {
 /** A window as a compact, stable label: the model it limits, if one, then
  *  its span where llm knows it (the reply's, or that of a name llm mints),
  *  else the provider's own name for it. No span is read from a name here. */
-export function subscriptionUsageWindowLabel(
-  window: SubscriptionUsageWindow,
-): string {
+export function subscriptionUsageWindowLabel(window: UsageWindow): string {
   const prefix = window.model === undefined ? '' : `${window.model}: `;
   if (window.windowMinutes !== undefined && window.windowMinutes > 0)
     return `${prefix}${spanLabel(window.windowMinutes)}`;
@@ -78,7 +74,7 @@ export function subscriptionUsageWindowLabel(
  *  is used up, a caution at four fifths or more, and nothing to say below
  *  that. The CLI status bar and the settings view's meters read it. */
 export function subscriptionQuotaTone(
-  window: Pick<SubscriptionUsageWindow, 'percentUsed'>,
+  window: Pick<UsageWindow, 'percentUsed'>,
 ): Extract<RunTone, 'warning' | 'danger'> | undefined {
   if (window.percentUsed >= 100) return 'danger';
   if (window.percentUsed >= 80) return 'warning';
@@ -89,7 +85,7 @@ export function subscriptionQuotaTone(
  *  A window that has started reads at least 0.1, and one not yet used up
  *  at most 99.9, so rounding never says 0 or 100 when it is not. */
 export function subscriptionQuotaPercent(
-  window: Pick<SubscriptionUsageWindow, 'percentUsed'>,
+  window: Pick<UsageWindow, 'percentUsed'>,
 ): number {
   const { percentUsed } = window;
   const rounded = Math.round(percentUsed * 10) / 10;
@@ -100,7 +96,7 @@ export function subscriptionQuotaPercent(
 
 /** A window's usage as every host words it, the percent used: "30% used". */
 export function subscriptionQuotaUsed(
-  window: Pick<SubscriptionUsageWindow, 'percentUsed'>,
+  window: Pick<UsageWindow, 'percentUsed'>,
 ): string {
   return `${subscriptionQuotaPercent(window)}% used`;
 }
@@ -142,7 +138,9 @@ export function formatSubscriptionUsageUpdated(
 
 /** Why a plan shows no windows, as the settings page and the status bar
  *  both say it. */
-export function subscriptionUsageUnavailable(reason: PlanUsageUnknown): string {
+export function subscriptionUsageUnavailable(
+  reason: Extract<PlanUsage, { unknown: unknown }>['unknown'],
+): string {
   switch (reason) {
     case 'unobserved':
       return 'No usage reported for this account. TeXRA also checks Codex when signed in to the same account.';

@@ -62,7 +62,6 @@ import {
 } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { TexraPlugin } from '@texra/tools/registry';
-import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import {
   listedTargetType,
@@ -345,10 +344,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         const quotas = yield* PlanQuotas;
         const planUsage = yield* Effect.forEach(
           plans,
-          (plan) =>
-            Effect.map(quotas.read(plan, roots), (quota) =>
-              planUsageOf(plan, quota),
-            ),
+          (plan) => quotas.read(plan, roots),
           { concurrency: 'unbounded' },
         );
         yield* write({

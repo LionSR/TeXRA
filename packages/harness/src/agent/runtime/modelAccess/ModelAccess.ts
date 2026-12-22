@@ -170,10 +170,10 @@ export const modelAccessLayer = (
         },
         planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (plan) {
           yield* quotas.invalidate(plan);
-          const quota = yield* quotas.read(plan, stores);
-          if (!('windows' in quota)) return undefined;
+          const usage = yield* quotas.read(plan, stores);
+          if (usage === undefined || 'unknown' in usage) return undefined;
           const now = yield* Clock.currentTimeMillis;
-          const resets = quota.windows.flatMap(({ percentUsed, resetAt }) =>
+          const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
             percentUsed >= 100 && resetAt !== undefined && resetAt > now
               ? [resetAt]
               : [],

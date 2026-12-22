@@ -71,10 +71,7 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
           quotas.read('kimi-code-subscription', stores),
           http,
         );
-        expect(quota).toMatchObject({
-          state: 'failed',
-          reason: 'invalid_credentials',
-        });
+        expect(quota).toMatchObject({ unknown: 'invalid_credentials' });
         expect(JSON.stringify(quota)).not.toContain('secret');
       }).pipe(Effect.provide(PlanQuotas.layer)),
   );

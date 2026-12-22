@@ -69,7 +69,6 @@ export { ownKeyCredential } from '@agent/runtime/modelAccess/credentials';
 // What the process knows of each subscription plan's quota.
 export {
   PlanQuotas,
-  type PlanQuota,
   type PlanQuotasShape,
 } from '@agent/runtime/modelAccess/planQuotas';
 // The models a host offers: each visible model's option, the models a person

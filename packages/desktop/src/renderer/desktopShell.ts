@@ -13,7 +13,7 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import type { RunId, SessionListing } from '@texra-ai/worldline/schemas';
 import type { ConversationOrigin } from '@ui/progress/sessionSurfaces';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import {
   projectName,
   type ProjectDisplay,

@@ -12,7 +12,7 @@ import {
   getBasename,
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
-import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
+import { PlanUsageSchema } from '@texra-ai/worldline/schemas';
 import {
   AgentModelOptionSchema,
   ModelOptionDataSchema,
