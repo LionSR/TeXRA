@@ -126,10 +126,12 @@ const RunViewSchema = Schema.Struct({
   description: Schema.NullOr(Schema.String),
   /** The title shown on every surface, from a description, assignment or label. */
   title: Schema.String,
+  /** What the run's next model call uses. A script's or a program's run
+   *  calls none itself: the agents it starts begin on this. */
   model: Schema.NullOr(Schema.String),
-  /** `model` as a person reads it (`modelSelectionLabel`): the selection the
-   *  run was given, effort and mode included, not what its route snapped
-   *  the effort to. */
+  /** The model to show for the run (`modelSelectionLabel`): the selection it
+   *  was given, effort and mode included, not what its route snapped the
+   *  effort to. Null for a run that calls no model itself, which shows none. */
   modelLabel: Schema.NullOr(Schema.String),
   /** The service and delivery that opened this conversation. */
   messageSource: Schema.optional(ListedMessageSourceSchema),

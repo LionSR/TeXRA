@@ -155,17 +155,15 @@ export class RunTab extends LitElement {
     // free of whitespace so :empty can draw its idle dot.
     const showStatus = status.tone !== 'neutral';
     const runTitle = run.title;
-    // A script's run records a model it never calls, so only an agent's
-    // run shows one, as its tooltip does.
+    const model = run.modelLabel;
     const mark =
-      kind === 'agent' && run.model !== null && modelMakerIcon(run.model);
+      model !== null && run.model !== null && modelMakerIcon(run.model);
     const counts = projectRail
       ? { agent: run.rollup.agents, process: 0, script: 0 }
       : run.rollup.dispatched.kinds;
     const rollup = projectRail
       ? nestedCountsLabel(counts)
       : nestedRollupLabel(run.rollup.dispatched);
-    const model = kind === 'agent' ? run.modelLabel : null;
     const lastSeen = formatRelativeTime(this.age);
     const folder =
       run.workingDirectory &&
@@ -311,7 +309,7 @@ export class RunTab extends LitElement {
                 mark
                   ? iconGlyph(mark, {
                       className: 'tab-maker',
-                      title: run.modelLabel ?? undefined,
+                      title: model ?? undefined,
                     })
                   : nothing
               }
