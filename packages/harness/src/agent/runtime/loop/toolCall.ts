@@ -24,7 +24,7 @@ import {
   type ToolResult,
 } from '@shared/schemas';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import { readCause } from '@agent/runtime/causeReading';
+import { dieOfForeignInterrupt, readCause } from '@agent/runtime/causeReading';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
 import { consumedRow } from '@shared/session/runFacts';
 import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
@@ -266,6 +266,8 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
           }),
           Effect.provideService(RunCall, placed),
           Effect.provide(step.services),
+          // Inside the call's scope, so a script's calls end with it.
+          dieOfForeignInterrupt,
         ),
       ),
     );
@@ -274,18 +276,6 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       result = invoked.value;
     } else {
       const failed = readCause(runId, invoked.cause);
-      if (failed.kind === 'interrupted')
-        // Keep a finalizer failure from the cancelled write beside the
-        // interrupt.
-        return yield* Effect.failCause(
-          Cause.fromReasons<never>(
-            invoked.cause.reasons.map((reason) =>
-              Cause.isFailReason(reason)
-                ? Cause.makeDieReason(reason.error)
-                : reason,
-            ),
-          ),
-        );
       if (failed.kind === 'refused') return yield* failed.rejection;
       if (failed.kind === 'defect') {
         const plugin = registered?.offer.plugin;
@@ -297,7 +287,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       // The one writer of a failed call's text, whichever tool it was.
       result = failedCall(
         `${fact.toolName}: `,
-        failed.kind === 'error' ? failed.error : failed.defect,
+        failed.kind === 'error' ? failed.error : Cause.squash(invoked.cause),
       );
     }
   }

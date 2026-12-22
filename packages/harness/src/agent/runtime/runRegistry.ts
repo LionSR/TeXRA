@@ -69,6 +69,7 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { ensureError } from '@utils/errors/errorMessage';
 
+import { dieOfForeignInterrupt } from './causeReading';
 import type { LiveRun, RunControls } from './runs';
 import type { RunServices } from './ToolServices';
 import type { SessionServices } from './rootLaunch';
@@ -136,7 +137,8 @@ export type Launch<A, O, E> = Effect.Effect<
 >;
 
 /** The registry masks interruption between opening and recording the end.
- *  Only the work itself is interruptible. The end receives every exit. */
+ *  Only the work itself is interruptible. The end receives every exit, whose
+ *  interrupt is always the run's own. */
 export const openedRun = <A, B, E, F>(
   answer: A,
   run: Effect.Effect<B, E, AgentRunServices>,
@@ -146,7 +148,7 @@ export const openedRun = <A, B, E, F>(
   answer,
   controls,
   run: (left: Effect.Effect<void>) =>
-    Effect.interruptible(run).pipe(
+    Effect.interruptible(dieOfForeignInterrupt(run)).pipe(
       Effect.exit,
       Effect.tap(left),
       Effect.flatMap(end),
