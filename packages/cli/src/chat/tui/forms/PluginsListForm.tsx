@@ -1,20 +1,18 @@
 // `/plugins`: the one row list the settings view's Plugins page renders
 // (`@texra/controllers/settingsView/pluginRows`). Enter switches a TeXRA plugin or
-// an installed plugin on or off; switching an untrusted plugin on shows what
-// it declares and asks first. MCP servers are listed read-only.
+// an installed plugin on or off; switching an untrusted plugin on asks with the
+// card a run's trust request shows. MCP servers are listed read-only.
 
 import {
   joinFacts,
   type PluginTrustRequest,
 } from '@texra-ai/worldline/schemas';
-import { Box, Text } from 'ink';
 import { useState } from 'react';
 import { Effect } from 'effect';
 
 import { ToolCatalog } from '@texra-ai/worldline/plugins';
 import { InstalledPlugins, ToolAvailability } from '@texra-ai/worldline/host';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
-import { pluginTrustLines } from '@ui/copy/requestCards';
 import { buildPluginRows } from '@texra/controllers/settingsView/pluginRows';
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -23,13 +21,14 @@ import {
   pluginRowName,
   pluginRowProblem,
   pluginRowState,
-  pluginRowSwitchable,
   pluginRowSummary,
+  pluginRowToggle,
   pluginRowTrust,
 } from '@ui/copy/plugins';
 import { PLUGINS_TUI } from '../commands/pluginsCopy';
 import { appendLocalNotice } from '../state/transcript';
 
+import { PluginTrustRequest as TrustCard } from '../modals/PluginTrustRequest';
 import { AsyncListForm } from './_shared/ListForm';
 import { useChatProcess } from '../chatProcess';
 
@@ -44,9 +43,6 @@ interface PendingTrust {
   readonly review: PluginTrustRequest;
   readonly answer: (trusted: boolean) => void;
 }
-
-const TRUST = 'trust';
-const DECLINE = 'decline';
 
 function rowDescription(row: PluginRow): string {
   return joinFacts([
@@ -63,7 +59,7 @@ export function PluginsListForm(
   const [pending, setPending] = useState<PendingTrust | null>(null);
   const { roots } = useChatProcess();
 
-  // Suspends the enable until the user answers in this form.
+  // Suspends the enable until the user answers the card.
   const confirmTrust = (review: PluginTrustRequest) =>
     Effect.callback<boolean>((resume) => {
       setPending({
@@ -75,18 +71,14 @@ export function PluginsListForm(
       });
     });
 
-  const toggle = (row: PluginRow) => {
+  const toggle = (row: PluginRow, action: 'enable' | 'disable') => {
     // A plugin's bundled agents follow its switch (`pluginCatalogLayer`).
     if (row.kind === 'texra')
       return Effect.flatMap(ToolCatalog, (catalog) =>
-        catalog.setEnabled(row.item.id, row.item.switch === 'off'),
+        catalog.setEnabled(row.item.id, action === 'enable'),
       );
     if (row.kind === 'installed')
-      // On and trusted switches off; on but changed since it was trusted
-      // opens the review, as switching on does.
-      return !('problem' in row.plugin) &&
-        row.plugin.enabled &&
-        row.plugin.trusted
+      return action === 'disable'
         ? InstalledPlugins.disable(row.plugin.name, roots)
         : InstalledPlugins.enable(row.plugin.name, roots, confirmTrust).pipe(
             Effect.map((outcome) => {
@@ -97,22 +89,10 @@ export function PluginsListForm(
     return Effect.void;
   };
 
-  const reviewLines = pending ? (
-    <Box flexDirection="column">
-      {pluginTrustLines(pending.review).map((line, index) => (
-        <Text key={index}>{line}</Text>
-      ))}
-    </Box>
-  ) : undefined;
-
   return (
     <AsyncListForm<Effect.Success<ReturnType<typeof buildPluginRows>>, string>
-      title={pending ? PLUGINS_TUI.trustTitle(pending.review) : '/plugins'}
-      compactTitle={
-        pending
-          ? PLUGINS_TUI.trustTitle(pending.review)
-          : PLUGINS_TUI.compactTitle
-      }
+      title="/plugins"
+      compactTitle={PLUGINS_TUI.compactTitle}
       loadingLabel={PLUGINS_PAGE.loading}
       load={() =>
         Effect.flatMap(
@@ -123,41 +103,40 @@ export function PluginsListForm(
         )
       }
       list={(data) => ({
-        items: pending
-          ? [
-              { value: TRUST, label: PLUGINS_PAGE.trustAction },
-              { value: DECLINE, label: PLUGINS_TUI.decline },
-            ]
-          : data.rows.map((row) => ({
-              value: pluginRowKey(row),
-              label: pluginRowName(row),
-              description: rowDescription(row),
-              disabled: !pluginRowSwitchable(row),
-            })),
+        items: data.rows.map((row) => ({
+          value: pluginRowKey(row),
+          label: pluginRowName(row),
+          description: rowDescription(row),
+          disabled: pluginRowToggle(row) === null,
+        })),
         detail:
-          reviewLines ??
-          (data.mcpWarnings.length === 0 ? undefined : (
+          data.mcpWarnings.length === 0 ? undefined : (
             <ToneLine tone="warning" text={data.mcpWarnings.join(' ')} />
-          )),
+          ),
       })}
+      question={
+        pending && (
+          <TrustCard
+            availableRows={props.availableRows}
+            payload={pending.review}
+            grant={null}
+            noNote
+            onDecide={({ action }) => pending.answer(action === 'approve')}
+          />
+        )
+      }
       emptyMessage={PLUGINS_PAGE.empty}
       availableRows={props.availableRows}
-      description={pending ? undefined : PLUGINS_TUI.description}
-      // A trust question shows what it declares in every layout: the compact
-      // one keeps the lines, not the list's warnings.
-      compactDetail={reviewLines}
-      action={pending ? PLUGINS_TUI.chooseAction : PLUGINS_TUI.switchAction}
+      description={PLUGINS_TUI.description}
+      action={PLUGINS_TUI.switchAction}
       onSelect={(value, { data, update }) => {
-        if (pending) {
-          pending.answer(value === TRUST);
-          return;
-        }
         const row = data.rows.find(
           (candidate) => pluginRowKey(candidate) === value,
         );
-        if (row && pluginRowSwitchable(row)) update(toggle(row));
+        const action = row && pluginRowToggle(row);
+        if (action) update(toggle(row, action));
       }}
-      onCancel={() => (pending ? pending.answer(false) : props.onClose())}
+      onCancel={props.onClose}
     />
   );
 }

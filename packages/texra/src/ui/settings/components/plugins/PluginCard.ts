@@ -34,10 +34,11 @@ import {
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import {
   PLUGINS_PAGE,
+  pluginNeedsReview,
   pluginRowName,
   pluginRowProblem,
   pluginRowSummary,
-  pluginRowSwitchable,
+  pluginRowToggle,
   pluginRowTrust,
   toolDependencyStatusLabel,
 } from '@ui/copy/plugins';
@@ -262,10 +263,7 @@ export class PluginCard extends TexraElement {
     return html`
       <div class="plugin-actions">
         ${
-          !('problem' in plugin) &&
-          plugin.enabled &&
-          !plugin.trusted &&
-          pluginRowSwitchable(row)
+          pluginNeedsReview(plugin)
             ? renderLabeledActionButton({
                 icon: 'shield',
                 text: PLUGINS_PAGE.review,
@@ -303,18 +301,14 @@ export class PluginCard extends TexraElement {
   /** The row's one switch, or none for a row that is always on or read-only. */
   private renderSwitch(): TemplateResult | typeof nothing {
     const { row } = this;
-    let checked: boolean;
-    let disabled = false;
+    const toggle = pluginRowToggle(row);
     let onChange: (on: boolean) => void;
     if (row.kind === 'texra') {
-      if (row.item.switch === 'always-on') return nothing;
+      if (toggle === null) return nothing;
       const { id } = row.item;
-      checked = row.item.switch === 'on';
       onChange = (enabled) =>
         askHost((host) => host.toggleTool({ toolId: id, enabled }));
     } else if (row.kind === 'installed') {
-      checked = row.plugin.enabled;
-      disabled = !pluginRowSwitchable(row);
       // Switching on asks the host to show what it declares and trust it.
       onChange = (on) => this.pluginAction(on ? 'enable' : 'disable');
     } else {
@@ -322,8 +316,8 @@ export class PluginCard extends TexraElement {
     }
     return renderSettingsToggleRow({
       label: PLUGINS_PAGE.availableToAgents,
-      checked,
-      disabled,
+      checked: toggle === 'disable',
+      disabled: toggle === null,
       onChange,
     });
   }
