@@ -1,4 +1,4 @@
-// Shared Monaco loader for every webview/renderer host.
+// The desktop renderer's Monaco loader.
 //
 // Monaco's worker configuration is a module global
 // (`self.MonacoEnvironment`), so it is assigned here and nowhere else: a
@@ -8,9 +8,6 @@
 // lives in `@ui/highlighting/languageForPath` precisely so callers that only
 // need a language id do not import this module — see the comment there for
 // what that costs.
-
-import type { Theme } from '@texra/shared/ipc';
-import { themeIsDark } from '@ui/wa/waColorScheme';
 
 export type MonacoModule = typeof import('monaco-editor/editor/editor.api.js');
 
@@ -52,7 +49,7 @@ function setupMonacoWorkers(workers: MonacoWorkerConstructors): void {
 }
 
 /**
- * Loads Monaco, registers its languages, and installs its workers once per host.
+ * Loads Monaco, registers its languages, and installs its workers once.
  *
  * The promise is cached so concurrent callers share one download; a failure
  * clears the cache so a later attempt can retry rather than being stuck with a
@@ -232,13 +229,4 @@ function registerTexLanguages(monaco: MonacoModule): void {
       { open: '"', close: '"' },
     ],
   });
-}
-
-export function monacoThemeForHostTheme(
-  theme: Theme,
-): 'vs' | 'vs-dark' | 'hc-black' | 'hc-light' {
-  const dark = themeIsDark(theme);
-  if (theme === 'high-contrast' || theme === 'high-contrast-light')
-    return dark ? 'hc-black' : 'hc-light';
-  return dark ? 'vs-dark' : 'vs';
 }

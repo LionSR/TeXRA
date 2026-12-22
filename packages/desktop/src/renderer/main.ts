@@ -18,6 +18,7 @@ import '@fontsource-variable/jetbrains-mono';
 
 import './styles.css';
 import '@ui/styles/documentStyles';
+import './monacoStyles';
 
 import '@ui/wa';
 import '@awesome.me/webawesome/dist/components/button/button.js';
