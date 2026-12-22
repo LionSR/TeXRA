@@ -438,18 +438,21 @@ function withLauncherBehind(surface: Surface, launcher: Launcher): Surface {
 }
 
 /** The launcher after `launched` started from it: cleared, unless the person
- *  has written another task since. */
+ *  has written another task since (a pasted image is part of its text). A
+ *  file attached since stays. */
 export function clearLaunched(
   surface: Surface,
-  launched: Pick<LaunchSurface, 'instruction'>,
+  launched: Pick<LaunchSurface, 'instruction' | 'mediaFiles'>,
 ): Surface {
   const { launch } = launcherBehind(surface);
-  return launch.instruction === launched.instruction
-    ? withLauncherBehind(surface, {
-        launch: { ...launch, ...CLEARED_LAUNCH },
-        launchImages: [],
-      })
-    : surface;
+  if (launch.instruction !== launched.instruction) return surface;
+  const mediaFiles = launch.mediaFiles.filter(
+    (path) => !launched.mediaFiles.includes(path),
+  );
+  return withLauncherBehind(surface, {
+    launch: { ...launch, ...CLEARED_LAUNCH, mediaFiles },
+    launchImages: [],
+  });
 }
 
 /** `surface` showing `shown`. What a proposal put into the launcher leaves
