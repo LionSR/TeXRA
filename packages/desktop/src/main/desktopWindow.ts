@@ -257,7 +257,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     projects,
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.
-    settings: () => surface.settings(),
+    settings: Effect.suspend(() => surface.settingsReady),
   });
   const surface: ProjectSurface = yield* openProjectSurface({
     host,

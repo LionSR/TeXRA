@@ -551,12 +551,12 @@ export interface FormProgress {
   readonly status: 'running' | 'succeeded' | 'failed';
   readonly title: string;
   readonly message?: string;
-  /** A message that carries a sign-in link, the link its copy key takes,
-   *  and whether `archiveCopyable` has already written the message to
+  /** A message that carries a sign-in link or code, the text its copy key
+   *  takes, and whether `archiveCopyable` has already written the message to
    *  scrollback. */
   readonly copyable?: {
     readonly text: string;
-    readonly link: string;
+    readonly copies: string;
     readonly archived: boolean;
   };
   readonly archiveCopyable: () => void;

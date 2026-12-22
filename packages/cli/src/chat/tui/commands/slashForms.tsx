@@ -86,7 +86,7 @@ function FormBusyFrame(props: {
   useInput((input, key) => {
     if (key.ctrl) return;
     if (input === 'c' && liveCopyable && progress.copyable) {
-      copyToClipboard(progress.copyable.link);
+      copyToClipboard(progress.copyable.copies);
       setCopied(true);
       return;
     }
@@ -104,9 +104,7 @@ function FormBusyFrame(props: {
   ]);
   const innerWidth = borderedPanelContentWidth(columns);
   const hints = [
-    ...(liveCopyable
-      ? [{ key: 'c', action: copied ? 'copied' : 'copy link' }]
-      : []),
+    ...(liveCopyable ? [{ key: 'c', action: copied ? 'copied' : 'copy' }] : []),
     finished ? { key: 'any key', action: 'close' } : CANCEL_HINT,
   ];
   // Count rows the way Ink word-wraps them; character-wrap math undercounts

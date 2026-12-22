@@ -73,10 +73,9 @@ export function createDesktopSettingsIpc(
     const { bindings, spawn, signInPresentation } = options;
 
     /**
-     * Show one informational part of a sign-in, reporting a failure in its own
-     * dialog and a dialog that fails too in the log: failing to show a notice
-     * never aborts the sign-in it describes. The caller decides whether the flow
-     * waits for it, which it must not for a part that blocks until the user acts.
+     * Show the "other browser" link beside a browser sign-in already open,
+     * reporting a failure in its own dialog and a dialog that fails too in the
+     * log: failing to show it never aborts the sign-in.
      */
     const reportPresentation = (
       label: string,
@@ -102,12 +101,9 @@ export function createDesktopSettingsIpc(
         account,
         present: {
           presentDeviceCode: (prompt) =>
-            reportPresentation(
-              label,
-              signInPresentation.presentSubscriptionDeviceCode(
-                prompt,
-                providerId,
-              ),
+            signInPresentation.presentSubscriptionDeviceCode(
+              prompt,
+              providerId,
             ),
           presentSignInUrl: (url) =>
             signInPresentation

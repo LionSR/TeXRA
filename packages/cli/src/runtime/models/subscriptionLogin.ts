@@ -111,7 +111,7 @@ export const signInCliSubscription = Effect.fn(
           false,
         );
         writeProgress(`${steps}\nWaiting for approval... (Ctrl-C cancels)`, {
-          copy: verificationUrl,
+          copy: prompt.userCode,
         });
       }),
     // A device request reaches the browser flow only for a provider without
