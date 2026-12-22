@@ -11907,6 +11907,20 @@
           "signature": "generatePastedImageName"
         }
       ]
+    },
+    {
+      "id": "DESKTOP-window-channel-as-rpc",
+      "candidate": "Carry the desktop window's `desktop:*` messages as one RPC group each way in place of the two message unions.",
+      "why": "Every message is a one-way notice with no answer to wait for: a request's failure is shown in a window dialog by the main process. RPC would add request ids, acknowledgements and a new connection on each reload. Both directions are already one decoded union with a route table the compiler checks for completeness. The parts that need answers (prompts, settings, sessions) are RPC groups.",
+      "reopenWhen": "Several of these messages need an answer in the page that sent them.",
+      "ruling": "394e9068:.agents/docs/proposed/simplification/owner-decisions.md",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopRoutes.ts",
+          "symbol": "routeRequest",
+          "signature": "routeRequest"
+        }
+      ]
     }
   ]
 }
