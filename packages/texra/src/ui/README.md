@@ -67,13 +67,15 @@ supervise each step. Every surface serves one of these:
    finished turn's work stands behind "Worked for 1m 3s", leaving the
    message and its answer. The turn the run is working on stays open, and
    so does a call still running.
-   An answer may hold an interactive view, a `jsx live` fence
-   (`liveView/LiveView.ts`). The model's code runs in a sandbox and returns a
-   tree of the nodes in `liveView/viewNode.ts`; the page draws each with a
-   control of this kit. A new node is a schema case there, its drawing in
-   `LiveView.ts` and its line in the prompt (`LIVE_VIEWS` in
-   `packages/texra/src/tools/registry.ts`). A plot's series take
-   `--wa-color-chart-1` to `-6` in order.
+   An answer may show web pages: an `html live` fence, or a page of the
+   project named as a picture is (`liveView/LiveView.ts`). A page is any HTML,
+   CSS and JavaScript the model writes. It runs in a sandboxed frame with an
+   origin and a process of its own and no network, and reaches the app only by
+   the messages `LiveView.ts` answers. `liveView/frame.js` runs before it and
+   `liveView/frame.css` styles what it leaves alone. A page is given the
+   theme's colors under the names in `liveView/pageDocument.ts`; the prompt
+   (`LIVE_PAGES` in `packages/texra/src/tools/registry.ts`) tells the model
+   those names, so change the two together.
 6. **Canvas widgets:** xterm.js and Monaco draw on a canvas and cannot read a
    CSS token. `wa/cssTokenColor.ts` is the one reading of a token as the color
    the host paints; `wa/xtermTheme.ts` and the desktop's

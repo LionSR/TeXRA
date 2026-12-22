@@ -36,6 +36,7 @@ import { DiagnosticsTool } from './DiagnosticsTool';
 import { EditorHost, editorRegistry, type EditorRegistry } from './editorHost';
 import { lean4 } from './lean/plugin';
 import { botPlugin } from './CoordinateTool';
+import { LookAtPageTool } from './LookAtPageTool';
 import { OpenPdfTool } from './OpenPdfTool';
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
 import { ReadConfigTool, UpdateConfigTool } from './setup/ConfigTools';
@@ -106,42 +107,32 @@ const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
 
 const MATH_IN_REPLIES = `For math in responses, use $...$ or \\(...\\) for inline and $$...$$ or \\[...\\] for display math. Wrap LaTeX environments like align or gather inside $$...$$ (e.g., $$\\begin{align}...\\end{align}$$) so they render correctly.`;
 
-/** How a reply writes an interactive view, which `@ui/liveView` draws. */
-const LIVE_VIEWS = `When a result is easier to grasp by changing it (how a curve depends on a parameter, which of several cases applies), you may put an interactive view in the reply, in a \`\`\`jsx live fence. Most replies need none. State the finding in the text as well: a terminal or a Markdown export shows only the view's code.
-
-The fence defines \`function App()\` with these globals and nothing else: no imports, HTML tags, styles, network, files or timers, so write in it the numbers it needs.
-- \`useState\`, \`useMemo\`, \`<Column>\`, \`<Row>\`. Text children are Markdown; write math as md\`$\\omega = \${w}$\`, where TeX needs no escaping.
-- \`<Slider label min max step value onChange>\`, \`<Select label options={['a', 'b']} value onChange>\`, \`<Switch label checked onChange>\`, \`<Button onClick>\`. \`onChange\` receives the new value, not an event.
-- \`<Plot x={[from, to]} y={[from, to]} xLabel yLabel lines={[{ label, f: (x) => number }]} dots={[{ label, points: [[x, y]] }]}>\`, with at most six series; a line takes \`points\` in place of \`f\`, and labels are plain text.
-
-\`\`\`jsx live
-function App() {
-  const [a, setA] = useState(1);
-  return (
-    <Column>
-      <Slider label={md\`Decay rate $a$\`} min={0} max={3} step={0.1} value={a} onChange={setA} />
-      <Plot x={[0, 5]} y={[0, 1]} xLabel="t" lines={[{ label: 'amplitude', f: (t) => Math.exp(-a * t) }]} />
-      {md\`Half-life: $\\ln 2 / a = \${(Math.LN2 / a).toFixed(2)}$\`}
-    </Column>
-  );
-}
-\`\`\``;
+/** How a reply shows a page of its own, which `@ui/liveView` draws. */
+const LIVE_PAGES = `The user's window draws web pages inside your reply. When seeing or changing something explains it better than text (how a result depends on a parameter, a geometry, a field, a data set, a proof's steps), put a page there: any HTML, CSS and JavaScript, including SVG, canvas, WebGL, workers and pointer input.
+- A short page goes in the reply, in an \`\`\`html live fence. For one worth checking or reusing, write an HTML file in the project, see what it draws with \`look_at_page\`, and show it with ![what it shows](path/to/page.html).
+- It is as wide as the text (about 700px, or 260px in an editor's side bar), so lay it out from the width it has, and as tall as its content, on the reply's own background. Native elements are already styled. For color and type use var(--text), --muted, --surface, --raised, --border, --accent, --success, --warning, --error, --chart-1 to --chart-6, --font and --mono, which follow the user's theme.
+- \`Plot\` (Observable Plot) and \`d3\` are there without loading. <tex-math>\\omega^2</tex-math> sets math, with \`display\` for a displayed formula.
+- Relative addresses are files of the project, in \`fetch\`, <img>, <script src> and stylesheets. There is no other network, so bundle any other library into a file. Attach events with addEventListener; inline on* attributes do not run.
+- reply(text), called from a click or a key, puts text in the user's message box, so a page can hand a choice or its settings back to you.
+Say the finding in the text too: a terminal shows only the page's code.`;
 
 /**
  * Tools that need no setup and that no dashboard card lists: review
- * annotations and PDF viewing where the host offers them,
+ * annotations, PDF viewing and page drawing where the host offers them,
  * and the user-question dialog. Its
  * prompt section, at every step that offers a tool, says how replies write
- * math and, where a page draws them, interactive views, and names the
+ * math and, where a window draws them, shows pages of its own, and names the
  * configured default bibliography.
  */
-const core = (
-  host: SetupHost['Service'],
-  editors: EditorRegistry,
-): TexraPlugin => ({
+const core = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'core',
-    tools: [InlineCommentTool, OpenPdfTool, AskUserQuestionTool],
+    tools: [
+      InlineCommentTool,
+      OpenPdfTool,
+      LookAtPageTool,
+      AskUserQuestionTool,
+    ],
     // The section writes math for a rendered reply: a run that writes a
     // document, with no tool offered, gets none of it (`$$\\begin{align}`
     // inside a .tex file does not compile).
@@ -149,7 +140,9 @@ const core = (
       if (offered.length === 0) return '';
       const bibPath = Settings.getConfig(config, BIB_DEFAULT_PATH_SETTING);
       const sections = [MATH_IN_REPLIES];
-      if (host !== 'cli') sections.push(LIVE_VIEWS);
+      // Offered while an attached window draws pages, wherever the run is.
+      if (offered.includes(LookAtPageTool.definition.name))
+        sections.push(LIVE_PAGES);
       if (bibPath)
         sections.push(`The default bibliography file is ${bibPath}.`);
       return sections.join('\n');
@@ -250,7 +243,7 @@ export const texraPlugins = (host: {
       },
     },
     ...CODING_AGENT_PLUGINS,
-    core(host.name, editors),
+    core(editors),
     botPlugin(editors),
     { ...codemode, icons: { script: 'code' } },
     setup(host.name, host.editor),

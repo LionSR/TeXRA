@@ -222,7 +222,7 @@ export const makeWindowTable = () => {
             )
           )
             yield* Effect.logWarning(
-              `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism, comment threads or PDF opening until one attaches.`,
+              `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism, comment threads, PDF opening or page drawing until one attaches.`,
             ).pipe(withLogChannel(CHANNEL));
         }),
     );
@@ -281,6 +281,10 @@ export const makeWindowTable = () => {
         if (!offers(key, 'openPdf')) return undefined;
         return (request) =>
           ask(key, 'openPdf', (calls) => calls.openPdf(request));
+      },
+      get drawPage(): EditorCapabilities['drawPage'] {
+        if (!offers(key, 'drawPage')) return undefined;
+        return (look) => ask(key, 'drawPage', (calls) => calls.drawPage(look));
       },
     };
   };

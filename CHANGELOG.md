@@ -427,6 +427,15 @@ relative to 0.40.10.
 
 ### Features
 
+- **Answers you can work with.** The assistant can put a live web page in its
+  answer when seeing or changing something explains it better than text: a
+  curve that follows a slider, a surface you turn, a data set you filter. It can
+  keep a page as a file in your project, looks at what it drew and corrects it
+  before it answers, and a page can put your choice in the message box for you
+  to send. Pages run apart from TeXRA: they can read the project's files, and
+  load nothing from the web. An exported conversation keeps the pages written in
+  the answer itself.
+
 - **Longer turns and a steadier assistant, on every model.** A turn with tools
   may now write up to 128,000 tokens where the model allows it (it was half
   the model's limit, so 64,000 on Claude and GPT), so thinking at high effort

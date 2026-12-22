@@ -42,7 +42,9 @@ import {
   type SurfaceAction,
   type SurfaceCommand,
 } from '@texra/shared/session/surface';
+import { PageFileUnreadable } from '@texra/shared/session/livePage';
 import { requestErrorText } from '@ui/copy/requestErrors';
+import { drawPage } from '@ui/liveView/LiveView';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
@@ -51,7 +53,12 @@ import type { IconName } from '@ui/wa/iconNames';
 import { agentAncestors } from './desktopActivity';
 import { readFileAsBase64 } from './clipboardImages';
 import { editedProposal, proposalApproval } from './proposalEdit';
-import type { PastedImage, ProjectImage, ProjectImageSource } from './uiEvents';
+import type {
+  PageSession,
+  PastedImage,
+  ProjectImage,
+  ProjectImageSource,
+} from './uiEvents';
 import {
   connectSession,
   type SessionConnection,
@@ -786,6 +793,15 @@ export function createSessionSurfaces(
   function receiveAction(entry: Held, action: WireSurfaceAction): void {
     if (held.get(entry.key) !== entry) return;
     if (action.kind === 'submit') submit(entry);
+    else if (action.kind === 'drawPage')
+      entry.run(
+        drawPage(action.look, pageSession(entry)).pipe(
+          Effect.flatMap((report) =>
+            entry.hostRequest({ kind: 'pageDrawn', id: action.id, report }),
+          ),
+          Effect.ignore({ log: 'Warn', message: 'A drawn page was not taken' }),
+        ),
+      );
     else if (action.kind !== 'showSessions') dispatch(entry, action);
     // Show Sessions opens the newest session only from the New-task state,
     // and not over a run the window just started that is still on its way.
@@ -796,6 +812,39 @@ export function createSessionSurfaces(
       dispatch(entry, { kind: 'select', runId: action.runId });
     }
   }
+
+  /** The conversation `entry` shows, as a live view in it reaches it. */
+  const pageSession = (entry: Held): PageSession => ({
+    run: (program) => entry.run(program),
+    readFile: (path) =>
+      entry
+        .hostRequest({
+          kind: 'workspaceFile',
+          action: { kind: 'readData', path },
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new PageFileUnreadable({
+                message: `${path}: ${requestErrorText(error)}`,
+              }),
+          ),
+          Effect.flatMap((answer) =>
+            answer.kind === 'data'
+              ? Effect.succeed(answer.url)
+              : Effect.fail(
+                  new PageFileUnreadable({
+                    message: `${path}: the host returned no file.`,
+                  }),
+                ),
+          ),
+        ),
+    reply(text) {
+      const origin = shownRun(entry.surface$.get());
+      const current = draftText(entry, origin).trimEnd();
+      setDraftText(entry, origin, current ? `${current}\n${text}` : text);
+    },
+  });
 
   function seen(key: string | undefined): void {
     const entry = key === undefined ? undefined : held.get(key);
@@ -860,6 +909,10 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) submit(entry);
       };
+      const onPage = (event: HTMLElementEventMap['live-view-session']) => {
+        const entry = entryOf(event);
+        if (entry) event.detail(pageSession(entry));
+      };
       const onImage = (event: HTMLElementEventMap['project-image']) => {
         const entry = entryOf(event);
         if (entry) event.detail.show(entry.readImage(event.detail.source));
@@ -868,6 +921,7 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) storePastedImage(entry, event.detail);
       };
+      root.addEventListener('live-view-session', onPage);
       root.addEventListener('project-image', onImage);
       root.addEventListener('pasted-image', onPaste);
       root.addEventListener('runtime-request', onRuntime);
@@ -875,6 +929,7 @@ export function createSessionSurfaces(
       root.addEventListener('surface-action', onSurface);
       root.addEventListener('composer-submit', onSubmit);
       return () => {
+        root.removeEventListener('live-view-session', onPage);
         root.removeEventListener('project-image', onImage);
         root.removeEventListener('pasted-image', onPaste);
         root.removeEventListener('runtime-request', onRuntime);

@@ -1,0 +1,143 @@
+/**
+ * The document a live view's frame loads: the page as the model wrote it,
+ * after the frame's own policy, script and styles. Nothing of the page's text
+ * is moved, so a line an error names is a line of the page.
+ */
+
+// Third-party imports
+import { Effect } from 'effect';
+
+// Local imports
+import { escapeAttr } from '@texra-ai/worldline/schemas';
+import D3 from '../../../node_modules/d3/dist/d3.min.js?raw';
+import PLOT from '../../../node_modules/@observablehq/plot/dist/plot.umd.min.js?raw';
+import FRAME_STYLES from './frame.css?inline';
+import FRAME_SCRIPT from './frame.js?raw';
+
+/** The variables a page is given, and the app's token behind each. */
+const THEME = {
+  text: '--wa-color-text-normal',
+  muted: '--wa-color-text-quiet',
+  surface: '--wa-color-surface-default',
+  raised: '--wa-color-surface-raised',
+  border: '--wa-color-surface-border',
+  accent: '--wa-color-brand-fill-loud',
+  success: '--color-success',
+  warning: '--color-warning',
+  error: '--color-error',
+  'chart-1': '--wa-color-chart-1',
+  'chart-2': '--wa-color-chart-2',
+  'chart-3': '--wa-color-chart-3',
+  'chart-4': '--wa-color-chart-4',
+  'chart-5': '--wa-color-chart-5',
+  'chart-6': '--wa-color-chart-6',
+  font: '--font-family',
+  mono: '--wa-font-family-mono',
+} as const;
+
+/** The theme as `element` has it now. */
+export function themeStyles(element: Element): string {
+  const style = getComputedStyle(element);
+  const variables = Object.entries(THEME).map(
+    ([name, token]) => `--${name}:${style.getPropertyValue(token)}`,
+  );
+  return `:root{color-scheme:${style.colorScheme};--font-size:${style.fontSize};${variables.join(';')}}`;
+}
+
+/** The libraries a page may name without loading them. Plot draws with D3. */
+const librariesOf = (html: string): readonly string[] => {
+  if (/\bPlot\b/.test(html)) return [D3, PLOT];
+  return /\bd3\b/.test(html) ? [D3] : [];
+};
+
+/** An address without a scheme, which names a file of the project. */
+const LOCAL = String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)[^"'\s>]+`;
+const LOCAL_SCRIPT = new RegExp(
+  String.raw`(<script\b[^>]*?\ssrc\s*=\s*["']?)(${LOCAL})`,
+  'gi',
+);
+const LOCAL_STYLES = new RegExp(
+  String.raw`<link\b[^>]*?\shref\s*=\s*["']?(${LOCAL}\.css)\b[^>]*>`,
+  'gi',
+);
+
+/** Where `address`, as a page in `folder` writes it, lies in the project. */
+const projectPath = (folder: string, address: string): string =>
+  decodeURIComponent(
+    new URL(address, `project:///${folder}`).pathname.slice(1),
+  );
+
+/** The text of a project file, read as the `data:` address the host built. */
+export const textOf = (url: string): Effect.Effect<string> =>
+  Effect.promise(async () => (await fetch(url)).text());
+
+/**
+ * `html` with the project's scripts and style sheets it names read into it,
+ * in place: a page's libraries can be files beside it.
+ */
+const withProjectFiles = Effect.fnUntraced(function* <E>(
+  html: string,
+  folder: string,
+  readFile: (path: string) => Effect.Effect<string, E>,
+) {
+  const read = (address: string) => readFile(projectPath(folder, address));
+  const scripts = yield* Effect.forEach(
+    [...html.matchAll(LOCAL_SCRIPT)],
+    ([, , address]) => read(address),
+    { concurrency: 'unbounded' },
+  );
+  const styles = yield* Effect.forEach(
+    [...html.matchAll(LOCAL_STYLES)],
+    ([, address]) => Effect.flatMap(read(address), textOf),
+    { concurrency: 'unbounded' },
+  );
+  let script = 0;
+  let sheet = 0;
+  return html
+    .replace(LOCAL_SCRIPT, (_match, tag: string) => tag + scripts[script++])
+    .replace(
+      LOCAL_STYLES,
+      // On one line, so the page's own lines keep their numbers.
+      () => `<style>${styles[sheet++].replaceAll('\n', ' ')}</style>`,
+    );
+});
+
+/**
+ * The frame's document. `folder` is the page's own in the project, ending in
+ * a slash (empty for the root), which its relative addresses start from.
+ * `nonce` is the app page's, whose policy the frame inherits; the frame's own
+ * holds wherever the page has none, an exported conversation opened from disk.
+ */
+export const pageDocument = Effect.fnUntraced(function* <E>(page: {
+  readonly html: string;
+  readonly folder: string;
+  readonly theme: string;
+  readonly nonce: string;
+  readonly readFile: (path: string) => Effect.Effect<string, E>;
+}) {
+  const { folder, nonce, theme } = page;
+  const html = yield* withProjectFiles(page.html, folder, page.readFile);
+  const policy = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    "style-src 'unsafe-inline'",
+    'img-src data: blob:',
+    'font-src data:',
+    'connect-src data: blob:',
+    'worker-src blob:',
+  ].join('; ');
+  const before = [
+    '<!doctype html><meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
+    `<style>${FRAME_STYLES}</style>`,
+    `<style id="live-view-theme">${theme}</style>`,
+    ...librariesOf(html).map((library) => `<script>${library}</script>`),
+  ].join('\n');
+  // The script counts the lines before the page, its own among them.
+  const linesBefore = (before + FRAME_SCRIPT).split('\n').length;
+  const script = `<script data-folder="${escapeAttr(folder)}" data-lines-before="${linesBefore}">${FRAME_SCRIPT}</script>`;
+  return `${before}\n${script}${html}`.replace(
+    /<script\b/gi,
+    `<script nonce=${nonce}`,
+  );
+});

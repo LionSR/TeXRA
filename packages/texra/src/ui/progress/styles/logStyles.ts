@@ -18,7 +18,7 @@ import { stageStyles } from './stageStyles';
 import { codeBlockStyles } from './codeBlockStyles';
 import { toolUseStyles } from './toolUseStyles';
 
-export const katexStyleSheet = new CSSStyleSheet();
+const katexStyleSheet = new CSSStyleSheet();
 katexStyleSheet.replaceSync(katexStyles);
 
 /** For whatever shows `renderMarkdownHtml`: without KaTeX's own sheet in the

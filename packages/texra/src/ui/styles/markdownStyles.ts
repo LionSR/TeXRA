@@ -41,6 +41,10 @@ export const markdownStyles: CSSResult = css`
      figures may use the whole column. */
   .markdown-content :is(p, ul, ol, blockquote) {
     max-width: 40em;
+
+    &:has(> live-view) {
+      max-width: none;
+    }
   }
 
   /* Blocks stand half a line apart. A heading stands a full line from the

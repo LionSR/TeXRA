@@ -8,6 +8,10 @@ export const ELECTRON_WEBVIEW_PUSH_CHANNEL = 'texra:webview-push';
 export const ELECTRON_SESSION_MESSAGE_CHANNEL = 'texra:session-message';
 export const ELECTRON_SESSION_PUSH_CHANNEL = 'texra:session-push';
 
+/** The renderer's argument that carries the content policy's script nonce
+ *  from main to the preload. */
+export const SCRIPT_NONCE_ARGUMENT = '--texra-script-nonce=';
+
 /** Global key where the preload exposes the session channel to the renderer. */
 export const SESSION_WIRE_API_KEY = '__texraDesktopSessionWire';
 

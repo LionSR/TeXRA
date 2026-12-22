@@ -10,13 +10,14 @@
     "@awesome.me/webawesome": "^3.16.0",
     "@effect/platform-node": "catalog:",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
-    "@jitl/quickjs-singlefile-browser-release-sync": "catalog:",
     "@lit-labs/signals": "^0.3.0",
+    "@observablehq/plot": "^0.6.19",
     "@openai/codex-sdk": "catalog:",
     "@texra-ai/worldline": "workspace:*",
     "@texra-ai/llm": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "d3": "^7.9.0",
     "diff": "catalog:",
     "effect": "catalog:",
     "glob": "catalog:",
@@ -27,9 +28,7 @@
     "lru-cache": "catalog:",
     "markdown-it": "^15.1.0",
     "markdown-it-texmath": "^1.0.0",
-    "quickjs-emscripten-core": "catalog:",
-    "sortablejs": "^1.15.7",
-    "sucrase": "^3.35.1"
+    "sortablejs": "^1.15.7"
   },
   "devDependencies": {
     "@types/sortablejs": "^1.15.9",

@@ -180,10 +180,16 @@ export class SessionBridge {
   }
 
   /** The host acting on surface-owned state: every attached port
-   *  applies it, so the sidebar and the editor tab follow together. */
-  surfaceAction(action: HostSurfaceAction): void {
-    for (const { current } of this.placements.values())
-      current?.surfaceAction(action);
+   *  applies it, so the sidebar and the editor tab follow together. False
+   *  when none is attached to take it. */
+  surfaceAction(action: HostSurfaceAction): boolean {
+    let taken = false;
+    for (const { current } of this.placements.values()) {
+      if (!current) continue;
+      current.surfaceAction(action);
+      taken = true;
+    }
+    return taken;
   }
 
   /** Attach for the caller's scope. A disposed view waiting for its turn

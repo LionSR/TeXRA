@@ -12,6 +12,11 @@ export interface HostBridgeApi {
    * desktop app does, and a VS Code webview's drops carry file URIs instead.
    */
   filePath?(file: File): string;
+  /**
+   * The nonce the page's content policy lets an inline script run under, for
+   * a host whose page has no such script to read it from.
+   */
+  readonly scriptNonce?: string;
 }
 
 // Where every host installs its bridge (`HOST_BRIDGE_API_KEY`).

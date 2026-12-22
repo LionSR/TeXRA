@@ -262,6 +262,33 @@ const readImage = Effect.fn('workspaceFileRequest.readImage')(function* (
 });
 
 /**
+ * A file of the project as a live view's page reads it: any kind, and none
+ * outside the project, since the page is code the model wrote. The type
+ * matters for the two a browser is strict about, a script and a picture.
+ */
+const readData = Effect.fn('workspaceFileRequest.readData')(function* (
+  target: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const absolutePath = yield* resolveExisting(target).pipe(
+    Effect.catchIf(meansAbsent, () =>
+      Effect.fail(new Rejected({ reason: 'No such file in the project.' })),
+    ),
+  );
+  const extension = extname(absolutePath).toLowerCase();
+  const mimeType =
+    IMAGE_TYPES[extension] ??
+    (extension === '.js' || extension === '.mjs'
+      ? 'text/javascript'
+      : 'application/octet-stream');
+  const bytes = yield* fs.readFile(absolutePath);
+  return {
+    kind: 'data',
+    url: `data:${mimeType};base64,${Base64.encode(bytes)}`,
+  } satisfies HostOutcome;
+});
+
+/**
  * Answer one `workspaceFile` action on the session's workspace. Every
  * failure is the request's `Rejected` answer, which the editor shows: a
  * filesystem failure in its own words. `write` is the session's writer of
@@ -286,6 +313,8 @@ export const answerWorkspaceFile = Effect.fn('answerWorkspaceFile')(
         return yield* readFile(action.path);
       case 'readImage':
         return yield* readImage(action.path);
+      case 'readData':
+        return yield* readData(action.path);
       case 'write':
         return yield* writeFile(
           action.path,

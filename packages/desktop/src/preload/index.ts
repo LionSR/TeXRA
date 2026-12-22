@@ -17,6 +17,7 @@ import {
   ELECTRON_SESSION_PUSH_CHANNEL,
   ELECTRON_WEBVIEW_MESSAGE_CHANNEL,
   ELECTRON_WEBVIEW_PUSH_CHANNEL,
+  SCRIPT_NONCE_ARGUMENT,
   SESSION_WIRE_API_KEY,
   type SessionWireApi,
 } from '../shared/hostBridgeChannels.js';
@@ -63,6 +64,9 @@ contextBridge.exposeInMainWorld(HOST_BRIDGE_API_KEY, {
     state = nextState;
   },
   filePath: (file) => webUtils.getPathForFile(file),
+  scriptNonce: process.argv
+    .find((argument) => argument.startsWith(SCRIPT_NONCE_ARGUMENT))
+    ?.slice(SCRIPT_NONCE_ARGUMENT.length),
 } satisfies HostBridgeApi);
 contextBridge.exposeInMainWorld(DESKTOP_PUSHES_API_KEY, {
   platform: process.platform,

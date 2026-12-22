@@ -12,7 +12,6 @@ catalog:
   '@effect/platform-node': '4.2.1'
   '@effect/sql-sqlite-node': '4.2.1'
   '@effect/vitest': '4.2.1'
-  '@jitl/quickjs-singlefile-browser-release-sync': '0.32.0'
   '@jitl/quickjs-wasmfile-release-sync': '0.32.0'
   '@openai/codex-sdk': '^0.179.0'
   '@typescript/native': 'npm:typescript@^7.0.2'

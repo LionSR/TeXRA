@@ -24,6 +24,7 @@ import {
   openDesktopProjectRegistry,
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
+import { SCRIPT_NONCE } from './desktopBrowserWindow.js';
 import { openDesktopWindow } from './desktopWindow.js';
 import { installDesktopBeforeQuitWiring } from './desktopWindowLifecycle.js';
 import { createDesktopWindows } from './desktopWindows.js';
@@ -38,23 +39,25 @@ if (DESKTOP_HEADLESS && process.platform === 'darwin')
 
 // The packaged renderer uses Lit style attributes and bundled font data URLs
 // (codicons/KaTeX). Keep script run locked to app files while allowing
-// those renderer primitives. 'wasm-unsafe-eval' lets the page compile the
-// WebAssembly interpreter a live view's code runs in, and no JavaScript text.
+// those renderer primitives. A live view's sandboxed frame inherits the policy:
+// the nonce is for the scripts written into it, and `blob:` for its workers.
 const PRODUCTION_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
+  `script-src 'self' 'nonce-${SCRIPT_NONCE}'`,
+  "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' data:",
+  "connect-src 'self' data: blob:",
 ].join('; ');
 const DEVELOPMENT_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-eval'",
+  `script-src 'self' 'unsafe-eval' 'nonce-${SCRIPT_NONCE}'`,
+  "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' data: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
+  "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
 ].join('; ');
 
 /**

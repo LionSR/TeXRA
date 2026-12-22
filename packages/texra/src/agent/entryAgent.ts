@@ -35,6 +35,7 @@ const ENTRY_TOOLS: readonly string[] = Object.freeze([
   'diagnostics',
   'inline_comment',
   'open_pdf',
+  'look_at_page',
   'web_search',
   'web_fetch',
   'lean_diagnostics',

@@ -40,7 +40,7 @@ const PLAIN_TOKENS: ReadonlySet<string> = new Set([
 
 /** The info string of a fence that holds an interactive view, as the entry
  *  agent's prompt names it. */
-const LIVE_VIEW_FENCE = 'jsx live';
+const LIVE_VIEW_FENCE = 'html live';
 
 /** The delimiter set every host renders; texmath takes it verbatim. */
 const DELIMITERS = Object.freeze(['dollars', 'brackets', 'beg_end']);
@@ -134,10 +134,13 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
           return drawImage(tokens, idx, options, env, self);
         const path = md.utils.lib.mdurl.decode(src);
         const alt = self.renderInlineAsText(token.children ?? [], options, env);
+        // A page of the project is drawn live, as a fence that holds one is.
+        if (/\.html?$/i.test(path))
+          return `<live-view path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></live-view>`;
         return `<project-image path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></project-image>`;
       };
-      // A view the answer holds is drawn by the page's <live-view>, which
-      // runs its code in a sandbox. A fence the message never closed is code
+      // A page the answer holds is drawn by <live-view>, which runs it in a
+      // sandboxed frame. A fence the message never closed is code
       // that was cut short, and stays code.
       const drawFence = md.renderer.rules.fence;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {

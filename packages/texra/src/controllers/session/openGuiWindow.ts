@@ -14,6 +14,7 @@
 import * as path from 'node:path';
 
 import {
+  Deferred,
   Effect,
   Exit,
   FileSystem,
@@ -54,6 +55,7 @@ import type {
   HostCommand,
 } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type { PageReport } from '@texra/shared/session/livePage';
 import { messageDraft } from '@texra/shared/session/surface';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
@@ -218,9 +220,9 @@ export interface GuiWindowHost {
    *  other agents' history names only on a host with them. */
   readonly projects?: ProjectOpener;
   /** What the window's editor does for its project's runs, here or in the
-   *  service. Announcing the files a service task wrote is the same on
-   *  every host, so the window's opening adds it. */
-  readonly window: Omit<WindowHost, 'filesWritten' | 'emit'>;
+   *  service. Announcing the files a service task wrote and drawing a page
+   *  are the same on every host, so the window's opening adds them. */
+  readonly window: Omit<WindowHost, 'filesWritten' | 'emit' | 'drawPage'>;
 
   readonly runs: {
     /** Bring the host's progress surface into view for a run this window
@@ -332,8 +334,26 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         ),
     globalState: roots.globalState,
   });
+  // The pages the window's runs asked it to draw, by the id each answer names.
+  const looks = new Map<string, Deferred.Deferred<PageReport>>();
   const window: WindowHost = {
     ...host.window,
+    drawPage: (look) =>
+      Effect.gen(function* () {
+        const id = crypto.randomUUID();
+        const drawn = yield* Deferred.make<PageReport>();
+        looks.set(id, drawn);
+        return yield* (
+          bridge.surfaceAction({ kind: 'drawPage', id, look })
+            ? Deferred.await(drawn)
+            : Effect.fail(
+                new Unavailable({
+                  reason:
+                    'No TeXRA view is open to draw the page. It is drawn when the user opens the message that shows it.',
+                }),
+              )
+        ).pipe(Effect.ensuring(Effect.sync(() => looks.delete(id))));
+      }),
     emit: (event, payload) => notices[event](payload),
     // What a service task wrote is announced as a task here announces it:
     // the host's file tree or decorations follow the signal.
@@ -467,6 +487,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         })),
         Effect.mapError((cause) => hostFailure('readMedia', cause)),
       );
+    if (request.kind === 'pageDrawn')
+      return Effect.gen(function* () {
+        // Two places can show a session, and the first answer is enough.
+        const look = looks.get(request.id);
+        if (look) yield* Deferred.succeed(look, request.report);
+        return done;
+      });
     if (request.kind === 'workspaceFile')
       return Effect.provide(
         answerWorkspaceFile(request.action, runs.writeFile),
