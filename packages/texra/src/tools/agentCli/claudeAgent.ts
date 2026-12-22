@@ -82,9 +82,8 @@ import {
 import {
   AgentCliEffortSchema,
   agentCliModelOptions,
-  agentCliReasoning,
+  agentCliRun,
   listedAgentCliModels,
-  selectAgentCliModel,
   type AgentCliEffort,
   type AgentCliModelRule,
 } from './agentCliModel';
@@ -102,7 +101,6 @@ import type {
   SDKRateLimitInfo,
   SDKResultMessage,
   SDKUserMessage,
-  ThinkingConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
 // ============================================================================
@@ -129,7 +127,13 @@ type _EffortLevelsAligned = _AssertExact<
 
 const CLAUDE_AGENT_NAME = 'claude_code';
 
+/** The model a Claude Code call runs when it names none. */
+export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
+  'anthropic/claude-sonnet-5-6';
+
 const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
+  tool: CLAUDE_AGENT_NAME,
+  defaultModel: CLAUDE_AGENT_DEFAULT_MODEL,
   cli: 'Claude Code',
   eligible: isClaudeCodeModel,
   requirement: 'an Anthropic model',
@@ -146,60 +150,6 @@ export const claudeAgentModelOptions = Effect.sync(() =>
     (level) =>
       Schema.is(AgentCliEffortSchema)(level) || level === ReasoningEffort.NONE,
   ),
-);
-
-/** The model a Claude Code call runs when it names none. */
-export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
-  'anthropic/claude-sonnet-5-6';
-
-/** What one Claude Code session runs: the SDK's model, effort and thinking. */
-interface ClaudeCodeRun {
-  /** The model's llm-zoo reference, the run's model label. */
-  readonly ref: string;
-  /** The API model ID the SDK takes. */
-  readonly model: string;
-  readonly effort: EffortLevel | undefined;
-  readonly thinking: ThinkingConfig;
-  /** Why the effort differs from the one asked for, for the run's log. */
-  readonly note: string | undefined;
-}
-
-/**
- * The run a Claude Code call asks for: its model string
- * (`anthropic/<id>[@effort]`, else the default) and its own effort, through
- * the reasoning policy; a snapped effort's note goes to the log. Adaptive
- * thinking is sent when the model thinks on this request, and a request with
- * thinking off (`@none`) says so. Fails with a `ToolError` for a model Claude
- * Code cannot run.
- */
-const readClaudeCodeRun = Effect.fn('claudeAgent.readClaudeCodeRun')(
-  function* (input: {
-    readonly model?: string | null;
-    readonly effort?: AgentCliEffort | null;
-  }): Effect.fn.Return<ClaudeCodeRun, ToolError> {
-    const selection = yield* selectAgentCliModel(
-      input.model ?? CLAUDE_AGENT_DEFAULT_MODEL,
-      CLAUDE_CODE_MODEL_RULE,
-    );
-    const { config } = selection;
-    const resolved = yield* agentCliReasoning(
-      selection,
-      input.effort ?? undefined,
-    );
-    const { note } = resolved.choice;
-    if (note) {
-      yield* Effect.logInfo(note).pipe(withLogChannel(CLAUDE_AGENT_NAME));
-    }
-    return {
-      ref: config.ref,
-      model: config.id,
-      effort: resolved.effort,
-      thinking: resolved.choice.thinking
-        ? { type: 'adaptive' }
-        : { type: 'disabled' },
-      note,
-    };
-  },
 );
 
 // ============================================================================
@@ -928,7 +878,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   const permissionMode: ClaudePermissionMode = autoApproved
     ? 'auto'
     : 'acceptEdits';
-  const claudeRun = yield* readClaudeCodeRun(input);
+  const claudeRun = yield* agentCliRun(input, CLAUDE_CODE_MODEL_RULE);
   const values = yield* GlobalValues;
   const limits = yield* ClaudeAccountLimits;
   // Mirrors codex so subagents can see the project: a call from inside the
@@ -958,7 +908,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ),
   );
   const options: ClaudeTurnOptions = {
-    model: claudeRun.model,
+    model: claudeRun.config.id,
     permissionMode,
     env,
     systemPrompt: { type: 'preset', preset: 'claude_code' },
@@ -975,7 +925,8 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
       allowedTools: mcp.tools.map((tool) => `mcp__${mcp.name}__${tool}`),
     }),
     ...(claudeRun.effort ? { effort: claudeRun.effort } : {}),
-    thinking: claudeRun.thinking,
+    // A request with thinking off (`@none`) says so.
+    thinking: { type: claudeRun.choice.thinking ? 'adaptive' : 'disabled' },
     ...(workingDirectory ? { cwd: workingDirectory } : {}),
     ...(additionalDirectories?.length ? { additionalDirectories } : {}),
     ...(input.session_id ? { resume: input.session_id } : {}),
@@ -987,8 +938,8 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ...(answersPerson ? { promptSuggestions: true } : {}),
   };
   return {
-    modelRef: claudeRun.ref,
-    launchedLine: `Claude Code agent launched (model: ${claudeRun.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.note ? ` ${claudeRun.note}` : ''}`,
+    modelRef: claudeRun.config.ref,
+    launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
     turn: (logger: AgentTrace) =>
       runStreamedTurn({
         prompt: input.prompt,

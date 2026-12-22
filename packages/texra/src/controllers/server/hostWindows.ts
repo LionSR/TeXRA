@@ -253,8 +253,6 @@ export const makeWindowTable = () => {
         (calls) => calls.coordinate(request),
         request.runId,
       );
-    const slack: NonNullable<EditorCapabilities['slack']> = (request) =>
-      ask(key, request.input, (calls) => calls.slack(request), request.runId);
     return {
       get readDiagnostics(): EditorCapabilities['readDiagnostics'] {
         if (!offers(key, 'readDiagnostics')) return undefined;
@@ -286,7 +284,7 @@ export const makeWindowTable = () => {
         return offers(key, 'coordinate') ? coordinate : undefined;
       },
       get slack(): EditorCapabilities['slack'] {
-        return offers(key, 'slack') ? slack : undefined;
+        return offers(key, 'slack') || undefined;
       },
       get openPdf(): EditorCapabilities['openPdf'] {
         if (!offers(key, 'openPdf')) return undefined;

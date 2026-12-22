@@ -35,7 +35,6 @@ interface VendorFields extends Pick<
 > {
   readonly stores: boolean;
   readonly temperature: number | null;
-  readonly reasoning: OpenAIResponsesConfiguration['defaults']['reasoning'];
 }
 
 /**
@@ -44,7 +43,7 @@ interface VendorFields extends Pick<
  * socket, files or token count, and only the request fields it documents.
  */
 function vendorRoute(
-  { base, controls, acceptedEfforts }: Facts,
+  { base, controls, acceptedEfforts, effort }: Facts,
   fields: VendorFields,
 ): OpenAIResponsesConfiguration {
   return {
@@ -61,18 +60,12 @@ function vendorRoute(
       maxOutputTokens: controls.maxOutputTokens,
       temperature: fields.temperature,
       store: fields.stores,
-      reasoning: fields.reasoning,
+      // Only the effort is named.
+      reasoning: { effort, mode: null, summary: null },
       serviceTier: null,
     },
   };
 }
-
-/** A reasoning request that names only its effort. */
-const effortOnly = (
-  effort:
-    | OpenAIResponsesConfiguration['allowedReasoningEfforts'][number]
-    | null,
-) => ({ effort, mode: null, summary: null });
 
 /**
  * The Responses route of OpenAI, xAI and Meta on their own endpoints, and of
@@ -198,7 +191,6 @@ const RESPONSES_ROUTES: {
       supportsForcedToolChoice: true,
       stores: false,
       temperature: facts.controls.temperature,
-      reasoning: effortOnly(facts.effort),
     }),
   // Kimi fixes its sampling.
   moonshot: (facts) =>
@@ -206,7 +198,6 @@ const RESPONSES_ROUTES: {
       supportsForcedToolChoice: false,
       stores: false,
       temperature: null,
-      reasoning: effortOnly(facts.effort),
     }),
   // Zhipu stores for seven days; `none` turns thinking off.
   glm: (facts) =>
@@ -217,7 +208,6 @@ const RESPONSES_ROUTES: {
         facts.controls.temperature === null
           ? null
           : Math.min(1, facts.controls.temperature),
-      reasoning: effortOnly(facts.effort),
     }),
   // DashScope stores by default; `none` turns thinking off.
   dashscope: (facts) =>
@@ -225,7 +215,6 @@ const RESPONSES_ROUTES: {
       supportsForcedToolChoice: false,
       stores: true,
       temperature: facts.controls.temperature,
-      reasoning: effortOnly(facts.effort),
     }),
   // `none` turns thinking off. MiniMax's temperature range is (0, 1].
   minimax: (facts) => {
@@ -237,7 +226,6 @@ const RESPONSES_ROUTES: {
         options.temperature === undefined
           ? null
           : Num.clamp(options.temperature, { minimum: 0.01, maximum: 1 }),
-      reasoning: effortOnly(facts.effort),
     });
   },
 };

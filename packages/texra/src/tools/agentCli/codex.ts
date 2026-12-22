@@ -47,7 +47,12 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 // Local file imports
 import { findCodexBinaryPath, openCodexClient } from './codexImport';
 import { AgentCliEffortSchema } from './agentCliModel';
-import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
+import { agentCliRun } from './agentCliModel';
+import {
+  CODEX_DEFAULT_MODEL,
+  CODEX_MODEL_RULE,
+  CODEX_MODELS,
+} from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,
@@ -598,16 +603,13 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
     env.workingDirectory || threadId === undefined
       ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
-  const run = yield* codexRun(input);
-  if (run.note) {
-    yield* Effect.logInfo(run.note).pipe(withLogChannel(CODEX_AGENT_NAME));
-  }
+  const run = yield* agentCliRun(input, CODEX_MODEL_RULE);
   const threadOptions: ThreadOptions = {
     ...workspace,
     sandboxMode,
     // Codex cannot ask through TeXRA: the run's policy decided at launch.
     approvalPolicy: 'never',
-    model: run.slug,
+    model: run.config.id,
     ...(run.effort && { modelReasoningEffort: run.effort }),
     skipGitRepoCheck: true as const,
   };
@@ -644,8 +646,8 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
     mcp,
   );
   return {
-    modelRef: run.ref,
-    launchedLine: `Codex agent launched (model: ${run.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.note ? ` ${run.note}` : ''}`,
+    modelRef: run.config.ref,
+    launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
     turn: (logger: AgentTrace) => runStreamedTurn(thread, input.prompt, logger),
   };
 });
