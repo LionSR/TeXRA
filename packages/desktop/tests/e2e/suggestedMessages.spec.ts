@@ -16,12 +16,12 @@ test('offers the next message, which fills the draft and is not sent', async ({
   profile,
   launch,
 }) => {
-  let suggestionsAsked = 0;
+  const suggestionsAsked: string[] = [];
   const { server, url } = await serveModel(
     (request) => {
       const text = JSON.stringify(request.input);
       if (text.includes('Predict what the user will send next')) {
-        suggestionsAsked += 1;
+        suggestionsAsked.push(text);
         return 'Check the case n = 2.\nWrite up the proof.';
       }
       return text.includes('Write up') ? 'Written.' : 'The proof holds.';
@@ -69,7 +69,12 @@ test('offers the next message, which fills the draft and is not sent', async ({
 
     await field.press('Enter');
     await expect(conversation).toContainText('Written.');
-    await expect.poll(() => suggestionsAsked).toBe(2);
+    await expect.poll(() => suggestionsAsked.length).toBe(2);
+    // The model decides what to offer next from what became of its offers.
+    expect(suggestionsAsked[0]).not.toContain('You offered');
+    expect(suggestionsAsked[1]).toMatch(
+      /You offered .*Check the case n = 2\..*They sent .*Write up the proof\./,
+    );
   } finally {
     server.close();
     server.closeAllConnections();
