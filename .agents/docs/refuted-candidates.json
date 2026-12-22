@@ -11084,19 +11084,6 @@
       ]
     },
     {
-      "id": "LLM-model-providers-and-apikeyprovideridschema-restate-llm-s",
-      "candidate": "`MODEL_PROVIDERS` and `ApiKeyProviderIdSchema` restate llm's provider ids",
-      "why": "on purpose: storage owns the enum, and llm's types are checked assignable to it.",
-      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
-      "symbols": [
-        {
-          "file": "packages/harness/src/shared/schemas/runInput.ts",
-          "symbol": "MODEL_PROVIDERS",
-          "signature": "export const MODEL_PROVIDERS = Object.freeze([ 'openai', 'anthropic', 'google',"
-        }
-      ]
-    },
-    {
       "id": "LLM-responses-routes",
       "candidate": "`RESPONSES_ROUTES`",
       "why": "no column is constant across its rows.",

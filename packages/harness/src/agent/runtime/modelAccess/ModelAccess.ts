@@ -15,8 +15,8 @@ import { ConfigProvider, Context, Effect, Layer, type Scope } from 'effect';
 import { HttpClient } from 'effect/http';
 import {
   agentTurnLimit,
+  type CredentialRoute,
   type ModelConfig,
-  type ModelRoute,
   selectModel,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -50,7 +50,7 @@ export interface BoundModel extends Binding {
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
   /** The route decision this binding carries out. */
-  readonly route: ModelRoute;
+  readonly route: CredentialRoute;
   /** Automatic retries after a failed attempt, read with the binding. */
   readonly automaticRetries: number;
   /** Bound for a text-only run, with the model's whole output budget; a

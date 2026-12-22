@@ -21,10 +21,7 @@ import {
 } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import {
-  noApiKeyProviderSentence,
-  unknownModelSentence,
-} from '@model/computeModelOptions';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
 import type { Secrets } from '@platform/secrets';
@@ -119,11 +116,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     decision,
   };
   const { route } = decision;
-  if (route.kind === 'no-api-key') {
-    return yield* new RouteUnavailable({
-      message: noApiKeyProviderSentence(requested),
-    });
-  }
   const credential = yield* routeCredential(route);
   const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
