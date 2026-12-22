@@ -46,7 +46,7 @@ const CHANNEL = 'followUpSuggestions';
 /** What a composer has room for. */
 const MAX_SUGGESTIONS = 3;
 /** A longer line is prose about the conversation, not a message to offer. */
-const MAX_SUGGESTION_LENGTH = 200;
+const MAX_SUGGESTION_LENGTH = 400;
 /** The offers the model is shown again: each is read at full price. */
 const MAX_RECALLED = 10;
 
@@ -69,9 +69,11 @@ const instructionAfter = (
   earlier: string,
 ) => `Predict what the user will send next. Do not continue the task and do not call tools: this request and your answer are not part of the conversation.
 
-The app shows each line you write as a button beside the user's input. Pressing it puts the text in their draft, to edit or send; nothing is sent by itself. A button helps when it holds what they were about to type, or a step they will be glad you thought of. It is in the way when it is generic, says the same as another, or assumes they agree with you when they may well not.
+The app shows each line you write in the user's empty input or beside it: the first fifty characters or so, and the rest when they point at it. Taking one puts the whole text in their draft, to edit or send; nothing is sent by itself. A suggestion helps when it is what they were about to type, or a step they will be glad you thought of, worded better than they would have taken the time to. It is in the way when it is generic, says the same as another, or assumes they agree with you when they may well not.
 ${earlier}
-Judge from the conversation whether anything is worth offering now, and how many: there is room for ${MAX_SUGGESTIONS}, and fewer or none is often better. Write each as this user would, in their language, ready to send.
+Judge from the conversation whether anything is worth offering now, and how many: there is room for ${MAX_SUGGESTIONS}, and fewer or none is often better. Look at your last answer as this user reads it, too. If it is hard to follow, or a proof, theory or draft is more complicated than what it shows, the step worth offering is often to clean it up or to look for a simpler one; name the part that needs it.
+
+Write each as this user would, in their language, ready to send. Begin with what it asks for; add a sentence of detail only where it changes what you would do.
 
 Answer with the messages alone, one per line, likeliest first. If none is worth offering, write only NONE.`;
 
@@ -120,7 +122,7 @@ const earlierOffers = Effect.fn(function* (runId: RunId) {
 What you offered earlier in this conversation, and what they then sent:
 ${lines.slice(-MAX_RECALLED).join('\n')}
 
-This shows how the user writes and whether your offers are of use to them. If they keep writing something else, offer something different, or nothing.
+This shows how the user writes and whether your offers are of use to them. If they keep writing something else, offer something different, or nothing. What they did not send stays in a list they can open, so repeat one only when it is now the likeliest.
 `;
 });
 

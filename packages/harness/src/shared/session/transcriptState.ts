@@ -128,7 +128,7 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
 
 /** A transcript with no rows. */
 export function emptyTranscript(): TranscriptView {
-  return { rows: [], stages: [], finalRows: 0 };
+  return { rows: [], stages: [], finalRows: 0, suggested: [] };
 }
 
 /** A transcript one update call is building: a fresh envelope over the
@@ -265,6 +265,7 @@ export function continueText(
     },
     stages: base.stages,
     finalRows: base.finalRows,
+    suggested: base.suggested,
   };
   continuations.set(content, { base, prefix, updates });
   return content;

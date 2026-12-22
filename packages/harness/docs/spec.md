@@ -504,7 +504,8 @@ also read by `applyRunRows`.
   asks for them on its own prompt prefix once it waits for a person
   (`agent/runtime/run/followUpSuggestions.ts#suggestFollowUps`); an external
   CLI's own guess is written with its `run.end`. The view drops them once
-  input is queued or the run goes on. They are no part of the conversation:
+  input is queued or the run goes on; an open transcript keeps the ones not
+  sent (`TranscriptView.suggested`). They are no part of the conversation:
   the model reads them only in a later such request, beside what the user
   then sent, to judge what to offer and whether to.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a

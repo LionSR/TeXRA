@@ -134,6 +134,7 @@ export function logRow(
       // nothing.
       const forkAt = d.ix.last.user === undefined ? null : d.ix.lastWait;
       d.ix.lastWait = null;
+      d.next.suggested = d.next.suggested.filter((message) => message !== text);
       return {
         kind: 'log',
         base,
