@@ -9,7 +9,7 @@ export type WaVariant = 'brand' | 'neutral' | 'success' | 'warning' | 'danger';
 
 /** The variant a status tone gives a badge or tag: the colour `toneStyles`
  *  gives the same tone's `tone-*` class, where a running status paints in
- *  the success green. */
+ *  the accent. */
 export function toneVariant(tone: RunTone): WaVariant {
-  return tone === 'running' ? 'success' : tone;
+  return tone === 'running' ? 'brand' : tone;
 }
