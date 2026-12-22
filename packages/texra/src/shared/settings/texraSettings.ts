@@ -172,8 +172,7 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   key: 'inlineCriticism.enabled',
   schema: decodingDefault(Schema.Boolean, false),
   title: 'Show criticism as editor diagnostics',
-  description:
-    'Highlight \\criticize annotations in revised LaTeX files as editor diagnostics.',
+  description: 'Mark \\criticize annotations in the editor.',
   slot: 'globalState',
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<boolean>);

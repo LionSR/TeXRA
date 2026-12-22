@@ -90,7 +90,7 @@ export const logEntryStyles = css`
   }
 
   .memory-path .file-source {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   /* Web search result styles */
@@ -130,7 +130,7 @@ export const logEntryStyles = css`
   /* Per-level log icons. Font Awesome glyphs render in currentColor, so each
      level sets its own color to keep the severity readable at a glance. */
   .log-level-icon {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     vertical-align: -0.1em;
   }
 

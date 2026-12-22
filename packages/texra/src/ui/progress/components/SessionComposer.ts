@@ -105,7 +105,7 @@ export class SessionComposer extends TexraElement {
         min-width: 0;
       }
       .routing wa-icon {
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
         flex-shrink: 0;
       }
       .routing .routing-target {
@@ -125,8 +125,8 @@ export class SessionComposer extends TexraElement {
         min-width: 0;
         padding: var(--wa-space-s);
         border: var(--border-thin) solid var(--wa-form-control-border-color);
-        border-radius: var(--wa-border-radius-xl);
-        background: var(--composer-background, var(--wa-color-surface-raised));
+        border-radius: var(--panel-radius);
+        background: var(--wa-form-control-background-color);
         box-shadow: var(--surface-edge-highlight);
         transition:
           border-color var(--transition-fast),
@@ -136,7 +136,7 @@ export class SessionComposer extends TexraElement {
         ${fieldFocusDeclarations}
       }
       .tools .action-icon-button {
-        --control-size: var(--control-size-l);
+        --control-size: var(--height-control);
       }
 
       /* A plain native textarea: the card draws the one focus
@@ -177,7 +177,7 @@ export class SessionComposer extends TexraElement {
         block-size: 3lh;
         max-inline-size: 100%;
         border: var(--border-thin) solid var(--color-border);
-        border-radius: var(--border-radius-medium);
+        border-radius: var(--control-radius);
       }
 
       .row {
@@ -226,7 +226,7 @@ export class SessionComposer extends TexraElement {
           padding: var(--wa-space-xs);
         }
         .tools .action-icon-button {
-          --control-size: var(--control-size-s);
+          --control-size: var(--height-control-compact);
         }
       }
     `,
@@ -790,7 +790,6 @@ export class SessionComposer extends TexraElement {
               icon: 'arrow-up',
               label: sendLabel,
               className: 'composer-primary-action',
-              size: 'l',
               busy: sending,
               disabled: !canSend || sending,
               onClick: this.send,

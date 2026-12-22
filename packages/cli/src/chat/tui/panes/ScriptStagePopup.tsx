@@ -37,7 +37,7 @@ import {
   SelectGroupHeading,
   type SelectItem,
 } from '@cli/tui/ui/Select';
-import { HOLLOW_DOT, REUSED, STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
+import { HOLLOW_DOT, REUSED, SECTION_MARK } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import {
@@ -57,9 +57,6 @@ import { listing } from '../state/sessionView';
 import { useScriptTranscript } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import type { RunId, RunView } from '@texra-ai/worldline/schemas';
-
-/** Rows the popup paints besides its list: the focused call's facts. */
-const POPUP_EXTRA_ROWS = 1;
 
 /** The terminal marker of each glyph a call's look carries of its own
  *  (`scriptCallLook`); any other look shows its tone's marker. */
@@ -83,10 +80,11 @@ function CallRow({
           {(look.glyph && GLYPH_MARKER[look.glyph]) ?? paint.marker}
         </Text>
       </Box>
-      <RowSegment flexShrink={0}>
+      <RowSegment flexShrink={1}>
         {joinFacts([
           safeTerminalText(call.label),
-          SCRIPT_CALL_STATUS_LABEL[call.status],
+          // The mark already says a call finished; the rest are worth words.
+          call.status !== 'finished' && SCRIPT_CALL_STATUS_LABEL[call.status],
         ])}
       </RowSegment>
       {last ? (
@@ -95,7 +93,8 @@ function CallRow({
             call.detail?.kind === 'error' ? TONE_PAINT.danger.color : undefined
           }
           dimColor={call.detail?.kind !== 'error'}
-          flexShrink={1}
+          // The detail gives up its columns before the label does.
+          flexShrink={1000}
         >{`  ${safeTerminalText(last)}`}</RowSegment>
       ) : null}
     </Box>
@@ -152,7 +151,7 @@ export function ScriptStagePopup({
       if (section.title !== null)
         items.push({
           value: null,
-          label: `${STATUS_DIAMOND} ${section.title}`,
+          label: `${SECTION_MARK} ${section.title}`,
           disabled: true,
         });
       for (const call of section.calls)
@@ -194,9 +193,12 @@ export function ScriptStagePopup({
     (stage && scriptStageSummary(stage)) ||
       formatResultCount(stage?.calls.length ?? 0, 'call'),
   ]);
+  // The focused call's facts take a row under the list when any call has
+  // some, so the popup keeps its height as the selection moves.
+  const hasFacts = stage?.calls.some(({ facts }) => facts.length > 0) ?? false;
   const layout = readerLayout({
     availableRows,
-    extraRows: POPUP_EXTRA_ROWS,
+    extraRows: hasFacts ? 1 : 0,
     frameWidth: columns,
     hints,
     title,
@@ -256,11 +258,13 @@ export function ScriptStagePopup({
             wrap={false}
           />
         )}
-        <Box height={1} overflowY="hidden">
-          <Text dimColor wrap="truncate-end">
-            {safeTerminalText(joinFacts(call?.facts ?? []))}
-          </Text>
-        </Box>
+        {hasFacts ? (
+          <Box height={1} overflowY="hidden">
+            <Text dimColor wrap="truncate-end">
+              {safeTerminalText(joinFacts(call?.facts ?? []))}
+            </Text>
+          </Box>
+        ) : null}
       </Box>
     </ReaderPanel>
   );

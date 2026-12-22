@@ -57,7 +57,6 @@
     </ul>
 
     <template #hint>
-      <span class="csr-diamond">◆</span>
       <span class="csr-seg">running</span>
       <span class="csr-seg">API keys</span>
       <span class="csr-seg-dim">live web lookups</span>
@@ -138,10 +137,6 @@
   min-width: 0;
 }
 
-.csr-diamond {
-  color: var(--mk-accent);
-  font-size: var(--mk-fs-70);
-}
 .csr-seg {
   font-family: var(--vp-font-family-mono);
   font-size: var(--mk-fs-70);

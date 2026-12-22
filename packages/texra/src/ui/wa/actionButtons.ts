@@ -11,12 +11,6 @@ import { waSpinner } from './spinner';
 import { waIcon } from './webAwesomeIcons';
 
 type ActionButtonKind = 'primary' | 'secondary' | 'ghost' | 'link' | 'danger';
-/**
- * Step on the shared `--control-size` scale (24 / 28 / 32px). Use this instead
- * of a local `width`/`height` override: the skin derives the icon size and
- * radius from the same token, so a hand-written geometry desynchronizes them.
- */
-type ActionButtonSize = 's' | 'm' | 'l';
 
 interface ActionButtonSkin {
   readonly className?: string;
@@ -120,8 +114,6 @@ type IconActionButtonOptions = ActionButtonCommon & {
     | DisclosureGlyph
   ) & {
     readonly label: string;
-    /** Icon-button geometry off the `--control-size` scale. Defaults to `s`. */
-    readonly size?: ActionButtonSize;
     /**
      * When defined, the button renders inside an overlay wrapper: while
      * `true` a spinner covers the (hidden, disabled) button so the toolbar
@@ -159,7 +151,6 @@ type ActionButtonBaseOptions = ActionButtonCommon & {
   readonly expanded?: boolean;
   readonly label?: string;
   readonly text?: string | TemplateResult;
-  readonly size?: ActionButtonSize;
   readonly busy?: boolean;
   readonly splitMain?: boolean;
   readonly caret?: boolean;
@@ -184,7 +175,6 @@ function renderActionButtonParts({
   className,
   slot,
   kind,
-  size,
   disabled,
   pressed,
   expanded,
@@ -205,9 +195,6 @@ function renderActionButtonParts({
     baseClass,
     skin.className,
     busy ? 'is-busy' : undefined,
-    // Only meaningful on the square icon variant; a labeled button is sized by
-    // its text and the shared button height.
-    text || size === undefined ? undefined : `is-size-${size}`,
     className,
   ]
     .filter(Boolean)

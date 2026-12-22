@@ -217,12 +217,12 @@ export interface PlanCredits {
  */
 const PLAN_CREDITS: Readonly<Record<string, PlanCredits>> = Object.freeze({
   anthropic: {
-    hint: 'Claude Max/Team plans include monthly API credits — link a Console org in claude.ai Billing, then add a key here.',
+    hint: 'Claude Max and Team plans include monthly API credits.',
     docUrl:
       'https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers',
   },
   openai: {
-    hint: 'ChatGPT Pro/Business plans include monthly API credits — claim them in ChatGPT Billing, then add a key here.',
+    hint: 'ChatGPT Pro and Business plans include monthly API credits.',
     docUrl:
       'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions',
   },

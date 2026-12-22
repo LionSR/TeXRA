@@ -88,7 +88,7 @@ export const settingsCatalogStyles: CSSResult = css`
     flex: 1;
     min-width: 0;
     ${truncateDeclarations}
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
   }
   .catalog-row-toggle {

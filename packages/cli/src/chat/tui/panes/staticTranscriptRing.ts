@@ -95,7 +95,7 @@ const COMPACT_SESSION_HEADER_ROWS = 1;
  * Adjacent margins `a` and `b` together take max(a, b) rows. When joining
  * two blocks their separate heights therefore overcount by min(a, b).
  * Removing the first entry restores exactly that overlap with its successor.
- * The header has no margin.
+ * The header has no bottom margin.
  */
 function appendRows(
   held: Tail,
@@ -242,7 +242,7 @@ export function advanceScrollback(
       ? COMPACT_SESSION_HEADER_ROWS
       : FULL_SESSION_HEADER_ROWS;
     if (maxRows === undefined || tail.totals.rows + rows <= maxRows) {
-      // The fixed estimate covers header decoration.
+      // The fixed estimate covers the wordmark and its styling.
       const bytes =
         Buffer.byteLength(identityLine) +
         Buffer.byteLength(processFacts.cwd) +

@@ -192,7 +192,15 @@ function renderAnsiTable(
   for (const row of rows) {
     table.push(row.map((cell, col) => tableCell(cell, colWidths[col])));
   }
-  return table.toString();
+  const lines = table.toString().split('\n');
+  // Rows of one line each need no rule between them: only the head's stays.
+  // A row whose cells wrapped is told from the next by its rule.
+  const isRule = (line: string): boolean => line.startsWith('├');
+  const unwrapped = lines.length === 2 * rows.length + 3;
+  const headRule = lines.findIndex(isRule);
+  return lines
+    .filter((line, i) => !unwrapped || i === headRule || !isRule(line))
+    .join('\n');
 }
 
 /** `cell` with the protected LaTeX restored by the `restoreProtectedLatex`
@@ -630,7 +638,9 @@ function configureAnsi(
   };
 
   r.code_inline = (tokens, idx) => {
-    const code = `\`${tokens[idx]?.content ?? ''}\``;
+    const content = tokens[idx]?.content ?? '';
+    // Its color marks code; a terminal without color keeps the backticks.
+    const code = style.enabled ? content : `\`${content}\``;
     return headingDepth > 0 ? styleHeadingText(code) : style.cyan(code);
   };
   r.fence = (tokens, idx) => {
@@ -742,8 +752,15 @@ function configureAnsi(
   // `ansi_table` token before the default render loop runs — otherwise the
   // in-cell `inline` tokens would stream into the output and the table tags
   // would fall through to markdown-it's default HTML renderer.
-  r.ansi_table = (tokens, idx) =>
-    `${withQuoteGutter(tokens, idx, tokens[idx]?.content ?? '')}\n\n`;
+  r.ansi_table = (tokens, idx) => {
+    // A tight list ends its last item without a blank line; a loose one's
+    // paragraph has already written it.
+    const afterTightList =
+      tokens[idx - 1]?.type.endsWith('_list_close') &&
+      tokens.slice(0, idx).findLast(({ type }) => type === 'paragraph_close')
+        ?.hidden;
+    return `${afterTightList ? '\n' : ''}${withQuoteGutter(tokens, idx, tokens[idx]?.content ?? '')}\n\n`;
+  };
 
   const renderInline = md.renderer.renderInline.bind(md.renderer);
   const render = md.renderer.render.bind(md.renderer);

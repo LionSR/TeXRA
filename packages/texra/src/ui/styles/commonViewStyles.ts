@@ -34,7 +34,7 @@ export const visuallyHiddenStyles: CSSResult = css`
  * DOM uses {@link overlineStyles}.
  */
 export const overlineDeclarations: CSSResult = css`
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-caps);
   text-transform: uppercase;
@@ -47,7 +47,7 @@ export const overlineDeclarations: CSSResult = css`
  * sits; interpolate it into the rule that places the text.
  */
 export const captionDeclarations: CSSResult = css`
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 `;
 
@@ -57,7 +57,7 @@ export const captionDeclarations: CSSResult = css`
  * places the text.
  */
 export const detailTextDeclarations: CSSResult = css`
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size);
   color: var(--color-text-secondary);
 `;
 
@@ -82,7 +82,7 @@ export const fillColumnDeclarations: CSSResult = css`
  * heading; the desktop's light DOM uses {@link pageTitleStyles}.
  */
 export const pageTitleDeclarations: CSSResult = css`
-  font-size: var(--font-size-h1);
+  font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-tight);
   line-height: var(--line-height-heading);
@@ -136,7 +136,7 @@ const busyIconButtonStyles: CSSResult = css`
     position: absolute;
     inset: 0;
     margin: auto;
-    font-size: var(--font-size-icon);
+    font-size: var(--font-size-heading);
     pointer-events: none;
   }
 `;
@@ -172,7 +172,7 @@ export const dropTargetStyles: CSSResult = css`
       transparent
     );
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-semibold);
     pointer-events: none;
   }
@@ -185,13 +185,13 @@ export const panelCollapsibleStyles: CSSResult = css`
      rounded base and create stray rules above and below the same panel. */
   .panel-collapsible::part(base) {
     border: var(--border-thin) solid var(--color-border);
-    border-radius: var(--border-radius);
+    border-radius: var(--panel-radius);
     background: var(--wa-color-surface-default);
   }
 
   .panel-collapsible::part(header) {
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background-color: var(--color-bg-secondary);
+    background-color: var(--wa-color-surface-lowered);
     color: var(--wa-color-text-normal);
   }
 
@@ -250,7 +250,7 @@ export const commonViewStyles: CSSResult = css`
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    min-height: var(--control-size-l);
+    min-height: var(--height-control);
     color: var(--wa-color-text-normal);
     transition: background-color var(--transition-fast);
   }
@@ -267,7 +267,7 @@ export const commonViewStyles: CSSResult = css`
   .settings-disclosure-toggle::part(base) {
     justify-content: flex-start;
     width: 100%;
-    min-height: var(--control-size-l);
+    min-height: var(--height-control);
     height: auto;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     border: 0;
@@ -304,7 +304,7 @@ export const commonViewStyles: CSSResult = css`
   .settings-disclosure-content {
     padding: var(--wa-space-xs);
     border-top: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   ${panelCollapsibleStyles}

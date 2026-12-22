@@ -26,10 +26,10 @@ export const runTabsContainerStyles = css`
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     height: 100%;
     overflow: hidden;
-    background-color: var(--background-color);
+    background-color: var(--wa-color-surface-lowered);
   }
 
   .tabs-content {

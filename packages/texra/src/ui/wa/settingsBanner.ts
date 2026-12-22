@@ -32,7 +32,7 @@ export function renderSettingsBanner(
     frameClassName: `settings-banner ${options.className}`,
     body: html`
       <div class="settings-banner-layout">
-        <span class="settings-banner-icon icon-surface is-size-m">
+        <span class="settings-banner-icon icon-surface">
           ${waIcon('circle-info')}
         </span>
         <div class="settings-banner-body">

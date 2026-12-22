@@ -12,7 +12,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-card {
     padding-block: var(--wa-space-xs);
-    border-bottom: var(--border-thin) solid var(--border-hairline);
+    border-bottom: var(--border-thin) solid var(--color-border);
   }
 
   .dependency-row {
@@ -23,7 +23,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-icon {
     flex-shrink: 0;
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
   }
 
   .dependency-info {
@@ -45,11 +45,15 @@ export const latexTabStyles: CSSResult = css`
     margin-top: var(--wa-space-2xs);
   }
 
+  .dependency-guide-details::part(header) {
+    padding-inline: 0;
+  }
+
   .dependency-guide {
     padding: var(--wa-space-xs);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
     border-radius: var(--border-radius);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     line-height: var(--line-height-normal);
     ${preservedTextDeclarations}
@@ -73,10 +77,10 @@ export const latexTabStyles: CSSResult = css`
     flex: 1;
     min-width: 0;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
     border-radius: var(--border-radius);
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     color: var(--wa-color-text-normal);
     direction: ltr;
     overflow-wrap: anywhere;

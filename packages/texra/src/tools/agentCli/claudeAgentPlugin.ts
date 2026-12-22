@@ -64,7 +64,7 @@ export const claudeAgent = texraPlugin({
     },
   }),
   dashboard: {
-    name: 'Claude Code CLI',
+    name: 'Claude Code',
     description:
       'Claude Code agent runtime for delegating code exploration, editing, and shell tasks.',
     setup: {

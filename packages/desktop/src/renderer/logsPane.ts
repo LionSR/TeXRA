@@ -13,7 +13,7 @@ import { postToMain } from './messageRoutes';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { LOG_LEVEL_LOOK, type LogLevelLook } from '@ui/copy/logLevels';
 import type { IconName } from '@ui/wa/iconNames';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -81,7 +81,9 @@ interface DesktopLogEntry {
 interface LogViewerState {
   entries: readonly DesktopLogEntry[];
   status: 'loading' | 'ready';
-  meta: string;
+  /** The log file's path, redacted for display, and whether only its end
+   *  is shown. */
+  path: string;
 }
 
 interface LogsPaneController {
@@ -166,7 +168,7 @@ export function createLogsPane(): LogsPaneController {
   let state: LogViewerState = {
     entries: [],
     status: 'loading',
-    meta: 'Recent redacted log entries appear here.',
+    path: '',
   };
   let active = false;
 
@@ -186,10 +188,11 @@ export function createLogsPane(): LogsPaneController {
         role="listitem"
       >
         <div slot="summary" class="desktop-log-entry-summary">
-          <span class="desktop-log-entry-level-icon" aria-hidden="true">
-            ${waIcon(presentation.icon)}
-          </span>
-          <span class="desktop-log-entry-level">${presentation.label}</span>
+          ${waIcon(presentation.icon, {
+            className: 'desktop-log-entry-level-icon',
+            label: presentation.label,
+            title: presentation.label,
+          })}
           <time class="desktop-log-entry-time" datetime=${entry.timestamp ?? ''}
             >${
               entry.timestamp
@@ -197,9 +200,7 @@ export function createLogsPane(): LogsPaneController {
                 : 'Partial entry'
             }</time
           >
-          <span class="desktop-log-entry-preview truncate"
-            >${entry.summary}</span
-          >
+          <span class="truncate">${entry.summary}</span>
         </div>
         <pre class="desktop-log-entry-content">${entry.raw}</pre>
       </wa-details>
@@ -225,38 +226,32 @@ export function createLogsPane(): LogsPaneController {
 
   function viewerTemplate(): TemplateResult {
     const action = (
+      id: string,
       icon: IconName,
       label: string,
       onClick: () => void,
     ): TemplateResult =>
-      renderLabeledActionButton({
-        icon,
-        text: label,
-        kind: 'secondary',
-        onClick,
-      });
+      renderIconActionButton({ id: `desktop-log-${id}`, icon, label, onClick });
     return html`
       <section class="desktop-log-viewer">
         <header class="desktop-log-viewer-header">
-          <div>
-            <h2>Desktop logs</h2>
-            <p class="truncate">${state.meta}</p>
-          </div>
-          <div class="desktop-log-viewer-actions">
-            ${action(ACTION_ICON.refresh, 'Refresh', requestSnapshot)}
-            ${action(ACTION_ICON.copy, 'Copy', () =>
-              postToMain({ command: DESKTOP_LOG_COMMANDS.COPY_LOG }),
-            )}
-            ${action(ACTION_ICON.export, 'Export', () =>
-              postToMain({ command: DESKTOP_LOG_COMMANDS.EXPORT_LOG }),
-            )}
-            ${action(
-              desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER),
-              desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER).title,
-              () =>
-                postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER }),
-            )}
-          </div>
+          <span class="desktop-log-path truncate" title=${state.path}
+            >${state.path}</span
+          >
+          ${action('refresh', ACTION_ICON.refresh, 'Refresh', requestSnapshot)}
+          ${action('copy', ACTION_ICON.copy, 'Copy', () =>
+            postToMain({ command: DESKTOP_LOG_COMMANDS.COPY_LOG }),
+          )}
+          ${action('export', ACTION_ICON.export, 'Export', () =>
+            postToMain({ command: DESKTOP_LOG_COMMANDS.EXPORT_LOG }),
+          )}
+          ${action(
+            'folder',
+            desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER),
+            desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER).title,
+            () =>
+              postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER }),
+          )}
         </header>
         <div
           class="desktop-log-viewer-list"
@@ -286,14 +281,12 @@ export function createLogsPane(): LogsPaneController {
   }
 
   function applySnapshot(message: DesktopSetLogMessage): void {
-    const path = message.log.path;
-    const entries = parseDesktopLogEntries(message.log.text);
     state = {
-      entries,
+      entries: parseDesktopLogEntries(message.log.text),
       status: 'ready',
-      meta: message.log.truncated
-        ? `Showing the most recent redacted entries from ${path}.`
-        : `Showing redacted entries from ${path}.`,
+      path: message.log.truncated
+        ? `${message.log.path} (most recent entries)`
+        : message.log.path,
     };
     rerenderViewer();
   }

@@ -92,11 +92,7 @@ export class PluginCard extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        font-size: var(--font-size-sm);
-      }
-
-      wa-tag.plugin-badge {
-        white-space: nowrap;
+        font-size: var(--font-size);
       }
 
       .plugin-line {
@@ -118,7 +114,7 @@ export class PluginCard extends TexraElement {
       .plugin-guide {
         margin-top: var(--wa-space-2xs);
         padding-block: var(--wa-space-xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         color: var(--wa-color-text-normal);
         line-height: var(--line-height-normal);
         ${preservedTextDeclarations}

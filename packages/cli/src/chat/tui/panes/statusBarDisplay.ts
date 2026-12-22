@@ -18,7 +18,6 @@ import {
   UP_DOWN_KEYS,
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
-import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
@@ -121,8 +120,6 @@ interface StatusBarSegment {
   /** Shorter replacement text tried (in priority order) before any segment
    *  yields when the bar overflows the terminal width. */
   readonly compactText?: string;
-  /** Purely visual glyphs hidden from screen readers (`aria-hidden`). */
-  readonly decorative?: boolean;
 }
 
 /**
@@ -285,7 +282,7 @@ const STATUS_BAR_SLOTS = {
   liveness: { priority: 88, policy: 'keep' },
   // Exiting drops queued messages silently: the warning outlasts the rest.
   discardWarning: { priority: 95, policy: 'truncate' },
-  // The diamond and the run's status word.
+  // The run's status word.
   chrome: { priority: 100, policy: 'keep' },
 } as const satisfies Record<
   string,
@@ -534,12 +531,6 @@ export function buildStatusBarDisplay(
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
     [
-      {
-        text: STATUS_DIAMOND,
-        color: COLOR_HINT,
-        decorative: true,
-        slot: 'chrome',
-      },
       // A notice must not hide the only indication that an active run is
       // still alive. Keep that liveness compact so the notice remains the
       // focal text.

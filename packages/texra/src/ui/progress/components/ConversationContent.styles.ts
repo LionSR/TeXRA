@@ -149,7 +149,7 @@ export const conversationContentStyles: CSSResult = css`
     flex-wrap: wrap;
     align-items: center;
     gap: var(--wa-space-s);
-    min-height: var(--height-button);
+    min-height: var(--height-control);
     padding: var(--wa-space-s) 0 0;
     border-top: var(--border-thin) solid var(--color-border);
     ${detailTextDeclarations}

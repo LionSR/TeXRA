@@ -17,7 +17,7 @@ import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 const pluginTrustRequestPanelStyles: CSSResult = css`
   .plugin-trust__native {
     margin: var(--wa-space-2xs) 0;
-    font-weight: var(--wa-font-weight-semibold);
+    font-weight: var(--font-weight-semibold);
   }
 
   .plugin-trust__facts {
@@ -29,7 +29,7 @@ const pluginTrustRequestPanelStyles: CSSResult = css`
   .plugin-trust__review {
     margin: var(--wa-space-2xs) 0 0;
     font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     ${preservedTextDeclarations}
   }
 `;

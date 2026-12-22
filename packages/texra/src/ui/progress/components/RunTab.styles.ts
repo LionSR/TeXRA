@@ -34,7 +34,7 @@ export const runTabStyles = css`
     min-width: 0;
     max-width: 100%;
     gap: var(--wa-space-2xs);
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     border-radius: var(--run-tab-radius, var(--border-radius));
     padding-inline-end: var(--wa-space-2xs);
     box-sizing: border-box;
@@ -54,7 +54,7 @@ export const runTabStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     justify-content: center;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     padding-inline-start: var(
@@ -66,7 +66,7 @@ export const runTabStyles = css`
     text-align: start;
     font-family: var(--font-family);
     box-sizing: border-box;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
     min-width: 0;
     overflow-x: hidden;
@@ -108,7 +108,7 @@ export const runTabStyles = css`
     max-width: var(--run-tab-status-width, 50%);
     overflow: hidden;
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     line-height: var(--line-height-tight);
     white-space: nowrap;
     justify-content: center;
@@ -125,10 +125,10 @@ export const runTabStyles = css`
 
   .tab-status:empty::before {
     content: '';
-    width: 6px;
-    height: 6px;
+    width: var(--status-dot-size);
+    height: var(--status-dot-size);
     border-radius: 50%;
-    background: var(--wa-color-neutral-border-normal, var(--color-border));
+    background: var(--wa-form-control-border-color, var(--color-border));
   }
 
   .tab-status-icon {
@@ -206,7 +206,7 @@ export const runTabStyles = css`
     display: none;
   }
   .tab-time {
-    min-inline-size: var(--control-size-s);
+    min-inline-size: var(--height-control-compact);
     text-align: end;
     white-space: nowrap;
     flex-shrink: 0;
@@ -228,7 +228,7 @@ export const runTabStyles = css`
     width: 100%;
     min-width: 0;
     ${truncateDeclarations}
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     color: var(--tone-color);
   }
 
@@ -243,7 +243,7 @@ export const runTabStyles = css`
      and delete; it is drawn once the row is pointed at or focused. */
   .tab-container:not(:hover, :focus-within) .tab-actions {
     /* Zero where the button is hidden, full where nothing can hover. */
-    width: calc(var(--control-size-s) * var(--opacity-hover-reveal));
+    width: calc(var(--height-control-compact) * var(--opacity-hover-reveal));
     overflow: hidden;
     opacity: var(--opacity-hover-reveal);
   }
@@ -253,8 +253,8 @@ export const runTabStyles = css`
     grid-column: 4;
     grid-row: 1;
     display: block;
-    width: var(--control-size-s);
-    height: var(--control-size-s);
+    width: var(--height-control-compact);
+    height: var(--height-control-compact);
     flex-shrink: 0;
     color: var(--color-text-secondary);
   }
@@ -286,7 +286,7 @@ export const runTabStyles = css`
   }
 
   .tab-expand .icon-glyph {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .worktree {

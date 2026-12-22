@@ -5,7 +5,7 @@ export const catalogDetailStyles: CSSResult = css`
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--wa-space-2xs);
+    gap: var(--wa-space-xs);
     margin-block-start: var(--wa-space-xs);
   }
   .catalog-detail-header {
@@ -19,7 +19,7 @@ export const catalogDetailStyles: CSSResult = css`
     flex-basis: 100%;
     overflow-wrap: anywhere;
     margin: 0 0 var(--wa-space-2xs);
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-heading);
     font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
   }
@@ -32,7 +32,7 @@ export const catalogDetailStyles: CSSResult = css`
     display: grid;
     gap: var(--wa-space-2xs);
     margin-block: var(--wa-space-s);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
   .catalog-detail-meta-label {
     font-weight: var(--font-weight-medium);
@@ -45,6 +45,7 @@ export const catalogDetailStyles: CSSResult = css`
   .catalog-tool-badge {
     font-family: var(--wa-font-family-mono);
     max-width: 100%;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 `;

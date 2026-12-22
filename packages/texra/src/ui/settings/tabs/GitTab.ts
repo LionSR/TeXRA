@@ -46,15 +46,6 @@ export class GitTab extends TexraSignalElement {
         flex-direction: column;
         gap: var(--wa-space-xs);
       }
-
-      .identity-fields {
-        margin-top: var(--wa-space-xs);
-        /* Rail-group the dependent fields under the controlling toggle so
-           the enablement relationship reads as one region. */
-        margin-inline-start: var(--wa-space-2xs);
-        padding-inline-start: var(--wa-space-s);
-        border-inline-start: var(--border-medium) solid var(--color-border);
-      }
     `,
   ];
 
@@ -80,48 +71,46 @@ export class GitTab extends TexraSignalElement {
           ${
             settingSignal(GIT_MARK_COMMITS_SETTING).get()
               ? html`
-                  <div class="identity-fields">
-                    ${renderSettingsRow({
-                      label: 'Name',
-                      labelFor: 'git-author-name',
-                      control: html`<wa-input
-                        id="git-author-name"
-                        class="form-control-fill"
-                        name="git-author-name"
-                        autocomplete="name"
-                        spellcheck="false"
-                        .value=${settingSignal(GIT_AUTHOR_NAME_SETTING).get() ?? ''}
-                        placeholder=${DEFAULT_GIT_AUTHOR_NAME}
-                        @change=${(event: Event) =>
-                          this.handleIdentityInputChange(
-                            event,
-                            GIT_AUTHOR_NAME_SETTING,
-                          )}
-                      ></wa-input>`,
-                    })}
-                    ${renderSettingsRow({
-                      label: 'Email',
-                      labelFor: 'git-author-email',
-                      control: html`<wa-input
-                        id="git-author-email"
-                        class="form-control-fill"
-                        name="git-author-email"
-                        type="email"
-                        inputmode="email"
-                        autocomplete="email"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        dir="ltr"
-                        .value=${settingSignal(GIT_AUTHOR_EMAIL_SETTING).get() ?? ''}
-                        placeholder=${DEFAULT_GIT_AUTHOR_EMAIL}
-                        @change=${(event: Event) =>
-                          this.handleIdentityInputChange(
-                            event,
-                            GIT_AUTHOR_EMAIL_SETTING,
-                          )}
-                      ></wa-input>`,
-                    })}
-                  </div>
+                  ${renderSettingsRow({
+                    label: 'Name',
+                    labelFor: 'git-author-name',
+                    control: html`<wa-input
+                      id="git-author-name"
+                      class="form-control-fill"
+                      name="git-author-name"
+                      autocomplete="name"
+                      spellcheck="false"
+                      .value=${settingSignal(GIT_AUTHOR_NAME_SETTING).get() ?? ''}
+                      placeholder=${DEFAULT_GIT_AUTHOR_NAME}
+                      @change=${(event: Event) =>
+                        this.handleIdentityInputChange(
+                          event,
+                          GIT_AUTHOR_NAME_SETTING,
+                        )}
+                    ></wa-input>`,
+                  })}
+                  ${renderSettingsRow({
+                    label: 'Email',
+                    labelFor: 'git-author-email',
+                    control: html`<wa-input
+                      id="git-author-email"
+                      class="form-control-fill"
+                      name="git-author-email"
+                      type="email"
+                      inputmode="email"
+                      autocomplete="email"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      dir="ltr"
+                      .value=${settingSignal(GIT_AUTHOR_EMAIL_SETTING).get() ?? ''}
+                      placeholder=${DEFAULT_GIT_AUTHOR_EMAIL}
+                      @change=${(event: Event) =>
+                        this.handleIdentityInputChange(
+                          event,
+                          GIT_AUTHOR_EMAIL_SETTING,
+                        )}
+                    ></wa-input>`,
+                  })}
                 `
               : nothing
           }

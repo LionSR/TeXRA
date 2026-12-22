@@ -7,18 +7,9 @@ import { DateTime, Effect } from 'effect';
 
 // Local imports
 import { escapeTextStrict } from '@shared/utils/xmlEscape';
-import {
-  currentBranch,
-  isGitRepository,
-  workTreeDirty,
-} from '@utils/system/git';
+import { workTreeStatus } from '@utils/system/git';
 import { commandShell } from '@utils/system/execUtils';
 import { runsInWsl } from '@utils/system/wslDetect';
-
-interface GitInfo {
-  branch: string | null;
-  dirty: boolean;
-}
 
 /** The shell the model's commands run in, by name ("sh", "cmd",
  *  "PowerShell"), so it writes that shell's syntax. */
@@ -54,24 +45,6 @@ function getPlatformLabel(): string {
 }
 
 /**
- * Gather git repository information for the workspace: null when it is not
- * a work tree, or when git cannot say whether it is dirty (a timeout must not
- * read as clean).
- */
-const getGitInfo = Effect.fn(function* (workspaceRoot: string) {
-  const [inside, branch, dirty] = yield* Effect.all(
-    [
-      isGitRepository(workspaceRoot),
-      currentBranch(workspaceRoot),
-      workTreeDirty(workspaceRoot),
-    ],
-    { concurrency: 'unbounded' },
-  );
-  if (!inside || dirty === null) return null;
-  return { branch, dirty } satisfies GitInfo;
-});
-
-/**
  * Build a formatted workspace info block for system prompt injection.
  *
  * Returns a `<workspace_info>` XML block with key environment details
@@ -91,7 +64,7 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
   const platform = getPlatformLabel();
   const shell = yield* commandShellName;
   const date = DateTime.formatIsoDateUtc(yield* DateTime.now);
-  const git = wsPath ? yield* getGitInfo(wsPath) : null;
+  const git = wsPath ? yield* workTreeStatus(wsPath) : null;
 
   const lines: string[] = [];
 

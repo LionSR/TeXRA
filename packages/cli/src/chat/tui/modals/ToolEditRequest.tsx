@@ -33,7 +33,8 @@ import { formatLineChanges } from '@ui/copy/format';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 import { previewUnavailable } from '@ui/copy/toolEditPreview';
 
-/** The blank row above and below a spacious diff. */
+/** The blank row above a spacious diff, and the one between a scrolling diff
+ *  and its hint row. */
 const DIFF_MARGIN_ROWS = 1;
 /** The scroll-hint row under a spacious diff. */
 const DIFF_HINT_ROWS = 1;
@@ -149,11 +150,15 @@ function ToolEditDiff({
     resetKey: scrollResetKey,
   });
 
+  const showsScrollHints =
+    diffScrollable && !compactDiffLayout && !feedbackMode;
   return (
     <>
       <Text dimColor>{summary}</Text>
       <Box
-        marginY={compactDiffLayout ? 0 : DIFF_MARGIN_ROWS}
+        marginTop={compactDiffLayout ? 0 : DIFF_MARGIN_ROWS}
+        // The card's footer has a blank row of its own.
+        marginBottom={showsScrollHints ? DIFF_MARGIN_ROWS : 0}
         flexDirection="column"
       >
         <DiffView
@@ -163,7 +168,7 @@ function ToolEditDiff({
           width={bodyWidth}
         />
       </Box>
-      {diffScrollable && !compactDiffLayout && !feedbackMode ? (
+      {showsScrollHints ? (
         <KeyHints hints={scrollKeyHints('scroll diff')} />
       ) : null}
     </>

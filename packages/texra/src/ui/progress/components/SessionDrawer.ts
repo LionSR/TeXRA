@@ -43,7 +43,7 @@ export class SessionDrawer extends TexraElement {
         flex: 0 0 var(--task-dock-width);
         min-height: 0;
         border-inline-end: var(--border-thin) solid var(--color-border);
-        background: var(--color-bg-secondary);
+        background: var(--wa-color-surface-lowered);
       }
 
       .dock ::slotted(run-tabs) {
@@ -64,7 +64,7 @@ export class SessionDrawer extends TexraElement {
         flex: 0 0 auto;
         min-height: var(--height-header);
         padding: 0 var(--wa-space-2xs) 0 var(--wa-space-xs);
-        border-bottom: var(--border-thin) solid var(--wa-color-surface-border);
+        border-bottom: var(--border-thin) solid var(--color-border);
       }
 
       .overlay-title {
@@ -81,7 +81,7 @@ export class SessionDrawer extends TexraElement {
 
       .drawer-footer {
         flex: 0 0 auto;
-        border-top: var(--border-thin) solid var(--wa-color-surface-border);
+        border-top: var(--border-thin) solid var(--color-border);
       }
     `,
   ];

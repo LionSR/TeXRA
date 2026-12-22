@@ -7,6 +7,7 @@ import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
 import { hostState } from '@ui/settings/settingsState';
 import type {
@@ -37,6 +38,7 @@ import {
   renderSettingsToggleRow,
 } from '@ui/wa/settingsSection';
 import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Side-effect imports - register WA icon component
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -175,6 +177,7 @@ export class ProviderKeyList extends TexraSignalElement {
     const isExpanded =
       plan !== undefined || this.expandedProvider === entry.provider;
     const planCredits = planCreditsHint(entry.provider);
+    const mark = waIcon(makerIcon(entry.provider) ?? 'key');
 
     return html`
       <section
@@ -184,13 +187,15 @@ export class ProviderKeyList extends TexraSignalElement {
         <div class="settings-disclosure-summary">
           ${
             plan
-              ? html`<span class="provider-name">${plan.displayName}</span>`
+              ? html`<span class="provider-name"
+                  >${mark} ${plan.displayName}</span
+                >`
               : renderDisclosureToggle({
                   expanded: isExpanded,
                   onToggle: () => this.toggleExpanded(entry.provider),
                   label: `${entry.displayName} settings`,
                   content: html`<span class="provider-name"
-                    ><bdi dir="auto">${entry.displayName}</bdi></span
+                    >${mark} <bdi dir="auto">${entry.displayName}</bdi></span
                   >`,
                 })
           }

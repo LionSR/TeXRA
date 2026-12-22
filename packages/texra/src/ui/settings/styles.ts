@@ -3,7 +3,7 @@ import { css, type CSSResult } from 'lit';
 
 // Local imports
 import {
-  captionDeclarations,
+  overlineDeclarations,
   pageTitleDeclarations,
   detailTextDeclarations,
 } from '@ui/styles/commonViewStyles';
@@ -30,11 +30,11 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-navigation {
       z-index: var(--layer-pinned);
       flex: 0 0 auto;
-      border-bottom: var(--border-thin) solid var(--border-hairline);
+      border-bottom: var(--border-thin) solid var(--color-border);
       background: var(--settings-nav-surface);
       --settings-nav-surface: color-mix(
         in srgb,
-        var(--color-bg-secondary) 86%,
+        var(--wa-color-surface-lowered) 86%,
         var(--wa-color-surface-default)
       );
     }
@@ -61,7 +61,7 @@ export const settingsViewStyles: CSSResult[] = [
       gap: var(--wa-space-2xs);
       margin-bottom: var(--wa-space-xs);
       padding-bottom: var(--wa-space-xs);
-      border-bottom: var(--border-thin) solid var(--border-hairline);
+      border-bottom: var(--border-thin) solid var(--color-border);
     }
 
     /* The first label, not its fill, starts on the page's text edge. */
@@ -74,13 +74,13 @@ export const settingsViewStyles: CSSResult[] = [
       padding-inline: var(--wa-space-xs);
       ${detailTextDeclarations}
       border: 0;
-      border-radius: var(--row-radius);
+      border-radius: var(--control-radius);
       background: transparent;
     }
 
-    /* Neutral: the accent marks the page, one level up. */
+    /* Neutral, like the page buttons one level up. */
     .settings-section-button[data-active='true']::part(base) {
-      background: var(--surface-active);
+      background: var(--surface-selected);
       color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-medium);
     }
@@ -160,7 +160,7 @@ export const settingsViewStyles: CSSResult[] = [
       min-height: 0;
       border-bottom: 0;
       border-inline-end: var(--border-thin) solid var(--color-border);
-      --settings-nav-surface: var(--color-bg-secondary);
+      --settings-nav-surface: var(--wa-color-surface-lowered);
     }
 
     :host([data-desktop-view]) .settings-page-nav {
@@ -174,8 +174,7 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-nav-group-label {
       margin-block-start: var(--wa-space-s);
       padding: var(--wa-space-2xs) var(--wa-space-xs);
-      ${captionDeclarations}
-      font-weight: var(--font-weight-medium);
+      ${overlineDeclarations}
       line-height: var(--line-height-normal);
     }
 
@@ -186,9 +185,9 @@ export const settingsViewStyles: CSSResult[] = [
     :host([data-desktop-view]) .settings-page-button::part(base) {
       justify-content: flex-start;
       gap: var(--wa-space-xs);
-      min-height: var(--height-button);
+      min-height: var(--height-control);
       padding-inline: var(--wa-space-xs);
-      border-radius: var(--row-radius);
+      border-radius: var(--control-radius);
       box-shadow: none;
       white-space: normal;
       text-align: start;
@@ -200,14 +199,14 @@ export const settingsViewStyles: CSSResult[] = [
     }
 
     :host([data-desktop-view]) .settings-tab-icon {
-      width: var(--font-size-icon-sm);
-      height: var(--font-size-icon-sm);
+      width: var(--font-size-icon);
+      height: var(--font-size-icon);
     }
 
     :host([data-desktop-view])
       .settings-page-button[data-active='true']::part(base) {
       background: var(--surface-selected);
-      color: var(--wa-color-brand-on-quiet);
+      color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-semibold);
     }
 

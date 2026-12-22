@@ -1,6 +1,6 @@
 /**
- * One account of a subscription in Settings: its initial and name, badges
- * for the one in use and one that needs a sign-in, the one action it offers
+ * One account of a subscription in Settings: its initial and name, a badge
+ * for the one in use, else the one action it offers
  * (use it, or sign in to it again), the rest behind its menu, and what its
  * replies said of its quota.
  */
@@ -49,7 +49,7 @@ export class SubscriptionAccountRow extends TexraElement {
       }
 
       .account-row wa-avatar::part(base) {
-        background: var(--color-bg-secondary);
+        background: var(--wa-color-surface-lowered);
         color: var(--color-text-secondary);
       }
       .current wa-avatar::part(base) {
@@ -116,10 +116,6 @@ export class SubscriptionAccountRow extends TexraElement {
     const account = this.account;
     const name = subscriptionAccountLabel(this.provider, account);
     const commands = SETTINGS_VIEW_COMMANDS;
-    const signInNeeded = renderStatusBadge({
-      tone: 'warning',
-      label: ACCOUNT_LIST.signInNeeded,
-    });
     return html`<div
         class="settings-row account-row ${this.inUse ? 'current' : ''}"
       >
@@ -129,7 +125,6 @@ export class SubscriptionAccountRow extends TexraElement {
         ></wa-avatar>
         <span class="settings-row-label">
           <bdi dir="auto">${name}</bdi>
-          ${account.signedIn ? nothing : signInNeeded}
         </span>
         <div class="settings-row-control">
           ${this.inUse ? renderStatusBadge({ tone: 'success', label: ACCOUNT_LIST.inUse }) : this.renderPrimary(name)}
