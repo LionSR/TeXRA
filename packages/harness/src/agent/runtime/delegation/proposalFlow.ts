@@ -33,29 +33,6 @@ import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { selectAvailableDelegationModel } from './delegationAvailability';
 
-/** How a delegation was approved, as the child's own grants record it:
- *  by the user's one-off answer (`inherit`), or by the run's proposal
- *  bypass (`auto-approved`). */
-type DelegatedChildApproval = 'inherit' | 'auto-approved';
-
-/**
- * The grants a delegated child is registered with, stamped on its
- * `run.start`. Beyond them it inherits its parent's live grants through the
- * parent edge, kind by kind, so the parent's command and edit grants
- * reach it exactly as set, and a toggle on the parent
- * after the child started reaches it too.
- */
-export function delegatedChildGrants(
-  approval: DelegatedChildApproval,
-): ApprovalGrants {
-  switch (approval) {
-    case 'inherit':
-      return NO_APPROVAL_GRANTS;
-    case 'auto-approved':
-      return { own: { toolEdit: 'on' } };
-  }
-}
-
 /** Build a concise summary of proposal parameters for rejection echo. */
 function summarizeProposal(proposal: AgentProposalRequest): string {
   const parts = [`Agent: ${proposal.label}`, `Model: ${proposal.model}`];
@@ -70,10 +47,9 @@ function summarizeProposal(proposal: AgentProposalRequest): string {
 
 interface DelegationProposalDecision {
   readonly result: DecisionOf<'proposal'>;
-  /** How the child's own grants record this approval (see
-   *  {@link DelegatedChildApproval}); `inherit` unless the run's proposal
-   *  bypass supplied it. */
-  readonly childApproval: DelegatedChildApproval;
+  /** The child's own grants ({@link ApprovedDelegation}): none unless the
+   *  run's delegated-work bypass approved it. */
+  readonly grants: ApprovalGrants;
 }
 
 /** The key of the request the `subagent` calls of one script share
@@ -98,26 +74,29 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
     // asked for it; one the agent wrote for itself asks as its script would.
     const approved = programGrants(config).startsApproved;
     if (approved && hook !== 'ask')
-      return { result: { action: 'approve' }, childApproval: 'inherit' };
+      return { result: { action: 'approve' }, grants: NO_APPROVAL_GRANTS };
     const answer = yield* operationPermission(runId, 'proposal', hook);
     if (answer !== 'allow' && answer !== 'present')
-      return { result: answer, childApproval: 'inherit' };
+      return { result: answer, grants: NO_APPROVAL_GRANTS };
     // Starting an agent is the model's call: where the policy would ask, the
     // child starts unasked and inherits the policy, so its own commands and
     // edits still ask. Only a hook that asked puts a delegation to a person.
     if (answer === 'present' && hook !== 'ask')
-      return { result: { action: 'approve' }, childApproval: 'inherit' };
+      return { result: { action: 'approve' }, grants: NO_APPROVAL_GRANTS };
     if (answer === 'allow') {
       // Under `yolo` alone the child inherits, so its bash and edits still
-      // gate; the run's delegated-work grant approves them too.
+      // gate; the run's delegated-work grant approves its edits too, on the
+      // child itself: it can outlive the parent's ordinary edit grant.
       const granted = (yield* Approvals).bypass(runId, 'superYolo');
-      const childApproval = granted ? 'auto-approved' : 'inherit';
-      return { result: { action: 'approve' }, childApproval };
+      return {
+        result: { action: 'approve' },
+        grants: granted ? { own: { toolEdit: 'on' } } : NO_APPROVAL_GRANTS,
+      };
     }
     // The script's calls share one request.
     if (ask !== undefined) {
       const result = yield* recordedDecision({ kind: 'proposal' }, yield* ask);
-      return { result, childApproval: 'inherit' };
+      return { result, grants: NO_APPROVAL_GRANTS };
     }
 
     // A call made under a run opens its requests through the loop's door.
@@ -125,17 +104,22 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
       kind: 'proposal',
       data: proposal,
     });
-    return { result, childApproval: 'inherit' };
+    return { result, grants: NO_APPROVAL_GRANTS };
   },
 );
 
 /** How an approved delegation launches: the proposal with the model the
- *  approval finished on, and how it was approved. */
+ *  approval finished on, and the child's grants. */
 interface ApprovedDelegation {
   readonly proposal: AgentProposalRequest;
-  /** How the child's own grants record the approval: `inherit` is a
-   *  person's approval, any other an approval bypass. */
-  readonly childApproval: DelegatedChildApproval;
+  /**
+   * The grants the child is registered with, stamped on its `run.start`.
+   * Beyond them it inherits its parent's live grants through the parent
+   * edge, kind by kind, so the parent's command and edit grants reach it
+   * exactly as set, and a toggle on the parent after the child started
+   * reaches it too.
+   */
+  readonly grants: ApprovalGrants;
 }
 
 /**
@@ -150,17 +134,11 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
   proposal: AgentProposalRequest,
   ask?: Effect.Effect<RequestDecision, never, SessionServices>,
 ) {
-  const decision = yield* requestDelegationProposal(proposal, parent, ask);
-  if (decision.childApproval !== 'inherit') {
-    // Preserve the approved delegation's edit grant explicitly on the child.
-    // Proposal bypass can outlive the parent's ordinary edit-YOLO state.
-    return {
-      proposal,
-      childApproval: decision.childApproval,
-    } satisfies ApprovedDelegation;
-  }
-
-  const { result } = decision;
+  const { result, grants } = yield* requestDelegationProposal(
+    proposal,
+    parent,
+    ask,
+  );
   if (result.action !== 'approve')
     return declineResult(`Delegation to '${proposal.label}'`, result, {
       rejected: `User rejected delegation to '${proposal.label}'`,
@@ -203,6 +181,6 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
       mediaFiles: [...(edit?.mediaFiles ?? proposal.mediaFiles)],
       ...(modelOverride && { model: modelOverride }),
     },
-    childApproval: 'inherit',
+    grants,
   } satisfies ApprovedDelegation;
 });

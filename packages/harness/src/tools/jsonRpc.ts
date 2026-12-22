@@ -126,14 +126,6 @@ interface ConnectionState {
   readonly pending: HashMap.HashMap<number, PendingRequest>;
 }
 
-/** A request's place in the table, or the reason the connection closed with. */
-type Registered =
-  | {
-      readonly id: number;
-      readonly deferred: Deferred.Deferred<unknown, PendingError>;
-    }
-  | { readonly closed: string };
-
 interface PendingRequest {
   readonly method: string;
   readonly deferred: Deferred.Deferred<unknown, PendingError>;
@@ -425,43 +417,40 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
     // here, telling the peer a call it interrupted (a timeout too) is no
     // longer wanted.
     return yield* Effect.acquireUseRelease(
-      Effect.flatMap(Deferred.make<unknown, PendingError>(), (deferred) =>
-        Ref.modify(state, (current): readonly [Registered, ConnectionState] => {
-          if (current.closed !== undefined)
-            return [{ closed: current.closed }, current];
-          const id = current.lastId + 1;
-          const pending = HashMap.set(current.pending, id, {
+      Effect.gen(function* () {
+        const deferred = yield* Deferred.make<unknown, PendingError>();
+        const { closed, lastId: id } = yield* Ref.updateAndGet(
+          state,
+          (current) => {
+            if (current.closed !== undefined) return current;
+            const lastId = current.lastId + 1;
+            const pending = HashMap.set(current.pending, lastId, {
+              method,
+              deferred,
+            });
+            return { ...current, lastId, pending };
+          },
+        );
+        if (closed !== undefined)
+          return yield* new JsonRpcConnectionDisposed({ message: closed });
+        return { id, deferred };
+      }),
+      ({ id, deferred }) =>
+        Effect.andThen(
+          send({
+            jsonrpc: '2.0',
+            id,
             method,
-            deferred,
-          });
-          return [
-            { id, deferred },
-            { ...current, lastId: id, pending },
-          ];
-        }),
-      ),
-      (entry) =>
-        'closed' in entry
-          ? Effect.fail(
-              new JsonRpcConnectionDisposed({ message: entry.closed }),
-            )
-          : Effect.andThen(
-              send({
-                jsonrpc: '2.0',
-                id: entry.id,
-                method,
-                ...(params !== undefined && { params }),
-              }),
-              Deferred.await(entry.deferred),
-            ),
-      (entry, exit) =>
-        'closed' in entry
-          ? Effect.void
-          : Effect.flatMap(takePending(entry.id), (waiting) =>
-              waiting && Exit.hasInterrupts(exit)
-                ? notify('$/cancelRequest', { id: entry.id })
-                : Effect.void,
-            ),
+            ...(params !== undefined && { params }),
+          }),
+          Deferred.await(deferred),
+        ),
+      ({ id }, exit) =>
+        Effect.flatMap(takePending(id), (waiting) =>
+          waiting && Exit.hasInterrupts(exit)
+            ? notify('$/cancelRequest', { id })
+            : Effect.void,
+        ),
     );
   });
 

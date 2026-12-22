@@ -44,13 +44,11 @@ export function needsWake(
     !inputClosed &&
     start !== null &&
     takesMessages(start) &&
-    followUps.some((row) => {
-      const { kind } = row.content.from;
-      if (pausedAt !== null && (kind !== 'user' || row.commit <= pausedAt))
-        return false;
-      const due = wakeNoteOf(row)?.due;
-      return due === undefined || due <= now;
-    })
+    readableMessages(followUps, now).ready.some(
+      ({ commit, content }) =>
+        pausedAt === null ||
+        (content.from.kind === 'user' && commit > pausedAt),
+    )
   );
 }
 

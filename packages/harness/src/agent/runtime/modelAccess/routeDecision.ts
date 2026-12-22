@@ -22,7 +22,7 @@ import { isModelBackend, type ModelBackend } from '@shared/schemas';
 
 /** What one route decision found: llm's route, which bills a credential,
  *  and the backend it serves the model from, the model's own provider. */
-export interface RouteDecision {
+interface RouteDecision {
   readonly route: CredentialRoute;
   readonly backend: ModelBackend;
 }

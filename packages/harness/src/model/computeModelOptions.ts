@@ -473,9 +473,9 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
         config,
         source,
         savedEffort,
-        // The bind's own decision over the bind's inputs (`binding.ts`
-        // `reasoningOf`): the routed config, the model string's request, the
-        // saved level and the route. A model with no route has none to show.
+        // The bind's own decision over the bind's inputs (`bindRoute`): the
+        // routed config, the model string's request, the saved level and the
+        // route. A model with no route has none to show.
         reasoning:
           route.kind === 'no-api-key'
             ? undefined

@@ -1,11 +1,11 @@
 /**
  * The per-run service: everything one run owns, provided once at the
- * `executeAgent` boundary for the run's lifetime. Run
- * identity and the parent edge, the launch configuration, the resolved tool
- * registry, the trace emitter, the owning session's interaction and retry
- * ports, and the bound llm `Model` in a synchronized cell a mid-run switch
- * replaces. Nothing here is threaded through node fields or a services bag;
- * the loop and the invoker take it from context.
+ * `executeAgent` boundary for the run's lifetime. Its launch (identity,
+ * parent edge, configuration, trace emitter), what its steps resolve their
+ * tools from and the current step, and the bound llm `Model` in a
+ * synchronized cell a mid-run switch replaces. Nothing here is threaded
+ * through node fields or a services bag; the loop and the invoker take it
+ * from context.
  */
 import {
   Context,
@@ -141,7 +141,7 @@ export interface AgentRunShape extends RunLaunch {
    * together rather than one after another.
    */
   readonly scope: Scope.Scope;
-  /** Fires on the run's first model call and each completed turn. */
+  /** Fires as the run starts and on each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
   /**
    * The calls this run awaits children in, at most the child-run budget of
@@ -156,8 +156,8 @@ export interface AgentRunShape extends RunLaunch {
 
 /**
  * Fires on meaningful progress of a child run, as the phrase its awaiting
- * call shows after the child's name: the model's first call (`started`)
- * and each completed turn's tally.
+ * call shows after the child's name: its start (`started`) and each
+ * completed turn's tally.
  */
 export type SubagentProgressNotify = (phrase: string) => void;
 
@@ -168,7 +168,7 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
 export interface AgentRunLayerInput {
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on the run's first model call and each completed turn. */
+  /** Fires as the run starts and on each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
 }
 

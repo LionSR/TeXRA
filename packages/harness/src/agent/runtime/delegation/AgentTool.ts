@@ -73,11 +73,7 @@ import {
   resolveInvocationFileList,
 } from './inputFields';
 import { pluginAgent } from './pluginAgents';
-import {
-  AgentRequest,
-  decideDelegation,
-  delegatedChildGrants,
-} from './proposalFlow';
+import { AgentRequest, decideDelegation } from './proposalFlow';
 
 /** The fields that name what a `subagent` call runs. */
 const LAUNCH_FIELDS = {
@@ -464,7 +460,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   if (relaunched !== null && Result.isFailure(relaunched))
     return errorResult(relaunched.failure.message);
   const programConfig = relaunched?.success ?? null;
-  const grants = delegatedChildGrants(decided.childApproval);
   const config = Schema.decodeUnknownSync(AgentConfigSchema)({
     ...approved,
     // The agent it runs, which hooks match on; its name is its identity's.
@@ -475,7 +470,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     ...programConfig,
   });
   const runId = generateRunId();
-  const registration = { name, grants, maxCostUsd: launch.maxCostUsd };
+  const registration = {
+    name,
+    grants: decided.grants,
+    maxCostUsd: launch.maxCostUsd,
+  };
   if (!awaited) {
     // Its report arrives later as a follow-up, and a follow-up to it is a
     // resume with a message. It registers with its opening, which commits

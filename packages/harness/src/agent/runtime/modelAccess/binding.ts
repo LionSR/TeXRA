@@ -9,13 +9,7 @@
  */
 
 import { Effect, type Scope } from 'effect';
-import {
-  agentTurnLimit,
-  chooseReasoning,
-  type ModelConfig,
-  type ReasoningRequest,
-  selectModel,
-} from '@texra-ai/llm';
+import { agentTurnLimit, chooseReasoning, selectModel } from '@texra-ai/llm';
 import {
   bindModel as bindWireModel,
   SubscriptionAccounts,
@@ -30,7 +24,7 @@ import type { Secrets } from '@platform/secrets';
 import { routeCredential } from './credentials';
 import { PlanQuotas } from './planQuotas';
 import type { CallFailure } from './failureInfo';
-import { decideRoute, type RouteDecision } from './routeDecision';
+import { decideRoute } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';
 
@@ -40,43 +34,6 @@ import type { HttpClient } from 'effect/http';
  * output, which would leave no room for the conversation.
  */
 const TOOL_USE_MAX_OUTPUT_TOKENS = 128_000;
-
-/** What a binding carries out: the request, as decided over one settings read. */
-interface BindPlan {
-  readonly request: BindRequest;
-  /** The catalog entry the model string names. */
-  readonly requested: ModelConfig;
-  /** The effort, thinking and mode the model string asks for. */
-  readonly ask: ReasoningRequest;
-  readonly settings: ModelSettings;
-  readonly decision: RouteDecision;
-}
-
-/**
- * The reasoning `plan`'s config asks for on its route, its substitution
- * logged. The model options decide it with the same inputs
- * (`routeReasoningOf`), so a picker shows what this sends.
- */
-const reasoningOf = Effect.fn('binding.reasoning')(function* (plan: BindPlan) {
-  const { requested } = plan;
-  const choice = yield* Effect.fromResult(
-    chooseReasoning(requested, plan.ask, {
-      userEffort: plan.settings.reasoningLevels[requested.ref],
-      route: plan.decision.route,
-    }),
-  ).pipe(Effect.mapError(RouteUnavailable.of));
-  if (choice.note !== undefined) yield* Effect.logInfo(choice.note);
-  return choice;
-});
-
-/** What every binding of `plan` shares. */
-const commonOf = ({ request, requested, decision, settings }: BindPlan) => ({
-  modelId: request.modelId,
-  catalogEntry: requested,
-  backend: decision.backend,
-  automaticRetries: settings.automaticRetries,
-  textOnly: request.textOnly,
-});
 
 /** Bind `request` into the caller's scope: decide its route over one read
  *  of `readSettings`, then make that route a model. */
@@ -97,29 +54,28 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   | PlanQuotas
 > {
   const selected = selectModel(request.modelId);
-  const requested = selected?.config;
-  if (requested === undefined) {
+  if (selected === undefined) {
     return yield* new RouteUnavailable({
       message: unknownModelSentence(request.modelId),
     });
   }
-  const ask = selected?.request ?? {};
+  const { config: requested, request: ask } = selected;
   const settings = yield* readSettings;
-  const decision = yield* decideRoute(requested, settings, {
+  const { route, backend } = yield* decideRoute(requested, settings, {
     ...request,
     mode: ask.mode,
   });
-  const plan: BindPlan = {
-    request,
-    requested,
-    ask,
-    settings,
-    decision,
-  };
-  const { route } = decision;
   const turnLimitMs = agentTurnLimit(ask, route);
   const credential = yield* routeCredential(route);
-  const reasoning = yield* reasoningOf(plan);
+  // The model options decide it with the same inputs (`routeReasoningOf`),
+  // so a picker shows what this sends.
+  const reasoning = yield* Effect.fromResult(
+    chooseReasoning(requested, ask, {
+      userEffort: settings.reasoningLevels[requested.ref],
+      route,
+    }),
+  ).pipe(Effect.mapError(RouteUnavailable.of));
+  if (reasoning.note !== undefined) yield* Effect.logInfo(reasoning.note);
   const bound = yield* bindWireModel({
     model: requested,
     route,
@@ -150,7 +106,11 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     },
   });
   return {
-    ...commonOf(plan),
+    modelId: request.modelId,
+    catalogEntry: requested,
+    backend,
+    automaticRetries: settings.automaticRetries,
+    textOnly: request.textOnly,
     ...bound,
     route,
     ...('plan' in credential && credential.plan

@@ -1,12 +1,12 @@
 /**
  * What a run answers and what it produced, read from the rows that record
- * them: its input (system text, activated skills, memory misses),
- * the files its calls read and edited and how many ran, its structured output,
- * and where its turn policy stands (the final-tool nudge). The row handlers
- * in `runState.ts` and `turnRowHandlers.ts` set these fields, so the loop
- * reads them off the same state on the live path and on resume. The consumed follow-up is here too, as its writers commit it; the
- * rules for which pending rows a run reads are the reader's
- * (`agent/followUp/FollowUpReader.ts`).
+ * them: its input (system text, activated skills), the files its calls
+ * edited and how many ran, its structured output, and where its turn policy
+ * stands (the final-tool nudge). The row handlers in `runState.ts` and
+ * `turnRowHandlers.ts` set these fields, so the loop reads them off the same
+ * state on the live path and on resume. The consumed follow-up is here too,
+ * as its writers commit it; the rules for which pending rows a run reads are
+ * the reader's (`agent/followUp/FollowUpReader.ts`).
  */
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import type { Schema } from 'effect';
@@ -130,8 +130,8 @@ export const editedPaths = ({ result }: ToolResultPayload): string[] =>
     ? (result.edits ?? []).map(({ path }) => path)
     : [];
 
-/** The facts one `tool.result` of `pending` changes: the files it read and
- *  edited, whether it ran, the context replacement it asked for (kept in
+/** The facts one `tool.result` of `pending` changes: the files it edited,
+ *  whether it ran, the context replacement it asked for (kept in
  *  range order, highest first), and, as the run's output, its value or
  *  result: a submitted result's value, or a script run's handed-down call's,
  *  the one call of a response no model produced. */
