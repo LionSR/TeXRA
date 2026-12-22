@@ -162,11 +162,11 @@ const exists = (target: string) =>
  */
 function jsonSyntaxError(error: unknown): string {
   const kind = toErrorMessage(error)
-    .split('"', 1)[0]
+    .replace(/".*/s, '')
     .replace(/[,\s]+$/, '');
   return /at position \d+/.test(kind)
     ? kind
-    : kind.split("'", 1)[0].replace(/[,\s]+$/, '') || 'Unexpected content';
+    : kind.replace(/'.*/s, '').replace(/[,\s]+$/, '') || 'Unexpected content';
 }
 
 /** Read and validate one JSON file, or `undefined` when it is absent. */

@@ -166,7 +166,7 @@ const applyStored = (state: RunState | null, rows: readonly SessionRow[]) =>
 const loaded = Effect.fn('RunHistory.loaded')(function* (
   run: RunId,
   applied: ReturnType<typeof applyRunRows>,
-  prepared = true,
+  prepared: boolean = true,
 ): Effect.fn.Return<RunState | null, RunHistoryRefused> {
   if (Result.isFailure(applied))
     return yield* inconsistent(run, applied.failure);
@@ -299,8 +299,10 @@ export function makeRunHistory(
             if (stopping(run)) return yield* Effect.interrupt;
             const before = yield* load(run);
             yield* opening.activation(before);
+            const claimed = opening.claim ? yield* opening.claim : [];
             const written = yield* runStateAppend(append)([
               { type: 'run.activate', aggregateId: run },
+              ...claimed,
             ]);
             return yield* loaded(
               run,

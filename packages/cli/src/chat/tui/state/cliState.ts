@@ -510,7 +510,7 @@ export function setTransientNotice(
       transientNoticeTimer = undefined;
     }
   }, ttlMs);
-  transientNoticeTimer.unref?.();
+  transientNoticeTimer.unref();
 }
 
 /** Remove the current status-bar notice, including its pending expiry timer. */

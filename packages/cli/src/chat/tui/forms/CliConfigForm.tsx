@@ -318,6 +318,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
             commit(entry, value);
           }
           backToList();
+          return undefined;
         }}
         onCancel={backToList}
       />

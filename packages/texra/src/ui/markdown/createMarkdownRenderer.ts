@@ -48,13 +48,14 @@ function breakBeforeBoldHeading(md: MarkdownItInstance): void {
       const children = block.children;
       if (block.type !== 'inline' || children == null) continue;
       for (let i = children.length - 2; i > 0; i--) {
+        const [before, bold, heading] = children.slice(i - 1, i + 2);
         if (
-          children[i].type === 'strong_open' &&
-          children[i].markup === '**' &&
-          children[i - 1].type === 'text' &&
-          children[i - 1].content.endsWith('.') &&
-          children[i + 1].type === 'text' &&
-          /^[A-Z]/.test(children[i + 1].content)
+          bold?.type === 'strong_open' &&
+          bold.markup === '**' &&
+          before?.type === 'text' &&
+          before.content.endsWith('.') &&
+          heading?.type === 'text' &&
+          /^[A-Z]/.test(heading.content)
         ) {
           children.splice(i, 0, new state.Token('softbreak', 'br', 0));
         }

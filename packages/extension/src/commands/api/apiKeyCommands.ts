@@ -48,7 +48,7 @@ function promptForApiKey(
       const getKeyButton: vscode.QuickInputButton = {
         iconPath: new vscode.ThemeIcon('link-external'),
         tooltip: `Get ${displayName} API key`,
-        location: vscode.QuickInputButtonLocation?.Input,
+        location: vscode.QuickInputButtonLocation.Input,
       };
       ib.buttons = [getKeyButton];
       // The portal opens beside the prompt, for as long as it is open; a

@@ -510,7 +510,7 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
   };
   const limits = data?.limits;
 
-  if (Array.isArray(limits)) {
+  if (Arr.isArray(limits)) {
     for (const [index, item] of limits.entries()) {
       const rawName = stringField(asObject(item), 'name', 'type', 'quota_type');
       add(rawName ?? (index === 0 ? 'five_hour' : `limit_${index + 1}`), item);

@@ -363,11 +363,12 @@ const shapeOf = (rpc: Rpc.AnyWithProps): string => {
  *  those two carry as JSON. */
 const shapes: Readonly<Record<string, string>> = Object.freeze(
   Object.fromEntries([
-    ...[...TexraRpcs.requests].map(([tag, rpc]) => [tag, shapeOf(rpc)]),
-    ...[...WindowRpcs.requests].map(([tag, rpc]) => [
-      `window.${tag}`,
-      shapeOf(rpc),
-    ]),
+    ...[...TexraRpcs.requests].map(
+      ([tag, rpc]) => [tag, shapeOf(rpc)] as const,
+    ),
+    ...[...WindowRpcs.requests].map(
+      ([tag, rpc]) => [`window.${tag}`, shapeOf(rpc)] as const,
+    ),
   ]),
 );
 

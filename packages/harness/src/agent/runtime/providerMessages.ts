@@ -268,8 +268,7 @@ function mapInputs<A, B>(
   prefix: readonly InputMessage<B>[] = [],
 ): InputMessage<B>[] {
   const mapped = [...prefix];
-  for (let i = prefix.length; i < messages.length; i++) {
-    const message = messages[i];
+  for (const message of messages.slice(prefix.length)) {
     switch (message.role) {
       case 'user':
         mapped.push({ role: 'user', content: message.content.map(convert) });

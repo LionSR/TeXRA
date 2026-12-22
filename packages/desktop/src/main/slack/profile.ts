@@ -133,8 +133,7 @@ export function slackTurn(
   if (!id || (event === undefined && !thread.replies?.[id])) return;
   let text: string | undefined;
   const edits = new Set<string>();
-  for (let i = start + 1; i < rows.length; i++) {
-    const row = rows[i];
+  for (const row of rows.slice(start + 1)) {
     if (row.kind === 'user' && !row.sender)
       return { event: id, text, continued: true, edits };
     if (row.kind === 'assistant' && !row.streaming) text = row.text.full;
@@ -217,7 +216,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       review.kind === 'slack'
         ? `Send as @${review.member} to ${review.channel}${review.thread ? ` in thread ${review.thread}` : ''} in ${review.name}?`
         : review.kind === 'start'
-          ? `${title}\nModel: ${review.model ?? 'Project default'}`
+          ? `${title}\nModel: ${review.model}`
           : `${title}\nTask: ${review.title}`;
     const text = `${detail}\n\n${review.instruction}`;
     const relay = yield* target.relay;

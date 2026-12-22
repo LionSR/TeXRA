@@ -106,7 +106,7 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
 const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
   messages: ResolvedTurn['messages'],
   origin: ModelOrigin,
-  from = 0,
+  from: number = 0,
   prefix?: readonly Interactions.Step[],
 ) {
   const steps = prefix?.slice() ?? [];
@@ -361,7 +361,7 @@ const InteractionReceiptSchema = WireInteractionSchema.mapFields(
 
 const interactionEnd = (
   interaction: typeof WireStreamInteractionSchema.Type,
-): PartEvent[] => [
+): [PartEvent, ...PartEvent[]] => [
   {
     kind: 'identity',
     id: interaction.id || null,
@@ -712,9 +712,11 @@ export function googleInteractionsModel(
       );
       // The identity leads, so a failing step names the returned model.
       const [identity, ...end] = interactionEnd(interaction);
-      const batch = [identity, ...parts.flat(), ...end];
       return yield* completedTurn(
-        assembleTurn(Stream.make(batch), { origin, provider: 'Google' }),
+        assembleTurn(Stream.make([identity, ...parts.flat(), ...end]), {
+          origin,
+          provider: 'Google',
+        }),
       );
     },
   );

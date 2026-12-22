@@ -114,9 +114,9 @@ const launchFromSlack = (session: Session, config: unknown) =>
 function linkedTask(
   projects: DesktopProjectRegistry,
   source: Thread['run'],
-  id: string,
+  id: string | undefined,
 ) {
-  if (!isRunId(id)) return;
+  if (id === undefined || !isRunId(id)) return undefined;
   for (const project of projects.state.open) {
     const { historyId, listing } = project.session.view.current();
     const task = runViewOf(listing, id);
@@ -140,6 +140,7 @@ function linkedTask(
     );
     return { key: project.key, id, label, value: `open:${id}:${target}` };
   }
+  return undefined;
 }
 
 // The listing arrives before the transcript when a thread is reopened.
@@ -268,7 +269,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           35000,
         ).replace(
           /(?<![\w/-])(`?)([0-9a-f]{12})\1(?![\w/-])/gu,
-          (original, _quote, id: string) => {
+          (original, _quote: string, id: string) => {
             const task = linkedTask(projects, selection, id);
             if (!task || (tasks.size >= 15 && !tasks.has(id))) return original;
             tasks.set(id, { label: `Open ${task.label}`, value: task.value });
@@ -405,7 +406,8 @@ const receive = Effect.fn('slack.receive')(function* (
     if (prior && !run) return yield* new SlackFailed({ message: expired });
     if (prior && run) {
       if ('action' in body && body.action.startsWith('open:')) {
-        const task = linkedTask(projects, prior.run, body.action.split(':')[1]);
+        const [, linked] = body.action.split(':');
+        const task = linkedTask(projects, prior.run, linked);
         if (task?.value !== body.action)
           return yield* relay.reply(
             id,
@@ -428,9 +430,9 @@ const receive = Effect.fn('slack.receive')(function* (
       )
         return;
       if ('action' in body) {
-        if (!body.action.startsWith('file:'))
+        const [kind, delivery] = body.action.split(':');
+        if (kind !== 'file' || delivery === undefined)
           return yield* relay.reply(id, 'That request has already closed.');
-        const delivery = body.action.split(':')[1];
         const loaded = yield* Stream.runHead(threadViews(session, prior));
         if (Option.isNone(loaded) || !selectedRunOf(loaded.value, prior.run))
           return yield* relay.reply(id, expired);

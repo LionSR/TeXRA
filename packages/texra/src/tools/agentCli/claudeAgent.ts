@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 
 // Third-party imports
 import {
+  Array as Arr,
   Clock,
   Context,
   Effect,
@@ -874,13 +875,10 @@ function handleToolResults(
 
 function extractToolErrorMessage(content: unknown): string | undefined {
   if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return undefined;
-  for (const block of content) {
-    if (block != null && typeof block === 'object' && 'text' in block) {
-      const { text } = block;
-      if (typeof text === 'string') return text;
-    }
-  }
+  if (!Arr.isArray(content)) return undefined;
+  for (const block of content)
+    if (Predicate.hasProperty(block, 'text') && typeof block.text === 'string')
+      return block.text;
   return undefined;
 }
 

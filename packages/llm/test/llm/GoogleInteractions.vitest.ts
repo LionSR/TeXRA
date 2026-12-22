@@ -73,7 +73,7 @@ describe('canonical Google Interactions protocol', () => {
     );
   /** The Request the model sent on fetch call `index`. */
   const sentRequest = (index: number): Request => {
-    const [input] = fetchModel.mock.calls[index];
+    const input = fetchModel.mock.calls[index]?.[0];
     if (!(input instanceof Request)) {
       throw new Error(`fetch call ${index} was not sent a Request`);
     }

@@ -7,7 +7,7 @@
  * that exited cut short settles as outcome unknown: it does not run again.
  * This tool names no other tool and writes no row.
  */
-import { Effect, Predicate, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Predicate, Result, Schema } from 'effect';
 
 import {
   CodeSandbox,
@@ -15,11 +15,11 @@ import {
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
 import { programLines } from '@agent/prompt/PromptBuilder';
-import { RunRegistry } from '@agent/runtime/runRegistry';
 import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { inRunSession, type ScriptDoor } from '@agent/runtime/RunCall';
+import { moduleRevision } from '@agent/runtime/programRun';
 import {
   FinishedToolResultSchema,
   ToolError,
@@ -27,6 +27,7 @@ import {
   type ToolResultPayload,
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
+  programOf,
   SCRIPT_TOOL_NAME,
   scriptModuleSpecifier,
 } from '@shared/schemas';
@@ -186,19 +187,15 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
   // A one-shot run has no later turn for a follow-up to reach.
   if (input.run_in_background === true && canReceiveReplies)
     return yield* inRunSession((call) =>
-      Effect.gen(function* () {
-        const { runId, launch, receipt } = yield* backgroundScript(
-          call,
-          {
-            code: input.code,
-            ...(input.inputs != null && { inputs: input.inputs }),
-            ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
-          },
-          title ?? 'Script',
-        );
-        yield* (yield* RunRegistry).start(runId, launch, call.run.runId);
-        return receipt;
-      }),
+      backgroundScript(
+        call,
+        {
+          code: input.code,
+          ...(input.inputs != null && { inputs: input.inputs }),
+          ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
+        },
+        title ?? 'Script',
+      ),
     );
   const scriptCalls = yield* inRunSession(({ scriptCalls: open }) =>
     open === null
@@ -216,6 +213,18 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           title: title ?? null,
         }),
   );
+  // A program's run whose result its call may reuse runs the revision that
+  // call recorded, or nothing: other code would answer under its name.
+  const program = yield* inRunSession(({ run }) =>
+    Effect.succeed(programOf(run.config)),
+  );
+  if (
+    program?.revision !== undefined &&
+    moduleRevision(scriptCalls.modules) !== program.revision
+  )
+    return yield* new ToolError(
+      `The modules of '${program.name}' changed after its call started it, so it did not run. Call it again.`,
+    );
   const sandbox = yield* CodeSandbox;
   // The last `RUN_LOG_MAX_LINES` lines the guest logged, for the result.
   const tail: string[] = [];
@@ -229,20 +238,27 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           ...tail,
         ];
   // The files its calls attached, in the order their results committed:
-  // they reach the model on the script's own result.
+  // they reach the model on the script's own result, stored bytes by their
+  // address and a withheld file with the reason its call recorded.
   const files: ToolFileAttachment[] = [];
   const issue = (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
     Effect.flatMap(scriptCalls.call(op, answer), (finished) => {
-      for (const attached of finished.attachments)
-        if (attached.content.kind === 'stored')
-          files.push({
-            path: attached.path,
-            mimeType: attached.mimeType,
-            ...(attached.description !== undefined && {
-              description: attached.description,
-            }),
-            digest: attached.content.digest,
-          });
+      for (const {
+        path,
+        mimeType,
+        description,
+        content,
+      } of finished.attachments)
+        files.push(
+          content.kind === 'stored'
+            ? {
+                path,
+                mimeType,
+                ...(description !== undefined && { description }),
+                digest: content.digest,
+              }
+            : { path, mimeType, description: content.reason },
+        );
       return guestAnswerOf(finished.result);
     });
   // The tools that are also globals, by the op name a global issues.
@@ -269,7 +285,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         if (global !== undefined) {
           // `name(first, opts)` is `tools.name({ ...opts, [positional]: first })`:
           // the call is the tool's, recorded as the tool's.
-          const [first, rest] = Array.isArray(op.input) ? op.input : [];
+          const [first, rest] = Arr.isArray(op.input) ? op.input : [];
           if (rest != null && !Predicate.isObject(rest))
             return Effect.succeed<ScriptOpResult>({
               _tag: 'Failure',

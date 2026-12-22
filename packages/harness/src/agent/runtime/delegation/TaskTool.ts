@@ -34,7 +34,7 @@ import { optionalInput } from '@tools/core/inputSchema';
 import { errorResult, executed } from '@tools/core/result';
 
 // Local file imports
-import { childModel } from './AgentTool';
+import { childModel } from './delegationAvailability';
 import { CHILD_FIELDS, rejectUnusableWorkingDirectory } from './inputFields';
 import { decideDelegation } from './proposalFlow';
 
@@ -123,9 +123,8 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   const decided = yield* decideDelegation(call, proposal);
   if ('status' in decided) return decided;
 
-  const { task: _t, script: _s, options: _o, ...approved } = decided.proposal;
   const config = Schema.decodeUnknownSync(AgentConfigSchema)({
-    ...approved,
+    ...decided.approved,
     ...(toolScope !== undefined && { toolScope }),
   });
   const runId = generateRunId();

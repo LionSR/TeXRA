@@ -223,7 +223,7 @@ export function ScriptStagePopup({
       onViewChange({ stageId: stages[next]?.id, selectedId: undefined });
       return;
     }
-    if (input === 's' && stoppable && call?.child) onStop(call.child);
+    if (input === 's' && stoppable && call.child) onStop(call.child);
   });
 
   return (

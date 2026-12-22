@@ -57,11 +57,11 @@ function decodeClaims<T>(
   token: string,
   schema: Schema.Codec<T, unknown>,
 ): T | undefined {
-  const parts = token.split('.');
-  if (parts.length !== 3) return undefined;
+  const claims = /^[^.]*\.([^.]*)\.[^.]*$/.exec(token)?.[1];
+  if (claims === undefined) return undefined;
   return Option.getOrUndefined(
     Schema.decodeUnknownOption(Schema.fromJsonString(schema))(
-      Buffer.from(parts[1], 'base64url').toString('utf-8'),
+      Buffer.from(claims, 'base64url').toString('utf-8'),
     ),
   );
 }

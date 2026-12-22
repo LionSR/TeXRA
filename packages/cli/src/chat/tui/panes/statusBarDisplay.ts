@@ -294,23 +294,22 @@ function fitStatusBarLeftSegments(
   if (statusBarSegmentsWidth(segments) <= innerWidth) return segments;
 
   // Lowest priority first, the later of two equals first.
-  const priority = (index: number) =>
-    STATUS_BAR_SLOTS[segments[index].slot].priority;
+  const priority = (segment: StatusBarSegment) =>
+    STATUS_BAR_SLOTS[segment.slot].priority;
   const policy = (segment: StatusBarSegment) =>
     STATUS_BAR_SLOTS[segment.slot].policy;
-  const yieldOrder = [...segments.keys()].toSorted(
-    (a, b) => priority(a) - priority(b) || b - a,
+  const yieldOrder = [...segments.entries()].toSorted(
+    ([a, one], [b, other]) => priority(one) - priority(other) || b - a,
   );
   const fitted: Array<StatusBarSegment | undefined> = [...segments];
   const row = (): StatusBarSegment[] => fitted.filter(Predicate.isNotNullish);
-  for (const index of yieldOrder) {
-    const segment = segments[index];
+  for (const [index, segment] of yieldOrder) {
     if (segment.compactText === undefined) continue;
     fitted[index] = { ...segment, text: segment.compactText };
     if (statusBarSegmentsWidth(row()) <= innerWidth) return row();
   }
-  for (const index of yieldOrder) {
-    if (policy(segments[index]) !== 'drop') continue;
+  for (const [index, segment] of yieldOrder) {
+    if (policy(segment) !== 'drop') continue;
     fitted[index] = undefined;
     if (statusBarSegmentsWidth(row()) <= innerWidth) return row();
   }
@@ -318,7 +317,7 @@ function fitStatusBarLeftSegments(
   const given: Array<StatusBarSegment | undefined> = segments.map(
     () => undefined,
   );
-  for (const index of yieldOrder.toReversed()) {
+  for (const [index] of yieldOrder.toReversed()) {
     const segment = fitted[index];
     if (segment === undefined) continue;
     given[index] = segment;

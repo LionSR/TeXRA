@@ -187,7 +187,7 @@ describe('canonical Anthropic Messages protocol', () => {
     });
   /** The JSON body the model sent on fetch call `index`. */
   const sentBody = (index: number) => {
-    const body = fetchModel.mock.calls[index][1]?.body;
+    const body = fetchModel.mock.calls[index]?.[1]?.body;
     if (typeof body !== 'string') {
       throw new Error(`fetch call ${index} sent no JSON text`);
     }
@@ -328,10 +328,9 @@ describe('canonical Anthropic Messages protocol', () => {
           },
         });
         const first = sentBody(0);
-        const headers = new Headers(fetchModel.mock.calls[0][1]?.headers);
-        expect(String(fetchModel.mock.calls[0][0])).toBe(
-          'https://synthetic.invalid/v1/messages',
-        );
+        const [url, init] = fetchModel.mock.calls[0] ?? [];
+        const headers = new Headers(init?.headers);
+        expect(String(url)).toBe('https://synthetic.invalid/v1/messages');
         expect(headers.get('authorization')).toBe('Bearer selected-key');
         expect(headers.has('x-api-key')).toBe(false);
         expect(first).toMatchObject({
@@ -584,9 +583,10 @@ describe('canonical Anthropic Messages protocol', () => {
   // the run paid for repeats that met the same event.
   it.effect('does not retry a stream event of an unknown type', () =>
     Effect.gen(function* () {
-      const [start, ...rest] = signedEvents();
       fetchModel.mockImplementationOnce(async () =>
-        response([start, { type: 'message_annotation' }, ...rest]),
+        response(
+          signedEvents().toSpliced(1, 0, { type: 'message_annotation' }),
+        ),
       );
       const configured = yield* model();
       const prepared = yield* configured.prepareTurn(REQUEST);
@@ -655,7 +655,7 @@ describe('Anthropic message threads', () => {
       { status },
     );
   const sent = (call: number) => {
-    const init = fetchModel.mock.calls[call][1];
+    const init = fetchModel.mock.calls[call]?.[1];
     return {
       body: JSON.parse(String(init?.body)),
       beta: new Headers(init?.headers).get('anthropic-beta'),

@@ -5,7 +5,7 @@ import PostalMime from 'postal-mime';
 
 // Local imports
 import { createHtmlToMarkdown } from '@tools/web/htmlToMarkdown';
-import { isViewableImageMimeType } from '@utils/files/mimeUtils';
+import { mediumOf } from '@utils/files/mimeUtils';
 
 import type { Address, Attachment, Email } from 'postal-mime';
 
@@ -147,7 +147,7 @@ function partitionAttachments(attachments: Attachment[]): AttachmentPartition {
 
   for (const att of attachments) {
     // An SVG part is listed by name, as `read_file` reads one as text.
-    if (!isViewableImageMimeType(att.mimeType.toLowerCase())) {
+    if (mediumOf(att.mimeType.toLowerCase()) !== 'image') {
       if (att.filename) otherNames.push(att.filename);
       continue;
     }
@@ -176,5 +176,5 @@ function formatAddress(addr: Address): string {
     const members = addr.group.map(formatAddress).join(', ');
     return addr.name ? `${addr.name}: ${members}` : members;
   }
-  return addr.name ? `${addr.name} <${addr.address}>` : (addr.address ?? '');
+  return addr.name ? `${addr.name} <${addr.address}>` : addr.address;
 }

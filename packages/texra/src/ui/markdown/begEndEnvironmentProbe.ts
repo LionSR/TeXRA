@@ -3,6 +3,7 @@
 // shielding pass that swaps each recorded environment for placeholders.
 
 // Third-party imports
+import { Array as Arr, identity } from 'effect';
 import MarkdownIt, { type StateBlock } from 'markdown-it';
 
 // Local imports - markdown pipeline
@@ -29,18 +30,19 @@ export interface BegEndEnvironmentProbe {
   collect(content: string): readonly BegEndEnvironmentMatch[];
 }
 
-// Binary search over a non-decreasing `valueAt(index)`: the first index whose
-// value is strictly greater than `target` (== the count of entries <= target).
-function upperBoundIndex(
-  length: number,
+// Binary search over `items` in non-decreasing `valueOf` order: the first index
+// whose value is strictly greater than `target` (== the count of entries <=
+// target).
+function upperBoundIndex<Item>(
+  items: readonly Item[],
   target: number,
-  valueAt: (index: number) => number,
+  valueOf: (item: Item) => number,
 ): number {
   let low = 0;
-  let high = length;
+  let high = items.length;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (valueAt(mid) <= target) low = mid + 1;
+    if (valueOf(Arr.getUnsafe(items, mid)) <= target) low = mid + 1;
     else high = mid;
   }
   return low;
@@ -76,43 +78,32 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
     silent: boolean,
   ): boolean => {
     if (!active) return false;
-    const pos = state.bMarks[startLine] + state.tShift[startLine];
+    const contentStart = (line: number) =>
+      Arr.getUnsafe(state.bMarks, line) + Arr.getUnsafe(state.tShift, line);
+    const pos = contentStart(startLine);
     const source = state.src;
     if (source.charCodeAt(pos) !== 0x5c) return false;
     beginEnvPattern.lastIndex = pos;
-    const opener = beginEnvPattern.exec(source);
-    if (opener === null) return false;
+    const name = beginEnvPattern.exec(source)?.[1];
+    if (name === undefined) return false;
     const { closersByEnv, excludedRanges, matches } = active;
-    const after = upperBoundIndex(
-      excludedRanges.length,
-      pos,
-      (index) => excludedRanges[index].start,
-    );
+    const after = upperBoundIndex(excludedRanges, pos, ({ start }) => start);
     const range = excludedRanges[after - 1];
     if (range && pos < range.end) return false;
 
-    const name = opener[1];
     const openEnd = beginEnvPattern.lastIndex;
     const closers = closersByEnv.get(name);
     if (closers === undefined) return false;
-    const closeStart =
-      closers[
-        upperBoundIndex(closers.length, openEnd, (index) => closers[index])
-      ];
+    const closeStart = closers[upperBoundIndex(closers, openEnd, identity)];
     if (closeStart === undefined) return false;
     const closeEnd = closeStart + 4 + name.length + 2; // \end{name}
     // Last line whose block starts at or before the closer (bMarks[0] is 0).
-    const closerLine =
-      upperBoundIndex(
-        state.bMarks.length,
-        closeStart,
-        (index) => state.bMarks[index],
-      ) - 1;
+    const closerLine = upperBoundIndex(state.bMarks, closeStart, identity) - 1;
     if (silent) return true;
 
     const lineContentStarts: number[] = [];
     for (let line = startLine; line <= closerLine; line++) {
-      lineContentStarts.push(state.bMarks[line] + state.tShift[line]);
+      lineContentStarts.push(contentStart(line));
     }
     matches.push({
       start: pos,
@@ -141,16 +132,18 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
 
       // Cheap compatibility precheck: only pay for a markdown parse when at
       // least one lowercase opener name also has a lowercase closer.
-      const openerNames = new Set<string>();
-      for (const opener of content.matchAll(/\\begin\{([a-z]+)\}/g)) {
-        openerNames.add(opener[1]);
-      }
+      const openerNames = new Set(
+        Array.from(
+          content.matchAll(/\\begin\{([a-z]+)\}/g),
+          ([, name]) => name,
+        ),
+      );
       if (openerNames.size === 0) return matches;
 
       const closersByEnv = new Map<string, number[]>();
       for (const closer of content.matchAll(/\\end\{([a-z]+)\}/g)) {
-        const name = closer[1];
-        if (!openerNames.has(name)) continue;
+        const [, name] = closer;
+        if (name === undefined || !openerNames.has(name)) continue;
         const positions = closersByEnv.get(name);
         if (positions) positions.push(closer.index);
         else closersByEnv.set(name, [closer.index]);

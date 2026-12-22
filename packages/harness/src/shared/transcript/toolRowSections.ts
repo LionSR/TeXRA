@@ -2,7 +2,13 @@
  * The sections a tool states or its input describes, and what its output
  * adds to them. Only the latter changes as the call prints more text.
  */
-import { Option, Predicate, Record as EffectRecord, Schema } from 'effect';
+import {
+  Array as Arr,
+  Option,
+  Predicate,
+  Record as EffectRecord,
+  Schema,
+} from 'effect';
 import {
   AGENT_TOOL_NAME,
   DiffHunkSchema,
@@ -145,7 +151,7 @@ function buildEditSections(
   // A file section labels every diff under it until the next file.
   // An unnamed edit reverts to the call's path or its fallback label.
   let labelledPath = filePath;
-  for (const raw of Array.isArray(input.edits) ? input.edits : [input]) {
+  for (const raw of Arr.isArray(input.edits) ? input.edits : [input]) {
     if (!Predicate.isObject(raw)) continue;
     const oldText = asString(raw.old_str) ?? asString(raw.old_string);
     const newText = asString(raw.new_str) ?? asString(raw.new_string);

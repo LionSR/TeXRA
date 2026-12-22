@@ -227,7 +227,7 @@ describe('MCP server plugins', () => {
             ]);
             // A property is not a keyword: on the wire the array property
             // named `default` names its `items`, as OpenAI requires.
-            expect(resolved.tools.sent[0].parameters).toMatchObject({
+            expect(resolved.tools.sent[0]?.parameters).toMatchObject({
               properties: { default: { type: 'array', items: {} } },
             });
             const pid = Number(readFileSync(pidFile, 'utf8'));
@@ -268,7 +268,8 @@ describe('MCP server plugins', () => {
               ),
             );
             yield* Deferred.await(requestOpened);
-            const opened = requests.opened[0];
+            const [opened] = requests.opened;
+            assert.exists(opened);
             expect(opened.payload).toMatchObject({
               kind: 'bash',
               data: { command: 'mcp fixture echo {"text":"hi"}' },

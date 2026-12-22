@@ -293,7 +293,11 @@ function runTurn(
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
     let open:
-      | { readonly thought: boolean; readonly id: string; text: string }
+      | {
+          readonly thought: boolean;
+          readonly id: string | null | undefined;
+          text: string;
+        }
       | undefined;
     const closeMessage = () => {
       if (open === undefined) return;
@@ -350,7 +354,7 @@ function runTurn(
           turn.show(update.toolCallId, log);
         } else if ('content' in update) {
           const thought = update.sessionUpdate === 'agent_thought_chunk';
-          const id = update.messageId ?? '';
+          const id = update.messageId;
           if (open?.thought !== thought || open.id !== id) {
             closeMessage();
             open = { thought, id, text: '' };
@@ -586,15 +590,14 @@ export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
       { value: ANTIGRAVITY_DEFAULT_MODEL, label: 'CLI default' },
     ];
     for (const { label, value, variants } of groups.values()) {
+      const [first] = variants;
       const levels = EFFORT_SCALE.filter((level) =>
         variants.some((v) => v.level === level),
       );
       options.push({
         label,
         value,
-        efforts: levels.length
-          ? { levels, variants, sent: variants[0].level }
-          : undefined,
+        efforts: first && { levels, variants, sent: first.level },
       });
     }
     return options;
