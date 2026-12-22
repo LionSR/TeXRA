@@ -53,7 +53,6 @@ Enter `/help` for every command. The ones you need most:
 | `/key`, `/login`      | Add an API key or sign in to a subscription           |
 | `/approval`           | Change the approval policy                            |
 | `/status`             | Show the current task's state                         |
-| `/plan`               | Show the current plan                                 |
 | `/resume`             | Open an earlier task                                  |
 | `/tasks`              | Watch and answer background tasks from all projects   |
 | `/compact`            | Shorten the conversation to free context              |
