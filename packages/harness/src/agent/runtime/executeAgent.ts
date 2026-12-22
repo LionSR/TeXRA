@@ -181,10 +181,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   const publish = (event: AgentEvent) => log.publish(runId, event);
   const buffer = (event: AgentEvent) =>
     held === null ? publish(event) : held.push(event);
-  const logger = yield* Effect.acquireRelease(
-    Effect.sync(() => new TraceEmitter(buffer)),
-    (trace) => Effect.sync(() => trace.close()),
-  );
+  const logger = yield* TraceEmitter.open(buffer);
   const enter: RunLaunch['entry']['enter'] = (commit) => {
     // How many held events the batch took, counted as its job reads them.
     let carried = 0;

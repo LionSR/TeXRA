@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { RpcSerialization } from 'effect/rpc';
-import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest';
+import { assert, beforeEach, describe, expect, it } from 'vitest';
 
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { TraceEmitter, runEventDraft } from '@agent/trace/TraceEmitter';
@@ -20,7 +20,6 @@ import type { AgentTrace } from '@texra-ai/worldline/plugins';
 // the same (no `data` at all) for the common no-media case.
 describe('logUserMessage', () => {
   let logger: AgentTrace;
-  let disposeTrace: () => void;
   let runTrace: ReturnType<typeof createTestRunTrace>;
 
   beforeEach(() => {
@@ -28,11 +27,6 @@ describe('logUserMessage', () => {
       Schema.decodeUnknownSync(RunIdSchema)('a5e0e5'),
     );
     logger = runTrace.trace;
-    disposeTrace = runTrace.dispose;
-  });
-
-  afterEach(() => {
-    disposeTrace();
   });
 
   // A live RPC frame must not turn absent JSON data into null and replace

@@ -74,7 +74,6 @@ import {
   type ChildRunDelivery,
   externalAgentOf,
   type ProcessExit,
-  type RunEnd,
   type RunId,
   type RunIdentity,
   type RunRecord,
@@ -213,64 +212,60 @@ export type AgentQuota =
     }
   | { readonly unknown: string };
 
-/** What a process run's opening answers: its trace and its turn. */
-interface OpenedProcess {
-  readonly logger: TraceEmitter;
-  readonly turn: ProcessTurn;
-}
-
 /**
  * The run's terminal, from every exit of its turn (a stop landing
  * mid-turn included): the end every run program commits (`commitEnd`),
- * on the verdict every run program reads (`endVerdict`). The end's transaction delivers the report; one that
- * never wrote fails the fiber, its terminal fact gone.
+ * on the verdict every run program reads (`endVerdict`). The end's
+ * transaction delivers the report; one that never wrote fails the fiber,
+ * its terminal fact gone.
  */
-const endProcessChild = Effect.fnUntraced(
-  function* (
-    runId: RunId,
-    { turn }: OpenedProcess,
-    exit: Exit.Exit<ProcessReport, Error>,
-  ): Effect.fn.Return<void, EndError | CellError, AgentRunServices> {
-    const verdict = yield* endVerdict(
-      runId,
-      Exit.map(exit, (report) =>
-        failureOf(report) === undefined
-          ? RUN_OUTCOME.COMPLETED
-          : RUN_OUTCOME.FAILED,
-      ),
-    );
-    if (verdict === null) return;
-    const {
-      report,
-      error,
-      exit: processExit,
-      suggestedFollowUp,
-    } = endingOf(turn, exit, verdict.thrown);
-    yield* commitEnd(runId, {
-      outcome: verdict.outcome,
-      error: error ?? verdict.lost,
-      ...(processExit !== undefined && { exit: processExit }),
-      // A guess follows an answer: a failed or stopped turn offers none.
-      ...(verdict.outcome === RUN_OUTCOME.COMPLETED &&
-        suggestedFollowUp !== undefined && { suggestedFollowUp }),
-      // An agent's answer is the run's reply, as a loop run's is.
-      ...(report?.response !== undefined && {
-        output: { response: report.response, files: [] },
-      }),
-      // Rows the store refused, on a turn with no failure of its own, are
-      // the delivery's failure too: the parent reads what the end says.
-      report:
-        report !== null && error === undefined && verdict.lost !== undefined
-          ? { ...report, message: runEndErrorMessage(verdict.lost) }
-          : report,
-    });
-  },
-  (ended, _runId, { logger }) =>
-    Effect.ensuring(
-      ended,
-      Effect.sync(() => logger.close()),
+const endProcessChild = Effect.fnUntraced(function* (
+  runId: RunId,
+  turn: ProcessTurn,
+  exit: Exit.Exit<ProcessReport, Error>,
+): Effect.fn.Return<void, EndError | CellError, AgentRunServices> {
+  const verdict = yield* endVerdict(
+    runId,
+    Exit.map(exit, (report) =>
+      failureOf(report) === undefined
+        ? RUN_OUTCOME.COMPLETED
+        : RUN_OUTCOME.FAILED,
     ),
-);
+  );
+  if (verdict === null) return;
+  const { outcome, thrown, lost } = verdict;
+  if (Exit.isFailure(exit))
+    // A stop delivers nothing, even one whose cleanup failed.
+    return yield* commitEnd(runId, {
+      outcome,
+      error: thrown === undefined ? lost : classifyAgentError(thrown),
+      report:
+        outcome === RUN_OUTCOME.CANCELLED || thrown === undefined
+          ? null
+          : turn.reportError(thrown),
+    });
+  const { report, exit: processExit, suggestedFollowUp } = exit.value;
+  const failure = failureOf(exit.value);
+  yield* commitEnd(runId, {
+    outcome,
+    error:
+      failure === undefined ? lost : { kind: 'unexpected', message: failure },
+    ...(processExit !== undefined && { exit: processExit }),
+    // A guess follows an answer: a failed or stopped turn offers none.
+    ...(outcome === RUN_OUTCOME.COMPLETED &&
+      suggestedFollowUp !== undefined && { suggestedFollowUp }),
+    // An agent's answer is the run's reply, as a loop run's is.
+    ...(report.response !== undefined && {
+      output: { response: report.response, files: [] },
+    }),
+    // Rows the store refused, on a turn with no failure of its own, are
+    // the delivery's failure too: the parent reads what the end says.
+    report:
+      failure === undefined && lost !== undefined
+        ? { ...report, message: runEndErrorMessage(lost) }
+        : report,
+  });
+});
 
 /** A returned turn's failure: its exit's, or the one its report carries. */
 const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
@@ -278,35 +273,6 @@ const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
   return failure === undefined
     ? report.message
     : `The command failed: ${failure}.`;
-};
-
-/** What the turn's exit puts on the run's end: a returned turn's report,
- *  its failure and its exit; a thrown one's error report; a stopped one's
- *  nothing. */
-const endingOf = (
-  turn: ProcessTurn,
-  exit: Exit.Exit<ProcessReport, Error>,
-  thrown: Error | undefined,
-): {
-  readonly report: ChildRunDelivery | null;
-  readonly error?: RunEnd['error'];
-  readonly exit?: ProcessExit;
-  readonly suggestedFollowUp?: string;
-} => {
-  if (Exit.isSuccess(exit)) {
-    const failure = failureOf(exit.value);
-    return {
-      ...exit.value,
-      ...(failure !== undefined && {
-        error: { kind: 'unexpected', message: failure },
-      }),
-    };
-  }
-  if (thrown === undefined) return { report: null };
-  return {
-    report: turn.reportError(thrown),
-    error: classifyAgentError(thrown),
-  };
 };
 
 /**
@@ -336,10 +302,12 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
           parent,
           description: launch.description,
         });
-        const logger = new TraceEmitter((event) => log.publish(runId, event));
+        const logger = yield* TraceEmitter.open((event) =>
+          log.publish(runId, event),
+        );
         const turn = launch.turn({ logger, runId });
         return openedRun(runId, turn.run, (exit) =>
-          endProcessChild(runId, { logger, turn }, exit),
+          endProcessChild(runId, turn, exit),
         );
       });
       return RunRegistry.use((runs) => runs.start(runId, open, parent.id));
@@ -406,7 +374,9 @@ export const externalAgentRun = (
     // configuration, installed plugin or script.
     const services = yield* (yield* ProjectTools).services(registered.owner);
     const env = yield* launchEnv(config);
-    const logger = new TraceEmitter((event) => log.publish(runId, event));
+    const logger = yield* TraceEmitter.open((event) =>
+      log.publish(runId, event),
+    );
     const tools = yield* externalTools(
       config.tools,
       runId,
@@ -489,12 +459,8 @@ export const externalAgentRun = (
       env,
       tools,
     });
-    const opened = {
-      logger,
-      turn: { ...turn, run: Effect.provide(turn.run, services) },
-    };
-    return openedRun(activation, opened.turn.run, (exit) =>
-      endProcessChild(runId, opened, exit),
+    return openedRun(activation, Effect.provide(turn.run, services), (exit) =>
+      endProcessChild(runId, turn, exit),
     );
   });
 

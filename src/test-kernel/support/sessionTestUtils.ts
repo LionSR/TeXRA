@@ -139,7 +139,6 @@ export function createTestRunTrace(runId: RunId) {
     lifecycle: record,
     transcript,
     rows: () => transcript().rows,
-    dispose: () => trace.close(),
   };
 }
 

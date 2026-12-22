@@ -11,7 +11,7 @@
  * Every event reaches the one sink the trace was built with, until it
  * closes; a sink that throws is logged and does not break the run.
  */
-import { Result, Schema, Stream } from 'effect';
+import { Effect, Result, Schema, Stream } from 'effect';
 
 import { raisedBy } from '@logger/formatLogData';
 import { writeLogLine } from '@logger/logSink';
@@ -50,13 +50,19 @@ export class TraceEmitter implements AgentTrace {
     this.sink = sink;
   }
 
-  // ─── SSoT primitives ───────────────────────────────────────────────
+  /** The trace of a run, open for the run's scope, its end included: an
+   *  event emitted after that reaches no sink, since the run it would
+   *  describe has ended. */
+  static readonly open = (sink: AgentTraceSink) =>
+    Effect.acquireRelease(
+      Effect.sync(() => new TraceEmitter(sink)),
+      (trace) =>
+        Effect.sync(() => {
+          trace.sink = null;
+        }),
+    );
 
-  /** End the trace with its run: an event emitted after this reaches no
-   *  sink, since the run it would describe has ended. */
-  close(): void {
-    this.sink = null;
-  }
+  // ─── SSoT primitives ───────────────────────────────────────────────
 
   emit(event: AgentEvent): void {
     if (this.sink === null) return;

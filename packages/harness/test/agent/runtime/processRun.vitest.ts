@@ -6,7 +6,9 @@
  * - a process run whose output rows the store refused ends with its own
  *   verdict, where a native run whose rows the store refused ends failed;
  * - its end says failed while its parent is delivered the turn's clean
- *   result, and no view shows the loss.
+ *   result, and no view shows the loss;
+ * - a stopped process run whose cleanup failed reports that failure to its
+ *   parent, as if the process had failed on its own.
  */
 import { layer } from '@effect/vitest';
 import { Context, Effect } from 'effect';
@@ -84,6 +86,50 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           // the turn's clean result.
           expect(report).toContain('<background-error');
           expect(report).toContain('Rows this run published were not written');
+        }),
+      );
+
+      it.effect('delivers nothing when a stop met a failed cleanup', () =>
+        Effect.gen(function* () {
+          const session = yield* persistentTestSession();
+          const parentId = yield* publishTestRunStart(session);
+          const runId = yield* launchProcessChild({
+            identity: { kind: 'process', tool: 'watch' },
+            config: { name: 'watch', instruction: 'watch' },
+            description: 'Watch',
+            turn: ({ runId }) => ({
+              run: Effect.never.pipe(
+                Effect.ensuring(Effect.die(new Error('The socket stayed.'))),
+              ),
+              reportError: (error) => ({
+                family: 'background',
+                runId,
+                message: error.message,
+              }),
+            }),
+          }).pipe(
+            Effect.provide(
+              nativeToolTestLayer({
+                run: { session, runId: parentId },
+              }),
+            ),
+          );
+          const runs = Context.get(session, RunRegistry);
+          const drained = runs.get(runId)?.drained ?? Effect.void;
+          yield* runs.stop(runId, 'user');
+          yield* drained;
+
+          const facts = yield* Context.get(session, SessionLog).facts(runId);
+          const [end, report] = yield* Effect.all([
+            readRunEnd(facts),
+            readRunReport(facts),
+          ]).pipe(Effect.provide(session));
+          // The end keeps the failure; the parent asked for no answer.
+          expect(end).toMatchObject({
+            outcome: 'cancelled',
+            error: { message: expect.stringContaining('The socket stayed.') },
+          });
+          expect(report).toBeNull();
         }),
       );
     });

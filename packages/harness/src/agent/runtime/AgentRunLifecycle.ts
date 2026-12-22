@@ -94,15 +94,24 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
   const returned = Exit.isSuccess(exit)
     ? exit.value
     : outcomeFromCause(exit.cause);
+  const thrown =
+    Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
+      ? undefined
+      : ensureError(Cause.squash(exit.cause));
+  if (returned === RUN_OUTCOME.CANCELLED) {
+    // A stop that met a failure (a finalizer that died or failed as the
+    // stop unwound it) is still a stop: the end says CANCELLED and carries
+    // the failure, which is logged, not lost.
+    if (thrown !== undefined)
+      yield* logFailure(
+        RUN_LIFECYCLE_CHANNEL,
+        'A stopped run also failed',
+      )({ runId, error: thrown });
+    return { outcome: returned, thrown, lost };
+  }
   return {
-    outcome:
-      lost !== undefined && returned !== RUN_OUTCOME.CANCELLED
-        ? RUN_OUTCOME.FAILED
-        : returned,
-    thrown:
-      Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
-        ? undefined
-        : ensureError(Cause.squash(exit.cause)),
+    outcome: lost === undefined ? returned : RUN_OUTCOME.FAILED,
+    thrown,
     lost,
   };
 });
@@ -226,17 +235,6 @@ export const endRun = Effect.fn('endRun')(function* <E>(
             message: `Error executing agent ${agentIdentifier}: ${classified.message}`,
           }
         : classified;
-    if (verdict.outcome === RUN_OUTCOME.CANCELLED)
-      // A stop that met a failure (a finalizer that died or failed as the
-      // stop unwound it) is still a stop: the row says CANCELLED and
-      // carries the failure, which is logged, not lost.
-      yield* logFailure(
-        RUN_LIFECYCLE_CHANNEL,
-        'A stopped run also failed',
-      )({
-        runId,
-        error: thrown,
-      });
     // A root's failure is logged here; a child's is delivered to its
     // orchestrator, so a second wrapper error would blame the parent.
     if (ctx.entry.start.parent === null)
