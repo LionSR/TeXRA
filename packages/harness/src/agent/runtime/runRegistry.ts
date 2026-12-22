@@ -124,20 +124,23 @@ interface RunRegistryInit extends RunSchedule {
 
 type AnyFiber = Fiber.Fiber<unknown, unknown>;
 
+/** Where a fiber is in its run. A failed opening still holds its id
+ *  while its resources close, and a stop arriving then must record the end
+ *  itself. The loop's controls exist from the activation until it exits. */
+type Phase<O> =
+  | { readonly phase: 'opening'; readonly failure?: Cause.Cause<O> }
+  | { readonly phase: 'running'; readonly controls: RunControls | undefined }
+  | { readonly phase: 'ending' };
+
 /** The fiber driving the run here, from the launch's first step (its
  *  opening included) until it exits. */
 interface Live<O = unknown> extends LiveRun {
   readonly runId: RunId;
   readonly kind: 'live';
   readonly fiber: AnyFiber;
-  /** A failed opening still holds its id while its resources close. A
-   *  stop arriving then must record the end itself. */
-  openingFailure?: Cause.Cause<O>;
+  state: Phase<O>;
   /** Before the first commit the database has no parent edge to follow. */
   readonly openingParent: RunId | undefined;
-  /** Available with the activation, until its loop exits. */
-  controls: RunControls | undefined;
-  phase: LiveRun['phase'];
   /** The first reason stands. A later user Stop can pause input received
    *  while this fiber is closing. Its write holds the id even on exit. */
   stop: (Ending & { readonly reason: RunStopReason }) | null;
@@ -597,11 +600,18 @@ export class SessionRunRegistry {
               ? ensureError(exit.cause)
               : undefined,
           ),
-          get openingParent() {
-            return Deferred.isDoneUnsafe(answer) ? undefined : parent;
+          state: { phase: 'opening' },
+          get phase() {
+            return this.state.phase;
           },
-          controls: undefined,
-          phase: 'opening',
+          get controls() {
+            return this.state.phase === 'running'
+              ? this.state.controls
+              : undefined;
+          },
+          get openingParent() {
+            return this.state.phase === 'opening' ? parent : undefined;
+          },
           stop: null,
         };
         this.entries.set(runId, live);
@@ -651,7 +661,13 @@ export class SessionRunRegistry {
     if (!opened)
       Deferred.doneUnsafe(
         answer,
-        Exit.failCause(this.notOpened(runId, live.openingFailure, exit)),
+        Exit.failCause(
+          this.notOpened(
+            runId,
+            live.state.phase === 'opening' ? live.state.failure : undefined,
+            exit,
+          ),
+        ),
       );
   }
 
@@ -701,7 +717,7 @@ export class SessionRunRegistry {
         if (Exit.isFailure(opened)) {
           // A stop already claimed leaves the end here. Every later one
           // sees this failure in claimStop and commits the end itself.
-          live.openingFailure = opened.cause;
+          live.state = { phase: 'opening', failure: opened.cause };
           return Effect.andThen(
             this.endUnopened(live),
             Effect.failCause(opened.cause),
@@ -709,14 +725,12 @@ export class SessionRunRegistry {
         }
         // A caller can issue a command as soon as the answer wakes it.
         const { value } = opened;
-        live.phase = 'running';
-        live.controls = value.controls;
+        live.state = { phase: 'running', controls: value.controls };
         this.init.opened(live);
         return Effect.andThen(
           Deferred.succeed(answer, value.answer),
           value.run(() => {
-            live.phase = 'ending';
-            live.controls = undefined;
+            live.state = { phase: 'ending' };
           }),
         );
       },
@@ -948,7 +962,9 @@ export class SessionRunRegistry {
           kind: 'live',
           live: entry,
           prior,
-          end: entry.openingFailure !== undefined,
+          end:
+            entry.state.phase === 'opening' &&
+            entry.state.failure !== undefined,
         };
       }
       case 'ending':
