@@ -20,6 +20,12 @@ relative to 0.40.10.
 
 ### Breaking Changes
 
+- **A subscription switch is your setting, not the project's.** A project's
+  `config.json` can no longer turn "ChatGPT subscription" or "Grok
+  subscription" on or off.
+- **A self-hosted Overleaf address on `http` is refused** unless the server is
+  on this machine, so your Git token is never sent unencrypted.
+
 - **TeX is no longer looked for in retired install folders.** `MiKTeX 2.9`
   folders and macOS's `/usr/texbin` are not searched; add such a folder to
   `PATH` if you still use one. Audio files are transcribed with OpenAI's
@@ -896,5 +902,15 @@ relative to 0.40.10.
   was moved, and a command that only reads never moves it.
 - **A Lean proof with `sorry` is caught** in current Lean versions, which quote
   the word differently.
+- **Kimi Code never bills your Moonshot key by surprise.** If you turned the
+  plan on and its key is missing, the model says so.
+- **Claude Code tasks on a Claude subscription cost nothing in TeXRA's totals**
+  and are named as such. They use the Anthropic key stored in TeXRA before the
+  one in the environment, as other requests do.
+- **Signing in and out.** `/login`, `/login status` and the settings page word a
+  subscription the same way, the terminal copies the device code and no longer
+  the link, a code that cannot be shown ends the sign-in with the reason, and
+  signing out of Grok retries before giving up. On the desktop, the welcome
+  page waits for the settings to load.
 - **Closing TeXRA no longer leaves tool checks running in the background**,
   and a re-check right after installing a tool finds it.
