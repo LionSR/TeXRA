@@ -1,5 +1,3 @@
-import * as os from 'node:os';
-import { Context, Effect, Number as Num, Semaphore } from 'effect';
 /**
  * One child-run concurrency budget per session: the cap on concurrently live
  * native child model conversations, one semaphore the session layer
@@ -12,6 +10,10 @@ import { Context, Effect, Number as Num, Semaphore } from 'effect';
  * rejects: a launch beyond the budget starts as soon as a slot frees, and a
  * queued run cancelled before its slot never starts model work.
  */
+
+import * as os from 'node:os';
+
+import { Context, Effect, Number as Num, Semaphore } from 'effect';
 
 import { Settings, type SettingsStores } from '@shared/config/settings';
 import {

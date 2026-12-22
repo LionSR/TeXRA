@@ -8,8 +8,8 @@
  * The write points, in order: the opening batch of a fresh run (its message
  * and input, its `run.config` binding, `turn.ready`); `turn.begin`; per round
  * the invoker's `response` row (and, for background work, its `accepted`);
- * per barrier call its `tool.intent`; per finished call its `tool.result`
- * with its card; the delivering `append` with the complete tool group; a
+ * per call its `tool.intent` as its body starts and its `tool.result` as it
+ * finishes; the delivering `append` with the complete tool group; a
  * follow-up consumed at a request or a nudge, each an `append`; `waiting` at
  * the turn's end, with the follow-up consumption; and the `run.end` at every
  * exit that ends the run. Every branch reads the run state: a run `waiting`

@@ -46,7 +46,7 @@ export const ApprovalGrantsSchema = Schema.Struct({
   ),
   /** The most permissive policy the run and its descendants run under: a
    *  launch that asked for a stricter policy than the project's narrows it
-   *  for this run only, never widened (`policyLimit`). */
+   *  for this run only, never widened. */
   limit: Schema.optional(ApprovalPolicyLimitSchema),
 });
 /** A run's own approval grants ({@link ApprovalGrantsSchema}). */

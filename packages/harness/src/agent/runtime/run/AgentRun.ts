@@ -1,11 +1,7 @@
 /**
  * The per-run service: everything one run owns, provided once at the
- * `executeAgent` boundary for the run's lifetime. Run
- * identity and the parent edge, the launch configuration, the resolved tool
- * registry, the trace emitter, the owning session's interaction and retry
- * ports, and the bound llm `Model` in a synchronized cell a mid-run switch
- * replaces. Nothing here is threaded through node fields or a services bag;
- * the loop and the invoker take it from context.
+ * `executeAgent` boundary for the run's lifetime. The loop and the invoker
+ * take it from context.
  */
 import {
   Context,
@@ -129,9 +125,8 @@ export interface AgentRunShape extends RunLaunch {
    * ping fiber and uploads), in a scope of its own under the run's. A
    * `ScopedRef.set` binds the next one into a fresh scope and closes the
    * retired binding's at once; a bind that fails or is interrupted leaves
-   * the binding as it was. Only a model switch replaces it. The model comes
-   * from the run state's newest `run.config`. The binding tells the loop
-   * what that model can do.
+   * the binding as it was. The model comes from the run state's newest
+   * `run.config`. The binding tells the loop what that model can do.
    */
   readonly model: ScopedRef.ScopedRef<BoundModel>;
   /**
@@ -141,7 +136,6 @@ export interface AgentRunShape extends RunLaunch {
    * together rather than one after another.
    */
   readonly scope: Scope.Scope;
-  /** Fires on the run's first model call and each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
   /**
    * The calls this run awaits children in, at most the child-run budget of
@@ -155,9 +149,9 @@ export interface AgentRunShape extends RunLaunch {
 }
 
 /**
- * Fires on meaningful progress of a child run, as the phrase its awaiting
- * call shows after the child's name: the model's first call (`started`)
- * and each completed turn's tally.
+ * Fires on progress of a child run, as the phrase its awaiting call shows
+ * after the child's name: `started` once its opening is stored, and each
+ * completed turn's tally.
  */
 export type SubagentProgressNotify = (phrase: string) => Effect.Effect<void>;
 
@@ -168,7 +162,6 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
 export interface AgentRunLayerInput {
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on the run's first model call and each completed turn. */
   readonly onProgress?: SubagentProgressNotify;
 }
 

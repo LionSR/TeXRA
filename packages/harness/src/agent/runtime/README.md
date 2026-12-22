@@ -20,8 +20,8 @@ file, so `npm run gate:docs` fails when one moves.
   [`rows`](loop/rows.ts) (every draft the loop appends);
   [`step`](loop/step.ts) (where tools and prompt contributions change, and
   the change is recorded); [`hooks`](loop/hooks.ts) (plugin hooks at loop
-  points); [`toolGuard`](loop/toolGuard.ts) (hooks, path checks and command
-  approval before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
+  points); [`toolGuard`](loop/toolGuard.ts) (hooks and command approval
+  before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
   host's model switch, held in memory and applied at the next model call,
   or at once while the run waits).
 - `run/`: the per-run services the loop takes from context.
