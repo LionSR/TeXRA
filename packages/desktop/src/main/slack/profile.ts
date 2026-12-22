@@ -216,7 +216,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       review.kind === 'slack'
         ? `Send as @${review.member} to ${review.channel}${review.thread ? ` in thread ${review.thread}` : ''} in ${review.name}?`
         : review.kind === 'start'
-          ? `${title}\nModel: ${review.model ?? 'Project default'}`
+          ? `${title}\nModel: ${review.model}`
           : `${title}\nTask: ${review.title}`;
     const text = `${detail}\n\n${review.instruction}`;
     const relay = yield* target.relay;

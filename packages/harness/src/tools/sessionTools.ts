@@ -172,8 +172,7 @@ export const buildPluginLayer = <R>(
     () => Effect.logDebug(`Plugin ${name}: services down.`),
   ).pipe(
     Effect.andThen(Layer.build(layer)),
-    // cast: erased; a plugin's layer serves its own code, which names its tags.
-    Effect.map((services) => services as PluginContext),
+
     withLogChannel('PluginLayers'),
   );
 };
