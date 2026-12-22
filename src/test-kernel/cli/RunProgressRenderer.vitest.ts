@@ -223,7 +223,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                     },
                   ],
                 },
-                contract: 4,
+                contract: 5,
               }),
             ]);
           }),

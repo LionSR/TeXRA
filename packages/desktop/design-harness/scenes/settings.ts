@@ -60,8 +60,12 @@ const ROWS: PluginRow[] = [
     kind: 'installed',
     plugin: {
       name: 'lean-mathlib',
-      source: 'github.com/acme/lean-mathlib',
-      commit: '3f2a9c1d7e4b5a6f',
+      origin: {
+        kind: 'git',
+        url: 'https://github.com/acme/lean-mathlib.git',
+        commit: '3f2a9c1d7e4b5a6f3f2a9c1d7e4b5a6f3f2a9c1d',
+      },
+      path: '/plugins/lean-mathlib',
       version: 'v1.2',
       enabled: true,
       trusted: true,

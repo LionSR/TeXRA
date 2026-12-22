@@ -17,7 +17,7 @@ const PluginTrustSchema = Schema.Struct({
 export type PluginTrust = typeof PluginTrustSchema.Type;
 
 /**
- * One installed plugin, persisted as a row of the `plugins.installed`
+ * One installed plugin, persisted as a row of the `plugins.records`
  * state: the one install record every host reads and writes (a CLI's
  * plugin command, a settings page). The plugin keeps its own manifest
  * (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`); this row is
@@ -28,20 +28,24 @@ export type PluginTrust = typeof PluginTrustSchema.Type;
  * never stored here.
  *
  * `name` takes the skill-name grammar, which also makes it a safe single path
- * segment for the managed `plugins/<name>` directory. `commit` is set exactly
- * when the harness fetched the plugin with git and owns its directory; a local
- * plugin is referenced in place and has none.
+ * segment for the managed `plugins/<name>` directory. The harness owns
+ * the directory of a plugin it fetched with git; a local plugin is referenced
+ * in place.
  */
 export const InstalledPluginSchema = Schema.Struct({
   name: SkillNameSchema,
-  /** The git URL fetched from, or the absolute path of a local plugin. */
-  source: Schema.NonEmptyString,
-  /** The git ref asked for at install; absent means the remote's HEAD. */
-  ref: Schema.optional(Schema.NonEmptyString),
-  /** The commit the managed checkout is pinned to. */
-  commit: Schema.optional(
-    Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/)),
-  ),
+  origin: Schema.Union([
+    /** A folder of the user's, at `path`. */
+    Schema.Struct({ kind: Schema.Literal('local') }),
+    Schema.Struct({
+      kind: Schema.Literal('git'),
+      url: Schema.NonEmptyString,
+      /** The git ref asked for at install; absent means the remote's HEAD. */
+      ref: Schema.optional(Schema.NonEmptyString),
+      /** The commit the managed checkout is pinned to. */
+      commit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/)),
+    }),
+  ]),
   /** Absolute path of the plugin root, the directory holding its manifest. */
   path: Schema.NonEmptyString,
   /** The marketplace entry's version, description and skill roots
@@ -70,11 +74,12 @@ export type InstalledPlugin = typeof InstalledPluginSchema.Type;
  */
 export const shortPluginId = (id: string): string => id.slice(0, 12);
 
-/** Where an installed plugin came from, as people read it: its source and
- *  the commit a managed checkout is pinned to, or `(local)` for a folder. */
-export const pluginSourceText = (
-  record: Pick<InstalledPlugin, 'source' | 'commit'>,
-): string =>
-  record.commit
-    ? `${record.source} at ${shortPluginId(record.commit)}`
-    : `${record.source} (local)`;
+/** Where an installed plugin came from, as people read it: its git URL and
+ *  the commit its checkout is pinned to, or `(local)` for a folder. */
+export const pluginSourceText = ({
+  origin,
+  path,
+}: Pick<InstalledPlugin, 'origin' | 'path'>): string =>
+  origin.kind === 'git'
+    ? `${origin.url} at ${shortPluginId(origin.commit)}`
+    : `${path} (local)`;

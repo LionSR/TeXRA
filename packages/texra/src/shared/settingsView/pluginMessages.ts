@@ -4,18 +4,21 @@
  * over the same install record.
  */
 // Third-party imports
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 
-import { SkillNameSchema } from '@texra-ai/worldline/schemas';
+import {
+  InstalledPluginSchema,
+  SkillNameSchema,
+} from '@texra-ai/worldline/schemas';
 
 /** What the install record says of a plugin, read or not. */
-const recorded = {
-  name: SkillNameSchema,
-  source: Schema.String,
-  commit: Schema.optional(Schema.String),
-  version: Schema.optional(Schema.String),
-  enabled: Schema.Boolean,
-};
+const recorded = Struct.pick(InstalledPluginSchema.fields, [
+  'name',
+  'origin',
+  'path',
+  'version',
+  'enabled',
+]);
 
 /** One installed plugin as the Plugins page lists it: read now, with what
  *  it carries and its trust, or unreadable, with why. */
