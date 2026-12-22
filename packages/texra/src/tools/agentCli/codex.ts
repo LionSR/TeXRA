@@ -7,7 +7,7 @@
  * existing thread holds its claim until the whole invocation ends.
  *
  * The Codex CLI handles its own auth (~/.codex/auth.json from `codex login`,
- * OPENAI_API_KEY, config files).
+ * CODEX_API_KEY, config files).
  *
  * The cards a turn opens for its commands, file changes, MCP calls, other
  * tool attempts, subagent calls, thread and the turn itself are built here,
@@ -690,7 +690,7 @@ export const codexCli = agentCliTool(
     description:
       'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
       "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
-      'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
+      'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set the CODEX_API_KEY env var. ' +
       'Codex may take several turns to finish a goal. ' +
       'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
     schema: CodexInputSchema,
