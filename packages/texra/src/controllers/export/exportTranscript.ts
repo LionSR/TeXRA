@@ -13,7 +13,7 @@ import { Effect } from 'effect';
 
 // Local imports - export presentation
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
+import { Rejected, toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
 import type { RunId } from '@texra-ai/worldline/schemas';
@@ -46,10 +46,11 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
 ) {
   const format = yield* ports.pickFormat;
   if (!format) return;
-  const writer = yield* Effect.tryPromise({
-    try: () => import('@texra/controllers/export/writeTranscript'),
-    catch: ensureError,
-  }).pipe(Effect.catch((error) => exportFailed(error.message, error)));
+  const writer = yield* Effect.tryPromise(
+    () => import('@texra/controllers/export/writeTranscript'),
+  ).pipe(
+    Effect.catch(({ cause }) => exportFailed(toErrorMessage(cause), cause)),
+  );
   const file = yield* writer.writeTranscript(runId, format, ports);
   // A page opens in the browser; Markdown is a file to read.
   yield* format === 'html'
