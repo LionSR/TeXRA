@@ -1,6 +1,9 @@
 import { Box, Text } from 'ink';
 
-import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
+import {
+  joinFacts,
+  SUBSCRIPTION_AUTH_PROVIDERS,
+} from '@texra-ai/worldline/schemas';
 import type {
   CliLogoutTarget,
   CliLoginSlashArgs,
@@ -36,6 +39,9 @@ import {
 import {
   ONBOARDING_CARD_TITLE,
   ONBOARDING_CHOICE_API_KEY,
+  ONBOARDING_WAYS,
+  TEXRA_TAGLINE,
+  WELCOME_TITLE,
 } from '@ui/copy/onboarding';
 import { ListForm } from './_shared/ListForm';
 import { useAsyncResource } from './_shared/useAsyncListForm';
@@ -239,12 +245,16 @@ export function AccountAccessForm(
 
   return (
     <ListForm
-      title={props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'}
+      title={
+        props.connecting
+          ? joinFacts([WELCOME_TITLE, ONBOARDING_CARD_TITLE])
+          : 'Account & access'
+      }
       availableRows={props.availableRows}
       items={items}
       description={
         props.connecting
-          ? 'TeXRA needs a model to answer. Sign in to a subscription or add an API key.'
+          ? `${TEXRA_TAGLINE} ${ONBOARDING_WAYS}`
           : CLI_ACCOUNT_ACCESS_DESCRIPTION
       }
       detail={

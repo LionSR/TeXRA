@@ -47,7 +47,8 @@ export const NO_RUNNABLE_MODEL_COPY = 'No models are currently available.';
 
 /** Points shell users at the guided setup picker rather than leaving them
  *  to figure out key storage on their own. */
-export const CLI_SETUP_RECOVERY = 'Add a provider API key with `texra setup`.';
+export const CLI_SETUP_RECOVERY =
+  'Sign in to a subscription or add an API key with `texra setup`.';
 
 export function formatCliNoRunnableModelsMessage(
   recovery: string = CLI_SETUP_RECOVERY,

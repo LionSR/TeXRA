@@ -422,7 +422,7 @@ export function announceSignIn<E, R, R2>(
 /**
  * The subscription sign-in status as every host reports it: the accounts,
  * the active one, and the current routing preference. One composer, so the settings
- * views post, and `texra auth <provider> status` prints, the identical
+ * views post, and `texra auth status` prints, the identical
  * payload (the wire shape is validated by `SubscriptionAuthStatusSchema` at
  * each view's boundary).
  */

@@ -45,24 +45,23 @@ Enter `/help` for every command. The ones you need most:
 
 ::: details All commands {#slash-commands}
 
-| Command               | What it does                                        |
-| --------------------- | --------------------------------------------------- |
-| `/help`               | Show commands and keys                              |
-| `/clear`              | Start a new task                                    |
-| `/model`, `/effort`   | Choose the model or its reasoning effort            |
-| `/models`             | Choose which models appear in the list              |
-| `/key`, `/login`      | Add an API key or sign in to a subscription         |
-| `/approval`           | Change the approval policy                          |
-| `/status`             | Show the current task's state                       |
-| `/plan`               | Show the current plan                               |
-| `/resume`             | Open an earlier task                                |
-| `/tasks`              | Watch and answer background tasks from all projects |
-| `/compact`            | Shorten the conversation to free context            |
-| `/fork`               | Continue in a new task with the same history        |
-| `/rename <title>`     | Rename the task                                     |
-| `/plugins`, `/skills` | Manage [plugins and skills](./customizing.md)       |
-| `/config`             | Open settings                                       |
-| `/exit`               | Leave the chat                                      |
+| Command               | What it does                                          |
+| --------------------- | ----------------------------------------------------- |
+| `/help`               | Show commands and keys                                |
+| `/clear`              | Start a new task                                      |
+| `/model`, `/effort`   | Choose the model or its reasoning effort              |
+| `/key`, `/login`      | Add an API key or sign in to a subscription           |
+| `/approval`           | Change the approval policy                            |
+| `/status`             | Show the current task's state                         |
+| `/plan`               | Show the current plan                                 |
+| `/resume`             | Open an earlier task                                  |
+| `/tasks`              | Watch and answer background tasks from all projects   |
+| `/compact`            | Shorten the conversation to free context              |
+| `/fork`               | Continue in a new task with the same history          |
+| `/rename <title>`     | Rename the task                                       |
+| `/plugins`, `/skills` | Manage [plugins and skills](./customizing.md)         |
+| `/config`             | Open settings, and choose which models `/model` lists |
+| `/exit`               | Leave the chat                                        |
 
 :::
 
@@ -77,7 +76,7 @@ Enter `/help` for every command. The ones you need most:
 | `Ctrl-T`    | Read the full transcript                                     |
 | `Tab`       | List the task's agents                                       |
 | `Esc`       | Close a panel, or go back to the parent agent                |
-| `Ctrl-C`    | Stop the response, or exit when nothing is running           |
+| `Ctrl-C`    | Stop the response; press twice to exit                       |
 
 :::
 

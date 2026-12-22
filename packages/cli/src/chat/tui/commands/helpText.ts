@@ -56,7 +56,7 @@ function keyboardSection(shiftEnterNewline: boolean): string {
     // bindings that actually exist (see textInputBindings.ts).
     `- ${textInputEditingHelp()}`,
     '- `Esc` closes panels, returns to parent, or rejects an open prompt',
-    '- `Ctrl-C` stops the active response (or exits when idle)',
+    '- `Ctrl-C` stops the active response; press it twice to exit',
     '- `Ctrl-T` opens the full output in a scrollable reader (PgUp/PgDn)',
     '- `Ctrl-O` opens script calls to inspect or skip',
     `- \`Tab\` ${AGENT_LIST.openHelp}`,

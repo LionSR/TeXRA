@@ -170,7 +170,9 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   const task = yield* taskFromMatches(matches, given, (entry) => entry.id);
   if (task) return task.id;
   if (id !== undefined) return id;
-  return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
+  return yield* new CliUsageError({
+    message: `Task not found: ${given}. Run \`texra history list\` to see this project's tasks.`,
+  });
 });
 
 /** The history readers take the project's records

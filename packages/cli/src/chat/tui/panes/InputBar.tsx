@@ -46,6 +46,7 @@ import {
   inputBarContentRows,
   reverseSearchOpen as reverseSearchOpenSignal,
   setTransientNotice,
+  rootRunId,
   slashPaletteOpen,
 } from '../state/cliState';
 import { useSignal } from '../state/useSignal';
@@ -122,6 +123,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   const draftRef = props.draft;
   const value = useSubscriptionRef(mount, draftRef).text;
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
+  const conversationStarted = useSignal(rootRunId) !== undefined;
   const { columns } = useWindowSize();
   const commands = useSlashContext().commands;
   // Reads and writes go to the ref at once, so a keystroke chunk handled
@@ -410,6 +412,11 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
           ) : (
             <TextInput
               value={value}
+              placeholder={
+                conversationStarted
+                  ? undefined
+                  : 'Ask about this project, or type / for commands'
+              }
               focus={keyboardActive && !disabled && !reverseSearchOpen}
               onChange={setValue}
               layout={layout}

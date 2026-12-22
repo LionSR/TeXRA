@@ -86,8 +86,8 @@ export const transcriptSlashCommandOutput: SlashCommandOutput = {
       : setTransientNotice(message),
 };
 
-/** What a chat says to do when no model can run: its own `/key`. */
-export const CHAT_KEY_RECOVERY = 'Add a provider API key with /key.';
+/** What a chat says to do when no model can run. */
+export const CHAT_KEY_RECOVERY = 'Sign in or add an API key with /login.';
 
 /** The model a chat run takes, worded in the chat's terms when none can. */
 export const selectChatModel = (

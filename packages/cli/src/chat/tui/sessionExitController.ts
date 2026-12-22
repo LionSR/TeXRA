@@ -59,7 +59,7 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import type { Instance as InkInstance } from 'ink';
 
-const EXIT_CONFIRMATION_TTL_MS = 800;
+const EXIT_CONFIRMATION_TTL_MS = 2000;
 
 /**
  * Runtime session values the exit subsystem reads. Everything else it needs
@@ -107,12 +107,12 @@ interface SessionExitControllerContext {
 
 /** The exit-subsystem handles `runChat` wires into Ink props and its `finally`. */
 interface SessionExitController {
-  /** SIGINT / Ctrl-C handler (double-tap-to-exit, or clean/force/preserve exit). */
+  /** SIGINT / Ctrl-C handler: the first stops a turn, the second leaves. */
   readonly handleSigint: () => void;
   /** SIGTSTP / Ctrl-Z handler (restore terminal, then SIGSTOP). */
   readonly handleSigtstp: () => void;
   /** Leave gracefully unless an exit was already decided (`/exit`, a
-   *  Ctrl-C with nothing to stop, Ink ending): the one exit's result, with
+   *  second Ctrl-C, Ink ending): the one exit's result, with
    *  the code the chat ends with. */
   readonly exit: () => Promise<CliExitCode>;
 }
@@ -269,21 +269,18 @@ export function createSessionExitController(
     );
   };
   const handleSigint = (): void => {
-    // A second Ctrl-C inside the confirmation window forces the exit.
-    if (Option.isSome(FiberHandle.getUnsafe(confirmation))) {
-      void leave({ kind: 'signal', exitCode: CliExitCode.Interrupted });
-    } else if (canStopRootRun.get()) {
-      ctx.interruptActive();
+    // The first Ctrl-C stops a running turn and never leaves the chat.
+    if (Option.isNone(FiberHandle.getUnsafe(confirmation))) {
+      if (canStopRootRun.get()) ctx.interruptActive();
       waitForSecondCtrlC();
     } else if (session.isResumableIdle()) {
-      // Exit WITHOUT a user stop. The suspended tool-use run keeps its rows
-      // on the run aggregate, so `texra resume` can continue it. Preserve
-      // the session's current exit code too: an intentional idle exit after
-      // a successful turn should not report SIGINT/130. The platform
-      // shutdown's session close writes nothing for the run.
+      // The waiting run keeps its rows, so `texra resume` can continue it,
+      // and the exit reports the last turn's code rather than SIGINT's.
       void leave({ kind: 'signal', exitCode: session.exitCode });
-    } else {
+    } else if (session.canStartRootRun()) {
       void leave({ kind: 'graceful' });
+    } else {
+      void leave({ kind: 'signal', exitCode: CliExitCode.Interrupted });
     }
   };
   // A signal stops no run: whatever the chat holds is left as it stands.

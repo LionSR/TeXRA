@@ -5,7 +5,7 @@
  * "at least one enabled" and "never enable a model the catalog lacks" invariants for
  * every host, and the app's `enableableModelRows` is the catalog every host
  * lists. This module only resolves CLI argument spellings and orders the
- * rows `texra models enabled` and the `/models` form print.
+ * rows `texra models enabled` and the model list of `/config` print.
  *
  * The global state store arrives from the caller (the CLI composition root's
  * own `CliPlatformServices`, or the `AppState` service), so the read and the

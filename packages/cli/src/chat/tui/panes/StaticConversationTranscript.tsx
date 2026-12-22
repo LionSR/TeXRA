@@ -16,6 +16,7 @@ import {
 } from '../state/cliState';
 import { runLabelOf, useRun } from '../state/sessionView';
 import type { ConversationRows } from '../state/transcript';
+import { modelConnectionNeeded } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import {
@@ -64,7 +65,11 @@ function headerIdentityLine(
   approvalPolicy: ApprovalPolicy,
 ): string | undefined {
   if (!isChildRun(child)) {
-    const model = meta.model ? modelSelectionLabel(meta.model) : '-';
+    // The default model answers nothing until a model is connected.
+    const model =
+      meta.model && !modelConnectionNeeded.get()
+        ? modelSelectionLabel(meta.model)
+        : 'none yet';
     return joinFacts([
       meta.externalAgent !== undefined && `agent: ${meta.chat.label}`,
       `model: ${model}`,

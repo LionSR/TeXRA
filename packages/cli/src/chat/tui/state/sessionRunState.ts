@@ -44,8 +44,8 @@ export type RootLaunch =
  *  the chat exits with `exitCode`. */
 type LaunchEnd = { readonly runId: RunId } | { readonly exitCode: CliExitCode };
 
-/** How the chat leaves, once decided: on its own (`/exit`, a Ctrl-C with
- *  nothing to stop), or on a signal with that signal's exit code. */
+/** How the chat leaves, once decided: on its own (`/exit`, a second
+ *  Ctrl-C), or on a signal with that signal's exit code. */
 export type ChatExit =
   | { readonly kind: 'graceful' }
   | { readonly kind: 'signal'; readonly exitCode: number };

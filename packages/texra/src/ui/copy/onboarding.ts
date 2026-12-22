@@ -24,7 +24,7 @@ import { OWN_API_KEYS } from './modelAccess';
  *  the extension's welcome view and status bar call the step. */
 export const ONBOARDING_CARD_TITLE = 'Connect a model';
 
-/** The extension/desktop first-run page's title. */
+/** The title of the first-run page and of the CLI's first-run panel. */
 export const WELCOME_TITLE = 'Welcome to TeXRA';
 
 /**
@@ -43,7 +43,8 @@ export const ONBOARDING_CHOICE_API_KEY = {
   description: 'Anthropic, OpenAI, Google, DeepSeek, and more',
 } as const;
 
-/** The two ways to connect a model, in the setup pill's tooltip. */
+/** The two ways to connect a model, in the setup pill's tooltip and the
+ *  CLI's first-run panel. */
 export const ONBOARDING_WAYS = 'Connect a subscription or add an API key.';
 
 /**
