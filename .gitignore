@@ -24,6 +24,10 @@ docs/changelog-0.x.md
 docs/terms.md
 docs/api/harness/
 docs/api/llm/
+# The API reference, written by `npm run docgen` when the SDK is packed and the
+# website is built.
+packages/harness/docs/api/
+packages/llm/docs/api/
 
 resources/poster
 resources/poster-app

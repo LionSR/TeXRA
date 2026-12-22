@@ -1,6 +1,5 @@
 {
   "claude-interactive": "Read,Edit,Write,Glob,Grep,Bash(corepack pnpm install),Bash(pnpm install),Bash(npm run typecheck),Bash(npm run lint),Bash(npm run compile:fast),Bash(npm run build:fast),Bash(npm run test),Bash(node scripts/*),Bash(git diff *),Bash(git status),Bash(gh pr:*),Bash(gh issue:*),mcp__github__*",
   "claude-code-review": "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh api graphql:*),Bash(git diff:*),Bash(git log:*),mcp__github_inline_comment__create_inline_comment,mcp__github__*",
-  "issue-tracker": "mcp__github__*,Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
-  "issue-tree": "mcp__github__*"
+  "issue-tracker": "mcp__github__*,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
 }

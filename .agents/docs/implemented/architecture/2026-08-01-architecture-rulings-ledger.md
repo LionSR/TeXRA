@@ -11,7 +11,7 @@ the code disagree, the code is right and the entry is a bug.
 On 2026-12-22 the design notes behind these rulings were deleted and this file
 was shortened. The full text, evidence and dates are at
 `e7d8900a:.agents/docs/implemented/`. Refactors that were tried and refused are
-in [`refuted-candidates.json`](../../refuted-candidates.json).
+in [`refuted-candidates.md`](../../refuted-candidates.md).
 
 ## Runs and history
 

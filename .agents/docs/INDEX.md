@@ -5,7 +5,7 @@ Change the owner; do not add a second note beside it.
 | Topic                                       | Owner                                                                                           |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Settled questions, all topics               | [rulings ledger](./implemented/architecture/2026-08-01-architecture-rulings-ledger.md)          |
-| Refactors tried and refused                 | [`refuted-candidates.json`](./refuted-candidates.json)                                          |
+| Refactors tried and refused                 | [`refuted-candidates.md`](./refuted-candidates.md)                                              |
 | The run history, store and durable protocol | [`packages/harness/docs/spec.md`](../../packages/harness/docs/spec.md)                          |
 | The run loop, settings, plugins, events     | [`packages/harness/AGENTS.md`](../../packages/harness/AGENTS.md)                                |
 | Model access                                | [`packages/llm/README.md`](../../packages/llm/README.md)                                        |
