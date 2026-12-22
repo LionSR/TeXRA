@@ -556,7 +556,7 @@ function configureAnsi(
   md.core.ruler.push('terminal_html', applyHtmlTags);
   const r = md.renderer.rules;
   let quoteDepth = 0;
-  let headingDepth = 0;
+  // The level of the heading being printed; 0 outside one.
   let headingLevel = 0;
   let listDepth = 0;
   let linkHref: string | undefined;
@@ -591,13 +591,12 @@ function configureAnsi(
   // at all — a heading would render as a plain paragraph — so the `#` markers
   // are re-emitted as the only structure cue a bare terminal can show.
   r.heading_open = (tokens, idx) => {
-    headingDepth += 1;
     headingLevel = Number(tokens[idx]?.tag.slice(1)) || 1;
     const gutter = quoteDepth === 0 ? '\n' : quoteBlockStart(tokens, idx);
     return style.enabled ? gutter : `${gutter}${'#'.repeat(headingLevel)} `;
   };
   r.heading_close = () => {
-    headingDepth = Math.max(0, headingDepth - 1);
+    headingLevel = 0;
     return '\n';
   };
 
@@ -631,8 +630,9 @@ function configureAnsi(
   // underline, h2 keeps the classic bold cyan, h3+ steps down to plain bold —
   // otherwise `#` and `####` are visually the same heading.
   const styleHeadingText = (text: string): string => {
-    if (headingDepth === 0) return text;
-    if (headingLevel <= 1) return style.underline(style.bold(style.cyan(text)));
+    if (headingLevel === 0) return text;
+    if (headingLevel === 1)
+      return style.underline(style.bold(style.cyan(text)));
     if (headingLevel === 2) return style.bold(style.cyan(text));
     return style.bold(text);
   };
@@ -641,7 +641,7 @@ function configureAnsi(
     const content = tokens[idx]?.content ?? '';
     // Its color marks code; a terminal without color keeps the backticks.
     const code = style.enabled ? content : `\`${content}\``;
-    return headingDepth > 0 ? styleHeadingText(code) : style.cyan(code);
+    return headingLevel > 0 ? styleHeadingText(code) : style.cyan(code);
   };
   r.fence = (tokens, idx) => {
     const token = tokens[idx];
@@ -711,7 +711,7 @@ function configureAnsi(
   // Emit raw SGR codes so the styling stays open across the link body. The
   // bracket characters are part of the styled run; if we styled `[` alone
   // here the close-code would land immediately and the link text would render
-  // unstyled (Cursor finding). Bright blue (94), not blue (34): non-bright
+  // unstyled. Bright blue (94), not blue (34): non-bright
   // ANSI blue is near-unreadable on stock dark palettes (~2.3:1 on xterm
   // black). Print the destination beside the label so it can always be
   // copied. Autolinks already show the address.
@@ -766,18 +766,18 @@ function configureAnsi(
   const render = md.renderer.render.bind(md.renderer);
   md.renderer.render = (tokens, options, env) => {
     quoteDepth = 0;
-    headingDepth = 0;
+    headingLevel = 0;
     listDepth = 0;
     linkHref = undefined;
     const collapsed: Token[] = [];
     // The table being collected, from its `table_open` to its `table_close`.
+    // Every cell holds one inline, so `cells.length` is the open cell's column.
     let inTable = false;
     let head: string[] = [];
     let rows: string[][] = [];
     let aligns: ColumnAlign[] = [];
     let cells: string[] = [];
     let inHeader = false;
-    let col = 0;
     // The blockquotes open around the token being read.
     let enclosingQuotes = 0;
     const pushTable = (): void => {
@@ -799,9 +799,6 @@ function configureAnsi(
           head = [];
           rows = [];
           aligns = [];
-          cells = [];
-          inHeader = false;
-          col = 0;
         } else {
           if (token.type === 'blockquote_open') enclosingQuotes += 1;
           if (token.type === 'blockquote_close') enclosingQuotes -= 1;
@@ -822,7 +819,6 @@ function configureAnsi(
           break;
         case 'tr_open':
           cells = [];
-          col = 0;
           break;
         case 'tr_close':
           if (inHeader) head.push(...cells);
@@ -832,10 +828,9 @@ function configureAnsi(
         case 'td_open': {
           const alignAttr = token.attrGet('style');
           if (inHeader)
-            aligns[col] = columnAlign(
+            aligns[cells.length] = columnAlign(
               typeof alignAttr === 'string' ? alignAttr : null,
             );
-          col++;
           break;
         }
         case 'inline':
@@ -850,14 +845,7 @@ function configureAnsi(
     }
     // A table the token stream never closes still renders, up to its end.
     if (inTable) pushTable();
-    try {
-      return render(collapsed, options, env);
-    } finally {
-      quoteDepth = 0;
-      headingDepth = 0;
-      listDepth = 0;
-      linkHref = undefined;
-    }
+    return render(collapsed, options, env);
   };
 }
 

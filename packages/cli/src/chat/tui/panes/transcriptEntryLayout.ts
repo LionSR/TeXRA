@@ -286,8 +286,8 @@ function transcriptEntryLines(
         columns,
         lines:
           mode === 'reader'
-            ? wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns)
-            : toolUseDisplayLines(row, { width: columns }),
+            ? wrapDisplayLines(toolUseDisplayLines(row), columns)
+            : toolUseDisplayLines(row, columns),
       };
     default: {
       const geometry = ROW_GEOMETRY[row.kind];
@@ -336,10 +336,12 @@ export function readerEntryLines(
 /** Separator rows an entry offers to the row below it. */
 function transcriptEntryMarginBottomRows(
   row: TranscriptRow,
-  width?: number,
+  width: number,
 ): number {
-  if (row.kind === 'tool') return toolUseMarginBottomRows(row, width);
-  return ROW_GEOMETRY[row.kind].marginBottomRows;
+  const { inset, marginBottomRows } = ROW_GEOMETRY[row.kind];
+  return row.kind === 'tool'
+    ? toolUseMarginBottomRows(row, transcriptColumns(width, inset))
+    : marginBottomRows;
 }
 
 export function transcriptEntryLayout(
@@ -365,19 +367,16 @@ export function transcriptEntryLayout(
       ? base.marginTopRows
       : Math.max(
           0,
-          base.marginTopRows - transcriptEntryMarginBottomRows(previousEntry),
+          base.marginTopRows -
+            transcriptEntryMarginBottomRows(previousEntry, width),
         );
   const columns = transcriptColumns(width, inset);
-  const marginBottomRows = transcriptEntryMarginBottomRows(
-    row,
-    mode === 'reader' ? undefined : columns,
-  );
   return {
     columns,
     lines: transcriptEntryLines(row, mode, columns).lines,
     note: mode === 'printed' ? cutNote(row) : undefined,
     inset,
-    marginBottomRows,
+    marginBottomRows: transcriptEntryMarginBottomRows(row, width),
     marginTopRows,
     kind: row.kind,
   };

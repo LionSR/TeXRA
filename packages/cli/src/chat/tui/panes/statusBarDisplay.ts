@@ -1,4 +1,4 @@
-import { absurd, Predicate } from 'effect';
+import { Predicate } from 'effect';
 import stringWidth from 'string-width';
 import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
@@ -7,9 +7,9 @@ import {
   formatCompactDuration,
   formatCostUsd,
   formatResultCount,
+  isWorking,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
-import { isWorking } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
@@ -60,37 +60,12 @@ import type {
   SessionListing,
 } from '@texra-ai/worldline/schemas';
 
-/** What the pending-interaction count names: approvals, questions, or both. */
-type ApprovalQueueStatusKind = 'approval' | 'question' | 'request';
-
-function statusKindForApproval(
-  kind: RequestKind,
-): Exclude<ApprovalQueueStatusKind, 'request'> {
-  switch (kind) {
-    case 'userQuestion':
-      return 'question';
-    case 'bash':
-    case 'toolEdit':
-    case 'proposal':
-    case 'pluginTrust':
-      return 'approval';
-    default:
-      return absurd(kind);
-  }
-}
-
-function approvalQueueStatusKind(
-  kinds: Iterable<RequestKind>,
-): ApprovalQueueStatusKind {
-  let sawApproval = false;
-  let sawQuestion = false;
-  for (const kind of kinds) {
-    const status = statusKindForApproval(kind);
-    sawApproval ||= status === 'approval';
-    sawQuestion ||= status === 'question';
-    if (sawApproval && sawQuestion) return 'request';
-  }
-  return sawQuestion ? 'question' : 'approval';
+/** What the count of waiting requests names: approvals, questions, or both. */
+function waitingRequestNoun(kinds: readonly RequestKind[]): string {
+  if (!kinds.includes('userQuestion')) return 'approval';
+  return kinds.every((kind) => kind === 'userQuestion')
+    ? 'question'
+    : 'request';
 }
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
@@ -628,7 +603,7 @@ export function buildStatusBarDisplay(
         ? {
             text: formatResultCount(
               input.approvalKinds.length,
-              approvalQueueStatusKind(input.approvalKinds),
+              waitingRequestNoun(input.approvalKinds),
             ),
             color: TONE_PAINT.warning.color,
             slot: 'approvalDepth',
