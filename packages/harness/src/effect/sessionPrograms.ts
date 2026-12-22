@@ -77,7 +77,7 @@ const acceptTools = Effect.fnUntraced(function* (tools: readonly ITool[]) {
     needApproval.length > 0 &&
     (yield* Interactions).approvalPromptsUnavailable
   )
-    yield* new ToolsRefused({
+    return yield* new ToolsRefused({
       message: `A session no host can answer cannot run approval-requiring tools: ${needApproval.join(', ')}`,
     });
 });
