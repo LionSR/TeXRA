@@ -2,7 +2,7 @@
 
 _Last Updated: November 22, 2026_
 
-The table below lists the AI model providers TeXRA supports, their headquarters, and links to their terms and privacy policies. When you select a provider, your content is sent to that provider's API endpoints and is subject to their terms.
+Requests go straight from your computer to the provider you choose, and that provider's terms apply.
 
 | Provider            | Headquarters           | Terms / Privacy                                                                                                                                                            |
 | ------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

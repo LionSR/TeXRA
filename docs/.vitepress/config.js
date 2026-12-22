@@ -1,4 +1,6 @@
 // .vitepress/config.js
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { withMermaid } from 'vitepress-plugin-mermaid';
 import { srcExclude } from './publicDocs.js';
 
@@ -8,17 +10,18 @@ const base = '/';
 // root-level work page, which would otherwise render with no sidebar.
 const apiSidebar = [
   {
-    text: 'Guide',
+    text: 'Worldline',
     items: [
-      { text: 'Philosophy & Architecture', link: '/api/' },
-      { text: 'Durable Protocol', link: '/api/durable-protocol' },
-      { text: 'Views & Transcripts', link: '/api/views-and-transcripts' },
-      { text: 'Plugins & Codemode', link: '/api/plugins-and-codemode' },
-      { text: 'Model Layer (@texra-ai/llm)', link: '/api/model-layer' },
+      { text: 'Overview', link: '/worldline' },
+      { text: 'Get started', link: '/api/' },
+      { text: 'Saved runs and approvals', link: '/api/durable-protocol' },
+      { text: 'Live views', link: '/api/views-and-transcripts' },
+      { text: 'Tools and scripts', link: '/api/plugins-and-codemode' },
+      { text: 'Models', link: '/api/model-layer' },
     ],
   },
   {
-    text: '@texra-ai/worldline Reference',
+    text: '@texra-ai/worldline reference',
     items: [
       { text: 'worldline', link: '/api/harness/' },
       { text: 'worldline/schemas', link: '/api/harness/schemas' },
@@ -30,7 +33,7 @@ const apiSidebar = [
     ],
   },
   {
-    text: '@texra-ai/llm Reference',
+    text: '@texra-ai/llm reference',
     items: [
       { text: 'llm', link: '/api/llm/' },
       { text: 'llm/node', link: '/api/llm/node' },
@@ -40,161 +43,72 @@ const apiSidebar = [
 
 const guideSidebar = [
   {
-    text: 'Getting Started',
+    text: 'Start',
     items: [
       { text: 'Introduction', link: '/guide/' },
       { text: 'Installation', link: '/guide/installation' },
-      { text: 'First Run', link: '/guide/first-run' },
-      { text: 'Quick Start', link: '/guide/quick-start' },
-    ],
-  },
-  {
-    text: 'Assistant and programs',
-    items: [
-      { text: 'The assistant and programs', link: '/guide/programs' },
-      {
-        text: 'How programs work',
-        link: '/guide/agent-architecture',
-      },
-      { text: 'Customizing TeXRA', link: '/guide/customizing' },
-      {
-        text: 'Multi-agent workflows',
-        link: '/guide/multi-agent-workflows',
-      },
-      { text: 'Memory', link: '/guide/memory' },
+      { text: 'Quick start', link: '/guide/quick-start' },
       { text: 'Models', link: '/guide/models' },
     ],
   },
   {
-    text: 'Workflows',
+    text: 'Work',
     items: [
-      { text: 'Polish a Draft', link: '/guide/workflows/polish-a-draft' },
-      { text: 'LaTeX Diff', link: '/guide/latex-diff' },
-      { text: 'Research Tools', link: '/guide/research-tools' },
-      { text: 'Lean 4 Proofs', link: '/guide/lean' },
-      { text: 'LaTeX Tools', link: '/guide/latex-tools' },
-      {
-        text: 'Working with Figures',
-        link: '/guide/working-with-figures',
-      },
-      { text: 'TikZ Figures', link: '/guide/tikz-figures' },
+      { text: 'Research', link: '/guide/research-tools' },
+      { text: 'Lean 4', link: '/guide/lean' },
+      { text: 'Writing', link: '/guide/writing' },
+      { text: 'Agents', link: '/guide/agents' },
+      { text: 'Customizing', link: '/guide/customizing' },
     ],
   },
   {
-    text: 'Integrations',
+    text: 'Apps',
     items: [
-      {
-        text: 'Working with Overleaf',
-        link: '/guide/working-with-overleaf',
-      },
-      { text: 'TeXRA CLI', link: '/guide/texra-cli' },
-      { text: 'Desktop App', link: '/guide/desktop' },
-      { text: 'Code Review', link: '/guide/code-review' },
-      { text: 'Agent Integrations', link: '/guide/agent-integrations' },
-      { text: 'File Management', link: '/guide/file-management' },
-      { text: 'Tasks view', link: '/guide/progress-board' },
+      { text: 'Desktop', link: '/guide/desktop' },
+      { text: 'VS Code', link: '/guide/vscode' },
+      { text: 'Terminal', link: '/guide/texra-cli' },
+      { text: 'GitHub code review', link: '/guide/code-review' },
     ],
   },
   {
-    text: 'Reference',
+    text: 'Help',
     items: [
-      { text: 'Configuration', link: '/guide/configuration' },
-      { text: 'LaTeX Compilation', link: '/guide/latex-compilation' },
-      { text: 'Best Practices', link: '/guide/best-practices' },
+      { text: 'Settings', link: '/guide/configuration' },
       { text: 'Troubleshooting', link: '/guide/troubleshooting' },
-      { text: 'Acknowledgments', link: '/guide/acknowledgments' },
-      { text: 'Open Source Projects', link: '/guide/open-source' },
-      { text: 'Work produced with TeXRA', link: '/work-using-texra' },
+      { text: 'Open source', link: '/guide/open-source' },
     ],
   },
 ];
+
+// Pages that were merged into another. Released apps and other sites still link
+// to the old addresses, and GitHub Pages serves only files.
+const movedPages = {
+  'guide/first-run': '/guide/quick-start',
+  'guide/best-practices': '/guide/writing',
+  'guide/workflows/polish-a-draft': '/guide/writing',
+  'guide/latex-tools': '/guide/writing',
+  'guide/latex-diff': '/guide/writing',
+  'guide/latex-compilation': '/guide/writing',
+  'guide/working-with-figures': '/guide/writing',
+  'guide/tikz-figures': '/guide/writing',
+  'guide/working-with-overleaf': '/guide/writing',
+  'guide/programs': '/guide/agents',
+  'guide/agent-architecture': '/guide/agents',
+  'guide/multi-agent-workflows': '/guide/agents',
+  'guide/agent-integrations': '/guide/agents',
+  'guide/custom-agents': '/guide/customizing',
+  'guide/memory': '/guide/customizing',
+  'guide/progress-board': '/guide/vscode',
+  'guide/file-management': '/guide/configuration',
+  'guide/acknowledgments': '/guide/open-source',
+};
 
 const baseConfig = {
   title: 'TeXRA',
   base,
   description:
-    'An open-source AI theorist for VS Code, desktop, and the terminal. Derives results, checks derivations in Wolfram, formalizes proofs in Lean 4, and delegates large jobs to helper agents and programs.',
-  head: [
-    ['link', { rel: 'icon', href: `${base}favicon.svg` }],
-    [
-      'script',
-      {},
-      `
-      // Execute when DOM is fully loaded
-      document.addEventListener('DOMContentLoaded', function() {
-        // Try to prevent scroll restoration
-        if ('scrollRestoration' in history) {
-          history.scrollRestoration = 'manual';
-        }
-
-        // Wait a bit to ensure the PDF tabs are ready
-        setTimeout(function() {
-          // PDF tab switcher - more robust implementation
-          function initPdfTabs() {
-            const pdfTabs = document.querySelectorAll('.pdf-tab');
-            const pdfFrame = document.getElementById('pdf-frame');
-            const pdfLink = document.getElementById('pdf-link');
-
-            if (!pdfTabs.length || !pdfFrame || !pdfLink) return;
-
-            pdfTabs.forEach(tab => {
-              // Remove any existing click listeners first
-              tab.replaceWith(tab.cloneNode(true));
-            });
-
-            // Re-select tabs after cloning
-            const newTabs = document.querySelectorAll('.pdf-tab');
-            newTabs.forEach(tab => {
-              tab.addEventListener('click', function(e) {
-                // Prevent any default behavior
-                e.preventDefault();
-                e.stopPropagation();
-
-                // Store current scroll position
-                const scrollPos = window.scrollY || document.documentElement.scrollTop;
-
-                const pdfPath = this.getAttribute('data-pdf');
-                if (!pdfPath) return;
-
-                // Update iframe source
-                pdfFrame.src = pdfPath;
-                // Update "Open in new tab" link
-                pdfLink.href = pdfPath;
-
-                // Update active tab
-                newTabs.forEach(t => t.classList.remove('active'));
-                this.classList.add('active');
-
-                // Restore scroll position
-                setTimeout(() => {
-                  window.scrollTo(0, scrollPos);
-                }, 0);
-
-                return false;
-              });
-            });
-          }
-
-          // Initial setup
-          initPdfTabs();
-
-          // Also initialize after a slight delay to handle any page reflows
-          setTimeout(initPdfTabs, 1000);
-
-          // For single-page applications, re-init on URL changes
-          let lastUrl = location.href;
-          new MutationObserver(() => {
-            const url = location.href;
-            if (url !== lastUrl) {
-              lastUrl = url;
-              setTimeout(initPdfTabs, 500);
-            }
-          }).observe(document, {subtree: true, childList: true});
-        }, 200);
-      });
-      `,
-    ],
-  ],
+    'Open a new research direction with many models. Give TeXRA a hard problem and it starts as many agents as the problem needs.',
+  head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: '/favicon.svg',
     nav: [
@@ -206,25 +120,18 @@ const baseConfig = {
       {
         text: 'Docs',
         link: '/guide/',
-        activeMatch: '/guide/(?!programs|desktop)',
+        activeMatch: '/guide/(?!desktop)',
       },
-      {
-        text: 'Programs',
-        link: '/guide/programs',
-        activeMatch: '/guide/programs',
-      },
-      { text: 'Launch', link: '/launch' },
       { text: 'Work', link: '/work-using-texra' },
-      { text: 'API', link: '/api/', activeMatch: '/api/' },
+      { text: 'SDK', link: '/worldline', activeMatch: '^/(worldline|api/)' },
       { text: 'Changelog', link: '/changelog', activeMatch: '/changelog' },
-      { text: 'GitHub', link: 'https://github.com/LionSR/TeXRA' },
     ],
     sidebar: {
       '/guide/': guideSidebar,
       '/work-using-texra': guideSidebar,
       '/api/': apiSidebar,
     },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/texra-ai' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/LionSR/TeXRA' }],
     search: {
       provider: 'local',
     },
@@ -261,15 +168,17 @@ const baseConfig = {
   // The public/internal docs boundary lives in ./publicDocs.js (single source
   // of truth, shared with the scripts/check-root-docs.mjs CI gate).
   srcExclude,
-  vite: {
-    vue: {
-      template: {
-        compilerOptions: {
-          isCustomElement: (tag) => tag.startsWith('wa-'),
-        },
-      },
-    },
+  buildEnd: async ({ outDir }) => {
+    for (const [from, to] of Object.entries(movedPages)) {
+      const file = join(outDir, `${from}.html`);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(
+        file,
+        `<!doctype html><title>TeXRA</title><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${to}"><a href="${to}">This page has moved.</a>`,
+      );
+    }
   },
+  vite: {},
 };
 
 export default withMermaid(baseConfig, {

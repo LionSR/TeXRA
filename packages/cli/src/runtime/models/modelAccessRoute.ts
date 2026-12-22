@@ -49,7 +49,10 @@ export function formatCliCodingPlanPreference(
 ): string {
   const { preferred, keySet } = status.codingPlans[plan.usageRoute];
   if (keySet !== true)
-    return joinFacts(['Not in use', 'add its key with /key']);
+    return joinFacts([
+      preferred ? 'On, but has no key' : 'Off',
+      'add its key with /key',
+    ]);
   return joinFacts(
     preferred ? ['On', PLAN_SETUP.keyConfigured] : ['Off', 'select to turn on'],
   );

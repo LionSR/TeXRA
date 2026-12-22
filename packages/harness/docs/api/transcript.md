@@ -6,7 +6,7 @@ Browser-safe transcript row projections and cross-process view
 synchronization for UI renderers (CLI TUI, VS Code webviews, desktop
 renderer, and static trace viewer).
 
-> **Guide:** Read [Views, Transcripts & Renderers](/api/views-and-transcripts)
+> **Guide:** Read [Live views](/api/views-and-transcripts)
 > for how `SessionView`, `openSessionView`, and `TranscriptRow` fit
 > together, with end-to-end rendering examples.
 

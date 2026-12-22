@@ -2,7 +2,7 @@
   "name": "@texra-ai/llm",
   "version": "0.8.0",
   "type": "module",
-  "description": "One Effect contract over the OpenAI Responses, Anthropic Messages and Google Interactions wire protocols, with the llm-zoo model catalog",
+  "description": "Call models from ten providers through one interface. A TypeScript library in Effect.",
   "keywords": [
     "llm",
     "effect",
@@ -13,7 +13,7 @@
   ],
   "license": "Apache-2.0",
   "author": "TeXRA.ai",
-  "homepage": "https://texra.ai",
+  "homepage": "https://texra.ai/worldline",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/LionSR/TeXRA.git",

@@ -349,7 +349,7 @@ describe('canonical Google Interactions protocol', () => {
   // Failure mode: a stream that stops at Google's per-request decode limit
   // needs another billed request with its continuation token; the turn
   // fails without a resend, since an unchanged resend stops there again.
-  it.effect('fails a turn stopped at the decode limit as not retryable', () =>
+  it.effect('distinguishes a decode limit from a retryable failure', () =>
     Effect.gen(function* () {
       const interaction = {
         id: 'int_1',
@@ -392,6 +392,18 @@ describe('canonical Google Interactions protocol', () => {
         ...stopped,
         operation: { providerResponseId: 'int_1' },
       });
+      fetchModel.mockImplementationOnce(async () =>
+        Response.json({
+          id: 'int_2',
+          status: 'failed',
+          usage: { total_tokens: -1 },
+        }),
+      );
+      const rejected = yield* Effect.flip(
+        configured.background.submit(background),
+      );
+      expect(rejected.retryable).toBe(true);
+      expect(rejected.usage).toBeUndefined();
     }),
   );
 

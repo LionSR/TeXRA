@@ -2,7 +2,7 @@
  * The harness's built-in plugins for `@texra-ai/worldline`: what a process
  * lists in `Sessions.layer({ platform, plugins, client })` beside its own.
  *
- * > **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
+ * > **Guide:** Read [Tools, plugins and scripts](/api/plugins-and-codemode) for
  * > what each built-in registers and how the `script` (Codemode) sandbox
  * > runs.
  *
