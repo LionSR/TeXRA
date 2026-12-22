@@ -227,7 +227,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
         );
       if (!registered.enabled)
         return yield* unavailable(
-          `Turn on the plugin "${registered.owner.id}" in Settings to change this task's model.`,
+          `Turn on the plugin "${registered.owner.id}" to change this task's model.`,
         );
     }
     const row = configRow(runId, config, { modelId: model, backend: null });
