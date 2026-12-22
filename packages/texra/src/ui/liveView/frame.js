@@ -155,11 +155,12 @@
       }
       async typeset() {
         const tex = this.textContent.trim();
-        if (tex === this.typesetting) return;
-        this.typesetting = tex;
         const display = this.hasAttribute('display');
+        const formula = `${display} ${tex}`;
+        if (formula === this.typesetting) return;
+        this.typesetting = formula;
         const math = tex === '' ? '' : await ask({ kind: 'tex', tex, display });
-        if (tex === this.typesetting) this.output.innerHTML = math;
+        if (formula === this.typesetting) this.output.innerHTML = math;
       }
     },
   );
@@ -234,8 +235,20 @@
   async function takePicture(width, height) {
     const root = document.documentElement;
     const copy = root.cloneNode(true);
-    const copies = [...copy.querySelectorAll('*')];
-    for (const [index, element] of root.querySelectorAll('*').entries()) {
+    const elements = [root, ...root.querySelectorAll('*')];
+    const copies = [copy, ...copy.querySelectorAll('*')];
+    // A copy would start its animations anew: it stands still at the values
+    // they have now.
+    for (const { effect } of document.getAnimations()) {
+      const twin = copies[elements.indexOf(effect.target)];
+      if (!twin || effect.pseudoElement) continue;
+      const now = getComputedStyle(effect.target);
+      for (const property of effect.getKeyframes().flatMap(Object.keys))
+        if (property.startsWith('--'))
+          twin.style.setProperty(property, now.getPropertyValue(property));
+        else twin.style[property] = now[property];
+    }
+    for (const [index, element] of elements.entries()) {
       const twin = copies[index];
       if (element instanceof HTMLCanvasElement) {
         // Where no script runs, a canvas is an empty inline element.
@@ -266,10 +279,14 @@
       ...document.styleSheets,
       ...document.adoptedStyleSheets,
     ]
+      .filter((sheet) => !sheet.disabled)
       .map((sheet) => {
         const rules = [...sheet.cssRules].map((rule) => rule.cssText);
         return `@media ${sheet.media.mediaText || 'all'} {${rules.join('\n')}}`;
       })
+      .concat(
+        '*, ::before, ::after { animation: none !important; transition: none !important }',
+      )
       .join('\n');
     copy.querySelector('head').append(style);
     const page = new XMLSerializer().serializeToString(copy);
