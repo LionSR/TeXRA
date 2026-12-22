@@ -1,4 +1,3 @@
-/* global console, process */
 import { cp, rm } from 'node:fs/promises';
 import path from 'node:path';
 

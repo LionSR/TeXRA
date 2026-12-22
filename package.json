@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "lint": "oxlint packages src",
+    "lint": "oxlint",
     "test": "vitest run --config vitest.config.mjs",
     "test:changed": "vitest run --config vitest.config.mjs --changed",
     "test:pure": "vitest run --config vitest.config.mjs --project pure",
