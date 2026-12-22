@@ -10,7 +10,7 @@
  */
 
 import {
-  modelFailureMessage,
+  modelFailureText,
   type RunId,
   type RunIdentity,
 } from '@shared/schemas';
@@ -67,7 +67,7 @@ export function describeRunNotice(run: RunView): string | null {
       : 'the process running it stopped before it finished, so its outcome is unknown';
   const { standing } = run;
   if (standing.kind === 'waiting' && standing.failed !== undefined)
-    return `its last turn failed: ${modelFailureMessage(standing.failed.failure)}`;
+    return `its last turn failed: ${modelFailureText(standing.failed.failure)}`;
   return run.statusNotice;
 }
 

@@ -1,5 +1,5 @@
 import { getReasonPhrase } from 'http-status-codes';
-import { Result, Schema, Struct } from 'effect';
+import { Record, Result, Schema, Struct } from 'effect';
 import {
   ModelErrorFieldsSchema,
   PLAN_ROUTES,
@@ -39,8 +39,8 @@ export const RouteFailureFieldsSchema = Schema.Struct({
  * message and status, and the quota a used-up plan or credit names), and
  * `route` is model access finding no route to send on (a missing key, a
  * subscription session that could not bill). `provider` is the binding's.
- * Each reader words it ({@link modelFailureMessage}, or an app's own copy),
- * so a wording change is not a format change.
+ * Each reader words it ({@link modelFailureWords}), so a wording change is
+ * not a format change.
  */
 export const ModelFailureSchema = Schema.Union([
   ModelErrorFieldsSchema.mapFields(
@@ -76,50 +76,121 @@ export function reasonPhrase(statusCode: number): string | undefined {
   return Result.getOrUndefined(Result.try(() => getReasonPhrase(statusCode)));
 }
 
-/**
- * The provider a plan bills, by its own name (`OpenAI` for a ChatGPT plan):
- * how the plain words below name a plan, so an embedder without copy of its
- * own reads what ran out. An app's switch and sign-in labels are its copy,
- * worded from the same facts where it shows them.
- */
-const planOwner = (plan: PlanRoute): string =>
-  providerDisplayName(PLAN_ROUTES[plan].provider);
+/** What an app names differently in the words of a failure. */
+export interface FailureNames {
+  readonly plans: Readonly<
+    Record<
+      PlanRoute,
+      {
+        /** The plan, and the switch that turns it off. */
+        readonly plan: string;
+        /** What its models can bill through once the plan is off. */
+        readonly fallback: string;
+        /** Signing in to it, for a plan someone signs in to. */
+        readonly signIn?: string;
+      }
+    >
+  >;
+  /** A time, in epoch milliseconds. */
+  readonly time: (at: number) => string;
+}
+
+/** The names an app without copy of its own reads: a plan is its provider's
+ *  (an OpenAI subscription, for a ChatGPT plan). */
+const PLAIN_NAMES: FailureNames = Object.freeze({
+  plans: Object.freeze(
+    Record.map(PLAN_ROUTES, ({ provider }) => ({
+      plan: `${providerDisplayName(provider)} subscription`,
+      fallback: 'your own API key',
+    })),
+  ),
+  time: formatLocalTime,
+});
 
 /**
- * A model call's failure in plain words, the one wording of the verdict for
- * every reader without copy of its own: a used-up plan says what ran out
- * and what to do; an overflowed window says why a retry cannot help; a
- * subscription session says its remedy; anything else is the vendor's
- * message under its status.
+ * Why a model call failed and what can be done about it, from the verdict the
+ * run recorded: the one wording, for a parent agent, an embedder and every
+ * host. One case per class of failure someone acts on differently: a
+ * subscription that could not bill, a used-up plan or credit, a rejected
+ * credential, a conversation too long for the model, a provider that is busy
+ * or down, and the network. What the provider said itself is quoted only
+ * where the verdict says no more.
  */
-export function modelFailureMessage(failure: ModelFailure): string {
+export function modelFailureWords(
+  failure: ModelFailure,
+  { plans, time }: FailureNames = PLAIN_NAMES,
+): { readonly reason: string; readonly remedy?: string } {
+  const message = failure.message.trim().replace(/\.$/, '');
+  const said = message === '' ? '.' : `: ${message}.`;
   if (failure.source === 'route') {
-    const { message, session } = failure;
-    if (session === undefined) return message;
-    const remedy = session.needsReauth
-      ? 'Sign in again'
+    if (failure.session === undefined) return { reason: failure.message };
+    const { plan, signIn = 'Sign in' } = plans[failure.session.route];
+    const remedy = failure.session.needsReauth
+      ? `${signIn} again`
       : 'Try again in a moment';
-    return `Your ${planOwner(session.route)} subscription is unavailable: ${message} ${remedy}, or turn the subscription off.`;
+    return {
+      reason: `${plan} unavailable${said}`,
+      remedy: `${remedy}, or turn off "${plan}".`,
+    };
   }
+  const { kind, quota, status } = failure;
   const used = usedUpPlanOf(failure);
   if (used !== undefined) {
+    const { plan, fallback } = plans[used.plan];
     const reset =
-      used.resetAt === undefined
-        ? ''
-        : ` It resets at ${formatLocalTime(used.resetAt)}.`;
-    return `${planOwner(used.plan)} subscription usage limit reached.${reset} Switch to your own API key to keep working, or wait until the limit resets.`;
+      used.resetAt === undefined ? '' : ` Resets ${time(used.resetAt)}.`;
+    return {
+      reason: `${plan} usage limit reached.${reset}`,
+      remedy: `Switch to ${fallback} to keep working, or wait until the limit resets.`,
+    };
   }
-  if (failure.kind === 'context-overflow')
-    return (
-      `${failure.message} Retrying would resend the same oversized request. ` +
-      'Start a new task, or reduce attached files and tool output.'
-    );
-  const { status } = failure;
-  const statusText = status === undefined ? undefined : reasonPhrase(status);
-  const message = failure.message || statusText || 'Provider request failed';
-  return status
-    ? `HTTP ${status}${statusText ? ` ${statusText}` : ''} – ${message}`
-    : message;
+  const named =
+    failure.provider === undefined
+      ? undefined
+      : providerDisplayName(failure.provider);
+  const provider = named ?? 'The provider';
+  if (quota !== undefined)
+    return {
+      reason: `${provider} says this account is out of credit or over its spending limit.`,
+      remedy: 'Add credit with the provider, or switch to another model.',
+    };
+  const code = status === undefined ? '' : ` (${status})`;
+  if (kind === 'authentication')
+    return {
+      reason: `${provider} rejected the credentials${code}.`,
+      remedy: 'Check the API key or sign in again.',
+    };
+  if (kind === 'context-overflow')
+    return {
+      reason: 'This conversation is too long for the model.',
+      remedy:
+        'Trying again sends the same request. Switch to a model with a larger context window, or start a new task.',
+    };
+  if (kind === 'transport')
+    return {
+      reason: `Could not reach ${named ?? 'the provider'}${said}`,
+      remedy: 'Check your connection, then try again.',
+    };
+  if (status === 429 && kind !== 'invalid-request')
+    return {
+      reason: `${provider} is limiting requests${code}${said}`,
+      remedy: 'Wait a moment, then try again.',
+    };
+  if (status !== undefined && status >= 500)
+    return {
+      reason: `${provider} could not answer${code}${said}`,
+      remedy: 'This is usually temporary. Try again in a moment.',
+    };
+  return { reason: `${provider} rejected the request${code}${said}` };
+}
+
+/** {@link modelFailureWords} as one text. */
+export function modelFailureText(
+  failure: ModelFailure,
+  names?: FailureNames,
+): string {
+  const { reason, remedy } = modelFailureWords(failure, names);
+  return remedy === undefined ? reason : `${reason} ${remedy}`;
 }
 
 /**

@@ -301,16 +301,18 @@ export { appendTail, headExcerpt } from '@utils/text/appendTail';
 // How a host that prints log entries as text words one: its line and what
 // it carries beyond it.
 export { entryDetail, entryLine } from '@logger/logSink';
-// A model call's failure as a run records it (its verdict), its plain
-// words and a run end's, and the used-up plan it names, for an app that
-// words it itself.
+// A model call's failure as a run records it (its verdict) in words, with an
+// app's own names for the plans in them; a run end's words; and the used-up
+// plan a failure names.
 export {
   describeRejection,
-  modelFailureMessage,
+  modelFailureText,
+  modelFailureWords,
   runEndErrorMessage,
   usedUpPlanOf,
   type RunEndError,
 } from '@shared/schemas';
+  type FailureNames,
 // Escaping for an XML or HTML attribute value and for element text.
 export { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 // A schema failure as one dotted field path and message per leaf issue.
