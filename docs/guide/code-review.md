@@ -165,12 +165,12 @@ Variables are plain, non-secret settings:
 
 - `TEXRA_REVIEW_MODEL`: pin one model id for every review, regardless of
   provider. Use a `provider/id` model reference, such as
-  `anthropic/claude-opus-5-5` (optionally with an `@effort` suffix; see
+  `anthropic/claude-fable-5-2` (optionally with an `@effort` suffix; see
   [AI models](./models.md)).
 - `TEXRA_REVIEW_MODEL_DEFAULTS`: JSON map from provider id to default model
   id, used when you want provider-specific defaults. Example:
-  `{"deepseek":"deepseek/deepseek-v4-pro","anthropic":"anthropic/claude-opus-5-5"}`. Providers you
-  leave out keep the default above.
+  `{"deepseek":"deepseek/deepseek-v4-pro"}`. Providers you leave out keep the
+  default above.
 
 The workflow above does not pass either variable yet: the `model` input is
 present only as a commented-out line, and there is no `model-defaults` input.
