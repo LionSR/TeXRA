@@ -378,9 +378,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     if (limited !== null) return limited;
   }
 
-  // The asking script's `script`; the child's (with its arguments) is set
-  // below; the options are the program's arguments, shown for approval.
-  const { task: _t, script: _s, options: _o, ...approved } = decided.proposal;
   // A program's run is the program's own, whatever agent an approval named.
   // A program read from a file can be gone since the check above (its
   // plugin disabled or its file changed while the approval waited). A
@@ -400,7 +397,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   }
   const grants = delegatedChildGrants(decided.childApproval);
   const config = Schema.decodeUnknownSync(AgentConfigSchema)({
-    ...approved,
+    ...decided.approved,
     // The agent it runs, which hooks match on; its name is its identity's.
     label: agent.name,
     ...(outputSchema !== undefined && { outputSchema }),

@@ -129,10 +129,12 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
   },
 );
 
-/** How an approved delegation launches: the proposal with the model the
- *  approval finished on, and how it was approved. */
+/** How an approved delegation launches: the child's config fields as the
+ *  approval finished them (the proposal less what it only shows: whether it
+ *  runs a program, the asking script and the program's arguments), and how
+ *  it was approved. */
 interface ApprovedDelegation {
-  readonly proposal: AgentProposalRequest;
+  readonly approved: Omit<AgentProposalRequest, 'task' | 'script' | 'options'>;
   /** How the child's own grants record the approval: `inherit` is a
    *  person's approval, any other an approval bypass. */
   readonly childApproval: DelegatedChildApproval;
@@ -151,11 +153,12 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
   ask?: Effect.Effect<RequestDecision, never, SessionServices>,
 ) {
   const decision = yield* requestDelegationProposal(proposal, parent, ask);
+  const { task: _t, script: _s, options: _o, ...launched } = proposal;
   if (decision.childApproval !== 'inherit') {
     // Preserve the approved delegation's edit grant explicitly on the child.
     // Proposal bypass can outlive the parent's ordinary edit-YOLO state.
     return {
-      proposal,
+      approved: launched,
       childApproval: decision.childApproval,
     } satisfies ApprovedDelegation;
   }
@@ -194,8 +197,8 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
   }
 
   return {
-    proposal: {
-      ...proposal,
+    approved: {
+      ...launched,
       // What the person changed in the launch form besides the model.
       instruction: edit?.instruction ?? proposal.instruction,
       inputFiles: [...(edit?.inputFiles ?? proposal.inputFiles)],
