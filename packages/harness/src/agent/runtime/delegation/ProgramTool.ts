@@ -10,6 +10,7 @@
 import { Schema } from 'effect';
 
 import { PROGRAMS_DIRECTORY } from '@common/plugins/pluginPrograms';
+import { programLines } from '@agent/prompt/PromptBuilder';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { OWN_PROGRAM_PREFIX, PROGRAM_TOOL_NAME } from '@shared/schemas';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
@@ -40,6 +41,14 @@ const ProgramInputSchema = Schema.Struct({
 });
 type ProgramInput = typeof ProgramInputSchema.Type;
 
+const DESCRIPTION = `Run a named program as a child of this run. A program is a fixed procedure shipped by a plugin or written by you that operates on the files you pass.
+
+When your instructions list a project memory folder, writing \`${PROGRAMS_DIRECTORY}/<name>.js\` inside it defines \`${OWN_PROGRAM_PREFIX}:<name>\` starting on your next step and in later conversations for this project. Start the file with quoted literals \`export const description = '...';\` and \`export const uses = ['...'];\` for the tools it can call. Its \`export default async (args, { instruction, inputFiles, contextFiles, mediaFiles }) => { ... }\` calls those tools like a script and returns the result.
+
+In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
+
+\`cost\` covers the program and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`.`;
+
 export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
   defineTool({
     name: PROGRAM_TOOL_NAME,
@@ -47,13 +56,13 @@ export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
     lane: 'own',
     scriptGlobal: { positional: 'name' },
     returns: ChildReturnsSchema,
-    description: `Run a named program as a child of this run. A program is a fixed procedure shipped by a plugin or written by you that operates on the files you pass.
-
-When your instructions list a project memory folder, writing \`${PROGRAMS_DIRECTORY}/<name>.js\` inside it defines \`${OWN_PROGRAM_PREFIX}:<name>\` starting on your next step and in later conversations for this project. Start the file with quoted literals \`export const description = '...';\` and \`export const uses = ['...'];\` for the tools it can call. Its \`export default async (args, { instruction, inputFiles, contextFiles, mediaFiles }) => { ... }\` calls those tools like a script and returns the result.
-
-In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
-
-\`cost\` covers the program and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`.`,
+    description: DESCRIPTION,
+    // Where the run has the script tool, its description lists the programs
+    // and this declaration is not sent.
+    describe: (_declared, _modules, programs) =>
+      programs.length === 0
+        ? DESCRIPTION
+        : `${DESCRIPTION}\n\nPrograms:\n${programLines(programs)}`,
     schema: ProgramInputSchema,
     execute: ({
       name,

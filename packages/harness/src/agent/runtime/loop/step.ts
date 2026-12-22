@@ -144,7 +144,7 @@ export interface OpenStep {
   readonly holding: boolean;
   /** What opening it raised, reported once it replaced the previous step. */
   readonly warnings: readonly string[];
-  /** The modules and programs listed for scripts at this step. */
+  /** The modules and programs its tool descriptions list. */
   readonly script: PromptSections['script'];
   /** The skills its system text lists. */
   readonly listed: readonly SkillCatalogEntry[];
@@ -254,21 +254,20 @@ const openStep = Effect.fn('Step.open')(function* (
     }
     const script = {
       modules: listedModules,
-      programs:
-        scripts && programs
-          ? [
-              ...available.flatMap(({ programs = {} }) =>
-                Object.entries(programs).map(([name, { description }]) => ({
-                  name,
-                  description,
-                })),
-              ),
-              ...[...pinned.installed.values()].flatMap(
-                ({ plugin }) => plugin.programs.loaded,
-              ),
-              ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
-            ].map(({ name, description }) => ({ name, description }))
-          : [],
+      programs: programs
+        ? [
+            ...available.flatMap(({ programs = {} }) =>
+              Object.entries(programs).map(([name, { description }]) => ({
+                name,
+                description,
+              })),
+            ),
+            ...[...pinned.installed.values()].flatMap(
+              ({ plugin }) => plugin.programs.loaded,
+            ),
+            ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
+          ].map(({ name, description }) => ({ name, description }))
+        : [],
     };
     const render = (describe: NonNullable<ITool['describe']>) => {
       const names = new Set(
@@ -294,7 +293,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const sent: StepTool['declaration'][] = [];
     for (const [name, entry] of registry) {
       let { offer, declaration } = entry;
-      if (scripts && entry.tool.describe !== undefined) {
+      if (entry.offer.sent && entry.tool.describe !== undefined) {
         const previous = previousTools?.find((tool) => tool.name === name);
         const description = previous
           ? stored(state, previous.shown, RecordedDescription).description
@@ -397,7 +396,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ],
       withheld: resolved.withheldForApproval,
       skills,
-      script: scripts ? script : undefined,
+      script: scripts || programs ? script : undefined,
       listed,
       memory,
       notOffered: [...notOffered],

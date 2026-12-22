@@ -14,6 +14,7 @@ import {
   type ScriptOp,
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
+import { programLines } from '@agent/prompt/PromptBuilder';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
@@ -366,14 +367,7 @@ export const ScriptTool = defineTool({
           ]),
       ...(programs.length === 0
         ? []
-        : [
-            [
-              'Programs for `program(name, opts)`:',
-              ...programs.map(
-                ({ name, description }) => `- \`${name}\`: ${description}`,
-              ),
-            ].join('\n'),
-          ]),
+        : [`Programs for \`program(name, opts)\`:\n${programLines(programs)}`]),
       'Available signatures (TypeScript):',
       fencedBlock(
         [
