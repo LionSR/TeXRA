@@ -6,13 +6,11 @@ import type { Signal } from '@lit-labs/signals';
 import { html, css, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import {
-  runViewOf,
-  type QueuedMessage,
-  type RunView,
-  type SessionView,
+import type {
+  QueuedMessage,
+  RunView,
+  SessionView,
 } from '@texra-ai/worldline/schemas';
-import type { MessageSender } from '@texra-ai/worldline/transcript';
 
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/details/details.js';
@@ -25,6 +23,7 @@ import {
   type FollowUpDraft,
 } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { senderRun } from '@ui/copy/messageSender';
 import {
   QUEUED_ACTION,
   queuedMessageFacts,
@@ -34,9 +33,9 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 
 // Local imports - rendering
 import {
+  formatMessageBetween,
   formatMessageLine,
-  formatRunMessageTemplate,
-  type MessageRuns,
+  formatReceivedMessage,
 } from '@ui/progress/formatters/logFormatters/messageFormatters';
 import { messageLineStyles } from '@ui/progress/styles/logStyles';
 import { designTokens } from '@ui/styles';
@@ -129,17 +128,17 @@ export class QueuedFollowUps extends LitElement {
         text: text.trim(),
         body: (typed) => html`<div class="queued-message-text">${typed}</div>`,
       });
-    return formatRunMessageTemplate({ id, text }, sender, this.runsOf(sender));
-  }
-
-  /** The runs a message is between, while its sender still exists. */
-  private runsOf(sender: MessageSender): MessageRuns | undefined {
     const view = this.snapshots?.get();
-    if (!view?.historyId || sender.kind !== 'run') return undefined;
-    const { listing, historyId } = view;
-    const from = runViewOf(listing, sender.runId);
-    if (!from || from.createdAt !== sender.createdAt) return undefined;
-    return { from, to: this.run, opens: 'from', historyId, bot: this.bot };
+    const from = view && senderRun(view.listing, sender);
+    return from && view.historyId
+      ? formatMessageBetween(id, text, {
+          from,
+          to: this.run,
+          opens: 'from',
+          historyId: view.historyId,
+          bot: this.bot,
+        })
+      : formatReceivedMessage(text, sender);
   }
 
   private renderActions(message: QueuedMessage): TemplateResult {

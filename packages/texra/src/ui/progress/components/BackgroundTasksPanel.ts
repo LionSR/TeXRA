@@ -344,10 +344,7 @@ export class BackgroundTasksPanel extends TexraElement {
       child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
     const detail = latest === child.title ? '' : latest;
     const name = agentNameBeside(child);
-    const queued = queuedInputLabel(
-      child.queuedFollowUps,
-      this.side ? 'narrow' : 'long',
-    );
+    const queued = queuedInputLabel(child, this.side ? 'narrow' : 'long');
     const hint = joinFacts([name, child.title, status.word, queued, detail]);
     const indent = styleMap({ '--tree-depth': String(depth) });
     const meta = renderClock(child, now);

@@ -16,6 +16,7 @@ import { runStatus } from '@ui/copy/runStatus';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
 import { queuedMessageLine } from '@ui/copy/queuedMessages';
 
+import { safeTerminalText } from '../../runtime/terminal/terminalText';
 import {
   formatResumeCommand,
   type ResumeInvocation,
@@ -75,7 +76,7 @@ function queuedMessageStatusLines(
     ...messages.map(
       (message, index) =>
         `${index + 1}. ${truncateSummary(
-          queuedMessageLine(message),
+          safeTerminalText(queuedMessageLine(message)),
           QUEUED_MESSAGE_STATUS_LENGTH,
         )}`,
     ),

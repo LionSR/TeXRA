@@ -7434,14 +7434,14 @@
     },
     {
       "id": "LAYER-child-delivery-worded-in-projection",
-      "candidate": "carrying a child's typed delivery in the consumed user row and wording it in the transcript projection, in place of logFollowUps storing followUpDisplay text",
+      "candidate": "carrying a child's typed delivery in the consumed user row and wording it in the transcript projection, in place of logFollowUp storing followUpDisplay text",
       "why": "One function (followUpDisplay) words both the queued view and the consumed row, so the two cannot drift. The typed delivery already lives in the follow-up row the inbox wrote; copying it into the user row would store the child's whole response a second time, and an older build reading a row with the facts and no text would show an empty message, which needs a log-row version step.",
       "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-layer-audit-left-open.md#open",
       "symbols": [
         {
           "file": "packages/harness/src/agent/trace/traceLogs.ts",
-          "symbol": "logFollowUps",
-          "signature": "export const logFollowUps = ( logger: AgentTrace, followUps: readonly QueuedFollowUp[], kinds: readonly (readonly MediaAttachmentKind[])[] = [], ): void => …;"
+          "symbol": "logFollowUp",
+          "signature": "export const logFollowUp = ( logger: AgentTrace, { content }: QueuedFollowUp, attachments?: readonly MediaAttachmentKind[], ): void => …;"
         },
         {
           "file": "packages/harness/src/shared/subagentFollowup.ts",

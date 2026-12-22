@@ -1,8 +1,12 @@
 import { Box, Text } from 'ink';
 
+import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { FACT_SEPARATOR, type RunView } from '@texra-ai/worldline/schemas';
+import {
+  FACT_SEPARATOR,
+  type QueuedMessage,
+} from '@texra-ai/worldline/schemas';
 import {
   queuedMessageLine,
   queuedMessagesTitle,
@@ -10,10 +14,8 @@ import {
 
 const QUEUED_FOLLOW_UP_PANEL_MAX_ROWS = 3;
 
-type QueuedFollowUps = RunView['queuedFollowUps'];
-
 export function queuedFollowUpPanelRowCount(
-  followUps: QueuedFollowUps,
+  followUps: readonly QueuedMessage[],
 ): number {
   if (followUps.length === 0) return 0;
   return Math.min(QUEUED_FOLLOW_UP_PANEL_MAX_ROWS, followUps.length + 1);
@@ -32,7 +34,7 @@ export function QueuedFollowUpsPanel({
   readonly maxRows: number;
   /** ↑ in the empty input brings the newest one back. */
   readonly canTakeBack: boolean;
-  readonly followUps: QueuedFollowUps;
+  readonly followUps: readonly QueuedMessage[];
 }): React.JSX.Element | null {
   if (followUps.length === 0 || maxRows <= 0) return null;
   const messageSlots = maxRows - 1;
@@ -52,7 +54,7 @@ export function QueuedFollowUpsPanel({
       </Text>
       {followUps.slice(0, shown).map((message, index) => (
         <Text key={message.followUpId} wrap="truncate-end">
-          {`${index + 1}. ${queuedMessageLine(message)}`}
+          {`${index + 1}. ${safeTerminalText(queuedMessageLine(message))}`}
         </Text>
       ))}
       {messageSlots > 0 && hidden > 0 ? (

@@ -74,6 +74,22 @@ const SENDER_ICON = {
   self: 'clock',
 } as const satisfies Record<MessageSender['kind'], IconName>;
 
+/** A message a run received, as one line under its sender's heading; the
+ *  `result` of the job that sent it opens in place. */
+export function formatReceivedMessage(
+  received: string,
+  sender: MessageSender,
+  result?: () => TemplateResult,
+): TemplateResult {
+  const text = received.trim();
+  return formatMessageLine({
+    iconName: SENDER_ICON[sender.kind],
+    label: messageSenderHeading(sender, text),
+    text,
+    result,
+  });
+}
+
 /** The two runs of a message, for its line to name and to open the one whose
  *  conversation it is not shown in. */
 export interface MessageRuns {
@@ -85,58 +101,52 @@ export interface MessageRuns {
   readonly bot?: string;
 }
 
-/**
- * A message between runs, in either one's conversation, or the run's own
- * note: one line, as a tool call is, naming who sent it, who it went to and
- * how it starts. A desktop job expands in place. Other runs link to their
- * conversation.
- */
-export function formatRunMessageTemplate(
-  row: { readonly id: string; readonly text: string },
-  sender: MessageSender,
-  action?: MessageRuns | (() => TemplateResult),
+/** A message between two runs, in either one's conversation: one line, as a
+ *  tool call is, with who sent it, who it went to and how it starts. */
+export function formatMessageBetween(
+  id: string,
+  sent: string,
+  { from, to, opens, historyId, bot }: MessageRuns,
 ): TemplateResult {
-  const text = row.text.trim();
-  const link = typeof action === 'object' ? action : undefined;
-  const agent = link?.from.identity.kind === 'agent' ? link : undefined;
+  const text = sent.trim();
+  const byAgent = from.identity.kind === 'agent';
   const name = (run: RunView) =>
-    agent?.bot &&
+    bot &&
+    byAgent &&
     run.launch === null &&
     run.identity.kind === 'agent' &&
     !run.identity.tool
-      ? agent.bot
+      ? bot
       : run.label;
   // Names are distinct in one conversation; two tasks can share theirs.
-  const sameName = link && name(link.from) === name(link.to);
+  const sameName = name(from) === name(to);
   const shown = (run: RunView) => (sameName ? run.title : name(run));
-  const result = typeof action === 'function' ? action : undefined;
-  const open = link
-    ? renderIconActionButton({
-        id: `open-${row.id}`,
-        icon: 'arrow-right',
-        label: `Open ${shown(link[link.opens])}`,
-        onClick: (event) => {
-          // The line's own click opens the message; this opens the run.
-          event.stopPropagation();
-          const { id: runId, createdAt } = link[link.opens];
-          event.currentTarget?.dispatchEvent(
-            SessionUiEvents.surface({
-              kind: 'select',
-              runId,
-              target: { historyId: link.historyId, createdAt },
-            }),
-          );
-        },
-      })
-    : undefined;
+  const other = opens === 'from' ? from : to;
   return formatMessageLine({
-    iconName: agent ? 'robot' : SENDER_ICON[sender.kind],
-    label: agent
-      ? `${shown(agent.from)} → ${shown(agent.to)}`
-      : messageSenderHeading(sender, text),
+    iconName: byAgent ? 'robot' : SENDER_ICON.run,
+    label: byAgent
+      ? `${shown(from)} → ${shown(to)}`
+      : messageSenderHeading(
+          { kind: 'run', runId: from.id, label: from.label },
+          text,
+        ),
     text,
-    open,
-    result,
+    open: renderIconActionButton({
+      id: `open-${id}`,
+      icon: 'arrow-right',
+      label: `Open ${shown(other)}`,
+      onClick: (event) => {
+        // The line's own click opens the message; this opens the run.
+        event.stopPropagation();
+        event.currentTarget?.dispatchEvent(
+          SessionUiEvents.surface({
+            kind: 'select',
+            runId: other.id,
+            target: { historyId, createdAt: other.createdAt },
+          }),
+        );
+      },
+    }),
   });
 }
 
@@ -191,10 +201,7 @@ export function formatUserMessageTemplate(
   origin?: ConversationOrigin,
 ): TemplateResult {
   if (row.sender !== undefined)
-    return formatRunMessageTemplate(
-      { id: row.id, text: row.text.full },
-      row.sender,
-    );
+    return formatReceivedMessage(row.text.full, row.sender);
   return html`<user-message .row=${row} .origin=${origin}></user-message>`;
 }
 

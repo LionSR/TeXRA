@@ -310,12 +310,7 @@ function rowOutput(
     return withheld;
   if (sameWords(outputText, errorText, 'error', live)) return repeated;
   if (sections === 'rendered-by-sections') return repeated;
-  if (
-    sections === 'replaced-by-diff' ||
-    sections === 'receipt' ||
-    sections === 'read-link'
-  )
-    return withheld;
+  if (sections === 'withheld') return withheld;
   if (
     sections === 'write-link' &&
     sameWords(outputText, TRIVIAL_WRITE_OUTPUT, 'confirmation', live)

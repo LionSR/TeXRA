@@ -182,23 +182,21 @@ export function logUserMessage(
   });
 }
 
-/** Trace a batch with its actual senders and display text. A task's
- * XML delivery is for the model only. */
-export const logFollowUps = (
+/** Trace a message its run read, with its sender and display text and the
+ *  `attachments` kinds its media became. A child's XML envelope is for the
+ *  model only. */
+export const logFollowUp = (
   logger: AgentTrace,
-  followUps: readonly QueuedFollowUp[],
-  kinds: readonly (readonly MediaAttachmentKind[])[] = [],
-): void => {
-  for (const [i, { content }] of followUps.entries()) {
-    logUserMessage(logger, followUpDisplay(content), {
-      from: content.from,
-      attachments: kinds[i],
-      ...('delivery' in content
-        ? { scriptDelivery: content.delivery.summary !== undefined }
-        : { media: content.media }),
-    });
-  }
-};
+  { content }: QueuedFollowUp,
+  attachments?: readonly MediaAttachmentKind[],
+): void =>
+  logUserMessage(logger, followUpDisplay(content), {
+    from: content.from,
+    attachments,
+    ...('delivery' in content
+      ? { scriptDelivery: content.delivery.summary !== undefined }
+      : { media: content.media }),
+  });
 
 // ─── Category rows ──────────────────────────────────────────────────────
 

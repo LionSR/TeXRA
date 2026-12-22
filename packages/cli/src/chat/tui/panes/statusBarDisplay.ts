@@ -518,7 +518,7 @@ export function buildStatusBarDisplay(
     : input.visiting !== undefined
       ? 'stop main'
       : 'stop';
-  const queuedCount = run?.queuedFollowUps.length ?? 0;
+  const queued = run && queuedInputLabel(run, 'narrow');
   const elapsed =
     startedAt === undefined
       ? undefined
@@ -604,9 +604,9 @@ export function buildStatusBarDisplay(
         : { text: input.visiting, dim: true, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),
       taskCostSegment(run, view),
-      queuedCount > 0
+      queued
         ? {
-            text: queuedInputLabel(run?.queuedFollowUps ?? [], 'narrow'),
+            text: queued,
             color: TONE_PAINT.warning.color,
             slot: 'queuedFollowUp',
           }

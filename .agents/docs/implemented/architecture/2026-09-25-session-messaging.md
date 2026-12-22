@@ -11,15 +11,14 @@ decisions of 2026-09-26. Paths are under `packages/harness/src/`.
 
 - **A message is a `followup.queued` row on the recipient run's own aggregate.**
   The same row carries user input, child reports, orchestrator follow-ups, peer
-  messages and host notices, through one admission path. Its sender is `from`
+  messages and a run's notes to itself. Its sender is `from`
   (`shared/schemas/followUp.ts`).
 - **Sending is one verb, `executions send`** (`tools/executions/send.ts`).
   Listing is the `/executions` view, and waiting is `executions wait`.
-- **The relation is decided by admission.** Inside the recipient's admission job
-  (`agent/followUp/Inbox.ts`), `runRelation` (`shared/session/runRelation.ts`)
-  stamps what the sender is to the recipient: parent, child, ancestor,
-  descendant, sibling or peer. The sender never supplies it. It drives display
-  and instruction promotion, never who may talk.
+- **A sender names only itself.** Where it stands relative to the recipient
+  changes nothing about how its message is read, so the row stores no relation.
+  The listing works it out from the run tree when it prints (`relationTo`,
+  `tools/executions/executionListing.ts`).
 - **No guards.** There is no hop limit and no mailbox cap. A loop between agents
   is stopped by a person stopping the runs.
 - **Runs talk as a graph over a tree.** Any run may message any run in the
@@ -27,7 +26,7 @@ decisions of 2026-09-26. Paths are under `packages/harness/src/`.
   launched whom, who stops whom, whose concurrency budget a run draws on, and
   where a run's automatic report goes.
 - **Same process only.** A message to a run another process holds fails loudly
-  (`owned_elsewhere`) and writes nothing.
+  and writes nothing: one process holds a project's store at a time.
 
 What a user calls "sessions alive in one project" are **runs** inside one
 session: one `SessionHandle` per storage root, backed by one `texra.db`.
@@ -38,28 +37,28 @@ surface or writer.
 
 ```ts
 // shared/schemas/followUp.ts (abridged)
-const FollowUpSenderSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('user') }),
-  z.strictObject({
-    kind: z.literal('run'),
+export const FollowUpSenderSchema = Schema.Union([
+  // `source`: the service that delivered the message, absent for local input
+  Schema.Struct({
+    kind: Schema.Literal('user'),
+    source: Schema.optional(MessageSourceSchema),
+  }),
+  // `uid`: which run had the id when it sent, so a link never opens another
+  Schema.Struct({
+    kind: Schema.Literal('run'),
     runId: RunIdSchema,
-    relation: RunRelationSchema, // stamped by admission
+    uid: Schema.optional(Schema.String.check(Schema.isUUID())),
   }),
-  z.strictObject({
-    kind: z.literal('notification'),
-    source: z.literal('github'),
-  }),
+  // the run's own note, read no earlier than `due`
+  Schema.Struct({ kind: Schema.Literal('self'), due: Schema.Int }),
 ]);
 ```
 
-A producer names only who it is (`FollowUpSenderInput`: the user, a
-notification, or a run by id; `senderOf` in `agent/followUp/followUpSender.ts`).
-There is no default sender, so the compiler finds every producer.
-
-- **Instruction.** A user's text and a parent's message become the run's
-  instruction (`isInstruction`, `agent/followUp/followUpMessages.ts`). A child's
-  report, a peer's message and a host notice inform the run and never become its
-  instruction.
+There is no default sender, so the compiler finds every producer. The row's
+content is either a message (its text, what surfaces show instead, media and
+activated skills) or a child's report, whose facts it keeps typed.
+`followUpKind` says which of the four kinds a row is: a user's, a message, a
+report or a note.
 
 ## Names
 
@@ -96,22 +95,19 @@ the message's text.
 `executions send` (`{ path: '/executions/<runId>', action: 'send', message }`)
 frames the body once as
 `<run-message from="<callerRunId>" agent="<name>">… </run-message>` and submits
-it through the one follow-up route. A call with no calling run speaks as the
-user. It refuses:
+it to the recipient's inbox (`agent/followUp/Inbox.ts`). It refuses:
 
 - a message to itself;
-- an unknown run, or one that takes no messages (only a conversation does);
-- a one-shot run (headless, or an in-band child), which has no next turn
-  boundary to read a message at.
+- an unknown run, or one that ran once and takes no messages (a script, a
+  command, a headless run);
+- a run its user stopped, since only the user's own message continues it.
 
-| Recipient                    | What happens                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Running mid-turn             | The row commits and is consumed at the next park. No mid-turn injection: this is typing into a busy pane                              |
-| Parked, waiting              | The row commits and the recipient takes a turn now                                                                                    |
-| No live loop here, resumable | Only the user's own message continues it; a run's message is refused (`not_resumable`), so a run never restarts work the user stopped |
-| Dead or ended                | Refused with its worded reason                                                                                                        |
-| Held by another process      | `owned_elsewhere`: "This run is live in another process." Nothing is written                                                          |
-| Detached child               | Top level in the view, so its former orchestrator is a `peer`; any run may message it                                                 |
+| Recipient            | What happens                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| Running mid-turn     | The row commits and is read before the next model request, or at the next turn boundary    |
+| Waiting              | The row commits and the recipient takes a turn now                                         |
+| Ended, or not loaded | The row commits and the session resumes the run to read it                                 |
+| Detached child       | Top level in the view and unrelated to its former orchestrator, which may still message it |
 
 The row is committed before any result is acknowledged; pending rows are seeded
 into the run's input on resume; `followup.consumed` commits in the same batch as
@@ -128,30 +124,28 @@ the caller's entry in the session view's `queuedFollowUps` gains a `followUpId`
 it did not hold when the wait started (`tools/ExecutionsTool.ts`). The caller is
 inside its own tool call, so its pending rows stay unconsumed for the whole
 wait; comparing id sets, not counts, survives the `SubscriptionRef` coalescing
-several changes. Any row admitted to the waiting run ends the wait, whoever sent
-it: a child's report, a peer's reply, a human's message or a notice. A
+several changes. Any row queued for the waiting run ends the wait, whoever sent
+it: a child's report, a peer's reply or a human's message. A
 compaction is a request, not a follow-up row, and does not end a wait.
 
 ## Subagent reporting on the same row
 
-- **Child → parent report.** When a child's turn settles, the child loop
-  (`agent/runtime/childRunLoop.ts`) submits its envelope as a `followup.queued`
-  row with `from: { kind: 'run', runId }`. Its idempotent delivery id and its
-  settlement in the turn's batch are the durability of this one primitive, not a
-  second mechanism.
-- **Parent → child.** `executions send`; admission stamps `relation: 'parent'`,
-  so the message still feeds the child's instruction.
+- **Child → parent report.** Every child is a run that ends. The transaction
+  that commits its `run.end` queues its report on the input of each run it
+  worked for (`agent/storage/runLifecycle.ts`), with a delivery id that makes a
+  replay write nothing.
+- **Parent → child.** `executions send`.
 - **Peer ↔ peer.** `executions send`.
 - **Human → any run.** The composer.
 
 The `/executions` listing (`tools/executions/executionListing.ts`) marks each
-run with what it is to the caller, from the same `runRelation` reading, and an
-`unread=N` count from the live view.
+run with what it is to the caller, an `unread=N` count, and when it wakes to
+read its own note.
 
 ## Plugin boundary
 
-The `followup.queued` row with `from`, relation stamping inside admission, and
-the wait reading committed follow-ups are core and not switchable: subagent
+The `followup.queued` row with `from` and the wait reading committed follow-ups
+are core and not switchable: subagent
 reports travel on this row, so a plugin switch must never cut a child off from
 its orchestrator. `executions` is a harness built-in.
 

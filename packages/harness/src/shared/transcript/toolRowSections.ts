@@ -450,16 +450,11 @@ type InputSections = { readonly sections: readonly ToolSection[] } & (
 );
 
 /** How a matched builder's sections stand for the call's output:
- *  `rendered-by-sections` when they hold its text, `replaced-by-diff` when
- *  an applied edit's diff says what its confirmation would, `receipt` when
- *  the header and sections already say what was sent and where, and the file
- *  link the builder built (`read-link`, `write-link`) otherwise. */
-export type SectionsOutput =
-  | 'rendered-by-sections'
-  | 'replaced-by-diff'
-  | 'receipt'
-  | 'read-link'
-  | 'write-link';
+ *  `rendered-by-sections` when they hold its text, `withheld` when they say
+ *  it in another form (an applied edit's diff, the file a read links to, a
+ *  message sent), and `write-link` when a link stands for a bare
+ *  confirmation, which the output may say more than. */
+export type SectionsOutput = 'rendered-by-sections' | 'withheld' | 'write-link';
 
 export function dispatchSections(
   input: InputSections,
@@ -475,7 +470,7 @@ export function dispatchSections(
   if (kind === 'default') return { sections };
   if (kind === 'card')
     return { sections: withLineChanges(sections, result.parsed) };
-  if (kind === 'message') return { sections, output: 'receipt' };
+  if (kind === 'message') return { sections, output: 'withheld' };
 
   // MCP suppresses raw output even when another builder matched first.
   // For example, mcp:server/edit has a diff and suppresses raw output
@@ -519,9 +514,8 @@ export function dispatchSections(
   // An applied diff stands for its confirmation. A failed edit's output
   // is the failure, which the diff cannot show.
   if (holdsOutput) return { sections, output: 'rendered-by-sections' };
-  if (kind === 'edit' && !failed)
-    return { sections, output: 'replaced-by-diff' };
-  if (kind === 'read' || kind === 'write')
-    return { sections, output: `${kind}-link` };
+  if (kind === 'edit' && !failed) return { sections, output: 'withheld' };
+  if (kind === 'read') return { sections, output: 'withheld' };
+  if (kind === 'write') return { sections, output: 'write-link' };
   return { sections };
 }

@@ -6,6 +6,7 @@ import {
   joinFacts,
   pluralize,
   type QueuedMessage,
+  type RunView,
 } from '@texra-ai/worldline/schemas';
 import { messageSenderHeading } from '@ui/copy/messageSender';
 import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
@@ -68,15 +69,17 @@ export const noteDueLabel = (due: number | undefined): string | undefined =>
  * Empty when nothing waits.
  */
 export function queuedInputLabel(
-  followUps: readonly QueuedMessage[],
+  run: Pick<RunView, 'queuedFollowUps'>,
   style: 'long' | 'narrow' = 'long',
 ): string {
-  const count = followUps.filter(({ due }) => due === undefined).length;
+  const count = run.queuedFollowUps.filter(
+    ({ due }) => due === undefined,
+  ).length;
   return joinFacts([
     count > 0 &&
       (style === 'narrow'
         ? `queued ${count}`
         : formatResultCount(count, 'queued message')),
-    noteDueLabel(earliestNoteDue({ queuedFollowUps: followUps })),
+    noteDueLabel(earliestNoteDue(run)),
   ]);
 }

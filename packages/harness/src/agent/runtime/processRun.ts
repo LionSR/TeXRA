@@ -48,7 +48,7 @@ import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { convertToolSchema } from '@tools/core/toolSchema';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
-import { logFollowUps, logUserMessage } from '@agent/trace/traceLogs';
+import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import {
@@ -444,7 +444,7 @@ export const externalAgentRun = (
           return messages;
         }),
       );
-      logFollowUps(logger, queued);
+      for (const row of queued) logFollowUp(logger, row);
       prompt = queued
         .map(({ content }) =>
           'delivery' in content

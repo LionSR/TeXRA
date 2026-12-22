@@ -193,6 +193,7 @@ export class RunTab extends LitElement {
       .join('\n');
     const noun = runNoun(run);
     const metaAgentName = agentNameBeside(run);
+    const queued = projectRail ? '' : queuedInputLabel(run);
     // The rail keeps the rollup in the tooltip. A tree row shows the
     // counts when its children are collapsed.
     const showRollup = !projectRail && rollup !== '' && !this.expanded;
@@ -337,10 +338,8 @@ export class RunTab extends LitElement {
                   : nothing
               }
               ${
-                !projectRail && run.queuedFollowUps.length > 0
-                  ? html`<span class="tab-rollup"
-                      >${queuedInputLabel(run.queuedFollowUps)}</span
-                    >`
+                queued
+                  ? html`<span class="tab-rollup">${queued}</span>`
                   : nothing
               }
             </div>

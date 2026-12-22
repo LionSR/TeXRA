@@ -159,11 +159,6 @@ export interface FollowUpDraft {
   readonly created?: CommitOrdinal;
 }
 
-export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
-  text: '',
-  images: Object.freeze([]),
-});
-
 /** A sent message as a composer takes it back: its text, with a reference to
  *  each attachment it did not mention. */
 export function messageDraft(text: string, media: readonly StoredMedia[] = []) {
@@ -201,6 +196,11 @@ export function restoreDraft(
     images: [...current.images, ...images],
   };
 }
+
+export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
+  text: '',
+  images: Object.freeze([]),
+});
 
 /** What this surface keeps for one run. */
 export interface RunSurface {

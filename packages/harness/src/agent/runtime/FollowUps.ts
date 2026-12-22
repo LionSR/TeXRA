@@ -31,13 +31,13 @@ import {
   FollowUpReader,
 } from '@agent/followUp/FollowUpReader';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
-import { logFollowUps } from '@agent/trace/traceLogs';
+import { logFollowUp } from '@agent/trace/traceLogs';
 import {
   ACTIVATED_SKILLS_MAX,
   type MediaAttachmentKind,
   type StoredInputPart,
 } from '@shared/schemas';
-import { consumedRow, isInstruction } from '@shared/session/runFacts';
+import { consumedRow } from '@shared/session/runFacts';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import type { StateReadFailed } from '@shared/config/settings';
@@ -140,7 +140,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         from.kind === 'user'
           ? yield* (yield* hooksOf(run)).prompt(followUpDisplay(content))
           : [];
-      const skills = isInstruction(content) ? (content.skills ?? []) : [];
+      const { skills = [] } = content;
       messages.push({ row, parts, kinds, context, skills });
     }
     return messages;
@@ -158,8 +158,26 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     FileSystem.FileSystem | ChildProcessSpawner | SessionServices
   > {
     const state = yield* cell.current;
-    let messages =
-      batch.kind === 'synthetic' ? [] : yield* prepareMessages(batch.followUps);
+    const before = options.rows ?? [];
+    /** The user message the batch becomes, after the rows it reads. */
+    const messageRows = (
+      content: (InputPart | StoredInputPart)[],
+      read: readonly RunHistoryDraft[] = [],
+      input: { readonly activated?: string[] } = {},
+    ): readonly RunHistoryDraft[] => [
+      ...before,
+      ...read,
+      appendRow(runId, [{ role: 'user', content }], { input }),
+      ...(options.position === false
+        ? []
+        : [positionRow(runId, state, 'turn.ready')]),
+    ];
+    if (batch.kind === 'synthetic')
+      return yield* cell.append(
+        messageRows([{ kind: 'text', text: batch.text }]),
+      );
+
+    let messages = yield* prepareMessages(batch.followUps);
     // A skill the user activated, and the run's current step resolves,
     // joins the run's recorded activations by name, the latest
     // `ACTIVATED_SKILLS_MAX` kept; each step resolves them again.
@@ -168,55 +186,37 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       messages.flatMap(({ skills }) => skills),
     );
     const current = state.input.activated ?? [];
-    const rows = (): readonly RunHistoryDraft[] => {
-      const before = options.rows ?? [];
-      if (batch.kind === 'followUps' && messages.length === 0) return before;
-      const content =
-        batch.kind === 'synthetic'
-          ? [{ kind: 'text' as const, text: batch.text }]
-          : [
-              ...messages.flatMap(({ parts }) => parts),
-              ...messages.flatMap(({ context }) => context),
-            ];
-      const asked = messages.flatMap(({ skills }) => skills);
-      const found = resolved.filter((name) => asked.includes(name));
-      const input = found.some((name) => !current.includes(name))
-        ? {
-            activated: [
-              ...new Set([...Arr.difference(current, found), ...found]),
-            ].slice(-ACTIVATED_SKILLS_MAX),
-          }
-        : {};
-      return [
-        ...before,
-        ...messages.map(({ row }) =>
-          consumedRow(runId, row.followUpId, 'turn'),
-        ),
-        appendRow(runId, [{ role: 'user', content }], { input }),
-        ...(options.position === false
-          ? []
-          : [positionRow(runId, state, 'turn.ready')]),
-      ];
-    };
-    // A person or a background call can remove a message after selection.
-    // Intersect with the inbox at commit so a later send stays for the next
-    // read and the message, consumed rows and trace all name the same items.
     const committed = yield* cell.append(
-      batch.kind === 'synthetic'
-        ? rows()
-        : Effect.gen(function* () {
-            if (log.now() === batch.from) return rows();
-            const inbox = yield* log.inbox(runId);
-            const pending = new Set(inbox.followUps.map((row) => row.commit));
-            messages = messages.filter(({ row }) => pending.has(row.commit));
-            return rows();
-          }),
+      Effect.gen(function* () {
+        // A person or a background call can remove a message after selection.
+        // Intersect with the inbox at commit so a later send stays for the
+        // next read and the message, consumed rows and trace all name the
+        // same items.
+        if (log.now() !== batch.from) {
+          const inbox = yield* log.inbox(runId);
+          const pending = new Set(inbox.followUps.map((row) => row.commit));
+          messages = messages.filter(({ row }) => pending.has(row.commit));
+        }
+        if (messages.length === 0) return before;
+        const asked = messages.flatMap(({ skills }) => skills);
+        const found = resolved.filter((name) => asked.includes(name));
+        return messageRows(
+          [
+            ...messages.flatMap(({ parts }) => parts),
+            ...messages.flatMap(({ context }) => context),
+          ],
+          messages.map(({ row }) => consumedRow(runId, row.followUpId, 'turn')),
+          found.some((name) => !current.includes(name))
+            ? {
+                activated: [
+                  ...new Set([...Arr.difference(current, found), ...found]),
+                ].slice(-ACTIVATED_SKILLS_MAX),
+              }
+            : {},
+        );
+      }),
     );
-    logFollowUps(
-      logger,
-      messages.map(({ row }) => row),
-      messages.map(({ kinds }) => kinds),
-    );
+    for (const { row, kinds } of messages) logFollowUp(logger, row, kinds);
     return committed;
   });
 

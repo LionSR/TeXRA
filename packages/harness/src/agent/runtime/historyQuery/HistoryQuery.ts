@@ -190,31 +190,9 @@ function toolCall(
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
 
-type QueuedMessage = Extract<SessionRow, { type: 'followup.queued' }>;
-
-/** The write that lists a message queued on `runId`, unread. */
-const queuedMessage = (
-  runId: RunId,
-  { followUpId, content }: QueuedMessage,
-  at: string,
-): HistoryWrite => {
-  const { from } = content;
-  return {
-    statement: 'message',
-    params: {
-      message_id: followUpId,
-      sender_id: from.kind === 'run' ? from.runId : null,
-      recipient_id: runId,
-      kind: followUpKind(content),
-      text: cutText(followUpDisplay(content)),
-      sent_at: at,
-    },
-  };
-};
-
-/** The writes one row makes, from its decoded
- *  payload; `calls` places each issued call. */
-function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
+/** The writes one row makes, from its decoded payload; `calls` places each
+ *  issued call. */
+function rowWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
   const runId = row.aggregateId;
   const at = new Date(row.at).toISOString();
   if (row.type === 'model.message') return modelWrites(calls, runId, row, at);
@@ -265,7 +243,23 @@ function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
       },
     ];
   }
-  if (row.type === 'followup.queued') return [queuedMessage(runId, row, at)];
+  if (row.type === 'followup.queued') {
+    const { followUpId, content } = row;
+    const { from } = content;
+    return [
+      {
+        statement: 'message',
+        params: {
+          message_id: followUpId,
+          sender_id: from.kind === 'run' ? from.runId : null,
+          recipient_id: runId,
+          kind: followUpKind(content),
+          text: cutText(followUpDisplay(content)),
+          sent_at: at,
+        },
+      },
+    ];
+  }
   if (row.type === 'followup.consumed') {
     const dropped = row.disposition === 'dropped';
     return [
@@ -280,7 +274,7 @@ function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
       },
     ];
   }
-  throw new Error(`Unexpected call row ${row.type}`);
+  throw new Error(`Unexpected history row ${row.type}`);
 }
 
 /** The session's history query (`executions` `query`): one read over the
@@ -345,10 +339,11 @@ export class HistoryQuery extends Context.Service<
           store,
           previous && log.recentRows(from, cursor),
         );
-        const calls = from === cursor ? Stream.empty : log.calls(from, cursor);
+        const calls =
+          from === cursor ? Stream.empty : log.queryRows(from, cursor);
         yield* calls.pipe(
           Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
-          Stream.map((row) => callWrites(store.calls, row)),
+          Stream.map((row) => rowWrites(store.calls, row)),
           Stream.flattenIterable,
           Stream.prepend(changes.removals),
           Stream.concat(Stream.fromIterable(changes.updates())),
