@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
+import type { DesktopPush } from '../../src/shared/desktopOutboundMessages.js';
 import {
   dismissOnboarding,
   expect,
@@ -66,15 +67,17 @@ async function usageInState({ app, page }: LaunchedApp) {
     const send = webContents.send.bind(webContents);
     let shown: unknown;
     let resend = (): void => undefined;
-    webContents.send = (channel: string, push: any) => {
-      const { command, message } = push;
-      const state =
-        command === 'desktop:settings' && message._tag === 'Chunk'
-          ? message.values.at(-1)
-          : undefined;
-      if (typeof state?.profile !== 'object') return send(channel, push);
+    webContents.send = (channel: string, push: DesktopPush) => {
+      if (push.command !== 'desktop:settings' || push.message._tag !== 'Chunk')
+        return send(channel, push);
+      const { message } = push;
+      const state = message.values[0];
+      // A chunk of the other stream carries a page name, not the state.
+      if (typeof state !== 'object') return send(channel, push);
       resend = () => {
-        const values = [shown ? { ...state, subscriptionUsage: shown } : state];
+        const values = [
+          shown ? { ...state, subscriptionUsage: shown } : state,
+        ] as const;
         send(channel, { ...push, message: { ...message, values } });
       };
       resend();
