@@ -25,7 +25,7 @@ import {
 
 // Local imports
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
-import { programsPrompt, texraPlugin } from '@texra/tools/texraPlugin';
+import { texraPlugin } from '@texra/tools/texraPlugin';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { THEORY_MODULES, THEORY_PROGRAMS } from './theory/programs';
 
@@ -185,7 +185,6 @@ const setup = (
 /** The theorist's programs, which a person or a model starts by name. */
 const theory: TexraPlugin = texraPlugin({
   id: 'theory',
-  prompt: programsPrompt('LaTeX', THEORY_PROGRAMS),
   scriptModules: THEORY_MODULES,
   programs: THEORY_PROGRAMS,
 });
