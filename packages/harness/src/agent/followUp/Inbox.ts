@@ -152,11 +152,7 @@ export function runMessages(
           // A message arriving during a stop must see the committed end.
           yield* live.drained;
         }
-        const { prepare, holdUntil, skills, apiKeys } = options;
-        const keys =
-          item.from.kind === 'user'
-            ? { createdAt: facts.start.commit, values: apiKeys ?? {} }
-            : undefined;
+        const { prepare, holdUntil, skills, apiKeys = {} } = options;
         // A send may wait for another send or an attachment. Only a run
         // that already existed at submission can be the sender.
         let { from } = item;
@@ -184,7 +180,14 @@ export function runMessages(
         return yield* commit.pipe(
           // The holder may have left during preparation. Ask for the wake
           // before releasing the sender, without waiting for the new run.
-          Effect.tap(() => runs.wake(runId, keys)),
+          Effect.tap(([row]) =>
+            runs.wake(
+              runId,
+              row && item.from.kind === 'user'
+                ? { followUpId: row.followUpId, values: apiKeys }
+                : undefined,
+            ),
+          ),
           Effect.map(
             ([row]) =>
               ({

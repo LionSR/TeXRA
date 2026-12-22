@@ -111,11 +111,10 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
     stopped,
     holder: initial,
   } = yield* runs.resumeRequest(runId);
-  const current = (start: CommitOrdinal) => start <= through;
   return yield* Effect.raceFirst(
     Effect.as(stopped, REFUSED),
     Effect.gen(function* () {
-      const opening = openResume(runId, options, current);
+      const opening = openResume(runId, options, through);
       for (;;) {
         const result = yield* activate(runs, runId, opening).pipe(
           Effect.catchTag('RunStopped', () => Effect.succeed(REFUSED)),
@@ -135,7 +134,7 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
         // A later holder must prove it belongs to the original run.
         if (
           !record?.start ||
-          (live !== initial && !current(record.start.commit))
+          (live !== initial && record.start.commit > through)
         )
           return REFUSED;
         const holder = runs.get(runId);
@@ -150,16 +149,17 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
   );
 }, Effect.scoped);
 
-/** Whether the queue of `id` holds a message that starts its reader. */
-const needed = Effect.fnUntraced(function* (id: RunId) {
+/** The messages queued on `id`, or null when none starts its reader. */
+const waitingOn = Effect.fnUntraced(function* (id: RunId) {
   const input = yield* (yield* SessionLog).inbox(id);
-  return needsWake(input, yield* Clock.currentTimeMillis);
+  const now = yield* Clock.currentTimeMillis;
+  return needsWake(input, now) ? input.followUps : null;
 });
 
 /**
- * Resume each run its queued input asks for, for the session's lifetime. A
- * new user message supplies its own credentials, even when it supplies
- * none. A report never changes the client.
+ * Resume each run its queued input asks for, for the session's lifetime. The
+ * newest user message supplies its own credentials while it is queued, even
+ * when it supplies none. A report never changes the client.
  */
 export const resumeForInput = Effect.gen(function* () {
   const runs = yield* RunRegistry;
@@ -168,21 +168,24 @@ export const resumeForInput = Effect.gen(function* () {
     function* ({ id, keys, superseded }: Woken) {
       // The following read includes every send that completed while waiting.
       const through = log.now();
-      if (!(yield* needed(id))) return false;
+      const waiting = yield* waitingOn(id);
+      if (waiting === null) return false;
+      const apiKeys =
+        keys && waiting.some(({ followUpId }) => followUpId === keys.followUpId)
+          ? keys.values
+          : {};
       const opening = Effect.gen(function* () {
         // A new client, a stop or another activation can intervene before
         // the registry grants the id. Never launch for a newer client's input.
         if (
           (yield* superseded) ||
-          (log.now() !== through && !(yield* needed(id)))
+          (log.now() !== through && (yield* waitingOn(id)) === null)
         )
           return yield* Effect.interrupt;
-        return yield* openResume(id, {}, (start) =>
-          keys ? keys.createdAt === start : start <= through,
-        );
+        return yield* openResume(id, {}, through);
       });
       const answer = yield* activate(runs, id, opening).pipe(
-        Effect.provideService(LaunchKeys, keys?.values ?? {}),
+        Effect.provideService(LaunchKeys, apiKeys),
         // A host claimed the id after the check. Wait for its answer.
         Effect.catchTag('RunLive', () => Effect.succeed('taken' as const)),
         Effect.catchTag(
@@ -210,12 +213,13 @@ export const resumeForInput = Effect.gen(function* () {
   return yield* runs.openWoken(resume);
 });
 
-/** Read the stored launch once, after the registry holds the id. A
- *  concurrent resume joins that opening even while storage is loading. */
+/** Read the stored launch once, after the registry holds the id, of the run
+ *  that existed `through` when the resume was asked for. A concurrent resume
+ *  joins that opening even while storage is loading. */
 const openResume = Effect.fn('resumeRun.open')(function* (
   runId: RunId,
   options: ResumeRunOptions,
-  current: (start: CommitOrdinal) => boolean,
+  through: CommitOrdinal,
 ) {
   const refuse = ({ failed }: ResumeRefused) =>
     Effect.fail(new ResumeNotOpened({ failed }));
@@ -223,7 +227,7 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   yield* view.latest;
   const facts = view.record(runId) ?? null;
   // The id may have been reused after delivery, while this wake waited.
-  if (facts?.start && !current(facts.start.commit))
+  if (facts?.start && facts.start.commit > through)
     return yield* Effect.interrupt;
   if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);

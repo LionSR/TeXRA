@@ -94,10 +94,10 @@ export const LaunchKeys = Context.Reference<Readonly<Record<string, string>>>(
   { defaultValue: () => ({}) },
 );
 
-/** The keys a user's message brought, for the run that existed when it was
- *  accepted. They travel only with the resume that message starts. */
+/** The keys a user's message brought. They serve only a resume that finds
+ *  the message still queued. */
 export interface MessageKeys {
-  readonly createdAt: CommitOrdinal;
+  readonly followUpId: string;
   readonly values: Readonly<Record<string, string>>;
 }
 
@@ -340,9 +340,9 @@ interface SessionRuns {
     never,
     Scope.Scope
   >;
-  /** `id`'s queue received a message, with the keys its client sent. A
-   *  running loop reads its own queue. Any other run is opened once nothing
-   *  here holds it ({@link openWoken}). */
+  /** `id`'s queue received a message, with the keys its client sent. Once
+   *  nothing here holds the run, it is opened for what its queue still has
+   *  ({@link openWoken}). */
   readonly wake: (id: RunId, keys?: MessageKeys) => Effect.Effect<void>;
   /** Wait out `pause` before a run's failed model call is sent again, the
    *  view showing `retry` meanwhile. */
@@ -513,11 +513,6 @@ const makeRuns = Effect.fnUntraced(function* ({
 
   const wake: SessionRuns['wake'] = Effect.fnUntraced(function* (id, keys) {
     if ((yield* TxRef.get(session)) !== 'open') return;
-    const live = yield* liveOf(id);
-    if (live) {
-      const { phase, stop } = yield* TxRef.get(live.state);
-      if (phase === 'running' && stop === null) return;
-    }
     yield* TxHashMap.modifyAt(wakes, id, (asked) =>
       Option.some(keys ?? Option.getOrUndefined(asked)),
     );
@@ -625,14 +620,7 @@ const makeRuns = Effect.fnUntraced(function* ({
         return opened;
       }
       const { controls, run, answer: value } = opened.value;
-      // Its loop reads its own queue from here on. A later activation
-      // cannot use the keys of a message sent during this opening.
-      yield* Effect.tx(
-        Effect.andThen(
-          change(live, { phase: 'running', controls }),
-          TxHashMap.remove(wakes, live.runId),
-        ),
-      );
+      yield* Effect.tx(change(live, { phase: 'running', controls }));
       // A caller can issue a command as soon as the answer wakes it.
       yield* Deferred.succeed(answer, value);
       yield* run(change(live, { phase: 'ending', controls: undefined }));
