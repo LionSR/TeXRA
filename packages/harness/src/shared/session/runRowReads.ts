@@ -17,8 +17,10 @@ export interface AskedBy {
   readonly since: readonly {
     readonly id: RunId;
     readonly current: boolean;
-    /** The other project the asking run is in, by its folder. */
+    /** The other project the asking run is in, by its folder, and the run's
+     *  identity there: `current` says nothing about it. */
     readonly project?: string;
+    readonly uid?: string;
   }[];
   readonly firstEnd: boolean;
 }
@@ -40,7 +42,9 @@ export function reportRecipients(
 ): AskedBy['since'] {
   if (parent === null || (!firstEnd && since.length > 0)) return since;
   // Deleting a launcher also deletes its children.
-  const others = since.filter(({ id }) => id !== parent.id);
+  const others = since.filter(
+    ({ id, project }) => project !== undefined || id !== parent.id,
+  );
   if (firstEnd && parent.call?.awaited === true) return others;
   return [{ id: parent.id, current: true }, ...others];
 }

@@ -153,9 +153,10 @@ type EndedRun = {
 } | null;
 
 /** A run of the open project at `project` that asked for a report. */
-interface AwayRecipient {
+export interface AwayRecipient {
   readonly id: RunId;
   readonly project: string;
+  readonly uid: string | undefined;
 }
 
 /** What a run's end fails with: its rows' read or commit. */
@@ -214,18 +215,21 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
     deliveryId: deliveryId(runId, facts),
   };
   const away: AwayRecipient[] = [];
-  const rows = yield* Effect.forEach(recipients, ({ id, current, project }) => {
-    if (project !== undefined) {
-      away.push({ id, project });
-      return Effect.succeed([]);
-    }
-    if (!current) return undelivered(`run ${id} was removed`);
-    return queueMessage(log, id, item).pipe(
-      Effect.catch((error) =>
-        undelivered(`run ${id} is closed or cannot be read`, error),
-      ),
-    );
-  });
+  const rows = yield* Effect.forEach(
+    recipients,
+    ({ id, current, project, uid }) => {
+      if (project !== undefined) {
+        away.push({ id, project, uid });
+        return Effect.succeed([]);
+      }
+      if (!current) return undelivered(`run ${id} was removed`);
+      return queueMessage(log, id, item).pipe(
+        Effect.catch((error) =>
+          undelivered(`run ${id} is closed or cannot be read`, error),
+        ),
+      );
+    },
+  );
   return { rows: rows.flat(), away };
 });
 
