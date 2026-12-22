@@ -27,21 +27,18 @@ import {
   GIT_AUTHOR_EMAIL_SETTING,
   GIT_AUTHOR_NAME_SETTING,
   GIT_MARK_COMMITS_SETTING,
-  GLM_CODING_PLAN_SETTING,
   GLM_REGION_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
   HELPER_MODEL_SETTING,
-  KIMI_CODE_PREFER_SETTING,
   MEMORY_ENABLED_SETTING,
   MINIMAX_REGION_SETTING,
   MOONSHOT_REGION_SETTING,
   OPENAI_FAST_TIER_SETTING,
   PROVIDER_ENDPOINT_SETTINGS,
   WEBSOCKET_OPENAI_SETTING,
-  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
-  XAI_PREFER_SUBSCRIPTION_SETTING,
+  PLAN_SETTINGS,
 } from '@texra-ai/worldline/schemas';
 import { KEY_PAGES } from '@texra/shared/model/keyPages';
 import type { DerivedSettingsSnapshot } from '@texra/shared/settingsView/settingsViewMessages';
@@ -165,8 +162,8 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('agents', 'model'),
   [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('agents', 'model'),
   // The subscription switches have their own controls on the Models page.
-  [CHATGPT_PREFER_SUBSCRIPTION_SETTING.key]: null,
-  [XAI_PREFER_SUBSCRIPTION_SETTING.key]: null,
+  [PLAN_SETTINGS['chatgpt-subscription'].key]: null,
+  [PLAN_SETTINGS['xai-subscription'].key]: null,
   // Written by the setup assistant's `update_config`, read by their tools.
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
   // Debugging switches, set in `config.json`.
@@ -196,7 +193,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [HELPER_MODEL_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({ settingsView: true }),
   }),
-  [KIMI_CODE_PREFER_SETTING.key]: providerToggle(
+  [PLAN_SETTINGS['kimi-code-subscription'].key]: providerToggle(
     { provider: 'kimiCode', label: 'Use Kimi Code' },
     true,
   ),
@@ -218,7 +215,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
     provider: GLM_REGION_SETTING.provider,
     link: { url: KEY_PAGES.glm.china, label: 'BigModel console' },
   }),
-  [GLM_CODING_PLAN_SETTING.key]: providerToggle(
+  [PLAN_SETTINGS['glm-coding-plan-subscription'].key]: providerToggle(
     {
       provider: 'glm',
       label: 'Use GLM Coding Plan',

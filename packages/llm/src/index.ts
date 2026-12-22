@@ -145,6 +145,7 @@ export {
   isClaudeCodeModel,
   isCodexModel,
   OWN_KEY_ROUTE_FACTS,
+  ownKeyRoute,
   routeConfig,
 } from './models/modelRoute.js';
 export type {

@@ -9,7 +9,7 @@
  * package never reads; {@link subscriptionAuthStatus} joins the same two
  * facts for the settings views.
  */
-import { Effect, Schema } from 'effect';
+import { Deferred, Effect, Schema } from 'effect';
 
 import {
   type LoopbackSignInFailed,
@@ -22,9 +22,10 @@ import {
   type SubscriptionSession,
   type SubscriptionSessionStatus,
 } from '@texra-ai/llm/node';
-import { SubscriptionPreference } from '@texra-ai/worldline/host';
 import {
   Cancelled,
+  formatError,
+  PLAN_SETTINGS,
   SUBSCRIPTION_ROUTES,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
@@ -42,6 +43,7 @@ import {
 } from '@ui/copy/accountAuth';
 import {
   emitAppSignal,
+  Settings,
   type AppSignals,
   type SettingsStores,
   type ConfigWriteFailed,
@@ -66,9 +68,12 @@ export interface SubscriptionSignInPresenter {
   /**
    * Show the one-time code and where to enter it. Runs once, on a child fiber
    * beside the poll loop: the flow does not wait for it and interrupts it when
-   * the sign-in ends. A host reports its own failure, so the channel is empty.
+   * the sign-in ends. A code that could not be shown ends the sign-in, which
+   * nobody could approve.
    */
-  presentDeviceCode(prompt: SubscriptionDeviceCodePrompt): Effect.Effect<void>;
+  presentDeviceCode(
+    prompt: SubscriptionDeviceCodePrompt,
+  ): Effect.Effect<void, Error>;
   /**
    * Show (and normally open) the loopback consent URL. The program runs to
    * completion before the callback wait begins, so a host may block on a
@@ -209,7 +214,8 @@ interface SubscriptionSignOutResult {
 type AccountOf<Id extends SubscriptionProviderId> =
   SubscriptionAccounts['Service'][(typeof SUBSCRIPTION_ROUTES)[Id]];
 
-/** A sign-in that could not finish: no transport this machine can use, or
+/** A sign-in that could not finish: no transport this machine can use, a
+ *  code that could not be shown, or
  *  an account signed in whose subscription could not be turned on. The
  *  message is the user-facing text. */
 class SubscriptionSignInFailed extends Schema.TaggedError<SubscriptionSignInFailed>()(
@@ -225,6 +231,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   id: Id,
 ): SubscriptionProvider {
   const { label } = SUBSCRIPTION_AUTH_COPY[id];
+  const preference = PLAN_SETTINGS[SUBSCRIPTION_ROUTES[id]];
   const account: Effect.Effect<
     AccountOf<Id>,
     never,
@@ -236,7 +243,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   /** Write the preference and say model access changed, so every launcher
    *  and status bar that shows a route reads it again. */
   const setPreference = (stores: SettingsStores, enabled: boolean) =>
-    SubscriptionPreference.set(id, stores, enabled).pipe(
+    Settings.set(stores, preference, enabled).pipe(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
     );
 
@@ -255,27 +262,45 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     const subscription: SubscriptionCoordinator<SubscriptionSession> =
       yield* account;
     const { present } = options;
-    const session = yield* subscription.signIn(
-      {
-        // Show the code alongside the poll. Cancelling the flow closes it.
-        device: (prompt) =>
-          Effect.asVoid(Effect.forkChild(present.presentDeviceCode(prompt))),
-        browser: (url) =>
-          present.presentSignInUrl(url).pipe(
-            Effect.catchTag('HostFailed', (failure) =>
-              Effect.fail(
-                new LoopbackTransportUnavailableError({
-                  message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
-                }),
+    const notShown = yield* Deferred.make<never, SubscriptionSignInFailed>();
+    const session = yield* subscription
+      .signIn(
+        {
+          // Show the code alongside the poll. Cancelling the flow closes it.
+          device: (prompt) =>
+            present.presentDeviceCode(prompt).pipe(
+              Effect.catch((cause) =>
+                Deferred.fail(
+                  notShown,
+                  new SubscriptionSignInFailed({
+                    message: formatError(
+                      SIGN_IN_PROMPT.presentFailed(label),
+                      cause,
+                    ),
+                    cause,
+                  }),
+                ),
+              ),
+              Effect.forkChild,
+              Effect.asVoid,
+            ),
+          browser: (url) =>
+            present.presentSignInUrl(url).pipe(
+              Effect.catchTag('HostFailed', (failure) =>
+                Effect.fail(
+                  new LoopbackTransportUnavailableError({
+                    message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
+                  }),
+                ),
               ),
             ),
-          ),
-      },
-      options.account,
-    );
+        },
+        options.account,
+      )
+      .pipe(Effect.raceFirst(Deferred.await(notShown)));
     // The session is stored by now, so the change is announced whether
     // or not the preference write follows it, as the sign-out's is.
-    yield* SubscriptionPreference.set(id, options.stores, true).pipe(
+    yield* Settings.set(options.stores, preference, true).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
@@ -442,7 +467,10 @@ export function subscriptionAuthStatus(
   return Effect.map(provider.getStatus(), (status) => ({
     accounts: status.accounts,
     ...(status.active && { active: status.active }),
-    preferSubscription: SubscriptionPreference.get(providerId, stores),
+    preferSubscription: Settings.getConfig(
+      stores.config,
+      PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
+    ),
   }));
 }
 

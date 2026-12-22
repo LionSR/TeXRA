@@ -89,7 +89,8 @@ export {
   type RunModelDecision,
   type RunModelDecisionReason,
 } from '@model/runModelDecision';
-export { SubscriptionPreference } from '@model/subscriptionAccess';
+// Whether a key plan pays for its models.
+export { keyPlanOn } from '@model/modelSettings';
 export {
   setReasoningLevel,
   type RouteReasoning,

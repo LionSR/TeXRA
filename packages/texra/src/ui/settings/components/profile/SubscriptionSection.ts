@@ -21,6 +21,7 @@ import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
+import { subscriptionStatusText } from '@ui/copy/modelAccess';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { TexraSignalElement } from '@ui/litBase';
@@ -147,9 +148,10 @@ export class SubscriptionSection extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           id: headingId,
           title: html`${waIcon(makerIcon(provider) ?? 'comments')} ${copy.label}`,
-          // An account row names the plan once there is one.
           description:
-            accounts.length > 0 ? undefined : copy.connect.description,
+            this.auth && accounts.length > 0
+              ? subscriptionStatusText(provider, this.auth)
+              : copy.connect.description,
           actions: addAccount,
         })}
         ${
