@@ -70,7 +70,7 @@ const SessionsInputSchema = Schema.Union([
 
 export const SessionsTool = defineTool({
   name: 'sessions',
-  description: `List, read or message the other chats open in TeXRA. When the user mentions another chat, session or agent, such as the chat of an agent they name, they mean one of these, not an app or browser tab.
+  description: `List, read or message the other chats open in the app you run in. When the user mentions another chat, session or agent, such as the chat of an agent they name, they mean one of these, not an app or browser tab.
 
 - "list" shows this project's sessions, yours marked (you), and names the other open projects. Pass project to list one.
 - "read" returns a session's newest messages, in this project. Pass offset for earlier ones.

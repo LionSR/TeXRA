@@ -168,7 +168,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
     lines.push(
       `Native code (${NATIVE_ENTRY_FILE}: ${plugin.native.description}): a module that runs inside this process, as you, with everything the process can reach (your files, the network, your credentials and every open session). It is not sandboxed. Each call of its tools asks under your approval policy, as an MCP server’s tool does, whatever the module declares; a call that fails, crashes or runs past its deadline fails alone. What it does outside an Effect cannot be contained: a loop that never yields, \`process.exit\` or a crash in a native addon stops this process.`,
       `  It contributes ${describeProvides(plugin.native.provides)}; a module that contributes anything else is not loaded.`,
-      '  Each TeXRA process loads native modules once. Restart it to apply later changes, even if you disable or remove the plugin.',
+      '  Each process of this app loads native modules once. Restart it to apply later changes, even if you disable or remove the plugin.',
     );
   const { unsupported } = plugin.hooks;
   if (runs.hooks.length === 0) lines.push('Hooks: none');
