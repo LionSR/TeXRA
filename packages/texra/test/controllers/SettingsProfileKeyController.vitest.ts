@@ -19,7 +19,7 @@ describe('provider key actions', () => {
           {
             notify: () => Effect.void,
             confirm: () => Effect.succeed(true),
-            input: () => Effect.succeed(undefined),
+            input: () => Effect.undefined,
           },
           'openai',
           'sk-xxxxxx',
