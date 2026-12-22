@@ -21,10 +21,9 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Side-effect imports - register the WA button component
 import '@awesome.me/webawesome/dist/components/button/button.js';
 
-// Local imports - settings view components (importing the descriptors also
-// registers the <subscription-section> element)
+// Side-effect imports - settings view components
 import '../components/profile/ProviderKeyList';
-import { SUBSCRIPTION_SECTIONS } from '../components/profile/SubscriptionSection';
+import '../components/profile/SubscriptionSection';
 
 @customElement('subscriptions-tab')
 export class SubscriptionsTab extends TexraSignalElement {
@@ -83,7 +82,7 @@ export class SubscriptionsTab extends TexraSignalElement {
       hostState.get();
     // Without an account or a plan there is no usage to refresh.
     const connected =
-      Boolean(usage?.length) ||
+      Boolean(usage?.plans.length) ||
       SUBSCRIPTION_AUTH_PROVIDERS.some((id) => auth?.[id]?.accounts.length);
     return html`
       <div class="subscriptions-container">
@@ -106,9 +105,9 @@ export class SubscriptionsTab extends TexraSignalElement {
         ${SUBSCRIPTION_AUTH_PROVIDERS.map(
           (provider) =>
             html`<subscription-section
-              .provider=${SUBSCRIPTION_SECTIONS[provider]}
+              .provider=${provider}
               .auth=${auth?.[provider]}
-              .usage=${usage}
+              .usage=${usage?.accounts[provider]}
             ></subscription-section>`,
         )}
         ${this.renderCliAgents()}

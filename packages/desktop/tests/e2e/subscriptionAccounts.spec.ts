@@ -104,51 +104,55 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   // before showing what the two accounts' model replies would report.
   await expect(
     settings.locator('subscription-section').first(),
-  ).toHaveJSProperty('usage', []);
+  ).toHaveJSProperty('usage', {});
   await settings.locator('settings-app').evaluate((element) => {
     const now = Date.now();
     const hour = 3_600_000;
     const patch = {
-      subscriptionUsage: [
-        {
-          plan: 'chatgpt-subscription',
-          account: 'aaaa',
-          at: now - 2 * hour,
-          windows: [
-            {
-              name: 'primary',
-              percentUsed: 83,
-              windowMinutes: 300,
-              resetAt: now + 3 * hour,
+      subscriptionUsage: {
+        plans: [],
+        accounts: {
+          chatgpt: {
+            aaaa: {
+              plan: 'chatgpt-subscription',
+              at: now - 2 * hour,
+              windows: [
+                {
+                  name: 'primary',
+                  percentUsed: 83,
+                  windowMinutes: 300,
+                  resetAt: now + 3 * hour,
+                },
+                {
+                  name: 'secondary',
+                  percentUsed: 48,
+                  windowMinutes: 10_080,
+                  resetAt: now + 62 * hour,
+                },
+              ],
             },
-            {
-              name: 'secondary',
-              percentUsed: 48,
-              windowMinutes: 10_080,
-              resetAt: now + 62 * hour,
+            bbbb: {
+              plan: 'chatgpt-subscription',
+              at: now - 60_000,
+              windows: [
+                {
+                  name: 'primary',
+                  percentUsed: 12,
+                  windowMinutes: 300,
+                  resetAt: now + 4 * hour,
+                },
+                {
+                  name: 'secondary',
+                  percentUsed: 30,
+                  windowMinutes: 10_080,
+                  resetAt: now + 100 * hour,
+                },
+              ],
             },
-          ],
+          },
+          grok: {},
         },
-        {
-          plan: 'chatgpt-subscription',
-          account: 'bbbb',
-          at: now - 60_000,
-          windows: [
-            {
-              name: 'primary',
-              percentUsed: 12,
-              windowMinutes: 300,
-              resetAt: now + 4 * hour,
-            },
-            {
-              name: 'secondary',
-              percentUsed: 30,
-              windowMinutes: 10_080,
-              resetAt: now + 100 * hour,
-            },
-          ],
-        },
-      ],
+      },
     };
     const app = element as HTMLElementTagNameMap['settings-app'];
     app.receive({ command: 'updateHostState', patch });

@@ -26,7 +26,10 @@ import {
   ModelOptionDataSchema,
 } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
-import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
+import {
+  KnownPlanUsageSchema,
+  PlanUsageSchema,
+} from '@texra/shared/model/subscriptionUsage';
 import {
   SETTINGS_VIEW_COMMANDS,
   WebviewReadyMessageSchema,
@@ -253,8 +256,16 @@ const SubscriptionAuthPageSchema = Schema.Record(
   SubscriptionAuthStatusSchema,
 );
 
-/** Each coding plan's usage; each entry's `plan` names its plan. */
-const SubscriptionUsagePageSchema = Schema.Array(PlanUsageSchema);
+/** Each coding plan's usage, and each signed-in account's by its provider and
+ *  account key. */
+const SubscriptionUsagePageSchema = Schema.Struct({
+  plans: Schema.Array(PlanUsageSchema),
+  accounts: Schema.Record(
+    Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+    Schema.Record(Schema.String, KnownPlanUsageSchema),
+  ),
+});
+export type SubscriptionUsagePage = typeof SubscriptionUsagePageSchema.Type;
 
 /** Outbound: the coding-agent CLIs found on this machine. */
 const CliAgentsPageSchema = Schema.Array(CliAgentSchema);

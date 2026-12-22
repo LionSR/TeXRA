@@ -171,17 +171,27 @@ const CLI_AGENTS: SettingsHostState['cliAgents'] = [
   },
 ];
 
-const SUBSCRIPTION_USAGE: SettingsHostState['subscriptionUsage'] = [
-  {
-    plan: 'chatgpt-subscription',
-    account: 'a',
-    at: 9_900_000,
-    windows: [
-      { name: '5h', percentUsed: 42, resetAt: 20_000_000, windowMinutes: 300 },
-      { name: 'weekly', percentUsed: 93, resetAt: 400_000_000 },
-    ],
+const SUBSCRIPTION_USAGE: SettingsHostState['subscriptionUsage'] = {
+  plans: [],
+  accounts: {
+    chatgpt: {
+      a: {
+        plan: 'chatgpt-subscription',
+        at: 9_900_000,
+        windows: [
+          {
+            name: '5h',
+            percentUsed: 42,
+            resetAt: 20_000_000,
+            windowMinutes: 300,
+          },
+          { name: 'weekly', percentUsed: 93, resetAt: 400_000_000 },
+        ],
+      },
+    },
+    grok: {},
   },
-];
+};
 
 const LATEX: SettingsHostState['latex'] = {
   ...DEFAULT_LATEX_SETTINGS_STATUS,

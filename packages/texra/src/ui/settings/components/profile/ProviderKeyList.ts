@@ -215,7 +215,7 @@ export class ProviderKeyList extends TexraSignalElement {
         ${
           plan
             ? html`<subscription-usage-row
-                .snapshot=${hostState.get().subscriptionUsage?.find((usage) => usage.plan === plan.usageRoute)}
+                .snapshot=${hostState.get().subscriptionUsage?.plans.find((usage) => usage.plan === plan.usageRoute)}
               ></subscription-usage-row>`
             : nothing
         }
