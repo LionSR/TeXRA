@@ -507,7 +507,8 @@ also read by `applyRunRows`.
   input is queued or the run goes on; an open transcript keeps the ones not
   sent (`TranscriptView.suggested`). They are no part of the conversation:
   the model reads them only in a later such request, beside what the user
-  then sent, to judge what to offer.
+  then sent, to judge what to offer. The one recommended is also read in such a
+  request of the project's other tasks.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or dropped unread (a wake note cancelled
   or ended by a stop). A wake stays cancellable until its message commits.

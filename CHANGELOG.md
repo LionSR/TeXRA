@@ -129,9 +129,11 @@ Everything below is relative to 0.40.10.
   the pencil beside it puts it in your draft to change first. `↓` steps through them and
   `Enter` sends the one shown, also in the terminal. You can always write your own. The
   steps you did not take stay under the light bulb beside the input, and behind `↓` in the
-  terminal. When a proof or an answer is harder to follow than it needs to be, one step
-  cleans it up or looks for a simpler one. The model sees which steps you took, and aims
-  the next ones there. Each message you send costs at most one short extra request, and a
+  terminal. The steps look at the whole problem, not only the last answer: a different
+  approach when the current one keeps needing repairs, or one idea that replaces several.
+  For that the task's model also reads the titles and the start of the last answer of up to
+  eight other tasks in the project. It sees which steps you took, and aims the next ones
+  there. Each message you send costs at most one short extra request, and a
   long conversation your provider has not cached gets none. Turn it off under
   **Settings → Agents → Advanced**.
 - **Conversations in different open projects can message each other.** TeXRA asks you
