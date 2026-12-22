@@ -15,7 +15,7 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { SETTINGS_NAV_ENTRIES } from '@ui/settings/settingsNav';
 import { texraGuideUrl } from '@ui/copy/guide';
-import { toElectronAccelerator } from './accelerators';
+import { platformChord } from './accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 import { DESKTOP_SHELL_COMMANDS } from './desktopShellMessages.js';
 import type { DesktopPush } from './desktopOutboundMessages.js';
@@ -232,7 +232,7 @@ export function paletteEntries(platform: OsPlatform): DesktopPaletteEntry[] {
     const accelerator =
       entry.keybinding == null
         ? undefined
-        : toElectronAccelerator(entry.keybinding, platform);
+        : platformChord(entry.keybinding, platform);
     return {
       id,
       label: entry.shortTitle ?? entry.title,
