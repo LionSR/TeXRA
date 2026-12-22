@@ -38,10 +38,11 @@ if (DESKTOP_HEADLESS && process.platform === 'darwin')
 
 // The packaged renderer uses Lit style attributes and bundled font data URLs
 // (codicons/KaTeX). Keep script run locked to app files while allowing
-// those renderer primitives.
+// those renderer primitives. 'wasm-unsafe-eval' lets the page compile the
+// WebAssembly interpreter a live view's code runs in, and no JavaScript text.
 const PRODUCTION_CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",

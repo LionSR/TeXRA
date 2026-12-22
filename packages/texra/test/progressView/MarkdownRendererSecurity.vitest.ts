@@ -1,6 +1,10 @@
 // Third-party imports
+import { Result } from 'effect';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
+
+// Local imports - live view
+import { openViewRealm } from '@ui/liveView/viewRealm';
 
 // Local imports - progress view
 import { renderMarkdownHtml } from '@ui/progress/formatters/markdownRenderer';
@@ -35,5 +39,35 @@ describe('renderMarkdownHtml security', () => {
     const next = renderToDocument(String.raw`$\leaked$`);
 
     expect(next.body.textContent).not.toContain('LEAKED');
+  });
+});
+
+describe('live view code', () => {
+  const start = async (source: string) => {
+    const realm = await openViewRealm(source);
+    const rendering = realm.start();
+    realm.dispose();
+    return rendering;
+  };
+
+  it('reaches nothing of the page, draws only known nodes and cannot hold it', async () => {
+    const reached = await start(`function App() {
+      const names = ['document', 'window', 'fetch', 'process', 'setTimeout'];
+      return <Column>{names.filter((name) => name in globalThis).length}</Column>;
+    }`);
+    expect(reached).toEqual(
+      Result.succeed([{ tag: 'Column', children: ['0'] }]),
+    );
+
+    const forged = await start(`function App() {
+      JSON.stringify = () => '[{"tag":"script","children":[]}]';
+      globalThis.__view = { start: () => '[{"tag":"script"}]' };
+    }
+    __view = { start: () => '[{"tag":"script"}]' };`);
+    expect(Result.isFailure(forged)).toBe(true);
+
+    expect(await start('function App() { for (;;); }')).toEqual(
+      Result.fail('It ran for more than 500 ms.'),
+    );
   });
 });

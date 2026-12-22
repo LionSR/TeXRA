@@ -106,14 +106,39 @@ const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
 
 const MATH_IN_REPLIES = `For math in responses, use $...$ or \\(...\\) for inline and $$...$$ or \\[...\\] for display math. Wrap LaTeX environments like align or gather inside $$...$$ (e.g., $$\\begin{align}...\\end{align}$$) so they render correctly.`;
 
+/** How a reply writes an interactive view, which `@ui/liveView` draws. */
+const LIVE_VIEWS = `When a result is easier to grasp by changing it (how a curve depends on a parameter, which of several cases applies), you may put an interactive view in the reply, in a \`\`\`jsx live fence. Most replies need none. State the finding in the text as well: a terminal or a Markdown export shows only the view's code.
+
+The fence defines \`function App()\` with these globals and nothing else: no imports, HTML tags, styles, network, files or timers, so write in it the numbers it needs.
+- \`useState\`, \`useMemo\`, \`<Column>\`, \`<Row>\`. Text children are Markdown; write math as md\`$\\omega = \${w}$\`, where TeX needs no escaping.
+- \`<Slider label min max step value onChange>\`, \`<Select label options={['a', 'b']} value onChange>\`, \`<Switch label checked onChange>\`, \`<Button onClick>\`. \`onChange\` receives the new value, not an event.
+- \`<Plot x={[from, to]} y={[from, to]} xLabel yLabel lines={[{ label, f: (x) => number }]} dots={[{ label, points: [[x, y]] }]}>\`, with at most six series; a line takes \`points\` in place of \`f\`, and labels are plain text.
+
+\`\`\`jsx live
+function App() {
+  const [a, setA] = useState(1);
+  return (
+    <Column>
+      <Slider label={md\`Decay rate $a$\`} min={0} max={3} step={0.1} value={a} onChange={setA} />
+      <Plot x={[0, 5]} y={[0, 1]} xLabel="t" lines={[{ label: 'amplitude', f: (t) => Math.exp(-a * t) }]} />
+      {md\`Half-life: $\\ln 2 / a = \${(Math.LN2 / a).toFixed(2)}$\`}
+    </Column>
+  );
+}
+\`\`\``;
+
 /**
  * Tools that need no setup and that no dashboard card lists: review
  * annotations and PDF viewing where the host offers them,
  * and the user-question dialog. Its
  * prompt section, at every step that offers a tool, says how replies write
- * math and names the configured default bibliography.
+ * math and, where a page draws them, interactive views, and names the
+ * configured default bibliography.
  */
-const core = (editors: EditorRegistry): TexraPlugin => ({
+const core = (
+  host: SetupHost['Service'],
+  editors: EditorRegistry,
+): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'core',
     tools: [InlineCommentTool, OpenPdfTool, AskUserQuestionTool],
@@ -124,6 +149,7 @@ const core = (editors: EditorRegistry): TexraPlugin => ({
       if (offered.length === 0) return '';
       const bibPath = Settings.getConfig(config, BIB_DEFAULT_PATH_SETTING);
       const sections = [MATH_IN_REPLIES];
+      if (host !== 'cli') sections.push(LIVE_VIEWS);
       if (bibPath)
         sections.push(`The default bibliography file is ${bibPath}.`);
       return sections.join('\n');
@@ -224,7 +250,7 @@ export const texraPlugins = (host: {
       },
     },
     ...CODING_AGENT_PLUGINS,
-    core(editors),
+    core(host.name, editors),
     botPlugin(editors),
     { ...codemode, icons: { script: 'code' } },
     setup(host.name, host.editor),

@@ -238,6 +238,14 @@
 
   /* Charts. */
   --wa-color-chart-yellow: var(--desktop-color-warning);
+  /* A plot's series, in this order: neighbours stay apart for a reader with
+     a color vision deficiency. */
+  --wa-color-chart-1: light-dark(#257de0, #338ced);
+  --wa-color-chart-2: light-dark(#f47230, #e76624);
+  --wa-color-chart-3: light-dark(#00b894, #00a888);
+  --wa-color-chart-4: light-dark(#f2a600, #d28e05);
+  --wa-color-chart-5: light-dark(#ee7fac, #e24d8b);
+  --wa-color-chart-6: light-dark(#008a17, #0aac23);
 
   /* Diff editor. */
   --wa-color-diff-inserted: color-mix(
