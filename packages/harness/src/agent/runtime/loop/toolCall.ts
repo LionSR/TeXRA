@@ -320,9 +320,8 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   // As the run history stores it: `consumedFollowUps` (own rows) and
   // `facts` dropped, `files` without their bytes.
   const stored = Schema.decodeUnknownSync(FinishedToolResultSchema)(valid);
-  // An executed call's PostToolUse hooks read the stored result; the
-  // follow-ups its result answers and its facts about the run commit too.
-  if (pre) yield* pre.after(stored);
+  // The follow-ups the result answers and its facts about the run commit
+  // with it.
   const answered = executedResult?.consumedFollowUps ?? [];
   yield* commit(
     call,
@@ -332,6 +331,9 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
     ],
     Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
   );
+  // An executed call's PostToolUse hooks run once its result is stored: a
+  // stop that cuts a slow one keeps what the call did.
+  if (pre) yield* pre.after(stored);
 });
 
 /**
