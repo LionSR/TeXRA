@@ -33,8 +33,8 @@ export interface ITool<E = Error, R = never> {
   readonly hostCapability?: string;
   /**
    * Where its calls run beside their siblings (omitted: `'barrier'`).
-   * Declared on the tool, not the YAML-overridable definition, so an agent
-   * config cannot move an arbitrary tool out of order.
+   * Declared on the tool, never in a run's configuration, so a launch
+   * cannot move an arbitrary tool out of order.
    *
    * - `'parallel'`: side-effect-free AND approval-free, so calls of one
    *   response (or one script) run concurrently within the parallel window. A

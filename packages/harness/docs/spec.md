@@ -5,9 +5,8 @@ session store guarantees, what a run writes and when, how a run continues from
 its rows, and what survives a crash. It describes the code as it is. It does not
 describe planned behavior.
 
-For a walkthrough with code, read the Durable Protocol guide first
-([`docs/api/durable-protocol.md`](../../../docs/api/durable-protocol.md), published
-at [texra.ai/api/durable-protocol](https://texra.ai/api/durable-protocol)).
+For a walkthrough with code, read
+[Saved runs, resume and approvals](https://texra.ai/api/durable-protocol) first.
 
 ## Conventions
 
@@ -19,11 +18,14 @@ verbatim: a quoted literal, as in
 opening words of a message. A citation with no path names text in the file
 cited last.
 
-Paths are relative to `packages/harness/src/` unless they start with
-`src/test-kernel/` (the repository's test suite), `packages/` or `.agents/`
-(the repository's design notes). `scripts/check-guidance-refs.mjs` fails a
-citation whose file is missing or does not hold its name. It cannot tell that the named code still does what the sentence says, so a
-change to cited code updates the citation.
+The cited files are in the
+[repository](https://github.com/LionSR/TeXRA), not in the npm package, which
+holds the built code and this document. Paths are relative to
+`packages/harness/src/` unless they start with `src/test-kernel/` (the
+repository's test suite), `packages/` or `.agents/` (the repository's design
+notes). `scripts/check-guidance-refs.mjs` fails a citation whose file is missing
+or does not hold its name. It cannot tell that the named code still does what
+the sentence says, so a change to cited code updates the citation.
 
 "The store" is the session database. "A row" is one record of its `event` table;
 its kind is its `type` column.
@@ -617,8 +619,8 @@ helper call, which records no row (W1).
 
 **W3.** A call's `tool.intent` MUST commit after its PreToolUse hooks and its
 guard, and before its body (`agent/runtime/loop/toolCall.ts#bodyStarts`,
-`agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
-command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
+`agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for the
+call's approval (`agent/runtime/loop/toolGuard.ts#callApproval`). The
 intent names the call (its origin and id) and nothing else: the call's tool,
 input and card are the row that issued it, a `response` or a `script.call`,
 which a display read shows as the card's `tool.start`
@@ -1030,10 +1032,28 @@ A decision is one of `approve`, `submit`, `skip`,
 
 ## 9. Crash guarantees
 
-The guarantees, numbered as in the package README. They follow from the
-write points and the resume rules of sections 2 to 8. No suite checks them
-today: the crash-point suite replayed a run on a canned model that the
-build carried for it, and went with that model.
+The guarantees follow from the write points and the resume rules of sections
+2 to 8. No suite cuts a run at each of its commits and checks all of them.
+What is checked today, each on a scripted model:
+
+- **a process killed in a script** (I4, I5): Another process resumes the run.
+  The script and the call it left running settle as outcome unknown, and the
+  child that had finished is not launched again
+  (`packages/harness/example/08-crash-and-resume.ts#resumeProgram`).
+- **a response's calls cut in the middle** (I2, I4): The finished call and the
+  call left running are not run again, the latter settles as outcome unknown,
+  and every call is delivered with one result
+  (`packages/harness/test/agent/followUp/ToolUseDispatchInterruption.vitest.ts#'leaves no half-delivered tool turn in history, and resume pairs every call'`).
+- **a store cut after the results that end a turn**: The resume asks the model
+  nothing more
+  (`#'a turn its delivered results ended stays ended across a crash before its end is recorded'`).
+- **a message left queued**: It is answered once, also when its producer writes
+  it again after the restart
+  (`packages/harness/test/agent/followUp/ToolUseWait.vitest.ts#'delivers a follow-up its rows still queue exactly once, with the message it becomes (C3)'`).
+- **a child's result sent again** (I6): Its parent is given it once
+  (`packages/harness/test/agent/followUp/ToolUseFollowUp.vitest.ts#'admits a replayed child delivery at most once'`).
+
+No suite is written for I1, I3, I7, I8 or I9. The guarantees:
 
 - **I1**: Where the model answers a resent turn as it did before, recovery
   reaches the clean run's outcome: its answers, view edits, call results,
@@ -1157,8 +1177,8 @@ its title.
   call, not one execution of an arbitrary external effect (section 9).
 - **No once-only billing.** A resume sends again a turn whose outcome no
   row recorded (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`); the
-  earlier attempt may have been billed. The suite asserts at most one committed
-  response per invocation (I3), not one billing.
+  earlier attempt may have been billed. I3 bounds the committed responses of
+  an invocation, not its billings.
 
 ## 12. Open questions
 

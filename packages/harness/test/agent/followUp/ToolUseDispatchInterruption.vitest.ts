@@ -162,6 +162,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           expect(resumed.outcome).toBe('completed');
 
+          expect(toolA.call).toHaveBeenCalledTimes(1);
           // The call whose body started is not re-run blind: it settles as
           // outcome unknown, and the model decides from that.
           expect(toolB.call).toHaveBeenCalledTimes(1);
