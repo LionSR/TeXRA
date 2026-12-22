@@ -1,7 +1,7 @@
 /**
- * The goal: "Run as Goal" runs a background script of the conversation
- * that approved the plan, and that script only calls a strategy, the `goal`
- * export of the script module `goal.strategy` names. The strategy decides
+ * The goal: an approved plan with a `goal` runs a background script of the
+ * conversation that proposed it, and that script only calls a strategy, the
+ * `goal` export of the module `goal.strategy` names. The strategy decides
  * the rounds, what context each starts from and when to stop, and resolves
  * to the goal's result (`GoalResultSchema`). The default strategy is the
  * goal plugin's own module, `builtIn:goal` (`goal.js`); a plugin replaces it

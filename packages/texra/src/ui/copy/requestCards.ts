@@ -90,7 +90,9 @@ export const REQUEST_ASK = Object.freeze({
   command: 'Run a command',
   /** The words before the edited file: `Edit draft.tex`. */
   edit: 'Edit',
-  plan: 'Approve this plan',
+  /** A plan the agent works on itself, or one that runs as a goal. */
+  plan: (goal: boolean): string =>
+    goal ? 'Run this plan as a goal' : 'Approve this plan',
   /** The words before the plugin's name; one with native code says so
    *  after it. */
   pluginTrust: 'Trust and load plugin',

@@ -77,7 +77,7 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
     case 'proposal':
       return proposalAsk(payload.data);
     case 'planApproval':
-      return REQUEST_ASK.plan;
+      return REQUEST_ASK.plan(payload.data.goal !== undefined);
     case 'userQuestion':
       return REQUEST_ASK.questions(payload.data.questions.length);
     case 'pluginTrust':

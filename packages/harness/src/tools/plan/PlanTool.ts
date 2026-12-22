@@ -1,10 +1,10 @@
 /**
  * The plan tool: propose or replace the plan, a plain objective document
  * stating what to achieve, the approach, and a verifiable stopping
- * condition. Every proposal gates on the user's approval: approve, reject,
- * or run the plan as a goal, which runs the configured goal strategy
- * (`goalScript`) as a background script of this conversation with the plan
- * as its objective.
+ * condition. Every proposal gates on the user's approval. A plan proposed
+ * with a `goal` runs, once approved, as the configured goal strategy
+ * (`goalScript`): a background script of this conversation with the plan as
+ * its objective.
  */
 
 // Third-party imports
@@ -17,11 +17,7 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { goalGrant } from '@agent/runtime/runGrants';
 import { withLogChannel } from '@logger/effectLog';
-import {
-  APPROVAL_BYPASS_KINDS,
-  NO_APPROVAL_GRANTS,
-  type ApprovalBypassKind,
-} from '@shared/approvalBypassKind';
+import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { Settings } from '@shared/config/settings';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import {
@@ -30,6 +26,7 @@ import {
   PlanSchema,
   RunIdSchema,
   runsScript,
+  ToolError,
   type Plan,
   type ToolFact,
   type ToolResult,
@@ -58,27 +55,22 @@ class GoalRunning extends Schema.TaggedError<GoalRunning>()('GoalRunning', {
   runId: RunIdSchema,
 }) {}
 
-/** The run a plan answered with a goal launched, on its result. */
+/** The run an approved goal launched, on its result. */
 const LaunchedSchema = Schema.Struct({ runId: RunIdSchema });
-
-/** What a goal the user armed auto-approves: commands alone, or all agent
- *  work. */
-const GOAL_AUTO_APPROVALS: Record<
-  'commands' | 'allAgentWork',
-  readonly ApprovalBypassKind[]
-> = {
-  commands: ['bash'],
-  allAgentWork: [...APPROVAL_BYPASS_KINDS],
-};
 
 const PlanToolInputSchema = Schema.Struct({
   ...PlanSchema.fields,
-  maxCostUsd: optionalInput(
-    Schema.Union([
-      GoalBudgetUsdSchema.check(Schema.isGreaterThan(0)),
-      Schema.Literal('unlimited'),
-    ]),
-    'For this goal only. Specify a positive USD amount only if the user requested it, or "unlimited" only if they explicitly requested no spending limit. Otherwise leave null for the user default. Spending is checked between rounds and can exceed the budget.',
+  goal: optionalInput(
+    Schema.Struct({
+      maxCostUsd: optionalInput(
+        Schema.Union([
+          GoalBudgetUsdSchema.check(Schema.isGreaterThan(0)),
+          Schema.Literal('unlimited'),
+        ]),
+        'Specify a positive USD amount only if the user requested it, or "unlimited" only if they explicitly requested no spending limit. Otherwise leave null for the user default. Spending is checked between rounds and can exceed the budget.',
+      ),
+    }),
+    'Run the plan as a goal: rounds in the background until a separate judge confirms the stopping condition. Leave null to work on the plan yourself in this conversation.',
   ),
 });
 
@@ -96,24 +88,14 @@ const approvedPlan = (plan: Plan): ToolFact => ({
  * Run the just-approved plan as a goal: a background script of this
  * conversation that runs the strategy `goal.strategy` names, whose rounds
  * are this agent again (`self()`), with the plan document verbatim as its
- * objective and the auto-approvals the user's answer chose on the script's
- * run, which its rounds inherit.
- * The conversation's own approvals stay as they were.
+ * objective. Its rounds run shell commands without asking and otherwise
+ * follow the conversation's approvals.
  */
 const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
   call: RunToolCall,
   plan: Plan,
   maxCostUsd: number,
-  armed: 'commands' | 'allAgentWork',
 ) {
-  // A goal forks a conversation and reports to its later turns: a run no
-  // later turn reaches has none, and a script's run is no conversation to
-  // fork.
-  if (!call.canReceiveReplies || runsScript(call.run.config))
-    return executed(
-      'A goal runs from a conversation, forks it and reports to its later turns; this run is not one: work on the approved plan in this run instead.',
-      'Plan approved: no goal outside a conversation',
-    );
   const strategy = yield* Settings.get(call.env.roots, GOAL_STRATEGY_SETTING);
   const script = yield* backgroundScript(
     call,
@@ -123,7 +105,7 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
       timeoutMs: MAX_TIMEOUT_MS,
     },
     GOAL_TITLE,
-    goalGrant(GOAL_AUTO_APPROVALS[armed])(NO_APPROVAL_GRANTS),
+    goalGrant(['bash'])(NO_APPROVAL_GRANTS),
   );
   const parent = call.run.runId;
   const runs = yield* RunRegistry;
@@ -157,13 +139,13 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
   );
   if (existing !== undefined)
     return executed(
-      `The plan is approved, but a goal is already running (run ${existing}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
+      `The plan is approved, but a goal is already running (run ${existing}): it was not started again. Work on the plan in this conversation, or stop that goal first and propose the plan again.`,
       'Plan approved: a goal is already running',
     );
   return {
     ...script.receipt,
     output:
-      `The user approved this plan and runs it as a goal: a background ` +
+      `The plan is approved and runs as a goal: a background ` +
       `script runs you again in rounds until a round says the stopping ` +
       `condition holds and a separate judge's checks confirm it, or the goal ` +
       `pauses.\n\n` +
@@ -182,48 +164,50 @@ const proposePlan = Effect.fn('PlanTool.proposePlan')(function* (
   call: RunToolCall,
   input: PlanToolInput,
 ) {
+  // A goal forks a conversation and reports to its later turns: a run no
+  // later turn reaches has none, and a script's run is no conversation to
+  // fork.
+  if (
+    input.goal != null &&
+    (!call.canReceiveReplies || runsScript(call.run.config))
+  )
+    return yield* new ToolError(
+      'A goal runs from a conversation, forks it and reports to its later turns; this run is not one. Propose the plan without `goal` and work on it in this run.',
+    );
   const plan = { objective: input.objective };
   call.run.onProgress?.(`plan: ${plan.objective}`);
   // Resolve the default before asking. A later settings change must not
   // change the amount the user saw when approving this goal.
-  const maxCostUsd =
-    input.maxCostUsd === 'unlimited'
-      ? 0
-      : (input.maxCostUsd ??
-        (yield* Settings.get(call.env.roots, GOAL_MAX_COST_SETTING)));
+  const goal =
+    input.goal == null
+      ? undefined
+      : {
+          maxCostUsd:
+            input.goal.maxCostUsd === 'unlimited'
+              ? 0
+              : (input.goal.maxCostUsd ??
+                (yield* Settings.get(call.env.roots, GOAL_MAX_COST_SETTING))),
+        };
   yield* Effect.logInfo('Requesting approval for plan objective');
 
   const result = yield* requestApproval(call, {
     kind: 'planApproval',
-    // The tool is offered only while the goal plugin is on, so the user can
-    // always run an approved plan as a goal.
-    data: { plan, maxCostUsd },
+    data: { plan, goal },
   });
 
   if (result.action === 'approve') {
-    yield* Effect.logInfo('Plan approved by user');
-    return {
-      ...executed(
-        'Plan approved by the user. Work toward the objective.',
-        'Plan approved: proceed with implementation',
-      ),
-      facts: [approvedPlan(plan)],
-    };
-  }
-
-  if (result.action === 'approve_and_goal') {
-    yield* Effect.logInfo('Plan approved by user with goal mode');
-    const goal = yield* runPlanAsGoal(
-      call,
-      plan,
-      maxCostUsd,
-      result.autoApproveAll ? 'allAgentWork' : 'commands',
-    );
+    yield* Effect.logInfo('Plan approved');
+    const approved = goal
+      ? yield* runPlanAsGoal(call, plan, goal.maxCostUsd)
+      : executed(
+          'Plan approved. Work toward the objective.',
+          'Plan approved: proceed with implementation',
+        );
     // Approved whether or not the goal started; only a launch that failed
     // (an error result, which carries no facts) leaves it unrecorded.
-    return goal.status === 'executed'
-      ? { ...goal, facts: [approvedPlan(plan)] }
-      : goal;
+    return approved.status === 'executed'
+      ? { ...approved, facts: [approvedPlan(plan)] }
+      : approved;
   }
 
   yield* Effect.logInfo(`Plan approval: ${result.action}`).pipe(
@@ -237,9 +221,9 @@ const proposePlan = Effect.fn('PlanTool.proposePlan')(function* (
 export const PlanTool = defineTool({
   name: PLAN,
   requiresApproval: 'inBody',
-  description: `Propose or replace the current plan. Pass \`objective\` as a plain document stating what to achieve, the intended approach, and a verifiable stopping condition. When approval is required, the user may approve the plan, run it as a goal (working in rounds until the stopping condition is verified), or reject it. Otherwise, it is approved as proposed. Include a goal budget only at the user’s request. Propose a new plan only when the objective, approach or requested budget changes.`,
+  description: `Propose or replace the current plan. Pass \`objective\` as a plain document stating what to achieve, the intended approach, and a verifiable stopping condition. Set \`goal\` when the objective is worth sustained work and its stopping condition can be checked: rounds of you then work on it in the background until a separate judge confirms the condition. When approval is required, the user approves or rejects the plan as proposed. Otherwise, it is approved at once and a goal starts. Propose a new plan only when the objective, the approach or how it runs changes.`,
   schema: PlanToolInputSchema,
-  // A plan run as a goal answers a script the goal's run.
+  // A script whose plan starts a goal gets the goal's run back.
   returns: Schema.Union([LaunchedSchema, ToolOutputSchema]),
   execute: (input: PlanToolInput) =>
     inRunSession((call) => proposePlan(call, input)),

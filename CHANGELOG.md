@@ -343,9 +343,10 @@ relative to 0.40.10.
   `claude_code` call no longer grants later shell commands, and the setup
   assistant's configuration tools now ask.
 - **Goal mode is a plugin and a script.** Turn it on or off in Settings ›
-  Plugins; `texra.goal.enabled` is no longer read. **Run as goal** on a plan
-  runs the goal as background rounds of the same agent, and the `plan` tool
-  takes only `objective`.
+  Plugins; `texra.goal.enabled` is no longer read. A plan that
+  names a goal runs as background rounds of the same agent once approved, and
+  under Auto-approve it starts at once. The agent decides which plans run
+  this way, so the plan card has no separate **Run as goal** button.
 - **Project instructions come from `AGENTS.md`.** `.texrarules` is no longer
   read; rename it. With no `AGENTS.md` in the workspace,
   `~/.texra/AGENTS.md` is used.

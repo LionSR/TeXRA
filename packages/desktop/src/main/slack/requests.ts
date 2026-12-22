@@ -126,13 +126,14 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       break;
     }
     case 'planApproval': {
-      const { plan, maxCostUsd } = payload.data;
-      lines.push(
-        REQUEST_ASK.plan,
-        plan.objective,
-        PLAN_GOAL_COPY.budget(maxCostUsd),
-        `TeXRA ${PLAN_GOAL_COPY.progressViewExplanation}`,
-      );
+      const { plan, goal } = payload.data;
+      lines.push(REQUEST_ASK.plan(goal !== undefined), plan.objective);
+      if (goal)
+        lines.push(
+          PLAN_GOAL_COPY.commands,
+          PLAN_GOAL_COPY.budget(goal.maxCostUsd),
+          PLAN_GOAL_COPY.rounds,
+        );
       break;
     }
     case 'userQuestion': {
@@ -166,18 +167,14 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
   }
   if (payload.kind !== 'userQuestion') {
     offer(requestPrimaryLabel(payload.kind), REQUEST_ACTIONS[payload.kind].y);
-    if (payload.kind === 'planApproval') {
-      offer(PLAN_GOAL_COPY.action, REQUEST_ACTIONS.planApproval.r);
-    } else {
-      const grant = offeredGrant(
-        request,
-        runViewOf(session.view.current().listing, runId),
-      );
-      if (grant) {
-        if (grant === 'superYolo')
-          lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
-        offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
-      }
+    const grant = offeredGrant(
+      request,
+      runViewOf(session.view.current().listing, runId),
+    );
+    if (grant) {
+      if (grant === 'superYolo')
+        lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
+      offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
     }
   }
   offer(requestDeclineLabel(payload.kind), declineDecision(payload.kind));

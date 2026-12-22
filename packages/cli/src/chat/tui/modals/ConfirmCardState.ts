@@ -38,13 +38,11 @@ interface ConfirmCardHint extends KeyHint {
 
 /** One key of a card's keymap: its hint and what pressing it answers.
  *  `'feedback'` opens the rejection note instead of deciding. */
-export interface ConfirmCardKeyRow extends ConfirmCardHint {
+interface ConfirmCardKeyRow extends ConfirmCardHint {
   readonly decision: RunDecision | 'feedback';
 }
 
-export interface ConfirmCardHintOptions<
-  Extra extends ConfirmCardHint = ConfirmCardHint,
-> {
+export interface ConfirmCardHintOptions {
   /** The request kind answered: what `y`, `n` and Esc send is its row of
    *  `REQUEST_ACTIONS`. A kind that declines with a note opens the note on
    *  `n`; one that stops the task stops it at once. Its words are the
@@ -53,7 +51,6 @@ export interface ConfirmCardHintOptions<
   /** The run grant the `a` row turns on (`offeredGrant`); none where the
    *  request offers none. */
   readonly grant?: ApprovalBypassKind | null;
-  readonly extraActions?: readonly Extra[];
 }
 
 interface ConfirmCardHintWidthOptions extends ConfirmCardHintOptions {
@@ -85,13 +82,10 @@ export function confirmCardPulsedTitle(nowMs: number, title: string): string {
  * The card's keymap in hint order, one row per letter key. Esc is not a row:
  * it always declines, and `confirmCardKeyHints` appends its hint last.
  */
-export function confirmCardKeyRows<
-  Extra extends ConfirmCardHint = ConfirmCardKeyRow,
->({
+export function confirmCardKeyRows({
   kind,
   grant,
-  extraActions = [],
-}: ConfirmCardHintOptions<Extra>): (ConfirmCardKeyRow | Extra)[] {
+}: ConfirmCardHintOptions): ConfirmCardKeyRow[] {
   const feedback = takesNote(kind);
   const decline = declineAction(kind);
   return [
@@ -118,7 +112,6 @@ export function confirmCardKeyRows<
             decision: { action: APPROVE_SESSION_ACTION },
           } as const,
         ]),
-    ...extraActions,
   ];
 }
 
@@ -172,13 +165,6 @@ export function confirmCardKeyHintsForWidth(
   const candidates: readonly KeyHint[][] = [
     fullHints,
     compactHints,
-    // The one extra key a narrow card keeps: a card's own first action (its
-    // narrowest grant, as the plan card's commands-only goal), else `a`.
-    compactHints.filter(
-      (hint) =>
-        isCoreApprovalHint(hint) ||
-        hint.key === (options.extraActions?.[0]?.key ?? 'a'),
-    ),
     compactHints.filter(isCoreApprovalHint),
   ];
   return firstFittingCandidate({

@@ -147,7 +147,9 @@ export type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
 
 export const PlanApprovalRequestSchema = Schema.Struct({
   plan: PlanSchema,
-  maxCostUsd: GoalBudgetUsdSchema,
+  /** The budget of the goal the plan runs as; absent when the proposing run
+   *  works on it itself. */
+  goal: Schema.optional(Schema.Struct({ maxCostUsd: GoalBudgetUsdSchema })),
 });
 /** A request to approve the plan a run proposes. */
 export type PlanApprovalRequest = (typeof PlanApprovalRequestSchema)['Type'];

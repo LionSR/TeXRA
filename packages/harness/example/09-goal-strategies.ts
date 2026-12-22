@@ -1,7 +1,7 @@
 /**
  * Example 09: two goal strategies on one kernel.
  *
- * A plan the user runs as a goal calls a strategy: the `goal` export of the
+ * A plan proposed with a `goal` calls a strategy once approved: the `goal` export of the
  * script module the `goal.strategy` setting names. The kernel's part is the
  * same for both runs here: the plan approval, the background script, the
  * `self()` rounds, the spend each round reports.
@@ -39,7 +39,6 @@ import {
   GOAL_MAX_COST_SETTING,
   GOAL_STRATEGY_SETTING,
   GoalResultSchema,
-  type PendingRequest,
 } from '@texra-ai/worldline/schemas';
 
 import {
@@ -114,7 +113,7 @@ const proposeAndHold = (
     {
       name: 'script',
       input: {
-        code: `await tools.plan(${JSON.stringify({ objective, maxCostUsd })});\nawait tools.hold_turn({});`,
+        code: `await tools.plan(${JSON.stringify({ objective, goal: { maxCostUsd } })});\nawait tools.hold_turn({});`,
       },
     },
   ],
@@ -218,9 +217,6 @@ const runGoal = (session: LocalSession, opening: string) =>
       instruction: opening,
       model: route.model,
       interactive: true,
-      // The plan is a person's to answer here: under the default policy it
-      // would be approved unasked, as a plan and never as a goal.
-      approval: 'ask',
     });
     // Read the child from the snapshot that contains its delivered result.
     const goal = yield* conversation.view.pipe(
@@ -253,14 +249,6 @@ const runGoal = (session: LocalSession, opening: string) =>
 const program = Effect.gen(function* () {
   const sessions = yield* Sessions;
   const session = yield* sessions.open(platform.roots);
-  yield* session.attach({
-    approve: (request: PendingRequest) =>
-      Effect.succeed(
-        request.payload.kind === 'planApproval'
-          ? { action: 'approve_and_goal' as const }
-          : { action: 'approve' as const },
-      ),
-  });
 
   // 1. The default strategy: forked rounds, the previous report.
   const a = yield* runGoal(session, 'Pursue goal A. Budget $12.');

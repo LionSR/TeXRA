@@ -24,18 +24,18 @@ Each group can use a different model. [Set a spending cap](#spending-limits) fir
 
 ## Goals
 
-Name a condition you can check, and let it run until it is met:
+Name a condition that can be checked, and TeXRA works until it is met:
 
 ```text
 Make a plan with this goal: every lemma in notes.tex has a complete proof, and the file compiles. Spend at most $20.
 ```
 
-Then choose **Run as goal** on the plan card. The card appears only when the approval policy is **Ask**.
+The assistant can also start a goal on its own when a task needs sustained work. Under **Auto-approve** it starts at once. Under **Ask** you approve the plan and its budget first.
 
 Work goes in rounds. When a round claims to be done, an agent that did not see the work checks every requirement, and what fails goes back. Requirements it could not check do not stop the goal, so read them in the final report.
 
 ::: warning
-**Run as goal** approves shell commands inside the goal. File edits still ask.
+Shell commands inside a goal run without asking, even under **Ask**. File edits still ask.
 :::
 
 ## Scripts

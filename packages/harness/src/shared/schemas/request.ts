@@ -65,10 +65,6 @@ export const RequestDecisionSchema = Schema.Union([
     action: Schema.Literal('approve'),
     edit: Schema.optional(ApprovalEditSchema),
   }),
-  Schema.Struct({
-    action: Schema.Literal('approve_and_goal'),
-    autoApproveAll: Schema.optional(Schema.Literal(true)),
-  }),
   /** A user question's answers, keyed by question text. */
   Schema.Struct({
     action: Schema.Literal('submit'),
@@ -139,7 +135,7 @@ const REQUEST_ANSWERS = {
   bash: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
-  planApproval: ['approve', 'approve_and_goal'],
+  planApproval: ['approve'],
   userQuestion: ['submit', 'skip'],
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 

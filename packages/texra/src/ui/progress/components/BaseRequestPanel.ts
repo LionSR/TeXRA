@@ -66,7 +66,7 @@ import {
 
 /** A run-scoped grant the primary's ▾ menu offers: approve this request and
  *  stop asking about its kind for the rest of the run. */
-export interface RunGrant {
+interface RunGrant {
   readonly label: string;
   /** What else the grant turns on, when the label alone undersells it. */
   readonly scope?: string;
@@ -150,7 +150,7 @@ export abstract class BaseRequestPanel<
   /** The run-scoped grant on the primary's ▾ menu: the one that answers the
    *  request on its run (`offeredGrant`). The delegated-work grant's scope
    *  names the edits and commands it also turns on. */
-  protected get grant(): RunGrant | null {
+  private get grant(): RunGrant | null {
     const kind = this.grantKind;
     if (kind === null) return null;
     return {
@@ -161,7 +161,7 @@ export abstract class BaseRequestPanel<
     };
   }
 
-  /** Kind-specific keys (d, s, r, k …). */
+  /** Kind-specific keys (`d`, `e`). */
   protected handleExtraKey(_key: string): boolean {
     return false;
   }

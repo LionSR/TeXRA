@@ -936,21 +936,21 @@ The request kinds are a closed set the harness declares
 takes besides the two declines, `reject` and `deny`
 (`shared/schemas/request.ts#REQUEST_ANSWERS`):
 
-| Kind           | Asks                                    | Answered with                 |
-| -------------- | --------------------------------------- | ----------------------------- |
-| `toolEdit`     | approval of a file edit                 | `approve`                     |
-| `bash`         | approval of a command                   | `approve`                     |
-| `pluginTrust`  | trust of a plugin, or enabling it again | `approve`                     |
-| `proposal`     | approval of a proposed agent run        | `approve`                     |
-| `planApproval` | approval of a plan                      | `approve`, `approve_and_goal` |
-| `userQuestion` | answers to questions                    | `submit`, `skip`              |
+| Kind           | Asks                                    | Answered with    |
+| -------------- | --------------------------------------- | ---------------- |
+| `toolEdit`     | approval of a file edit                 | `approve`        |
+| `bash`         | approval of a command                   | `approve`        |
+| `pluginTrust`  | trust of a plugin, or enabling it again | `approve`        |
+| `proposal`     | approval of a proposed agent run        | `approve`        |
+| `planApproval` | approval of a plan, and its goal if any | `approve`        |
+| `userQuestion` | answers to questions                    | `submit`, `skip` |
 
 Every request blocks the tool call that opened it, and one decision answers
 it and lets that one waiting call go on.
 
 ### 8.2 Decisions
 
-A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
+A decision is one of `approve`, `submit`, `skip`,
 `reject` and `deny`
 (`shared/schemas/request.ts#RequestDecisionSchema`).
 
