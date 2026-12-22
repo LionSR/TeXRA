@@ -8,26 +8,22 @@
  */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Context, Effect } from 'effect';
 
 // Local imports
 import { Inbox } from '@agent/followUp/Inbox';
-import { openProject } from '@agent/runtime/peerSessions';
+import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import { requestApproval } from '@agent/runtime/requests';
 import { SessionRoots } from '@platform/rootedFs';
 import { ToolError, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import {
-  acceptsFollowUp,
-  runViewOf,
-  type RunView,
-} from '@shared/session/sessionView';
+import { acceptsFollowUp, runViewOf } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
 
 /**
- * Send `message` from the calling run to `recipient`, a run of this project
- * or of the open `project`. Any run may message any run, whatever their
+ * Send `message` from the calling run to run `target`, of this project or of
+ * any other open one, which its id alone finds. Any run may message any run, whatever their
  * places in the supervision tree, and a message to a blocked or waiting run
  * wakes it, as it does one that ended. A run's message to a run its user
  * stopped is refused, and the sender is told: only the user's own message
@@ -37,14 +33,21 @@ import { executed } from '@tools/core/result';
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   caller: RunId,
-  recipient: RunView,
+  target: RunId,
   message: string,
-  project?: string | null,
 ) {
-  const target = recipient.id;
   const own = yield* (yield* SessionViewAccess).latest;
   const label = runViewOf(own, caller)?.label ?? caller;
-  const across = (yield* openProject(project)) !== undefined;
+  const project = yield* projectOfRun(target);
+  const across = project !== undefined;
+  const { latest } = across
+    ? Context.get(yield* openProject(project), SessionViewAccess)
+    : yield* SessionViewAccess;
+  const recipient = runViewOf(yield* latest, target);
+  if (!recipient)
+    return yield* new ToolError(
+      `Run not found: ${target}. List the runs to choose one.`,
+    );
   const { workspace } = yield* SessionRoots;
   if (!across && target === caller)
     return yield* new ToolError('A run cannot send a message to itself.');
@@ -62,7 +65,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
       {
         kind: 'bash',
         data: {
-          command: `Send a message to "${recipient.description ?? recipient.label}" in ${project}:\n\n${message}`,
+          command: `Send a message to "${recipient.description ?? recipient.label}" in ${project}, and get its answer back:\n\n${message}`,
         },
       },
     );
@@ -78,19 +81,16 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     across && workspace !== undefined
       ? { project: workspace, label }
       : undefined;
-  // A reply to another project has to name it.
-  const address = elsewhere
-    ? ` project="${escapeAttr(elsewhere.project)}"`
-    : '';
   const submit = Effect.gen(function* () {
     const { historyId } = (yield* SessionViewAccess).reader;
     return yield* (yield* Inbox).submit(
       target,
       {
         text: [
-          `<run-message from="${escapeAttr(caller)}" agent="${escapeAttr(label)}"${address}>`,
+          `<run-message from="${escapeAttr(caller)}" agent="${escapeAttr(label)}">`,
           escapeText(message),
           '</run-message>',
+          `This is from another agent, not the user. Your final answer goes back to it.`,
         ].join('\n'),
         // The transcript links the sender by identity and truncates its own
         // preview. Preserve the whole message when the reader expands it.
@@ -101,8 +101,9 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     );
   });
   // The project may have closed or reopened while the person decided.
-  const peer = yield* openProject(project);
-  const result = yield* peer ? Effect.provide(submit, peer) : submit;
+  const result = yield* across
+    ? Effect.provide(submit, yield* openProject(project))
+    : submit;
   const name = `'${recipient.label}' (${target})`;
   if (result.status === 'failed') {
     return yield* new ToolError(
@@ -110,11 +111,8 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     );
   }
   const verb = result.status === 'sent' ? 'Sent' : 'Queued';
-  const reply = across
-    ? 'It answers by a message of its own, which its user approves and which reaches you as your next message.'
-    : 'Its answer reaches you as your next message, so there is no need to wait for it.';
   return executed(
-    `${verb} to ${name}. It reads the message before its next model request, or at its next turn boundary. ${reply}`,
+    `${verb} to ${name}. It reads the message before its next model request, or at its next turn boundary. Its answer reaches you as your next message, so there is no need to wait for it.`,
     `${verb} message to '${recipient.label}'`,
   );
 });

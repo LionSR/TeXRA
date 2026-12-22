@@ -187,6 +187,6 @@ The assistant also asks you before it delegates to one.
 
 Any conversation can message another one, whichever agent runs each: ask Claude Code to "send this to the Codex session and use its answer". The message wakes an idle conversation, and a coding agent's answer comes back on its own.
 
-It works between all projects open in TeXRA. A conversation can see the titles and status of tasks in your other open projects, not their contents, and TeXRA asks you before each message to another project, also under **Auto-approve**.
+It works between all projects open in TeXRA. A conversation can see the titles and status of tasks in your other open projects, not their contents, and TeXRA asks you before each message to another project, also under **Auto-approve**. The answer comes back without asking again.
 
 To let a coding agent manage all your projects, choose it in [Bot](./desktop.md#bot), or run `texra chat --bot --agent codex`.

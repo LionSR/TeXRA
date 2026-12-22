@@ -420,7 +420,6 @@ layer(texraHosted, { excludeTestServices: true })(
           const across = {
             action: 'send',
             id: remote.runId,
-            project,
             message: 'ping there',
           };
           const declined = yield* call(across);
@@ -437,9 +436,14 @@ layer(texraHosted, { excludeTestServices: true })(
             transcript(there, remote.runId),
             'heard: <run-message',
           );
-          expect(rows).toContain('project=');
           expect(rows).toContain(crossed.runId);
           expect(rows).toContain('elsewhere');
+          // The one approval covers the answer, which comes back by itself.
+          yield* until(
+            transcript(here, crossed.runId),
+            'heard: <antigravity-result',
+          );
+          expect(asked).toHaveLength(2);
         }),
       30_000,
     );

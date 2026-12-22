@@ -189,13 +189,15 @@ export function projectionUpkeep(
       if (listing && type === 'followup.queued') {
         const { content, followUpId } = event;
         // A report, notification, or message from a person asks no run
-        // for an answer, and a run of another project cannot be delivered
-        // one here. Retain the first copy even after consumption.
+        // for an answer. A run of another project is named with it. Retain
+        // the first copy even after consumption.
         const sender =
-          !('delivery' in content) &&
-          content.from.kind === 'run' &&
-          !content.from.elsewhere
-            ? JSON.stringify([content.from.runId, content.from.uid])
+          !('delivery' in content) && content.from.kind === 'run'
+            ? JSON.stringify([
+                content.from.runId,
+                content.from.uid,
+                content.from.elsewhere?.project,
+              ])
             : null;
         yield* exec(
           `INSERT INTO follow_up (aggregate, id, queued, sender)

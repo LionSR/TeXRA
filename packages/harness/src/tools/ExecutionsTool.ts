@@ -26,7 +26,7 @@ import {
   resolveRunWorkspaceFilePath,
 } from '@agent/storage/runWorkspaceFiles';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { openProject } from '@agent/runtime/peerSessions';
+import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import {
@@ -195,7 +195,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
       }),
       kill: ({ caller, run }) => handleKill(caller, run),
       send: ({ caller, input, run }) =>
-        sendToRun(caller, run, input.message, input.project),
+        sendToRun(caller, run.id, input.message),
     },
   },
   {
@@ -402,17 +402,18 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
     run.runId,
     segments[1] ?? EXECUTIONS_CURRENT_RUN,
   );
-  const peer = yield* openProject('project' in input ? input.project : null);
-  if (peer && input.action !== 'send')
-    return yield* new ToolError(
-      'Only the list of runs and send reach another project.',
-    );
+  if ('project' in input && input.project != null)
+    return yield* new ToolError('project applies to /executions only.');
   // A wait reads the run as the wait leaves it, so a run launched here that
   // has not opened yet is waited for rather than refused.
   if (input.action === 'wait')
     yield* waitForRuns(run.runId, input.timeout, [runId]);
-  const read = readRun(runId);
-  const target = yield* peer ? Effect.provide(read, peer) : read;
+  // A message goes to a run of any open project, and nothing else does.
+  const project =
+    input.action === 'send' ? yield* projectOfRun(runId) : undefined;
+  const target = yield* project === undefined
+    ? readRun(runId)
+    : Effect.provide(readRun(runId), yield* openProject(project));
   const category = runDisplayCategory(target.run);
   if (!route.kinds.includes(category)) {
     return yield* new ToolError(
@@ -713,7 +714,7 @@ Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists val
 Actions:
 - "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
 - "kill" on ${pathsOf('kill')} stops a live run.
-- "send" on ${pathsOf('send')} delivers message to another run after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and delegated agent-CLI turns reject messages. /executions names the other open projects: pass project to list one's runs or, once the user approves, send to one. Answer a <run-message> that names a project by sending to its from id with that project.
+- "send" on ${pathsOf('send')} delivers message to another run after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and delegated agent-CLI turns reject messages. /executions names the other open projects: pass project to list one's runs. The user approves each message to one.
 - "query" on ${pathsOf('query')} runs one read-only SQLite statement in sql. Bind ? with params, e.g. SELECT * FROM runs WHERE parent_id = ?. Use LIMIT or substr() to fit ${HISTORY_QUERY_ROW_CAP} rows and ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)} of JSON. Scripts get { columns, rows, more } for queries and { output, summary } otherwise.
 
 Views:

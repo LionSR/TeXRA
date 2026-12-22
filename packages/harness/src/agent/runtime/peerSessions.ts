@@ -7,8 +7,9 @@ import { Context, Effect } from 'effect';
 // Local imports
 import type { Inbox } from '@agent/followUp/Inbox';
 import { SessionRoots } from '@platform/rootedFs';
-import { ToolError } from '@shared/schemas';
-import type { SessionViewAccess } from '@shared/session/runHistory';
+import { ToolError, type RunId } from '@shared/schemas';
+import { SessionViewAccess } from '@shared/session/runHistory';
+import { runViewOf } from '@shared/session/sessionView';
 
 import type { RunRegistry } from './runRegistry';
 
@@ -34,13 +35,10 @@ export const openProjects = Effect.gen(function* () {
   );
 });
 
-/** The session of the other open project a call names, or undefined when it
- *  names none or its own. */
+/** The session of the other open project at `project`. */
 export const openProject = Effect.fn('openProject')(function* (
-  project: string | null | undefined,
+  project: string,
 ) {
-  if (project == null || project === (yield* SessionRoots).workspace)
-    return undefined;
   const projects = yield* openProjects;
   const peer = projects.get(project);
   if (peer) return peer;
@@ -48,4 +46,16 @@ export const openProject = Effect.fn('openProject')(function* (
   return yield* new ToolError(
     `No other open project at ${project}. Open projects: ${open}.`,
   );
+});
+
+/** The other open project that has run `runId`, by its path; undefined for
+ *  one of this project's, which comes first, or of none. */
+export const projectOfRun = Effect.fn('projectOfRun')(function* (runId: RunId) {
+  if (runViewOf(yield* (yield* SessionViewAccess).latest, runId))
+    return undefined;
+  for (const [project, peer] of yield* openProjects) {
+    const { latest } = Context.get(peer, SessionViewAccess);
+    if (runViewOf(yield* latest, runId)) return project;
+  }
+  return undefined;
 });

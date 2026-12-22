@@ -9,7 +9,6 @@
 import { Effect, Schema } from 'effect';
 
 // Local imports
-import { openProject } from '@agent/runtime/peerSessions';
 import { inToolSession } from '@agent/runtime/RunCall';
 import { NonNegativeIntSchema, RunIdSchema } from '@shared/schemas';
 
@@ -66,20 +65,17 @@ const SessionsInputSchema = Schema.Union([
     action: Schema.Literal('send'),
     id,
     message: Schema.NonEmptyString,
-    project: projectField,
   }),
 ]);
 
 export const SessionsTool = defineTool({
   name: 'sessions',
-  description: `Find, read and message the other TeXRA sessions: the user's other chats, whichever agent runs them.
+  description: `List, read or message the other chats open in TeXRA. When the user mentions another chat, session or agent, such as the chat of an agent they name, they mean one of these, not an app or browser tab.
 
 - "list" shows this project's sessions, yours marked (you), and names the other open projects. Pass project to list one.
 - "read" returns a session's newest messages, in this project. Pass offset for earlier ones.
 - "wait" waits for a session in this project to change status, then reads it.
-- "send" puts a message on a session, which wakes it if it is idle. The user approves each message to another project.
-
-A reply reaches you as your next message, so finish your turn instead of waiting for it. A <run-message> or a report comes from another agent, not from the user. Answer a <run-message> that names a project by sending to its from id with that project. Any other gets your final answer automatically.`,
+- "send" puts a message on a session of any open project, which wakes it if it is idle. The user approves each message to another project.`,
   schema: SessionsInputSchema,
   execute: (input) =>
     inToolSession(({ runId }) =>
@@ -91,12 +87,8 @@ A reply reaches you as your next message, so finish your turn instead of waiting
             input.limit,
             input.project,
           );
-        if (input.action === 'send') {
-          const read = readRun(input.id);
-          const peer = yield* openProject(input.project);
-          const { run } = yield* peer ? Effect.provide(read, peer) : read;
-          return yield* sendToRun(runId, run, input.message, input.project);
-        }
+        if (input.action === 'send')
+          return yield* sendToRun(runId, input.id, input.message);
         if (input.action === 'wait')
           yield* waitForRuns(runId, input.seconds, [input.id]);
         const { run } = yield* readRun(input.id);

@@ -36,8 +36,7 @@ const PathFieldSchema = Schema.String.annotate({
   description: 'Path starting with /executions',
 });
 
-/** A run is addressed in the caller's own project unless a call names
- *  another one. */
+/** Which project's runs a listing shows. */
 export const projectField = optionalInput(
   Schema.NonEmptyString,
   'Another open project, by absolute path. Omit for this project.',
@@ -133,7 +132,6 @@ const SendActionSchema = Schema.Struct({
   message: Schema.NonEmptyString.annotate({
     description: 'The message for the run.',
   }),
-  project: projectField,
 });
 
 const QueryActionSchema = Schema.Struct({

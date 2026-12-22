@@ -5,7 +5,7 @@
  * (`processRun.ts`), which commits the run's `run.end` and report in one
  * transaction. Callers read that end.
  */
-import { Cause, Clock, Effect, Exit } from 'effect';
+import { Cause, Clock, Context, Effect, Exit } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import { logSdkError } from '@agent/trace/traceLogs';
@@ -17,19 +17,28 @@ import {
 } from '@agent/storage/runLifecycle';
 import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { type CellError, SessionLog } from '@shared/session/runHistory';
+import { SessionRoots } from '@platform/rootedFs';
+import {
+  type CellError,
+  SessionLog,
+  SessionViewAccess,
+} from '@shared/session/runHistory';
+import { runViewOf } from '@shared/session/sessionView';
 import {
   runEndErrorMessage,
   type RunEnd,
   type RunEndError,
   type RunId,
   type RunOutcome,
+  type ChildRunDelivery,
   emptyRunEndOutput,
   RUN_OUTCOME,
+  ToolError,
 } from '@shared/schemas';
 import { ensureError } from '@utils/errors/errorMessage';
 import { outcomeFromCause } from './causeReading';
 import { childEndReport } from './childDelivery';
+import { openProject } from './peerSessions';
 import type { RunReport } from './runReport';
 import { RunRegistry, type AgentRunServices } from './runRegistry';
 import type { RunLaunch } from './run/AgentRun';
@@ -103,6 +112,47 @@ function emptyReport(outcome: RunOutcome): RunReport {
 }
 
 /**
+ * Send a committed end's report to the runs of other open projects that
+ * asked for it. Each has its own store, so this follows the commit: a
+ * project closed since, or a process that dies between the two, leaves the
+ * report on this run alone.
+ */
+const reportAway = Effect.fn('reportAway')(function* (
+  runId: RunId,
+  delivery: ChildRunDelivery,
+  recipients: readonly { readonly id: RunId; readonly project: string }[],
+) {
+  if (recipients.length === 0) return;
+  const { workspace = '' } = yield* SessionRoots;
+  const label =
+    runViewOf(yield* (yield* SessionViewAccess).latest, runId)?.label ?? runId;
+  yield* Effect.forEach(recipients, ({ id, project }) =>
+    Effect.gen(function* () {
+      const peer = yield* openProject(project);
+      const result = yield* Context.get(peer, Inbox)
+        .submit(id, {
+          delivery,
+          from: {
+            kind: 'run',
+            runId,
+            elsewhere: { project: workspace, label },
+          },
+        })
+        .pipe(Effect.provide(peer));
+      if (result.status === 'failed')
+        return yield* new ToolError(result.message);
+    }).pipe(
+      Effect.catch(
+        logFailure(
+          RUN_LIFECYCLE_CHANNEL,
+          `Run ${runId}: its report did not reach run ${id} of ${project}. The report stays on the run`,
+        ),
+      ),
+    ),
+  );
+});
+
+/**
  * The one end both run programs commit, with the outcome their verdict
  * reached ({@link endVerdict}) and the report they built from it: the
  * `run.end` commits in one transaction with everything the end decides
@@ -127,6 +177,7 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
     ),
   );
   if (ended?.delivered.length) (yield* Inbox).delivered(runId, ended.delivered);
+  if (ending.report) yield* reportAway(runId, ending.report, ended?.away ?? []);
   const resolved = ended?.outcome ?? ending.outcome;
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(
     withLogChannel(RUN_LIFECYCLE_CHANNEL),

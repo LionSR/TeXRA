@@ -87,13 +87,6 @@ export const memoryWorkflow: Plugin = definePlugin({
   id: 'memory-workflow',
   tools: [ExecutionsTool, WakeTool, PluginManagerTool, ResourcesTool],
   externalTools: [SessionsTool],
-  // A coding agent may load a tool's description only once it looks for the
-  // tool, so what the tool is for is said up front. Codex shows the first
-  // 250 characters or so of a server's instructions and drops the rest.
-  prompt: ({ offered }) =>
-    offered.includes('sessions')
-      ? 'Call `sessions` to list, read or message the other chats open in TeXRA. When the user mentions another chat, session or agent, such as the chat of an agent they name, they mean one of these, not an app or browser tab.'
-      : '',
   injectedWhen: {
     wake: true,
     plugin_manager: true,

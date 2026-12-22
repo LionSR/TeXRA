@@ -26,8 +26,8 @@ decisions of 2026-09-26. Paths are under `packages/harness/src/`.
   project. The tree (`run.start.parent`) says only who supervises whom: who
   launched whom, who stops whom, whose concurrency budget a run draws on, and
   where a run's automatic report goes.
-- **Across open projects.** `project` on `executions` lists or messages a run of
-  another project open in the same process (`PeerSessions`,
+- **Across open projects.** A message goes to a run by id, in whichever
+  project open in the same process has it; `project` lists another one's runs (`PeerSessions`,
   `agent/runtime/peerSessions.ts`). A person approves every such message,
   whatever the approval policy. See "Other projects" below.
 - **Coding agents too.** A Claude Code, Codex or Antigravity chat gets
@@ -109,11 +109,17 @@ open, so this needs no transport: `PeerSessions` reads the process's session map
 
 - The row is written on the recipient's own aggregate, by its own inbox. Its
   `from` carries `elsewhere` (the sender's project and name), so the recipient's
-  history never reads the sender's id as a run of its own and never tries to
-  deliver an end report to it. The frame names the project, and a reply is a
-  `send` with that project.
-- A send asks a person each time. Listing asks nobody and shows titles and
-  status; no transcript of another project is readable this way.
+  history never reads the sender's id as a run of its own.
+- The answer comes back by itself, as it does within a project: a run's end
+  reports to whoever asked, and `reportAway` sends that report to the asker's
+  project after the end commits. The two stores share no transaction, so a crash
+  or a closed project between them leaves the report on the recipient alone.
+- A model is never asked to reply with a tool. Tried on the real CLIs, Claude
+  Code used its own agent messaging instead, or declined to message another agent
+  its user had not mentioned.
+- A send asks a person once, for the message and its answer. Listing asks nobody
+  and shows titles and status; no transcript of another project is readable this
+  way.
 - Projects held by separate processes (no service) do not see each other.
 
 ## What a coding agent is told
@@ -122,8 +128,9 @@ Codex defers MCP tools and shows about the first 250 characters of a server's
 instructions, beside its browser and computer tools. Asked on 2026-12-22 what
 "the Antigravity chat" found, Codex on `openai/gpt-6-luna@low` tried to open the
 Antigravity app: five of six fresh chats failed while the text ran past the cut
-before it said what to call, and six of six used `sessions` once it fitted. Keep
-the `memory-workflow` prompt section short, with the tool's name first.
+before it said what to call, and six of six used `sessions` once it fitted. The
+server therefore introduces each tool by the first line of its description
+(`agentMcp.ts`), which has to say what the tool is for by itself.
 
 ## Waiting
 
