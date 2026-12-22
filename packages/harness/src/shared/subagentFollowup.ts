@@ -141,7 +141,5 @@ export function followUpDisplay(content: FollowUpContent): string {
  *  here, or a note the run wrote itself. An agent's report, another run's
  *  message and a message from another service each have a sender that waits
  *  on it. */
-export const isRemovable = (content: FollowUpContent): boolean =>
-  'text' in content &&
-  (content.from.kind === 'self' ||
-    (content.from.kind === 'user' && content.from.source === undefined));
+export const isRemovable = ({ from }: FollowUpContent): boolean =>
+  from.kind === 'self' || (from.kind === 'user' && from.source === undefined);

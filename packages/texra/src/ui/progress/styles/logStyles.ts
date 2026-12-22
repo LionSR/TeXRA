@@ -50,6 +50,14 @@ export const toolCardStyles = Object.freeze([
   toneStyles,
 ]);
 
+/** A message's line and the text it opens to, outside the transcript, whose
+ *  own layout clips and scrolls its host. */
+export const messageLineStyles = Object.freeze([
+  ...toolCardStyles,
+  katexStyleSheet,
+  markdownStyles,
+]);
+
 /**
  * Combined log styles - includes layout and all modular styles.
  * Use this for components that need the full set of log styles.

@@ -1624,6 +1624,14 @@ function providerRegionSetting(
 ): (typeof PROVIDER_REGION_SETTINGS)[number] | undefined
 ```
 
+## QueuedMessage
+
+One message waiting for its run.
+
+```ts
+type QueuedMessage = ReadonlyDeep<typeof QueuedMessageSchema.Type>;
+```
+
 ## ReadonlyDeep
 
 A runtime value as a host or an embedder holds it: read-only all the

@@ -17,6 +17,7 @@ import { Effect, Record, Schema, Struct } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import {
   listingKeyOf,
+  followUpKind,
   listingTypeOf,
   PRICED_ROW_TYPES,
   pricedUsage,
@@ -191,7 +192,7 @@ export function projectionUpkeep(
         // A report, notification, or message from a person asks no run
         // for an answer. Retain the first copy even after consumption.
         const sender =
-          !('delivery' in content) && content.from.kind === 'run'
+          content.from.kind === 'run' && followUpKind(content) === 'message'
             ? JSON.stringify([content.from.runId, content.from.uid])
             : null;
         yield* exec(

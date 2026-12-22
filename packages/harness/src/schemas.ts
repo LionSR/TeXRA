@@ -78,6 +78,7 @@ export {
   topRuns,
   type Attention,
   type PendingRequest,
+  type QueuedMessage,
   type RunStanding,
   type RunView,
   type SessionTitleState,

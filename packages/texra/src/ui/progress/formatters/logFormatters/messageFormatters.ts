@@ -76,7 +76,7 @@ const SENDER_ICON = {
 
 /** The two runs of a message, for its line to name and to open the one whose
  *  conversation it is not shown in. */
-interface MessageRuns {
+export interface MessageRuns {
   readonly from: RunView;
   readonly to: RunView;
   readonly opens: 'from' | 'to';
@@ -129,12 +129,47 @@ export function formatRunMessageTemplate(
         },
       })
     : undefined;
-  const [head = ''] = text.split('\n', 1);
-  const summary = buildDetailsSummary({
+  return formatMessageLine({
     iconName: agent ? 'robot' : SENDER_ICON[sender.kind],
     label: agent
       ? `${shown(agent.from)} → ${shown(agent.to)}`
-      : (messageSenderHeading(sender, text) ?? ''),
+      : messageSenderHeading(sender, text),
+    text,
+    open,
+    result,
+  });
+}
+
+const markdownBody = (text: string): TemplateResult =>
+  html`<div class="banner-content markdown-content log-entry-content">
+    ${
+      // renderMarkdownHtml uses MarkdownIt with html:false.
+      unsafeHTML(renderMarkdownHtml(text))
+    }
+  </div>`;
+
+/** A message as one line: who it is between, then how it starts. It opens in
+ *  place, to `body`, when it says more than the line holds, or has a `result`
+ *  to show. */
+export function formatMessageLine({
+  iconName,
+  label = '',
+  text,
+  open,
+  body = markdownBody,
+  result,
+}: {
+  readonly iconName: IconName;
+  readonly label?: string;
+  readonly text: string;
+  readonly open?: TemplateResult;
+  readonly body?: (text: string) => TemplateResult;
+  readonly result?: () => TemplateResult;
+}): TemplateResult {
+  const [head = ''] = text.split('\n', 1);
+  const summary = buildDetailsSummary({
+    iconName,
+    label,
     labelClass: 'tool-use-title',
     detail: head,
     extraContent: open,
@@ -144,13 +179,8 @@ export function formatRunMessageTemplate(
     return html`<div class="activity-row run-message">${summary}</div>`;
   return buildDetailsCard({
     summary,
-    // renderMarkdownHtml uses MarkdownIt with html:false.
     body: () =>
-      result
-        ? html`${fits ? '' : wrapInPre(text)}${result()}`
-        : html`<div class="banner-content markdown-content log-entry-content">
-            ${unsafeHTML(renderMarkdownHtml(text))}
-          </div>`,
+      result ? html`${fits ? '' : wrapInPre(text)}${result()}` : body(text),
     classes: { 'activity-row': true },
   });
 }

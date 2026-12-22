@@ -29,7 +29,7 @@ import {
   type SessionView,
   type RunView,
   type RuntimeCommand,
-  type StoredMediaSchema,
+  type StoredMedia,
 } from '@texra-ai/worldline/schemas';
 
 import { modelRefOf } from '@texra-ai/llm';
@@ -37,6 +37,11 @@ import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
 import { UserQuestionEntrySchema } from './userQuestionAnswer';
+import {
+  imageChip,
+  imageChips,
+  nextImageNumber,
+} from '../utils/pastedImageName';
 import {
   changedRunIds,
   type CommitOrdinal,
@@ -143,7 +148,7 @@ type DraftImage =
       readonly path: string | null;
       readonly preview: string;
     }
-  | (typeof StoredMediaSchema.Type & { readonly reference: string });
+  | (StoredMedia & { readonly reference: string });
 
 /** A follow-up in progress for one stream. Only `text` persists. */
 export interface FollowUpDraft {
@@ -158,6 +163,44 @@ export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
   text: '',
   images: Object.freeze([]),
 });
+
+/** A sent message as a composer takes it back: its text, with a reference to
+ *  each attachment it did not mention. */
+export function messageDraft(text: string, media: readonly StoredMedia[] = []) {
+  // A literal such as [Image #1] can precede the real attachment. Only the
+  // attachment identifies its reference in the message.
+  const images = media.map((item) => ({
+    ...item,
+    reference: item.reference ?? `[${item.name}]`,
+  }));
+  const missing = images
+    .map(({ reference }) => reference)
+    .filter((reference) => !text.includes(reference));
+  return { text: [text, ...missing].filter(Boolean).join(' '), images };
+}
+
+/** `returned` below whatever was typed since it was sent. Its reference to a
+ *  picture changes where the draft has another picture under the same one. */
+export function restoreDraft(
+  current: FollowUpDraft,
+  returned: FollowUpDraft,
+): FollowUpDraft {
+  let { text } = returned;
+  const used = imageChips(current.text + text);
+  const taken = new Set(current.images.map(({ reference }) => reference));
+  const images = returned.images.map((image) => {
+    if (!taken.has(image.reference)) return image;
+    const reference = imageChip(nextImageNumber(used, 1));
+    used.add(reference);
+    text = text.replaceAll(image.reference, reference);
+    return { ...image, reference };
+  });
+  return {
+    ...current,
+    text: [current.text, text].filter(Boolean).join('\n'),
+    images: [...current.images, ...images],
+  };
+}
 
 /** What this surface keeps for one run. */
 export interface RunSurface {
@@ -175,10 +218,14 @@ export interface RunSurface {
 }
 
 type TaskCommand = Extract<RuntimeCommand, { kind: 'run.stop' | 'run.delete' }>;
-/** A menu can outlive the task it was rendered for. */
+type RemoveCommand = Extract<RuntimeCommand, { kind: 'followUp.remove' }>;
 export type SurfaceCommand =
-  | Exclude<RuntimeCommand, TaskCommand>
-  | (TaskCommand & { readonly createdAt: CommitOrdinal });
+  | Exclude<RuntimeCommand, TaskCommand | RemoveCommand>
+  /** A menu can outlive the task it was rendered for. */
+  | (TaskCommand & { readonly createdAt: CommitOrdinal })
+  /** The composer takes the message back as `draft` once it has left the
+   *  queue; without one, the message is dropped. */
+  | (RemoveCommand & { readonly draft?: FollowUpDraft });
 
 /** What a host says when the task a request names has left its view. */
 export const SELECTED_TASK_GONE = 'The selected task is no longer available.';
@@ -189,6 +236,8 @@ export function commandFromView(
   view: SessionView,
   command: SurfaceCommand,
 ): RuntimeCommand | Rejected {
+  if (command.kind === 'followUp.remove')
+    return Struct.omit(command, ['draft']);
   if (
     (command.kind !== 'run.stop' && command.kind !== 'run.delete') ||
     command.target

@@ -470,11 +470,15 @@ relative to 0.40.10.
   as "Vega → reviewer", with a link to the other one. The assistant can also
   look up which messages were sent and whether they were read.
 
-- **You can take back a queued message.** Every message you queued has an ✕ in
-  the desktop app and VS Code, and so does a wake-up the assistant arranged. In
-  the terminal, `↑` in an empty input brings the newest one back to edit, and
-  `Ctrl-C` returns all of them when it stops the response. A wake-up is listed
-  there without a control: ask the assistant to cancel it.
+- **You can edit or cancel a queued message.** In the desktop app and VS Code,
+  every message you queued has Edit, which returns it to the input with its
+  images, and Cancel; a wake-up the assistant arranged can be cancelled there
+  too. In the terminal, `↑` in an empty input brings the newest one back to
+  edit, and `Ctrl-C` returns all of them when it stops the response. A wake-up
+  is listed there without a control: ask the assistant to cancel it. The queue
+  reads as the conversation will, opens a long message in place, and says when
+  one is not read at the next step: when the turn ends, when a wake-up is due,
+  or once you continue a stopped task.
 - **The assistant lists and cancels its own wake-ups without asking.**
   Only arranging a wake-up asks for approval, because only that starts a
   turn later. Listing the pending ones and cancelling one that is no

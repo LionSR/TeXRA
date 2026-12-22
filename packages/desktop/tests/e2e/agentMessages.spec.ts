@@ -213,8 +213,41 @@ test('names the agents of a task and shows their messages at both ends', async (
     // The waiting message says who sent it.
     await reviewer.click();
     await expect(page.locator('run-header .agent-name')).toHaveText('reviewer');
-    await expect(conversation.getByText(`From ${name}:`)).toBeVisible();
+    const queue = conversation.locator('queued-follow-ups');
+    const waiting = queue.getByRole('listitem');
+    await expect(waiting).toHaveCount(1);
+    await expect(waiting).toContainText(`${name} → reviewer ${MESSAGE}`);
+    await expect(
+      waiting.getByRole('button', { name: /this message/ }),
+    ).toHaveCount(0);
+
+    // What a person queues behind it stays theirs to edit or cancel until the
+    // agent reads it.
+    const field = conversation.getByRole('textbox', {
+      name: 'Follow-up message',
+    });
+    for (const text of ['Check n = 2 too.', 'Never mind the lemma.']) {
+      await field.fill(text);
+      await field.press('Enter');
+      await expect(waiting.filter({ hasText: text })).toBeVisible();
+    }
     await screenshot('waiting-message');
+    await waiting
+      .filter({ hasText: 'Never mind' })
+      .getByRole('button', { name: 'Cancel this message' })
+      .click();
+    await expect(waiting).toHaveCount(2);
+    await field.fill('And n = 1.');
+    await waiting
+      .filter({ hasText: 'Check n = 2 too.' })
+      .getByRole('button', { name: 'Edit this message' })
+      .click();
+    await expect(waiting).toHaveCount(1);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('And n = 1.\nCheck n = 2 too.');
+    await screenshot('edit-message');
+    await field.press('Enter');
+    await expect(waiting).toHaveCount(2);
 
     // The sender's own transcript shows it, and leads to the recipient.
     await task.click();
@@ -235,6 +268,11 @@ test('names the agents of a task and shows their messages at both ends', async (
     await expect(
       conversation.locator('.run-message').filter({ hasText: MESSAGE }),
     ).toContainText(`${name} → reviewer`);
+    await expect(queue).toHaveCount(0);
+    await expect(conversation.locator('user-message')).toHaveText(
+      /And n = 1\.\s+Check n = 2 too\./,
+    );
+    await expect(conversation).not.toContainText('Never mind');
     await screenshot('read-message');
     await expect.poll(() => lookedBack).toContain(MESSAGE);
     expect(lookedBack).toContain(name);

@@ -147,9 +147,10 @@ export type LogRowPayload = Exclude<
   }
 >;
 
-/** A user message's sender as its row carries it: nobody for the person,
- *  and a run with its label in the session, when it has one. */
-function messageSender(
+/** A message's sender as its row, and its entry while it waits, carry it:
+ *  nobody for the person, and a run with its label in the session, when it
+ *  has one. */
+export function messageSender(
   from: FollowUpSender | undefined,
   lookupRun: RunLookup | undefined,
 ): MessageSender | undefined {

@@ -128,6 +128,23 @@ const FollowUpContentSchema = Schema.Union([
 /** One follow-up: a message, or a child run's delivery. */
 export type FollowUpContent = typeof FollowUpContentSchema.Type;
 
+/** What a follow-up is to the run that reads it: what a person typed, another
+ *  run's message, the report of a run it started or asked, or its own note
+ *  for a later time. */
+export type FollowUpKind = 'user' | 'message' | 'report' | 'note';
+
+const KIND_OF_SENDER = {
+  user: 'user',
+  run: 'message',
+  self: 'note',
+} as const satisfies Record<FollowUpSender['kind'], FollowUpKind>;
+
+export const followUpKind = (followUp: {
+  readonly from: FollowUpSender;
+  readonly delivery?: unknown;
+}): FollowUpKind =>
+  'delivery' in followUp ? 'report' : KIND_OF_SENDER[followUp.from.kind];
+
 /** What a follow-up asks of its run, as its `followup.queued` row stores
  *  it. */
 export const FollowUpRequestSchema = Schema.Struct({

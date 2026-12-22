@@ -78,7 +78,9 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   const { runId, logger } = run;
   const log = yield* SessionLog;
 
-  /** Keep each item's text, media and badges together until the reader
+  /** Keep what each item adds to the turn together (its text, media and
+   *  badges, the context the step's UserPromptSubmit hooks give what a
+   *  person typed, and the skills activated with it) until the reader
    *  knows which messages it can still deliver. Render a child's
    *  delivery here, once, as the envelope the model
    *  reads (`formatDelivery`), and a note the run wrote to itself as its
@@ -104,24 +106,27 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       ),
     );
     for (const row of followUps) {
-      const parts: (InputPart | StoredInputPart)[] = [];
-      const kinds: MediaAttachmentKind[] = [];
-      messages.push({ row, parts, kinds });
       const { content } = row;
       if ('delivery' in content) {
-        parts.push({ kind: 'text', text: formatDelivery(content.delivery) });
+        const text = formatDelivery(content.delivery);
+        const parts = [{ kind: 'text' as const, text }];
+        messages.push({ row, parts, kinds: [], context: [], skills: [] });
         continue;
       }
+      const { from } = content;
       const note = wakeNoteOf(row);
-      parts.push({
-        kind: 'text',
-        text:
-          content.from.kind === 'user'
-            ? withMessageSource(content.text, content.from.source)
-            : note === undefined
-              ? content.text
-              : wakeNoteText(note, now),
-      });
+      const parts: (InputPart | StoredInputPart)[] = [
+        {
+          kind: 'text',
+          text:
+            from.kind === 'user'
+              ? withMessageSource(content.text, from.source)
+              : note === undefined
+                ? content.text
+                : wakeNoteText(note, now),
+        },
+      ];
+      const kinds: MediaAttachmentKind[] = [];
       for (const media of content.media ?? []) {
         const sent = yield* storedMediaParts(media, blobs(media.digest), bound);
         if ('notSent' in sent)
@@ -131,6 +136,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           if (sent.kind !== undefined) kinds.push(sent.kind);
         }
       }
+      const context =
+        from.kind === 'user'
+          ? yield* (yield* hooksOf(run)).prompt(followUpDisplay(content))
+          : [];
+      const skills = isInstruction(content) ? (content.skills ?? []) : [];
+      messages.push({ row, parts, kinds, context, skills });
     }
     return messages;
   });
@@ -147,28 +158,14 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     FileSystem.FileSystem | ChildProcessSpawner | SessionServices
   > {
     const state = yield* cell.current;
-    const followUps = batch.kind === 'followUps' ? batch.followUps : [];
     let messages =
-      batch.kind === 'synthetic' ? [] : yield* prepareMessages(followUps);
-    // Each message the user typed runs the step's UserPromptSubmit hooks,
-    // whose context joins the turn while that message does.
-    const hooked = new Map<QueuedFollowUp, readonly InputPart[]>();
-    for (const row of followUps) {
-      const { content } = row;
-      if (content.from.kind === 'user' && !('delivery' in content))
-        hooked.set(
-          row,
-          yield* (yield* hooksOf(run)).prompt(followUpDisplay(content)),
-        );
-    }
+      batch.kind === 'synthetic' ? [] : yield* prepareMessages(batch.followUps);
     // A skill the user activated, and the run's current step resolves,
     // joins the run's recorded activations by name, the latest
     // `ACTIVATED_SKILLS_MAX` kept; each step resolves them again.
-    const skillsOf = ({ content }: QueuedFollowUp) =>
-      isInstruction(content) ? (content.skills ?? []) : [];
     const resolved = yield* resolveActivations(
       run,
-      followUps.flatMap(skillsOf),
+      messages.flatMap(({ skills }) => skills),
     );
     const current = state.input.activated ?? [];
     const rows = (): readonly RunHistoryDraft[] => {
@@ -179,9 +176,9 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           ? [{ kind: 'text' as const, text: batch.text }]
           : [
               ...messages.flatMap(({ parts }) => parts),
-              ...messages.flatMap(({ row }) => hooked.get(row) ?? []),
+              ...messages.flatMap(({ context }) => context),
             ];
-      const asked = messages.flatMap(({ row }) => skillsOf(row));
+      const asked = messages.flatMap(({ skills }) => skills);
       const found = resolved.filter((name) => asked.includes(name));
       const input = found.some((name) => !current.includes(name))
         ? {
@@ -204,17 +201,16 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     // A person or a background call can remove a message after selection.
     // Intersect with the inbox at commit so a later send stays for the next
     // read and the message, consumed rows and trace all name the same items.
-    const selected = rows();
     const committed = yield* cell.append(
-      batch.kind === 'followUps'
-        ? Effect.gen(function* () {
-            if (log.now() === batch.from) return selected;
+      batch.kind === 'synthetic'
+        ? rows()
+        : Effect.gen(function* () {
+            if (log.now() === batch.from) return rows();
             const inbox = yield* log.inbox(runId);
             const pending = new Set(inbox.followUps.map((row) => row.commit));
             messages = messages.filter(({ row }) => pending.has(row.commit));
-            return messages.length === followUps.length ? selected : rows();
-          })
-        : selected,
+            return rows();
+          }),
     );
     logFollowUps(
       logger,

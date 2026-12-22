@@ -54,6 +54,7 @@ import type {
   HostCommand,
 } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import { messageDraft } from '@texra/shared/session/surface';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
@@ -662,22 +663,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             from?.at,
           );
           const select = { kind: 'selectOnArrival', runId, cursor } as const;
-          if (from !== undefined) {
-            // A literal such as [Image #1] can precede the real attachment.
-            // Only the attachment identifies its reference in the message.
-            const images = from.media.map((media) => ({
-              ...media,
-              reference: media.reference ?? `[${media.name}]`,
-            }));
-            const missing = images
-              .map(({ reference }) => reference)
-              .filter((reference) => !from.draft.includes(reference));
-            const text = [from.draft, ...missing].filter(Boolean).join(' ');
-            bridge.surfaceAction({
-              ...select,
-              draft: { text, images },
-            });
-          } else bridge.surfaceAction(select);
+          bridge.surfaceAction(
+            from === undefined
+              ? select
+              : { ...select, draft: messageDraft(from.draft, from.media) },
+          );
           return done;
         }
         case 'record':

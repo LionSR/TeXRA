@@ -76,8 +76,12 @@ still addressed by its id; the listing prints the two side by side.
 A renderer names the sender from the run the row's `from` points at, never from
 the message's text.
 
-- **Waiting.** A queued message reads `From <name>: …`, and the recipient's row
-  in Activity counts its queue.
+- **Waiting.** A queue entry (`QueuedMessage`) carries the same `sender` as the
+  transcript row it becomes, so it is drawn as that row, with when it is read if
+  that is not the next step (`queuedMessageFacts`). A person edits or cancels
+  what they typed (`followUp.remove`): Edit returns the text and media to the
+  composer once the message has left the queue. The recipient's row in Activity
+  counts its queue.
 - **Read.** The recipient's transcript shows `<from> → <to>` with the first line
   and a link to the sender.
 - **Sent.** The sender's transcript shows the same line with a link to the

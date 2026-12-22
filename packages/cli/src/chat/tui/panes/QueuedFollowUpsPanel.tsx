@@ -2,12 +2,11 @@ import { Box, Text } from 'ink';
 
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { FACT_SEPARATOR, type RunView } from '@texra-ai/worldline/schemas';
 import {
-  collapseWhitespace,
-  FACT_SEPARATOR,
-  type RunView,
-} from '@texra-ai/worldline/schemas';
-import { queuedMessagesTitle, queuedSender } from '@ui/copy/queuedMessages';
+  queuedMessageLine,
+  queuedMessagesTitle,
+} from '@ui/copy/queuedMessages';
 
 const QUEUED_FOLLOW_UP_PANEL_MAX_ROWS = 3;
 
@@ -51,10 +50,9 @@ export function QueuedFollowUpsPanel({
           <Text dimColor>{`${FACT_SEPARATOR}↑ to edit the last`}</Text>
         )}
       </Text>
-      {followUps.slice(0, shown).map(({ followUpId, text, from }, index) => (
-        // A line break in the message would take a second row.
-        <Text key={followUpId} wrap="truncate-end">
-          {`${index + 1}. ${from === undefined ? '' : `${queuedSender(from)} `}${collapseWhitespace(text)}`}
+      {followUps.slice(0, shown).map((message, index) => (
+        <Text key={message.followUpId} wrap="truncate-end">
+          {`${index + 1}. ${queuedMessageLine(message)}`}
         </Text>
       ))}
       {messageSlots > 0 && hidden > 0 ? (

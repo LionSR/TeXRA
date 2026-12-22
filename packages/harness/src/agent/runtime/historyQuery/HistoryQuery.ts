@@ -29,6 +29,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { withLogChannel } from '@logger/effectLog';
 import {
+  followUpKind,
   readsSkipped,
   type DispatchFacts,
   type InvocationRef,
@@ -198,18 +199,13 @@ const queuedMessage = (
   at: string,
 ): HistoryWrite => {
   const { from } = content;
-  const kind = {
-    user: 'user',
-    run: 'delivery' in content ? 'report' : 'message',
-    self: 'note',
-  } as const;
   return {
     statement: 'message',
     params: {
       message_id: followUpId,
       sender_id: from.kind === 'run' ? from.runId : null,
       recipient_id: runId,
-      kind: kind[from.kind],
+      kind: followUpKind(content),
       text: cutText(followUpDisplay(content)),
       sent_at: at,
     },

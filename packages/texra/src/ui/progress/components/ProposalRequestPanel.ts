@@ -21,6 +21,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 // Local imports - shared styles
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 
@@ -117,7 +118,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         ? nothing
         : renderLabeledActionButton({
             id: 'proposal-edit-button',
-            icon: 'pencil',
+            icon: ACTION_ICON.edit,
             text: 'Edit',
             tooltip: 'Edit before approving',
             shortcut: 'e',

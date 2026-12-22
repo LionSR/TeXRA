@@ -13,6 +13,7 @@ import type { Schema } from 'effect';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type ContextReplaceSchema,
+  followUpKind,
   type FollowUpContent,
   type FollowUpDisposition,
   type FollowUpMessage,
@@ -173,9 +174,10 @@ type ContextReplace = typeof ContextReplaceSchema.Type;
  *  only inform it. */
 export const isInstruction = (
   content: FollowUpContent,
-): content is FollowUpMessage =>
-  'text' in content &&
-  (content.from.kind === 'user' || content.from.kind === 'run');
+): content is FollowUpMessage => {
+  const kind = followUpKind(content);
+  return kind === 'user' || kind === 'message';
+};
 
 /** The row that consumes one follow-up, committed beside the rows that took
  *  it; its writer states why (`disposition`). */

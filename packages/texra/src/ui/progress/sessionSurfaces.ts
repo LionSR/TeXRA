@@ -29,6 +29,7 @@ import {
   RunControlsSchema,
   pruneSurface,
   reconcileLaunch,
+  restoreDraft,
   runDraft,
   shownRun,
   updateRun,
@@ -57,7 +58,6 @@ import {
   transcriptOf,
   type SelectedRunSchema,
   type OutcomeSchema,
-  type RuntimeCommand,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 
@@ -606,7 +606,7 @@ export function createSessionSurfaces(
 
   function applyRuntimeAnswer(
     entry: Held,
-    request: RuntimeCommand,
+    request: SurfaceCommand,
     result: Answer<Outcome>,
     submitted: FollowUpDraft | undefined,
     fromForm: boolean,
@@ -648,8 +648,17 @@ export function createSessionSurfaces(
         draft: null,
       });
     }
-    if (request.kind !== 'followUp.send' || Result.isFailure(result)) return;
+    if (Result.isFailure(result)) return;
+    if (request.kind === 'followUp.remove' && request.draft !== undefined) {
+      const { runId, draft } = request;
+      act(entry, {
+        kind: 'draft',
+        runId,
+        patch: restoreDraft(runDraft(entry.surface$.get(), runId), draft),
+      });
+    }
     if (
+      request.kind === 'followUp.send' &&
       submitted !== undefined &&
       entry.surface$.get().drafts.get(request.runId) === submitted
     ) {

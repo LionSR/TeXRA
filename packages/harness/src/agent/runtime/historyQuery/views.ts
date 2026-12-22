@@ -9,7 +9,12 @@
 
 // Local imports
 import { HashMap } from 'effect';
-import { runIdentityName, type DisplayRow, type RunId } from '@shared/schemas';
+import {
+  runIdentityName,
+  type DisplayRow,
+  type FollowUpKind,
+  type RunId,
+} from '@shared/schemas';
 import {
   outcomeOf,
   runViewOf,
@@ -233,7 +238,7 @@ interface HistoryParams {
     readonly message_id: string;
     readonly sender_id: string | null;
     readonly recipient_id: string;
-    readonly kind: 'user' | 'message' | 'report' | 'note';
+    readonly kind: FollowUpKind;
     readonly text: Value;
     readonly sent_at: string;
   };
