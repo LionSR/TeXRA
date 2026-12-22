@@ -35,6 +35,8 @@
     if (source !== app) return;
     if (data.kind === 'theme') {
       document.getElementById('live-view-theme').textContent = data.css;
+      // A canvas has to be drawn again in the new colors.
+      dispatchEvent(new Event('themechange'));
     } else if (data.kind === 'draw') {
       void draw(data);
     } else if (data.kind === 'answer') {
@@ -172,12 +174,14 @@
     );
   };
 
-  new ResizeObserver(() =>
+  const postSize = () =>
     post({
       kind: 'size',
       height: document.documentElement.getBoundingClientRect().height,
-    }),
-  ).observe(document.documentElement);
+    });
+  new ResizeObserver(postSize).observe(document.documentElement);
+  // A frame scrolled out of sight observes nothing until it is seen.
+  addEventListener('load', postSize);
 
   // -------------------------------------------------- the model looks at it
 

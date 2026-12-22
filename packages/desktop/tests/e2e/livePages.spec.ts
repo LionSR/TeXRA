@@ -1,4 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
 
 import {
@@ -33,7 +35,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 });
 `;
 
-const ANSWER = `The period grows with the length.
+const answer = (web: string) => `The period grows with the length.
 
 \`\`\`html live
 <label>Length <input type="range" id="length" min="1" max="9" value="4"></label>
@@ -51,11 +53,24 @@ const ANSWER = `The period grows with the length.
   show();
   document.getElementById('use').addEventListener('click', () => reply('Use a length of ' + length.value + ' m.'));
   reply('Not asked for');
+  const remote = (tag, attributes) =>
+    document.head.append(Object.assign(document.createElement(tag), attributes));
+  const { nonce } = document.currentScript;
+  remote('script', { nonce, src: '${web}/script.js' });
+  remote('script', { nonce, type: 'module', textContent: 'import "${web}/module.js"' });
+  remote('link', { nonce, rel: 'preload', as: 'script', href: '${web}/preload.js' });
+  remote('link', { nonce, rel: 'modulepreload', href: '${web}/modulepreload.js' });
+  remote('link', { rel: 'stylesheet', href: '${web}/style.css' });
+  import('${web}/import.js').catch(() => {});
+  fetch('${web}/fetch').catch(() => {});
+  new Image().src = '${web}/image.png';
+  new Worker(URL.createObjectURL(new Blob(['try { importScripts("${web}/worker.js"); } catch {}'])));
   let reached = [];
   try { parent.document; reached.push('app'); } catch {}
   try { localStorage; reached.push('storage'); } catch {}
   document.getElementById('walls').textContent = 'reached: ' + (reached.join() || 'nothing');
 </script>
+<script src="${web}/tag.js"></script>
 \`\`\`
 
 ![Measured periods](figures/periods.html)
@@ -63,16 +78,19 @@ const ANSWER = `The period grows with the length.
 ![Not there](figures/missing.html)
 `;
 
-const PAGE = `<div id="plot"></div>
+const PAGE = `<link rel="stylesheet" href="wide.css" media="(min-width: 5000px)">
+<div id="plot"></div>
 <img src="missing.png" alt="">
-<script src="scale.js"></script>
+<script src="draw.js"></script>
 <script>
-  fetch('periods.json').then((file) => file.json()).then((rows) => {
-    document.getElementById('plot').append(
-      Plot.plot({ marks: [Plot.dot(rows.map(({ l, t }) => ({ l, t: scale * t })), { x: 'l', y: 't' })] }),
-    );
-  });
+  fetch('periods.json').then((file) => file.json()).then(draw);
 </script>
+`;
+
+const DRAW = `const draw = (rows) =>
+  document.getElementById('plot').append(
+    Plot.plot({ marks: [Plot.dot(rows, { x: 'l', y: 't' })] }),
+  );
 `;
 
 test.skip(process.platform === 'win32', 'the stand-in agent is a shell script');
@@ -84,11 +102,21 @@ test('draws the pages of an answer, which read the project and answer back', asy
   const bin = join(profile.home, 'bin');
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
-  writeFileSync(join(bin, 'answer.md'), ANSWER);
+  const requested: (string | undefined)[] = [];
+  const web = createServer((request, response) => {
+    requested.push(request.url);
+    response.end();
+  });
+  await new Promise<void>((listening) => {
+    web.listen(0, '127.0.0.1', listening);
+  });
+  const { port } = web.address() as AddressInfo;
+  writeFileSync(join(bin, 'answer.md'), answer(`http://127.0.0.1:${port}`));
   const figures = join(profile.workspaceRoot, 'figures');
   mkdirSync(figures);
   writeFileSync(join(figures, 'periods.html'), PAGE);
-  writeFileSync(join(figures, 'scale.js'), 'const scale = 2;');
+  writeFileSync(join(figures, 'wide.css'), '#plot { display: none; }');
+  writeFileSync(join(figures, 'draw.js'), DRAW);
   writeFileSync(
     join(figures, 'periods.json'),
     JSON.stringify([1, 2, 3].map((l) => ({ l, t: Math.sqrt(l) }))),
@@ -140,6 +168,11 @@ test('draws the pages of an answer, which read the project and answer back', asy
   ).toHaveCount(3);
   await expect(file).toContainText('figures/missing.png: No such file');
   await expect(views.nth(2)).toContainText('No such file in the project.');
+  // Its style sheet is for a wider page than this one.
+  await expect(file.frameLocator('iframe').locator('#plot svg')).toBeVisible();
+  // The page tried every way to load something when it started.
+  expect(requested).toEqual([]);
+  web.close();
   await page.screenshot({
     path: test.info().outputPath('live-pages.png'),
     animations: 'disabled',

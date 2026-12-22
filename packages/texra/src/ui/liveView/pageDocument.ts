@@ -44,12 +44,6 @@ export function themeStyles(element: Element): string {
   return `:root{color-scheme:${style.colorScheme};--font-size:${style.fontSize};${variables.join(';')}}`;
 }
 
-/** The libraries a page may name without loading them. Plot draws with D3. */
-const librariesOf = (html: string): readonly string[] => {
-  if (/\bPlot\b/.test(html)) return [D3, PLOT];
-  return /\bd3\b/.test(html) ? [D3] : [];
-};
-
 /** An address without a scheme, which names a file of the project. */
 const LOCAL = String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)[^"'\s>]+`;
 const LOCAL_SCRIPT = new RegExp(
@@ -97,8 +91,10 @@ const withProjectFiles = Effect.fnUntraced(function* <E>(
     .replace(LOCAL_SCRIPT, (_match, tag: string) => tag + scripts[script++])
     .replace(
       LOCAL_STYLES,
-      // On one line, so the page's own lines keep their numbers.
-      () => `<style>${styles[sheet++].replaceAll('\n', ' ')}</style>`,
+      // With the link's attributes, its `media` among them, and on one line,
+      // so the page's own lines keep their numbers.
+      (link) =>
+        `${link.replace(/^<link/i, '<style')}${styles[sheet++].replaceAll('\n', ' ')}</style>`,
     );
 });
 
@@ -117,9 +113,11 @@ export const pageDocument = Effect.fnUntraced(function* <E>(page: {
 }) {
   const { folder, nonce, theme } = page;
   const html = yield* withProjectFiles(page.html, folder, page.readFile);
+  // A script must pass this policy and the app page's. That one asks for the
+  // nonce, which lets a script come from anywhere; this one says from where.
   const policy = [
     "default-src 'none'",
-    `script-src 'nonce-${nonce}'`,
+    "script-src 'unsafe-inline' data: blob:",
     "style-src 'unsafe-inline'",
     'img-src data: blob:',
     'font-src data:',
@@ -131,7 +129,9 @@ export const pageDocument = Effect.fnUntraced(function* <E>(page: {
     `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
     `<style>${FRAME_STYLES}</style>`,
     `<style id="live-view-theme">${theme}</style>`,
-    ...librariesOf(html).map((library) => `<script>${library}</script>`),
+    // Plot draws with D3.
+    `<script>${D3}</script>`,
+    `<script>${PLOT}</script>`,
   ].join('\n');
   // The script counts the lines before the page, its own among them.
   const linesBefore = (before + FRAME_SCRIPT).split('\n').length;
