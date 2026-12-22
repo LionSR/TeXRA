@@ -44,7 +44,7 @@ import {
   type ModelOptionData,
 } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { makerIcon } from '@ui/copy/makerIcons';
+import { modelMakerIcon } from '@ui/copy/makerIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
@@ -292,9 +292,7 @@ export class ModelPicker extends TexraElement {
   ): TemplateResult {
     const chosen = choice === current;
     const reason = choice.row?.unavailableReason;
-    const mark = makerIcon(
-      choice.row?.provider ?? choice.value.split('/')[0] ?? '',
-    );
+    const mark = modelMakerIcon(choice.value);
     return html`<button
       id=${choiceId(index)}
       type="button"

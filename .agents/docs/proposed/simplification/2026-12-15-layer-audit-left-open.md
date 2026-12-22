@@ -45,10 +45,6 @@ and the terminal but the image limits; its refusals are in
    into the draft as the paste lands, before the host answers; naming on
    the host makes the chip wait for that answer, which is a change to the
    composer and not a move.
-5. **The run tab reads a model's provider off its string (2026-12-17).**
-   `packages/texra/src/ui/progress/components/RunTab.ts` falls back to
-   `run.model.split('/')[0]` for a reference the catalog lacks, such as
-   `google/antigravity`. One reader.
 
 ### A decision first: what a run shows on each surface
 

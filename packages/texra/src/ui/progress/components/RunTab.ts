@@ -2,7 +2,6 @@
 // actions to expand, rename and, in the desktop project list, delete it.
 // An interrupted row opens the task's ended line, which offers Resume.
 import { String as Str } from 'effect';
-import { modelConfig } from '@texra-ai/llm';
 import {
   getBasename,
   joinFacts,
@@ -19,7 +18,7 @@ import {
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { makerIcon } from '@ui/copy/makerIcons';
+import { modelMakerIcon } from '@ui/copy/makerIcons';
 import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -158,11 +157,8 @@ export class RunTab extends LitElement {
     const runTitle = run.title;
     // A script's run records a model it never calls, so only an agent's
     // run shows one, as its tooltip does.
-    const provider =
-      kind === 'agent' && run.model !== null
-        ? (modelConfig(run.model)?.provider ?? run.model.split('/')[0])
-        : undefined;
-    const mark = provider && makerIcon(provider);
+    const mark =
+      kind === 'agent' && run.model !== null && modelMakerIcon(run.model);
     const counts = projectRail
       ? { agent: run.rollup.agents, process: 0, script: 0 }
       : run.rollup.dispatched.kinds;
