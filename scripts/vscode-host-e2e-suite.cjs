@@ -133,7 +133,7 @@ async function checks({ serviceAnnouncements }, serviceLog) {
   void vscode.commands
     .executeCommand('texra.execute', {
       label: 'assistant',
-      model: 'openai/gpt-5.6-sol',
+      model: 'openai/gpt-6.2-sol',
       instruction: 'Service E2E task',
     })
     .then(
