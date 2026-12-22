@@ -9,10 +9,11 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports - export presentation
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
 import type { RunId } from '@texra-ai/worldline/schemas';
@@ -20,23 +21,13 @@ import type { TranscriptFormat } from '@texra/controllers/export/renderTranscrip
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import type { writeTranscript } from './writeTranscript';
 
-/**
- * A step of the transcript export could not be carried out: the writer's
- * lazy load, or the trace-viewer bundle the page embeds (missing, or
- * unreadable). `cause` is the value the failing step produced, carried
- * unchanged so a host classifies and words it exactly as it would the bare
- * value. A run with nothing to export is a `Rejected` with the reason the
- * surface presents, a failed read of its records a `TranscriptUnreadable`,
- * and a host's own capabilities (the format pick, the open) fail with their
- * `HostFailed`.
- */
-export class TranscriptExportFailed extends Schema.TaggedError<TranscriptExportFailed>()(
-  'TranscriptExportFailed',
-  {
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {}
+/** The export stops with `reason`; `cause` goes to the log. */
+export const exportFailed = (reason: string, cause: unknown) =>
+  Effect.logError(`Transcript export failed: ${reason}`).pipe(
+    Effect.annotateLogs({ data: cause }),
+    withLogChannel('TranscriptExport'),
+    Effect.andThen(Effect.fail(new Rejected({ reason }))),
+  );
 
 type TranscriptExportPorts = Parameters<typeof writeTranscript>[2] & {
   /** A cancelled format picker answers `undefined`. */
@@ -57,12 +48,8 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
   if (!format) return;
   const writer = yield* Effect.tryPromise({
     try: () => import('@texra/controllers/export/writeTranscript'),
-    catch: (cause) =>
-      new TranscriptExportFailed({
-        message: toErrorMessage(cause),
-        cause,
-      }),
-  });
+    catch: ensureError,
+  }).pipe(Effect.catch((error) => exportFailed(error.message, error)));
   const file = yield* writer.writeTranscript(runId, format, ports);
   // A page opens in the browser; Markdown is a file to read.
   yield* format === 'html'
