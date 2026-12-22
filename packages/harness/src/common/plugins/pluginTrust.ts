@@ -191,11 +191,11 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
           );
         else if (file.sha256 === null)
           lines.push(
-            `    names ${file.path}, outside the plugin, which does not exist now (creating it asks again)`,
+            `    names ${file.path}, not one of the plugin’s files, which does not exist now (creating it asks again)`,
           );
         else
           lines.push(
-            `    runs ${file.path}, outside the plugin (trusted by its content: an edit asks again)`,
+            `    runs ${file.path}, not one of the plugin’s files (trusted by its content: an edit asks again)`,
           );
       }
     }

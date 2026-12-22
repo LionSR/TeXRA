@@ -14,7 +14,6 @@ import { Clock, Effect, FileSystem, Option } from 'effect';
 // Local imports - utilities
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { sha256Hex } from '@utils/core/idHash';
-import { isPathWithin } from '@utils/core/pathCore';
 import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import {
   CommandDirs,
@@ -28,7 +27,7 @@ import { runProcess } from '@utils/system/execUtils';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 
 // Local imports - this module's neighbours
-import { PluginError } from './pluginManifest';
+import { PluginError, shipsPath } from './pluginManifest';
 import type { ConfiguredHook } from './hookConfig';
 import type { HookRun } from './hookProtocol';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -113,8 +112,8 @@ const INLINE_CODE = new Set(
 
 /** A file a static hook runs, as its trust pins it. */
 type PinnedFile =
-  /** Named by path, outside the plugin (directly or through a symlink):
-   *  pinned by content, or as missing. */
+  /** Named by path (directly or through a symlink) and not shipped by the
+   *  plugin: pinned by content, or as missing. */
   | {
       readonly kind: 'external';
       readonly path: string;
@@ -131,7 +130,7 @@ type PinnedFile =
 /** What trust can pin of one hook. */
 export type HookPin =
   /** Its program and scripts resolve without running a shell: each file
-   *  outside the plugin is pinned (the plugin's own files are in its
+   *  the plugin does not ship is pinned (those it ships are in its
    *  digest). */
   | { readonly kind: 'static'; readonly files: readonly PinnedFile[] }
   /** It expands, substitutes, chains, names a workspace path or hands an
@@ -234,7 +233,7 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
       if (!path.isAbsolute(word))
         return yield* dynamic(`${word} is a path relative to the workspace`);
       const real = yield* realPathIfPresent(fs, word);
-      if (real !== undefined && isPathWithin(realRoot, real)) continue;
+      if (real !== undefined && shipsPath(realRoot, real)) continue;
       const info = real === undefined ? undefined : yield* fs.stat(real);
       files.push({
         kind: 'external',
