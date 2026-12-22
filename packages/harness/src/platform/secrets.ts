@@ -82,7 +82,7 @@ export class Secrets extends Context.Service<Secrets, CredentialStore>()(
    * each write it commits. The host reads the store back from context.
    */
   static announcing(
-    make: (announce: (key: string) => void) => CredentialStore,
+    make: (announce: (key: string) => Effect.Effect<void>) => CredentialStore,
     client: ClientIdentity,
   ): Layer.Layer<Secrets | SubscriptionAccounts, never, AppSignals> {
     return withAccounts(

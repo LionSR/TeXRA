@@ -7,7 +7,7 @@
  * projects; and only the Node services and the credential store for
  * `texra clone`, which must create nothing under the storage root.
  */
-import { Layer, ManagedRuntime } from 'effect';
+import { Effect, Layer, ManagedRuntime } from 'effect';
 
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
@@ -100,7 +100,7 @@ export const cliSecretsLayer = (
   Layer.mergeAll(
     nodePlatformServices,
     Secrets.layer(
-      new FileSecrets(secretsDirectory(context.storageRoot), () => {}),
+      new FileSecrets(secretsDirectory(context.storageRoot), () => Effect.void),
       TEXRA_CLIENT,
     ),
     effectDiagnosticsLayer(context.minimumLogLevel),
