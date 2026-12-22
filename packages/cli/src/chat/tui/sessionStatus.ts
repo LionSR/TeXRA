@@ -1,4 +1,4 @@
-import type { BillingRoute } from '@texra-ai/llm';
+import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
   truncateSummary,
   isEmptyUsage,
@@ -35,7 +35,7 @@ interface CliSessionStatusInput {
   readonly modelReasoning?: string;
   /** The route the next request would take; a run's completed request
    *  cannot change route, so its own outranks this one. */
-  readonly modelAccess: BillingRoute | { readonly login: string } | undefined;
+  readonly modelAccess: UsageRoute | { readonly login: string } | undefined;
   /** Skill names in effect for the focused tool-use stream, newest snapshot. */
   readonly activeSkills: readonly string[];
   /** Root run id, when a run has started. Surfaces the resume command

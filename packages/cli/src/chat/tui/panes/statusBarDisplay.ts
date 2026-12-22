@@ -1,6 +1,6 @@
 import { absurd, Predicate } from 'effect';
 import stringWidth from 'string-width';
-import type { BillingRoute } from '@texra-ai/llm';
+import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
   runBypasses,
   type ContextStateData,
@@ -136,7 +136,7 @@ interface StatusBarChrome {
   readonly modelChip?: { readonly label: string; readonly compact: string };
   /** How the model is paid for; `probeFailed` when no usage named a route
    *  and the prospective subscription route could not be resolved. */
-  readonly modelAccess: BillingRoute | 'probeFailed' | undefined;
+  readonly modelAccess: UsageRoute | 'probeFailed' | undefined;
   /** The usage of the plan serving this model, with the windows still
    *  running (`currentUsageWindows`). */
   readonly subscriptionQuota: PlanUsage | undefined;
@@ -186,7 +186,7 @@ interface StatusBarDisplay {
 // The bar names how the call is paid for, not which provider; the /login form
 // and /status name the subscription itself.
 function accessModeSegment(
-  access: BillingRoute | undefined,
+  access: UsageRoute | undefined,
 ): StatusBarSegment | undefined {
   return isPlanRoute(access)
     ? {
