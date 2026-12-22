@@ -80,7 +80,7 @@ import {
 import { listing, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
-  createTuiHostInteractions,
+  followTuiPreviews,
   presentInTranscript,
 } from './tui/state/subscribeApprovals';
 import { chatOf, SELECTED_TASK_GONE } from '@texra/shared/session/surface';
@@ -295,26 +295,20 @@ export function createChatSessionController(
     });
 
   // One interaction host for the chat session's lifetime, as the extension
-  // and desktop attach theirs. The session routes every request to its last
-  // attachment, so a background child of an earlier turn keeps an answerable
-  // approval path after its root finalizes, with no per-turn generation.
-  const interactions = createTuiHostInteractions({
-    requests: runSession,
-    chat,
-  });
-  // Attached to the chat's session for its lifetime: here, its requests'
-  // host; in the service, one of its project's windows, whose notices its
-  // tasks raise here.
-  // The attachment closes after the interactions are disposed.
-  chat.sync(
-    Effect.gen(function* () {
-      const attached = yield* Scope.fork(chat.scope);
-      yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
-      yield* init
-        .attach(interactions)
-        .pipe(Scope.provide(attached), Effect.forkScoped);
-    }),
+  // and desktop attach theirs. The session routes every notice to its last
+  // attachment, so a background child of an earlier turn still reaches the
+  // chat after its root finalizes. In the service it is one of the project's
+  // windows, whose notices its tasks raise here.
+  chat.fork(
+    init
+      .attach({
+        emit: (event, payload) => {
+          presentInTranscript[event](payload);
+        },
+      })
+      .pipe(Scope.provide(chat.scope)),
   );
+  chat.fork(followTuiPreviews(runSession));
 
   // The terminal's binding of the hosts' one run-action body. A run is
   // taken up by the path that launched it (the root launch adopts its run;
