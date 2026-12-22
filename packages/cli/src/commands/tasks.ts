@@ -112,7 +112,7 @@ function taskLine(task: ProjectRun): string {
 
 const listCommand = cliCommand('list', {
   description:
-    'List the tasks of every project, newest first (* = running in the service)',
+    'List the tasks of every project, newest first (* = open in the TeXRA service)',
   config: {},
   platform: { startsService: true },
   catchExitCode: CliExitCode.AgentError,

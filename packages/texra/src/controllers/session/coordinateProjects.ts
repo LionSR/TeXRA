@@ -224,11 +224,13 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       request: typeof SlackInput.Type,
     ): Effect.Effect<typeof SlackOutput.Type, Error, S>;
     open(root: string, show: boolean): Effect.Effect<void, Error, R>;
-    /** Close the project; `check` rejects one that is no longer the project
-     *  confirmed, or not idle, and is read again right before the close. */
+    /** Close `session`, the project at `root`, running `stillSafe` under
+     *  the host's own lock first: it fails when the project or its tasks
+     *  changed while the person was deciding. */
     close(
       root: string,
-      check: Effect.Effect<void, Rejected>,
+      session: Session,
+      stillSafe: Effect.Effect<void, Rejected>,
     ): Effect.Effect<void, Error>;
   },
   confirm: (
@@ -391,6 +393,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         return declined;
       yield* host.close(
         project,
+        session,
         Effect.suspend(() =>
           safe()
             ? Effect.void

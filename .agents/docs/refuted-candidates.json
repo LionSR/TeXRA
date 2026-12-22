@@ -11084,19 +11084,6 @@
       ]
     },
     {
-      "id": "LLM-model-providers-and-apikeyprovideridschema-restate-llm-s",
-      "candidate": "`MODEL_PROVIDERS` and `ApiKeyProviderIdSchema` restate llm's provider ids",
-      "why": "on purpose: storage owns the enum, and llm's types are checked assignable to it.",
-      "ruling": "230395d3:.agents/docs/proposed/simplification/2026-12-07-evening-design-left-open.md",
-      "symbols": [
-        {
-          "file": "packages/harness/src/shared/schemas/runInput.ts",
-          "symbol": "MODEL_PROVIDERS",
-          "signature": "export const MODEL_PROVIDERS = Object.freeze([ 'openai', 'anthropic', 'google',"
-        }
-      ]
-    },
-    {
       "id": "LLM-responses-routes",
       "candidate": "`RESPONSES_ROUTES`",
       "why": "no column is constant across its rows.",
@@ -11860,6 +11847,34 @@
           "file": "packages/desktop/src/main/desktopRoutes.ts",
           "symbol": "routeRequest",
           "signature": "routeRequest"
+        }
+      ]
+    },
+    {
+      "id": "CLI-slash-palette-on-kit-select",
+      "candidate": "Draw the `/` command palette with the kit's `Select` in place of its own highlight, pointer and overflow rows.",
+      "why": "The palette is not a focused list: typing stays in the input bar's `TextInput`, which keeps the keyboard. The palette takes ↑/↓ only while more than one command matches (`slashPaletteOwnsArrows`), so with one match the arrows still recall input history, and Tab fills the input with the command where Enter runs it. `Select` owns its keys while active, with Esc cancelling and Enter choosing, so it cannot give the arrows back to the input or complete on Tab without new options that only the palette would use.",
+      "reopenWhen": "The palette takes the keyboard from the input while it is open, or `Select` gains another caller that shares keys with a text input.",
+      "ruling": "e9aed405:packages/cli/src/chat/tui/commands/SlashPalette.tsx",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/commands/SlashPalette.tsx",
+          "symbol": "SlashPalette",
+          "signature": "SlashPalette"
+        }
+      ]
+    },
+    {
+      "id": "CLI-request-card-frame-component",
+      "candidate": "Add a kit `RequestPanel` for the double-bordered request frame, so ConfirmCard and UserQuestion do not each pass `borderStyle=\"double\"` and `REQUEST_CARD_COLOR` to `BorderedPanel`.",
+      "why": "Two call sites, each one prop pair; the colour already has one owner (`REQUEST_CARD_COLOR`, read off the waiting status's tone). A component would add an element to save two props, below the rule of three, and the compact card draws its title without the frame at all.",
+      "reopenWhen": "A third request surface draws the same frame.",
+      "ruling": "e9aed405:packages/cli/src/chat/tui/modals/ConfirmCard.tsx",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/modals/ConfirmCard.tsx",
+          "symbol": "REQUEST_CARD_COLOR",
+          "signature": "REQUEST_CARD_COLOR"
         }
       ]
     }

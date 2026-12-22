@@ -13,13 +13,11 @@ import {
   type ReasoningEffort,
   type RegionalProviderId,
   type RouteFacts,
+  type SessionPlanRoute,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { readSubscriptionStatus, Secrets } from '@platform/secrets';
-import {
-  type SessionPlanRoute,
-  subscriptionOn,
-} from '@shared/model/subscriptionAuth';
+import { subscriptionOn } from '@shared/model/subscriptionAuth';
 import {
   Settings,
   StateReadFailed,

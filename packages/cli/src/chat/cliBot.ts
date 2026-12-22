@@ -122,12 +122,14 @@ export const cliBot = Effect.fn('cliBot')(function* (
               projects.set(root, { session, scope: child });
             }),
           ),
-        close: (root, check) =>
+        close: (root, session, stillSafe) =>
           changes.withPermit(
             Effect.gen(function* () {
-              yield* check;
+              // It holds only while `session` is the project opened at
+              // `root`; the guard keeps another session's scope open.
+              yield* stillSafe;
               const opened = projects.get(root);
-              if (!opened) return;
+              if (opened?.session !== session) return;
               projects.delete(root);
               yield* Scope.close(opened.scope, Exit.void);
             }),

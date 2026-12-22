@@ -218,8 +218,7 @@ do not cover (a question, trusting a plugin's native code) is denied
 `Sessions.layer` is `processLayer`'s composition for an embedder.
 `processLayer(options)` (`packages/harness/src/effect/processLayer.ts`,
 exported from `/host`) is what TeXRA's hosts build their runtime over. Its
-options (`ProcessLayerOptions`, over `ProcessServicesOptions` in
-`packages/harness/src/controllers/session/sessionLayer.ts`):
+options (`ProcessLayerOptions`, declared beside it):
 
 - `storageRoot` and `settings` (the settings catalog the state stores key
   rows under);

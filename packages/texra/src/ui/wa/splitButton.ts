@@ -11,7 +11,7 @@ import {
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 
 // Local imports - Web Awesome
-import { renderIconActionButtonParts } from './actionButtons';
+import { renderActionButtonParts } from './actionButtons';
 import { actionMenu, type ActionMenuItem } from './actionMenu';
 
 interface SplitButtonMenuOptions {
@@ -81,7 +81,7 @@ export function renderSplitButtonMenuParts({
   items,
 }: SplitButtonMenuOptions): SplitButtonMenuParts {
   const menu = actionMenu(items);
-  const trigger = renderIconActionButtonParts({
+  const trigger = renderActionButtonParts({
     id: triggerId,
     slot: 'trigger',
     className: 'split-trigger',
