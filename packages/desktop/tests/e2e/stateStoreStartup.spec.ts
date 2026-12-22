@@ -86,7 +86,7 @@ test('open model settings and composer follow CLI model selection', async ({
     name: /\b[1-9]\d* of \d+ enabled\b/,
   });
   const candidate = list
-    .locator('wa-switch[checked]:not([disabled])')
+    .locator('wa-switch:state(checked):not([disabled])')
     .filter({
       hasNot: page.getByText(selected, { exact: true }),
     })
@@ -113,6 +113,13 @@ test('open model settings and composer follow CLI model selection', async ({
   cli(binary, profile.home, ['models', 'enable', model]);
   await expect(toggle).toHaveJSProperty('checked', true);
   await expect(choice).toHaveCount(1);
+
+  // A switch a person used still follows the terminal.
+  await toggle.click();
+  await expect(choice).toHaveCount(0);
+  cli(binary, profile.home, ['models', 'enable', model]);
+  await expect(choice).toHaveCount(1);
+  await expect(toggle).toHaveJSProperty('checked', true);
 });
 
 test('Astra switches between persistent reasoning and a fixed effort in the composer', async ({
