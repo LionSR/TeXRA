@@ -22,8 +22,8 @@ import { StaticConversationTranscript } from './StaticConversationTranscript';
 import type { ChatScrollback } from './staticTranscriptRing';
 import { SubagentList } from './SubagentList';
 import {
+  nextStepRows,
   SuggestedFollowUpsPanel,
-  suggestedFollowUpPanelRowCount,
 } from './SuggestedFollowUpsPanel';
 import {
   inputBarContentRows,
@@ -95,7 +95,7 @@ export function ConversationRegion({
 
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
   const canTakeBack = useSignal(newestWaiting) !== undefined;
-  const suggested = useSignal(suggestedFollowUps);
+  const steps = nextStepRows(useSignal(suggestedFollowUps), columns);
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
@@ -104,8 +104,8 @@ export function ConversationRegion({
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
-  // The suggestions leave the live text its rows in a short terminal.
-  const suggestedPanelRows = foregroundOpen
+  // The next steps leave the live text its rows in a short terminal.
+  const stepPanelRows = foregroundOpen
     ? 0
     : Math.max(
         0,
@@ -113,10 +113,10 @@ export function ConversationRegion({
           remaining -
             queuedFollowUpPanelRows -
             COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
-          suggestedFollowUpPanelRowCount(suggested),
+          steps.length,
         ),
       );
-  const aboveQueue = remaining - queuedFollowUpPanelRows - suggestedPanelRows;
+  const aboveQueue = remaining - queuedFollowUpPanelRows - stepPanelRows;
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.
   const staticTranscriptRows =
@@ -207,11 +207,8 @@ export function ConversationRegion({
             followUps={queuedFollowUps}
           />
         ) : null}
-        {suggestedPanelRows > 0 ? (
-          <SuggestedFollowUpsPanel
-            maxRows={suggestedPanelRows}
-            messages={suggested}
-          />
+        {stepPanelRows > 0 ? (
+          <SuggestedFollowUpsPanel rows={steps.slice(0, stepPanelRows)} />
         ) : null}
         {footer}
         {list && panelRows > 0 ? (

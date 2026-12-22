@@ -140,13 +140,13 @@ export const newestWaiting = computed(() =>
   waitingMessages(runOnScreen()).at(-1),
 );
 
-/** The messages the run on screen expects next: what ↓ steps through first. */
+/** The next steps the run on screen offers: what ↓ steps through first. */
 export const suggestedFollowUps = computed(
   () => (runOnScreen()?.suggestedFollowUps ?? []).map(safeTerminalText),
   { equals: Arr.makeEquivalence(Object.is) },
 );
 
-/** Those it suggested before and the person has not sent: what ↓ steps
+/** Those it offered before and the person has not sent: what ↓ steps
  *  through after them. */
 export const earlierSuggestions = computed(
   () => {

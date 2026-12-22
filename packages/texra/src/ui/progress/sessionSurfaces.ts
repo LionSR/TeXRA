@@ -619,7 +619,12 @@ export function createSessionSurfaces(
     entry.run(exchange);
   }
 
-  function runtimeRequestFor(entry: Held, request: SurfaceCommand): void {
+  /** `draft` is what a follow-up sends, which its acceptance clears. */
+  function runtimeRequestFor(
+    entry: Held,
+    request: SurfaceCommand,
+    draft?: FollowUpDraft,
+  ): void {
     const runId = 'runId' in request ? request.runId : null;
     if (
       (request.kind === 'followUp.send' &&
@@ -646,7 +651,7 @@ export function createSessionSurfaces(
     const submitted =
       request.kind === 'followUp.send'
         ? {
-            draft: entry.surface$.get().drafts.get(request.runId),
+            draft,
             pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
           }
         : undefined;
@@ -752,14 +757,18 @@ export function createSessionSurfaces(
   }
 
   /** Send the shown message, to its run or as a new task, under the
-   *  composer's own rule ({@link canSend}). */
-  function submit(entry: Held): void {
+   *  composer's own rule ({@link canSend}). A `step` the person chose goes in
+   *  its place, and the draft stays as it is. */
+  function submit(entry: Held, step: string | null = null): void {
     const surface = entry.surface$.get();
     const { listing: view, historyId } = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
-      const draft = runDraft(surface, runId);
+      const draft =
+        step === null
+          ? runDraft(surface, runId)
+          : { ...EMPTY_DRAFT, text: step };
       if (!historyId || !run || !canSend(run, draft)) return;
       const text = draft.text.trim();
       const media = [];
@@ -768,15 +777,19 @@ export function createSessionSurfaces(
         else if (image.path !== null)
           media.push({ path: image.path, reference: image.reference });
       }
-      runtimeRequestFor(entry, {
-        kind: 'followUp.send',
-        runId,
-        target: { historyId, createdAt: run.createdAt },
-        text:
-          (text === '' ? '(image)' : text) +
-          pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
-        ...(media.length > 0 && { media }),
-      });
+      runtimeRequestFor(
+        entry,
+        {
+          kind: 'followUp.send',
+          runId,
+          target: { historyId, createdAt: run.createdAt },
+          text:
+            (text === '' ? '(image)' : text) +
+            pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
+          ...(media.length > 0 && { media }),
+        },
+        draft,
+      );
       return;
     }
     if (!canSend(null, launchDraft(surface))) return;
@@ -979,9 +992,9 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) dispatch(entry, event.detail);
       };
-      const onSubmit = (event: Event) => {
+      const onSubmit = (event: CustomEvent<string | null>) => {
         const entry = entryOf(event);
-        if (entry) submit(entry);
+        if (entry) submit(entry, event.detail);
       };
       const onPage = (event: HTMLElementEventMap['live-view-session']) => {
         const entry = entryOf(event);

@@ -1,5 +1,7 @@
 /**
- * The messages a person may send next, predicted while a run waits for one.
+ * The next steps a person can choose from, written while a run waits for one:
+ * each is a whole message, and choosing it sends it. Writing their own is the
+ * exception, so a finished turn offers steps unless the work is over.
  *
  * The request branches off the conversation without touching it: the run's own
  * model, system text, tools and history, then one instruction. It repeats the
@@ -7,9 +9,9 @@
  * nearly all of it from the prompt cache. That holds only while the system
  * text, tools, tool choice and effort are the run's, so none is changed here.
  *
- * The model decides what to offer, and whether to: it reads how its earlier
- * offers fared from the run's rows. What is decided here is only what must be
- * known before it is asked: whether the request is cheap, and wanted at all.
+ * The model decides what to offer: it reads how its earlier offers fared from
+ * the run's rows. What is decided here is only what must be known before it is
+ * asked: whether the request is cheap, and wanted at all.
  *
  * What it answers is the run's `followup.suggested` row, which carries what
  * the request cost and is no part of the conversation the model reads.
@@ -43,9 +45,9 @@ import { chainedContinuation, type InvokeRequest } from './recordedRequest';
 
 const CHANNEL = 'followUpSuggestions';
 
-/** What a composer has room for. */
-const MAX_SUGGESTIONS = 3;
-/** A longer line is prose about the conversation, not a message to offer. */
+/** What a person reads at a glance, and a composer has room for. */
+const MAX_SUGGESTIONS = 4;
+/** A longer line is prose about the conversation, not a step to offer. */
 const MAX_SUGGESTION_LENGTH = 400;
 /** The offers the model is shown again: each is read at full price. */
 const MAX_RECALLED = 10;
@@ -62,20 +64,22 @@ const MAX_OUTPUT_TOKENS = 4096;
 const MAX_UNCACHED_TOKENS = 10_000;
 
 /**
- * What the model is told, for it to judge whether anything is worth offering,
- * how many and what: where its answer appears, and how `earlier` offers fared.
+ * What the model is told: that it leads, what a choice does once taken, and
+ * how `earlier` offers fared.
  */
 const instructionAfter = (
   earlier: string,
-) => `Predict what the user will send next. Do not continue the task and do not call tools: this request and your answer are not part of the conversation.
+) => `Offer the user what to do next, as choices. Do not continue the task and do not call tools: this request and your answer are not part of the conversation.
 
-The app shows each line you write in the user's empty input or beside it: the first fifty characters or so, and the rest when they point at it. Taking one puts the whole text in their draft, to edit or send; nothing is sent by itself. A suggestion helps when it is what they were about to type, or a step they will be glad you thought of, worded better than they would have taken the time to. It is in the way when it is generic, says the same as another, or assumes they agree with you when they may well not.
+The app lists each line you write under your last answer. The user takes one with a single press: it is sent to you as their message, unedited, and you start on it at once. Most users only choose and rarely write, so where this work goes depends on what you offer.
+
+Lead. You know this work better than anyone who has read only your answer, so decide what would bring the user's goal closest and put that first, at its full size: the whole step, not a cautious part of it. Make each of the others a real alternative that leads somewhere else, such as a different approach, a test of the step most likely to be wrong, a stronger or more general result, or the result written up. If your last answer is hard to follow, or a proof, theory or draft is more complicated than what it shows, one choice cleans up the part that needs it or looks for a simpler one. If your last answer asked the user something or left them a decision, the choices are the answers to it, the one you recommend first.
+
+Each choice must be enough for you to start without asking anything back. Name the result, file, case or method it is about. Leave out what would fit any conversation ("continue", "explain more"), what is already done, and what the user has turned down. The line speaks for the user, so give them no opinion or fact they have not expressed, and if the step deletes something, spends money or sends anything out of the project, say so in the line.
 ${earlier}
-Judge from the conversation whether anything is worth offering now, and how many: there is room for ${MAX_SUGGESTIONS}, and fewer or none is often better. Look at your last answer as this user reads it, too. If it is hard to follow, or a proof, theory or draft is more complicated than what it shows, the step worth offering is often to clean it up or to look for a simpler one; name the part that needs it.
+Write each as this user would say it to you, in their language: one sentence, under 25 words, beginning with what it asks for.
 
-Write each as this user would, in their language, ready to send. Begin with what it asks for; add a sentence of detail only where it changes what you would do.
-
-Answer with the messages alone, one per line, likeliest first. If none is worth offering, write only NONE.`;
+Answer with 2 to ${MAX_SUGGESTIONS} choices alone, one per line. Write only NONE if the user has ended the conversation or nothing is left to do.`;
 
 /** How the run's latest offers fared, in words: what each held, and the
  *  message the person then sent. Empty before the first. */
@@ -122,11 +126,11 @@ const earlierOffers = Effect.fn(function* (runId: RunId) {
 What you offered earlier in this conversation, and what they then sent:
 ${lines.slice(-MAX_RECALLED).join('\n')}
 
-This shows how the user writes and whether your offers are of use to them. If they keep writing something else, offer something different, or nothing. What they did not send stays in a list they can open, so repeat one only when it is now the likeliest.
+This shows how the user writes and where they want to go. When they wrote their own message, your choices missed it: aim where that message points. What they did not take stays in a list they can open, so repeat one only when it is now the best step.
 `;
 });
 
-/** The messages in an answer: its lines, less any list marker or quotes
+/** The choices in an answer: its lines, less any list marker or quotes
  *  around them. */
 function suggestionsIn(answer: string): string[] {
   const messages = answer.split('\n').flatMap((line) => {
@@ -143,8 +147,8 @@ function suggestionsIn(answer: string): string[] {
 }
 
 /**
- * Predict the messages that may follow the finished turn of `state` and
- * commit them. `offered` is what the run's next request would send, and
+ * Ask for the steps that may follow the finished turn of `state` and commit
+ * them. `offered` is what the run's next request would send, and
  * `last` what the turn's last request used, null when the provider did not
  * say. Never fails: a request that does is a warning, and the run waits
  * without suggestions. The wait interrupts it once input arrives.
@@ -191,7 +195,7 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
       ...chainedContinuation(state, origin),
       fork: true,
     });
-    // An answer cut short or one that calls a tool is no list of messages.
+    // An answer cut short or one that calls a tool is no list of choices.
     // Its row still records what the request cost.
     const messages =
       turn.finishReason === 'stop' ? suggestionsIn(turnText(turn)) : [];

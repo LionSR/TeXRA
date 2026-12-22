@@ -13,6 +13,9 @@ The person follows the work and steps in. They do not supervise each step.
 - **Results first.** A finished turn shows its message, what changed and the
   answer. How it got there is one click away, and is then the work itself: the
   diff, the derivation, the source.
+- **The next step is a choice.** A finished turn lists what to do next, the step the
+  agent recommends first, and one press sends it. Writing a message is for what the
+  list misses.
 - **Answer a person's questions**: what is running, what needs me, what finished,
   what it costs, which plan pays. A failure they must act on is shown where it
   happened. Autonomy has one vocabulary, Ask / Auto-approve, and the run header

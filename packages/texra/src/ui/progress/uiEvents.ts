@@ -5,7 +5,8 @@
  * `SurfaceAction` for the surface the root owns. The fourth, `submit`, is
  * the composer's Send: the surfaces resolve what it sends (a follow-up to
  * the selected stream, or a launch), so the button and the run accelerator
- * share one decision. The fifth, `image`, is a picture a message names by
+ * share one decision. Its detail is the next step the person chose, sent in
+ * place of the draft, or null. The fifth, `image`, is a picture a message names by
  * its path or content address asking for its bytes: its `show` receives the
  * picture's state, which changes when the host answers. The sixth, `paste`,
  * is an image pasted into a message, to be read and stored: the surfaces do
@@ -117,7 +118,8 @@ export const SessionUiEvents = {
     }),
   host: (detail: HostCommand) => uiEvent(SESSION_UI_EVENT.host, detail),
   surface: (detail: SurfaceAction) => uiEvent(SESSION_UI_EVENT.surface, detail),
-  submit: () => uiEvent(SESSION_UI_EVENT.submit, undefined),
+  submit: (step: string | null = null) =>
+    uiEvent(SESSION_UI_EVENT.submit, step),
   image: (detail: ProjectImageRequest) =>
     uiEvent(SESSION_UI_EVENT.image, detail),
   page: (connect: (session: PageSession) => void) =>
@@ -130,7 +132,7 @@ declare global {
     'runtime-request': CustomEvent<SurfaceCommand>;
     'host-request': CustomEvent<HostCommand>;
     'surface-action': CustomEvent<SurfaceAction>;
-    'composer-submit': CustomEvent<undefined>;
+    'composer-submit': CustomEvent<string | null>;
     'project-image': CustomEvent<ProjectImageRequest>;
     'live-view-session': CustomEvent<(session: PageSession) => void>;
     'pasted-image': CustomEvent<PastedImage>;
