@@ -212,11 +212,10 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     logger,
     entry: { ...entered, enter },
   };
-  // Said as the launch opens, before the model binds: a host's e2e reads
-  // the service's log for it, and a launch refused for want of a key
-  // still names the run it was asked for.
+  // Said as the launch opens, before the model binds: a launch refused for
+  // want of a key still names the run it was asked for.
   if (launch.entry.opening.kind === 'register')
-    yield* Effect.logInfo(`Starting run (runId: ${runId})`).pipe(
+    yield* Effect.logDebug(`Starting run (runId: ${runId})`).pipe(
       Effect.annotateLogs({
         data: {
           agent: launch.config.label,

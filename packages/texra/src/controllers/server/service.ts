@@ -335,6 +335,9 @@ export const serviceHandlers = (
                   }),
               ),
             ).pipe(Effect.mapError(failed));
+            // The service's log keeps info lines and up. The VS Code E2E
+            // waits for this one.
+            yield* Effect.logInfo(`Starting run (runId: ${id})`);
             const { runId, activation } = yield* start(held).pipe(
               Effect.tapCause((cause) =>
                 Cause.hasInterruptsOnly(cause)
