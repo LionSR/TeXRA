@@ -543,6 +543,9 @@ importers:
       '@types/sortablejs':
         specifier: ^1.15.9
         version: 1.15.9
+      undici:
+        specifier: 'catalog:'
+        version: 8.14.1
 
   packages/trace-viewer:
     devDependencies:
