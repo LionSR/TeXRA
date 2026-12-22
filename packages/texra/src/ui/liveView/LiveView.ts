@@ -4,7 +4,7 @@
  * (`path`). The page is any HTML, CSS and JavaScript. It runs in a sandboxed
  * frame, an origin and a process apart from the app, and reaches the app only
  * by the messages answered here: a project file to read, a formula to
- * typeset, a text for the reader's message box.
+ * typeset, a text for the reader's message box, and what the reader did.
  */
 
 // Third-party imports
@@ -24,7 +24,11 @@ import {
 } from '@texra/shared/session/livePage';
 import { TexraElement } from '@ui/litBase';
 import { katexMacros } from '@ui/markdown/katexMacros';
-import { SessionUiEvents, type PageSession } from '@ui/progress/uiEvents';
+import {
+  SessionUiEvents,
+  type PageSession,
+  type ShownPage,
+} from '@ui/progress/uiEvents';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { onWaColorSchemeChange } from '@ui/wa/waColorScheme';
 import { pageDocument, textOf, themeStyles } from './pageDocument';
@@ -42,6 +46,11 @@ const FrameMessageSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('error'), text: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('reply'), text: Schema.String }),
   Schema.Struct({
+    kind: Schema.Literal('tell'),
+    state: Schema.fromJsonString(Schema.Unknown),
+  }),
+  Schema.Struct({ kind: Schema.Literal('used') }),
+  Schema.Struct({
     kind: Schema.Literal('file'),
     id: Schema.Int,
     path: Schema.String,
@@ -52,7 +61,11 @@ const FrameMessageSchema = Schema.Union([
     tex: Schema.String,
     display: Schema.Boolean,
   }),
-  Schema.Struct({ kind: Schema.Literal('drawn'), report: PageReportSchema }),
+  Schema.Struct({
+    kind: Schema.Literal('drawn'),
+    id: Schema.String,
+    report: PageReportSchema,
+  }),
 ]);
 
 /** KaTeX could not read a page's formula. */
@@ -78,7 +91,7 @@ const scriptNonce = (): string =>
   crypto.randomUUID();
 
 @customElement('live-view')
-export class LiveView extends TexraElement {
+export class LiveView extends TexraElement implements ShownPage {
   static override styles = [
     TexraElement.styles,
     css`
@@ -115,11 +128,27 @@ export class LiveView extends TexraElement {
   @query('iframe') private readonly frame?: HTMLIFrameElement;
 
   private stopFollowingTheme?: () => void;
-  /** The model's own look at the page, answered once it has loaded. */
-  private looking?: {
-    readonly script: string;
-    readonly answer: (report: PageReport) => void;
-  };
+  private loaded = false;
+  /** The model's looks at the page not answered yet, by id. */
+  private readonly looks = new Map<
+    string,
+    { readonly script: string; readonly answer: (report: PageReport) => void }
+  >();
+  private told?: unknown;
+
+  get key(): string {
+    return this.path || this.source;
+  }
+
+  get name(): string {
+    const title = () =>
+      new DOMParser().parseFromString(this.source, 'text/html').title;
+    return this.path || title() || 'an untitled page';
+  }
+
+  get state(): string | undefined {
+    return JSON.stringify(this.told);
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -133,6 +162,7 @@ export class LiveView extends TexraElement {
     this.stopFollowingTheme = onWaColorSchemeChange(() =>
       this.send({ kind: 'theme', css: themeStyles(this) }),
     );
+    this.session?.pages.add(this);
     this.session?.run(this.load(this.session));
   }
 
@@ -140,6 +170,9 @@ export class LiveView extends TexraElement {
     super.disconnectedCallback();
     window.removeEventListener('message', this.receive);
     this.stopFollowingTheme?.();
+    this.session?.pages.delete(this);
+    this.loaded = false;
+    this.answerLooks(this.unfinished(['The page was closed.']));
   }
 
   private load({ readFile }: PageSession): Effect.Effect<void> {
@@ -164,7 +197,7 @@ export class LiveView extends TexraElement {
         },
         onFailure: ({ message }) => {
           this.failure = message;
-          this.looking?.answer(this.unfinished([message]));
+          this.answerLooks(this.unfinished([message]));
         },
       }),
     );
@@ -172,11 +205,14 @@ export class LiveView extends TexraElement {
 
   /** The page after `script` ran in it, as the model that wrote it sees it. */
   look(script: string): Effect.Effect<PageReport> {
+    const id = crypto.randomUUID();
     return Effect.callback<PageReport>((resume) => {
-      this.looking = {
+      this.looks.set(id, {
         script,
         answer: (report) => resume(Effect.succeed(report)),
-      };
+      });
+      // One still loading is asked once it has.
+      if (this.loaded) this.send({ kind: 'draw', id, script });
     }).pipe(
       Effect.timeoutOrElse({
         duration: LOOK_WITHIN,
@@ -188,7 +224,12 @@ export class LiveView extends TexraElement {
             ]),
           ),
       }),
+      Effect.ensuring(Effect.sync(() => this.looks.delete(id))),
     );
+  }
+
+  private answerLooks(report: PageReport): void {
+    for (const { answer } of this.looks.values()) answer(report);
   }
 
   private unfinished(errors: readonly string[]): PageReport {
@@ -231,6 +272,12 @@ export class LiveView extends TexraElement {
         // cannot write over what they are typing. The browser says so.
         if (event.userActivation?.isActive) session.reply(message.text);
         break;
+      case 'tell':
+        this.told = message.state;
+        break;
+      case 'used':
+        if (event.userActivation?.isActive) session.used(this);
+        break;
       case 'file':
         this.answer(message.id, session.readFile(message.path));
         break;
@@ -245,7 +292,7 @@ export class LiveView extends TexraElement {
         );
         break;
       case 'drawn':
-        this.looking?.answer(message.report);
+        this.looks.get(message.id)?.answer(message.report);
         break;
     }
   };
@@ -260,8 +307,9 @@ export class LiveView extends TexraElement {
             style=${styleMap({ height: `${this.height}px` })}
             .srcdoc=${this.page}
             @load=${() => {
-              if (this.looking)
-                this.send({ kind: 'draw', script: this.looking.script });
+              this.loaded = true;
+              for (const [id, { script }] of this.looks)
+                this.send({ kind: 'draw', id, script });
             }}
           ></iframe>`
     }${
@@ -293,14 +341,15 @@ export class LiveView extends TexraElement {
  * that is hidden or off screen.
  */
 export const drawPage = (
-  { path, width, script }: PageLook,
+  { path, width, script }: Omit<PageLook, 'open'>,
   session: PageSession,
 ): Effect.Effect<PageReport> =>
   Effect.acquireUseRelease(
     Effect.sync(() => {
       const view = document.createElement('live-view');
       view.path = path;
-      view.session = session;
+      // Not among the pages the person sees.
+      view.session = { ...session, pages: new Set() };
       view.inert = true;
       Object.assign(view.style, {
         position: 'fixed',

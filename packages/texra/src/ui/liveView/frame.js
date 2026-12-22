@@ -9,7 +9,8 @@
   const { folder, linesBefore } = own.dataset;
   own.remove();
 
-  // A content policy does not cover WebRTC.
+  // A content policy does not cover WebRTC. This keeps a page from using it
+  // by accident; one set on it can take it from a frame of its own.
   delete globalThis.RTCPeerConnection;
   delete globalThis.webkitRTCPeerConnection;
 
@@ -129,6 +130,10 @@
   };
 
   globalThis.reply = (text) => post({ kind: 'reply', text: String(text) });
+  globalThis.tell = (state) =>
+    post({ kind: 'tell', state: JSON.stringify(state) });
+  for (const type of ['pointerdown', 'pointerup', 'keydown'])
+    addEventListener(type, () => post({ kind: 'used' }), true);
 
   customElements.define(
     'tex-math',
@@ -150,13 +155,10 @@
       }
       async typeset() {
         const tex = this.textContent.trim();
-        if (tex === '' || tex === this.typesetting) return;
+        if (tex === this.typesetting) return;
         this.typesetting = tex;
-        const math = await ask({
-          kind: 'tex',
-          tex,
-          display: this.hasAttribute('display'),
-        });
+        const display = this.hasAttribute('display');
+        const math = tex === '' ? '' : await ask({ kind: 'tex', tex, display });
         if (tex === this.typesetting) this.output.innerHTML = math;
       }
     },
@@ -208,7 +210,7 @@
     return result;
   };
 
-  async function draw({ script }) {
+  async function draw({ id, script }) {
     let value;
     try {
       const result = await run(script);
@@ -224,7 +226,7 @@
       (url) => ({ url, width, height }),
       (error) => fail(`No picture could be taken: ${describe(error)}`),
     );
-    post({ kind: 'drawn', report: { picture, value, errors, said } });
+    post({ kind: 'drawn', id, report: { picture, value, errors, said } });
   }
 
   /** The page as a picture: a copy of the document, with what only the live
@@ -264,7 +266,10 @@
       ...document.styleSheets,
       ...document.adoptedStyleSheets,
     ]
-      .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
+      .map((sheet) => {
+        const rules = [...sheet.cssRules].map((rule) => rule.cssText);
+        return `@media ${sheet.media.mediaText || 'all'} {${rules.join('\n')}}`;
+      })
       .join('\n');
     copy.querySelector('head').append(style);
     const page = new XMLSerializer().serializeToString(copy);

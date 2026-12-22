@@ -22,6 +22,11 @@ import { EditorHost, type EditorCapability } from './editorHost';
 
 const LookAtPageInputSchema = Schema.Struct({
   path: describedString('Path to the HTML file, inside the project.'),
+  open: nullishWithDefault(
+    Schema.Boolean,
+    false,
+    'Look at the user’s own copy, as they left it in the conversation on their screen, not at a fresh one. `path` can then also be the <title> of a page written in a reply. The script runs in that copy, so it can also change what they see.',
+  ),
   script: nullishWithDefault(
     Schema.String,
     '',
@@ -29,7 +34,7 @@ const LookAtPageInputSchema = Schema.Struct({
   ),
   width: optionalInput(
     PositiveIntSchema,
-    'Width of the page in CSS pixels. Defaults to the width a reply has in the user’s window now.',
+    'Width of a fresh copy in CSS pixels. Defaults to the width a reply has in the user’s window now.',
   ),
 });
 
@@ -39,7 +44,7 @@ const section = (title: string, lines: readonly string[]): string =>
 const reportText = (page: string, report: PageReport): string =>
   [
     report.picture === undefined
-      ? `${page} was not drawn.`
+      ? `No picture of ${page}.`
       : `Drew ${page} at ${Math.round(report.picture.width)} × ${Math.ceil(report.picture.height)} CSS pixels.`,
     report.value === undefined ? '' : `\nReturned: ${report.value}`,
     section('Errors', report.errors),
@@ -52,7 +57,7 @@ export const LookAtPageTool = defineTool({
   // below covers a window that detaches mid-step.
   hostCapability: 'drawPage' satisfies EditorCapability,
   description:
-    'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. The user does not see this drawing.',
+    'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. It draws a fresh copy the user does not see, or looks at theirs with `open`.',
   schema: LookAtPageInputSchema,
   execute: Effect.fn('LookAtPageTool.call')(function* (input) {
     const { env } = yield* ToolContext;
@@ -62,15 +67,24 @@ export const LookAtPageTool = defineTool({
     const { absolute, display } = yield* resolveToolPath(env, input.path);
     const report = yield* drawPage({
       path: workspaceRelativePath(env.roots.workspace, absolute),
+      open: input.open,
       width: input.width ?? undefined,
       script: input.script,
     }).pipe(Effect.mapError(({ message }) => new ToolError(message)));
-    const text = reportText(display, report);
+    const text = reportText(
+      input.open ? `the user’s copy of ${display}` : display,
+      report,
+    );
     const picture = Base64.decode(report.picture?.url.split(',')[1] ?? '');
     if (Result.isFailure(picture) || picture.success.length === 0)
       return yield* new ToolError(text);
     return {
-      ...executed(text, `Looked at ${display}`),
+      ...executed(
+        text,
+        input.open
+          ? `Looked at ${display} on your screen`
+          : `Looked at ${display}`,
+      ),
       files: [
         {
           path: `${display}.png`,

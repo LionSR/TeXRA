@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
@@ -14,7 +14,8 @@ import {
 /**
  * Web pages an answer shows: one written in it and one kept in the project,
  * each run in a sandboxed frame. The agent is a script named `agy` that
- * answers any prompt with `answer.md`, so no model is involved.
+ * answers any prompt with `answer.md`, so no model is involved, and keeps the
+ * last prompt in `prompt.json`.
  */
 
 const FAKE_AGY = `#!/usr/bin/env node
@@ -24,11 +25,13 @@ if (command === 'models') { console.log('sample\\tSample'); process.exit(0); }
 if (command === 'login' || command === 'usage') process.exit(1);
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
-  const { id, method } = JSON.parse(line);
+  const { id, method, params } = JSON.parse(line);
   if (method === 'initialize') send({ id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } } } });
   else if (method === 'session/new') send({ id, result: { sessionId: 's-1' } });
   else if (method === 'session/prompt') {
-    const text = require('node:fs').readFileSync(require('node:path').join(__dirname, 'answer.md'), 'utf8');
+    const fs = require('node:fs');
+    fs.writeFileSync(__dirname + '/prompt.json', JSON.stringify(params.prompt));
+    const text = fs.readFileSync(__dirname + '/answer.md', 'utf8');
     send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text } } } });
     send({ id, result: { stopReason: 'end_turn' } });
   } else if (id !== undefined) send({ id, result: {} });
@@ -38,6 +41,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 const answer = (web: string) => `The period grows with the length.
 
 \`\`\`html live
+<title>Pendulum</title>
 <label>Length <input type="range" id="length" min="1" max="9" value="4"></label>
 <output id="period"></output> <tex-math>T = 2\\pi\\sqrt{\\ell/g}</tex-math>
 <button id="use">Use this length</button>
@@ -45,6 +49,7 @@ const answer = (web: string) => `The period grows with the length.
 <script>
   const show = () => {
     period.textContent = (2 * Math.PI * Math.sqrt(length.value / 9.81)).toFixed(2) + ' s';
+    tell({ length: length.valueAsNumber });
   };
   const { length, period } = Object.fromEntries(
     ['length', 'period'].map((id) => [id, document.getElementById(id)]),
@@ -177,4 +182,12 @@ test('draws the pages of an answer, which read the project and answer back', asy
     path: test.info().outputPath('live-pages.png'),
     animations: 'disabled',
   });
+
+  // The agent learns what the person did, in words the person sees too.
+  await message.press('Enter');
+  const sent = 'Use a length of 9 m.\n\n[Pages used: Pendulum `{"length":9}`]';
+  await expect
+    .poll(() => JSON.parse(readFileSync(join(bin, 'prompt.json'), 'utf8')))
+    .toContainEqual({ type: 'text', text: sent });
+  await expect(page.locator('user-message').last()).toContainText(sent);
 });

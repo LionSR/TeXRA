@@ -9,6 +9,7 @@ import { Effect } from 'effect';
 
 // Local imports
 import { escapeAttr } from '@texra-ai/worldline/schemas';
+import type { PageSession } from '@ui/progress/uiEvents';
 import D3 from '../../../node_modules/d3/dist/d3.min.js?raw';
 import PLOT from '../../../node_modules/@observablehq/plot/dist/plot.umd.min.js?raw';
 import FRAME_STYLES from './frame.css?inline';
@@ -47,7 +48,7 @@ export function themeStyles(element: Element): string {
 /** An address without a scheme, which names a file of the project. */
 const LOCAL = String.raw`(?![a-z][a-z\d+.-]*:|\/\/|#)[^"'\s>]+`;
 const LOCAL_SCRIPT = new RegExp(
-  String.raw`(<script\b[^>]*?\ssrc\s*=\s*["']?)(${LOCAL})`,
+  String.raw`(<script\b[^>]*?\ssrc\s*=\s*["']?)(${LOCAL})([^>]*>)`,
   'gi',
 );
 const LOCAL_STYLES = new RegExp(
@@ -65,37 +66,56 @@ const projectPath = (folder: string, address: string): string =>
 export const textOf = (url: string): Effect.Effect<string> =>
   Effect.promise(async () => (await fetch(url)).text());
 
+/** The script that stands in the page for a file that could not be read: the
+ *  page runs without the file and reports why. In a comment it does nothing,
+ *  as the tag it replaces did. */
+const unread = (message: string): string =>
+  `<script>throw new Error(${JSON.stringify(message).replaceAll('<', '\\u003c')})</script>`;
+
 /**
  * `html` with the project's scripts and style sheets it names read into it,
  * in place: a page's libraries can be files beside it.
  */
-const withProjectFiles = Effect.fnUntraced(function* <E>(
+const withProjectFiles = Effect.fnUntraced(function* (
   html: string,
   folder: string,
-  readFile: (path: string) => Effect.Effect<string, E>,
+  readFile: PageSession['readFile'],
 ) {
-  const read = (address: string) => readFile(projectPath(folder, address));
+  /** `tag` with its file in it. */
+  const filled = (
+    address: string,
+    tag: (file: string) => Effect.Effect<string>,
+  ) =>
+    readFile(projectPath(folder, address)).pipe(
+      Effect.flatMap(tag),
+      Effect.catch(({ message }) => Effect.succeed(unread(message))),
+    );
+  // The page's own closing tag ends whichever script stands here.
   const scripts = yield* Effect.forEach(
     [...html.matchAll(LOCAL_SCRIPT)],
-    ([, , address]) => read(address),
+    ([, before, address, after]) =>
+      filled(address, (url) => Effect.succeed(before + url + after)),
     { concurrency: 'unbounded' },
   );
+  // With the link's attributes, its `media` among them, and on one line, so
+  // the page's own lines keep their numbers.
   const styles = yield* Effect.forEach(
     [...html.matchAll(LOCAL_STYLES)],
-    ([, address]) => Effect.flatMap(read(address), textOf),
+    ([link, address]) =>
+      filled(address, (url) =>
+        Effect.map(
+          textOf(url),
+          (css) =>
+            `${link.replace(/^<link/i, '<style')}${css.replaceAll('\n', ' ')}</style>`,
+        ),
+      ),
     { concurrency: 'unbounded' },
   );
   let script = 0;
   let sheet = 0;
   return html
-    .replace(LOCAL_SCRIPT, (_match, tag: string) => tag + scripts[script++])
-    .replace(
-      LOCAL_STYLES,
-      // With the link's attributes, its `media` among them, and on one line,
-      // so the page's own lines keep their numbers.
-      (link) =>
-        `${link.replace(/^<link/i, '<style')}${styles[sheet++].replaceAll('\n', ' ')}</style>`,
-    );
+    .replace(LOCAL_SCRIPT, () => scripts[script++])
+    .replace(LOCAL_STYLES, () => styles[sheet++]);
 });
 
 /**
@@ -104,12 +124,12 @@ const withProjectFiles = Effect.fnUntraced(function* <E>(
  * `nonce` is the app page's, whose policy the frame inherits; the frame's own
  * holds wherever the page has none, an exported conversation opened from disk.
  */
-export const pageDocument = Effect.fnUntraced(function* <E>(page: {
+export const pageDocument = Effect.fnUntraced(function* (page: {
   readonly html: string;
   readonly folder: string;
   readonly theme: string;
   readonly nonce: string;
-  readonly readFile: (path: string) => Effect.Effect<string, E>;
+  readonly readFile: PageSession['readFile'];
 }) {
   const { folder, nonce, theme } = page;
   const html = yield* withProjectFiles(page.html, folder, page.readFile);

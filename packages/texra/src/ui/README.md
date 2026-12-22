@@ -75,7 +75,10 @@ supervise each step. Every surface serves one of these:
    `liveView/frame.css` styles what it leaves alone. A page is given the
    theme's colors under the names in `liveView/pageDocument.ts`; the prompt
    (`LIVE_PAGES` in `packages/texra/src/tools/registry.ts`) tells the model
-   those names, so change the two together.
+   those names, so change the two together. When someone has used a page, the
+   text of their next message ends with its name and the state it keeps with
+   `tell` (`pagesUsed` in `progress/sessionSurfaces.ts`). It is part of the
+   text so that they see what was sent; add nothing to a message unseen.
 6. **Canvas widgets:** xterm.js and Monaco draw on a canvas and cannot read a
    CSS token. `wa/cssTokenColor.ts` is the one reading of a token as the color
    the host paints; `wa/xtermTheme.ts` and the desktop's

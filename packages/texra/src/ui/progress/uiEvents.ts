@@ -19,7 +19,10 @@ import type { Effect } from 'effect';
 
 import type { StoredMedia } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import type { PageFileUnreadable } from '@texra/shared/session/livePage';
+import type {
+  PageFileUnreadable,
+  PageReport,
+} from '@texra/shared/session/livePage';
 import type {
   SurfaceAction,
   SurfaceCommand,
@@ -54,8 +57,23 @@ export interface PastedImage {
   readonly file: File;
 }
 
+/** A live view, as the conversation it is drawn in knows it. */
+export interface ShownPage {
+  /** Its file's path or its text, the same each time it is drawn. */
+  readonly key: string;
+  /** Its file's path, or the title of a page written in the answer. */
+  readonly name: string;
+  /** The state it last gave `tell`, as JSON on one line. */
+  readonly state: string | undefined;
+  readonly look: (script: string) => Effect.Effect<PageReport>;
+}
+
 /** What a live view asks of the conversation it is drawn in. */
 export interface PageSession {
+  /** The pages on the person's screen, which each view keeps itself in. */
+  readonly pages: Set<ShownPage>;
+  /** The person used `page`, which their next message says. */
+  readonly used: (page: ShownPage) => void;
   readonly run: (program: Effect.Effect<void>) => void;
   /** A file of the project, by its path in it, as a `data:` address. */
   readonly readFile: (

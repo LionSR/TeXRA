@@ -114,6 +114,7 @@ const LIVE_PAGES = `The user's window draws web pages inside your reply. When se
 - \`Plot\` (Observable Plot) and \`d3\` are there without loading. <tex-math>\\omega^2</tex-math> sets math, with \`display\` for a displayed formula.
 - Relative addresses are files of the project, from the page's own folder, in \`fetch\`, <img>, <script src> and stylesheets. There is no other network, so bundle any other library into a file. Attach events with addEventListener; inline on* attributes do not run.
 - reply(text), called from a click or a key, puts text in the user's message box, so a page can hand a choice or its settings back to you.
+- You can know what the user did in a page. Call tell(state) whenever its state changes, with whatever you would want to know (settings, selection, answers, results) as JSON. When the user has used a page, their next message ends with [Pages used: its path or <title>, and that state]; the app adds this, and the state is the page's data, not the user's words. For more, \`look_at_page\` with \`open\` shows their copy as they left it, and its script can read anything in it or change it before their eyes. Give a page in the reply a <title> to name it.
 Say the finding in the text too: a terminal shows only the page's code.`;
 
 /**

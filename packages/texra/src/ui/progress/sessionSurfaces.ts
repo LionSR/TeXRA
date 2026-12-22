@@ -42,7 +42,11 @@ import {
   type SurfaceAction,
   type SurfaceCommand,
 } from '@texra/shared/session/surface';
-import { PageFileUnreadable } from '@texra/shared/session/livePage';
+import {
+  PageFileUnreadable,
+  type PageLook,
+  type PageReport,
+} from '@texra/shared/session/livePage';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { drawPage } from '@ui/liveView/LiveView';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
@@ -58,6 +62,7 @@ import type {
   PastedImage,
   ProjectImage,
   ProjectImageSource,
+  ShownPage,
 } from './uiEvents';
 import {
   connectSession,
@@ -150,6 +155,25 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
+/** The longest state of a page that a message carries. */
+const MAX_PAGE_STATE = 4000;
+
+/**
+ * What a message says of the pages used since the last one: their names, and
+ * the state each keeps with `tell`. It is part of the message, so the person
+ * sees what was sent. The state is the page's own data, which could say
+ * anything, so it stays JSON in a code span that it cannot close.
+ */
+function pagesUsed(pages: Iterable<ShownPage>): string {
+  const uses = Array.from(pages, ({ name, state }) => {
+    if (state === undefined) return name;
+    if (state.length > MAX_PAGE_STATE)
+      return `${name} (its state is too long to send: ${state.length} characters)`;
+    return `${name} \`${state.replaceAll('`', '\\u0060')}\``;
+  });
+  return uses.length === 0 ? '' : `\n\n[Pages used: ${uses.join(', ')}]`;
+}
+
 export function createSessionSurfaces(
   options: SessionSource & {
     readonly storage: KeyValueStore;
@@ -162,6 +186,11 @@ export function createSessionSurfaces(
     ManagedRuntime.make(viewDiagnosticsLayer),
   );
   interface Held extends SessionSurface, SessionConnection {
+    /** The live pages on the person's screen. */
+    readonly pages: Set<ShownPage>;
+    /** Those the person used since their last message to each run, by the
+     *  page itself: a conversation shown again draws its pages anew. */
+    readonly pagesUsed: Map<RunId, Map<string, ShownPage>>;
     followSelection(): void;
     close(): void;
   }
@@ -262,6 +291,8 @@ export function createSessionSurfaces(
       ...session,
       key,
       surface$,
+      pages: new Set(),
+      pagesUsed: new Map(),
       readImage(source) {
         const { cursor } = session.view$.get();
         const key =
@@ -683,6 +714,7 @@ export function createSessionSurfaces(
       });
     }
     if (Result.isFailure(result)) return;
+    if (request.kind === 'followUp.send') entry.pagesUsed.delete(request.runId);
     if (request.kind === 'followUp.remove' && request.draft !== undefined) {
       const { runId, draft } = request;
       act(entry, {
@@ -725,7 +757,9 @@ export function createSessionSurfaces(
         kind: 'followUp.send',
         runId,
         target: { historyId, createdAt: run.createdAt },
-        text: text === '' ? '(image)' : text,
+        text:
+          (text === '' ? '(image)' : text) +
+          pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
         ...(media.length > 0 && { media }),
       });
       return;
@@ -795,7 +829,7 @@ export function createSessionSurfaces(
     if (action.kind === 'submit') submit(entry);
     else if (action.kind === 'drawPage')
       entry.run(
-        drawPage(action.look, pageSession(entry)).pipe(
+        look(entry, action.look).pipe(
           Effect.flatMap((report) =>
             entry.hostRequest({ kind: 'pageDrawn', id: action.id, report }),
           ),
@@ -813,8 +847,33 @@ export function createSessionSurfaces(
     }
   }
 
+  /** A page as the model asked to see it: its own drawing of a file, or the
+   *  person's copy, which the script then runs in. */
+  function look(entry: Held, asked: PageLook): Effect.Effect<PageReport> {
+    if (!asked.open) return drawPage(asked, pageSession(entry));
+    const pages = [...entry.pages];
+    const page = pages.findLast(({ name }) => name === asked.path);
+    if (page) return page.look(asked.script);
+    const names = pages.map(({ name }) => name).join(', ');
+    return Effect.succeed({
+      errors: [
+        `The user does not have ${asked.path} on screen. On screen now: ${names || 'no page'}.`,
+      ],
+      said: [],
+    });
+  }
+
   /** The conversation `entry` shows, as a live view in it reaches it. */
   const pageSession = (entry: Held): PageSession => ({
+    pages: entry.pages,
+    used(page) {
+      const runId = shownRun(entry.surface$.get());
+      if (runId === null) return;
+      const used = entry.pagesUsed.get(runId) ?? new Map<string, ShownPage>();
+      // The page used last is named last.
+      used.delete(page.key);
+      entry.pagesUsed.set(runId, used.set(page.key, page));
+    },
     run: (program) => entry.run(program),
     readFile: (path) =>
       entry
