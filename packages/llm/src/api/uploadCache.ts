@@ -2,18 +2,12 @@
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import {
-  Clock,
-  Effect,
-  Result,
-  Schema,
-  SchemaGetter,
-  type Scope,
-} from 'effect';
+import { Clock, Effect, Schema, SchemaGetter, type Scope } from 'effect';
 
 // Local imports - canonical model contract
 import { FileUploadSchema, type FileUpload } from '../turn.js';
-import { invalidRequest, ModelError } from '../errors.js';
+import { invalidRequest, type ModelError } from '../errors.js';
+import { decodeWireOrFail } from './transport.js';
 
 /**
  * Time allowed between lowering a turn and the provider resolving its file
@@ -103,13 +97,11 @@ interface FilesApi {
     ) => Promise<A>,
   ) => Effect.Effect<A, ModelError>;
   /**
-   * The create response's id and expiry, in canonical form. Each provider
-   * states its expiry differently (RFC 3339 against whole Unix seconds), so
-   * the schema that reads it is the binding's, not this helper's.
+   * Reads the create response's id and expiry in canonical form. Each
+   * provider states its expiry differently (RFC 3339 against whole Unix
+   * seconds), so the schema is the binding's, not this helper's.
    */
-  readonly parseUploaded: (
-    raw: unknown,
-  ) => Result.Result<Uploaded, Schema.SchemaError>;
+  readonly uploaded: Schema.Codec<Uploaded, unknown>;
   readonly create: (
     file: FileUpload,
     signal: AbortSignal,
@@ -135,14 +127,11 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
     const created = yield* provider.request((signal, headers) =>
       provider.create(upload, signal, headers),
     );
-    const parsed = provider.parseUploaded(created);
-    if (!Result.isSuccess(parsed))
-      return yield* new ModelError({
-        kind: 'provider-rejection',
-        message: `${provider.providerName} returned an upload without a usable file id.`,
-        cause: parsed.failure,
-      });
-    return parsed.success;
+    return yield* decodeWireOrFail(
+      provider.uploaded,
+      `${provider.providerName} returned an upload without a usable file id.`,
+      created,
+    );
   });
   const remove = (fileId: string) =>
     provider

@@ -84,7 +84,7 @@ export class SubscriptionsTab extends TexraSignalElement {
       Boolean(usage?.plans.length) ||
       SUBSCRIPTION_AUTH_PROVIDERS.some((id) => auth?.[id]?.accounts.length);
     return html`
-      <div class="subscriptions-container">
+      <div>
         ${
           connected
             ? renderSettingsSectionHeading({

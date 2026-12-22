@@ -50,18 +50,9 @@ export type BuildDisplayFn = (
   location: FileLocation,
 ) => Effect.Effect<string, Error, PreviewServices>;
 
-/**
- * A TeX file a host could not compile to show it. The message is the whole
- * sentence the user reads.
- */
+/** A TeX file a host could not show, in the words the user reads. */
 class DisplayCompileFailed extends Schema.TaggedError<DisplayCompileFailed>()(
   'DisplayCompileFailed',
-  { message: Schema.String },
-) {}
-
-/** A preview asked for with no workspace folder to stage its files in. */
-class PreviewWorkspaceMissing extends Schema.TaggedError<PreviewWorkspaceMissing>()(
-  'PreviewWorkspaceMissing',
   { message: Schema.String },
 ) {}
 
@@ -160,7 +151,7 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
-      return yield* new PreviewWorkspaceMissing({
+      return yield* new DisplayCompileFailed({
         message: 'No project folder open',
       });
     }

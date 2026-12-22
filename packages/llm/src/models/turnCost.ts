@@ -153,20 +153,8 @@ export function listCost(
   usage: TurnUsage,
   tier?: 'fast',
 ): number {
-  return costAt(
-    model,
-    usage,
-    requestRates(model, usage.inputTokens ?? 0, { tier }),
-  );
-}
-
-/** One turn's cost at `rates`, by its provider's accounting. */
-function costAt(
-  model: ModelConfig,
-  usage: TurnUsage,
-  rates: TurnRates,
-): number {
   const inputTokens = usage.inputTokens ?? 0;
+  const rates = requestRates(model, inputTokens, { tier });
   const provider = usage.providerUsage;
   let cost: number;
   switch (provider?.kind) {

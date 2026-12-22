@@ -219,22 +219,12 @@ export class LaTeXTab extends TexraSignalElement {
 
     // macOS without Homebrew — installing it unlocks every brew command
     if (wanted === 'brew') {
-      return this.renderPmHint(
-        'Homebrew not detected',
-        'Install it first for one-click installs below.',
-        HOMEBREW_INSTALL_COMMAND,
-        'Homebrew',
-      );
+      return this.renderPmHint('Homebrew', HOMEBREW_INSTALL_COMMAND);
     }
 
     // Windows without Scoop — installing it unlocks scoop commands
     if (wanted === 'scoop') {
-      return this.renderPmHint(
-        'Scoop not detected',
-        'Install it first for one-click installs below.',
-        SCOOP_INSTALL_COMMAND,
-        'Scoop',
-      );
+      return this.renderPmHint('Scoop', SCOOP_INSTALL_COMMAND);
     }
 
     return nothing;
@@ -260,18 +250,15 @@ export class LaTeXTab extends TexraSignalElement {
   }
 
   /** The notice of a package manager to install first. */
-  private renderPmHint(
-    title: string,
-    description: string,
-    installCommand: string,
-    pmName: string,
-  ): TemplateResult {
+  private renderPmHint(pmName: string, installCommand: string): TemplateResult {
     return renderNotice({
       tone: 'neutral',
       glyph: 'circle-info',
       body: html`
-        <div class="dependency-name">${title}</div>
-        <div class="dependency-description">${description}</div>
+        <div class="dependency-name">${pmName} not detected</div>
+        <div class="dependency-description">
+          Install it first for one-click installs below.
+        </div>
         <code class="install-command-text" dir="ltr">${installCommand}</code>
       `,
       actions: this.renderInstallActions(

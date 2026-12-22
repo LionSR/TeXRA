@@ -228,17 +228,24 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
     thinking.mode === 'disabled'
       ? { type: 'disabled' }
       : { type: 'adaptive', display: thinking.display };
+  const cacheControl = { type: 'ephemeral', ttl: controls.cache } as const;
   const body: MessageCreateParamsStreaming = {
     model: turn.requestedModel,
     max_tokens: controls.maxOutputTokens,
     messages,
     stream: true,
-    ...(turn.system === undefined ? {} : { system: turn.system }),
+    ...(turn.system === undefined
+      ? {}
+      : {
+          system: turn.system && [
+            { type: 'text', text: turn.system, cache_control: cacheControl },
+          ],
+        }),
     ...(controls.effort === null
       ? {}
       : { output_config: { effort: controls.effort } }),
     thinking: wireThinking,
-    cache_control: { type: 'ephemeral', ttl: controls.cache },
+    cache_control: cacheControl,
     ...(tools.length === 0
       ? {}
       : {
@@ -246,15 +253,6 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
           tool_choice: { type: 'auto' },
         }),
   };
-  if (turn.system && body.cache_control) {
-    body.system = [
-      {
-        type: 'text',
-        text: turn.system,
-        cache_control: body.cache_control,
-      },
-    ];
-  }
   return { encoded: body, prefix: prefix?.value };
 });
 
@@ -571,11 +569,9 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
           try: (signal) => call(signal, {}),
           catch: (cause) => sdkFailure(cause),
         }),
-      parseUploaded: Schema.decodeUnknownResult(
-        uploadedFileSchema(
-          Schema.DateTimeUtcFromString,
-          DateTime.toEpochMillis,
-        ),
+      uploaded: uploadedFileSchema(
+        Schema.DateTimeUtcFromString,
+        DateTime.toEpochMillis,
       ),
       create: async (upload, signal) =>
         client.files.upload(

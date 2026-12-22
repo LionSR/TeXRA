@@ -23,10 +23,7 @@ export const REMOVE_QUEUED_LABEL = {
 
 /** How many messages wait for the run, in every host: `2 queued messages`,
  *  or `queued 2` where a status bar has a chip's room. */
-function queuedMessagesCount(
-  count: number,
-  style: 'long' | 'narrow' = 'long',
-): string {
+function queuedMessagesCount(count: number, style: 'long' | 'narrow'): string {
   return style === 'narrow'
     ? `queued ${count}`
     : formatResultCount(count, 'queued message');

@@ -220,7 +220,7 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
   /** Where else a person can end a session the provider did not confirm
    *  ended, as a sentence, when it has such a place. */
   readonly endElsewhere?: string;
-  /** Token response to session. Must not throw: it runs in `Effect.succeed`. */
+  /** Token response to session. Must not throw: it runs in `Effect.map`. */
   buildSession(
     tokens: SubscriptionTokenResponse,
     refreshToken: string,

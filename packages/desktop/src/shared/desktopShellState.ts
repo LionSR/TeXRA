@@ -140,17 +140,6 @@ export function openWorkbenchTab(
   };
 }
 
-export function closeWorkbenchTab(
-  state: DesktopShellState,
-  id: string,
-): DesktopShellState {
-  return {
-    ...state,
-    workbenchTabs: state.workbenchTabs.filter((tab) => tab.id !== id),
-    activeTabId: state.activeTabId === id ? undefined : state.activeTabId,
-  };
-}
-
 export function toggleSidebar(state: DesktopShellState): DesktopShellState {
   return { ...state, sidebarCollapsed: !state.sidebarCollapsed };
 }

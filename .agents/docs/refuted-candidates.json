@@ -1367,15 +1367,10 @@
     },
     {
       "id": "CLI-process-latches-as-effect-cached",
-      "candidate": "the CLI's update-check latch and its cached ambient reads as Effect.cached",
-      "why": "Each runs before any runtime exists, or is read synchronously.",
+      "candidate": "the CLI's cached ambient reads as Effect.cached",
+      "why": "They run before any runtime exists, or are read synchronously.",
       "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
       "symbols": [
-        {
-          "file": "packages/cli/src/runtime/platform/updateChecker.ts",
-          "symbol": "updateNotifyStarted",
-          "signature": "let updateNotifyStarted = false;"
-        },
         {
           "file": "packages/cli/src/runtime/platform/cliContext.ts",
           "symbol": "cachedAmbient",
@@ -2991,14 +2986,14 @@
     },
     {
       "id": "HARNESS-general-media-and-interop-facts-to-app",
-      "candidate": "moving OFFICE_EXTENSIONS, the read tool's PDF and image input, INTEROP_SKILL_DIRS and the .claude-plugin and .codex-plugin manifests out of the harness as app facts",
+      "candidate": "moving OFFICE_MIME_TYPES, the read tool's PDF and image input, INTEROP_SKILL_DIRS and the .claude-plugin and .codex-plugin manifests out of the harness as app facts",
       "why": "They are general media input and other agent tools' formats the harness reads for any app, not LaTeX or TeXRA facts.",
       "ruling": "d54e7c5:.agents/docs/proposed/simplification/2026-12-08-layers-left-open.md",
       "symbols": [
         {
           "file": "packages/harness/src/utils/files/mimeUtils.ts",
-          "symbol": "OFFICE_EXTENSIONS",
-          "signature": "const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([ '.doc', '.docx', '.odt', '.rtf', '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp', '.pages', '.numbers', '.key', ]);"
+          "symbol": "OFFICE_MIME_TYPES",
+          "signature": "const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([…]);"
         },
         {
           "file": "packages/harness/src/skills/skillSources.ts",
@@ -6691,24 +6686,6 @@
           "file": "packages/desktop/src/main/desktopAppLog.ts",
           "symbol": "readDesktopLogSnapshot",
           "signature": "export function readDesktopLogSnapshot( projectFolder: string | undefined, ): DesktopLogSnapshot {…}"
-        }
-      ]
-    },
-    {
-      "id": "ADHOC-window-capabilities-offered-members",
-      "candidate": "capabilitiesOf (windowHost.ts) routed through offeredMembers (editorHost.ts)",
-      "why": "capabilitiesOf answers typed HostCapability values over HostCapabilitySchema.literals with the notices-to-emit member rename; offeredMembers answers the string keys of any record. Routing one through the other keeps the special case and loses the literal type, so the two are one rule over different records, not one owner.",
-      "ruling": "d661f80e:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#open",
-      "symbols": [
-        {
-          "file": "packages/texra/src/controllers/server/windowHost.ts",
-          "symbol": "capabilitiesOf",
-          "signature": "export const capabilitiesOf = (host: WindowHost): HostCapability[] => HostCapabilitySchema.literals.filter( (kind) => host[kind === 'notices' ? 'emit' : kind] !== undefined, );"
-        },
-        {
-          "file": "packages/texra/src/tools/editorHost.ts",
-          "symbol": "offeredMembers",
-          "signature": "const offeredMembers = <R extends object>(record: R): string[] => Object.entries(record).flatMap(([member, value]) => value === undefined ? [] : [member], );"
         }
       ]
     },

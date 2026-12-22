@@ -21,7 +21,7 @@ import {
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
-import { runStatusLook } from '@ui/copy/runStatus';
+import { WAITING_ON_USER } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -115,16 +115,15 @@ export function revealButton(
   hidesRequest: boolean,
   button: (label: string) => TemplateResult,
 ): TemplateResult {
-  const waiting = runStatusLook('waitingOnUser');
   const named = hidesRequest
-    ? `${label} (${waiting.word.toLowerCase()})`
+    ? `${label} (${WAITING_ON_USER.word.toLowerCase()})`
     : label;
   return html`<span class="shell-status-button">
     ${button(named)}
     ${
       hidesRequest
         ? html`<span
-            class="status-indicator shell-hidden-approval-badge tone-${waiting.tone}"
+            class="status-indicator shell-hidden-approval-badge tone-${WAITING_ON_USER.tone}"
             aria-hidden="true"
           ></span>`
         : nothing

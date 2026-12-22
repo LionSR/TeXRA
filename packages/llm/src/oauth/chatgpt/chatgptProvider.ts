@@ -19,8 +19,6 @@
  * open-source client; models and inference; preview limitations).
  */
 
-// Node imports
-
 // Third-party imports
 import { Effect, Option, Schema, SchemaGetter, Struct } from 'effect';
 

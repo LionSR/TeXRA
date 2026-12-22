@@ -615,7 +615,7 @@ class StageList extends SignalWatcher(LitElement) {
       <wa-details
         appearance="plain"
         icon-placement="end"
-        class="banner-details activity-row script-calls"
+        class="banner-details activity-row"
         ?open=${expanded}
         @wa-show=${onToggle}
         @wa-hide=${onToggle}
@@ -659,7 +659,7 @@ class StageList extends SignalWatcher(LitElement) {
 
     if (script)
       return html`
-        <div class="stage stage-script">
+        <div class="stage">
           <div class="stage-content">${this.renderStageBody(node, script)}</div>
         </div>
       `;

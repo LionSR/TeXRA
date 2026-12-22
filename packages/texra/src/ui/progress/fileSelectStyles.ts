@@ -4,9 +4,7 @@
  */
 
 import { css } from 'lit';
-import { compactFormControlStyles } from '@ui/styles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
-import { buttonStyles } from '@ui/styles/controlStyles';
+import { buttonStyles, truncateDeclarations } from '@ui/styles/controlStyles';
 import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /** Core file-select layout styles. */
@@ -27,7 +25,6 @@ const fileSelectLayoutStyles = css`
     min-height: var(--height-control-compact);
   }
 
-  .file-select label,
   .file-select-label {
     display: block;
     margin-bottom: var(--wa-space-3xs);
@@ -65,14 +62,6 @@ const fileSelectLayoutStyles = css`
     flex-wrap: nowrap;
     margin-inline-start: auto;
     gap: var(--wa-space-2xs);
-  }
-
-  .file-select-actions wa-button {
-    flex-shrink: 0;
-  }
-
-  .file-select wa-select {
-    width: 100%;
   }
 
   /* Stack the action cluster once the .file-select container can no longer
@@ -157,19 +146,11 @@ const multiFilesStyles = css`
     font-size: var(--font-size-caption);
     margin-inline-end: var(--wa-space-3xs);
   }
-
-  /* .move-button / .remove-button are wa-button.action-icon-button now; sizing
-     comes from buttonStyles. Only the per-row layout shrink survives here. */
-  .move-button,
-  .remove-button {
-    flex-shrink: 0;
-  }
 `;
 
 /** Combined file-select styles for components that need all of them. */
 export const fileSelectStyles = Object.freeze([
   buttonStyles,
-  compactFormControlStyles,
   fileSelectLayoutStyles,
   multiFilesStyles,
 ]);
