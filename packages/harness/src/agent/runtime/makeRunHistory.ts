@@ -299,8 +299,10 @@ export function makeRunHistory(
             if (stopping(run)) return yield* Effect.interrupt;
             const before = yield* load(run);
             yield* opening.activation(before);
+            const claimed = opening.claim ? yield* opening.claim : [];
             const written = yield* runStateAppend(append)([
               { type: 'run.activate', aggregateId: run },
+              ...claimed,
             ]);
             return yield* loaded(
               run,

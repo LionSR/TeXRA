@@ -20,8 +20,9 @@ const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
  *  address of bytes the store holds. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
-    /** The file's bytes. A tool that withholds them (an image too large for
-     *  the model) says why in `description`, and none are stored. */
+    /** The file's bytes. A tool that withholds them says why in
+     *  `description`. An image too large for a model has none stored,
+     *  whichever tool attached it (`captureAttachments`). */
     bytes: Schema.optional(Schema.Uint8Array),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */

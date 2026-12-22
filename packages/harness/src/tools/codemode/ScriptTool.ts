@@ -15,7 +15,6 @@ import {
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
 import { programLines } from '@agent/prompt/PromptBuilder';
-import { RunRegistry } from '@agent/runtime/runRegistry';
 import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -186,19 +185,15 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
   // A one-shot run has no later turn for a follow-up to reach.
   if (input.run_in_background === true && canReceiveReplies)
     return yield* inRunSession((call) =>
-      Effect.gen(function* () {
-        const { runId, launch, receipt } = yield* backgroundScript(
-          call,
-          {
-            code: input.code,
-            ...(input.inputs != null && { inputs: input.inputs }),
-            ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
-          },
-          title ?? 'Script',
-        );
-        yield* (yield* RunRegistry).start(runId, launch, call.run.runId);
-        return receipt;
-      }),
+      backgroundScript(
+        call,
+        {
+          code: input.code,
+          ...(input.inputs != null && { inputs: input.inputs }),
+          ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
+        },
+        title ?? 'Script',
+      ),
     );
   const scriptCalls = yield* inRunSession(({ scriptCalls: open }) =>
     open === null
@@ -229,20 +224,27 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           ...tail,
         ];
   // The files its calls attached, in the order their results committed:
-  // they reach the model on the script's own result.
+  // they reach the model on the script's own result, stored bytes by their
+  // address and a withheld file with the reason its call recorded.
   const files: ToolFileAttachment[] = [];
   const issue = (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
     Effect.flatMap(scriptCalls.call(op, answer), (finished) => {
-      for (const attached of finished.attachments)
-        if (attached.content.kind === 'stored')
-          files.push({
-            path: attached.path,
-            mimeType: attached.mimeType,
-            ...(attached.description !== undefined && {
-              description: attached.description,
-            }),
-            digest: attached.content.digest,
-          });
+      for (const {
+        path,
+        mimeType,
+        description,
+        content,
+      } of finished.attachments)
+        files.push(
+          content.kind === 'stored'
+            ? {
+                path,
+                mimeType,
+                ...(description !== undefined && { description }),
+                digest: content.digest,
+              }
+            : { path, mimeType, description: content.reason },
+        );
       return guestAnswerOf(finished.result);
     });
   // The tools that are also globals, by the op name a global issues.
