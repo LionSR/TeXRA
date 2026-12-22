@@ -7,7 +7,6 @@
  */
 import {
   Cause,
-  Context,
   Effect,
   Fiber,
   FiberMap,
@@ -23,7 +22,6 @@ import {
   type HostInteractions,
 } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@controllers/session/SessionRequests';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { answerMismatch, type RequestDecision } from '@shared/schemas';
@@ -130,7 +128,7 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
 );
 
 /**
- * Answer the runs' requests of `session` with the host's `approve`, until
+ * Answer the runs' requests of the session with the host's `approve`, until
  * interrupted: every request a waiting run waits on here (the attention rule
  * every host reads), once, through the session's one `request.decide`. The
  * handler is asked once for a request. A decision the session does not take
@@ -138,52 +136,51 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
  * request leaves the view with its asker. A handler still deciding a
  * request that left the view is interrupted.
  */
-const answerRequests = (
-  session: Context.Context<SessionServices | SessionRequests>,
-  host: AnsweringHost,
-): Effect.Effect<void, never, Scope.Scope> => {
-  const request = Context.get(session, SessionRequests);
-  return followPendingRequests(
-    Context.get(session, SessionViewAccess).reader,
-    (pending) =>
-      decisionOf(host, pending).pipe(
-        Effect.flatMap((decision) =>
-          request({
-            kind: 'request.decide',
-            runId: pending.runId,
-            requestId: pending.requestId,
-            decision,
-          }),
-        ),
-        // The session took no decision: the request was decided meanwhile.
-        // An interrupt, a withdrawal, passes.
-        Effect.catch((error) =>
-          Effect.logInfo(
-            `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
-          ).pipe(withLogChannel(CHANNEL)),
-        ),
+const answerRequests = Effect.fnUntraced(function* (host: AnsweringHost) {
+  const request = yield* SessionRequests;
+  const { reader } = yield* SessionViewAccess;
+  yield* followPendingRequests(reader, (pending) =>
+    decisionOf(host, pending).pipe(
+      Effect.flatMap((decision) =>
+        request({
+          kind: 'request.decide',
+          runId: pending.runId,
+          requestId: pending.requestId,
+          decision,
+        }),
       ),
+      // The session took no decision: the request was decided meanwhile.
+      // An interrupt, a withdrawal, passes.
+      Effect.catch((error) =>
+        Effect.logInfo(
+          `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
+        ).pipe(withLogChannel(CHANNEL)),
+      ),
+    ),
   );
-};
+});
 
 /**
- * Attach `host` to `session` for the caller's scope, the session's one host:
+ * Attach `host` to the session for the caller's scope, its one host:
  * it presents, and its handler answers the runs' requests, until the scope
  * or the session closes. A host with a handler can answer whatever its
  * surface says.
  */
 export const attachHost = Effect.fn('attachHost')(function* (
-  session: Context.Context<SessionServices | SessionRequests>,
   host: SessionHost,
-): Effect.fn.Return<void, never, Scope.Scope> {
-  const interactions = Context.get(session, Interactions);
+): Effect.fn.Return<
+  void,
+  never,
+  Interactions | SessionRequests | SessionViewAccess | Scope.Scope
+> {
+  const interactions = yield* Interactions;
   yield* interactions.attach(overlay(host));
   if (!answers(host)) return;
   // The session detaches its host as it closes: the answerer ends then, and
   // closing its scope interrupts every prompt still out, so none decides
   // against it.
   yield* Effect.forkScoped(
-    Effect.scoped(answerRequests(session, host)).pipe(
+    Effect.scoped(answerRequests(host)).pipe(
       Effect.raceFirst(
         SubscriptionRef.changes(interactions.host).pipe(
           Stream.filter(Option.isNone),

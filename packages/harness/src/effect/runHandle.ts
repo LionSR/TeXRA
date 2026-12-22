@@ -6,7 +6,7 @@
  */
 import { Context, Effect, Fiber, Stream } from 'effect';
 
-import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
+import { awaitRunEnd, RunRegistry } from '@agent/runtime/runRegistry';
 import { lifecycleAt } from '@agent/storage/runOwnership';
 import { replayTrace } from '@controllers/session/runTrace';
 import type { CommitOrdinal, DisplayRow, RunId } from '@shared/schemas';
@@ -18,18 +18,11 @@ import { cachedOnSuccess } from '@utils/core/cachedOnSuccess';
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
 
-type RunSession = Context.Context<SessionLog | SessionViewAccess | RunRegistry>;
-
 /** Read one activation, including the exact commit a remote reader must see. */
-export function runResult(
-  session: RunSession,
-  runId: RunId,
-  activation: CommitOrdinal,
-) {
+export const runResult = (runId: RunId, activation: CommitOrdinal) =>
   // A run with no end failed on what its fiber did (an end the store
   // refused), which the failure carries; one with none carries nothing.
-  return awaitRunEnd(runId, activation).pipe(
-    Effect.provide(session),
+  awaitRunEnd(runId, activation).pipe(
     Effect.mapError((error) =>
       error._tag === 'RunEndMissing'
         ? new RunFailure({ cause: error.cause, message: error.message })
@@ -39,20 +32,26 @@ export function runResult(
           }),
     ),
   );
-}
 
 /** The event stream can finish before the caller reads the result or
  * alongside that read. Share the work for this handle alone. A failed
  * database read can be tried again. */
 export const runView = Effect.fnUntraced(function* (
-  session: RunSession,
   runId: RunId,
   activation: CommitOrdinal,
-): Effect.fn.Return<Run> {
-  const log = Context.get(session, SessionLog);
-  const view = Context.get(session, SessionViewAccess);
-  const result = yield* runResult(session, runId, activation).pipe(
+): Effect.fn.Return<Run, never, SessionLog | SessionViewAccess | RunRegistry> {
+  const log = yield* SessionLog;
+  const view = yield* SessionViewAccess;
+  const result = yield* runResult(runId, activation).pipe(
     Effect.map(({ end }) => end),
+    // The handle outlives this call, so its result keeps what it reads.
+    Effect.provide(
+      Context.pick(
+        SessionLog,
+        SessionViewAccess,
+        RunRegistry,
+      )(yield* Effect.context<SessionLog | SessionViewAccess | RunRegistry>()),
+    ),
     cachedOnSuccess,
   );
   return {
