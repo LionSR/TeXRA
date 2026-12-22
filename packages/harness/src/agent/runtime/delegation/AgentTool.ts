@@ -15,7 +15,6 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 
 // Local imports
 import { nameChild } from '@agent/runtime/agentNames';
-import { RunRegistry } from '@agent/runtime/runRegistry';
 import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import { readRunReport } from '@agent/storage/runOwnership';
@@ -34,7 +33,6 @@ import {
   generateRunId,
   SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
-import { childOf } from '@shared/session/runFacts';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { requireRun } from '@shared/session/sessionView';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
@@ -60,7 +58,7 @@ import {
 import { selectAvailableDelegationModel } from './delegationAvailability';
 import {
   executeSubagentInBand,
-  childLaunch,
+  startBackgroundChild,
   type ChildRunEnd,
 } from './childLaunch';
 import {
@@ -481,11 +479,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     // resume with a message. It registers with its opening, which commits
     // here, so the receipt names a child that exists and a launch that
     // fails before it fails the call.
-    const opening = childLaunch(runId, config, {
-      ...registration,
-      parent: childOf(call, false),
-    });
-    yield* (yield* RunRegistry).start(runId, opening, call.run.runId);
+    yield* startBackgroundChild(call, runId, config, registration);
     // The model the delegation proposed, which an approval may have changed.
     const shownModel =
       config.model === model
