@@ -18,7 +18,7 @@ Prove the two lemmas about oddSum in Proofs/Basic.lean. Keep the statements as t
 
 ## Confirm a proof
 
-The check in `prove` and `lean-simplify` covers only the files you pass. It does not compare theorem statements, and it does not see axioms in imported files or uses of `native_decide`. It can also miss a remaining `sorry`, because recent Lean versions word that warning differently from what it looks for.
+The check in `prove` and `lean-simplify` covers only the files you pass. It does not compare theorem statements, and it does not see axioms in imported files or uses of `native_decide`.
 
 Before relying on a proof, review the diff, run `lake build`, and add this after the theorem:
 

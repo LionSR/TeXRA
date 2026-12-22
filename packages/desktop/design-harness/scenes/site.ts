@@ -35,6 +35,7 @@ import {
   type Surface,
   type SurfaceAction,
 } from '@texra/shared/session/surface';
+import type { PlanRoute } from '@texra-ai/llm';
 import { Schema } from 'effect';
 
 const NO_GRANTS = Object.freeze({
@@ -297,6 +298,7 @@ function appFrame(
 }
 
 const GPT = 'openai/gpt-6.2-sol';
+const GROK = 'xai/grok-4.7';
 const OPUS = 'anthropic/claude-opus-5-6';
 const GEMINI = 'google/gemini-4-carbon';
 const DEEPSEEK = 'deepseek/deepseek-v4-pro';
@@ -308,7 +310,7 @@ function society(): TemplateResult {
     .start(1, 'Work on the mass gap', GPT)
     .ask(
       1,
-      'Work on the Yang–Mills mass gap. Use as many agents as you need, and have some of them try to prove you wrong.',
+      'Work on the Yang–Mills mass gap with everything I have: GPT, Grok and Claude Code. Start as many agents as you need, and have them try to prove each other wrong.',
     )
     .next(188)
     .say(
@@ -319,16 +321,19 @@ function society(): TemplateResult {
     .start(3, 'Papers before 2000', DEEPSEEK, { parent: 2 })
     .start(4, 'Papers since 2000', KIMI, { parent: 2 })
     .start(5, 'Easy case', GPT, { parent: 1 })
-    .start(6, 'First proof', GPT, { parent: 5 })
-    .start(7, 'Second proof', GEMINI, { parent: 5 })
+    .start(6, 'GPT: first proof', GPT, { parent: 5 })
+    .start(7, 'Grok: second proof', GROK, { parent: 5 })
     .next(150)
     .start(8, 'Hard case', GPT, { parent: 1 })
-    .start(9, 'Attempt 1', GPT, { parent: 8 })
-    .start(10, 'Attempt 2', OPUS, { parent: 8 })
-    .start(11, 'Attempt 3', GEMINI, { parent: 8 })
-    .start(12, 'Prove us wrong', OPUS, { parent: 1 })
-    .start(13, 'Look for counterexamples', OPUS, { parent: 12 })
-    .start(14, 'Test small cases', KIMI, { parent: 12 })
+    .start(9, 'GPT: attempt 1', GPT, { parent: 8 })
+    .start(10, 'Grok: attempt 2', GROK, { parent: 8 })
+    .start(11, 'Gemini: attempt 3', GEMINI, { parent: 8 })
+    .start(12, 'Prove us wrong', GROK, { parent: 1 })
+    .start(13, 'Grok: find a counterexample', GROK, { parent: 12 })
+    .start(14, 'Claude Code: small cases', OPUS, {
+      parent: 12,
+      agent: 'claude_code',
+    })
     .end(3, 4, 2)
     .tool(
       1,
@@ -340,14 +345,17 @@ function society(): TemplateResult {
     .end(6, 7, 5, 13)
     .say(
       1,
-      '**Easy case:** proved twice, by two groups that did not see each other’s work.\n\n**Main argument:** wrong. It would also prove something known to be false, so I stopped it.\n\n**Hard case:** still open. Three attempts, and each stops at the same step.',
+      '**Easy case:** proved twice, by GPT and by Grok, and neither saw the other’s work.\n\n**Main argument:** wrong. It would also prove something known to be false, so I stopped it.\n\n**Hard case:** still open. GPT, Grok and Gemini each stop at the same step.',
     )
-    .end(9, 12)
+    .end(9, 14, 12)
     .next(1)
     .start(15, 'A new idea', GPT, { parent: 1 })
-    .start(16, 'Work out the first step', GPT, { parent: 15 })
-    .start(17, 'Try to break it', OPUS, { parent: 15 })
-    .start(18, 'Check it on small cases', KIMI, { parent: 15 })
+    .start(16, 'GPT: the first step', GPT, { parent: 15 })
+    .start(17, 'Grok: try to break it', GROK, { parent: 15 })
+    .start(18, 'Claude Code: check it', OPUS, {
+      parent: 15,
+      agent: 'claude_code',
+    })
     .say(
       1,
       'That step looks out of reach head on, which suggests **coming at it from the other side**. I opened a new group on it.',
@@ -369,51 +377,61 @@ function society(): TemplateResult {
 
 const CARD = { width: 780, height: 500 };
 
+/** Three subscriptions on one conjecture. */
 function script(): TemplateResult {
   const story = new Story()
     .next(12)
-    .start(1, 'Prove the easy case', GPT)
-    .ask(1, 'Prove the easy case. Do not trust a single attempt.')
+    .start(1, 'Settle Conjecture 2', GPT)
+    .ask(
+      1,
+      'Settle Conjecture 2. Put GPT, Grok and Claude Code on it, and have them check each other.',
+    )
     .next(11)
     .say(
       1,
-      'I’ll run three independent attempts, have another model compare them, and write up what survives.',
+      'GPT will try to prove it and Grok to refute it, while Claude Code tests small cases. Then Grok reads GPT’s proof.',
     )
     .tool(1, 'script', {
-      title: 'Three proofs, one judge',
+      title: 'GPT proves, Grok refutes',
       code: [
-        '// Attempts that cannot see each other.',
-        "const ways = ['algebra', 'geometry', 'probability'];",
-        'const proofs = await Promise.all(',
-        '  ways.map((way) =>',
-        '    self(`Prove it by ${way}.`, { fork: false })),',
-        ');',
+        '// Claude Code reports back when it is done.',
+        'await tools.claude_code({',
+        "  prompt: 'Test Conjecture 2 up to n = 12.',",
+        '});',
         '',
-        '// Another model looks for gaps.',
-        'const review = await self(',
-        "  'Find every gap:\\n' +",
-        "    proofs.map((p) => p.response).join('\\n'),",
-        '  {',
-        '    fork: false,',
-        "    model: 'anthropic/claude-opus-5-6',",
-        '  },',
-        ');',
+        '// GPT and Grok do not see each other.',
+        'const ask = (label, model, prompt) =>',
+        '  self(prompt, { fork: false, label, model });',
+        'const [proof] = await Promise.all([',
+        "  ask('GPT: prove it',",
+        "    'openai/gpt-6.2-sol', 'Prove it.'),",
+        "  ask('Grok: refute it',",
+        "    'xai/grok-4.7', 'Refute it.'),",
+        ']);',
+        '',
+        '// Then Grok reads what GPT wrote.',
+        "const review = await ask('Grok: find the gap',",
+        "  'xai/grok-4.7',",
+        "  'Find every gap:\\n' + proof.response);",
         'return review.response;',
       ].join('\n'),
     })
-    .start(2, 'Three proofs, one judge', GPT, { parent: 1, kind: 'script' })
-    .start(3, 'By algebra', GPT, { parent: 2 })
-    .start(4, 'By geometry', GPT, { parent: 2 })
-    .start(5, 'By probability', GPT, { parent: 2 })
+    .start(2, 'Claude Code: small cases', OPUS, {
+      parent: 1,
+      agent: 'claude_code',
+    })
+    .start(3, 'GPT proves, Grok refutes', GPT, { parent: 1, kind: 'script' })
+    .start(4, 'GPT: prove it', GPT, { parent: 3 })
+    .start(5, 'Grok: refute it', GROK, { parent: 3 })
     .next(4)
-    .end(3, 4, 5)
-    .start(6, 'Find the gaps', OPUS, { parent: 2 })
+    .end(4, 5)
+    .start(6, 'Grok: find the gap', GROK, { parent: 3 })
     .next(1)
-    .answer(1, 'script', 'Algebra and geometry hold. Probability skips a case.')
-    .end(6, 2)
+    .answer(1, 'script', 'One gap: step 3 needs n > 2.')
+    .end(6, 3, 2)
     .say(
       1,
-      'Two of the three proofs hold. The third skips a case. I wrote the shorter one into `easy-case.tex`.',
+      'True for n ≥ 3, and false for n = 2. Claude Code found the failing case, and Grok found the step in GPT’s proof that missed it. I corrected both in `conjecture.tex`.',
     )
     .end(1);
   return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], CARD);
@@ -555,10 +573,11 @@ function lean(): TemplateResult {
 /** The welcome page as models are connected and coding agents turned on. */
 function agents(): TemplateResult {
   const view = emptyView();
-  const model = (provider: string, label: string) => ({
+  const plan = (provider: string, label: string, usageRoute: PlanRoute) => ({
     provider,
     label,
-    availability: 'provider-key' as const,
+    availability: 'subscription-access' as const,
+    usageRoute,
   });
   const on = (n: number) => n < step;
   return html`<div
@@ -598,16 +617,15 @@ function agents(): TemplateResult {
           setup: {
             ready: true,
             models: [
+              plan('openai', 'OpenAI', 'chatgpt-subscription'),
+              plan('xai', 'xAI', 'xai-subscription'),
+              plan('kimiCode', 'Kimi Code', 'kimi-code-subscription'),
+              plan('glm', 'GLM', 'glm-coding-plan-subscription'),
               {
-                provider: 'openai',
-                label: 'OpenAI',
-                availability: 'subscription-access',
-                usageRoute: 'chatgpt-subscription',
+                provider: 'google',
+                label: 'Google',
+                availability: 'provider-key',
               },
-              model('anthropic', 'Anthropic'),
-              model('google', 'Google'),
-              model('deepseek', 'DeepSeek'),
-              model('moonshot', 'Moonshot'),
             ],
           },
         } satisfies HostSnapshot
