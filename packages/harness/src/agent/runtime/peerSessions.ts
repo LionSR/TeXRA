@@ -8,13 +8,13 @@ import { Context, Effect } from 'effect';
 import type { Inbox } from '@agent/followUp/Inbox';
 import { SessionRoots } from '@platform/rootedFs';
 import { ToolError, type RunId } from '@shared/schemas';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { runViewOf } from '@shared/session/sessionView';
 
 import type { RunRegistry } from './runRegistry';
 
 type PeerSession = Context.Context<
-  SessionRoots | SessionViewAccess | RunRegistry | Inbox
+  SessionRoots | SessionLog | SessionViewAccess | RunRegistry | Inbox
 >;
 
 /** The sessions open here besides this one, read at each use: a project
