@@ -2783,8 +2783,8 @@
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
-          "symbol": "desktopSignInPresenters",
-          "signature": "export function desktopSignInPresenters( window: BrowserWindow, openExternal: (url: string) => Effect.Effect<void, Error>, ) {…}"
+          "symbol": "desktopSignInPresenter",
+          "signature": "export const desktopSignInPresenter = (options: {…}) => (providerId: SubscriptionProviderId): SubscriptionSignInPresenter => {…};"
         }
       ]
     },
@@ -7100,11 +7100,6 @@
           "file": "packages/texra/src/ui/settings/settingsNav.ts",
           "symbol": "SETTINGS_TAB_METADATA",
           "signature": "label: 'Approval'"
-        },
-        {
-          "file": "packages/texra/src/ui/settings/tabs/ApprovalTab.ts",
-          "symbol": "ApprovalTab",
-          "signature": "'Approval & safety'"
         }
       ]
     },
@@ -8656,8 +8651,8 @@
       "symbols": [
         {
           "file": "packages/desktop/src/main/desktopSignInPresenters.ts",
-          "symbol": "desktopSignInPresenters",
-          "signature": "export function desktopSignInPresenters( window: BrowserWindow, openExternal: (url: string) => Effect.Effect<void, Error>, ) {…}"
+          "symbol": "desktopSignInPresenter",
+          "signature": "export const desktopSignInPresenter = (options: {…}) => (providerId: SubscriptionProviderId): SubscriptionSignInPresenter => {…};"
         }
       ]
     },
