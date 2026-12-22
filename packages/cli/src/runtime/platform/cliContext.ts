@@ -225,7 +225,7 @@ export interface CliGlobalArgs {
 function cliMode(globalArgs: CliGlobalArgs, ambient: CliAmbientState): CliMode {
   // Headless trigger: explicit --print/-p, CI=1, or stdin non-TTY.
   // Piping stdout/stderr alone doesn't force headless here — `texra chat`
-  // hard-errors on its own TTY-stdout check (see `chat/tui/runChatTui.tsx`),
+  // hard-errors on its own TTY-stdout check (see `commands/chat.ts`),
   // and `texra run` is happy with piped output.
   const headless =
     globalArgs.print === true || ambient.isCi || !ambient.stdinIsTty;

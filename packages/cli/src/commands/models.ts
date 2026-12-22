@@ -53,7 +53,7 @@ function reportModelPlatformFailure(cause: unknown): number {
 
 /**
  * Output projection for JSON/NDJSON: the model id is addressable under the
- * same key (`.id`) as every other CLI resource (`agents`, `history`).
+ * same key (`.id`) as a stored task's (`texra history`).
  *
  * The record is the whole of `ModelOptionData`, so it follows that schema:
  * `availability` (the machine-readable kind) is what a consumer reads;

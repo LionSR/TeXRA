@@ -148,7 +148,6 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  that takes no input (`--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
-  // The review reads as `texra run`'s prompt for the same request.
   writeTextStderr(visibleControlText(formatPluginTrustSummary(review)));
   if (context.mode !== 'interactive') {
     writeTextStderr(
